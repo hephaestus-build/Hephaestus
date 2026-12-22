@@ -435,6 +435,7 @@ public class OutlineApiClient implements OutlineTokenClient, OutlineContentClien
             String path,
             Object requestBody,
             ParameterizedTypeReference<T> responseType) {
+        OutlineAccess.Grant.checkAttempt();
         Supplier<T> call = () -> webClient
                 .post()
                 .uri(resolvedUrl + path)

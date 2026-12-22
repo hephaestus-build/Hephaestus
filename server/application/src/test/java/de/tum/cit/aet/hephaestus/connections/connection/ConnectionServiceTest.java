@@ -55,6 +55,7 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.task.SyncTaskExecutor;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -476,6 +477,49 @@ class ConnectionServiceTest extends BaseUnitTest {
         verify(auditRepository, never()).save(any());
         verify(activeSyncJobs, never()).requestCancelForTeardown(anyLong(), anyLong());
         verify(connectionRepository, never()).save(any());
+    }
+
+    @Test
+    void shouldAskForANewCheckWhenTheCredentialChangedAfterTheProviderRefusedIt() {
+        var connection = connectionInState(IntegrationState.ACTIVE);
+        var refused = fence(connection);
+        connection.setCredentials(null, credentialConverter);
+
+        assertThatThrownBy(() -> service.uninstallFromProvider(connection, uninstallRequest("queued"), refused))
+                .isInstanceOf(OptimisticLockingFailureException.class);
+
+        verify(connectionRepository).acquireLifecycleLock(55L, 7L);
+        assertThat(connection.getState()).isEqualTo(IntegrationState.ACTIVE);
+        verify(connectionRepository, never()).save(any(Connection.class));
+    }
+
+    @Test
+    void aReplayedUninstallCannotAuthorizeCleanupAfterReconnect() {
+        var connection = connectionInState(IntegrationState.ACTIVE);
+        when(auditRepository.containsEvent(55L, 7L, "UNINSTALL", "again")).thenReturn(true);
+
+        assertThat(service.uninstallFromProvider(connection, uninstallRequest("again"), fence(connection)))
+                .isEmpty();
+
+        assertThat(connection.getState()).isEqualTo(IntegrationState.ACTIVE);
+        verify(connectionRepository, never()).save(any(Connection.class));
+    }
+
+    @Test
+    void authorizesLocalCleanupOnlyOnceForTheCurrentInstallation() {
+        var connection = connectionInState(IntegrationState.ACTIVE);
+        var refused = fence(connection);
+        var request = uninstallRequest("current");
+
+        assertThat(service.uninstallFromProvider(connection, request, refused)).contains(connection);
+        assertThat(connection.getState()).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(service.uninstallFromProvider(connection, request, refused)).isEmpty();
+        verify(connectionRepository).save(any(Connection.class));
+    }
+
+    private static ConnectionService.CredentialFence fence(Connection connection) {
+        return new ConnectionService.CredentialFence(
+                connection.getId(), connection.getCredentialsGeneration(), connection.getLifecycleGeneration());
     }
 
     @Test

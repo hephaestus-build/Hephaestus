@@ -1,11 +1,13 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
 import de.tum.cit.aet.hephaestus.connections.consumer.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentSnapshot;
 import java.time.Instant;
+import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -46,69 +48,47 @@ public class OutlineMirrorWriter {
     /**
      * Upsert one mirrored document. See {@link OutlineMirrorTransactions#upsertDocument}.
      *
-     * @return the written or previously committed snapshot, or {@code null} when that row was erased, its collection
-     *         is not registered, or a sync pass lost the optimistic-lock race twice
+     * @return the written or previously committed snapshot, or {@code null} when the grant ended, that row was
+     *         erased, its collection is not registered, or a sync pass lost the optimistic-lock race twice
      */
     public @Nullable OutlineDocumentSnapshot upsertDocument(
-            long workspaceId,
-            long connectionId,
-            String documentId,
-            @Nullable Instant sourceUpdatedAt,
-            Consumer<OutlineDocument> mutator) {
+            Grant grant, String documentId, @Nullable Instant sourceUpdatedAt, Consumer<OutlineDocument> mutator) {
         return retryOnce(
-                () -> transactions.upsertDocument(workspaceId, connectionId, documentId, sourceUpdatedAt, mutator),
-                "document",
-                documentId);
+                () -> transactions.upsertDocument(grant, documentId, sourceUpdatedAt, mutator), "document", documentId);
     }
 
     /**
      * Update an existing mirrored document (tombstone / archive stamp). See
      * {@link OutlineMirrorTransactions#updateDocument}.
      *
-     * @return the snapshot of the written row, or {@code null} when the row was already gone or the write
-     *         lost the optimistic-lock race twice during a sync pass
+     * @return the snapshot of the written row, or {@code null} when the grant ended, the row was already gone or
+     *         the write lost the optimistic-lock race twice during a sync pass
      */
     public @Nullable OutlineDocumentSnapshot updateDocument(
-            long workspaceId, long connectionId, String documentId, Consumer<OutlineDocument> mutator) {
+            Grant grant, String documentId, @Nullable Instant sourceUpdatedAt, Consumer<OutlineDocument> mutator) {
         return retryOnce(
-                () -> transactions.updateDocument(workspaceId, connectionId, documentId, mutator),
-                "document",
-                documentId);
-    }
-
-    /** Updates lifecycle state only when the provider version still advances the mirror. */
-    public @Nullable OutlineDocumentSnapshot updateDocumentAtVersion(
-            long workspaceId,
-            long connectionId,
-            String documentId,
-            Instant sourceUpdatedAt,
-            Consumer<OutlineDocument> mutator) {
-        return retryOnce(
-                () -> transactions.updateDocumentAtVersion(
-                        workspaceId, connectionId, documentId, sourceUpdatedAt, mutator),
-                "document",
-                documentId);
+                () -> transactions.updateDocument(grant, documentId, sourceUpdatedAt, mutator), "document", documentId);
     }
 
     /** Update a registered collection's bookkeeping. See {@link OutlineMirrorTransactions#updateCollection}. */
     public void updateCollection(
-            long workspaceId,
-            long connectionId,
-            String collectionId,
-            String purpose,
-            Consumer<OutlineCollection> mutator) {
+            Grant grant, String collectionId, String purpose, Consumer<OutlineCollection> mutator) {
         retryOnce(
                 () -> {
-                    transactions.updateCollection(workspaceId, connectionId, collectionId, purpose, mutator);
+                    transactions.updateCollection(grant, collectionId, purpose, mutator);
                     return null;
                 },
                 "collection",
                 collectionId);
     }
 
+    public boolean evictBodies(Grant grant, List<Long> ids) {
+        return transactions.evictBodies(grant, ids);
+    }
+
     /** The staleness drop. See {@link OutlineMirrorTransactions#dropStaleTombstones}. */
-    public long dropStaleTombstones(long workspaceId, Instant cutoff) {
-        return transactions.dropStaleTombstones(workspaceId, cutoff);
+    public long dropStaleTombstones(Grant grant, Instant cutoff) {
+        return transactions.dropStaleTombstones(grant, cutoff);
     }
 
     /**

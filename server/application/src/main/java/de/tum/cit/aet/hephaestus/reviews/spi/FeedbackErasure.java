@@ -8,7 +8,7 @@ import java.util.UUID;
 /**
  * The mentor's part when Reviews delete results: the feedback that cites a result goes before it, and the advice written
  * from it loses its text. Each call that writes runs in the caller's transaction, so it commits or rolls back with the
- * caller's own deletes.
+ * caller's own deletes. Only {@link #deleteExpired} runs in transactions of its own.
  */
 public interface FeedbackErasure {
     /**
@@ -25,17 +25,18 @@ public interface FeedbackErasure {
     List<Long> workspacesWithExpired(Instant cutoff);
 
     /**
-     * Deletes up to {@code limit} pieces of expired feedback that no unresolved copy holds, ends the hold of their
-     * uncertain writes, and returns how many it found. The caller owns the transaction and calls again, in a new one,
-     * while the answer equals the limit. It refuses to run without a transaction.
+     * Deletes each quiet-edit lineage whose newest revision passed {@code cutoff}, in transactions of its own
+     * (ADR 0184), and ends the hold of its uncertain writes. A lineage waits while a copy of one of its revisions may
+     * still be written, or one of its sends or thread changes has not ended.
      */
-    int eraseExpired(long workspaceId, Instant cutoff, int limit);
+    void deleteExpired(long workspaceId, Instant cutoff);
 
     /**
-     * Erases the feedback that cites any of {@code resultIds}, which the caller has locked in id order, and returns the
-     * rows deleted. It locks and checks their copies as {@link #requireAcknowledged} does, runs {@link
-     * #beforeResultsDeleted}, and, unless {@code cause} is {@link AdviceStaleCause#RETENTION}, redacts the answers that
-     * showed the feedback in a conversation. It refuses to run without a transaction.
+     * Erases the feedback that cites any of {@code resultIds}, which the caller has locked in id order, each with its
+     * whole quiet-edit lineage (ADR 0184), and returns the rows deleted. It locks and checks their copies as {@link
+     * #requireAcknowledged} does, runs {@link #beforeResultsDeleted}, and, unless {@code cause} is {@link
+     * AdviceStaleCause#RETENTION}, redacts the answers that showed the feedback in a conversation. It refuses to run
+     * without a transaction.
      */
     int eraseBasedOn(long workspaceId, Collection<UUID> resultIds, AdviceStaleCause cause);
 

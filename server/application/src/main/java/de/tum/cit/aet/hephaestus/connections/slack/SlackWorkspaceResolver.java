@@ -6,14 +6,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -52,25 +50,9 @@ class SlackWorkspaceResolver implements SlackBindings {
                 .map(ConnectionConfig.SlackConfig.class::cast);
     }
 
-    /**
-     * Read active and suspended owners in one snapshot, active first. A suspension must not hide an uninstall.
-     * Two owners of the same rank do not identify a workspace.
-     */
-    private Optional<Long> findOwningWorkspaceId(String teamId, boolean includeSuspended) {
-        if (teamId.isBlank()) return Optional.empty();
-        var live = connections.findLiveOwners(IntegrationKind.SLACK, teamId, Limit.of(3));
-        var active = live.stream()
-                .filter(owner -> owner.state() == IntegrationState.ACTIVE)
-                .toList();
-        if (active.size() > 1) return Optional.empty();
-        if (active.size() == 1) return Optional.of(active.getFirst().workspaceId());
-        if (!includeSuspended || live.size() != 1) return Optional.empty();
-        return Optional.of(live.getFirst().workspaceId());
-    }
-
     @Override
     public Optional<Long> resolveWorkspaceId(String teamId) {
-        return findOwningWorkspaceId(teamId, false);
+        return activeConnections.findOwner(IntegrationKind.SLACK, teamId);
     }
 
     @Override
@@ -78,11 +60,6 @@ class SlackWorkspaceResolver implements SlackBindings {
         return resolveWorkspaceId(teamId)
                 .filter(workspaceId ->
                         findActiveTeamId(workspaceId).filter(teamId::equals).isPresent());
-    }
-
-    @Override
-    public Optional<Long> resolveWorkspaceIdForUninstall(String teamId) {
-        return findOwningWorkspaceId(teamId, true);
     }
 
     @Override

@@ -10,25 +10,40 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionModeConflictException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineApiClient.OutlineTokenDescription;
 import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineApiException;
+import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineRateLimitedException;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
+import java.io.IOException;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.springframework.http.HttpHeaders;
 import org.springframework.transaction.TransactionStatus;
@@ -56,35 +71,100 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
     @Mock
     private Connection connection;
 
+    @Mock
+    private ConnectionRepository connections;
+
+    @Mock
+    private CredentialReader credentials;
+
+    @Mock
+    private WorkspaceLocks workspaces;
+
     private OutlineConnectionAdminService service() {
+        lenient().when(connection.getInstanceKey()).thenReturn("team-1");
+        lenient().when(connection.getState()).thenReturn(IntegrationState.ACTIVE);
         lenient().when(connection.getId()).thenReturn(CONNECTION_ID);
         lenient()
                 .when(connection.getConfig())
                 .thenReturn(new ConnectionConfig.OutlineConfig(SERVER_URL, null, null, Set.of()));
-        lenient()
-                .when(connectionService.findActive(WS, IntegrationKind.OUTLINE))
-                .thenReturn(Optional.of(connection));
-        return new OutlineConnectionAdminService(connectionService, connectionCommands, apiClient, transactionTemplate);
+        lenient().when(connections.findConnected(WS, IntegrationKind.OUTLINE)).thenReturn(List.of(connection));
+        return new OutlineConnectionAdminService(
+                new OutlineConnectionResolver(connections, credentials, workspaces),
+                connectionService,
+                connectionCommands,
+                apiClient,
+                transactionTemplate);
     }
 
     private void storedToken(String token) {
-        when(connectionService.findActiveBearerToken(WS, IntegrationKind.OUTLINE))
-                .thenReturn(Optional.of(new BearerToken(token, null)));
+        when(credentials.credentialsOf(connection)).thenReturn(Optional.of(new BearerToken(token, null)));
     }
 
     @Test
-    void tokenStatus_rejectedToken_isNotAccepted_ratherThanAnError() {
+    void shouldRefuseBothKeysBeforeContactingEitherServerWhenTheWorkspaceHasTwoBindings() {
+        var admin = service();
+        Connection other = mock(Connection.class);
+        when(connections.findConnected(WS, IntegrationKind.OUTLINE))
+                .thenReturn(List.of(connection, other))
+                .thenReturn(List.of(other, connection));
+
+        assertThatThrownBy(() -> admin.tokenStatus(WS)).isInstanceOf(EntityNotFoundException.class);
+        assertThatThrownBy(() -> admin.replaceToken(WS, "ol_new", 1L)).isInstanceOf(EntityNotFoundException.class);
+
+        verifyNoInteractions(credentials, apiClient, transactionTemplate, connectionCommands, connectionService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {401, 403})
+    void tokenStatus_rejectedToken_isNotAccepted_ratherThanAnError(int refusal) {
         OutlineConnectionAdminService service = service();
         storedToken("ol_dead_key");
-        doThrow(new OutlineApiException("Outline /api/auth.info failed (HTTP 401)"))
-                .when(apiClient)
-                .validateToken(SERVER_URL, "ol_dead_key");
+        doThrow(wireFailure(refusal)).when(apiClient).validateToken(SERVER_URL, "ol_dead_key");
 
         OutlineTokenStatusDTO status = service.tokenStatus(WS);
 
         assertThat(status.accepted()).isFalse();
         assertThat(status.name()).isNull();
         assertThat(status.expiresAt()).isNull();
+        verify(apiClient, never()).describeToken(any(), any());
+    }
+
+    @ParameterizedTest
+    @MethodSource("failuresThatSayNothingAboutTheKey")
+    void shouldReportTheFailureInsteadOfARefusedKeyWhenOutlineCannotAnswer(OutlineApiException failure) {
+        OutlineConnectionAdminService service = service();
+        storedToken("ol_live_key");
+        doThrow(failure).when(apiClient).validateToken(SERVER_URL, "ol_live_key");
+
+        assertThatThrownBy(() -> service.tokenStatus(WS)).isSameAs(failure);
+    }
+
+    private static Stream<OutlineApiException> failuresThatSayNothingAboutTheKey() {
+        return Stream.of(
+                wireFailure(500),
+                wireFailure(404),
+                new OutlineApiException("Could not reach the Outline server", new IOException("timeout"), true),
+                new OutlineApiException("Outline auth.info returned no team for this token"),
+                new OutlineRateLimitedException(Duration.ofSeconds(5), null));
+    }
+
+    private static OutlineApiException wireFailure(int status) {
+        return new OutlineApiException(
+                "Outline /api/auth.info failed (HTTP " + status + ")",
+                WebClientResponseException.create(status, "failed", HttpHeaders.EMPTY, new byte[0], null),
+                status >= 500);
+    }
+
+    @Test
+    void shouldStopBeforeProbingMetadataIfTheStoredKeyChangedDuringValidation() {
+        var admin = service();
+        storedToken("ol_live_key");
+        when(apiClient.validateToken(SERVER_URL, "ol_live_key")).thenAnswer(invocation -> {
+            when(connection.getCredentialsGeneration()).thenReturn(1L);
+            return new OutlineApiClient.OutlineIdentity("team-1", "Acme", "user-1");
+        });
+
+        assertThatThrownBy(() -> admin.tokenStatus(WS)).isInstanceOf(ConnectionModeConflictException.class);
         verify(apiClient, never()).describeToken(any(), any());
     }
 
@@ -100,6 +180,9 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
         OutlineTokenStatusDTO status = service.tokenStatus(WS);
 
         assertThat(status.accepted()).isTrue();
+        // Resolve once, then recheck the same grant before validation and metadata.
+        verify(connections, times(3)).findConnected(WS, IntegrationKind.OUTLINE);
+        verify(credentials).credentialsOf(connection);
         assertThat(status.name()).isEqualTo("Hephaestus");
         assertThat(status.last4()).isEqualTo("ab12");
         assertThat(status.expiresAt()).isEqualTo(expiresAt);
@@ -125,8 +208,7 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
     void tokenStatus_acceptedButMetadataProbeFails_isAcceptedWithoutMetadata_notAnError() {
         OutlineConnectionAdminService service = service();
         storedToken("ol_live_key");
-        when(apiClient.describeToken(SERVER_URL, "ol_live_key"))
-                .thenThrow(new OutlineApiException("Outline /api/apiKeys.list failed (HTTP 500)"));
+        when(apiClient.describeToken(SERVER_URL, "ol_live_key")).thenThrow(wireFailure(500));
 
         OutlineTokenStatusDTO status = service.tokenStatus(WS);
 
@@ -138,19 +220,18 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void tokenStatus_withoutAStoredToken_isNotAccepted() {
+    void shouldNotReportARefusedKeyWhenADisconnectRemovedIt() {
         OutlineConnectionAdminService service = service();
-        when(connectionService.findActiveBearerToken(WS, IntegrationKind.OUTLINE))
-                .thenReturn(Optional.empty());
+        when(credentials.credentialsOf(connection)).thenReturn(Optional.empty());
 
-        assertThat(service.tokenStatus(WS).accepted()).isFalse();
+        assertThatThrownBy(() -> service.tokenStatus(WS)).isInstanceOf(EntityNotFoundException.class);
         verify(apiClient, never()).validateToken(any(), any());
     }
 
     @Test
     void tokenStatus_withoutActiveConnection_isNotFound() {
         OutlineConnectionAdminService service = service();
-        when(connectionService.findActive(WS, IntegrationKind.OUTLINE)).thenReturn(Optional.empty());
+        when(connections.findConnected(WS, IntegrationKind.OUTLINE)).thenReturn(List.of());
 
         assertThatThrownBy(() -> service.tokenStatus(WS)).isInstanceOf(EntityNotFoundException.class);
     }
@@ -158,12 +239,7 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
     @Test
     void shouldSayThatOutlineRefusedTheKeyAndStoreNothingWhenTheNewKeyIsRejected() {
         OutlineConnectionAdminService service = service();
-        doThrow(new OutlineApiException(
-                        "Outline /api/auth.info failed (HTTP 401)",
-                        WebClientResponseException.create(401, "Unauthorized", HttpHeaders.EMPTY, new byte[0], null),
-                        false))
-                .when(apiClient)
-                .validateToken(SERVER_URL, "ol_typo");
+        doThrow(wireFailure(401)).when(apiClient).validateToken(SERVER_URL, "ol_typo");
 
         assertThatThrownBy(() -> service.replaceToken(WS, "ol_typo", 1L))
                 .isInstanceOf(IllegalArgumentException.class)

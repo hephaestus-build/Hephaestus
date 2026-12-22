@@ -41,9 +41,11 @@ export const PROBLEM_COLUMNS: readonly RecordTableColumn[] = [
 const PROBLEM_WORDS: RecordResultsWords = {
 	errorTitle: "We could not load problems",
 	icon: CircleAlertIcon,
-	emptyTitle: "No problems yet",
+	emptyTitle: "No problems listed",
 	filteredTitle: "No problems match these filters",
-	emptyDescription: "Problems appear here when a Not met observation records them.",
+	emptyDescription:
+		"You can see problems from operational reviews and reviews of teams you belong to. Personal reviews stay off this list.",
+	filteredNote: "Personal reviews stay off this list.",
 };
 
 const HIDDEN_SUMMARY = "Details hidden";

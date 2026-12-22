@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -123,6 +124,120 @@ class CommitMirrorWritesIntegrationTest extends BaseIntegrationTest {
 
         commit.storeProviderCommit(commits, 120, 30, 4);
         assertCounts(sha, 120, 30, 4);
+    }
+
+    /** The push names one actor and one time, so both are guesses about the committer and the commit date. */
+    @Test
+    void shouldReplaceNoSyncedDetailWhenThePushArrivesAfterTheSync() {
+        String sha = sha();
+        var authored = Instant.parse("2026-01-01T10:00:00Z");
+        var committed = Instant.parse("2026-01-02T10:00:00Z");
+        detailed(sha, "Synced subject", "Synced body", authored, committed, "committer@example.com")
+                .storeProviderCommit(commits, 12, 3, 4);
+
+        detailed(sha, "(no message)", "Pushed body", Instant.EPOCH, Instant.EPOCH, "pusher@example.com")
+                .storePush(commits, false, 9);
+
+        assertThat(details(sha))
+                .containsExactly(
+                        "Synced subject", "Synced body", authored, committed, email, "committer@example.com", 4);
+    }
+
+    @Test
+    void shouldKeepTheStoredUrlAndAuthorEmailWhenAPushNamesOthers() {
+        String sha = sha();
+        detailed(sha, "Subject", "Body", Instant.EPOCH, Instant.EPOCH, null).storeProviderCommit(commits, 1, 1, 1);
+
+        new CommitObservation(
+                        repository.getId(),
+                        sha,
+                        "Subject",
+                        "Body",
+                        "https://example.com/pushed",
+                        Instant.EPOCH,
+                        Instant.EPOCH,
+                        new CommitObservation.Actor(null, "pusher@example.com"),
+                        new CommitObservation.Actor(null, null))
+                .storePush(commits, false, 1);
+
+        var commit = commits.findByShaAndRepositoryId(sha, repository.getId()).orElseThrow();
+        assertThat(commit.getHtmlUrl()).isEqualTo(repository.getHtmlUrl() + "/commit/" + sha);
+        assertThat(commit.getAuthorEmail()).isEqualTo(email);
+    }
+
+    @Test
+    void shouldKeepAnEmptySubjectAndZeroFilesThatGitCapturedBeforeAPush() {
+        String sha = sha();
+        var authored = Instant.parse("2026-01-01T10:00:00Z");
+        var committed = Instant.parse("2026-01-02T10:00:00Z");
+        detailed(sha, "", "Captured body", authored, committed, "committer@example.com")
+                .storeGitCapture(commits, 0, 0, 0);
+
+        detailed(sha, "Pushed subject", "Pushed body", Instant.EPOCH, Instant.EPOCH, "pusher@example.com")
+                .storePush(commits, false, 9);
+
+        assertThat(details(sha))
+                .containsExactly("", "Captured body", authored, committed, email, "committer@example.com", 0);
+        assertThat(commits.findGitDetailsCapturedShas(repository.getId(), List.of(sha)))
+                .containsExactly(sha);
+    }
+
+    @Test
+    void shouldFillEmptyDetailsFromAPushAndLetTheSyncReplaceThem() {
+        String sha = sha();
+        var pushed = Instant.parse("2026-01-01T10:00:00Z");
+        var committed = Instant.parse("2026-01-02T10:00:00Z");
+        new CommitObservation(
+                        repository.getId(),
+                        sha,
+                        null,
+                        null,
+                        null,
+                        pushed,
+                        pushed,
+                        new CommitObservation.Actor(null, null),
+                        new CommitObservation.Actor(null, null))
+                .storePush(commits, true, null);
+
+        detailed(sha, "Pushed subject", "Pushed body", Instant.EPOCH, Instant.EPOCH, null)
+                .storePush(commits, false, 2);
+        assertThat(details(sha)).containsExactly("Pushed subject", "Pushed body", pushed, pushed, email, null, 2);
+
+        detailed(sha, "Synced subject", "Synced body", pushed, committed, "committer@example.com")
+                .storeProviderCommit(commits, 12, 3, 4);
+        assertThat(details(sha))
+                .containsExactly("Synced subject", "Synced body", pushed, committed, email, "committer@example.com", 4);
+    }
+
+    private CommitObservation detailed(
+            String sha,
+            String message,
+            String body,
+            Instant authoredAt,
+            Instant committedAt,
+            @Nullable String committerEmail) {
+        return new CommitObservation(
+                repository.getId(),
+                sha,
+                message,
+                body,
+                repository.getHtmlUrl() + "/commit/" + sha,
+                authoredAt,
+                committedAt,
+                new CommitObservation.Actor(null, email),
+                new CommitObservation.Actor(null, committerEmail));
+    }
+
+    private List<@Nullable Object> details(String sha) {
+        var commit = commits.findByShaAndRepositoryId(sha, repository.getId()).orElseThrow();
+        return Arrays.asList(
+                commit.getMessage(),
+                commit.getMessageBody(),
+                commit.getAuthoredAt(),
+                commit.getCommittedAt(),
+                commit.getAuthorEmail(),
+                commit.getCommitterEmail(),
+                commit.getChangedFiles());
     }
 
     private void assertCounts(String sha, int additions, int deletions, int files) {

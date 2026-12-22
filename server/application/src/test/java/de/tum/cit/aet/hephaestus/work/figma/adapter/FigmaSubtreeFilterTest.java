@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.work.figma.adapter;
 import static de.tum.cit.aet.hephaestus.work.figma.adapter.FigmaSubtreeFilter.filter;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.connections.figma.client.FigmaClient;
+import de.tum.cit.aet.hephaestus.connections.spi.FigmaNodes;
 import de.tum.cit.aet.hephaestus.work.figma.adapter.FigmaSubtreeFilter.Kept;
 import de.tum.cit.aet.hephaestus.work.figma.adapter.FigmaSubtreeFilter.Limitation;
 import de.tum.cit.aet.hephaestus.work.figma.adapter.FigmaSubtreeFilter.Reason;
@@ -27,25 +27,25 @@ class FigmaSubtreeFilterTest {
     private static final JsonMapper JSON = new JsonMapper();
     private static final String MARKER = "LEAK-MARKER-7";
 
-    private static FigmaClient.Nodes fixture(String name) throws IOException {
+    private static FigmaNodes fixture(String name) throws IOException {
         var node = JSON.readTree(new ClassPathResource("figma/" + name + ".json").getContentAsByteArray())
                 .path("nodes")
                 .path("0:1");
-        return new FigmaClient.Nodes(Map.of(
+        return new FigmaNodes(Map.of(
                 "0:1",
-                new FigmaClient.Node(
+                new FigmaNodes.Node(
                         node.path("document"),
                         node.path("components"),
                         node.path("styles"),
                         Set.copyOf(node.path("componentSets").propertyNames()))));
     }
 
-    private static FigmaClient.Node node(JsonNode document) {
-        return new FigmaClient.Node(document, JSON.createObjectNode(), JSON.createObjectNode(), Set.of());
+    private static FigmaNodes.Node node(JsonNode document) {
+        return new FigmaNodes.Node(document, JSON.createObjectNode(), JSON.createObjectNode(), Set.of());
     }
 
-    private static FigmaClient.Nodes page(String children) {
-        return new FigmaClient.Nodes(Map.of("0:1", node(JSON.readTree("""
+    private static FigmaNodes page(String children) {
+        return new FigmaNodes(Map.of("0:1", node(JSON.readTree("""
                 {"id":"0:1","type":"CANVAS","children":[%s]}
                 """.formatted(children)))));
     }
@@ -156,7 +156,7 @@ class FigmaSubtreeFilterTest {
         var page = JSON.readTree("""
                 {"id":"0:1","type":"CANVAS","children":[{"id":"1","type":"FRAME","children":[]}]}
                 """);
-        var reply = new FigmaClient.Nodes(Map.of("0:1", node(page), "1", node(frame)));
+        var reply = new FigmaNodes(Map.of("0:1", node(page), "1", node(frame)));
         assertThat(filter(reply, "1")).isEqualTo(new Refused(Reason.DUPLICATE));
     }
 
@@ -177,10 +177,10 @@ class FigmaSubtreeFilterTest {
                 {"id":"1","type":"FRAME","children":[{"id":"2","type":"INSTANCE","componentId":"3",
                   "mainComponent":{"characters":"LEAK-MARKER-7"},"pluginData":{"note":"LEAK-MARKER-7"}}]}
                 """);
-        var data = new FigmaClient.Node(root, JSON.readTree("""
+        var data = new FigmaNodes.Node(root, JSON.readTree("""
                 {"3":{"description":"LEAK-MARKER-7","componentSetId":"5"},"4":{"name":"LEAK-MARKER-7","componentSetId":"6"}}
                 """), JSON.readTree("{\"7\":{}}"), Set.of("5", "6"));
-        var kept = (Kept) filter(new FigmaClient.Nodes(Map.of("1", data)), "1");
+        var kept = (Kept) filter(new FigmaNodes(Map.of("1", data)), "1");
         assertThat(kept.limitations())
                 .containsExactlyInAnyOrder(Limitation.EXTERNAL_COMPONENT, Limitation.EXTERNAL_COMPONENT_SET);
         assertThat(JSON.writeValueAsString(kept)).doesNotContain(MARKER);
@@ -202,7 +202,7 @@ class FigmaSubtreeFilterTest {
 
     @Test
     void shouldRefuseWhenTheResponseKeyAndDocumentDisagree() {
-        var reply = new FigmaClient.Nodes(Map.of("1", node(JSON.readTree("""
+        var reply = new FigmaNodes(Map.of("1", node(JSON.readTree("""
                 {"id":"2","type":"FRAME","children":[{"id":"1","type":"FRAME"}]}
                 """))));
         assertThat(filter(reply, "1")).isEqualTo(new Refused(Reason.AMBIGUOUS_ROOT));

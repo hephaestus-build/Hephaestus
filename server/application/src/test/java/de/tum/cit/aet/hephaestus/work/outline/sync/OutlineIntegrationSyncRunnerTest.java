@@ -36,11 +36,11 @@ class OutlineIntegrationSyncRunnerTest extends BaseUnitTest {
 
     @Test
     void reconcile_delegatesToTheWorkspacePass_threadingTheJobHandle() {
-        IntegrationRef ref = new IntegrationRef(IntegrationKind.OUTLINE, WORKSPACE, "team-1");
+        IntegrationRef ref = new IntegrationRef(IntegrationKind.OUTLINE, WORKSPACE, "team-1", 71L);
 
         runner.reconcile(ref, handle, SyncJobType.RECONCILIATION);
 
-        verify(syncScheduler).syncWorkspaceNow(WORKSPACE, handle, SyncJobType.RECONCILIATION);
+        verify(syncScheduler).syncWorkspaceNow(ref, handle, SyncJobType.RECONCILIATION);
         verify(handle, never()).reportCancelled();
     }
 
@@ -51,7 +51,7 @@ class OutlineIntegrationSyncRunnerTest extends BaseUnitTest {
 
         runner.reconcile(ref, handle, SyncJobType.RECONCILIATION);
 
-        verify(syncScheduler).syncWorkspaceNow(WORKSPACE, handle, SyncJobType.RECONCILIATION);
+        verify(syncScheduler).syncWorkspaceNow(ref, handle, SyncJobType.RECONCILIATION);
         verify(handle).reportCancelled();
     }
 
@@ -63,7 +63,7 @@ class OutlineIntegrationSyncRunnerTest extends BaseUnitTest {
 
         runner.reconcile(ref, handle, SyncJobType.INITIAL);
 
-        verify(syncScheduler).syncWorkspaceNow(WORKSPACE, handle, SyncJobType.INITIAL);
+        verify(syncScheduler).syncWorkspaceNow(ref, handle, SyncJobType.INITIAL);
     }
 
     @Test
@@ -74,7 +74,10 @@ class OutlineIntegrationSyncRunnerTest extends BaseUnitTest {
                     return null;
                 })
                 .when(syncScheduler)
-                .syncWorkspaceNow(eq(WORKSPACE), any(SyncExecutionHandle.class), eq(SyncJobType.RECONCILIATION));
+                .syncWorkspaceNow(
+                        eq(new IntegrationRef(IntegrationKind.OUTLINE, WORKSPACE, "team-1")),
+                        any(SyncExecutionHandle.class),
+                        eq(SyncJobType.RECONCILIATION));
 
         runner.reconcile(
                 new IntegrationRef(IntegrationKind.OUTLINE, WORKSPACE, "team-1"), handle, SyncJobType.RECONCILIATION);

@@ -28,7 +28,8 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-final class ExternalFeedbackPersonDataStore extends CopyingPersonDataStore implements PersonConversationRedactionSeeds {
+final class ExternalFeedbackPersonDataStore extends FeedbackPersonDataStore
+        implements PersonConversationRedactionSeeds {
     private final NamedParameterJdbcTemplate jdbc;
     private final FeedbackCopyCleanupCustody custody;
     private final PersonFeedbackAnswerRedaction answers;
@@ -45,12 +46,11 @@ final class ExternalFeedbackPersonDataStore extends CopyingPersonDataStore imple
             PersonBindings bindings,
             String store,
             String table,
-            String predicate,
+            String feedbackId,
+            String personsFeedback,
             String columns,
-            String keys,
-            String redaction,
             int order) {
-        super(jdbc, mapper, bindings, store, table, predicate, columns, keys, redaction, order);
+        super(jdbc, mapper, bindings, store, table, feedbackId, personsFeedback, columns, order);
         this.jdbc = jdbc;
         this.custody = custody;
         this.answers = answers;

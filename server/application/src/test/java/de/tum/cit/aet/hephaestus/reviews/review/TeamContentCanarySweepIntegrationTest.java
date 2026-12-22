@@ -944,12 +944,12 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
 
         assertThat(readable).isEqualTo(reader.admitted() ? Set.of(team) : Set.of());
         assertThat(audience.mayReadReview(workspaceId, review, account)).isEqualTo(reader.admitted());
-        assertThat(results.findReadable(result, workspaceId, TeamReaders.parameter(readable), "{}")
+        assertThat(results.findForStaff(result, workspaceId, TeamReaders.parameter(readable), "{}")
                         .isPresent())
                 .isEqualTo(reader.admitted());
         var twin = UUID.fromString(seed.twin().get("resultId"));
-        assertThat(results.findReadable(twin, workspaceId, TeamReaders.parameter(readable), "{}"))
-                .isPresent();
+        assertThat(results.findForStaff(twin, workspaceId, TeamReaders.parameter(readable), "{}"))
+                .isEmpty();
     }
 
     /** All five readers know the work. Only the plain member owns the review of this pull request. */

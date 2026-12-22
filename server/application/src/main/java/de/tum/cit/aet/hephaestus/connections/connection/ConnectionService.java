@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
@@ -32,6 +33,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -513,8 +515,8 @@ public class ConnectionService {
      * {@link IntegrationState#UNINSTALLED} clears credentials atomically.
      *
      * <p>Authoritative: a sync job in flight does NOT block this. Every caller here is the system or
-     * the vendor stating a fact — workspace PURGE erasing credentials, Slack telling us the app was
-     * uninstalled, a GitHub install replacing its predecessor. None of them can be retried by a human
+     * the vendor stating a fact — workspace PURGE erasing credentials, a GitHub install replacing its
+     * predecessor. None of them can be retried by a human
      * and none may be preempted by a background reconcile, so they win over the job and let it fail on
      * its own. Only the interactive admin door ({@link #disconnect}) fences, because only it has
      * someone to hand a 409 to.
@@ -522,6 +524,33 @@ public class ConnectionService {
     @Transactional
     public Connection transition(Connection connection, TransitionRequest req) {
         return applyTransition(connection, req, null, /* fenceOnActiveSyncJob */ false, /* retainForTeardown */ false);
+    }
+
+    /**
+     * The provider already removed the installation. Only a new transition authorizes local cleanup, and only then is
+     * the result present. {@code refused} names the credential that the provider no longer accepts. A reconnect after
+     * that answer changes the credential, so this compares it under the row lock and asks the caller to check again.
+     */
+    @Transactional
+    public Optional<Connection> uninstallFromProvider(
+            Connection connection, TransitionRequest req, CredentialFence refused) {
+        if (req.next() != IntegrationState.UNINSTALLED) {
+            throw new IllegalArgumentException("Provider removal must transition to UNINSTALLED");
+        }
+        var ending = new AtomicBoolean();
+        Connection ended = applyTransition(
+                connection,
+                req,
+                locked -> {
+                    if (!refused.matches(locked)) {
+                        throw new OptimisticLockingFailureException(
+                                "Connection " + locked.getId() + " changed after the provider refused its credential");
+                    }
+                    ending.set(true);
+                },
+                /* fenceOnActiveSyncJob */ false,
+                /* retainForTeardown */ false);
+        return ending.get() ? Optional.of(ended) : Optional.empty();
     }
 
     /**

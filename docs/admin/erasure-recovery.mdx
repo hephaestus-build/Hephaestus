@@ -475,6 +475,11 @@ Keep it for the same period as each backup that can restore erased data, as [Bac
 
 ## Start the server with the recovery profile
 
+The releases `v1.0.0-rc.9` to `v1.0.0-rc.31` cannot start with this profile in production.
+If the backup comes from one of them, run the recovery on a release that is later than `v1.0.0-rc.31`.
+In step 6 of [Recover the live installation](./backup-restore#recover-the-live-installation), upgrade the restored database to that release with its chart.
+Keep every server stopped.
+
 The chart starts the server with the `prod` profile and a startup probe.
 A large manifest can take longer than the startup probe permits.
 Thus, this procedure patches the server Deployment for the recovery.
@@ -558,7 +563,16 @@ Silence it in your Alertmanager for the time of the recovery.
    ```
 
 3. Remove the silence of `HephaestusServerDown`.
-4. Continue with step 8 of [Recover the live installation](./backup-restore#recover-the-live-installation).
+4. Delete the server Deployment, which has no Pods now.
+   The recovery patch took the ownership of fields that Helm sets, such as the number of replicas.
+   A Helm upgrade of this Deployment can then fail with a conflict.
+   After the deletion, the next upgrade creates the Deployment again:
+
+   ```bash
+   kubectl -n "$NAMESPACE" delete deployment "$SERVER_DEPLOYMENT"
+   ```
+
+5. Continue with step 8 of [Recover the live installation](./backup-restore#recover-the-live-installation).
    That step starts the normal server with Helm.
 
 ## Replay the default project end changes

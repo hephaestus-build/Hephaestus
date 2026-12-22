@@ -19,15 +19,14 @@ public interface SlackBindings {
     /** A team names a workspace only when exactly one active connection owns it. */
     Optional<Long> resolveWorkspaceId(String teamId);
 
-    /**
-     * The workspace of the ACTIVE or SUSPENDED Slack connection for {@code teamId}, for an uninstall: a suspended
-     * connection can return to ACTIVE, so it must not keep what the person granted or Slack mirrored.
-     */
-    Optional<Long> resolveWorkspaceIdForUninstall(String teamId);
-
     /** Channel consent also requires that the installed team matches the route. */
     Optional<Long> resolveChannelWorkspaceId(String teamId);
 
-    /** Run under the active connection's lifecycle lock so a disconnect erases any writes. */
+    /**
+     * Runs {@code work} while the workspace's Slack connection is ACTIVE for {@code teamId}, so a disconnect erases
+     * what it wrote.
+     *
+     * @return what {@code work} returned; empty when the connection ended
+     */
     <T> Optional<T> whileConnected(long workspaceId, String teamId, Supplier<T> work);
 }
