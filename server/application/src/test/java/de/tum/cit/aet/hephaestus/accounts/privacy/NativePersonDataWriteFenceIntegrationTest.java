@@ -146,6 +146,8 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
                         workspaceId,
                         "kind",
                         "GITLAB",
+                        "state",
+                        "ACTIVE",
                         "gitlab_group_id",
                         42L,
                         "server_url",

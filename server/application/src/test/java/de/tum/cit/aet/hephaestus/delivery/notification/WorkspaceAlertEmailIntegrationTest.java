@@ -6,7 +6,9 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
@@ -78,8 +80,10 @@ class WorkspaceAlertEmailIntegrationTest extends AbstractWorkspaceIntegrationTes
         var user = persistUser("alerts-" + suffix);
         workspace = createWorkspace("alerts-" + suffix, "Alerts", "alerts-org", AccountType.ORG, user);
         owner = verified(accountId(user));
-        connection = connections.save(new Connection(
-                workspace.getId(), IntegrationKind.SLACK, "T" + suffix, new SlackConfig("T" + suffix, "Alerts", null)));
+        connection = new Connection(
+                workspace.getId(), IntegrationKind.SLACK, "T" + suffix, new SlackConfig("T" + suffix, "Alerts", null));
+        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        connection = connections.save(connection);
     }
 
     @Test

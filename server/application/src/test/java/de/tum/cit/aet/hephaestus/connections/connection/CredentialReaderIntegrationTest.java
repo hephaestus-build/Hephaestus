@@ -193,6 +193,7 @@ class CredentialReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private Connection writtenUnderAnotherKey(Workspace workspace, String instanceKey) {
         Connection connection = connectionRepository.save(new Connection(
                 workspace.getId(), IntegrationKind.GITHUB, instanceKey, new GitHubAppConfig(100L, null, null)));
+        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection.setCredentials(TOKEN, new CredentialBundleConverter(OTHER_KEY));
         return connectionRepository.saveAndFlush(connection);
     }

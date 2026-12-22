@@ -117,6 +117,10 @@ hephaestus:
         slack:
             enabled: true
             signing-secret: test-slack-signing-secret-not-real
+        # A bound installation names its App. Without a signing key, the App stays unconfigured and calls nothing.
+        github:
+            app:
+                id: 1
         # Suite-wide so GitLab @ConditionalOnProperty beans load in the base context — the GitLab
         # tests no longer need a per-class @TestPropertySource (which forked a context each).
         gitlab:

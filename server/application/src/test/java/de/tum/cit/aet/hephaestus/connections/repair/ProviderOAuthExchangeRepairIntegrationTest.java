@@ -319,9 +319,8 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
     void shouldRetryTheSameGitHubInstallationAfterALocalAdoptionRollback() {
         long installation = Math.floorMod(UUID.randomUUID().getMostSignificantBits(), Long.MAX_VALUE - 1) + 1;
         var config = new GitHubAppConfig(installation, 77L, "org", "https://github.com");
-        var verified = new VerifiedInstallation(
-                new InstallationData(installation, installation, "org", AccountType.ORGANIZATION, null, List.of()),
-                RepositorySelection.ALL);
+        var verified = verified(installation);
+        ensureGitHubProvider();
         Connection github =
                 connections.saveAndFlush(new Connection(workspace.getId(), IntegrationKind.GITHUB, null, config));
         String key = Long.toString(installation);
@@ -446,7 +445,12 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
         assertThatThrownBy(() -> callbacks.completeFirstConnection(
                         new StateBinding(fresh.getId(), IntegrationKind.GITHUB, clock.instant(), actorAccountId),
                         new ConnectFinalization.Completed(
-                                Long.toString(installation), null, "GitHub", installationConfig(installation))))
+                                Long.toString(installation),
+                                null,
+                                "GitHub",
+                                installationConfig(installation),
+                                null,
+                                verified(installation))))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("The workspace was connected in the meantime.");
 
@@ -484,6 +488,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
 
     @Test
     void shouldConnectTheOlderOfTwoDisconnectedInstallationsAgain() {
+        ensureGitHubProvider();
         var fresh = workspaces.save(WorkspaceTestFixtures.activeWorkspace("older-" + UUID.randomUUID()));
         long installation = Math.floorMod(UUID.randomUUID().getMostSignificantBits(), Long.MAX_VALUE - 2) + 1;
         Connection older = disconnectedInstallation(fresh, installation);
@@ -499,7 +504,12 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
         Connection active = callbacks.completeFirstConnection(
                 attempt,
                 new ConnectFinalization.Completed(
-                        Long.toString(installation), null, "GitHub", installationConfig(installation)));
+                        Long.toString(installation),
+                        null,
+                        "GitHub",
+                        installationConfig(installation),
+                        null,
+                        verified(installation)));
 
         assertThat(active.getId()).isEqualTo(older.getId());
         assertThat(active.getState()).isEqualTo(IntegrationState.ACTIVE);
@@ -513,6 +523,12 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
         return connections.saveAndFlush(connection);
+    }
+
+    private static VerifiedInstallation verified(long installation) {
+        return new VerifiedInstallation(
+                new InstallationData(installation, installation, "org", AccountType.ORGANIZATION, null, List.of()),
+                RepositorySelection.ALL);
     }
 
     private static ConnectionConfig installationConfig(long installation) {

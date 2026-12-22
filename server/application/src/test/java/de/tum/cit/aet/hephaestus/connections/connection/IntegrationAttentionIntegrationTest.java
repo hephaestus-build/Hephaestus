@@ -45,6 +45,7 @@ class IntegrationAttentionIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     void shouldDeduplicateProblemsAndRecoverOnlyAnExistingIncident() {
         Connection connection = connection();
+        move(connection, IntegrationState.ACTIVE);
         long workspace = connection.getWorkspaceId();
         long id = connection.getId();
         var problem = IntegrationAttentionChangedEvent.Problem.CREDENTIAL_REVOKED;

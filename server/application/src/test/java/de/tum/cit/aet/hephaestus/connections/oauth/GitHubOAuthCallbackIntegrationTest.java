@@ -117,7 +117,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .orElseThrow();
         assertThat(connection.getInstanceKey()).isEqualTo(Long.toString(installationId));
         assertThat(connection.getDisplayName()).isEqualTo(login);
-        assertThat(connection.getConfig()).isEqualTo(new GitHubAppConfig(installationId, 0L, login, null));
+        assertThat(connection.getConfig()).isEqualTo(new GitHubAppConfig(installationId, 1L, login, null));
         assertThat(connection.getCredentialsEncrypted()).isNull();
         var connected = workspaceRepository.findById(workspace.getId()).orElseThrow();
         assertThat(connected.getOrganizationId()).isNotNull().isEqualTo(organizationId());
