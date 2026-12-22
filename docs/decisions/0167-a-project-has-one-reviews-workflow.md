@@ -244,6 +244,7 @@ Two windows that differ by one personal review would show its outcome.
 - The observation, marked incorrect and practice figures of the overview count only observations that the same reader can open. [`ReviewOverviewRepository`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/reviews/review/ReviewOverviewRepository.java) applies `TeamAudience.STAFF_RESULT`.
 - A practice row also leaves out feedback that rests on a personal observation, because that observation gives the feedback its practice.
 - Personal reviews still count in the review statuses, the feedback totals and the timing. The reader can open each of these reviews and pieces of feedback, and sees the same status and times there.
+- If a later change hides feedback or times of a personal review from staff, the same change takes them out of these figures.
 - A workspace with only personal reviews shows no observations and no practice rows in its overview.
 - We declined to keep these outcomes for fixed periods that never overlap (decision 14 of ADR 0125). The 2026-12-12 update of ADR 0125 already declined a form of it, and adopting it needs a new decision.
 
