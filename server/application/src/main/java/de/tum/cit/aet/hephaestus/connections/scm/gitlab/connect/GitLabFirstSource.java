@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
 import de.tum.cit.aet.hephaestus.connections.provider.SelectedRepositoryVerifier;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabInstance;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWorkspaceInstance;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.CurrentAccountUsers;
@@ -24,7 +24,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Component
 @RequiredArgsConstructor
 class GitLabFirstSource implements FirstSource {
-    private final GitLabInstance instance;
+    private final GitLabWorkspaceInstance instance;
     private final CurrentAccountUsers accounts;
     private final SelectedRepositoryVerifier groups;
     private final ConnectWorkspace connect;

@@ -65,9 +65,9 @@ public class GitLabPreflightService implements SelectedRepositoryVerifier {
             + "&with_shared=false&simple=true&order_by=path&sort=asc&per_page={perPage}&page={page}";
 
     private final ScmServerEndpointPolicy endpoints;
-    private final GitLabInstance instance;
+    private final GitLabWorkspaceInstance instance;
 
-    public GitLabPreflightService(ScmServerEndpointPolicy endpoints, GitLabInstance instance) {
+    public GitLabPreflightService(ScmServerEndpointPolicy endpoints, GitLabWorkspaceInstance instance) {
         this.endpoints = endpoints;
         this.instance = instance;
     }

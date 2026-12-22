@@ -22,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class GitLabGroupsIntegrationTest extends BaseIntegrationTest {
     @Autowired
-    private GitLabGroups groups;
+    private GitLabConnectionRepository groupConnections;
 
     @Autowired
     private ConnectionRepository connections;
@@ -45,17 +45,18 @@ class GitLabGroupsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldNameTheGroupOnlyOfADisconnectedGitLabConnectionInItsWorkspace() {
+    void shouldReadTheConfigOnlyOfADisconnectedConnectionInItsWorkspace() {
         var mine = workspace();
         String url = "https://gitlab.example.test";
         var connection = save(
                 new Connection(mine.getId(), IntegrationKind.GITLAB, url, new GitLabConfig(url, 41L, null)),
                 IntegrationState.ACTIVE);
-        assertThat(groups.findDisconnected(mine.getId(), url)).isEmpty();
+        assertThat(groupConnections.findDisconnectedConfigs(mine.getId(), url)).isEmpty();
 
         ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
         connections.flush();
-        assertThat(groups.findDisconnected(mine.getId(), url)).contains(41L);
-        assertThat(groups.findDisconnected(workspace().getId(), url)).isEmpty();
+        assertThat(groupConnections.findDisconnectedConfigs(mine.getId(), url)).containsExactly(connection.getConfig());
+        assertThat(groupConnections.findDisconnectedConfigs(workspace().getId(), url))
+                .isEmpty();
     }
 }

@@ -16,7 +16,7 @@ import org.springframework.web.server.ResponseStatusException;
  * stored.
  */
 @Component
-public class GitLabWorkspaceInstance implements GitLabInstance {
+public class GitLabWorkspaceInstance {
 
     private final List<WorkspaceProviderAvailability> providers;
 
@@ -24,7 +24,10 @@ public class GitLabWorkspaceInstance implements GitLabInstance {
         this.providers = providers;
     }
 
-    @Override
+    /**
+     * The address as the operator configured it, when {@code serverUrl} is blank or names it. Refuses another server
+     * before a token is sent there.
+     */
     public String require(@Nullable String serverUrl) {
         String instance = providers.stream()
                 .filter(provider -> provider.kind() == IntegrationKind.GITLAB)

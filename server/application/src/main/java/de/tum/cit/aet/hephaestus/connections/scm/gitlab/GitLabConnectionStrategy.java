@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.scm.gitlab;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
@@ -27,17 +28,17 @@ import org.springframework.stereotype.Component;
 @Component
 public class GitLabConnectionStrategy implements ConnectionStrategy {
 
-    private final GitLabGroups groups;
+    private final GitLabConnectionRepository connections;
     private final WorkspaceProviderAccounts providerAccounts;
-    private final GitLabInstance instance;
+    private final GitLabWorkspaceInstance instance;
     private final GitLabPreflightService preflight;
 
     public GitLabConnectionStrategy(
-            GitLabGroups groups,
+            GitLabConnectionRepository connections,
             WorkspaceProviderAccounts providerAccounts,
-            GitLabInstance instance,
+            GitLabWorkspaceInstance instance,
             GitLabPreflightService preflight) {
-        this.groups = groups;
+        this.connections = connections;
         this.providerAccounts = providerAccounts;
         this.instance = instance;
         this.preflight = preflight;
@@ -52,7 +53,10 @@ public class GitLabConnectionStrategy implements ConnectionStrategy {
     public ConnectInitiation.ReconnectSource initiate(InitiateRequest request) {
         String token = Objects.requireNonNull(request.token());
         String serverUrl = instance.require(null);
-        long previousGroup = groups.findDisconnected(request.workspaceId(), serverUrl)
+        long previousGroup = connections.findDisconnectedConfigs(request.workspaceId(), serverUrl).stream()
+                .filter(GitLabConfig.class::isInstance)
+                .map(config -> ((GitLabConfig) config).gitlabGroupId())
+                .findFirst()
                 .orElseThrow(
                         () -> new InvalidInputException(
                                 "This workspace has no disconnected GitLab connection. Create a GitLab workspace to connect one."));

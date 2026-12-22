@@ -14,7 +14,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
 import de.tum.cit.aet.hephaestus.connections.provider.RepositoryIdentityLookup.RepositoryIdentity;
 import de.tum.cit.aet.hephaestus.connections.provider.SelectedRepositoryVerifier;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabInstance;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWorkspaceInstance;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.CurrentAccountUsers;
@@ -40,7 +40,7 @@ class GitLabFirstSourceTest extends BaseUnitTest {
     private static final String SERVER = "https://gitlab.example.com";
 
     @Mock
-    private GitLabInstance instance;
+    private GitLabWorkspaceInstance instance;
 
     @Mock
     private CurrentAccountUsers accounts;
