@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBots;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackCredentialProvider;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackProperties;
@@ -54,6 +55,9 @@ class SlackReplyDeletionIntegrationTest extends BaseIntegrationTest {
     private CredentialReader credentialReader;
 
     @Autowired
+    private SlackBots bots;
+
+    @Autowired
     private CredentialBundleConverter converter;
 
     @Test
@@ -68,7 +72,7 @@ class SlackReplyDeletionIntegrationTest extends BaseIntegrationTest {
 
         try (MockWebServer slackApi = slackApi(deletes);
                 var messages = new SlackMessageService(
-                        new SlackCredentialProvider(connectionService, credentialReader),
+                        new SlackCredentialProvider(connectionService, credentialReader, bots),
                         new SlackRateLimitTracker(new SimpleMeterRegistry()),
                         EgressGuards.open(),
                         new SlackMetrics(new SimpleMeterRegistry()),

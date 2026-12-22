@@ -17,7 +17,6 @@ import org.springframework.core.task.TaskExecutor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -77,7 +76,7 @@ public class CredentialReader {
     }
 
     /** A restore read must leave credential health unchanged, including on failure. */
-    Optional<CredentialBundle> readWithoutRecording(Connection connection) {
+    public Optional<CredentialBundle> readWithoutRecording(Connection connection) {
         return connection.getState() == IntegrationState.UNINSTALLED ? Optional.empty() : read(connection, false);
     }
 
@@ -90,39 +89,6 @@ public class CredentialReader {
                 .flatMap(this::credentialsOf)
                 .filter(BearerToken.class::isInstance)
                 .map(BearerToken.class::cast);
-    }
-
-    public record BoundBot(String userId, BearerToken credential) {}
-
-    /** One credential snapshot from the pinned active installation, including its verified bot user. */
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public Optional<BoundBot> findActiveSlackBot(long workspaceId, long connectionId, String teamId) {
-        return connectionRepository
-                .findByIdAndWorkspaceId(connectionId, workspaceId)
-                .filter(connection -> connection.getKind() == IntegrationKind.SLACK)
-                .flatMap(connection -> slackBot(connection, teamId, true));
-    }
-
-    /** The verified bot for restore, without changing the credential's readability status. */
-    @Transactional(readOnly = true)
-    public Optional<BoundBot> findActiveSlackBot(long workspaceId, String teamId) {
-        return connectionRepository
-                .findByWorkspaceIdAndKindAndInstanceKey(workspaceId, IntegrationKind.SLACK, teamId)
-                .flatMap(connection -> slackBot(connection, teamId, false));
-    }
-
-    private Optional<BoundBot> slackBot(Connection connection, String teamId, boolean recordReadability) {
-        if (connection.getState() != IntegrationState.ACTIVE
-                || !teamId.equals(connection.getInstanceKey())
-                || !(connection.getConfig() instanceof ConnectionConfig.SlackConfig config)
-                || !teamId.equals(config.teamId())
-                || config.botUserId() == null) {
-            return Optional.empty();
-        }
-        String botUserId = config.botUserId();
-        var credentials = recordReadability ? credentialsOf(connection) : connection.credentials(converter);
-        return credentials.flatMap(bundle ->
-                bundle instanceof BearerToken token ? Optional.of(new BoundBot(botUserId, token)) : Optional.empty());
     }
 
     /** The credential a disconnect retained, read only to remove what it controls at the provider. */

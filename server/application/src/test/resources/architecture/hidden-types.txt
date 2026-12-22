@@ -56,12 +56,6 @@ de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackMentorHandoff -> de.tum.cit.
 
 # Connections has no interface with connections.connection.ConnectionLoginErasure yet.
 
-# Connections has no interface with connections.connection.ConnectionMaintenanceQueries yet.
-
-# Connections has no interface with connections.connection.ConnectionMaintenanceQueries$InstallationSnapshot yet.
-
-# Connections has no interface with connections.connection.ConnectionMaintenanceQueries$WebhookCleanupCandidate yet.
-
 # Connections has no interface with connections.connection.ConnectionMetadataQuery yet.
 de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackMentorHandoff -> de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetadataQuery x3
 
@@ -74,14 +68,6 @@ de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackMentorHandoff -> de.tum.cit.
 # Connections has no interface with connections.connection.ConnectionService$OutlineSubscription yet.
 
 # Connections has no interface with connections.connection.ConnectionService$TransitionRequest yet.
-
-# Connections has no interface with connections.connection.CredentialReader yet.
-de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackDeliveryMarkers -> de.tum.cit.aet.hephaestus.connections.connection.CredentialReader x3
-
-# Connections has no interface with connections.connection.CredentialReader$BoundBot yet.
-de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackDeliveryMarkers -> de.tum.cit.aet.hephaestus.connections.connection.CredentialReader$BoundBot x1
-de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService -> de.tum.cit.aet.hephaestus.connections.connection.CredentialReader$BoundBot x8
-de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService$BoundRoute -> de.tum.cit.aet.hephaestus.connections.connection.CredentialReader$BoundBot x9
 
 # Connections has no interface with connections.connection.SourceProviderNamespaces yet.
 

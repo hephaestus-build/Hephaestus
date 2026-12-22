@@ -14,7 +14,7 @@ import com.slack.api.SlackConfig;
 import com.slack.api.model.ResponseMetadata;
 import com.slack.api.model.view.View;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader.BoundBot;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBots.BoundBot;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackCredentialProvider;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers.SlackConversation;

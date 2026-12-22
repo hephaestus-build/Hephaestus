@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBots;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackCredentialProvider;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackProperties;
@@ -67,8 +68,8 @@ class SlackMessageServiceLiveTest {
         ConnectionService connectionService = mock(ConnectionService.class);
         when(connectionService.findActive(workspaceId, IntegrationKind.SLACK)).thenReturn(Optional.of(connection));
 
-        SlackCredentialProvider credentialProvider =
-                new SlackCredentialProvider(connectionService, CredentialReaders.forTests(converter));
+        SlackCredentialProvider credentialProvider = new SlackCredentialProvider(
+                connectionService, CredentialReaders.forTests(converter), mock(SlackBots.class));
         SlackMessageService service = new SlackMessageService(
                 credentialProvider,
                 new SlackRateLimitTracker(new SimpleMeterRegistry()),

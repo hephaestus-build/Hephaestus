@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.conversation;
 
 import com.slack.api.model.Message;
 import com.slack.api.model.block.LayoutBlock;
+import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
@@ -24,7 +25,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnComple
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
+import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Duration;
@@ -217,7 +218,7 @@ class SlackPostAdapter implements ActionAdapter, RestoreFollowUp {
                 return new CheckResult.Found(mapper.writeValueAsString(
                         new Receipt(destination.channelId(), found.ts().getFirst(), destination.recipient())));
             return found.more() ? new CheckResult.Unknown() : new CheckResult.Absent();
-        } catch (SlackSendException | EncryptionException unreadable) {
+        } catch (SlackSendException | CredentialUnreadableException | MissingCredentialKeyException unreadable) {
             return new CheckResult.Unknown();
         }
     }

@@ -37,7 +37,8 @@ class SlackCredentialProviderTest extends BaseUnitTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         converter = new CredentialBundleConverter("0123456789abcdef0123456789abcdef");
-        provider = new SlackCredentialProvider(connectionService, CredentialReaders.forTests(converter));
+        provider = new SlackCredentialProvider(
+                connectionService, CredentialReaders.forTests(converter), mock(SlackBots.class));
     }
 
     @Test
@@ -67,6 +68,7 @@ class SlackCredentialProviderTest extends BaseUnitTest {
                 "T12345",
                 new ConnectionConfig.SlackConfig("T12345", "Acme", null, Set.of()));
         connection.setCredentials(new BearerToken("xoxb-secret-bot-token", null), converter);
+        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         when(connectionService.findActive(workspaceId, IntegrationKind.SLACK))
                 .thenReturn(Optional.of(connection))
                 .thenReturn(Optional.empty());
@@ -79,7 +81,7 @@ class SlackCredentialProviderTest extends BaseUnitTest {
     void shouldReadOnlyTheOriginalTeamsCredentialForAnEligibleReply() {
         long workspaceId = 17L;
         var reader = mock(CredentialReader.class);
-        var deferredProvider = new SlackCredentialProvider(connectionService, reader);
+        var deferredProvider = new SlackCredentialProvider(connectionService, reader, mock(SlackBots.class));
         var originalToken = new BearerToken("old-installation-token", null);
         assertThat(deferredProvider.resolveActiveTeam(workspaceId, "TOLD", () -> false))
                 .isEmpty();

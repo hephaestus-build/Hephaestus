@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.connection;
+package de.tum.cit.aet.hephaestus.connections.slack;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

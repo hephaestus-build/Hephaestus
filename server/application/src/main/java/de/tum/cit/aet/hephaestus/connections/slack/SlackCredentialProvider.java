@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBots.BoundBot;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import org.slf4j.Logger;
@@ -23,10 +24,13 @@ public class SlackCredentialProvider implements ApiCredentialProvider {
 
     private final ConnectionService connectionService;
     private final CredentialReader credentialReader;
+    private final SlackBots bots;
 
-    public SlackCredentialProvider(ConnectionService connectionService, CredentialReader credentialReader) {
+    public SlackCredentialProvider(
+            ConnectionService connectionService, CredentialReader credentialReader, SlackBots bots) {
         this.connectionService = connectionService;
         this.credentialReader = credentialReader;
+        this.bots = bots;
     }
 
     @Override
@@ -59,13 +63,12 @@ public class SlackCredentialProvider implements ApiCredentialProvider {
         return credentialReader.credentialsOf(conn);
     }
 
-    public Optional<CredentialReader.BoundBot> resolveActiveBinding(
-            long workspaceId, long connectionId, String teamId) {
-        return credentialReader.findActiveSlackBot(workspaceId, connectionId, teamId);
+    public Optional<BoundBot> resolveActiveBinding(long workspaceId, long connectionId, String teamId) {
+        return bots.find(workspaceId, connectionId, teamId);
     }
 
-    public Optional<CredentialReader.BoundBot> resolveRestoreTeam(long workspaceId, String teamId) {
-        return credentialReader.findActiveSlackBot(workspaceId, teamId);
+    public Optional<BoundBot> resolveRestoreTeam(long workspaceId, String teamId) {
+        return bots.findForRestore(workspaceId, teamId);
     }
 
     /** Resolve the active installation and its reply eligibility in one snapshot before any Slack call. */

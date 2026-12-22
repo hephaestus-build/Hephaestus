@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.connection;
+package de.tum.cit.aet.hephaestus.connections.slack;
 
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
