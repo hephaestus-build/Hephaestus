@@ -7872,12 +7872,50 @@ paths:
               schema:
                 $ref: "#/components/schemas/Workspace"
           description: Workspace created
+          headers:
+            Location:
+              description: The address of the workspace
+              required: true
+              schema:
+                type: string
+                format: uri
+              style: simple
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The request is not valid. The answer names each field to correct.
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Only an instance admin may create a workspace here, the account has no link to the provider, or the provider is not enabled"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The slug is taken, or the account does not have exactly one link to the server of the provider"
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The provider refused the token, or did not find the account or a repository. Nothing was created."
         "4XX":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
+        "502":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The provider gave no answer that confirms or refuses the token. Nothing was created."
         "5XX":
           content:
             application/problem+json:
@@ -25950,7 +25988,8 @@ components:
           minLength: 0
         accountType:
           $ref: "#/components/schemas/AccountType"
-          description: Type of account (USER or ORG)
+          description: Type of account (USER or ORG). The workspace stores the type
+            that the provider reports.
         displayName:
           type: string
           description: Human-readable name of the workspace
@@ -25988,8 +26027,7 @@ components:
             exclusiveMinimum: 0
         serverUrl:
           type: string
-          description: "For GitLab, the default GitLab instance this server reads\
-            \ from, which is also used when omitted; any other instance is refused."
+          description: "The server that this instance reads: https://github.com for GitHub, or its default GitLab instance. Used when omitted; any other server is refused."
           example: https://gitlab.example.com
         workspaceSlug:
           type: string

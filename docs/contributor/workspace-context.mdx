@@ -252,7 +252,10 @@ CompletableFuture.runAsync(
 
 Routes that do not belong to a specific workspace stay in a plain `@RestController`.
 Examples are the `/workspaces` listing and workspace creation.
-Connections owns the creation route in `PatWorkspaceRegistryController`, because a personal access token connects the new workspace:
+`WorkspaceCreationService` creates a workspace that a person asks for.
+It asks the tool through the port `FirstSource` before its transaction opens, and connects the tool in that transaction.
+The start of the server creates the default workspace through the same port.
+A tool that can start a workspace implements this port:
 
 ```java
 @RestController
@@ -260,7 +263,10 @@ Connections owns the creation route in `PatWorkspaceRegistryController`, because
 public class WorkspaceRegistryController {
 
     @GetMapping
-    public List<WorkspaceListItemDTO> list() { ... }
+    public ResponseEntity<List<WorkspaceListItemDTO>> listWorkspaces() { ... }
+
+    @PostMapping
+    public ResponseEntity<WorkspaceDTO> createWorkspace(@Valid @RequestBody CreateWorkspaceRequestDTO request) { ... }
 }
 ```
 

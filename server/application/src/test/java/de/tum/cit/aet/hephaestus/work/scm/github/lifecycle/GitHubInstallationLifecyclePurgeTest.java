@@ -71,7 +71,7 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        var roots = new WorkspaceRootsAdapter(workspaceRepository, mock());
+        var roots = new WorkspaceRootsAdapter(workspaceRepository, mock(), mock());
         var closing = new WorkspaceClosingAdapter(workspaceRepository);
         listener = new GitHubInstallationLifecycle(
                 roots,

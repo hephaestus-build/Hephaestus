@@ -25,7 +25,7 @@ public class ScriptedGitHubTransport {
 
     @Bean
     WebClientCustomizer scriptedGitHubRest(ScriptedGitHub github) {
-        return builder -> builder.filter(github.restRateLimit());
+        return builder -> builder.filter(github.rest());
     }
 
     @Bean

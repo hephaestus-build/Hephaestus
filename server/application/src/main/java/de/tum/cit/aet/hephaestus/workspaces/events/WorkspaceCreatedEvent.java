@@ -1,11 +1,8 @@
 package de.tum.cit.aet.hephaestus.workspaces.events;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-
 /**
- * Fired after {@code PatWorkspaceService.createWorkspace} commits the
- * new workspace row. Vendor adapters subscribe to kick off their async bootstrap
- * flows (GitLab: group discovery + webhook registration). Subscribers MUST be
- * fire-and-forget — the HTTP response has already been sent.
+ * A team workspace was created. It is published inside the transaction that creates the workspace, before its
+ * connection is written. A listener for {@code BEFORE_COMMIT} joins that transaction as its last step: its writes commit
+ * with the workspace, and its failure undoes the workspace. It must not call a provider.
  */
-public record WorkspaceCreatedEvent(long workspaceId, IntegrationKind kind) {}
+public record WorkspaceCreatedEvent(long workspaceId) {}

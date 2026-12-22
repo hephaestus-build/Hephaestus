@@ -36,7 +36,8 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>Connections and the rows below them come after, as {@code docs/contributor/transactions.mdx} lists them. A
  *       connection activation registers a namespace, which waits for the copy fence. So an admin connect or
  *       reconnect, an OAuth completion and a GitHub installation wait for that fence before their first row
- *       ({@code SourceProviderNamespaces.holdBeforeConnection}). The bootstrap of a default workspace also does.
+ *       ({@code SourceProviderNamespaces.holdBeforeConnection}). The creation of a workspace with a token and the
+ *       bootstrap of a default workspace also do.
  * </ol>
  *
  * <p>Call it before anything else in the transaction locks an account or a workspace row; a member event handler calls

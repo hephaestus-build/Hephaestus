@@ -60,7 +60,7 @@ class WorkspaceTeamMembershipAdapterTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         adapter = new WorkspaceTeamMembershipAdapter(
-                new WorkspaceRootsAdapter(workspaceRepository, membershipService),
+                new WorkspaceRootsAdapter(workspaceRepository, membershipService, mock()),
                 organizations,
                 membershipService,
                 syncLocks,

@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.Initiat
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthClient.OAuthV2Access;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackWorkspaceContentEraser;
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.net.URI;
@@ -181,7 +182,7 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
 
         assertThatThrownBy(
                         () -> misconfigured.initiate(new InitiateRequest(42L, IntegrationKind.SLACK, null, null, 42L)))
-                .isInstanceOf(IllegalStateException.class)
+                .isInstanceOf(InvalidInputException.class)
                 .hasMessageContaining("Slack is not set up on this instance");
     }
 

@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
@@ -36,6 +37,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -62,6 +64,9 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private StoreCredential storeCredential;
+
+    @Autowired
+    private ConnectWorkspace connect;
 
     @Autowired
     private RepositoryToMonitorRepository monitors;
@@ -283,6 +288,33 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     private void disconnect(Connection connection, String correlation) {
         connectionLifecycle.disconnect(
                 connection, cause("DISCONNECT", correlation, "Disconnected"), mock(ConnectionStrategy.class));
+    }
+
+    @Test
+    void shouldKeepTheStoredTokenWhenAConnectionByTokenExistsAlready() {
+        var original = connection();
+        long workspaceId = original.getWorkspace().getId();
+
+        assertThatThrownBy(() -> connect.withGitHubToken(workspaceId, "course", null, "second", "second-connection"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        assertThat(current(original).grant()).isEqualTo(original.grant());
+        assertThat(service.findActiveBearerToken(workspaceId, IntegrationKind.GITHUB)
+                        .orElseThrow()
+                        .token())
+                .isEqualTo("old-generation");
+    }
+
+    @Test
+    void shouldCreateNoConnectionByTokenWithoutATokenToStore() {
+        var workspace =
+                workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("lifecycle-" + UUID.randomUUID()));
+
+        assertThatThrownBy(() -> connect.withGitHubToken(workspace.getId(), "course", null, " ", "blank-token"))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        assertThat(connections.findActive(workspace.getId(), IntegrationKind.GITHUB))
+                .isEmpty();
     }
 
     private Optional<BearerTokenReplacement> replaceToken(

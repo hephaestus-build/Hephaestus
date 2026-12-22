@@ -1,5 +1,9 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
+import static com.tngtech.archunit.core.domain.JavaCall.Predicates.target;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
+import static com.tngtech.archunit.core.domain.properties.HasName.Predicates.nameMatching;
+import static com.tngtech.archunit.core.domain.properties.HasOwner.Predicates.With.owner;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
@@ -16,6 +20,8 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource;
 import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
@@ -49,6 +55,19 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
                 .dependOnClassesThat()
                 .resideInAnyPackage("..scm.github..", "..scm.gitlab..")
                 .because("SCM shared kernel must remain vendor-neutral.");
+        rule.check(classes);
+    }
+
+    /** A first source confirms the token with its provider. Another caller could activate one that nobody checked. */
+    @Test
+    void onlyAFirstSourceConnectsAWorkspaceByToken() {
+        ArchRule rule = noClasses()
+                .that()
+                .areNotAssignableTo(FirstSource.class)
+                .should()
+                .callMethodWhere(target(owner(assignableTo(ConnectWorkspace.class)))
+                        .and(target(nameMatching("with(GitHub|GitLab)Token"))))
+                .because("every way in confirms the token before the connection becomes active.");
         rule.check(classes);
     }
 

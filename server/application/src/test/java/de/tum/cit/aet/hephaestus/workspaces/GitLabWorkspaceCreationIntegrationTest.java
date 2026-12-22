@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
-import de.tum.cit.aet.hephaestus.connections.connection.PatWorkspaceService;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.repair.ConnectionProviderRepairRepository;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabConnectionWebhookController;
@@ -50,6 +49,7 @@ import de.tum.cit.aet.hephaestus.workspaces.dto.GitLabPreflightRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceListItemDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts.SourceAccount;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -73,15 +73,17 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 @DisplayName("GitLab workspace creation integration")
 class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
-    private PatWorkspaceService patWorkspaceService;
+    private WorkspaceCreationService workspaceCreation;
 
     @Autowired
     private SystemSecrets systemSecrets;
@@ -119,6 +121,9 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
 
     @Autowired
     private WebTestClient webTestClient;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
@@ -242,6 +247,72 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 .expectBody(Void.class);
 
         assertThat(workspaceRepository.findByWorkspaceSlug("gitlab-group-refused"))
+                .isEmpty();
+    }
+
+    /** The connection comes after the workspace row, so its failure must take the row back with it. */
+    @Test
+    void shouldKeepNothingWhenTheConnectionFailsAndCreateTheSameWorkspaceNextTime() {
+        Consumer<HttpHeaders> caller = gitLabCaller("attach-failed");
+        long connections = connectionRepository.count();
+        // GitLab numbers its groups from 1, so no connection can hold this one.
+        doReturn(0L).when(fixtureGitLabGroups).resolveAccountId(anyString(), any(), anyString());
+
+        postGitLabWorkspace(caller, "gitlab-attach-failed", DEFAULT_INSTANCE)
+                .expectStatus()
+                .isBadRequest()
+                .expectBody(Void.class);
+
+        assertThat(workspaceRepository.findByWorkspaceSlug("gitlab-attach-failed"))
+                .isEmpty();
+        assertThat(connectionRepository.count()).isEqualTo(connections);
+
+        doReturn(42L).when(fixtureGitLabGroups).resolveAccountId(anyString(), any(), anyString());
+        postGitLabWorkspace(caller, "gitlab-attach-failed", DEFAULT_INSTANCE)
+                .expectStatus()
+                .isCreated()
+                .expectBody(Void.class);
+
+        assertThat(workspaceRepository.findByWorkspaceSlug("gitlab-attach-failed"))
+                .isPresent();
+        assertThat(connectionRepository.count()).isEqualTo(connections + 1);
+    }
+
+    @Test
+    void shouldAskGitLabWithNoTransactionOpen() {
+        List<Boolean> transactionOpen = new ArrayList<>();
+        doAnswer(call -> {
+                    transactionOpen.add(TransactionSynchronizationManager.isActualTransactionActive());
+                    return 42L;
+                })
+                .when(fixtureGitLabGroups)
+                .resolveAccountId(anyString(), any(), anyString());
+
+        postGitLabWorkspace(gitLabCaller("no-transaction"), "gitlab-no-transaction", DEFAULT_INSTANCE)
+                .expectStatus()
+                .isCreated()
+                .expectBody(Void.class);
+
+        assertThat(transactionOpen).containsExactly(false);
+    }
+
+    @Test
+    void shouldCreateNoWorkspaceForAnAccountThatIsErasedWhileGitLabAnswers() {
+        doAnswer(call -> {
+                    jdbc.update(
+                            "UPDATE account SET status = 'DELETED', deleted_at = CURRENT_TIMESTAMP WHERE display_name = ?",
+                            "erased-meanwhile");
+                    return 42L;
+                })
+                .when(fixtureGitLabGroups)
+                .resolveAccountId(anyString(), any(), anyString());
+
+        postGitLabWorkspace(gitLabCaller("erased-meanwhile"), "gitlab-erased-owner", DEFAULT_INSTANCE)
+                .expectStatus()
+                .isForbidden()
+                .expectBody(Void.class);
+
+        assertThat(workspaceRepository.findByWorkspaceSlug("gitlab-erased-owner"))
                 .isEmpty();
     }
 
@@ -766,6 +837,45 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     @Test
+    void shouldKeepNoWorkspaceWhenItsPracticesCannotBeInstalledAndCreateItOnTheNextTry() {
+        Consumer<HttpHeaders> caller = gitLabCaller("catalog-failure");
+        databaseTestUtils.withFailingCatalogCopy(() -> postGitLabWorkspace(caller, "gitlab-catalog", DEFAULT_INSTANCE)
+                .expectStatus()
+                .isBadRequest()
+                .expectBody(Void.class));
+
+        assertThat(workspaceRepository.findByWorkspaceSlug("gitlab-catalog")).isEmpty();
+        assertThat(connectionRepository.findAll())
+                .extracting(Connection::getDisplayName)
+                .doesNotContain("my-group");
+
+        postGitLabWorkspace(caller, "gitlab-catalog", DEFAULT_INSTANCE)
+                .expectStatus()
+                .isCreated()
+                .expectBody(Void.class);
+
+        var workspace =
+                workspaceRepository.findByWorkspaceSlug("gitlab-catalog").orElseThrow();
+        assertThat(workspace.getPracticeCatalogInstalledAt()).isNotNull();
+        assertThat(connectionRepository.findByWorkspaceId(workspace.getId()))
+                .singleElement()
+                .extracting(Connection::getState)
+                .isEqualTo(IntegrationState.ACTIVE);
+        assertThat(jdbc.queryForList(
+                        "SELECT DISTINCT v.created_by_account_id FROM practice p"
+                                + " JOIN practice_version v ON v.id = p.current_version_id WHERE p.workspace_id = ?",
+                        Long.class,
+                        workspace.getId()))
+                .as("the practices are there, and the caller created them")
+                .singleElement()
+                .isEqualTo(accountRepository.findAll().stream()
+                        .filter(account -> "catalog-failure".equals(account.getDisplayName()))
+                        .map(Account::getId)
+                        .findFirst()
+                        .orElseThrow());
+    }
+
+    @Test
     void shouldCreateTheFirstWorkspaceForACallerWhoIsLinkedButNotYetSynced() {
         Account account = accountRepository.save(new Account("first-admin"));
         Identity link = new Identity();
@@ -998,7 +1108,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 RepositorySelection.ALL,
                 List.of(5L));
 
-        assertThatThrownBy(() -> patWorkspaceService.createWorkspace(request))
+        assertThatThrownBy(() -> workspaceCreation.create(request))
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));

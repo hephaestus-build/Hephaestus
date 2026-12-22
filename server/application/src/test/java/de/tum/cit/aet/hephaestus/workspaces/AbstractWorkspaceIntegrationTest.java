@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.GitLabWorkspaceInstance;
-import de.tum.cit.aet.hephaestus.connections.connection.PatWorkspaceService;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.GitHubInstallationBinding;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -71,6 +70,9 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
     private IdentityRepository fixtureIdentities;
 
     @Autowired
+    private WorkspaceRepository fixtureWorkspaces;
+
+    @Autowired
     private GitProviderRegistry fixtureActors;
 
     @Autowired
@@ -80,7 +82,7 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
     private ConnectionLifecycle connectionLifecycle;
 
     @Autowired
-    private PatWorkspaceService patWorkspaces;
+    private WorkspaceCreationService workspaceCreation;
 
     @Autowired
     private GitLabWorkspaceInstance gitLabWorkspaces;
@@ -168,12 +170,19 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
         return user;
     }
 
+    /**
+     * A workspace without a connection and without practices, as a test that brings its own needs it. The ways in which
+     * a workspace is created in production also copy the practice catalog into it.
+     */
     protected Workspace createWorkspace(
             String slug, String displayName, String accountLogin, AccountType accountType, User owner) {
         if (owner == null || owner.getId() == null) {
             throw new IllegalArgumentException("Owner user must be persisted before creating a workspace");
         }
-        return workspaceService.createWorkspace(slug, displayName, accountLogin, accountType, owner.getId());
+        Workspace workspace =
+                fixtureWorkspaces.saveAndFlush(Workspace.create(slug, displayName, accountLogin, accountType));
+        workspaceMembershipService.createMembership(workspace, accountId(owner), Membership.WorkspaceRole.OWNER);
+        return workspace;
     }
 
     /**
@@ -201,7 +210,7 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
         signedIn.setAuthentication(new PreAuthenticatedAuthenticationToken(principal, null));
         SecurityContextHolder.setContext(signedIn);
         try {
-            return patWorkspaces.createWorkspace(request).row();
+            return workspaceCreation.create(request);
         } finally {
             SecurityContextHolder.setContext(previous);
         }

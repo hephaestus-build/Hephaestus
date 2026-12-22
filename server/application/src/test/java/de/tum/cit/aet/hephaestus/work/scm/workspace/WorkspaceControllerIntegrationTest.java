@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
+import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
@@ -53,6 +54,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.assertj.core.api.InstanceOfAssertFactories;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -96,6 +98,9 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Autowired
     private ConnectionLifecycle connectionLifecycle;
+
+    @Autowired
+    private ScriptedGitHub gitHub;
 
     @Autowired
     private RepositoryRepository repositoryRepository;
@@ -238,6 +243,64 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .expectBody(Void.class);
 
         assertThat(workspaceRepository.findByWorkspaceSlug("mentor-space")).isPresent();
+    }
+
+    /** A workspace that starts with a token GitHub refuses would never sync, and nobody would know why. */
+    @Test
+    @WithMentorUser
+    void shouldCreateNoWorkspaceWhenGitHubDoesNotConfirmTheToken() {
+        persistUser("mentor");
+        gitHub.refuseToken("ghp_revoked_at_creation");
+        gitHub.unknownAccount("no-such-org");
+
+        createGitHubWorkspace("token-refused", "refused-org", "ghp_revoked_at_creation", null)
+                .expectStatus()
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
+                .expectBody()
+                .jsonPath("$.detail")
+                .value(detail -> assertThat(detail).asString().startsWith("GitHub does not accept this token"));
+        createGitHubWorkspace("account-unknown", "no-such-org", "ghp_dummy_token_for_test", null)
+                .expectStatus()
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
+                .expectBody(Void.class);
+        createGitHubWorkspace("other-server", "org", "ghp_dummy_token_for_test", "https://github.example.com")
+                .expectStatus()
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
+                .expectBody(Void.class);
+
+        for (String slug : List.of("token-refused", "account-unknown", "other-server")) {
+            assertThat(workspaceRepository.findByWorkspaceSlug(slug)).isEmpty();
+        }
+    }
+
+    /** The erasure of a person renames their workspace only if it is stored as a person's. */
+    @Test
+    @WithMentorUser
+    void shouldStoreAPersonAsAPersonWhateverTheRequestSays() {
+        persistUser("mentor");
+        gitHub.person("octo-person");
+
+        createGitHubWorkspace("person-space", "octo-person", "ghp_dummy_token_for_test", null)
+                .expectStatus()
+                .isCreated()
+                .expectBody(Void.class);
+
+        assertThat(workspaceRepository.findByWorkspaceSlug("person-space"))
+                .get()
+                .extracting(Workspace::getAccountType)
+                .isEqualTo(AccountType.USER);
+    }
+
+    private WebTestClient.ResponseSpec createGitHubWorkspace(
+            String slug, String account, String token, @Nullable String serverUrl) {
+        return webTestClient
+                .post()
+                .uri("/workspaces")
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(new CreateWorkspaceRequestDTO(
+                        slug, slug, account, AccountType.ORG, IntegrationKind.GITHUB, token, serverUrl, null, null))
+                .exchange();
     }
 
     @Test

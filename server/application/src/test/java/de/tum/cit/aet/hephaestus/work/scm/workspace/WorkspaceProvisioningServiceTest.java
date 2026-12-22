@@ -21,10 +21,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
 import de.tum.cit.aet.hephaestus.connections.connection.GitLabSource;
-import de.tum.cit.aet.hephaestus.connections.provider.SelectedRepositoryVerifier;
 import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
@@ -36,6 +34,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipByLink;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
+import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind;
@@ -49,6 +48,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugService;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceMembershipsAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceRepositoryMonitorsAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceRootsAdapter;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryExclusion;
 import java.time.Clock;
 import java.util.List;
@@ -73,11 +73,15 @@ import org.springframework.transaction.support.DefaultTransactionStatus;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Mono;
 
 @ExtendWith(MockitoExtension.class)
 @Tag("unit")
 class WorkspaceProvisioningServiceTest {
+
+    private static final FirstSource.Confirmed AET_ORG =
+            new FirstSource.Confirmed("https://github.com", "aet-org", 1100L, AccountType.ORG, null, List.of());
 
     @Mock
     private WorkspaceRepository workspaceRepository;
@@ -107,7 +111,7 @@ class WorkspaceProvisioningServiceTest {
     private MembershipService workspaceMembershipService;
 
     @Mock
-    private ConnectWorkspace connect;
+    private FirstSource gitHub;
 
     @Mock
     private ConnectionSources sources;
@@ -145,20 +149,46 @@ class WorkspaceProvisioningServiceTest {
                 mock(PersonDataCopyFence.class),
                 memberships(),
                 workspaceMembershipService,
-                connect,
+                List.of(gitHub),
                 sources,
-                List.of(),
                 new ScmServerEndpointPolicy(
                         new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
                 WebClient.builder(),
-                List.of(),
                 List.of(),
                 new Transactions(),
                 List.of());
     }
 
+    /** Nothing else asks GitHub here: the owner is known and no repository is configured. */
+    @Test
+    void shouldCreateNothingForAKnownOwnerWhenGitHubRefusesTheToken() {
+        User owner = new User();
+        owner.setId(11L);
+        owner.setNativeId(1100L);
+        lenient()
+                .when(identityProviders.findId(IdentityProviderType.GITHUB, "https://github.com"))
+                .thenReturn(Optional.of(100L));
+        lenient().when(userRepository.findByLoginAndProviderId("aet-org", 100L)).thenReturn(Optional.of(owner));
+        when(workspaceRepository.existsByKind(WorkspaceKind.TEAM)).thenReturn(false);
+        when(gitHub.kind()).thenReturn(IntegrationKind.GITHUB);
+        when(gitHub.confirm(any())).thenThrow(new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT));
+
+        assertThatThrownBy(provisioningService::bootstrapDefaultPatWorkspace)
+                .isInstanceOf(ResponseStatusException.class);
+
+        verify(workspaceService, never()).createWorkspace(anyString(), anyString(), anyString(), any(), anyLong());
+        verify(gitHub, never()).attach(anyLong(), any(), anyString());
+    }
+
+    private void gitHubConfirms() {
+        when(gitHub.kind()).thenReturn(IntegrationKind.GITHUB);
+        when(gitHub.confirm(new FirstSource.Request("aet-org", null, "pat-token", null)))
+                .thenReturn(AET_ORG);
+    }
+
     @Test
     void bootstrapDefaultPatWorkspace_addsAdminAsMember() throws Exception {
+        gitHubConfirms();
         Workspace workspace = new Workspace();
         workspace.setWorkspaceSlug("aet-org");
         workspace.setDisplayName("AET Org");
@@ -201,12 +231,13 @@ class WorkspaceProvisioningServiceTest {
         verify(workspaceMembershipService).createMembership(workspace, 199L, Membership.WorkspaceRole.ADMIN);
         verify(workspaceService).createWorkspace(anyString(), anyString(), anyString(), any(), anyLong());
 
-        verify(connect).withGitHubToken(eq(1L), eq("aet-org"), isNull(), eq("pat-token"), anyString());
+        verify(gitHub).attach(1L, AET_ORG, "pat-token");
         assertThat(workspace.getId()).isEqualTo(1L);
     }
 
     @Test
     void bootstrapLeavesOutARepositoryThatNoWorkspaceMayHold() {
+        gitHubConfirms();
         workspaceProperties = new WorkspaceProperties(
                 true,
                 new WorkspaceProperties.DefaultProperties("aet-org", "pat-token", List.of("aet-org/reports")),
@@ -228,13 +259,11 @@ class WorkspaceProvisioningServiceTest {
                 mock(PersonDataCopyFence.class),
                 memberships(),
                 workspaceMembershipService,
-                connect,
+                List.of(gitHub),
                 sources,
-                List.of(),
                 new ScmServerEndpointPolicy(
                         new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
                 WebClient.builder(),
-                List.of(),
                 List.of(),
                 new Transactions(),
                 List.of(reports));
@@ -261,6 +290,7 @@ class WorkspaceProvisioningServiceTest {
 
     @Test
     void bootstrapDefaultPatWorkspace_noAdminPresent_doesNotInvokeMembershipCreation() {
+        gitHubConfirms();
         Workspace workspace = new Workspace();
         workspace.setWorkspaceSlug("aet-org");
         workspace.setDisplayName("AET Org");
@@ -377,13 +407,11 @@ class WorkspaceProvisioningServiceTest {
                 mock(PersonDataCopyFence.class),
                 memberships(),
                 workspaceMembershipService,
-                connect,
+                List.of(gitHub),
                 sources,
-                List.of(),
                 new ScmServerEndpointPolicy(
                         new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
                 WebClient.builder(),
-                List.of(),
                 List.of(),
                 new Transactions(),
                 List.of());
@@ -508,6 +536,7 @@ class WorkspaceProvisioningServiceTest {
 
     @Test
     void shouldRefuseToReuseAnErasedPersonsRowThatHoldsTheBootstrapLogin() {
+        gitHubConfirms();
         when(identityProviders.findId(IdentityProviderType.GITHUB, "https://github.com"))
                 .thenReturn(Optional.of(100L));
         User holder = new User();
@@ -525,13 +554,15 @@ class WorkspaceProvisioningServiceTest {
     }
 
     private WorkspaceProvisioningService serviceWith(ScmServerEndpointPolicy endpoints, String origin, String group) {
-        var verifier = mock(SelectedRepositoryVerifier.class);
-        when(verifier.kind()).thenReturn(IntegrationKind.GITLAB);
-        when(verifier.resolveAccountId("token", origin, group)).thenAnswer(invocation -> {
-            assertThat(TransactionSynchronizationManager.isActualTransactionActive())
-                    .isFalse();
-            return 42L;
-        });
+        var gitLab = mock(FirstSource.class);
+        when(gitLab.kind()).thenReturn(IntegrationKind.GITLAB);
+        when(gitLab.confirm(new FirstSource.Request(group, origin, "token", null)))
+                .thenAnswer(invocation -> {
+                    assertThat(TransactionSynchronizationManager.isActualTransactionActive())
+                            .isFalse();
+                    return new FirstSource.Confirmed(
+                            origin, group, 42L, AccountType.ORG, RepositorySelection.ALL, List.of());
+                });
         Workspace created = new Workspace();
         created.setId(91L);
         lenient()
@@ -566,12 +597,10 @@ class WorkspaceProvisioningServiceTest {
                 mock(PersonDataCopyFence.class),
                 memberships(),
                 workspaceMembershipService,
-                connect,
+                List.of(gitLab),
                 sources,
-                List.of(),
                 endpoints,
                 WebClient.builder(),
-                List.of(verifier),
                 List.of(),
                 new Transactions(),
                 List.of());
@@ -596,7 +625,7 @@ class WorkspaceProvisioningServiceTest {
     }
 
     private WorkspaceRootsAdapter roots() {
-        return new WorkspaceRootsAdapter(workspaceRepository, workspaceMembershipService);
+        return new WorkspaceRootsAdapter(workspaceRepository, workspaceMembershipService, mock());
     }
 
     private WorkspaceRepositoryMonitorsAdapter monitors() {

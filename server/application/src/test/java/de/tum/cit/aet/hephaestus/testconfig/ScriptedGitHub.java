@@ -49,6 +49,8 @@ public final class ScriptedGitHub implements ExchangeFunction {
     private final Map<String, String> lostAnswers = new ConcurrentHashMap<>();
     private final Set<String> refusedTokens = ConcurrentHashMap.newKeySet();
     private final Map<String, Long> readableRepositories = new ConcurrentHashMap<>();
+    private final Set<String> people = ConcurrentHashMap.newKeySet();
+    private final Set<String> unknownAccounts = ConcurrentHashMap.newKeySet();
 
     private record PendingReview(String parent, String id, String body, String commit, AtomicBoolean submitted) {
         PendingReview withBody(String edited) {
@@ -123,26 +125,54 @@ public final class ScriptedGitHub implements ExchangeFunction {
         return "PR_" + nameWithOwner + "#" + number;
     }
 
+    /** GitHub names this account as a person. It names every other one as an organization. */
+    public void person(String login) {
+        people.add(login);
+    }
+
+    /** GitHub has no account with this name. */
+    public void unknownAccount(String login) {
+        unknownAccounts.add(login);
+    }
+
     /**
-     * GitHub's REST budget endpoint, which the provider asks once per scope before its first GraphQL call. It
-     * answers that request alone and passes every other one on.
+     * The REST reads that the application makes on its way to the GraphQL endpoint: the budget, which the provider asks
+     * once per scope before its first call, and the account of a new workspace, read with its token. Every other
+     * request passes on.
      */
-    public ExchangeFilterFunction restRateLimit() {
-        return (request, next) -> request.url().getHost().equals("api.github.com")
-                        && request.url().getPath().equals("/rate_limit")
-                ? Mono.just(ClientResponse.create(HttpStatus.OK)
-                        .header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
-                        .body(json.writeValueAsString(Map.of(
-                                "resources", Map.of("graphql", Map.of("limit", 5000, "remaining", 5000, "reset", 0)))))
-                        .build())
-                : next.exchange(request);
+    public ExchangeFilterFunction rest() {
+        return (request, next) -> {
+            if (!request.url().getHost().equals("api.github.com")) return next.exchange(request);
+            String path = request.url().getPath();
+            if (path.equals("/rate_limit"))
+                return ok(Map.of("resources", Map.of("graphql", Map.of("limit", 5000, "remaining", 5000, "reset", 0))));
+            if (path.startsWith("/users/")
+                    && request.headers().getFirst(HttpHeaders.AUTHORIZATION) instanceof String authorization) {
+                String login = path.substring("/users/".length());
+                if (refusedTokens.contains(authorization)) return empty(HttpStatus.UNAUTHORIZED);
+                if (unknownAccounts.contains(login)) return empty(HttpStatus.NOT_FOUND);
+                return ok(Map.of("id", 9_000, "type", people.contains(login) ? "User" : "Organization"));
+            }
+            return next.exchange(request);
+        };
+    }
+
+    private Mono<ClientResponse> ok(Map<String, Object> body) {
+        return Mono.just(ClientResponse.create(HttpStatus.OK)
+                .header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
+                .body(json.writeValueAsString(body))
+                .build());
+    }
+
+    private static Mono<ClientResponse> empty(HttpStatus status) {
+        return Mono.just(ClientResponse.create(status).build());
     }
 
     @Override
     public Mono<ClientResponse> exchange(ClientRequest request) {
         if (refusedTokens.contains(
                 Objects.requireNonNullElse(request.headers().getFirst(HttpHeaders.AUTHORIZATION), "")))
-            return Mono.just(ClientResponse.create(HttpStatus.UNAUTHORIZED).build());
+            return empty(HttpStatus.UNAUTHORIZED);
         return body(request).map(body -> {
             JsonNode document = json.readTree(body);
             var matcher = OPERATION.matcher(document.path("query").asString());

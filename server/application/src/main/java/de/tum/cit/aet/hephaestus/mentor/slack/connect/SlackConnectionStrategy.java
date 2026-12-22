@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthClient.OAuthV2Access;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackWorkspaceContentEraser;
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import java.net.URI;
@@ -96,7 +97,7 @@ public class SlackConnectionStrategy implements ConnectionStrategy {
     @Override
     public ConnectInitiation.RedirectToVendor initiate(InitiateRequest request) {
         if (clientId.isBlank()) {
-            throw new IllegalStateException(
+            throw new InvalidInputException(
                     "Slack is not set up on this instance. Ask your instance operator to set it up.");
         }
         SignedState state =

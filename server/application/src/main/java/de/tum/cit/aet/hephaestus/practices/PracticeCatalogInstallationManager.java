@@ -7,9 +7,11 @@ import de.tum.cit.aet.hephaestus.workspaces.events.WorkspaceCreatedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.time.Instant;
-import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 @Component
 @ConditionalOnServerRole
@@ -42,8 +44,12 @@ public class PracticeCatalogInstallationManager {
         this.practiceRepository = practiceRepository;
     }
 
-    @EventListener
-    @Transactional
+    /**
+     * Runs before the commit of the transaction that creates the workspace, so no workspace commits without its
+     * practices. The creation holds the catalog lock, which every workspace shares, only for the copy and the commit.
+     */
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    @Transactional(propagation = Propagation.MANDATORY)
     public void onWorkspaceCreated(WorkspaceCreatedEvent event) {
         installCatalog(event.workspaceId());
     }

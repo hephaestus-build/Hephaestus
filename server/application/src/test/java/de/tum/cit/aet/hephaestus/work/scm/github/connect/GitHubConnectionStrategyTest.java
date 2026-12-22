@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubProperties;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubUserAuthorizationException;
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.GitHubInstallationBinding;
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.adoption.GitHubInstallationReader;
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
@@ -117,7 +118,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
 
         assertThatThrownBy(() -> strategy()
                         .initiate(new ConnectionStrategy.InitiateRequest(7L, IntegrationKind.GITHUB, null, null, 7L)))
-                .isInstanceOf(IllegalStateException.class)
+                .isInstanceOf(InvalidInputException.class)
                 .hasMessageContaining("sign-in is not set up");
         verifyNoInteractions(oauthStates);
     }
@@ -126,7 +127,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
     void shouldRefuseToInitiateWhenNoInstallationUrlIsConfigured() {
         assertThatThrownBy(() -> strategy(null)
                         .initiate(new ConnectionStrategy.InitiateRequest(7L, IntegrationKind.GITHUB, null, null, 7L)))
-                .isInstanceOf(IllegalStateException.class)
+                .isInstanceOf(InvalidInputException.class)
                 .hasMessageContaining("We could not start the GitHub App installation");
     }
 
@@ -134,7 +135,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
     void shouldRefuseToInitiateWhenTheAppHasNoSigningKey() {
         assertThatThrownBy(() -> strategy(INSTALL_URL, null)
                         .initiate(new ConnectionStrategy.InitiateRequest(7L, IntegrationKind.GITHUB, null, null, 7L)))
-                .isInstanceOf(IllegalStateException.class)
+                .isInstanceOf(InvalidInputException.class)
                 .hasMessageContaining("We could not start the GitHub App installation");
         verifyNoInteractions(oauthStates);
     }

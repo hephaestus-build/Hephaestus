@@ -2117,7 +2117,7 @@ export type CreateWorkspaceRequest = {
 	 */
 	accountLogin: string;
 	/**
-	 * Type of account (USER or ORG)
+	 * Type of account (USER or ORG). The workspace stores the type that the provider reports.
 	 */
 	accountType: AccountType;
 	/**
@@ -2141,7 +2141,7 @@ export type CreateWorkspaceRequest = {
 	 */
 	selectedProjectIds?: Array<number>;
 	/**
-	 * For GitLab, the default GitLab instance this server reads from, which is also used when omitted; any other instance is refused.
+	 * The server that this instance reads: https://github.com for GitHub, or its default GitLab instance. Used when omitted; any other server is refused.
 	 */
 	serverUrl?: string;
 	/**
@@ -18949,6 +18949,26 @@ export type CreateWorkspaceData = {
 };
 
 export type CreateWorkspaceErrors = {
+	/**
+	 * The request is not valid. The answer names each field to correct.
+	 */
+	400: ProblemDetail;
+	/**
+	 * Only an instance admin may create a workspace here, the account has no link to the provider, or the provider is not enabled
+	 */
+	403: ProblemDetail;
+	/**
+	 * The slug is taken, or the account does not have exactly one link to the server of the provider
+	 */
+	409: ProblemDetail;
+	/**
+	 * The provider refused the token, or did not find the account or a repository. Nothing was created.
+	 */
+	422: ProblemDetail;
+	/**
+	 * The provider gave no answer that confirms or refuses the token. Nothing was created.
+	 */
+	502: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */

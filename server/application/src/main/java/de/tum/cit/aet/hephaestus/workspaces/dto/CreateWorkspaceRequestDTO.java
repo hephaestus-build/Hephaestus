@@ -51,7 +51,8 @@ public record CreateWorkspaceRequestDTO(
         @Nullable
         String accountLogin,
 
-        @NotNull(message = "Account type is required") @Schema(description = "Type of account (USER or ORG)")
+        @NotNull(message = "Account type is required")
+        @Schema(description = "Type of account (USER or ORG). The workspace stores the type that the provider reports.")
         AccountType accountType,
 
         @NotNull(message = "Integration kind is required")
@@ -71,7 +72,7 @@ public record CreateWorkspaceRequestDTO(
 
         @Schema(
                 description =
-                        "For GitLab, the default GitLab instance this server reads from, which is also used when omitted; any other instance is refused.",
+                        "The server that this instance reads: https://github.com for GitHub, or its default GitLab instance. Used when omitted; any other server is refused.",
                 example = "https://gitlab.example.com")
         @Nullable
         @ScmServerUrl

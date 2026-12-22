@@ -98,6 +98,20 @@ public class DatabaseTestUtils {
     }
 
     /**
+     * Runs {@code creation} while the last group of the practice catalog has a slug that no workspace accepts, so the
+     * copy into a new workspace fails after it wrote other groups.
+     */
+    public void withFailingCatalogCopy(Runnable creation) {
+        jdbc.update("INSERT INTO catalog_entry(entry_type, slug, definition, position)"
+                + " VALUES ('GROUP', 'Refused Slug', '{\"name\": \"Refused\"}', 9999)");
+        try {
+            creation.run();
+        } finally {
+            jdbc.update("DELETE FROM catalog_entry WHERE slug = 'Refused Slug'");
+        }
+    }
+
+    /**
      * Empties every application table and deletes the fixture system secrets. The ledger listener of each cached test
      * context can read a table at any moment, and a read locks its tables in its own order. The cleanup therefore never
      * waits for another transaction: it gets all of its locks at once or starts again, so it is not part of a deadlock

@@ -3941,7 +3941,8 @@ export const CreateWorkspaceRequestSchema = {
 		},
 		accountType: {
 			$ref: "#/components/schemas/AccountType",
-			description: "Type of account (USER or ORG)",
+			description:
+				"Type of account (USER or ORG). The workspace stores the type that the provider reports.",
 		},
 		displayName: {
 			type: "string",
@@ -3982,7 +3983,7 @@ export const CreateWorkspaceRequestSchema = {
 		serverUrl: {
 			type: "string",
 			description:
-				"For GitLab, the default GitLab instance this server reads from, which is also used when omitted; any other instance is refused.",
+				"The server that this instance reads: https://github.com for GitHub, or its default GitLab instance. Used when omitted; any other server is refused.",
 			example: "https://gitlab.example.com",
 		},
 		workspaceSlug: {

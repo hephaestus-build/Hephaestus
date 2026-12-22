@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentRunController;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmProxyController;
 import de.tum.cit.aet.hephaestus.architecture.conditions.WorkspaceParameters;
 import de.tum.cit.aet.hephaestus.architecture.conditions.WorkspaceQueryParameters;
-import de.tum.cit.aet.hephaestus.connections.connection.PatWorkspaceRegistryController;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthCallbackController;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookController;
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.adoption.GitHubInstallationClaimController;
@@ -324,7 +323,6 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             PublicActivityOnboardingController.class,
             // Create and list workspaces, and check a GitLab token, before a workspace exists.
             WorkspaceRegistryController.class,
-            PatWorkspaceRegistryController.class,
             GitLabPreflightController.class,
             // Unauthenticated provider deliveries and redirects. The workspace comes from the verified payload or the
             // signed state, never from the request.
@@ -666,7 +664,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                                         "Comment", // Through PR -> repository.organization.workspaceId
                                         "Commit", // Through repository.organization.workspaceId
                                         "BotCommand", // BotCommandReceivedEvent carries workspaceId directly
-                                        "WorkspaceCreatedEvent", // Carries workspaceId + kind
+                                        "WorkspaceCreatedEvent", // Carries workspaceId directly
                                         "ConnectionCredentialsReplacedEvent", // Carries workspaceId and connectionId
                                         // explicitly
                                         "IntegrationAttentionChangedEvent", // Carries an explicit workspaceId and

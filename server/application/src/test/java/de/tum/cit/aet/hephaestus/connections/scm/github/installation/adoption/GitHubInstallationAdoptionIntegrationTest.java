@@ -243,6 +243,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(workspaceMembershipRepository.findByWorkspace_IdAndId_AccountId(workspace.getId(), id(admin)))
                 .map(Membership::getRole)
                 .contains(Membership.WorkspaceRole.OWNER);
+        assertThat(workspace.getPracticeCatalogInstalledAt()).isNotNull();
         GitHubInstallationRequest request = request();
         assertThat(request.getStatus()).isEqualTo(GitHubInstallationRequestStatus.ADOPTED);
         assertThat(request.getWorkspaceId()).isEqualTo(workspace.getId());

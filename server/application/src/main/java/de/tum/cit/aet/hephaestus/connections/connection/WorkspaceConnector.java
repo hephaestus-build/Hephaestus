@@ -132,19 +132,16 @@ public class WorkspaceConnector implements ConnectWorkspace {
             String displayName,
             String token,
             String correlationId) {
-        Connection connection = connectionRepository
-                .findByWorkspaceIdAndKindAndInstanceKey(workspaceId, kind, instanceKey)
-                .orElseGet(() -> create(workspaceId, kind, instanceKey, config, displayName));
+        if (token.isBlank()) throw new IllegalArgumentException("A connection by token needs the token");
         var cause = new Cause(
                 "PAT_PROVISIONED",
                 "SYSTEM",
                 "scm-connection-provisioner",
                 correlationId,
                 "Provisioned PAT connection on workspace creation");
-        if (connection.getState() != IntegrationState.ACTIVE) {
-            connection = connectionLifecycle.connectNew(connection, cause);
-        }
-        if (!token.isBlank()) credentials.store(connection, new BearerToken(token, null), cause);
+        Connection connection =
+                connectionLifecycle.connectNew(create(workspaceId, kind, instanceKey, config, displayName), cause);
+        credentials.store(connection, new BearerToken(token, null), cause);
     }
 
     private Connection create(

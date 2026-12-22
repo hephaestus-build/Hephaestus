@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubProperties;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubUserAuthorizationException;
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.GitHubInstallationBinding;
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.adoption.GitHubInstallationReader;
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser;
 import java.net.URI;
@@ -79,11 +80,11 @@ public class GitHubConnectionStrategy implements ConnectionStrategy {
     public ConnectInitiation.RedirectToVendor initiate(InitiateRequest request) {
         String installationUrl = app.installationUrl();
         if (app.id() <= 0 || installationUrl == null || !app.hasSigningKey()) {
-            throw new IllegalStateException(
+            throw new InvalidInputException(
                     "We could not start the GitHub App installation because it is not set up on this instance. Ask your instance operator to set it up.");
         }
         if (!userAuthorization.isConfigured()) {
-            throw new IllegalStateException(
+            throw new InvalidInputException(
                     "We could not verify the GitHub App installation because its sign-in is not set up on this instance. Ask your instance operator to set it up.");
         }
         SignedState state = oauthStates.issue(request.workspaceId(), IntegrationKind.GITHUB, request.actorAccountId());

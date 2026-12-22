@@ -7,12 +7,16 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccountRefusedException;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.exception.InvalidWorkspaceSlugException;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolationException;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -140,7 +144,8 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void createWorkspaceAssignsOwnerMembership() {
         User owner = persistUser("OwnerLogin");
 
-        Workspace workspace = createWorkspace("acme-org", "Acme Org", "acme", AccountType.ORG, owner);
+        Workspace workspace =
+                workspaceService.createWorkspace("acme-org", "Acme Org", "acme", AccountType.ORG, owner.getId());
 
         assertThat(workspace.getWorkspaceSlug()).isEqualTo("acme-org");
         assertThat(workspace.getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
@@ -206,6 +211,46 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(connectionService.findActiveBearerToken(promoted.getId(), IntegrationKind.GITHUB))
                 .as("App-mode Connections do not store a bearer credential blob")
                 .isEmpty();
+        assertThat(promoted.getPracticeCatalogInstalledAt())
+                .as("a workspace that exists already keeps the practices it has")
+                .isNull();
+    }
+
+    @Test
+    void shouldCreateAnInstallationsWorkspaceWithThePracticesOnceAndOnTheNextTryAfterAFailedCopy() {
+        long installation = 998894L;
+        long organization = 998895L;
+        String login = "installed-practices";
+        Supplier<@Nullable Workspace> event = () -> installationProvisioning.createOrUpdateFromInstallation(
+                installation,
+                organization,
+                login,
+                GitHubInstallationAccountKind.ORGANIZATION,
+                null,
+                RepositorySelection.ALL);
+
+        databaseTestUtils.withFailingCatalogCopy(
+                () -> assertThatThrownBy(event::get).isInstanceOf(InvalidInputException.class));
+        assertThat(workspaceRepository.findAllByAccountLoginIgnoreCase(login))
+                .as("nothing is left of the first try")
+                .isEmpty();
+
+        Workspace created = event.get();
+        assertNotNull(created);
+        assertThat(created.getWorkspaceSlug()).isEqualTo(login);
+        assertThat(practices(created)).isNotEmpty();
+
+        // A catalog practice is missing now. A later event of the installation does not bring it back.
+        List<Long> before = practices(created);
+        jdbc.update("UPDATE practice SET slug = 'our-own' WHERE id = ?", before.getFirst());
+        event.get();
+        assertThat(practices(created)).isEqualTo(before);
+        assertThat(workspaceRepository.findAllByAccountLoginIgnoreCase(login)).hasSize(1);
+    }
+
+    private List<Long> practices(Workspace workspace) {
+        return jdbc.queryForList(
+                "SELECT id FROM practice WHERE workspace_id = ? ORDER BY id", Long.class, workspace.getId());
     }
 
     /** An optional caller catches a refused identity and still commits its own work (#6185). */

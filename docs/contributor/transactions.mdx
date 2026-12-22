@@ -173,6 +173,9 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   Each lock names only the lease epoch and token, and the time is read after the last lock.
   A control pass reads its overdue requests without a lock, and then reads each request's rule again after it holds the request.
   PostgreSQL: "The best defense against deadlocks is generally to avoid them by being certain that all applications using a database acquire locks on multiple objects in a consistent order."
+- The lock of the practice catalog (`CatalogLock`) comes before the row of an existing workspace.
+  The creation of a workspace takes it last, before the commit and after its own new workspace row.
+  No other holder of the catalog lock can wait for that row, because it is not committed yet.
 - Every mentor eraser locks its mentor rows before its first delete, each table in one pass by id: sources, requests, events, effects, messages, then places.
   A member's erasure step locks the account's rows, and a workspace purge or a Slack disconnect locks the workspace's rows (`mentor_lock_workspace_rows`).
   The workspace's rows include those that no source holds, such as a sealed review's request.
@@ -205,6 +208,7 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   The copy fence also comes before the connection row.
   A connection activation waits for it first, because it registers a namespace.
   An admin connect or reconnect, an OAuth completion, a GitHub installation and the bootstrap of a default workspace take it before their first row.
+  The creation of a workspace with a token does too.
   A GitHub installation and its OAuth completion then lock the installation ID, before any workspace or connection row.
   Each OAuth completion then locks the workspace row, so two first connections take turns.
   Next it share-locks the account row of the person who connects, and reads that person's role again.
