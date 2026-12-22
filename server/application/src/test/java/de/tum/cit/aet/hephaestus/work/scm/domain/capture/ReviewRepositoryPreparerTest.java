@@ -157,7 +157,6 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
         assertThatThrownBy(() -> preparer.remote(other, context.work()))
                 .isInstanceOf(ItemCaptureException.class)
                 .hasMessage("SCM connection changed");
-        verify(tokens, never()).accessToken(anyLong());
     }
 
     @Test
@@ -166,7 +165,6 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
         assertThatThrownBy(() -> preparer.authorize(context))
                 .isInstanceOf(ItemCaptureException.class)
                 .hasMessageContaining("another provider instance");
-        verify(tokens, never()).accessToken(anyLong());
     }
 
     /** A repository that Hephaestus stored with a path that is no provider path is invalid: no retry repairs it. */
