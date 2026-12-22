@@ -156,6 +156,7 @@ ResultRepository#withoutFeedbackBasis ALL_ROWS NEVER_SERVED the retention job fi
 ResultSourceKindsChange#record ALL_ROWS NEVER_SERVED a Liquibase upgrade task records each stored result's source kinds; it serves no row
 ReviewItemCopiedIdentityRepository#findCustody ALL_ROWS NEVER_SERVED source authorization reads the copy custody of review items to decide whether their sources may still be read; never shown
 ReviewItemCopiedIdentityRepository#findPeopleOfResults ALL_ROWS NEVER_SERVED feedback preparation names everyone whom a result of the workspace copied when no receipt vouches for a piece; identities only, never shown
+ReviewItemRepository#candidateRefusals ONE_REVIEW the refusal reason of each done practice of the reviews that the summary page or trace history already selected for the reader; reason codes only
 ReviewItemRepository#countByWorkspaceIdAndReviewIdAndPracticeId ALL_ROWS NEVER_SERVED the scan store counts the pairs of the review it writes; a count, no text
 ReviewItemRepository#countEndedPracticesByJob ALL_ROWS NEVER_SERVED the assignment store counts ended practices of a job it writes; a count, no text
 ReviewItemRepository#coveragePairs ONE_REVIEW the file coverage of one review whose audience its route checked; pair states and paths of that review only

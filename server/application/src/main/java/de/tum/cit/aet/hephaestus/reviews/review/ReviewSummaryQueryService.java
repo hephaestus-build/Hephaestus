@@ -267,6 +267,9 @@ public class ReviewSummaryQueryService {
         final Map<Long, PracticeVersionFacts> versionById;
         final Map<UUID, List<PracticeScriptRunDTO>> scriptsByReview;
         final Map<UUID, Map<Long, ReviewItemRepository.PracticeCounts>> memberCounts = new HashMap<>();
+        /** The reason of each done practice whose run produced only refused candidates. */
+        final Map<UUID, Map<Long, String>> candidateRefusals;
+
         final Map<UUID, Map<Long, ReviewRepository.ResultCounts>> results = new HashMap<>();
         final Map<UUID, ReviewFeedbackCountsDTO> feedback;
         final ReviewReferences.PageRefs refs;
@@ -299,6 +302,7 @@ public class ReviewSummaryQueryService {
                     .collect(Collectors.toSet());
             versionById = practices.versions(ws, versionIds);
             scriptsByReview = scripts.forReviews(ws, ids);
+            candidateRefusals = members.candidateRefusals(ws, ids, null);
             members.practiceCounts(ws, ids)
                     .forEach(row -> memberCounts
                             .computeIfAbsent(row.getReviewId(), ignored -> new HashMap<>())
@@ -497,6 +501,7 @@ public class ReviewSummaryQueryService {
     private static List<ReviewPracticeDTO> practices(Review review, List<ReviewPractice> rows, SummaryReads reads) {
         var counts = reads.memberCounts.getOrDefault(review.getId(), Map.of());
         var scriptRows = reads.scriptsByReview.getOrDefault(review.getId(), List.of());
+        var refusals = reads.candidateRefusals.getOrDefault(review.getId(), Map.of());
         return rows.stream()
                 .map(a -> {
                     var p = Objects.requireNonNull(reads.practicesById.get(a.getPracticeId()));
@@ -511,7 +516,7 @@ public class ReviewSummaryQueryService {
                                     : a.getPracticeVersionId().toString(),
                             v == null ? null : v.number(),
                             a.getStatus(),
-                            ReviewWithholdings.shownToStaff(a.getReason()),
+                            ReviewWithholdings.shownToStaff(a.shownReason(refusals.get(a.getPracticeId()))),
                             itemCounts,
                             reads.resultCounts(review.getId(), a.getPracticeId()),
                             scriptRows.stream()

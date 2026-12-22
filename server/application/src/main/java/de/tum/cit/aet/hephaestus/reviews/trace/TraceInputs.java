@@ -17,6 +17,7 @@ record TraceInputs(
         FeedbackMode feedbackMode,
         @Nullable ReviewRefDTO review,
         @Nullable ReviewPractice assignment,
+        @Nullable String candidateRefusal,
         List<Result> results) {
     public TraceInputs {
         results = List.copyOf(results);

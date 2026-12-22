@@ -13,7 +13,9 @@ final class PracticeTraceDeriver {
 
     static PracticeTraceEntryDTO derive(TraceInputs input) {
         var assignment = input.assignment();
-        var reason = assignment == null ? null : ReviewWithholdings.shownToStaff(assignment.getReason());
+        var reason = assignment == null
+                ? null
+                : ReviewWithholdings.shownToStaff(assignment.shownReason(input.candidateRefusal()));
         return new PracticeTraceEntryDTO(
                 input.practiceSlug(),
                 input.feedbackMode(),

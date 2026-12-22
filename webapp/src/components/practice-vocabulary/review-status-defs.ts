@@ -280,7 +280,8 @@ export const REVIEW_PRACTICE_STATUS_DEFS: StatusDefs<ReviewPracticeStatus> = {
 		label: "Done",
 		icon: CircleCheckIcon,
 		badgeVariant: "success",
-		description: "It recorded its observations.",
+		description:
+			"Its review finished. Hephaestus recorded each observation, or refused it for the reason shown.",
 	},
 	WITHHELD: {
 		label: "Withheld",

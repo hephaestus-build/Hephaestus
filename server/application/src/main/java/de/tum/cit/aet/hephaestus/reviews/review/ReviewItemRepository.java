@@ -2,12 +2,15 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
+import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -83,6 +86,42 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
         long getChecked();
 
         long getWithheld();
+    }
+
+    /**
+     * Each practice of the given reviews whose run produced candidates and kept none, because admission refused them,
+     * with the reason of one refusal. Closure ends such a practice done and stores no reason
+     * ({@link ReviewClosure}); a reader shows this reason in its place. It is read from the membership, so an erasure
+     * that removes the membership removes the reason with it. With an item, only that item's memberships count: a
+     * practice of a scan has one for each file, and one file's refusal says nothing about another.
+     */
+    @Query(value = """
+        SELECT review_id AS reviewId,practice_id AS practiceId,
+          MIN(reason) FILTER(WHERE state='WITHHELD' AND reason IN (:refusals)) AS reason
+        FROM review_item WHERE workspace_id=:ws AND review_id IN (:ids)
+          AND (CAST(:item AS bigint) IS NULL OR item_id=:item)
+        GROUP BY review_id,practice_id
+        HAVING COUNT(*) FILTER(WHERE state IN ('JUDGED','REUSED','TRIED'))=0
+          AND COUNT(*) FILTER(WHERE state='WITHHELD' AND reason IN (:refusals))>0
+        """, nativeQuery = true)
+    List<PracticeRefusal> candidateRefusals(
+            long ws, Collection<UUID> ids, @Nullable Long item, Collection<String> refusals);
+
+    default Map<UUID, Map<Long, String>> candidateRefusals(long ws, Collection<UUID> ids, @Nullable Long item) {
+        if (ids.isEmpty()) return Map.of();
+        var byReview = new HashMap<UUID, Map<Long, String>>();
+        candidateRefusals(ws, ids, item, CandidateRefusal.wireValues())
+                .forEach(row -> byReview.computeIfAbsent(row.getReviewId(), ignored -> new HashMap<>())
+                        .put(row.getPracticeId(), row.getReason()));
+        return byReview;
+    }
+
+    interface PracticeRefusal {
+        UUID getReviewId();
+
+        long getPracticeId();
+
+        String getReason();
     }
 
     interface ReviewPracticeCounts extends PracticeCounts {

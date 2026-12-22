@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestRejected;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.QuestionAnswer;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.QuestionAnswersDTO;
@@ -222,6 +223,9 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
 
     @Autowired
     EndedVersionAssignments endedVersions;
+
+    @Autowired
+    ReviewSummaryQueryService summaries;
 
     @Autowired
     ReviewItemRepository memberRows;
@@ -999,7 +1003,8 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     void shouldFinishTheTrialPracticeExactlyWhenItsRunProducedACandidate(TrialEnd end) {
         var pending = admissions.pending(
                 scenario, Instant.now(), scenarioAccountId, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
-        if (end == TrialEnd.POLICY_AT_ADMISSION || end == TrialEnd.POLICY_AT_STAGING) teamAudience(pending);
+        boolean team = end == TrialEnd.POLICY_AT_ADMISSION || end == TrialEnd.POLICY_AT_STAGING;
+        if (team) teamAudience(pending);
         running(pending, 1);
         long ws = pending.review().getWorkspaceId();
         var id = new ReviewAssignmentId(
@@ -1086,6 +1091,32 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         assertThat(practice.admitted()).isEqualTo(end == TrialEnd.KEPT_AT_ADMISSION);
         assertThat(practice.status()).isEqualTo(end.practice);
         assertThat(practice.reason()).isEqualTo(end.reason);
+        // A done practice whose candidate was refused shows the refusal's reason, read from the membership.
+        var member = memberStateAndReason(pending);
+        var refusal = end.practice.equals("DONE") && end != TrialEnd.KEPT_AT_ADMISSION
+                ? member.substring("WITHHELD ".length())
+                : null;
+        if (refusal != null)
+            assertThat(CandidateRefusal.isWireValue(refusal)).as(member).isTrue();
+        if (end == TrialEnd.REFUSED_AT_VERIFICATION) assertThat(refusal).isEqualTo("quote_unverified");
+        // A team review may hide its list of practices, so only the other paths read it here.
+        if (!team) assertThat(shownReason(ws, id.reviewId())).isEqualTo(refusal != null ? refusal : end.reason);
+        // An erasure that removes the membership removes the shown refusal with it.
+        assertThat(jdbc.sql("DELETE FROM review_item WHERE workspace_id = :ws AND review_id = :review")
+                        .param("ws", ws)
+                        .param("review", id.reviewId())
+                        .update())
+                .isOne();
+        if (!team) assertThat(shownReason(ws, id.reviewId())).isEqualTo(end.reason);
+    }
+
+    /** The reason that the review's list of practices shows for its one practice. */
+    private @Nullable String shownReason(long ws, UUID review) {
+        return summaries
+                .summary(reviews.findByIdAndWorkspaceId(review, ws).orElseThrow())
+                .practices()
+                .getFirst()
+                .reason();
     }
 
     private record PracticeEnd(

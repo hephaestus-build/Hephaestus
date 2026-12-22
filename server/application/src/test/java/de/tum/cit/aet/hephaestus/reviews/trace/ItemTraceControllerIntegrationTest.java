@@ -1,10 +1,13 @@
 package de.tum.cit.aet.hephaestus.reviews.trace;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.time.Instant;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -76,6 +79,44 @@ class ItemTraceControllerIntegrationTest extends BaseIntegrationTest {
                 .expectBody()
                 .jsonPath("$.practices[0].feedbackMode")
                 .isEqualTo("OFF");
+    }
+
+    @Test
+    void shouldGiveADonePracticeTheRefusalOfItsObservationUntilTheMembershipIsErased(@Autowired JdbcTemplate jdbc) {
+        var result = data.result(scenario, ResultOutcome.MET, Instant.now());
+        data.withheldAtCreation(scenario, result);
+        long workspace = result.getWorkspaceId();
+        UUID review = result.getReviewId();
+        jdbc.update("UPDATE review_practice SET status='DONE' WHERE workspace_id=? AND review_id=?", workspace, review);
+        assertThat(jdbc.update(
+                        "UPDATE review_item SET reason='quote_unverified'"
+                                + " WHERE workspace_id=? AND review_id=? AND state='WITHHELD'",
+                        workspace,
+                        review))
+                .isOne();
+        String path = "/practices/items/" + result.getItemId() + "/trace";
+        String kept = "$.practices[?(@.practiceSlug=='" + scenario.practice().getSlug() + "')].withheldReasons[*]";
+
+        get(path)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.practices.length()")
+                .isEqualTo(2)
+                .jsonPath("$.practices[*].withheldReasons[*].reason")
+                .isEqualTo("quote_unverified")
+                .jsonPath(kept)
+                .isEmpty();
+
+        // An erasure that removes the membership removes the refusal with it.
+        jdbc.update(
+                "DELETE FROM review_item WHERE workspace_id=? AND review_id=? AND state='WITHHELD'", workspace, review);
+        get(path)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.practices[*].withheldReasons[*]")
+                .isEmpty();
     }
 
     @Test
