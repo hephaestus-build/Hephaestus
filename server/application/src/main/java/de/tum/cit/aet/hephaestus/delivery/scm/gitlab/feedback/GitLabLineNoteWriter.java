@@ -224,7 +224,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
             } catch (IllegalStateException unavailable) {
                 return notSent(target, publication, CopyNotSentReason.TARGET_UNAVAILABLE, Level.WARN);
             }
-            String project = projectUrl(access, mr);
+            String project = GitLabNotesApi.projectUrl(access, mr);
             var scan = indexCopies(workspace, access, mr, publication.notes(), target);
             var found = packageReceipts(workspace, access, mr, publication, scan);
             if (!found.isEmpty()) {
@@ -510,7 +510,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                         summary.copyId(),
                         CopyDisposition.PRESERVED_EXISTING,
                         externalRef,
-                        projectUrl(access, mr) + "/-/merge_requests/" + mr.iid() + "#note_" + id,
+                        GitLabNotesApi.projectUrl(access, mr) + "/-/merge_requests/" + mr.iid() + "#note_" + id,
                         true,
                         null,
                         thread));
@@ -674,11 +674,6 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
         return found;
     }
 
-    // Encode each project segment independently so namespace slashes retain their structure.
-    private static String projectUrl(ServerAccess access, MrCoordinates mr) {
-        return access.serverUrl() + "/" + GitLabDiscussionNotes.encodedPath(mr.projectPath());
-    }
-
     // A range copy names its placement; a body without it is an end-line copy, as written before ranges.
     private String lineBody(Footer footer, LineNote item) {
         if (!item.anchor().ranged()) return postedBody(footer, item);
@@ -795,7 +790,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                     : ScmVersion.reviewedHead(target.version());
             return revision == null
                     ? null
-                    : locationBody(footer, projectUrl(access, mr), revision, item.anchor(), item);
+                    : locationBody(footer, GitLabNotesApi.projectUrl(access, mr), revision, item.anchor(), item);
         });
     }
 
@@ -815,7 +810,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                     ? null
                     : locationBody(
                             footer,
-                            projectUrl(access, mr),
+                            GitLabNotesApi.projectUrl(access, mr),
                             revision,
                             edit.note().anchor(),
                             edit.note());

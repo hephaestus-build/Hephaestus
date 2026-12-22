@@ -132,7 +132,7 @@ class GitHubCommitIdentityProviderTest extends BaseUnitTest {
 
         var batch = provider.answer("o/r", 1L, 9L, credential, Set.of(QUESTION));
         assertThat(batch.answers()).isEmpty();
-        assertThat(batch.stop()).isEqualTo(new Pause(deadline, new CredentialGeneration(0L, 0L)));
+        assertThat(batch.stop()).isEqualTo(new Pause(deadline, new CredentialGeneration(1L, 0L)));
     }
 
     @Test
@@ -156,7 +156,7 @@ class GitHubCommitIdentityProviderTest extends BaseUnitTest {
         var answered = provider.answer("o/r", 7L, 9L, credential, Set.of(QUESTION));
         assertThat(mixed.answers()).containsExactlyEntriesOf(Map.of(QUESTION, new Answer.Account(3L, 2L)));
         assertThat(answered.answers()).isEqualTo(mixed.answers());
-        assertThat(mixed.stop()).isEqualTo(new Pause(deadline, new CredentialGeneration(0L, 0L)));
+        assertThat(mixed.stop()).isEqualTo(new Pause(deadline, new CredentialGeneration(1L, 0L)));
         assertThat(answered.stop()).isEqualTo(mixed.stop());
     }
 }

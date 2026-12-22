@@ -59,6 +59,23 @@ erDiagram
         BIGINT connection_version "NOT NULL"
     }
 
+    GithubInstallationRequest {
+        BIGINT installation_id PK
+        BIGINT account_id
+        VARCHAR(16) account_kind "NOT NULL"
+        VARCHAR(255) account_login
+        TIMESTAMPTZ decided_at
+        BIGINT decided_by_account_id FK
+        TIMESTAMPTZ received_at "NOT NULL"
+        VARCHAR(16) status "NOT NULL"
+        BIGINT workspace_id FK
+    }
+
+    GithubWebhookRedeliveryPosition {
+        BIGINT id PK
+        TIMESTAMPTZ read_from "NOT NULL"
+    }
+
     OauthStateNonce {
         VARCHAR(32) nonce PK
         BIGINT workspace_id FK "NOT NULL"
@@ -145,6 +162,8 @@ erDiagram
     ProviderResourceRepair ||--o{ ConnectionProviderRepair : has
     Connection ||--o{ ConnectionProviderRepair : has
     Workspace ||--o{ ConnectionProviderRepair : has
+    Account ||--o{ GithubInstallationRequest : has
+    Workspace ||--o{ GithubInstallationRequest : has
     Account ||--o{ OauthStateNonce : has
     Connection ||--o{ OauthStateNonce : has
     Workspace ||--o{ ProviderEvent : has

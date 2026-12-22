@@ -9,7 +9,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
@@ -139,10 +138,17 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
                 .isInstanceOf(ItemCaptureException.class)
                 .hasMessage("Repository belongs to another provider instance");
 
+        var row = mock(ScmItemQueryRepository.MonitorRow.class);
+        when(row.getServerUrl()).thenReturn(origin());
         var queries = mock(ScmItemQueryRepository.class);
+        when(queries.monitored(
+                        WORKSPACE,
+                        ScmItemEvents.REPOSITORY.value(),
+                        manifest().kind().name()))
+                .thenReturn(List.of(row));
         assertThat(new ScmMonitoredRepositoryQuery(queries, connections).repositories(WORKSPACE))
                 .isEmpty();
-        verifyNoInteractions(queries);
+        verify(row).getServerUrl();
     }
 
     @Test

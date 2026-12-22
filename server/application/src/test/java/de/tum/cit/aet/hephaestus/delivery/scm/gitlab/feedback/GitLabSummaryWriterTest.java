@@ -300,7 +300,6 @@ class GitLabSummaryWriterTest extends BaseUnitTest {
                                 Map.of(), List.of(GraphQlResponses.error(ABSENT_OR_REFUSED, "updateNote")))
                         : GraphQlResponses.of(
                                 Map.of("updateNote", Map.of("errors", List.of(ABSENT_OR_REFUSED))), List.of())));
-        when(gitLabProvider.forScope(1L)).thenReturn(client);
         when(gitLabProvider.forWrites(eq(1L), any())).thenReturn(client);
     }
 

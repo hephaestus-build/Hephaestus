@@ -83,6 +83,7 @@ class GitHubFirstSource implements FirstSource {
     }
 
     /** GitHub refuses a bad token on every read, so one read confirms the token and names the account. */
+    @SuppressWarnings("PMD.PreserveStackTrace") // The reason names what GitHub refused. The cause can quote its answer.
     private Account read(String login, String token) {
         Account account;
         try {

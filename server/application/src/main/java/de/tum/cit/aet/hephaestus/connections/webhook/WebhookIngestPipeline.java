@@ -170,12 +170,14 @@ public class WebhookIngestPipeline {
     /**
      * A verifier returns a result for every request, so an exception is a fault of the server. The error advice answers
      * some types, such as {@link IllegalArgumentException}, with a client error, after which Hephaestus does not ask
-     * GitHub to redeliver the event. It answers this type with 500. It also logs the exception, so this one names only
-     * the type of the fault and where it occurred: the message of the fault can quote the unauthenticated body.
+     * GitHub to redeliver the event. It answers this type with 500. It also logs the exception, so this one shows
+     * where the fault occurred and not its message, which can quote the unauthenticated body. The server log omits the
+     * message of every exception, so the type of the fault has a line of its own.
      */
     private static IllegalStateException verifierFault(IntegrationKind kind, RuntimeException fault) {
-        var reported = new IllegalStateException("Signature check failed for kind=" + kind + ": "
-                + fault.getClass().getName());
+        log.error(
+                "Signature check failed for kind={}: {}", kind, fault.getClass().getName());
+        var reported = new IllegalStateException("Signature check failed for kind=" + kind);
         reported.setStackTrace(fault.getStackTrace());
         return reported;
     }

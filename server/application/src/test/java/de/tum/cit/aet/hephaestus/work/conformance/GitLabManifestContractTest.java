@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.conformance;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -58,7 +60,7 @@ class GitLabManifestContractTest extends ScmManifestContractTest {
     @Override
     Summary summary(ScmFeedbackTargetResolver targets, HttpGraphQlClient client) {
         var provider = mock(GitLabGraphQlClientProvider.class);
-        when(provider.forScope(WORKSPACE)).thenReturn(client);
+        when(provider.forWrites(eq(WORKSPACE), any())).thenReturn(client);
         return new Summary(
                 ScriptedGitLabNotes.summaryWriter(provider, mock(OutboundEgressGuard.class), targets),
                 new SummaryHandle("gid://gitlab/Note/789", null));

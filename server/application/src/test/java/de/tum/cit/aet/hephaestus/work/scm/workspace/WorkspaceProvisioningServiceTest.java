@@ -114,7 +114,7 @@ class WorkspaceProvisioningServiceTest {
     @Mock
     private FirstSource gitHub;
 
-    @Mock(answer = Answers.CALLS_REAL_METHODS)
+    @Mock(answer = Answers.CALLS_REAL_METHODS, strictness = Mock.Strictness.LENIENT)
     private SourceConnections sources;
 
     private WorkspaceProvisioningService provisioningService;

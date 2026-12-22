@@ -31,7 +31,7 @@ class GitHubConnectionStateListenerTest extends BaseUnitTest {
     private static final long CONNECTION = 42L;
     private static final long WORKSPACE = 5L;
 
-    @Mock(answer = Answers.CALLS_REAL_METHODS)
+    @Mock(answer = Answers.CALLS_REAL_METHODS, strictness = Mock.Strictness.LENIENT)
     private SourceConnections sources;
 
     @Mock

@@ -30,6 +30,7 @@ public final class GraphQlWrite implements ProviderWriteGuard {
      * Throws {@link OutboundEgressSuppressedException} only if nothing left the server. The transport repeats a failed
      * attempt: when the guard refuses the repetition, the first attempt may have arrived, so the outcome is unknown.
      */
+    @SuppressWarnings("PMD.PreserveStackTrace") // The refusal is the cause of the failure, not a new exception.
     public @Nullable ClientGraphQlResponse send(GraphQlClient.RequestSpec request, Duration timeout) {
         try {
             return request.execute().block(timeout);

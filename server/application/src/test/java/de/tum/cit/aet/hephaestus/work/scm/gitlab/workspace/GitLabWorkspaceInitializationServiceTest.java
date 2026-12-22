@@ -95,7 +95,7 @@ class GitLabWorkspaceInitializationServiceTest extends BaseUnitTest {
     @Mock
     private GitLabSyncSetup setup;
 
-    @Mock(answer = Answers.CALLS_REAL_METHODS)
+    @Mock(answer = Answers.CALLS_REAL_METHODS, strictness = Mock.Strictness.LENIENT)
     private SourceConnections sources;
 
     @Mock

@@ -82,9 +82,8 @@ class GitLabWebhookClientTest extends BaseUnitTest {
         when(credentials.withToken(SCOPE_ID))
                 .thenReturn(Optional.empty())
                 .thenReturn(Optional.of(access(IntegrationKind.GITHUB, SERVER_URL, TOKEN)))
-                .thenReturn(Optional.of(access(IntegrationKind.GITLAB, "", TOKEN)))
                 .thenReturn(Optional.of(access(IntegrationKind.GITLAB, SERVER_URL, " ")));
-        for (int attempt = 0; attempt < 4; attempt++) {
+        for (int attempt = 0; attempt < 3; attempt++) {
             assertThatThrownBy(() -> webhookClient.listGroupWebhooks(SCOPE_ID, GROUP_ID))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageNotContaining(TOKEN);

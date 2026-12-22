@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Answers.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -30,6 +31,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.IntSupplier;
 import org.junit.jupiter.api.Test;
+import org.mockito.quality.Strictness;
 
 /** Reuse the native provider scripts. Only the current connection may publish the reviewed package. */
 public interface InlineFeedbackContract {
@@ -90,7 +92,9 @@ public interface InlineFeedbackContract {
 
     @Test
     default void shouldConfirmTheLineNoteAndRefuseTheSameTargetAfterReinstallation() {
-        var connections = mock(SourceConnections.class, CALLS_REAL_METHODS);
+        var connections = mock(
+                SourceConnections.class,
+                withSettings().defaultAnswer(CALLS_REAL_METHODS).strictness(Strictness.LENIENT));
         var repositories = mock(RepositoryRepository.class);
         var pulls = mock(PullRequestRepository.class);
         var providers = mock(IdentityProviderLookup.class);

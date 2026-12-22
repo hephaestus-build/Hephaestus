@@ -99,6 +99,11 @@ class GitLabNotesApi {
         return authorized(access, GitLabDiffVersionReader.mergeRequestApi(access.serverUrl(), mr) + path);
     }
 
+    /** The project's page. Each segment is encoded on its own, so the slashes of the namespace stay. */
+    static String projectUrl(ServerAccess access, MrCoordinates mr) {
+        return access.serverUrl() + "/" + GitLabDiscussionNotes.encodedPath(mr.projectPath());
+    }
+
     static Request discussion(ServerAccess access, MrCoordinates mr, String discussion) {
         return mergeRequest(access, mr, "/discussions/" + discussion);
     }

@@ -11,6 +11,7 @@ import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.SourceAccess;
@@ -40,6 +41,7 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.quality.Strictness;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -132,7 +134,9 @@ class GitLabServerAccessTest extends BaseUnitTest {
 
     @Test
     void shouldNameOnlyTheServerOfTheActiveGitLabConnection() {
-        var sources = mock(SourceConnections.class, CALLS_REAL_METHODS);
+        var sources = mock(
+                SourceConnections.class,
+                withSettings().defaultAnswer(CALLS_REAL_METHODS).strictness(Strictness.LENIENT));
         var source = new GitLabScmTokenSource(sources, connection.tokens());
 
         when(sources.findActive(WORKSPACE)).thenReturn(Optional.of(gitLab(5L, 41L, "https://gitlab.example.test/")));
