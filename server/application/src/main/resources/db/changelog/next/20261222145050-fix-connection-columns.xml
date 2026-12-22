@@ -153,7 +153,7 @@ CREATE TABLE public.connection_hook (
     ownership_hash varchar(64),
     CONSTRAINT connection_hookPK PRIMARY KEY (id),
     -- A group webhook and a subscription name no project, so a registration holds at most one of them.
-    CONSTRAINT uq_connection_hook_project UNIQUE NULLS NOT DISTINCT (registration_id, project_id),
+    CONSTRAINT uq_connection_hook_project UNIQUE NULLS NOT DISTINCT (registration_id, workspace_id, target, project_id),
     CONSTRAINT sfk_connection_hook_registration FOREIGN KEY (registration_id, workspace_id, target)
         REFERENCES public.connection_hook_registration (id, workspace_id, target) ON DELETE CASCADE,
     CONSTRAINT ck_connection_hook_target CHECK (target IN ('GROUP', 'PROJECT', 'SUBSCRIPTION')),

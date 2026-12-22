@@ -20,7 +20,7 @@ import org.jspecify.annotations.Nullable;
         uniqueConstraints =
                 @UniqueConstraint(
                         name = "uq_connection_hook_project",
-                        columnNames = {"registration_id", "project_id"}),
+                        columnNames = {"registration_id", "workspace_id", "target", "project_id"}),
         indexes = @Index(name = "idx_connection_hook_native", columnList = "native_id, target"))
 public class ConnectionHook {
     @Id
