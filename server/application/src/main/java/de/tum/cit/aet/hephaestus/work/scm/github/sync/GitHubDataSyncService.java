@@ -1039,6 +1039,8 @@ public class GitHubDataSyncService {
         try {
             return commitAuthorEnrichmentService.enrichCommitAuthors(
                     repository.getId(), repository.getNameWithOwner(), syncTarget.scopeId(), providerId, repository);
+        } catch (ConnectionEndedException e) {
+            throw e;
         } catch (Exception e) {
             log.warn(
                     "Commit author enrichment failed: repoId={}, error={}",
@@ -1063,6 +1065,8 @@ public class GitHubDataSyncService {
         try {
             return commitMetadataEnrichmentService.enrichCommitMetadata(
                     repository.getId(), repository.getNameWithOwner(), syncTarget.scopeId());
+        } catch (ConnectionEndedException e) {
+            throw e;
         } catch (Exception e) {
             log.warn(
                     "Commit metadata enrichment failed: repoId={}, error={}",

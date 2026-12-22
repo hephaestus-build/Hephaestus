@@ -4,8 +4,12 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.LARGE_PAGE_SIZE;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -51,6 +55,7 @@ public class GitHubLabelSyncService {
     private final RepositoryRepository repositoryRepository;
     private final GitHubGraphQlClientProvider graphQlClientProvider;
     private final GitHubLabelProcessor labelProcessor;
+    private final SourceWrites sourceWrites;
     private final LabelRepository labelRepository;
     private final GitHubSyncProperties syncProperties;
     private final GitHubExceptionClassifier exceptionClassifier;
@@ -60,6 +65,7 @@ public class GitHubLabelSyncService {
             RepositoryRepository repositoryRepository,
             GitHubGraphQlClientProvider graphQlClientProvider,
             GitHubLabelProcessor labelProcessor,
+            SourceWrites sourceWrites,
             LabelRepository labelRepository,
             GitHubSyncProperties syncProperties,
             GitHubExceptionClassifier exceptionClassifier,
@@ -67,6 +73,7 @@ public class GitHubLabelSyncService {
         this.repositoryRepository = repositoryRepository;
         this.graphQlClientProvider = graphQlClientProvider;
         this.labelProcessor = labelProcessor;
+        this.sourceWrites = sourceWrites;
         this.labelRepository = labelRepository;
         this.syncProperties = syncProperties;
         this.exceptionClassifier = exceptionClassifier;
@@ -97,6 +104,7 @@ public class GitHubLabelSyncService {
         String name = parsedName.get().name();
 
         try {
+            SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
             HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
             List<GitHubLabelDTO> fetched = new ArrayList<>();
             PaginationResult result = paginationHelper.paginate(PaginationRequest.<GHLabelConnection>builder()
@@ -129,7 +137,7 @@ public class GitHubLabelSyncService {
                         result.pagesProcessed());
             }
             // Each label commits in its own transaction (GitHubLabelProcessor#process), after GitHub has answered.
-            LabelWrite written = writeLabels(scopeId, repositoryId, fetched, result.isComplete());
+            LabelWrite written = writeLabels(grant, repositoryId, fetched, result.isComplete());
 
             log.info(
                     "Completed label sync: repoName={}, labelCount={}, removedCount={}, pagesProcessed={}, completed={}, scopeId={}",
@@ -140,7 +148,7 @@ public class GitHubLabelSyncService {
                     result.isComplete(),
                     scopeId);
             return written.synced();
-        } catch (InstallationNotFoundException e) {
+        } catch (InstallationNotFoundException | ConnectionEndedException e) {
             // Re-throw to abort the entire sync operation
             throw e;
         } catch (Exception e) {
@@ -187,22 +195,24 @@ public class GitHubLabelSyncService {
     private record LabelWrite(int synced, int removed) {}
 
     /** Stores the labels that GitHub listed, and removes the stale ones if the listing is complete. */
-    private LabelWrite writeLabels(Long scopeId, Long repositoryId, List<GitHubLabelDTO> fetched, boolean complete) {
+    private LabelWrite writeLabels(
+            SourceGrant grant, Long repositoryId, List<GitHubLabelDTO> fetched, boolean complete) {
         Repository repository = repositoryRepository.findById(repositoryId).orElse(null);
         if (repository == null) {
             return new LabelWrite(0, 0);
         }
-        ProcessingContext context = ProcessingContext.forSync(scopeId, repository, IdentityProviderType.GITHUB);
+        ProcessingContext context =
+                ProcessingContext.forSync(grant.workspaceId(), repository, IdentityProviderType.GITHUB);
         Set<String> syncedNames = new HashSet<>();
         int synced = 0;
         for (GitHubLabelDTO dto : fetched) {
-            Label label = labelProcessor.process(dto, repository, context);
+            Label label = sourceWrites.write(grant, () -> labelProcessor.process(dto, repository, context));
             if (label != null) {
                 synced++;
                 syncedNames.add(label.getName());
             }
         }
-        int removed = complete ? removeStaleLabels(repositoryId, syncedNames, context) : 0;
+        int removed = complete ? removeStaleLabels(grant, repositoryId, syncedNames, context) : 0;
         return new LabelWrite(synced, removed);
     }
 
@@ -213,12 +223,14 @@ public class GitHubLabelSyncService {
      * bidirectional relationships (issue-label associations) before deletion.
      * Direct repository.delete() would leave orphaned references in join tables.
      *
+     * @param grant the connection that authorized the listing
      * @param repositoryId the repository ID
      * @param syncedNames the set of label names that were synced from GitHub
      * @param context processing context for domain events
      * @return number of stale labels removed
      */
-    private int removeStaleLabels(Long repositoryId, Set<String> syncedNames, ProcessingContext context) {
+    private int removeStaleLabels(
+            SourceGrant grant, Long repositoryId, Set<String> syncedNames, ProcessingContext context) {
         List<Label> existingLabels = labelRepository.findAllByRepository_Id(repositoryId);
         int removedCount = 0;
 
@@ -226,7 +238,10 @@ public class GitHubLabelSyncService {
             // If label name was not in the sync results, it's stale
             if (!syncedNames.contains(existingLabel.getName())) {
                 // Use processor.delete() to properly clear issue relationships before deletion
-                labelProcessor.delete(existingLabel.getId(), context);
+                sourceWrites.write(grant, () -> {
+                    labelProcessor.delete(existingLabel.getId(), context);
+                    return null;
+                });
                 removedCount++;
                 log.debug(
                         "Removed stale label: labelName={}, repoId={}",

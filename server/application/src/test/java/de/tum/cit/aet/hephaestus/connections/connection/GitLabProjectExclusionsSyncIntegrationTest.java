@@ -114,7 +114,7 @@ class GitLabProjectExclusionsSyncIntegrationTest extends AbstractWorkspaceIntegr
             assertThat(exclusions(workspace).stopReceipt(PROJECT_ID)).contains(secondReceipt);
             assertThat(stops.find(workspace.getId()))
                     .contains(new StoppedProjects(
-                            connection.getId(),
+                            connection.grant(),
                             "https://gitlab.example.test",
                             List.of(new Stop(PROJECT_ID, secondReceipt))));
         } finally {

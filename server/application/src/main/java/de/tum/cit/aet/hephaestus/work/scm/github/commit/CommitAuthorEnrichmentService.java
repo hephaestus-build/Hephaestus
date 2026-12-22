@@ -6,14 +6,18 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstan
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_RETRIES;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.api.SourceAccess;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.util.CommitUtils;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
@@ -120,6 +124,7 @@ public class CommitAuthorEnrichmentService {
     private final GitHubGraphQlSyncCoordinator graphQlSyncCoordinator;
     private final GitHubExceptionClassifier exceptionClassifier;
     private final GitHubUserProcessor userProcessor;
+    private final SourceWrites sourceWrites;
     private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
 
@@ -328,8 +333,9 @@ public class CommitAuthorEnrichmentService {
                 nameWithOwner);
 
         // Fetch commit authors in batches via GraphQL
+        SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
         Map<String, String> emailToLogin =
-                fetchCommitAuthorsBatched(nameWithOwner, scopeId, validShas, shaToEmail, providerId);
+                fetchCommitAuthorsBatched(grant, nameWithOwner, scopeId, validShas, shaToEmail, providerId);
 
         // Bulk update: for each email → login, resolve login → user_id,
         // then update all commits with that email
@@ -343,7 +349,8 @@ public class CommitAuthorEnrichmentService {
             }
             Long userId = authorResolver.resolveByLogin(login, providerId);
             if (userId != null) {
-                int updated = commitRepository.bulkUpdateAuthorIdByEmail(email, repositoryId, userId);
+                int updated = sourceWrites.write(
+                        grant, () -> commitRepository.bulkUpdateAuthorIdByEmail(email, repositoryId, userId));
                 enriched += updated;
                 log.debug(
                         "Enriched {} commits author via GraphQL: userId={}, repoId={}", updated, userId, repositoryId);
@@ -358,7 +365,8 @@ public class CommitAuthorEnrichmentService {
             }
             Long userId = authorResolver.resolveByLogin(login, providerId);
             if (userId != null) {
-                int updated = commitRepository.bulkUpdateCommitterIdByEmail(email, repositoryId, userId);
+                int updated = sourceWrites.write(
+                        grant, () -> commitRepository.bulkUpdateCommitterIdByEmail(email, repositoryId, userId));
                 enriched += updated;
                 log.debug(
                         "Enriched {} commits committer via GraphQL: userId={}, repoId={}",
@@ -390,7 +398,12 @@ public class CommitAuthorEnrichmentService {
      * @return map from email to GitHub login
      */
     private Map<String, String> fetchCommitAuthorsBatched(
-            String nameWithOwner, Long scopeId, List<String> shas, Map<String, String> shaToEmail, Long providerId) {
+            SourceGrant grant,
+            String nameWithOwner,
+            Long scopeId,
+            List<String> shas,
+            Map<String, String> shaToEmail,
+            Long providerId) {
         Map<String, String> emailToLogin = new HashMap<>();
         Map<Long, GitHubUserDTO> usersToUpsert = new HashMap<>();
         String[] parts = nameWithOwner.split("/", 2);
@@ -426,7 +439,7 @@ public class CommitAuthorEnrichmentService {
                     response -> extractLoginsFromResponse(response, batch, shaToEmail, emailToLogin, usersToUpsert));
         }
 
-        upsertUsers(usersToUpsert, nameWithOwner, providerId);
+        upsertUsers(grant, usersToUpsert, nameWithOwner, providerId);
 
         return emailToLogin;
     }
@@ -824,7 +837,8 @@ public class CommitAuthorEnrichmentService {
         }
     }
 
-    private void upsertUsers(Map<Long, GitHubUserDTO> usersToUpsert, String nameWithOwner, Long providerId) {
+    private void upsertUsers(
+            SourceGrant grant, Map<Long, GitHubUserDTO> usersToUpsert, String nameWithOwner, Long providerId) {
         if (usersToUpsert.isEmpty()) {
             return;
         }
@@ -834,8 +848,10 @@ public class CommitAuthorEnrichmentService {
                 continue;
             }
             try {
-                userProcessor.ensureExists(dto, providerId);
+                sourceWrites.write(grant, () -> userProcessor.ensureExists(dto, providerId));
                 processed++;
+            } catch (ConnectionEndedException e) {
+                throw e;
             } catch (Exception e) {
                 log.debug(
                         "Failed to upsert user from commit enrichment: repo={}, userNativeId={}, error={}",

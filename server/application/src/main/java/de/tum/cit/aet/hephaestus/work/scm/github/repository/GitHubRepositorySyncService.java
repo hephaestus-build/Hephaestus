@@ -7,10 +7,14 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstan
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_RETRIES;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubRestApi;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.StaleRepositoryMetadataException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
@@ -47,7 +51,6 @@ import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.TransactionException;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
@@ -76,7 +79,7 @@ public class GitHubRepositorySyncService {
     private final GitHubGraphQlSyncCoordinator graphQlSyncHelper;
     private static final int MAX_RETRY_ATTEMPTS = 3;
     private final WebClient restClient;
-    private final TransactionTemplate transactionTemplate;
+    private final SourceWrites sourceWrites;
     // Absent in a role without the workspace filter, and such a role syncs no workspace's repository.
     private final List<RepositoryScopeFilter> scopeFilters;
     private final List<SyncTargetProvider> syncTargets;
@@ -92,7 +95,7 @@ public class GitHubRepositorySyncService {
             GitHubExceptionClassifier exceptionClassifier,
             GitHubGraphQlSyncCoordinator graphQlSyncHelper,
             @Qualifier("gitHubGraphQlWebClient") WebClient webClient,
-            TransactionTemplate transactionTemplate,
+            SourceWrites sourceWrites,
             List<RepositoryScopeFilter> scopeFilters,
             List<SyncTargetProvider> syncTargets) {
         this(
@@ -103,7 +106,7 @@ public class GitHubRepositorySyncService {
                 exceptionClassifier,
                 graphQlSyncHelper,
                 webClient,
-                transactionTemplate,
+                sourceWrites,
                 scopeFilters,
                 syncTargets,
                 Schedulers.parallel());
@@ -117,7 +120,7 @@ public class GitHubRepositorySyncService {
             GitHubExceptionClassifier exceptionClassifier,
             GitHubGraphQlSyncCoordinator graphQlSyncHelper,
             WebClient webClient,
-            TransactionTemplate transactionTemplate,
+            SourceWrites sourceWrites,
             List<RepositoryScopeFilter> scopeFilters,
             List<SyncTargetProvider> syncTargets,
             Scheduler timeouts) {
@@ -131,7 +134,7 @@ public class GitHubRepositorySyncService {
         this.syncProperties = syncProperties;
         this.exceptionClassifier = exceptionClassifier;
         this.graphQlSyncHelper = graphQlSyncHelper;
-        this.transactionTemplate = transactionTemplate;
+        this.sourceWrites = sourceWrites;
     }
 
     /**
@@ -209,6 +212,7 @@ public class GitHubRepositorySyncService {
         String repoName = parsedName.get().name();
 
         try {
+            SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
             HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
             ClientGraphQlResponse response = ScmGraphQlRead.execute(
                     Mono.defer(() -> client.documentName(QUERY_DOCUMENT)
@@ -310,8 +314,7 @@ public class GitHubRepositorySyncService {
             }
 
             // GitHub has answered: the write is its own short transaction, so no connection waits on GitHub.
-            Result result = Objects.requireNonNull(
-                    transactionTemplate.execute(status -> store(providerId, repoData, githubDatabaseId, read)));
+            Result result = sourceWrites.write(grant, () -> store(providerId, repoData, githubDatabaseId, read));
             if (!result.applied()) throw new StaleRepositoryMetadataException();
             Repository repository = Objects.requireNonNull(result.repository());
             log.info(
@@ -322,6 +325,7 @@ public class GitHubRepositorySyncService {
 
             return Optional.of(repository);
         } catch (InstallationNotFoundException
+                | ConnectionEndedException
                 | RepositoryNotFoundOnGitProviderException
                 | RepositoryIdentityMismatchException
                 | StaleRepositoryMetadataException e) {

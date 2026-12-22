@@ -10,10 +10,14 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstan
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.adaptPageSize;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -44,7 +48,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionTemplate;
 import reactor.core.publisher.Mono;
 import reactor.util.retry.Retry;
 
@@ -67,7 +70,7 @@ public class GitHubMilestoneSyncService {
     private final GitHubSyncProperties syncProperties;
     private final GitHubExceptionClassifier exceptionClassifier;
     private final GitHubGraphQlSyncCoordinator graphQlSyncHelper;
-    private final TransactionTemplate transactionTemplate;
+    private final SourceWrites sourceWrites;
     private static final int MAX_RETRY_ATTEMPTS = 3;
 
     public GitHubMilestoneSyncService(
@@ -78,7 +81,7 @@ public class GitHubMilestoneSyncService {
             GitHubSyncProperties syncProperties,
             GitHubExceptionClassifier exceptionClassifier,
             GitHubGraphQlSyncCoordinator graphQlSyncHelper,
-            TransactionTemplate transactionTemplate) {
+            SourceWrites sourceWrites) {
         this.milestoneRepository = milestoneRepository;
         this.repositoryRepository = repositoryRepository;
         this.graphQlClientProvider = graphQlClientProvider;
@@ -86,7 +89,7 @@ public class GitHubMilestoneSyncService {
         this.syncProperties = syncProperties;
         this.exceptionClassifier = exceptionClassifier;
         this.graphQlSyncHelper = graphQlSyncHelper;
-        this.transactionTemplate = transactionTemplate;
+        this.sourceWrites = sourceWrites;
     }
 
     /**
@@ -113,6 +116,7 @@ public class GitHubMilestoneSyncService {
         String owner = parsedName.get().owner();
         String name = parsedName.get().name();
 
+        SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
         List<FetchedMilestone> fetched = new ArrayList<>();
         // The processor lets a read begun after a milestone's last write settle an equal version.
         Instant readStartedAt = Instant.now();
@@ -234,7 +238,7 @@ public class GitHubMilestoneSyncService {
 
             complete = syncCompletedNormally;
             pagesProcessed = pageCount;
-        } catch (InstallationNotFoundException e) {
+        } catch (InstallationNotFoundException | ConnectionEndedException e) {
             // Re-throw to abort the entire sync operation
             throw e;
         } catch (Exception e) {
@@ -255,8 +259,8 @@ public class GitHubMilestoneSyncService {
                     pagesProcessed);
         }
         // A database failure propagates, so the caller's transient-failure retry gets a fresh transaction.
-        int totalSynced = Objects.requireNonNull(transactionTemplate.execute(
-                status -> writeMilestones(scopeId, repositoryId, fetched, complete, readStartedAt)));
+        int totalSynced = sourceWrites.write(
+                grant, () -> writeMilestones(scopeId, repositoryId, fetched, complete, readStartedAt));
 
         log.info(
                 "Completed milestone sync: repoName={}, milestoneCount={}, complete={}, scopeId={}",

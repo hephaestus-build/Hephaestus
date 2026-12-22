@@ -5,6 +5,8 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.RepositoryReads;
 import java.time.Instant;
@@ -23,7 +25,12 @@ public final class GitLabAdmissionTestFixtures {
     public static GitLabProjectAdmission.ConnectionRead connection(
             GitLabProjectAdmission admission, long workspaceId, long providerId, String group) {
         var read = new GitLabProjectAdmission.ConnectionRead(
-                1L, workspaceId, providerId, "https://gitlab.example", group, Map.of());
+                new ConnectionGrant(1L, IntegrationKind.GITLAB, 0L, 0L),
+                workspaceId,
+                providerId,
+                "https://gitlab.example",
+                group,
+                Map.of());
         lenient().when(admission.captureConnection(workspaceId, providerId)).thenReturn(Optional.of(read));
         lenient()
                 .when(admission.beginRepositoryReads(read))
@@ -58,7 +65,7 @@ public final class GitLabAdmissionTestFixtures {
         long repositoryId = repository.getId();
         String path = repository.getNameWithOwner();
         var connection = new GitLabProjectAdmission.ConnectionRead(
-                1L,
+                new ConnectionGrant(1L, IntegrationKind.GITLAB, 0L, 0L),
                 workspaceId,
                 1L,
                 "https://gitlab.example",

@@ -12,10 +12,14 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstan
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.adaptPageSize;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
@@ -56,7 +60,6 @@ import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.FieldAccessException;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionTemplate;
 import reactor.core.publisher.Mono;
 import reactor.util.retry.Retry;
 
@@ -94,7 +97,7 @@ public class GitHubPullRequestReviewCommentSyncService {
     private final GitHubUserProcessor userProcessor;
     private final GitHubSyncProperties syncProperties;
     private final GitHubExceptionClassifier exceptionClassifier;
-    private final TransactionTemplate transactionTemplate;
+    private final SourceWrites sourceWrites;
     private final GitHubGraphQlSyncCoordinator graphQlSyncHelper;
     private static final int MAX_RETRY_ATTEMPTS = 3;
 
@@ -106,7 +109,7 @@ public class GitHubPullRequestReviewCommentSyncService {
             GitHubSyncProperties syncProperties,
             GitHubExceptionClassifier exceptionClassifier,
             GitHubGraphQlSyncCoordinator graphQlSyncHelper,
-            TransactionTemplate transactionTemplate) {
+            SourceWrites sourceWrites) {
         this.threadRepository = threadRepository;
         this.graphQlClientProvider = graphQlClientProvider;
         this.commentProcessor = commentProcessor;
@@ -114,7 +117,7 @@ public class GitHubPullRequestReviewCommentSyncService {
         this.syncProperties = syncProperties;
         this.exceptionClassifier = exceptionClassifier;
         this.graphQlSyncHelper = graphQlSyncHelper;
-        this.transactionTemplate = transactionTemplate;
+        this.sourceWrites = sourceWrites;
     }
 
     /**
@@ -779,6 +782,8 @@ public class GitHubPullRequestReviewCommentSyncService {
         String owner = parsedName.get().owner();
         String name = parsedName.get().name();
 
+        SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
+
         HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
 
         log.debug(
@@ -894,7 +899,7 @@ public class GitHubPullRequestReviewCommentSyncService {
             // comparing its partial count against the full reviewThreads.totalCount is meaningless.
             // Early stops are already logged at their break sites above.
             read = SyncResult.ofListRead(hasNextPage, rateLimited, 0);
-        } catch (InstallationNotFoundException e) {
+        } catch (InstallationNotFoundException | ConnectionEndedException e) {
             throw e;
         } catch (FieldAccessException e) {
             if (isNotFoundError(e.getResponse(), "repository.pullRequest")) {
@@ -955,8 +960,7 @@ public class GitHubPullRequestReviewCommentSyncService {
         // above, so that a database error reaches the caller's retry.
         ThreadSync stored = fetched.isEmpty()
                 ? ThreadSync.NOTHING
-                : Objects.requireNonNull(
-                        transactionTemplate.execute(status -> writeThreads(fetched, pullRequest, scopeId)));
+                : sourceWrites.write(grant, () -> writeThreads(fetched, pullRequest, scopeId));
         log.debug(
                 "Completed remaining thread sync: repoName={}, prNumber={}, additionalComments={}",
                 safeNameWithOwner,

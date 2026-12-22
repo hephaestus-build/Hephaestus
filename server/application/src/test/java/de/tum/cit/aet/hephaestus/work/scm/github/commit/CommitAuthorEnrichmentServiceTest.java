@@ -16,6 +16,8 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.api.SourceAccess;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository;
@@ -94,6 +96,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                 graphQlSyncCoordinator,
                 exceptionClassifier,
                 userProcessor,
+                SourceWritesFixture.over(new PassThroughTransactionTemplate()),
                 eventPublisher,
                 Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
     }
@@ -117,6 +120,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                     graphQlSyncCoordinator,
                     new GitHubExceptionClassifier(new SimpleMeterRegistry()),
                     userProcessor,
+                    SourceWritesFixture.over(new PassThroughTransactionTemplate()),
                     eventPublisher,
                     Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
         }

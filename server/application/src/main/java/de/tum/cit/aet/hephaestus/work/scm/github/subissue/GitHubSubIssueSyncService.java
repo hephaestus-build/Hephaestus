@@ -11,11 +11,15 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstan
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
@@ -53,10 +57,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
 import reactor.core.publisher.Mono;
 import reactor.util.retry.Retry;
 
@@ -105,7 +106,7 @@ public class GitHubSubIssueSyncService {
     private final GitHubExceptionClassifier exceptionClassifier;
     private final SyncSchedulerProperties syncSchedulerProperties;
     private final GitHubIssueProcessor issueProcessor;
-    private final TransactionTemplate transactionTemplate;
+    private final SourceWrites sourceWrites;
     private final GitHubGraphQlSyncCoordinator graphQlSyncHelper;
     private final ApplicationEventPublisher events;
     private static final int MAX_RETRY_ATTEMPTS = 3;
@@ -120,7 +121,7 @@ public class GitHubSubIssueSyncService {
             GitHubExceptionClassifier exceptionClassifier,
             SyncSchedulerProperties syncSchedulerProperties,
             GitHubIssueProcessor issueProcessor,
-            PlatformTransactionManager transactionManager,
+            SourceWrites sourceWrites,
             GitHubGraphQlSyncCoordinator graphQlSyncHelper,
             ApplicationEventPublisher events) {
         this.issueRepository = issueRepository;
@@ -132,8 +133,7 @@ public class GitHubSubIssueSyncService {
         this.exceptionClassifier = exceptionClassifier;
         this.syncSchedulerProperties = syncSchedulerProperties;
         this.issueProcessor = issueProcessor;
-        this.transactionTemplate = new TransactionTemplate(transactionManager);
-        this.transactionTemplate.setPropagationBehavior(Propagation.REQUIRES_NEW.value());
+        this.sourceWrites = sourceWrites;
         this.graphQlSyncHelper = graphQlSyncHelper;
         this.events = events;
     }
@@ -245,7 +245,7 @@ public class GitHubSubIssueSyncService {
         if (targets.isEmpty()) {
             log.debug("No repositories found for scope: scopeId={}", scopeId);
             // Still update timestamp to prevent repeated empty checks
-            transactionTemplate.executeWithoutResult(status -> updateSyncTimestamp(scopeId));
+            updateSyncTimestamp(scopeId);
             return 0;
         }
 
@@ -254,6 +254,7 @@ public class GitHubSubIssueSyncService {
                 .orElseThrow(() -> new IllegalStateException("IdentityProvider not found for type=GITHUB, serverUrl="
                         + PersonSourceNamespace.GITHUB_DEFAULT_URL));
         Long providerId = Objects.requireNonNull(provider);
+        SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
         HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
 
         log.info("Starting sub-issue sync: scopeId={}, repoCount={}", scopeId, targets.size());
@@ -280,7 +281,9 @@ public class GitHubSubIssueSyncService {
             }
 
             try {
-                totalLinked += syncSubIssuesForRepository(client, repoOpt.get(), scopeId);
+                totalLinked += syncSubIssuesForRepository(grant, client, repoOpt.get(), scopeId);
+            } catch (ConnectionEndedException e) {
+                throw e;
             } catch (InstallationNotFoundException e) {
                 log.warn("Installation not found for scope {}, skipping sub-issue sync", scopeId);
                 return 0;
@@ -300,7 +303,7 @@ public class GitHubSubIssueSyncService {
 
         // Only update timestamp if at least some repos succeeded
         if (failedRepoCount < targets.size()) {
-            transactionTemplate.executeWithoutResult(status -> updateSyncTimestamp(scopeId));
+            updateSyncTimestamp(scopeId);
         }
 
         log.info(
@@ -316,7 +319,8 @@ public class GitHubSubIssueSyncService {
         syncTargetProvider.updateScopeSyncTimestamp(scopeId, SyncTargetProvider.SyncType.SUB_ISSUES, Instant.now());
     }
 
-    private int syncSubIssuesForRepository(HttpGraphQlClient client, Repository repository, Long scopeId) {
+    private int syncSubIssuesForRepository(
+            SourceGrant grant, HttpGraphQlClient client, Repository repository, Long scopeId) {
         Optional<RepositoryOwnerAndName> parsedName = GitHubRepositoryNameParser.parse(repository.getNameWithOwner());
         if (parsedName.isEmpty()) {
             log.warn(
@@ -459,9 +463,8 @@ public class GitHubSubIssueSyncService {
                         ? issueConnection.getNodes().size()
                         : 0;
 
-                linkedCount +=
-                        transactionTemplate.execute(status -> processIssueNodes(issueConnection, repository, scopeId));
-            } catch (InstallationNotFoundException e) {
+                linkedCount += sourceWrites.write(grant, () -> processIssueNodes(issueConnection, repository, scopeId));
+            } catch (InstallationNotFoundException | ConnectionEndedException e) {
                 // Re-throw to abort the entire sync operation
                 throw e;
             } catch (Exception e) {
@@ -493,12 +496,7 @@ public class GitHubSubIssueSyncService {
         return linkedCount;
     }
 
-    /**
-     * Process a page of issues in a separate transaction.
-     * <p>
-     * Using REQUIRES_NEW ensures each page is committed independently,
-     * providing better resilience if a single page fails.
-     */
+    /** Processes a page of issues. The caller runs each page in its own transaction. */
     int processIssueNodes(GHIssueConnection issueConnection, Repository repository, Long scopeId) {
         if (issueConnection.getNodes() == null) {
             return 0;

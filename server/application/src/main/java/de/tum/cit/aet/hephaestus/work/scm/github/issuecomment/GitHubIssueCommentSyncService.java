@@ -11,10 +11,14 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstan
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.adaptPageSize;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -44,7 +48,6 @@ import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.FieldAccessException;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionTemplate;
 import reactor.core.publisher.Mono;
 import reactor.util.retry.Retry;
 
@@ -85,7 +88,7 @@ public class GitHubIssueCommentSyncService {
     private final GitHubSyncProperties syncProperties;
     private final GitHubExceptionClassifier exceptionClassifier;
     private final GitHubGraphQlSyncCoordinator graphQlSyncHelper;
-    private final TransactionTemplate transactionTemplate;
+    private final SourceWrites sourceWrites;
     private static final int MAX_RETRY_ATTEMPTS = 3;
     private static final int PARENT_REPAIR_CHUNK = 1000;
 
@@ -96,14 +99,14 @@ public class GitHubIssueCommentSyncService {
             GitHubExceptionClassifier exceptionClassifier,
             GitHubGraphQlSyncCoordinator graphQlSyncHelper,
             RepositoryRepository repositoryRepository,
-            TransactionTemplate transactionTemplate) {
+            SourceWrites sourceWrites) {
         this.graphQlClientProvider = graphQlClientProvider;
         this.commentProcessor = commentProcessor;
         this.syncProperties = syncProperties;
         this.exceptionClassifier = exceptionClassifier;
         this.graphQlSyncHelper = graphQlSyncHelper;
         this.repositoryRepository = repositoryRepository;
-        this.transactionTemplate = transactionTemplate;
+        this.sourceWrites = sourceWrites;
     }
 
     /**
@@ -178,6 +181,8 @@ public class GitHubIssueCommentSyncService {
         String queryDocument = isPullRequest ? PULL_REQUEST_QUERY_DOCUMENT : QUERY_DOCUMENT;
         String parentPath = isPullRequest ? PULL_REQUEST_PARENT_PATH : ISSUE_PARENT_PATH;
         String commentsPath = parentPath + ".comments";
+
+        SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
 
         HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
 
@@ -301,7 +306,7 @@ public class GitHubIssueCommentSyncService {
                 hasMore = pageInfo != null && Boolean.TRUE.equals(pageInfo.getHasNextPage());
                 cursor = pageInfo != null ? pageInfo.getEndCursor() : null;
                 retryAttempt = 0;
-            } catch (InstallationNotFoundException e) {
+            } catch (InstallationNotFoundException | ConnectionEndedException e) {
                 throw e;
             } catch (FieldAccessException e) {
                 if (isNotFoundError(e.getResponse(), parentPath)) {
@@ -343,8 +348,7 @@ public class GitHubIssueCommentSyncService {
 
         int totalSynced = fetched.isEmpty()
                 ? 0
-                : Objects.requireNonNull(transactionTemplate.execute(
-                        status -> storeComments(fetched, repositoryId, issue.getNumber(), scopeId)));
+                : sourceWrites.write(grant, () -> storeComments(fetched, repositoryId, issue.getNumber(), scopeId));
         log.debug(
                 "Completed remaining comment sync: repoName={}, issueNumber={}, additionalComments={}",
                 safeNameWithOwner,

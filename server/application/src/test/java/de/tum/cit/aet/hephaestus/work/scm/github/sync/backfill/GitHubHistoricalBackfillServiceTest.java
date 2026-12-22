@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
@@ -191,7 +192,7 @@ class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
                 mock(GitHubIssueCommentSyncService.class),
                 mock(PullRequestRepository.class),
                 repositoryRepository,
-                transactionTemplate,
+                SourceWritesFixture.over(transactionTemplate),
                 Runnable::run // synchronous executor for tests
                 ,
                 mock(ActivityLedgerRepair.class),

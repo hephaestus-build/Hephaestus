@@ -9,9 +9,12 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstan
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_RETRIES;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.adaptPageSize;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -48,7 +51,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionTemplate;
 import reactor.core.publisher.Mono;
 import reactor.util.retry.Retry;
 
@@ -73,7 +75,7 @@ public class GitHubCollaboratorSyncService {
     private final GitHubSyncProperties syncProperties;
     private final GitHubExceptionClassifier exceptionClassifier;
     private final GitHubGraphQlSyncCoordinator graphQlSyncHelper;
-    private final TransactionTemplate transactionTemplate;
+    private final SourceWrites sourceWrites;
     private static final int MAX_RETRY_ATTEMPTS = 3;
 
     public GitHubCollaboratorSyncService(
@@ -86,7 +88,7 @@ public class GitHubCollaboratorSyncService {
             GitHubSyncProperties syncProperties,
             GitHubExceptionClassifier exceptionClassifier,
             GitHubGraphQlSyncCoordinator graphQlSyncHelper,
-            TransactionTemplate transactionTemplate) {
+            SourceWrites sourceWrites) {
         this.repositoryRepository = repositoryRepository;
         this.collaboratorRepository = collaboratorRepository;
         this.observations = observations;
@@ -96,7 +98,7 @@ public class GitHubCollaboratorSyncService {
         this.syncProperties = syncProperties;
         this.exceptionClassifier = exceptionClassifier;
         this.graphQlSyncHelper = graphQlSyncHelper;
-        this.transactionTemplate = transactionTemplate;
+        this.sourceWrites = sourceWrites;
     }
 
     /** One collaborator as GitHub listed them, with the permission the listing named. */
@@ -108,6 +110,7 @@ public class GitHubCollaboratorSyncService {
      * every page, and the distinct users match GitHub's count.
      */
     public record CollaboratorListing(
+            SourceGrant grant,
             Outcome outcome,
             List<ListedCollaborator> collaborators,
             @Nullable Instant listedFrom,
@@ -130,8 +133,8 @@ public class GitHubCollaboratorSyncService {
             collaborators = List.copyOf(collaborators);
         }
 
-        static CollaboratorListing stopped(Outcome outcome, List<ListedCollaborator> collaborators) {
-            return new CollaboratorListing(outcome, collaborators, null, 0);
+        static CollaboratorListing stopped(SourceGrant grant, Outcome outcome, List<ListedCollaborator> collaborators) {
+            return new CollaboratorListing(grant, outcome, collaborators, null, 0);
         }
     }
 
@@ -144,10 +147,11 @@ public class GitHubCollaboratorSyncService {
      * @param expectedNativeId GitHub's id of the repository the monitor names; a page about another one stops the listing
      */
     public CollaboratorListing listCollaborators(Long scopeId, Long repositoryId, long expectedNativeId) {
+        SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
         Repository repository = repositoryRepository.findById(repositoryId).orElse(null);
         if (repository == null) {
             log.debug("Skipped collaborator sync: reason=repositoryNotFound, repoId={}", repositoryId);
-            return CollaboratorListing.stopped(CollaboratorListing.Outcome.INCOMPLETE, List.of());
+            return CollaboratorListing.stopped(grant, CollaboratorListing.Outcome.INCOMPLETE, List.of());
         }
 
         String nameWithOwner = repository.getNameWithOwner();
@@ -155,7 +159,7 @@ public class GitHubCollaboratorSyncService {
         Optional<RepositoryOwnerAndName> parsedName = GitHubRepositoryNameParser.parse(nameWithOwner);
         if (parsedName.isEmpty()) {
             log.warn("Skipped collaborator sync: reason=invalidRepoNameFormat, repoName={}", safeNameWithOwner);
-            return CollaboratorListing.stopped(CollaboratorListing.Outcome.INCOMPLETE, List.of());
+            return CollaboratorListing.stopped(grant, CollaboratorListing.Outcome.INCOMPLETE, List.of());
         }
         String owner = parsedName.get().owner();
         String name = parsedName.get().name();
@@ -181,7 +185,8 @@ public class GitHubCollaboratorSyncService {
                             "Reached maximum pagination limit for collaborators: repoName={}, limit={}",
                             safeNameWithOwner,
                             MAX_PAGINATION_PAGES);
-                    return stopped(CollaboratorListing.Outcome.INCOMPLETE, fetched, safeNameWithOwner, "pageLimit");
+                    return stopped(
+                            grant, CollaboratorListing.Outcome.INCOMPLETE, fetched, safeNameWithOwner, "pageLimit");
                 }
 
                 final String currentCursor = cursor;
@@ -229,7 +234,11 @@ public class GitHubCollaboratorSyncService {
                     }
                     if (classification != null && classification.category() == Category.RATE_LIMITED) {
                         return stopped(
-                                CollaboratorListing.Outcome.RATE_LIMITED, fetched, safeNameWithOwner, "rateLimited");
+                                grant,
+                                CollaboratorListing.Outcome.RATE_LIMITED,
+                                fetched,
+                                safeNameWithOwner,
+                                "rateLimited");
                     }
                     if (classification != null
                             && (classification.category() == Category.NOT_FOUND
@@ -238,6 +247,7 @@ public class GitHubCollaboratorSyncService {
                             && graphQlResponse.field("repository").getValue() == null
                             && GitHubGraphQlErrorUtils.isRepositoryAccessRefusal(graphQlResponse)) {
                         return stopped(
+                                grant,
                                 CollaboratorListing.Outcome.REPOSITORY_MISSING,
                                 fetched,
                                 safeNameWithOwner,
@@ -248,12 +258,17 @@ public class GitHubCollaboratorSyncService {
                             safeNameWithOwner,
                             graphQlResponse != null ? graphQlResponse.getErrors() : "null");
                     return stopped(
-                            CollaboratorListing.Outcome.INCOMPLETE, fetched, safeNameWithOwner, "invalidResponse");
+                            grant,
+                            CollaboratorListing.Outcome.INCOMPLETE,
+                            fetched,
+                            safeNameWithOwner,
+                            "invalidResponse");
                 }
 
                 graphQlClientProvider.trackRateLimit(scopeId, graphQlResponse);
                 if (graphQlResponse.field("repository").getValue() == null) {
                     return stopped(
+                            grant,
                             CollaboratorListing.Outcome.REPOSITORY_MISSING,
                             fetched,
                             safeNameWithOwner,
@@ -266,7 +281,11 @@ public class GitHubCollaboratorSyncService {
                         || number.longValue() != expectedNativeId
                         || number.longValue() != repository.getNativeId()) {
                     return stopped(
-                            CollaboratorListing.Outcome.INCOMPLETE, List.of(), safeNameWithOwner, "anotherRepository");
+                            grant,
+                            CollaboratorListing.Outcome.INCOMPLETE,
+                            List.of(),
+                            safeNameWithOwner,
+                            "anotherRepository");
                 }
                 // Internal repositories still need a complete collaborator mirror, but it omits enterprise readers.
                 Object visibility =
@@ -274,7 +293,11 @@ public class GitHubCollaboratorSyncService {
                 if ("INTERNAL".equals(visibility)) internal = true;
                 else if (!"PRIVATE".equals(visibility) && !"PUBLIC".equals(visibility))
                     return stopped(
-                            CollaboratorListing.Outcome.INCOMPLETE, fetched, safeNameWithOwner, "unknownVisibility");
+                            grant,
+                            CollaboratorListing.Outcome.INCOMPLETE,
+                            fetched,
+                            safeNameWithOwner,
+                            "unknownVisibility");
                 // The generated model reads a missing count or page flag as zero or false; only a present one counts.
                 Object totalCountValue = graphQlResponse
                         .field("repository.collaborators.totalCount")
@@ -290,12 +313,17 @@ public class GitHubCollaboratorSyncService {
                         || !(totalCountValue instanceof Number totalCount)
                         || !(hasNextPageValue instanceof Boolean pageHasNext)) {
                     return stopped(
-                            CollaboratorListing.Outcome.INCOMPLETE, fetched, safeNameWithOwner, "missingPageFields");
+                            grant,
+                            CollaboratorListing.Outcome.INCOMPLETE,
+                            fetched,
+                            safeNameWithOwner,
+                            "missingPageFields");
                 }
                 if (reportedTotalCount < 0) {
                     reportedTotalCount = totalCount.intValue();
                 } else if (reportedTotalCount != totalCount.intValue()) {
-                    return stopped(CollaboratorListing.Outcome.INCOMPLETE, fetched, safeNameWithOwner, "countChanged");
+                    return stopped(
+                            grant, CollaboratorListing.Outcome.INCOMPLETE, fetched, safeNameWithOwner, "countChanged");
                 }
                 edgesReceived += response.getEdges().size();
 
@@ -311,14 +339,19 @@ public class GitHubCollaboratorSyncService {
                 }
                 if (!everyEdgeNamesAUser) {
                     return stopped(
-                            CollaboratorListing.Outcome.INCOMPLETE, fetched, safeNameWithOwner, "edgeWithoutUser");
+                            grant,
+                            CollaboratorListing.Outcome.INCOMPLETE,
+                            fetched,
+                            safeNameWithOwner,
+                            "edgeWithoutUser");
                 }
 
                 String endCursor = response.getPageInfo() == null
                         ? null
                         : response.getPageInfo().getEndCursor();
                 if (pageHasNext && (endCursor == null || endCursor.equals(cursor))) {
-                    return stopped(CollaboratorListing.Outcome.INCOMPLETE, fetched, safeNameWithOwner, "cursorStalled");
+                    return stopped(
+                            grant, CollaboratorListing.Outcome.INCOMPLETE, fetched, safeNameWithOwner, "cursorStalled");
                 }
                 hasNextPage = pageHasNext;
                 cursor = endCursor;
@@ -328,7 +361,8 @@ public class GitHubCollaboratorSyncService {
                         && graphQlClientProvider.isRateLimitCritical(scopeId)
                         && !graphQlSyncHelper.waitForRateLimitIfNeeded(
                                 scopeId, "collaborator sync", "repoName", safeNameWithOwner, log)) {
-                    return stopped(CollaboratorListing.Outcome.RATE_LIMITED, fetched, safeNameWithOwner, "rateLimited");
+                    return stopped(
+                            grant, CollaboratorListing.Outcome.RATE_LIMITED, fetched, safeNameWithOwner, "rateLimited");
                 }
             }
 
@@ -336,9 +370,11 @@ public class GitHubCollaboratorSyncService {
                     "collaborators", edgesReceived, reportedTotalCount, false, safeNameWithOwner);
             // A user listed twice hides a user not listed at all, so the distinct users must match the count.
             if (edgesReceived != reportedTotalCount || distinctReaders.size() != reportedTotalCount) {
-                return stopped(CollaboratorListing.Outcome.INCOMPLETE, fetched, safeNameWithOwner, "countMismatch");
+                return stopped(
+                        grant, CollaboratorListing.Outcome.INCOMPLETE, fetched, safeNameWithOwner, "countMismatch");
             }
             return new CollaboratorListing(
+                    grant,
                     internal ? CollaboratorListing.Outcome.NOT_LISTABLE : CollaboratorListing.Outcome.COMPLETE,
                     fetched,
                     listedFrom,
@@ -358,6 +394,7 @@ public class GitHubCollaboratorSyncService {
                     safeNameWithOwner,
                     log));
             return stopped(
+                    grant,
                     classification.category() == Category.RATE_LIMITED
                             ? CollaboratorListing.Outcome.RATE_LIMITED
                             : CollaboratorListing.Outcome.INCOMPLETE,
@@ -368,6 +405,7 @@ public class GitHubCollaboratorSyncService {
     }
 
     private static CollaboratorListing stopped(
+            SourceGrant grant,
             CollaboratorListing.Outcome outcome,
             List<ListedCollaborator> fetched,
             String safeNameWithOwner,
@@ -378,7 +416,7 @@ public class GitHubCollaboratorSyncService {
                 reason,
                 safeNameWithOwner,
                 fetched.size());
-        return CollaboratorListing.stopped(outcome, fetched);
+        return CollaboratorListing.stopped(grant, outcome, fetched);
     }
 
     /**
@@ -388,13 +426,17 @@ public class GitHubCollaboratorSyncService {
     public int storeCollaborators(Long repositoryId, CollaboratorListing listing) {
         if (listing.outcome() != CollaboratorListing.Outcome.COMPLETE
                 && listing.outcome() != CollaboratorListing.Outcome.NOT_LISTABLE) {
-            observations.readersUnlisted(repositoryId);
+            sourceWrites.write(listing.grant(), () -> {
+                observations.readersUnlisted(repositoryId);
+                return null;
+            });
             return 0;
         }
         // A database failure propagates, so the caller's transient-failure retry gets a fresh transaction.
         Instant listedFrom = Objects.requireNonNull(listing.listedFrom());
-        CollaboratorWrite written = Objects.requireNonNull(transactionTemplate.execute(
-                status -> writeCollaborators(repositoryId, listing.collaborators(), listedFrom, listing.generation())));
+        CollaboratorWrite written = sourceWrites.write(
+                listing.grant(),
+                () -> writeCollaborators(repositoryId, listing.collaborators(), listedFrom, listing.generation()));
         log.info(
                 "Completed collaborator sync: repoId={}, collaboratorCount={}, removedCount={}",
                 repositoryId,

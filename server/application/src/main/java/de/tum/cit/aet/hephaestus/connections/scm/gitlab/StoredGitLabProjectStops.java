@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.scm.gitlab;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionResourcesChangedEvent;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -10,10 +10,12 @@ import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabProjectExclusions;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
@@ -25,7 +27,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class StoredGitLabProjectStops implements GitLabProjectStops {
     private final ConnectionRepository connections;
-    private final ConnectionQueries queries;
     private final ApplicationEventPublisher events;
 
     @PersistenceContext
@@ -34,10 +35,14 @@ class StoredGitLabProjectStops implements GitLabProjectStops {
     @Override
     @Transactional(readOnly = true)
     public Optional<StoppedProjects> find(long workspaceId) {
-        return queries.findActive(workspaceId, IntegrationKind.GITLAB)
-                .flatMap(active -> active.config() instanceof GitLabConfig config
-                        ? Optional.of(new StoppedProjects(
-                                active.id(),
+        return connections.findSourceConnections(workspaceId, null, List.of(IntegrationKind.GITLAB)).stream()
+                .flatMap(row -> row.config() instanceof GitLabConfig config
+                        ? Stream.of(new StoppedProjects(
+                                new ConnectionGrant(
+                                        row.id(),
+                                        IntegrationKind.GITLAB,
+                                        row.lifecycleGeneration(),
+                                        row.credentialsGeneration()),
                                 config.serverUrl(),
                                 config.projectExclusions().nativeIds().stream()
                                         .map(id -> new Stop(
@@ -46,7 +51,8 @@ class StoredGitLabProjectStops implements GitLabProjectStops {
                                                         .stopReceipt(id)
                                                         .orElse(null)))
                                         .toList()))
-                        : Optional.empty());
+                        : Stream.empty())
+                .findFirst();
     }
 
     @Override

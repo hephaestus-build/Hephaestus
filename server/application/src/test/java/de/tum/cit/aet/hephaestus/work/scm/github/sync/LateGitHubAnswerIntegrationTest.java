@@ -12,14 +12,18 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubConnectionStrategy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
+import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -29,6 +33,8 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordin
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlPaginationHelper;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueCommentConnection;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHLabel;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHLabelConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestConnection;
@@ -38,6 +44,8 @@ import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestStat
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHUser;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentSyncService;
+import de.tum.cit.aet.hephaestus.work.scm.github.label.GitHubLabelProcessor;
+import de.tum.cit.aet.hephaestus.work.scm.github.label.GitHubLabelSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.GitHubClosingIssueClient;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.GitHubPullRequestProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.GitHubPullRequestSyncService;
@@ -68,7 +76,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import reactor.core.publisher.Mono;
 
 /**
- * GitHub answers after the workspace disconnected. Another workspace still monitors the repository, so its row is still
+ * GitHub answers after the workspace disconnected or replaced its token. Another workspace still monitors the repository, so its row is still
  * there and only the connection can refuse the answer.
  */
 class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
@@ -103,6 +111,12 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private PullRequestRepository pullRequests;
+
+    @Autowired
+    private LabelRepository labels;
+
+    @Autowired
+    private CredentialBundleConverter credentials;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -177,6 +191,53 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
         assertNothingStored();
     }
 
+    @Test
+    void shouldStoreTheLabelsWhileTheConnectionKeepsItsToken() {
+        answerLabelsAfter(() -> {});
+
+        assertThat(labelSync().syncLabelsForRepository(workspaceId, repositoryId()))
+                .isOne();
+
+        assertThat(labels.findAllByRepository_Id(repositoryId()))
+                .extracting(Label::getName)
+                .containsExactly("late");
+    }
+
+    @Test
+    void shouldStoreNoLabelWhenTheTokenIsReplacedDuringTheRead() {
+        answerLabelsAfter(this::replaceToken);
+        var labelSync = labelSync();
+
+        assertThatThrownBy(() -> labelSync.syncLabelsForRepository(workspaceId, repositoryId()))
+                .isInstanceOf(ConnectionEndedException.class);
+
+        assertThat(labels.findAllByRepository_Id(repositoryId())).isEmpty();
+    }
+
+    private GitHubLabelSyncService labelSync() {
+        return new GitHubLabelSyncService(
+                repositories,
+                clients,
+                context.getBean(GitHubLabelProcessor.class),
+                sourceWrites,
+                labels,
+                context.getBean(GitHubSyncProperties.class),
+                context.getBean(GitHubExceptionClassifier.class),
+                new GraphQlPaginationHelper(clients, context.getBean(GitHubGraphQlSyncCoordinator.class)));
+    }
+
+    private void answerLabelsAfter(Runnable event) {
+        var label = new GHLabel();
+        label.setId("LA_late");
+        label.setName("late");
+        label.setColor("ededed");
+        var page = new GHLabelConnection();
+        page.setNodes(List.of(label));
+        page.setTotalCount(1);
+        page.setPageInfo(lastPage());
+        answerAfter(event, "GetRepositoryLabels", "repository.labels", GHLabelConnection.class, page);
+    }
+
     private void assertNothingStored() {
         assertThat(repositories.existsById(repositoryId())).isTrue();
         assertThat(pullRequests.findByRepositoryIdAndNumber(repositoryId(), NUMBER))
@@ -222,6 +283,13 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
                 connections.findByWorkspaceId(workspaceId).getFirst(),
                 Cause.byAccount("DISCONNECT", "ADMIN", null, UUID.randomUUID().toString(), null),
                 strategy);
+    }
+
+    /** The connection stays active and keeps its row; only its credential is another one. */
+    private void replaceToken() {
+        var connection = connections.findByWorkspaceId(workspaceId).getFirst();
+        connection.setCredentials(new BearerToken("replaced", null), credentials);
+        connections.saveAndFlush(connection);
     }
 
     private long repositoryId() {

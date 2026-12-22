@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
@@ -29,6 +30,7 @@ import org.springframework.graphql.client.ClientResponseField;
 import org.springframework.graphql.client.GraphQlClient.RequestSpec;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import reactor.core.publisher.Mono;
 
 class GitHubPullRequestReviewSyncServiceTest extends BaseUnitTest {
@@ -57,7 +59,7 @@ class GitHubPullRequestReviewSyncServiceTest extends BaseUnitTest {
                 properties,
                 mock(GitHubExceptionClassifier.class),
                 mock(GitHubGraphQlSyncCoordinator.class),
-                mock(PlatformTransactionManager.class));
+                SourceWritesFixture.over(new TransactionTemplate(mock(PlatformTransactionManager.class))));
 
         SyncResult result = service.syncRemainingReviews(SCOPE, pullRequest(), "after-first-page", 0);
 
@@ -83,7 +85,7 @@ class GitHubPullRequestReviewSyncServiceTest extends BaseUnitTest {
                 properties,
                 mock(GitHubExceptionClassifier.class),
                 mock(GitHubGraphQlSyncCoordinator.class),
-                mock(PlatformTransactionManager.class));
+                SourceWritesFixture.over(new TransactionTemplate(mock(PlatformTransactionManager.class))));
         var result = service.syncRemainingReviews(SCOPE, pullRequest(), "after-first-page", 0);
         assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED);
         assertThat(result.count()).isZero();

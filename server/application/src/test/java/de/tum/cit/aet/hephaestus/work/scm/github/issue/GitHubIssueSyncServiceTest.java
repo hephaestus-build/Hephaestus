@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
@@ -73,7 +74,7 @@ class GitHubIssueSyncServiceTest extends BaseUnitTest {
                 mock(GitHubIssueProcessor.class),
                 mock(GitHubIssueCommentProcessor.class),
                 mock(GitHubIssueCommentSyncService.class),
-                transactions,
+                SourceWritesFixture.over(transactions),
                 properties,
                 new SyncSchedulerProperties(true, 7, "0 0 3 * * *", 15, null, null),
                 mock(GitHubExceptionClassifier.class),

@@ -220,7 +220,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                         properties,
                         classifier,
                         coordinator,
-                        transactionManager));
+                        SourceWritesFixture.over(new TransactionTemplate(transactionManager))));
         reviewComments = transactional(
                 GitHubPullRequestReviewCommentSyncService.class,
                 new GitHubPullRequestReviewCommentSyncService(
@@ -231,7 +231,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                         properties,
                         classifier,
                         coordinator,
-                        new TransactionTemplate(transactionManager)));
+                        SourceWritesFixture.over(new TransactionTemplate(transactionManager))));
         var issueComments = transactional(
                 GitHubIssueCommentSyncService.class,
                 new GitHubIssueCommentSyncService(
@@ -241,7 +241,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                         classifier,
                         coordinator,
                         repositories,
-                        new TransactionTemplate(transactionManager)));
+                        SourceWritesFixture.over(new TransactionTemplate(transactionManager))));
         var transactions = new TransactionTemplate(transactionManager);
         sync = new GitHubPullRequestSyncService(
                 repositories,
@@ -274,7 +274,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 issueComments,
                 pullRequests,
                 repositories,
-                transactions,
+                SourceWritesFixture.over(transactions),
                 context.getBean("monitoringExecutor", Executor.class),
                 context.getBean(ActivityLedgerRepair.class),
                 context.getBean(GitHubBackfillRepair.class));
@@ -392,7 +392,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 reviewComments,
                 pullRequests,
                 context.getBean(IssueRepository.class),
-                new TransactionTemplate(transactionManager));
+                SourceWritesFixture.over(new TransactionTemplate(transactionManager)));
     }
 
     @Test

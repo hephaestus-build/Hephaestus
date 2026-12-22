@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -36,6 +37,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The GraphQL sub-issue page against rows whose ids are not GitHub's: a row is keyed by (provider,
@@ -99,7 +101,7 @@ class GitHubSubIssueSyncServiceTest extends BaseUnitTest {
                 exceptionClassifier,
                 syncSchedulerProperties,
                 issueProcessor,
-                transactionManager,
+                SourceWritesFixture.over(new TransactionTemplate(transactionManager)),
                 graphQlSyncHelper,
                 mock(ApplicationEventPublisher.class));
         repository = new Repository();

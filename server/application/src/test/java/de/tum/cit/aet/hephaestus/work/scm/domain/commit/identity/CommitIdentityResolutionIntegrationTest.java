@@ -35,6 +35,8 @@ import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.core.database.CommitIdentityResolutionSeedChange;
 import de.tum.cit.aet.hephaestus.core.database.GitLabCommitIdentityResolutionSeedChange;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails;
@@ -381,6 +383,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 mock(GitHubGraphQlSyncCoordinator.class),
                 mock(GitHubExceptionClassifier.class),
                 users,
+                SourceWritesFixture.over(new PassThroughTransactionTemplate()),
                 mock(ApplicationEventPublisher.class),
                 Clock.systemUTC());
         return new GitHubCommitIdentityProvider(reader, users, suppression);

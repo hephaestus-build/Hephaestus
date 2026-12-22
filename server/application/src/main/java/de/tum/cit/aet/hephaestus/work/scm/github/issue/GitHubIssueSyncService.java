@@ -10,10 +10,14 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstan
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.adaptPageSize;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -51,7 +55,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionTemplate;
 import reactor.core.publisher.Mono;
 import reactor.util.retry.Retry;
 
@@ -79,7 +82,7 @@ public class GitHubIssueSyncService {
     private final GitHubIssueProcessor issueProcessor;
     private final GitHubIssueCommentProcessor commentProcessor;
     private final GitHubIssueCommentSyncService commentSyncService;
-    private final TransactionTemplate transactionTemplate;
+    private final SourceWrites sourceWrites;
     private final GitHubSyncProperties syncProperties;
     private final SyncSchedulerProperties syncSchedulerProperties;
     private final GitHubExceptionClassifier exceptionClassifier;
@@ -99,7 +102,7 @@ public class GitHubIssueSyncService {
             GitHubIssueProcessor issueProcessor,
             GitHubIssueCommentProcessor commentProcessor,
             GitHubIssueCommentSyncService commentSyncService,
-            TransactionTemplate transactionTemplate,
+            SourceWrites sourceWrites,
             GitHubSyncProperties syncProperties,
             SyncSchedulerProperties syncSchedulerProperties,
             GitHubExceptionClassifier exceptionClassifier,
@@ -109,7 +112,7 @@ public class GitHubIssueSyncService {
         this.issueProcessor = issueProcessor;
         this.commentProcessor = commentProcessor;
         this.commentSyncService = commentSyncService;
-        this.transactionTemplate = transactionTemplate;
+        this.sourceWrites = sourceWrites;
         this.syncProperties = syncProperties;
         this.syncSchedulerProperties = syncSchedulerProperties;
         this.exceptionClassifier = exceptionClassifier;
@@ -138,10 +141,7 @@ public class GitHubIssueSyncService {
      */
     public RecentSyncResult syncForRepository(
             Long scopeId, Long repositoryId, @Nullable String resumeCursor, @Nullable Instant lastSyncTimestamp) {
-        // Fetch repository outside of transaction to avoid holding locks during API calls
-        Optional<Repository> repositoryResult =
-                transactionTemplate.execute(status -> repositoryRepository.findById(repositoryId));
-        @Nullable Repository repository = repositoryResult == null ? null : repositoryResult.orElse(null);
+        Repository repository = repositoryRepository.findById(repositoryId).orElse(null);
         if (repository == null) {
             log.debug("Skipped issue sync: reason=repositoryNotFound, repoId={}", repositoryId);
             return new RecentSyncResult(SyncResult.completed(0), null);
@@ -155,6 +155,8 @@ public class GitHubIssueSyncService {
             return new RecentSyncResult(SyncResult.completed(0), null);
         }
         RepositoryOwnerAndName ownerAndName = parsedName.get();
+
+        SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
 
         HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
         Duration timeout = syncProperties.graphqlTimeout();
@@ -314,7 +316,7 @@ public class GitHubIssueSyncService {
 
                 // Process the page within its own transaction to keep transactions short
                 final Long repoId = repositoryId;
-                PageResult pageResult = transactionTemplate.execute(status -> {
+                PageResult pageResult = sourceWrites.write(grant, () -> {
                     Repository repo = repositoryRepository
                             .findByIdWithOrganization(repoId)
                             .orElse(null);
@@ -326,10 +328,8 @@ public class GitHubIssueSyncService {
                     return processIssuePage(connection, context, issuesNeedingCommentPagination);
                 });
 
-                if (pageResult != null) {
-                    totalIssuesSynced += pageResult.issueCount;
-                    totalCommentsSynced += pageResult.commentCount;
-                }
+                totalIssuesSynced += pageResult.issueCount;
+                totalCommentsSynced += pageResult.commentCount;
 
                 GHPageInfo pageInfo = connection.getPageInfo();
                 hasMore = pageInfo != null && Boolean.TRUE.equals(pageInfo.getHasNextPage());
@@ -337,7 +337,7 @@ public class GitHubIssueSyncService {
 
                 // Reset retry counter after successful page
                 retryAttempt = 0;
-            } catch (InstallationNotFoundException e) {
+            } catch (InstallationNotFoundException | ConnectionEndedException e) {
                 // Re-throw to abort the entire sync operation
                 throw e;
             } catch (Exception e) {

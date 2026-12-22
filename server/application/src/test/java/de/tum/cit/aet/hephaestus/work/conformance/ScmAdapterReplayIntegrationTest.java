@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.GraphQlResponseStubValidator.Vendor;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -344,7 +345,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                     context.getBean(GitHubSyncProperties.class),
                     context.getBean(GitHubExceptionClassifier.class),
                     context.getBean(GitHubGraphQlSyncCoordinator.class),
-                    transactions);
+                    SourceWritesFixture.over(transactions));
             return () -> service.syncMilestonesForRepository(scope, repository.getId());
         }
 

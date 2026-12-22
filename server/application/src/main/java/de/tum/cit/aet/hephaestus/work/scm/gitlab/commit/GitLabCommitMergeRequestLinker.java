@@ -122,9 +122,9 @@ public class GitLabCommitMergeRequestLinker {
      */
     private int whileActive(GitLabProjectAdmission.ProjectRead read, IntSupplier write) {
         return Objects.requireNonNull(transactions.execute(status -> {
-            if (!admission.hold(read)) return 0;
             var route = GitLabRouteAdmission.current();
             if (route.isPresent() && !routeWrites.holdActive(route.get())) return 0;
+            if (!admission.hold(read)) return 0;
             return write.getAsInt();
         }));
     }

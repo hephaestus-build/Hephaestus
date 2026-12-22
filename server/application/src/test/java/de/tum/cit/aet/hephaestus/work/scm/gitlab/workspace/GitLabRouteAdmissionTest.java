@@ -126,7 +126,12 @@ class GitLabRouteAdmissionTest {
     private GitLabRouteAdmission admission;
     private GitLabRouteWrites routeWrites;
     private GitLabProjectAdmission.ConnectionRead originalConnection = new GitLabProjectAdmission.ConnectionRead(
-            CONNECTION_ID, WORKSPACE_ID, PROVIDER_ID, ORIGIN + "/", GROUP, Map.of());
+            new ConnectionGrant(CONNECTION_ID, IntegrationKind.GITLAB, 0L, 0L),
+            WORKSPACE_ID,
+            PROVIDER_ID,
+            ORIGIN + "/",
+            GROUP,
+            Map.of());
 
     @BeforeEach
     void setUp() {
@@ -734,7 +739,12 @@ class GitLabRouteAdmissionTest {
                                 : "path:" + monitor.getNameWithOwner().toLowerCase(Locale.ROOT),
                         Collectors.mapping(RepositoryToMonitor::getId, Collectors.toUnmodifiableSet())));
         originalConnection = new GitLabProjectAdmission.ConnectionRead(
-                CONNECTION_ID, WORKSPACE_ID, PROVIDER_ID, ORIGIN + "/", GROUP, Map.copyOf(originalIds));
+                new ConnectionGrant(CONNECTION_ID, IntegrationKind.GITLAB, 0L, 0L),
+                WORKSPACE_ID,
+                PROVIDER_ID,
+                ORIGIN + "/",
+                GROUP,
+                Map.copyOf(originalIds));
         for (GitLabProjectResponse project : reportedProjects) {
             GitLabAdmissionTestFixtures.discovery(
                     projectAdmission,

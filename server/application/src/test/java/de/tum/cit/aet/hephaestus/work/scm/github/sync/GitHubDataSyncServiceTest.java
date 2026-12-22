@@ -17,12 +17,15 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -95,6 +98,8 @@ import org.mockito.Mock;
 class GitHubDataSyncServiceTest extends BaseUnitTest {
 
     private static final long SCOPE_ID = 1L;
+    private static final SourceGrant GRANT =
+            new SourceGrant(SCOPE_ID, new ConnectionGrant(1L, IntegrationKind.GITHUB, 0L, 0L));
     private static final long SYNC_TARGET_ID = 42L;
     private static final long REPOSITORY_ID = 100L;
     private static final long PROVIDER_ID = 7L;
@@ -477,7 +482,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         when(syncTargetProvider.readersListingDue(eq(SCOPE_ID), eq(SYNC_TARGET_ID), any(), any()))
                 .thenReturn(true);
         CollaboratorListing listing = new CollaboratorListing(
-                CollaboratorListing.Outcome.COMPLETE, List.of(listed(11L), listed(12L)), Instant.now(), 0);
+                GRANT, CollaboratorListing.Outcome.COMPLETE, List.of(listed(11L), listed(12L)), Instant.now(), 0);
         when(collaboratorSyncService.listCollaborators(SCOPE_ID, REPOSITORY_ID, NATIVE_ID))
                 .thenReturn(listing);
 
@@ -500,7 +505,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         when(syncTargetProvider.readersListingDue(eq(SCOPE_ID), eq(SYNC_TARGET_ID), any(), any()))
                 .thenReturn(true);
         when(collaboratorSyncService.listCollaborators(SCOPE_ID, REPOSITORY_ID, NATIVE_ID))
-                .thenReturn(new CollaboratorListing(outcome, List.of(listed(11L)), null, 0));
+                .thenReturn(new CollaboratorListing(GRANT, outcome, List.of(listed(11L)), null, 0));
 
         service.syncSyncTarget(syncTarget(null, null));
 
@@ -515,8 +520,8 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         when(syncTargetProvider.readersListingDue(eq(SCOPE_ID), eq(SYNC_TARGET_ID), any(), any()))
                 .thenReturn(true);
         when(collaboratorSyncService.listCollaborators(SCOPE_ID, REPOSITORY_ID, NATIVE_ID))
-                .thenReturn(
-                        new CollaboratorListing(CollaboratorListing.Outcome.REPOSITORY_MISSING, List.of(), null, 0));
+                .thenReturn(new CollaboratorListing(
+                        GRANT, CollaboratorListing.Outcome.REPOSITORY_MISSING, List.of(), null, 0));
 
         service.syncSyncTarget(syncTarget(null, null));
 
@@ -540,7 +545,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 .thenReturn(true);
         when(collaboratorSyncService.listCollaborators(SCOPE_ID, REPOSITORY_ID, NATIVE_ID))
                 .thenReturn(new CollaboratorListing(
-                        CollaboratorListing.Outcome.NOT_LISTABLE, List.of(listed(11L)), Instant.now(), 0));
+                        GRANT, CollaboratorListing.Outcome.NOT_LISTABLE, List.of(listed(11L)), Instant.now(), 0));
 
         service.syncSyncTarget(syncTarget(null, null));
 

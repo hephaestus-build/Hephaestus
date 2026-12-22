@@ -84,7 +84,6 @@ public class GitLabWebhookContextResolver {
     }
 
     public boolean mayStillWrite(ProcessingContext context, GitLabProjectAdmission.ProjectRead read) {
-        if (!admission.hold(read)) return false;
         Repository resolved = context.repository();
         Optional<GitLabRouteAdmission.AdmittedRoute> route = GitLabRouteAdmission.current();
         if (resolved == null || route.isEmpty()) {
@@ -92,6 +91,7 @@ public class GitLabWebhookContextResolver {
         }
         return Objects.equals(context.scopeId(), route.get().workspaceId())
                 && routeWrites.holdActive(route.get())
+                && admission.hold(read)
                 && repositoryRepository
                         .findById(resolved.getId())
                         .filter(current -> routeWrites.admitRepository(route.get(), current))

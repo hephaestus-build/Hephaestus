@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.scm.gitlab;
 
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.platform.provider.SourceControlContract;
 import java.util.List;
 import java.util.Optional;
@@ -34,11 +35,15 @@ public interface GitLabProjectStops {
      */
     boolean include(long workspaceId, long nativeId);
 
-    /** The connection that keeps the stops, and its GitLab server. */
+    /** The connection that keeps the stops, as it is now, and its GitLab server. */
     @NamedInterface(name = "api", propagate = false)
-    record StoppedProjects(long connectionId, String serverUrl, List<Stop> stops) {
+    record StoppedProjects(ConnectionGrant grant, String serverUrl, List<Stop> stops) {
         public StoppedProjects {
             stops = List.copyOf(stops);
+        }
+
+        public long connectionId() {
+            return grant.connectionId();
         }
 
         public boolean excludes(long nativeId) {

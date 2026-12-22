@@ -2,5 +2,6 @@
 "hephaestus": patch
 ---
 
-A GitHub synchronization now stops when the workspace disconnects while it runs.
-Hephaestus does not store an answer that arrives after the disconnect: pull requests, commits, check results and their activity.
+A synchronization now stores an answer about a repository only while its connection and token stay the same.
+If the workspace disconnects or replaces the token while Hephaestus reads GitHub or GitLab, Hephaestus does not store the answer.
+A GitHub synchronization then stops. The next synchronization uses the new token.

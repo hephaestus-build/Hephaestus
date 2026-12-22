@@ -237,7 +237,7 @@ class GitHubIncrementalSyncTest extends BaseUnitTest {
                 mock(GitHubIssueProcessor.class),
                 mock(GitHubIssueCommentProcessor.class),
                 mock(GitHubIssueCommentSyncService.class),
-                transactions,
+                SourceWritesFixture.over(transactions),
                 SYNC,
                 SCHEDULE,
                 mock(GitHubExceptionClassifier.class),

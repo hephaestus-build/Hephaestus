@@ -11,11 +11,15 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstan
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -52,10 +56,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
 import reactor.core.publisher.Mono;
 import reactor.util.retry.Retry;
 
@@ -101,7 +102,7 @@ public class GitHubIssueDependencySyncService {
     private final GitHubExceptionClassifier exceptionClassifier;
     private final SyncSchedulerProperties syncSchedulerProperties;
     private final GitHubIssueProcessor issueProcessor;
-    private final TransactionTemplate transactionTemplate;
+    private final SourceWrites sourceWrites;
     private final GitHubGraphQlSyncCoordinator graphQlSyncHelper;
     private static final int MAX_RETRY_ATTEMPTS = 3;
 
@@ -115,7 +116,7 @@ public class GitHubIssueDependencySyncService {
             GitHubExceptionClassifier exceptionClassifier,
             SyncSchedulerProperties syncSchedulerProperties,
             GitHubIssueProcessor issueProcessor,
-            PlatformTransactionManager transactionManager,
+            SourceWrites sourceWrites,
             GitHubGraphQlSyncCoordinator graphQlSyncHelper) {
         this.issueRepository = issueRepository;
         this.repositoryRepository = repositoryRepository;
@@ -126,8 +127,7 @@ public class GitHubIssueDependencySyncService {
         this.exceptionClassifier = exceptionClassifier;
         this.syncSchedulerProperties = syncSchedulerProperties;
         this.issueProcessor = issueProcessor;
-        this.transactionTemplate = new TransactionTemplate(transactionManager);
-        this.transactionTemplate.setPropagationBehavior(Propagation.REQUIRES_NEW.value());
+        this.sourceWrites = sourceWrites;
         this.graphQlSyncHelper = graphQlSyncHelper;
     }
 
@@ -203,7 +203,7 @@ public class GitHubIssueDependencySyncService {
         if (targets.isEmpty()) {
             log.debug("No repositories found for scope: scopeId={}", scopeId);
             // Still update timestamp to prevent repeated empty checks
-            transactionTemplate.executeWithoutResult(status -> updateSyncTimestamp(scopeId));
+            updateSyncTimestamp(scopeId);
             return 0;
         }
 
@@ -212,6 +212,7 @@ public class GitHubIssueDependencySyncService {
                 .orElseThrow(() -> new IllegalStateException("IdentityProvider not found for type=GITHUB, serverUrl="
                         + PersonSourceNamespace.GITHUB_DEFAULT_URL));
         Long providerId = Objects.requireNonNull(provider);
+        SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
         HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
         int totalSynced = 0;
         int failedRepoCount = 0;
@@ -235,8 +236,10 @@ public class GitHubIssueDependencySyncService {
             }
 
             try {
-                int synced = syncRepositoryDependencies(client, repoOpt.get(), scopeId, providerId);
+                int synced = syncRepositoryDependencies(grant, client, repoOpt.get(), scopeId, providerId);
                 totalSynced += synced;
+            } catch (ConnectionEndedException e) {
+                throw e;
             } catch (InstallationNotFoundException e) {
                 log.warn("Installation not found for scope {}, skipping issue dependency sync", scopeId);
                 return 0;
@@ -256,7 +259,7 @@ public class GitHubIssueDependencySyncService {
 
         // Only update timestamp if at least some repos succeeded
         if (failedRepoCount < targets.size()) {
-            transactionTemplate.executeWithoutResult(status -> updateSyncTimestamp(scopeId));
+            updateSyncTimestamp(scopeId);
         }
 
         log.info(
@@ -279,7 +282,8 @@ public class GitHubIssueDependencySyncService {
      * Sync dependencies for a single repository.
      * Uses type-safe generated DTOs for GraphQL response handling.
      */
-    private int syncRepositoryDependencies(HttpGraphQlClient client, Repository repo, Long scopeId, Long providerId) {
+    private int syncRepositoryDependencies(
+            SourceGrant grant, HttpGraphQlClient client, Repository repo, Long scopeId, Long providerId) {
         String safeNameWithOwner = Objects.requireNonNullElse(sanitizeForLog(repo.getNameWithOwner()), "<unknown>");
         Optional<RepositoryOwnerAndName> parsedName = GitHubRepositoryNameParser.parse(repo.getNameWithOwner());
         if (parsedName.isEmpty()) {
@@ -399,8 +403,8 @@ public class GitHubIssueDependencySyncService {
 
             retryAttempt = 0;
 
-            totalSynced += transactionTemplate.execute(
-                    status -> processIssueDependencies(issueConnection, repo, scopeId, providerId));
+            totalSynced += sourceWrites.write(
+                    grant, () -> processIssueDependencies(issueConnection, repo, scopeId, providerId));
         }
 
         // Raw issue nodes received (not dependency relationships synced) vs issues.totalCount.
@@ -412,12 +416,7 @@ public class GitHubIssueDependencySyncService {
         return totalSynced;
     }
 
-    /**
-     * Process a page of issue dependencies in a separate transaction.
-     * <p>
-     * Using REQUIRES_NEW ensures each page is committed independently,
-     * providing better resilience if a single page fails.
-     */
+    /** Processes a page of issue dependencies. The caller runs each page in its own transaction. */
     private int processIssueDependencies(
             GHIssueConnection issueConnection, Repository repo, Long scopeId, Long providerId) {
         if (issueConnection.getNodes() == null) {

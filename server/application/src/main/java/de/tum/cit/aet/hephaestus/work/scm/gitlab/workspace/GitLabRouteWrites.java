@@ -202,25 +202,27 @@ public class GitLabRouteWrites {
             log.info("Skipped GitLab delivery: reason=projectNotReported, connectionId={}", route.connectionId());
             return false;
         }
-        return projectAdmission
-                .discover(
-                        read,
-                        extractId(reported),
-                        Objects.requireNonNull(reported.fullPath()),
-                        gitLabProperties.defaultServerUrl(),
-                        () -> {
-                            if (!holdActive(route)) return false;
-                            if (!DeliveryInbox.current().claim("gitlab.route.discover." + extractId(reported))) {
-                                return repositoryRepository
-                                        .findByNativeIdAndProviderId(extractId(reported), route.providerId())
-                                        .isPresent();
-                            }
-                            Optional<Repository> stored = projectSyncService.persistProject(
-                                    reported, metadata.forRepository(extractId(reported)));
-                            stored.ifPresent(repository -> monitorIfAllowed(route, repository));
-                            return stored.isPresent();
-                        })
-                .orElse(false);
+        Boolean admitted = transaction.execute(status -> holdActive(route)
+                && projectAdmission
+                        .discover(
+                                read,
+                                extractId(reported),
+                                Objects.requireNonNull(reported.fullPath()),
+                                gitLabProperties.defaultServerUrl(),
+                                () -> {
+                                    if (!DeliveryInbox.current()
+                                            .claim("gitlab.route.discover." + extractId(reported))) {
+                                        return repositoryRepository
+                                                .findByNativeIdAndProviderId(extractId(reported), route.providerId())
+                                                .isPresent();
+                                    }
+                                    Optional<Repository> stored = projectSyncService.persistProject(
+                                            reported, metadata.forRepository(extractId(reported)));
+                                    stored.ifPresent(repository -> monitorIfAllowed(route, repository));
+                                    return stored.isPresent();
+                                })
+                        .orElse(false));
+        return Boolean.TRUE.equals(admitted);
     }
 
     private boolean admitProjectEvent(

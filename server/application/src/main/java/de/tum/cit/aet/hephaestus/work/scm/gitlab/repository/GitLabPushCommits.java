@@ -348,8 +348,7 @@ class GitLabPushCommits {
      * still active, held so until the transaction ends.
      */
     private boolean mayWrite(GitLabProjectAdmission.ProjectRead read) {
-        return admission.hold(read)
-                && GitLabRouteAdmission.current().map(routeWrites::holdActive).orElse(false);
+        return GitLabRouteAdmission.current().map(routeWrites::holdActive).orElse(false) && admission.hold(read);
     }
 
     // Utility methods

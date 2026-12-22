@@ -12,10 +12,14 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstan
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.adaptPageSize;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -48,11 +52,8 @@ import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.FieldAccessException;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.UnexpectedRollbackException;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
 import reactor.core.publisher.Mono;
 import reactor.util.retry.Retry;
 
@@ -77,7 +78,7 @@ public class GitHubPullRequestReviewSyncService {
     private final GitHubSyncProperties syncProperties;
     private final GitHubExceptionClassifier exceptionClassifier;
     private final GitHubGraphQlSyncCoordinator graphQlSyncHelper;
-    private final TransactionTemplate transactionTemplate;
+    private final SourceWrites sourceWrites;
     private static final int MAX_RETRY_ATTEMPTS = 3;
     private static final int MAX_DEADLOCK_RETRIES = 3;
 
@@ -87,14 +88,13 @@ public class GitHubPullRequestReviewSyncService {
             GitHubSyncProperties syncProperties,
             GitHubExceptionClassifier exceptionClassifier,
             GitHubGraphQlSyncCoordinator graphQlSyncHelper,
-            PlatformTransactionManager transactionManager) {
+            SourceWrites sourceWrites) {
         this.graphQlClientProvider = graphQlClientProvider;
         this.reviewProcessor = reviewProcessor;
         this.syncProperties = syncProperties;
         this.exceptionClassifier = exceptionClassifier;
         this.graphQlSyncHelper = graphQlSyncHelper;
-        this.transactionTemplate = new TransactionTemplate(transactionManager);
-        this.transactionTemplate.setPropagationBehavior(Propagation.REQUIRES_NEW.value());
+        this.sourceWrites = sourceWrites;
     }
 
     /**
@@ -114,8 +114,7 @@ public class GitHubPullRequestReviewSyncService {
      * Synchronizes remaining reviews for a pull request starting from a cursor.
      * <p>
      * This method is non-transactional: it fetches data from the GraphQL API and
-     * delegates persistence to a page-scoped transaction which runs
-     * each page in a {@code REQUIRES_NEW} transaction. This ensures that a deadlock
+     * delegates persistence to a transaction for each page. This ensures that a deadlock
      * on one page does not poison the entire sync, and retries start fresh transactions.
      *
      * @param scopeId  the scope ID for authentication
@@ -142,6 +141,8 @@ public class GitHubPullRequestReviewSyncService {
             return SyncResult.completed(0);
         }
         RepositoryOwnerAndName ownerAndName = parsedName.get();
+
+        SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
 
         HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
 
@@ -280,8 +281,9 @@ public class GitHubPullRequestReviewSyncService {
                     }
                 }
 
-                // Persist the page in a REQUIRES_NEW transaction with deadlock retry
+                // Persist the page in its own transaction with deadlock retry
                 int pageSynced = persistReviewPageWithRetry(
+                        grant,
                         connection.getNodes(),
                         pullRequest.getId(),
                         scopeId,
@@ -298,6 +300,8 @@ public class GitHubPullRequestReviewSyncService {
                 hasMore = pageInfo != null && Boolean.TRUE.equals(pageInfo.getHasNextPage());
                 cursor = pageInfo != null ? pageInfo.getEndCursor() : null;
                 retryAttempt = 0;
+            } catch (ConnectionEndedException e) {
+                throw e;
             } catch (InstallationNotFoundException e) {
                 log.warn("Installation not found for repository {}, skipping review sync", safeNameWithOwner);
                 return SyncResult.abortedError(totalSynced);
@@ -354,6 +358,7 @@ public class GitHubPullRequestReviewSyncService {
 
     /** Persists a page of reviews in a new transaction and retries transient failures; -1 when the page was not stored. */
     private int persistReviewPageWithRetry(
+            SourceGrant grant,
             List<GHPullRequestReview> reviews,
             Long pullRequestId,
             Long scopeId,
@@ -362,8 +367,9 @@ public class GitHubPullRequestReviewSyncService {
             int prNumber) {
         for (int attempt = 0; attempt <= MAX_DEADLOCK_RETRIES; attempt++) {
             try {
-                return transactionTemplate.execute(
-                        status -> processReviewPage(reviews, pullRequestId, scopeId, repository));
+                return sourceWrites.write(grant, () -> processReviewPage(reviews, pullRequestId, scopeId, repository));
+            } catch (ConnectionEndedException e) {
+                throw e;
             } catch (Exception e) {
                 boolean retryable;
                 String errorDetail;

@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
@@ -88,7 +89,7 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
                 mock(GitHubIssueCommentSyncService.class),
                 mock(PullRequestRepository.class),
                 repositories,
-                application.getBean(TransactionTemplate.class),
+                SourceWritesFixture.over(application.getBean(TransactionTemplate.class)),
                 Runnable::run,
                 mock(ActivityLedgerRepair.class),
                 repair);

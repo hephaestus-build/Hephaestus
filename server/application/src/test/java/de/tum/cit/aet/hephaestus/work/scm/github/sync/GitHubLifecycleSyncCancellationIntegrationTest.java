@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -20,6 +21,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTrac
 import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -539,7 +541,12 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     private static GitHubCollaboratorSyncService collaboratorsThatListNoOne() {
         GitHubCollaboratorSyncService collaborators = mock(GitHubCollaboratorSyncService.class);
         when(collaborators.listCollaborators(any(), any(), anyLong()))
-                .thenReturn(new CollaboratorListing(CollaboratorListing.Outcome.COMPLETE, List.of(), Instant.now(), 0));
+                .thenReturn(new CollaboratorListing(
+                        new SourceGrant(1L, new ConnectionGrant(1L, IntegrationKind.GITHUB, 0L, 0L)),
+                        CollaboratorListing.Outcome.COMPLETE,
+                        List.of(),
+                        Instant.now(),
+                        0));
         return collaborators;
     }
 }

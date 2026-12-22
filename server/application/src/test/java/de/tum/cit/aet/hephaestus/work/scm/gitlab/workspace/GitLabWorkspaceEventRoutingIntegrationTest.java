@@ -1512,6 +1512,25 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldStoreNothingOfAReadThatBeganBeforeTheTokenWasReplaced() throws Exception {
+        Workspace connected = connectGroup();
+        awaitMonitoringIdle();
+        long workspaceId = connected.getId();
+        GitLabProjectAdmission.ConnectionRead before =
+                admission.captureConnection(workspaceId, gitLabProviderId()).orElseThrow();
+
+        ConnectionFixtures.storeToken(
+                tokenReplacement, connectionRepository, workspaceId, IntegrationKind.GITLAB, "replaced");
+
+        assertThat(admission.discover(before, 2_216_004L, GROUP + "/created-later", SERVER_URL, () -> "written"))
+                .isEmpty();
+        GitLabProjectAdmission.ConnectionRead after =
+                admission.captureConnection(workspaceId, gitLabProviderId()).orElseThrow();
+        assertThat(admission.discover(after, 2_216_004L, GROUP + "/created-later", SERVER_URL, () -> "written"))
+                .contains("written");
+    }
+
+    @Test
     void shouldNotLetAnotherWorkspacesSharedSourceAdmitAProjectOutsideTheSelection() throws Exception {
         Workspace connected = connectGroup();
         awaitMonitoringIdle();
