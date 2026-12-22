@@ -350,6 +350,10 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         doThrow(new InstallationNotFoundException(installationId))
                 .when(appTokens)
                 .isInstallationSuspended(installationId);
+        // The removal of the ended connection asks for the installation too.
+        doThrow(new InstallationNotFoundException(installationId))
+                .when(appTokens)
+                .installation(installationId);
 
         connectedByAPerson(workspace);
 

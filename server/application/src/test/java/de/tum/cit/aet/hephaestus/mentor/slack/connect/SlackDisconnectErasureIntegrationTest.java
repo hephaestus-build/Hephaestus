@@ -314,8 +314,10 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepARestoredInstallationAfterTheRestoreHoldEndedUntilAnAdminConnectsAgain() {
         var conversation = seedConversation();
-        jdbcTemplate.update(
-                "INSERT INTO restore_barrier (id, held_since, lifted_at) VALUES (1, clock_timestamp() - interval '1 minute', clock_timestamp())");
+        jdbcTemplate.update("""
+                INSERT INTO restore_barrier (id, held_since, lifted_at, lift_counts)
+                VALUES (1, clock_timestamp() - interval '1 minute', clock_timestamp(), '{}')
+                """);
 
         uninstallService.onEndedToken(workspaceId, new BearerToken("xoxb-erase", null));
 
