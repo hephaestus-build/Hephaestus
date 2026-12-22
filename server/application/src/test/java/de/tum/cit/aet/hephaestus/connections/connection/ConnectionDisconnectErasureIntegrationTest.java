@@ -471,7 +471,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     @Test
-    void shouldLetASyncStartFirstWhenItHoldsTheWorkspaceOfADisconnect() throws Exception {
+    void shouldStopASyncThatStartsWhileADisconnectWaitsForTheWorkspace() throws Exception {
         linkOrganization();
         var start = HeldTransaction.holdIn(
                 new TransactionTemplate(transactionManager),
@@ -483,10 +483,18 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         var disconnect = CompletableFuture.runAsync(this::disconnect);
         start.commitAfter(disconnect, () -> assertThat(disconnect).isNotDone());
 
-        assertThatThrownBy(() -> disconnect.get(20, TimeUnit.SECONDS))
-                .hasCauseInstanceOf(ConnectionBusyException.class);
-        assertConnectionUntouched();
-        assertThat(syncJobCount()).isOne();
+        disconnect.get(20, TimeUnit.SECONDS);
+        assertThat(connectionRepository
+                        .findById(connection.getId())
+                        .orElseThrow()
+                        .getState())
+                .isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT status FROM sync_job WHERE workspace_id = ? AND connection_id = ?",
+                        String.class,
+                        workspace.getId(),
+                        connection.getId()))
+                .containsExactly("CANCELLED");
     }
 
     @Test

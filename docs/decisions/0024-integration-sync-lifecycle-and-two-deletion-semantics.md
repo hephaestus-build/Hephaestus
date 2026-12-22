@@ -93,6 +93,8 @@ Two triggers, one choke point per integration, identical row set from either:
   credentials inside the transaction but runs only once the disconnect has committed, so a
   rolled-back disconnect never touches the provider; it is best effort, so an unreachable provider
   does not keep an erased workspace connected.
+  Update: a disconnect now has two steps and never refuses because a sync runs
+  ([lifecycle](../contributor/lifecycles.mdx)).
 - Workspace purge (`WorkspaceStatus.PURGED`), via a `WorkspacePurgeContributor` at order `-300`.
   `PURGED` is a soft delete, so `ON DELETE CASCADE` on `workspace_id` never fires and every module
   must delete its own rows.

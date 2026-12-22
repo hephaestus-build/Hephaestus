@@ -229,7 +229,7 @@ public class ConnectionController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "409",
-            description = "A sync is running and was asked to stop, or the integration is off on this server",
+            description = "The integration is off on this server, or another change holds the connection",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "412",
@@ -283,15 +283,6 @@ public class ConnectionController {
         ProblemDetail problem =
                 ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "We could not find this connection.");
         problem.setTitle("Resource not found");
-        return problem;
-    }
-
-    @ExceptionHandler(ConnectionBusyException.class)
-    ProblemDetail handleBusyConnection(ConnectionBusyException e) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
-        problem.setTitle("Connection has an active sync job");
-        problem.setProperty("connectionId", e.connectionId());
-        problem.setProperty("jobId", e.jobId());
         return problem;
     }
 }

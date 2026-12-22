@@ -24,7 +24,6 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.figma.FigmaConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.ActiveSyncJobFence;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
@@ -84,9 +83,6 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
     private ApplicationEventPublisher eventPublisher;
 
     @Mock
-    private ActiveSyncJobFence activeSyncJobs;
-
-    @Mock
     private PlatformTransactionManager transactionManager;
 
     private static final Instant NOW = Instant.parse("2026-11-03T12:00:00Z");
@@ -121,7 +117,6 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
                 auditRepository,
                 credentialConverter,
                 eventPublisher,
-                activeSyncJobs,
                 mock(SourceProviderNamespaces.class),
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 mock(ConnectionResources.class),
@@ -131,10 +126,6 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
                 tools);
         // This build cannot connect Figma. A stored connection of it can still end.
         lenient().when(tools.connectableKinds()).thenReturn(EnumSet.complementOf(EnumSet.of(IntegrationKind.FIGMA)));
-        // Default: the connection is free. Only the disconnect fence ever asks.
-        lenient()
-                .when(activeSyncJobs.requestCancelForTeardown(anyLong(), anyLong()))
-                .thenReturn(Optional.empty());
         workspace = new Workspace();
         workspace.setId(7L);
         lenient()
@@ -303,10 +294,10 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         verify(connectionRepository, never()).findByWorkspaceIdAndKindAndInstanceKey(anyLong(), any(), any());
     }
 
-    /** Only an admin's disconnect waits for a sync. A sync must never keep a credential that has to go. */
+    /** The event is what stops a running sync. An admin's disconnect keeps the credential for the provider cleanup. */
     @ParameterizedTest
     @EnumSource(value = Ending.class, mode = EnumSource.Mode.EXCLUDE, names = "DISCONNECT")
-    void shouldClearTheCredentialWithoutAskingTheRunningSync(Ending ending) {
+    void shouldClearTheCredentialAndTellThatTheConnectionEnded(Ending ending) {
         Connection connection = connectionInState(IntegrationState.ACTIVE);
         connection.setCredentials(new BearerToken("ghp-secret", null), credentialConverter);
 
@@ -315,7 +306,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
 
         assertThat(connection.getState()).isEqualTo(IntegrationState.UNINSTALLED);
         assertThat(connection.getCredentialsEncrypted()).isNull();
-        verify(activeSyncJobs, never()).requestCancelForTeardown(anyLong(), anyLong());
+        verify(eventPublisher).publishEvent(new ConnectionLifecycleEvent.Deactivated(55L, 7L, IntegrationKind.GITHUB));
     }
 
     /** One order of locks for every ending, so none of them can deadlock with a sync start. */
@@ -332,11 +323,10 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void disconnectsAStoredFigmaConnectionUnderTheJobFenceWithoutProviderTeardown() {
+    void disconnectsAStoredFigmaConnectionWithoutProviderTeardown() {
         var stored = connection(55L, IntegrationKind.FIGMA, new FigmaConfig());
         connectionLifecycle.disconnect(stored, adminCause(), null);
         assertThat(stored.getState()).isEqualTo(IntegrationState.UNINSTALLED);
-        verify(activeSyncJobs).requestCancelForTeardown(workspace.getId(), 55L);
         assertThat(stored.getProviderTeardownRequestedAt()).isNull();
         verify(erasures, never()).erase(any());
     }
@@ -367,14 +357,11 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         Connection connection = connectionInState(IntegrationState.ACTIVE);
         connection.setCredentials(new BearerToken("xoxb-secret", null), credentialConverter);
         ConnectionStrategy strategy = mock(ConnectionStrategy.class);
-        InOrder order = inOrder(connectionRepository, activeSyncJobs, auditRepository, erasures);
+        InOrder order = inOrder(connectionRepository, auditRepository, erasures);
 
         connectionLifecycle.disconnect(connection, adminCause(), strategy);
 
-        // The fence must read the job state under the row lock, or a job could start in the window
-        // between the check and the state write.
         order.verify(connectionRepository).acquireLifecycleLock(connection.getId(), workspace.getId());
-        order.verify(activeSyncJobs).requestCancelForTeardown(workspace.getId(), connection.getId());
         order.verify(auditRepository).save(any(ConnectionAudit.class));
         order.verify(erasures).recordEnd(workspace.getId(), connection.getId(), NOW, true);
         verify(erasures, never()).erase(any());
@@ -383,14 +370,14 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         assertThat(connection.getCredentialsEncrypted()).isNotNull();
         assertThat(connection.getProviderTeardownRequestedAt()).isEqualTo(NOW);
         verify(eventPublisher).publishEvent(new ProviderTeardownRequested(connection.getId(), workspace.getId()));
-        // Conversations drop what the connection made readable when they hear this.
+        // Conversations drop what the connection made readable when they hear this, and a running sync stops.
         verify(eventPublisher)
                 .publishEvent(new ConnectionLifecycleEvent.Deactivated(connection.getId(), 7L, IntegrationKind.GITHUB));
     }
 
     /** An admin who disconnects an earlier state must not stop the running sync of the current one. */
     @Test
-    void shouldAskNoJobToStopWhenTheCallerRefusesTheLockedConnection() {
+    void shouldTellNobodyThatItEndedWhenTheCallerRefusesTheLockedConnection() {
         Connection connection = connectionInState(IntegrationState.ACTIVE);
         ConnectionStrategy strategy = mock(ConnectionStrategy.class);
         var refused = new PreconditionFailedException();
@@ -401,7 +388,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
                 }))
                 .isSameAs(refused);
 
-        verifyNoInteractions(strategy, activeSyncJobs, auditRepository);
+        verifyNoInteractions(strategy, eventPublisher, auditRepository);
         assertThat(connection.getState()).isEqualTo(IntegrationState.ACTIVE);
     }
 
@@ -420,24 +407,6 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
                             throw refused;
                         }))
                 .isSameAs(refused);
-    }
-
-    @Test
-    void disconnect_withActiveSyncRejectsBeforeEndingAccess() {
-        Connection connection = connectionInState(IntegrationState.ACTIVE);
-        when(activeSyncJobs.requestCancelForTeardown(workspace.getId(), connection.getId()))
-                .thenReturn(Optional.of(99L));
-        ConnectionStrategy strategy = mock(ConnectionStrategy.class);
-
-        assertThatThrownBy(() -> connectionLifecycle.disconnect(connection, adminCause(), strategy))
-                .isInstanceOf(ConnectionBusyException.class)
-                .hasMessageContaining("active sync job 99")
-                .hasMessageContaining("Disconnect again");
-
-        verify(erasures, never()).erase(any());
-        assertThat(connection.getState()).isEqualTo(IntegrationState.ACTIVE);
-        verify(auditRepository, never()).save(any());
-        verify(connectionRepository, never()).save(any());
     }
 
     @Test
@@ -666,8 +635,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
                 .isInstanceOf(OptimisticLockingFailureException.class);
 
         assertThat(current.getState()).isEqualTo(IntegrationState.ACTIVE);
-        verify(activeSyncJobs, never()).requestCancelForTeardown(anyLong(), anyLong());
-        verifyNoInteractions(strategy, erase, erasures);
+        verifyNoInteractions(strategy, erase, erasures, eventPublisher);
         verify(auditRepository, never()).save(any());
     }
 

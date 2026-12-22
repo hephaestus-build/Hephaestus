@@ -97,6 +97,10 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         var stopped = current(original);
         long generation = stopped.getLifecycleGeneration();
         long credentialGeneration = stopped.getCredentialsGeneration();
+        String selectSync = "SELECT status, cancel_requested, finished_at FROM sync_job WHERE id = ?";
+        long syncId = Objects.requireNonNull(sync.job().getId());
+        var closed = jdbc.queryForMap(selectSync, syncId);
+        assertThat(closed).containsEntry("status", "CANCELLED");
         assertThatThrownBy(() -> connectionLifecycle.connectNew(stopped, cause(event, "second", "Invalid")))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("cannot change from");
@@ -106,11 +110,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         assertThat(current.getCredentialsGeneration()).isEqualTo(credentialGeneration);
         assertThat(current.getCredentialsEncrypted()).isNull();
         assertThat(reasons(current)).containsExactly("Disconnected");
-        assertThat(jdbc.queryForObject(
-                        "SELECT cancel_requested FROM sync_job WHERE id = ?",
-                        Boolean.class,
-                        sync.job().getId()))
-                .isFalse();
+        assertThat(jdbc.queryForMap(selectSync, syncId)).isEqualTo(closed);
         jobs.failStarted(sync, "The connection ended");
     }
 
@@ -269,7 +269,6 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         var sync = beginSync(original);
 
         assertThat(replaceToken(original, "replacement", original.grant())).isPresent();
-        assertThatThrownBy(() -> disconnect(original, "during-the-sync")).isInstanceOf(ConnectionBusyException.class);
 
         var replaced = current(original);
         assertThat(replaced.getState()).isEqualTo(IntegrationState.ACTIVE);
@@ -282,8 +281,8 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
                         .token())
                 .isEqualTo("replacement");
 
-        jobs.failStarted(sync, "Cancelled for the disconnect");
-        disconnect(original, "after-the-sync");
+        disconnect(original, "during-the-sync");
+        jobs.failStarted(sync, "The sync noticed the end late");
 
         assertThat(replaceToken(original, "answer-after-the-disconnect", replaced.grant()))
                 .isEmpty();

@@ -21411,7 +21411,7 @@ export type DisconnectConnectionErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * A sync is running and was asked to stop, or the integration is off on this server
+	 * The integration is off on this server
 	 */
 	409: ProblemDetail;
 	/**

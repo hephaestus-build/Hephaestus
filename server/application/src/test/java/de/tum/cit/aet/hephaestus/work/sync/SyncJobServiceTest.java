@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.SyncConnections;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -447,67 +448,14 @@ class SyncJobServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void requestCancelForTeardown_crashedJobWithStaleLease_reapsInlineAndReportsConnectionFree() {
-        // The disconnect fence's no-wedge half: a job stranded RUNNING by a pod crash is reaped here,
-        // so the admin's Disconnect succeeds as soon as the lease expires rather than 409ing until the
-        // hourly sweep runs.
-        SyncJob crashed = newJob(7L, SyncJobStatus.RUNNING);
-        crashed.setHeartbeatAt(Instant.now().minus(Duration.ofMinutes(30)));
-        when(syncJobRepository.findAbandonedForConnection(WORKSPACE_ID, CONNECTION_ID, 900))
-                .thenReturn(List.of(crashed));
-        when(syncJobRepository.markAbandoned(
-                        7L, "Abandoned. The job sent no heartbeat, probably because the pod restarted.", 900))
-                .thenReturn(1);
-        when(syncJobRepository.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
-                        WORKSPACE_ID, CONNECTION_ID, SyncJobStatus.ACTIVE))
-                .thenReturn(Optional.empty());
-
-        assertThat(service.requestCancelForTeardown(WORKSPACE_ID, CONNECTION_ID))
-                .isEmpty();
-
-        verify(syncJobRepository)
-                .markAbandoned(7L, "Abandoned. The job sent no heartbeat, probably because the pod restarted.", 900);
-    }
-
-    @Test
-    void requestCancelForTeardown_liveJob_requestsCancellationAndNamesItSoTheAdminCanRetry() {
-        SyncJob live = newJob(8L, SyncJobStatus.RUNNING);
-        when(syncJobRepository.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
-                        WORKSPACE_ID, CONNECTION_ID, SyncJobStatus.ACTIVE))
-                .thenReturn(Optional.of(live));
-        when(syncJobRepository.markCancelRequested(8L, SyncJobStatus.ACTIVE)).thenReturn(1);
-
-        assertThat(service.requestCancelForTeardown(WORKSPACE_ID, CONNECTION_ID))
-                .contains(8L);
-
-        // Durable, so a runner on another pod picks it up on its next heartbeat pass — the 409 is a
-        // "retry shortly", not a dead end.
-        verify(syncJobRepository).markCancelRequested(8L, SyncJobStatus.ACTIVE);
-    }
-
-    @Test
-    void requestCancelForTeardown_jobCompletedBetweenReadAndWrite_reportsConnectionFree() {
-        SyncJob raced = newJob(8L, SyncJobStatus.RUNNING);
-        when(syncJobRepository.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
-                        WORKSPACE_ID, CONNECTION_ID, SyncJobStatus.ACTIVE))
-                .thenReturn(Optional.of(raced));
-        when(syncJobRepository.markCancelRequested(8L, SyncJobStatus.ACTIVE)).thenReturn(0);
-
-        assertThat(service.requestCancelForTeardown(WORKSPACE_ID, CONNECTION_ID))
-                .isEmpty();
-    }
-
-    @Test
-    void requestCancelForTeardown_runningLocally_reachesTheRunnerWithoutWaitingForTheHeartbeat() {
+    void shouldStopTheRunnerOfThisServerAtOnceWhenItsConnectionEnds() {
         SyncJobService.Started started = beginTestJob();
-        when(syncJobRepository.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
-                        WORKSPACE_ID, CONNECTION_ID, SyncJobStatus.ACTIVE))
-                .thenReturn(Optional.of(started.job()));
-        when(syncJobRepository.markCancelRequested(started.job().getId(), SyncJobStatus.ACTIVE))
-                .thenReturn(1);
+        when(syncJobRepository.closeActiveJob(WORKSPACE_ID, CONNECTION_ID, SyncJobService.CONNECTION_ENDED))
+                .thenReturn(Optional.of(started.job().getId()));
 
         service.executeBody(started, handle -> {
-            service.requestCancelForTeardown(WORKSPACE_ID, CONNECTION_ID);
+            service.onConnectionEnded(
+                    new ConnectionLifecycleEvent.Deactivated(CONNECTION_ID, WORKSPACE_ID, IntegrationKind.GITHUB));
             assertThat(handle.isCancellationRequested()).isTrue();
         });
     }

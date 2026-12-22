@@ -31,6 +31,10 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineMirrorTransactions;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -78,6 +82,9 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private OutlineMirrorTransactions mirror;
+
+    @Autowired
+    private SyncJobService jobs;
 
     @Autowired
     private OutlineDocumentRepository documents;
@@ -191,6 +198,13 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldWriteNoDocumentWhenTheWholeDisconnectRunsBeforeTheWrite() {
         var grant = access.require(workspaceId).grant();
+        var sync = jobs.beginJob(new SyncJobRequest(
+                workspaceId,
+                connection.getId(),
+                IntegrationKind.OUTLINE,
+                SyncJobType.RECONCILIATION,
+                SyncJobTrigger.SCHEDULED,
+                null));
 
         assertThatThrownBy(() -> mirror.upsertDocument(grant, "late", null, document -> {
                     document.setCollectionId(COLLECTION);
@@ -206,6 +220,12 @@ class OutlineDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
         assertThat(reloaded().getState()).isEqualTo(IntegrationState.UNINSTALLED);
         assertThat(rows("outline_document")).isZero();
+        assertThat(jdbc.queryForObject(
+                        "SELECT status FROM sync_job WHERE workspace_id = ? AND id = ?",
+                        String.class,
+                        workspaceId,
+                        sync.job().getId()))
+                .isEqualTo("CANCELLED");
     }
 
     private void disconnect() {

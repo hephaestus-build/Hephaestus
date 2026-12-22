@@ -11219,8 +11219,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "A sync is running and was asked to stop, or the integration\
-            \ is off on this server"
+          description: The integration is off on this server
         "412":
           content:
             application/problem+json:

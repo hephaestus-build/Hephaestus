@@ -1,12 +1,13 @@
 package de.tum.cit.aet.hephaestus.work.sync;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.SyncConnections;
-import de.tum.cit.aet.hephaestus.connections.provider.ActiveSyncJobFence;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
+import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Clock;
@@ -27,6 +28,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.SmartLifecycle;
+import org.springframework.context.event.EventListener;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -38,7 +40,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * self-invoke; long-running runner bodies execute outside a transaction.
  */
 @Service
-public class SyncJobService implements SmartLifecycle, ActiveSyncJobFence {
+public class SyncJobService implements SmartLifecycle {
 
     private static final Logger log = LoggerFactory.getLogger(SyncJobService.class);
 
@@ -200,7 +202,8 @@ public class SyncJobService implements SmartLifecycle, ActiveSyncJobFence {
      * is no runner report to defer to.
      *
      * <p>Cancellation is therefore a <em>request</em>, not an outcome: {@code cancel_requested} asks the
-     * runner to stop, and only the runner's own report decides whether it did.
+     * runner to stop, and only the runner's own report decides whether it did. The end of the connection is the
+     * exception ({@link #onConnectionEnded}): it closes the job itself, and a later report changes nothing.
      */
     public void executeBody(Started started, Consumer<? super SyncJobHandle> body) {
         long jobId = started.job().getId();
@@ -317,41 +320,18 @@ public class SyncJobService implements SmartLifecycle, ActiveSyncJobFence {
     }
 
     /**
-     * Fences connection teardown: reaps leases the hourly sweep hasn't reached yet, then requests
-     * cooperative cancellation of whatever job still holds the connection.
-     *
-     * <p>This is the admin-disconnect door's helper, and it exists so that door never wedges. The
-     * inline reap mirrors {@link #beginJob}'s, so a job stranded RUNNING by a pod crash frees the
-     * connection as soon as its lease expires rather than at the next hourly sweep. The cancel request
-     * is what makes a 409 recoverable: the admin retries and the second attempt finds the connection
-     * free, instead of being told "busy" forever with nothing they can do about it.
-     *
-     * <p>Residual, by design: a runner wedged in a vendor call with no socket timeout never observes
-     * the flag and keeps heartbeating, so it is neither reapable nor cancellable. Its row clears on the
-     * next restart, when {@link SyncJobZombieSweeper}'s startup sweep runs with an empty local registry.
-     * We do not interrupt it — see {@link #activeHandles}.
-     *
-     * @return the id of the job still holding the connection, empty when the connection is free
+     * Closes the job of a connection that ends, in the transaction of the end. The end does not wait for the runner:
+     * the lock on the connection refuses what the runner still tries to store, and the runner stops when it sees the
+     * cancellation.
      */
-    @Override
-    public Optional<Long> requestCancelForTeardown(long workspaceId, long connectionId) {
-        reapAbandonedForConnection(workspaceId, connectionId);
-        Optional<Long> blockingJobId = Optional.ofNullable(transactionTemplate.execute(status -> syncJobRepository
-                        .findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
-                                workspaceId, connectionId, SyncJobStatus.ACTIVE)
-                        .flatMap(job -> {
-                            if (syncJobRepository.markCancelRequested(job.getId(), SyncJobStatus.ACTIVE) == 0) {
-                                // Completed between the read and the write — the connection is free after all.
-                                return Optional.empty();
-                            }
-                            publish(job.getWorkspaceId(), connectionId, job.getKind(), SyncStateChangedEvent.Scope.JOB);
-                            return Optional.of(job.getId());
-                        })))
-                .orElseGet(Optional::empty);
-        return blockingJobId.map(jobId -> {
-            notifyLocalRunner(jobId);
-            return jobId;
-        });
+    @EventListener
+    public void onConnectionEnded(ConnectionLifecycleEvent.Deactivated event) {
+        transactionTemplate.executeWithoutResult(status -> syncJobRepository
+                .closeActiveJob(event.workspaceId(), event.connectionId(), CONNECTION_ENDED)
+                .ifPresent(jobId -> {
+                    publish(event.workspaceId(), event.connectionId(), event.kind(), SyncStateChangedEvent.Scope.JOB);
+                    TransactionCallbacks.afterCommit(() -> notifyLocalRunner(jobId));
+                }));
     }
 
     /**
@@ -432,12 +412,8 @@ public class SyncJobService implements SmartLifecycle, ActiveSyncJobFence {
             if (activeHandles.containsKey(job.getId())) {
                 // A live runner in THIS JVM still owns the job, so it is not abandoned — a stale lease
                 // here only means the heartbeat scheduler was briefly starved, never that the work died.
-                // Leave the row ACTIVE: the runner finishes on its own and connection teardown stays
-                // fenced on it (ConnectionLifecycle's lifecycle lock, not this sweep). Reaping it here would
+                // Leave the row ACTIVE: the runner finishes on its own. Reaping it here would
                 // kill a healthy sync — e.g. a "Sync now" click running the inline reap first.
-                // Connection teardown does not deadlock behind this: ConnectionLifecycle's disconnect
-                // fence requests cancellation and returns a retryable 409 (see
-                // {@link #requestCancelForTeardown}), and PURGE / vendor uninstall are not fenced at all.
                 continue;
             }
             int updated = syncJobRepository.markAbandoned(
@@ -476,7 +452,7 @@ public class SyncJobService implements SmartLifecycle, ActiveSyncJobFence {
     /**
      * Requests cancellation of every job this JVM is running, in memory only, so a runner polling
      * {@link SyncJobHandle#isCancellationRequested()} aborts promptly. It does not write
-     * {@code cancel_requested}: that column records a person's request, and the admin pages show it as
+     * {@code cancel_requested}: that column records a lasting request to stop, and the admin pages show it as
      * "Stopping". A job that this shutdown stops for good is reaped as abandoned, which names the restart.
      *
      * <p>It does <em>not</em> report an outcome on the runner's behalf, and it does not interrupt
@@ -534,6 +510,9 @@ public class SyncJobService implements SmartLifecycle, ActiveSyncJobFence {
 
     /** Why a sync whose claim the database refused to write ended, as while a migration held the job table. */
     static final String DATABASE_BUSY = "Hephaestus could not start this sync because its database was busy.";
+
+    /** Why a sync ended whose connection ended, for the admin who reads its history. */
+    static final String CONNECTION_ENDED = "The connection ended, so Hephaestus stopped this sync.";
 
     /** {@code barred}: the job is still PENDING because a database migration runs ({@link SyncJobRepository#markRunning}). */
     private record MarkRunningResult(boolean started, boolean cancelRequested, boolean barred) {}

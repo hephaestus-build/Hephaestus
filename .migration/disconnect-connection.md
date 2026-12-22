@@ -11,7 +11,7 @@
 | Answer | Meaning |
 | --- | --- |
 | 204 without a body | The integration is disconnected |
-| 409 | A sync is still running and was asked to stop: send the same request again in a moment. Or the integration is off on this server: turn it on first |
+| 409 | The integration is off on this server: turn it on first |
 | 412 | The state of the connection changed after you read it. Read it again |
 | 428 | The request has no `If-Match` |
 

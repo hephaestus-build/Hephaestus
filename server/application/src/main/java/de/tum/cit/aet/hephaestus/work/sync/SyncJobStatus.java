@@ -14,7 +14,10 @@ public enum SyncJobStatus {
     SUCCEEDED_WITH_WARNINGS,
     /** The runner body threw, or the job was reaped as abandoned (no heartbeat). */
     FAILED,
-    /** Cooperative cancellation completed (the runner observed {@code cancelRequested} and exited early). */
+    /**
+     * The runner observed {@code cancelRequested} and exited early, or the connection ended. An end closes the job at
+     * once, so its runner can still be stopping.
+     */
     CANCELLED;
 
     /** The job still occupies the one-active-slot for its connection. */

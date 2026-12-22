@@ -41,7 +41,7 @@ import org.jspecify.annotations.Nullable;
 @Entity
 // DynamicUpdate: emit UPDATEs with only the dirtied columns so a progress/heartbeat/completion write
 // (which never touches cancel_requested) can't rewrite a stale snapshot's flag over a concurrently
-// requested cancel. The flag itself is written only by the guarded markCancelRequested query.
+// requested cancel. Only the guarded markCancelRequested and closeActiveJob queries write the flag.
 @DynamicUpdate
 @Table(
         name = "sync_job",

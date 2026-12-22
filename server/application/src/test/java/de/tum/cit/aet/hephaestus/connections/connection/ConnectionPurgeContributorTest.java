@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.provider.ActiveSyncJobFence;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
 import de.tum.cit.aet.hephaestus.connections.repair.ConnectionResources;
@@ -57,9 +56,6 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
     private ApplicationEventPublisher eventPublisher;
 
     @Mock
-    private ActiveSyncJobFence activeSyncJobs;
-
-    @Mock
     private PlatformTransactionManager transactionManager;
 
     @Mock
@@ -82,7 +78,6 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
                 auditRepository,
                 credentialConverter,
                 eventPublisher,
-                activeSyncJobs,
                 mock(SourceProviderNamespaces.class),
                 Clock.systemUTC(),
                 mock(ConnectionResources.class),
@@ -101,7 +96,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
     }
 
     @Test
-    void purge_recordsRemovalBeforeScrubbingCredentialsWithoutConsultingTheSyncFence() throws Exception {
+    void purge_recordsRemovalBeforeScrubbingCredentials() throws Exception {
         Connection connection = activeConnectionWithCredentials();
         when(connectionRepository.findByWorkspaceId(WORKSPACE_ID)).thenReturn(List.of(connection));
         AtomicBoolean tornDownWithCredentials = new AtomicBoolean();
@@ -118,7 +113,6 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
         verify(erasures).erase(erasureRef(connection));
         assertThat(connection.getState()).isEqualTo(IntegrationState.UNINSTALLED);
         assertThat(connection.getCredentialsEncrypted()).isNull();
-        verify(activeSyncJobs, never()).requestCancelForTeardown(anyLong(), anyLong());
     }
 
     @Test

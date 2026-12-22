@@ -243,7 +243,9 @@ It advances the lifecycle generation so that work from an earlier connection lif
 A disconnect has two steps.
 The first ends access, records what remains at the provider and sets `connection.erase_after`.
 A Slack removal notice also deletes the credential. A disconnect can keep it for about 24 hours, for the removal at the provider (`ProviderTeardown`).
-It calls no other module, so the data of another module cannot stop it.
+The first step erases no data, so the data of another module cannot stop it.
+A running sync does not stop it either. Work closes the sync job in the same transaction (`SyncJobService#onConnectionEnded`), and the runner stops when it sees that.
+A write of the sync that began before the end commits first, and a later one finds that the connection ended.
 The date is the time of an admin's disconnect, and 7 days after a Slack removal notice.
 The second step erases the data in a transaction of its own (`ConnectionErasures#eraseDue`).
 The admin's request tries it at once, and `ConnectionDataSweeper` tries each due erasure every ten minutes.

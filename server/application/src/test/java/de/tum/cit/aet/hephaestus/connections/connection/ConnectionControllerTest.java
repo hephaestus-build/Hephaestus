@@ -219,14 +219,6 @@ class ConnectionControllerTest extends BaseUnitTest {
     }
 
     @Test
-    void busyConnection_isMappedToConflictWithActiveJobId() {
-        ProblemDetail problem = controller.handleBusyConnection(new ConnectionBusyException(7L, 99L));
-
-        assertThat(problem.getStatus()).isEqualTo(409);
-        assertThat(problem.getProperties()).containsEntry("connectionId", 7L).containsEntry("jobId", 99L);
-    }
-
-    @Test
     void exceptionHandler_notFound_to404ProblemDetail() {
         ProblemDetail problem = controller.handleNotFound(new NoSuchElementException("Connection not found: id=999"));
         assertThat(problem.getStatus()).isEqualTo(404);

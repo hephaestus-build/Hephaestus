@@ -55,8 +55,8 @@ class WorkspaceProviderRemovalService implements WorkspaceProviderRemoval {
             // removal waits for authorization.
             if (strategy == null) continue;
             if (connection.getState() != IntegrationState.UNINSTALLED) {
-                // The admin disconnect: it keeps the credential for the teardown below. A sync that started after
-                // the purge's guards ran stops the removal with its cancellation requested, and the owner tries again.
+                // The admin disconnect: it keeps the credential for the teardown below. It also stops a sync that
+                // started after the purge's guards ran.
                 connectionLifecycle.disconnect(
                         connection,
                         // Its own event on each attempt: a purge that fails afterwards leaves the workspace, and the

@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderUninstalls;
-import de.tum.cit.aet.hephaestus.connections.provider.ActiveSyncJobFence;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
@@ -45,7 +44,6 @@ public class ConnectionLifecycle implements ProviderUninstalls {
     private final ConnectionAuditRepository auditRepository;
     private final CredentialBundleConverter credentialConverter;
     private final ApplicationEventPublisher eventPublisher;
-    private final ActiveSyncJobFence activeSyncJobs;
     private final SourceProviderNamespaces sourceNamespaces;
     private final ProviderNames.Registered tools;
     private final Clock clock;
@@ -63,7 +61,6 @@ public class ConnectionLifecycle implements ProviderUninstalls {
             ConnectionAuditRepository auditRepository,
             CredentialBundleConverter credentialConverter,
             ApplicationEventPublisher eventPublisher,
-            ActiveSyncJobFence activeSyncJobs,
             SourceProviderNamespaces sourceNamespaces,
             Clock clock,
             ConnectionResources resources,
@@ -75,7 +72,6 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         this.auditRepository = auditRepository;
         this.credentialConverter = credentialConverter;
         this.eventPublisher = eventPublisher;
-        this.activeSyncJobs = activeSyncJobs;
         this.sourceNamespaces = sourceNamespaces;
         this.clock = clock;
         this.resources = resources;
@@ -134,8 +130,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
     }
 
     /**
-     * Ends the connection because the workspace now uses another one. It does not wait for a running sync, which fails
-     * on its own: the caller has no person who can try again.
+     * Ends the connection because the workspace now uses another one.
      *
      * @return whether this call ended it
      */
@@ -145,19 +140,10 @@ public class ConnectionLifecycle implements ProviderUninstalls {
     }
 
     /**
-     * Admin-initiated disconnect: the one door that refuses to uninstall out from under a running sync.
+     * An admin's disconnect. A running sync never refuses it. The end waits only for a write that the sync has begun, stops
+     * the job, and refuses every later write of it.
      *
-     * <p>That check trades availability for tidiness. It is acceptable when an admin clicked a button and can be told
-     * "retry", never for erasure or a vendor-driven uninstall.
-     *
-     * <p>It cannot wedge. Under the connection's lifecycle lock we first reap leases the hourly sweep
-     * hasn't reached (so a job stranded by a pod crash frees the connection in minutes, not an hour —
-     * the same inline reap "Sync now" already does), then request the surviving job's cancellation and
-     * report it as a 409 naming that job id. The cancel request is durable even though we throw
-     * ({@code noRollbackFor}), so this is a "retry in a moment", not a dead end: the runner aborts and
-     * the admin's next click succeeds.
-     *
-     * <p>This is the first of two steps, and no other module's rows can fail it. It ends the access, prepares the
+     * <p>This is the first of two steps, and no erasure of another module can fail it. It ends the access, prepares the
      * provider teardown from the stored credentials and makes the erasure due. {@link ConnectionDataSweeper} then erases
      * in a second transaction, and again after a failure. Both the erasure and the teardown run only after this commits,
      * so a rolled-back disconnect erases nothing and never touches the provider.
@@ -166,20 +152,17 @@ public class ConnectionLifecycle implements ProviderUninstalls {
      *
      * @param strategy absent if this instance does not run the integration. Only a kind that stores no data of its own
      *                 can end without it
-     * @param admit    may refuse the connection by throwing. It sees the row under the lifecycle lock, before a running
-     *                 job is asked to stop
+     * @param admit    may refuse the connection by throwing. It sees the row under the lifecycle lock
      * @return whether this call ended it
-     * @throws ConnectionBusyException 409 — a sync job still holds the connection; its cancellation has
-     *                                 been requested, so retrying shortly will succeed
      */
-    @Transactional(noRollbackFor = ConnectionBusyException.class)
+    @Transactional
     public boolean disconnect(
             Connection connection, Cause cause, @Nullable ConnectionStrategy strategy, Consumer<Connection> admit) {
         return disconnectAdmitted(connection, cause, strategy, admit);
     }
 
     /** As {@link #disconnect(Connection, Cause, ConnectionStrategy, Consumer)}, for a caller with no condition. */
-    @Transactional(noRollbackFor = ConnectionBusyException.class)
+    @Transactional
     public boolean disconnect(Connection connection, Cause cause, @Nullable ConnectionStrategy strategy) {
         return disconnectAdmitted(connection, cause, strategy, locked -> {});
     }
@@ -199,7 +182,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
 
     /**
      * Ends the connection for a workspace purge or a recovery, which repeat until they succeed. {@code erase} runs in
-     * this one transaction under the lifecycle lock, and no sync job may delay it. Its failure rolls everything back. A
+     * this one transaction under the lifecycle lock. Its failure rolls everything back. A
      * connection that ended before and whose data is still stored is erased too.
      *
      * @return whether this call ended it
@@ -322,29 +305,20 @@ public class ConnectionLifecycle implements ProviderUninstalls {
 
     /** The ways to end a connection. All take the same locks in the same order. */
     private enum Ending {
-        DISCONNECTED(RunningSync.REFUSES, Footprint.KEPT_UNTIL_REMOVED),
-        /** A sync that the backup shows as running does not run any more, so nothing waits for it. */
-        DISCONNECTED_BEFORE_RESTORE(RunningSync.FAILS_ON_ITS_OWN, Footprint.KEPT_UNTIL_REMOVED),
+        DISCONNECTED(Footprint.KEPT_UNTIL_REMOVED),
+        DISCONNECTED_BEFORE_RESTORE(Footprint.KEPT_UNTIL_REMOVED),
         /** The kind keeps no credential and creates nothing at the provider. */
-        READER_DISCONNECTED(RunningSync.REFUSES, Footprint.RELEASED),
-        ERASED(RunningSync.FAILS_ON_ITS_OWN, Footprint.RELEASED_WITH_REMOVAL),
-        REMOVED_AT_PROVIDER(RunningSync.FAILS_ON_ITS_OWN, Footprint.RELEASED_WITH_REMOVAL),
-        CREDENTIAL_REFUSED(RunningSync.FAILS_ON_ITS_OWN, Footprint.RELEASED),
-        REPLACED(RunningSync.FAILS_ON_ITS_OWN, Footprint.RELEASED);
+        READER_DISCONNECTED(Footprint.RELEASED),
+        ERASED(Footprint.RELEASED_WITH_REMOVAL),
+        REMOVED_AT_PROVIDER(Footprint.RELEASED_WITH_REMOVAL),
+        CREDENTIAL_REFUSED(Footprint.RELEASED),
+        REPLACED(Footprint.RELEASED);
 
-        private final RunningSync runningSync;
         private final Footprint footprint;
 
-        Ending(RunningSync runningSync, Footprint footprint) {
-            this.runningSync = runningSync;
+        Ending(Footprint footprint) {
             this.footprint = footprint;
         }
-    }
-
-    private enum RunningSync {
-        /** The job is asked to stop, and the person tries again. */
-        REFUSES,
-        FAILS_ON_ITS_OWN
     }
 
     /** What the connection holds at the provider, and the credential that can remove it. */
@@ -410,11 +384,6 @@ public class ConnectionLifecycle implements ProviderUninstalls {
             return false;
         }
         requireSeen(connection, seenGeneration);
-        if (ending.runningSync == RunningSync.REFUSES) {
-            activeSyncJobs.requestCancelForTeardown(workspaceId, connectionId).ifPresent(activeJobId -> {
-                throw new ConnectionBusyException(connectionId, activeJobId);
-            });
-        }
         // Reads the credential, the provider ids and the stored resources, so it comes before an erasure.
         if (ending.footprint != Footprint.RELEASED) resourceRegistrations.requestRemoval(connection);
         beforeEnding.accept(connection);
