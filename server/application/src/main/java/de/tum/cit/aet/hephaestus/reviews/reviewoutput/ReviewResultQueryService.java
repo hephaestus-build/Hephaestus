@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultMark;
+import de.tum.cit.aet.hephaestus.reviews.result.PageReadSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemQueryFilter;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
@@ -51,6 +52,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 
@@ -71,6 +73,7 @@ public class ReviewResultQueryService {
     private final SubmittedSnapshots snapshots;
     private final SubmittedVersions versions;
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
     public Page<ReviewResultDTO> list(long workspaceId, ResultQueryFilter filter, ResultSort sort, Pageable page) {
         var content = teamContent.read(workspaceId);
         var rows = results.list(workspaceId, filter.forStaff(content), sort, false, page);
@@ -304,6 +307,7 @@ public class ReviewResultQueryService {
         return marks.list(workspaceId, resultId, teamContent.read(workspaceId));
     }
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
     public Page<ReviewProblemDTO> listProblems(
             long workspaceId, ResultQueryFilter filter, ProblemQueryFilter child, Pageable page) {
         var content = teamContent.read(workspaceId);
@@ -312,10 +316,12 @@ public class ReviewResultQueryService {
         return rows.map(p -> problemRow(p, Objects.requireNonNull(parents.get(p.getResultId()))));
     }
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
     public long countResults(long workspaceId, ResultQueryFilter filter) {
         return results.countMatching(workspaceId, readableFilter(workspaceId, filter), false);
     }
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
     public long countProblems(long workspaceId, ResultQueryFilter filter, ProblemQueryFilter child) {
         return results.countProblems(workspaceId, readableFilter(workspaceId, filter), child);
     }

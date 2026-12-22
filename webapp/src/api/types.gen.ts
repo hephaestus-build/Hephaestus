@@ -5414,7 +5414,7 @@ export type PersonDataScope = {
 	identities: Array<Identity>;
 };
 
-export type PersonDataWaitingFor = "SLACK_REPLY_DELETION" | "MENTOR_RETRACT";
+export type PersonDataWaitingFor = "SLACK_REPLY_DELETION" | "MENTOR_RETRACT" | "OPEN_WRITES";
 
 /**
  * A model of the instance, as personal conversations can use it
@@ -26722,6 +26722,10 @@ export type ListReviewProblemsData = {
 
 export type ListReviewProblemsErrors = {
 	/**
+	 * The selection covers more than 4096 practice versions. Narrow the selection.
+	 */
+	422: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -26735,7 +26739,7 @@ export type ListReviewProblemsError = ListReviewProblemsErrors[keyof ListReviewP
 
 export type ListReviewProblemsResponses = {
 	/**
-	 * OK
+	 * A page of problems
 	 */
 	200: OffsetPageDtoReviewProblem;
 };
@@ -26846,6 +26850,10 @@ export type ListReviewResultsData = {
 
 export type ListReviewResultsErrors = {
 	/**
+	 * The selection covers more than 4096 practice versions. Narrow the selection.
+	 */
+	422: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -26859,7 +26867,7 @@ export type ListReviewResultsError = ListReviewResultsErrors[keyof ListReviewRes
 
 export type ListReviewResultsResponses = {
 	/**
-	 * OK
+	 * A page of results
 	 */
 	200: OffsetPageDtoReviewResult;
 };
@@ -27286,6 +27294,10 @@ export type ListScansData = {
 
 export type ListScansErrors = {
 	/**
+	 * The selection covers more than 4096 practice versions. Narrow the selection.
+	 */
+	422: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -27299,7 +27311,7 @@ export type ListScansError = ListScansErrors[keyof ListScansErrors];
 
 export type ListScansResponses = {
 	/**
-	 * OK
+	 * A page of scans
 	 */
 	200: OffsetPageDtoScanSummary;
 };
@@ -27322,6 +27334,10 @@ export type StartScanData = {
 };
 
 export type StartScanErrors = {
+	/**
+	 * The selection covers more than 4096 practice versions. Narrow the selection.
+	 */
+	422: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -27358,6 +27374,10 @@ export type GetScanData = {
 
 export type GetScanErrors = {
 	/**
+	 * The selection covers more than 4096 practice versions. Narrow the selection.
+	 */
+	422: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -27371,7 +27391,7 @@ export type GetScanError = GetScanErrors[keyof GetScanErrors];
 
 export type GetScanResponses = {
 	/**
-	 * OK
+	 * The scan
 	 */
 	200: ScanDetail;
 };
@@ -27393,6 +27413,10 @@ export type GetScanReportData = {
 
 export type GetScanReportErrors = {
 	/**
+	 * The selection covers more than 4096 practice versions. Narrow the selection.
+	 */
+	422: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -27406,7 +27430,7 @@ export type GetScanReportError = GetScanReportErrors[keyof GetScanReportErrors];
 
 export type GetScanReportResponses = {
 	/**
-	 * OK
+	 * The scan report
 	 */
 	200: ScanReport;
 };
@@ -27480,6 +27504,10 @@ export type ListScanReportProblemsData = {
 
 export type ListScanReportProblemsErrors = {
 	/**
+	 * The selection covers more than 4096 practice versions. Narrow the selection.
+	 */
+	422: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -27494,7 +27522,7 @@ export type ListScanReportProblemsError =
 
 export type ListScanReportProblemsResponses = {
 	/**
-	 * OK
+	 * A page of scan problems
 	 */
 	200: CursorPageDtoScanReportProblem;
 };
@@ -27520,6 +27548,10 @@ export type ExportScanSarifErrors = {
 	 * The scan has not finished, its repository source is unavailable, Hephaestus last recorded the repository as not public, or no sync confirmed it public within the maximum age: the export covers public repositories only (ADR 0125 decision 7)
 	 */
 	409: ProblemDetail;
+	/**
+	 * The selection covers more than 4096 practice versions. Narrow the selection.
+	 */
+	422: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -27555,6 +27587,10 @@ export type UpdateScanStatusData = {
 };
 
 export type UpdateScanStatusErrors = {
+	/**
+	 * The selection covers more than 4096 practice versions. Narrow the selection.
+	 */
+	422: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */

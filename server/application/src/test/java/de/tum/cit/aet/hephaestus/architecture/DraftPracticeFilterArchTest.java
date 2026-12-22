@@ -14,8 +14,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The framework filter on {@code Practice} hides draft practices from every entity query, but native SQL bypasses it
- * (ADR 0118 decision 7). So every native statement that reads the practice table names its state, or it reads practices
- * only through rows that a draft never has. This test names each class of the second kind, with the reason.
+ * (ADR 0118 decision 7). So every native statement that reads the practice table names its state, or has a specific
+ * reason to include drafts. This test names each exception and its reason.
  */
 @Tag("architecture")
 class DraftPracticeFilterArchTest {
@@ -30,15 +30,13 @@ class DraftPracticeFilterArchTest {
             "reads practices through results, and a draft has none: a trial records no result";
 
     private static final Map<String, String> EXEMPT = Map.ofEntries(
-            Map.entry("ResultQueriesImpl.java", THROUGH_RESULTS),
             Map.entry("FeedbackRepository.java", THROUGH_RESULTS),
             Map.entry("FeedbackQueryRepository.java", THROUGH_RESULTS),
             Map.entry("DeliveredWorkFeedbackRepository.java", THROUGH_RESULTS),
             Map.entry("ResearchPracticeRepository.java", THROUGH_RESULTS),
-            Map.entry("ReviewQueriesImpl.java", THROUGH_RESULTS),
             Map.entry(
-                    "ScanMembershipQueriesImpl.java",
-                    "reads practices through scan memberships, and no scan selects a draft"),
+                    "ReviewPracticeFilterRepository.java",
+                    "resolves filters for recorded assignments, including trials whose requester Reviews checks"),
             Map.entry("PracticePurgeRepository.java", "deletes every practice of a purged workspace, drafts too"),
             Map.entry(
                     "UsageReleaseRepository.java",

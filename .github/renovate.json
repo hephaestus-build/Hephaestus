@@ -289,6 +289,15 @@
 			"groupName": "Node.js types"
 		},
 		{
+			"description": "Every package runs one Playwright version, because AxeBuilder and Vitest take the page type of the other package, so the file-based groups above must not split an update",
+			"matchDepNames": ["playwright", "@playwright/test"],
+			"matchUpdateTypes": ["minor", "patch"],
+			"groupName": "Playwright",
+			"prBodyNotes": [
+				"Set the tag and the digest of the same version in `.github/playwright-image.json`: the browser jobs fail until the image matches the package."
+			]
+		},
+		{
 			"description": "The SDK and the overrides that hold its own packages at its version move together",
 			"matchPackageNames": ["@earendil-works/**"],
 			"groupName": "Pi SDK"

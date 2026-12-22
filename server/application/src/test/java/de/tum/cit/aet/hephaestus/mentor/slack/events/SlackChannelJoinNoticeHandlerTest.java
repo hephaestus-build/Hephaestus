@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackInteractiveReplyAdapter;
@@ -40,7 +41,7 @@ class SlackChannelJoinNoticeHandlerTest extends BaseUnitTest {
     private final JsonMapper mapper = JsonMapper.builder().build();
 
     @Mock
-    private SlackWorkspaceResolver workspaceResolver;
+    private SlackBindings workspaceResolver;
 
     @Mock
     private SlackChannelConsentGate consentGate;
@@ -77,7 +78,7 @@ class SlackChannelJoinNoticeHandlerTest extends BaseUnitTest {
     @Test
     void activeChannel_realJoiner_postsEphemeralConsentNotice() {
         when(workspaceResolver.resolveWorkspaceId(TEAM)).thenReturn(Optional.of(WORKSPACE_ID));
-        when(consentGate.ingestAllowed(WORKSPACE_ID, CHANNEL)).thenReturn(true);
+        when(consentGate.ingestAllowed(WORKSPACE_ID, TEAM, CHANNEL)).thenReturn(true);
         when(participantConsentGate.ingestionAllowed(WORKSPACE_ID, JOINER)).thenReturn(true);
         when(messageService.resolveBot(WORKSPACE_ID))
                 .thenReturn(Optional.of(new SlackMessageService.BotIdentity(BOT, "B1")));
@@ -96,7 +97,7 @@ class SlackChannelJoinNoticeHandlerTest extends BaseUnitTest {
     @Test
     void optedOutJoiner_noOp() {
         when(workspaceResolver.resolveWorkspaceId(TEAM)).thenReturn(Optional.of(WORKSPACE_ID));
-        when(consentGate.ingestAllowed(WORKSPACE_ID, CHANNEL)).thenReturn(true);
+        when(consentGate.ingestAllowed(WORKSPACE_ID, TEAM, CHANNEL)).thenReturn(true);
         when(participantConsentGate.ingestionAllowed(WORKSPACE_ID, JOINER)).thenReturn(false);
         when(messageService.resolveBot(WORKSPACE_ID))
                 .thenReturn(Optional.of(new SlackMessageService.BotIdentity(BOT, "B1")));
@@ -128,7 +129,7 @@ class SlackChannelJoinNoticeHandlerTest extends BaseUnitTest {
         handler.onMemberJoined(TEAM, joinEvent(BOT, CHANNEL), true);
 
         verify(consentService).register(WORKSPACE_ID, CHANNEL, null);
-        verify(consentGate, never()).ingestAllowed(WORKSPACE_ID, CHANNEL);
+        verify(consentGate, never()).ingestAllowed(WORKSPACE_ID, TEAM, CHANNEL);
         verify(replies, never()).sendEphemeralForWorkspace(anyLong(), anyString(), anyString(), anyList(), anyString());
     }
 

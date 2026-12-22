@@ -41,6 +41,7 @@ export const DOC_TARGETS = {
 
 	// Sections of the two admin consoles.
 	practiceScriptGuide: { path: "admin/practice-scripts" },
+	failedEventReplay: { path: "admin/webhook-replay" },
 	upgradeGuide: { path: "admin/upgrade" },
 	membersAiChoices: { path: "user/ai-models", anchor: "data-handling-and-ai-choices" },
 	modelSetup: { path: "admin/ai-providers", anchor: "1-the-staged-flow-and-why-it-is-staged" },

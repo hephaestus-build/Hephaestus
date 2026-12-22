@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.spi.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
 import org.springframework.stereotype.Component;
@@ -20,21 +21,22 @@ public class WorkspaceInstallationTokenProvider implements InstallationTokenProv
     }
 
     @Override
-    public ScmConnection connection(Long scopeId) {
+    public ScmConnection connection(Long scopeId, IntegrationKind kind) {
         return activeScm
-                .settings(scopeId)
+                .settings(scopeId, kind)
                 .map(WorkspaceInstallationTokenProvider::normalize)
                 .orElse(ScmConnection.NONE);
     }
 
     @Override
-    public ScmAccess access(Long scopeId) {
+    public ScmAccess access(Long scopeId, IntegrationKind kind) {
         if (!workspaces.isActive(scopeId)) {
             // An inactive scope must not call the provider, so its connection is not read.
             return new ScmAccess(false, ScmConnection.NONE, null);
         }
         return activeScm
                 .withToken(scopeId)
+                .filter(scm -> scm.kind() == kind)
                 .map(scm -> new ScmAccess(
                         true,
                         normalize(scm.connection()),

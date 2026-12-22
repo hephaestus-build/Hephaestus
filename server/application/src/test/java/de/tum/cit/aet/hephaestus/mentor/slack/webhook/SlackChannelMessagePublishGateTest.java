@@ -5,17 +5,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -28,7 +23,7 @@ import tools.jackson.databind.ObjectMapper;
 class SlackChannelMessagePublishGateTest extends BaseUnitTest {
 
     @Mock
-    private ConnectionService connections;
+    private SlackBindings connections;
 
     @Mock
     private SlackMonitoredChannelRepository channels;
@@ -41,7 +36,7 @@ class SlackChannelMessagePublishGateTest extends BaseUnitTest {
     @Test
     void dropsChannelMessageWhenChannelIsNotActive() throws Exception {
         connectedTeam();
-        when(channels.findConsentState(7L, "C1")).thenReturn(Optional.of(ConsentState.PAUSED));
+        when(channels.findConsentState(7L, "T1", "C1")).thenReturn(Optional.of(ConsentState.PAUSED));
 
         var decision = gate(true).evaluate(objectMapper.readTree(CHANNEL_MESSAGE), Map.of());
 
@@ -51,7 +46,7 @@ class SlackChannelMessagePublishGateTest extends BaseUnitTest {
 
     @Test
     void failsTheDeliveryWhenConsentCannotBeRead() throws Exception {
-        when(connections.findWorkspaceIdsWithConnection(IntegrationKind.SLACK, IntegrationState.ACTIVE))
+        when(connections.resolveChannelWorkspaceId("T1"))
                 .thenThrow(new CannotGetJdbcConnectionException("database down"));
 
         // Nothing is stored; Slack retries the delivery.
@@ -87,7 +82,7 @@ class SlackChannelMessagePublishGateTest extends BaseUnitTest {
     @Test
     void allowsActiveChannelMessage() throws Exception {
         connectedTeam();
-        when(channels.findConsentState(7L, "G1")).thenReturn(Optional.of(ConsentState.ACTIVE));
+        when(channels.findConsentState(7L, "T1", "G1")).thenReturn(Optional.of(ConsentState.ACTIVE));
         JsonNode payload = objectMapper.readTree(
                 "{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"channel_type\":\"group\",\"channel\":\"G1\"}}");
 
@@ -114,11 +109,18 @@ class SlackChannelMessagePublishGateTest extends BaseUnitTest {
         assertThat(decision.reason()).isEqualTo("slack-channel-ingest-disabled");
     }
 
+    @Test
+    void doesNotReadChannelConsentWithoutAnActiveTeamBinding() throws Exception {
+        when(connections.resolveChannelWorkspaceId("T1")).thenReturn(Optional.empty());
+
+        var decision = gate(true).evaluate(objectMapper.readTree(CHANNEL_MESSAGE), Map.of());
+
+        assertThat(decision.publish()).isFalse();
+        verifyNoInteractions(channels);
+    }
+
     private void connectedTeam() {
-        when(connections.findWorkspaceIdsWithConnection(IntegrationKind.SLACK, IntegrationState.ACTIVE))
-                .thenReturn(List.of(7L));
-        when(connections.findSlackConfig(7L))
-                .thenReturn(Optional.of(new ConnectionConfig.SlackConfig("T1", null, null, Set.of())));
+        when(connections.resolveChannelWorkspaceId("T1")).thenReturn(Optional.of(7L));
     }
 
     private SlackChannelMessagePublishGate gate(boolean conversationIngestEnabled) {
