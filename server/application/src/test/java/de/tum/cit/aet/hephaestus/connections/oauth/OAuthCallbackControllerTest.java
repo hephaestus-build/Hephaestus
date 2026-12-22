@@ -481,6 +481,8 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
 
         assertNotAllowed(response);
         assertThat(slackStrategy.finalizeCalls).isEqualTo(0);
+        // That the connection changed in the meantime is no answer for this person.
+        verify(callbackService, never()).findAttemptConnection(any());
         verify(callbackService, never()).completeFirstConnection(any(), any());
     }
 

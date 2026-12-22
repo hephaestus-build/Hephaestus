@@ -412,15 +412,32 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
     void shouldWaitForARoleChangeThatHoldsTheWorkspace() throws Exception {
         User admin = accountHolder("role-race");
         Workspace workspace = workspaceOwnedBy(admin, "Intro Course");
+        assertRefusedAfterWaitingFor(
+                workspace,
+                admin,
+                "SELECT id FROM workspace WHERE id = " + workspace.getId() + " FOR UPDATE",
+                "UPDATE membership SET role = 'MEMBER' WHERE workspace_id = " + workspace.getId() + " AND account_id = "
+                        + accountId(admin));
+    }
+
+    /** A block takes no workspace row, so only the account row makes the completion wait. */
+    @Test
+    void shouldWaitForABlockThatHoldsTheAccount() throws Exception {
+        User admin = accountHolder("block-race");
+        Workspace workspace = workspaceOwnedBy(admin, "Intro Course");
+        assertRefusedAfterWaitingFor(
+                workspace, admin, "UPDATE account SET status = 'BLOCKED' WHERE id = " + accountId(admin));
+    }
+
+    /** The other transaction runs its statements while Slack answers, and it commits only when the callback waits. */
+    private void assertRefusedAfterWaitingFor(Workspace workspace, User admin, String... statements) throws Exception {
         String issued = state(workspace, admin);
         try (java.sql.Connection change = dataSource.getConnection()) {
             change.setAutoCommit(false);
             var changing = new CompletableFuture<String>();
             when(slackOAuthClient.exchangeCode(any(), any())).thenAnswer(call -> {
                 try (var statement = change.createStatement()) {
-                    statement.execute("SELECT id FROM workspace WHERE id = " + workspace.getId() + " FOR UPDATE");
-                    statement.execute("UPDATE membership SET role = 'MEMBER' WHERE workspace_id = " + workspace.getId()
-                            + " AND account_id = " + accountId(admin));
+                    for (String sql : statements) statement.execute(sql);
                     try (var xid = statement.executeQuery("SELECT pg_current_xact_id()::xid::text")) {
                         xid.next();
                         changing.complete(xid.getString(1));

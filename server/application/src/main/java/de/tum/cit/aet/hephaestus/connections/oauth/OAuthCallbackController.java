@@ -70,6 +70,13 @@ import org.springframework.web.util.UriComponentsBuilder;
                         mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                         schema = @Schema(implementation = ProblemDetail.class)))
 @ApiResponse(
+        responseCode = "403",
+        description = "The caller accepts only JSON, and the person who started may not connect tools in the workspace",
+        content =
+                @Content(
+                        mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                        schema = @Schema(implementation = ProblemDetail.class)))
+@ApiResponse(
         responseCode = "404",
         description = "The caller accepts only JSON, and this server has no such integration or the workspace is gone",
         content =
@@ -276,8 +283,9 @@ public class OAuthCallbackController {
 
         @Nullable Connection connection;
         try {
-            connection = callbackService.findAttemptConnection(binding);
+            // First, so that a person who may no longer connect learns nothing about the connection.
             callbackService.requireAdmin(binding);
+            connection = callbackService.findAttemptConnection(binding);
         } catch (EntityNotFoundException e) {
             return failure(
                     kind.name(),
