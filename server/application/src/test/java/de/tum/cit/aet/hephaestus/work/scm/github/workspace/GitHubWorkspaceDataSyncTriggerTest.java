@@ -243,7 +243,6 @@ class GitHubWorkspaceDataSyncTriggerTest extends BaseUnitTest {
         return new GitHubWorkspaceDataSyncTrigger(
                 lazyProvider(dataSyncService),
                 absentProvider(),
-                lazyProvider(active),
                 sources,
                 jobServiceProvider,
                 lazyProvider(monitorService),

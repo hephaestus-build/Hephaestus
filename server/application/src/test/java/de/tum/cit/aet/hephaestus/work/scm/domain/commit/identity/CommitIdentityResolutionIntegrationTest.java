@@ -697,7 +697,10 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                     if (hours == 3) assertThat(actual).isEqualTo(reset);
                     else assertThat(actual).isBetween(earliestCap, Instant.now().plus(Duration.ofHours(24)));
                     var credential = sourceCredentials.withToken(scope).orElseThrow();
-                    assertThat(pauses.pausedUntil(scope, credential.connectionId(), credential.credentialsGeneration()))
+                    assertThat(pauses.pausedUntil(
+                                    scope,
+                                    credential.source().connectionId(),
+                                    credential.source().grant().credentialGeneration()))
                             .contains(actual);
                 });
     }
@@ -713,7 +716,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         provider = question -> throttle(reset);
         run(50);
         assertThat(attempts()).containsExactly(0);
-        assertThat(pauses.pausedUntil(scope, old.connectionId(), old.credentialsGeneration()))
+        assertThat(pauses.pausedUntil(
+                        scope, old.source().connectionId(), old.source().grant().credentialGeneration()))
                 .contains(reset);
 
         if (replaceToken) {
@@ -734,9 +738,13 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(authorOf(waiting)).isEqualTo(right.getId());
         assertThat(askedCredentials).containsExactly(old, replacement);
         assertThat(attempts()).containsExactly(1);
-        assertThat(pauses.pausedUntil(scope, old.connectionId(), old.credentialsGeneration()))
+        assertThat(pauses.pausedUntil(
+                        scope, old.source().connectionId(), old.source().grant().credentialGeneration()))
                 .contains(reset);
-        assertThat(pauses.pausedUntil(scope, replacement.connectionId(), replacement.credentialsGeneration()))
+        assertThat(pauses.pausedUntil(
+                        scope,
+                        replacement.source().connectionId(),
+                        replacement.source().grant().credentialGeneration()))
                 .isEmpty();
     }
 
@@ -780,7 +788,9 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                     ConnectionFixtures.storeToken(
                             tokenReplacement, connectionRows, scope, IntegrationKind.GITLAB, "new-test-token");
                 }
-                if (call > 1 && used.credentialsGeneration() == old.credentialsGeneration()) {
+                if (call > 1
+                        && used.source().grant().credentialGeneration()
+                                == old.source().grant().credentialGeneration()) {
                     revoked.incrementAndGet();
                     return Mono.error(WebClientResponseException.create(
                             401, "Unauthorized", HttpHeaders.EMPTY, new byte[0], null));
@@ -839,8 +849,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         var credential = sourceCredentials.withToken(scope).orElseThrow();
         pauses.pause(
                 scope,
-                credential.connectionId(),
-                credential.credentialsGeneration(),
+                credential.source().connectionId(),
+                credential.source().grant().credentialGeneration(),
                 Instant.now().minusSeconds(1));
         List<String> asked = new ArrayList<>();
         provider = question -> {
@@ -880,15 +890,21 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         var first = sourceCredentials.withToken(scope).orElseThrow();
         var second = sourceCredentials.withToken(alternate).orElseThrow();
         Instant reset = Instant.now().plus(Duration.ofHours(1)).truncatedTo(ChronoUnit.SECONDS);
-        pauses.pause(scope, first.connectionId(), first.credentialsGeneration(), reset);
+        pauses.pause(
+                scope, first.source().connectionId(), first.source().grant().credentialGeneration(), reset);
         var ids = jdbc
                 .queryForList("SELECT id FROM commit_identity_resolution WHERE commit_id = ?", Long.class, queued)
                 .stream()
                 .map(Objects::requireNonNull)
                 .toList();
-        resolutions.defer(ids, first.connectionId(), first.credentialsGeneration(), reset);
+        resolutions.defer(
+                ids, first.source().connectionId(), first.source().grant().credentialGeneration(), reset);
         if (rotateAlternate) {
-            pauses.pause(alternate, second.connectionId(), second.credentialsGeneration(), reset.plusSeconds(60));
+            pauses.pause(
+                    alternate,
+                    second.source().connectionId(),
+                    second.source().grant().credentialGeneration(),
+                    reset.plusSeconds(60));
             ConnectionFixtures.storeToken(
                     tokenReplacement, connectionRows, alternate, IntegrationKind.GITHUB, "healthy-replacement");
         }
@@ -900,7 +916,10 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(askedCredentials)
                 .containsExactly(sourceCredentials.withToken(alternate).orElseThrow());
         assertThat(authorOf(queued)).isEqualTo(right.getId());
-        assertThat(pauses.pausedUntil(scope, first.connectionId(), first.credentialsGeneration()))
+        assertThat(pauses.pausedUntil(
+                        scope,
+                        first.source().connectionId(),
+                        first.source().grant().credentialGeneration()))
                 .contains(reset);
     }
 
@@ -971,7 +990,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
             ConnectionFixtures.storeToken(
                     tokenReplacement, connectionRows, scope, IntegrationKind.GITHUB, "paused-replacement");
             var replacement = sourceCredentials.withToken(scope).orElseThrow();
-            var generation = new CredentialGeneration(replacement.connectionId(), replacement.credentialsGeneration());
+            var generation = CredentialGeneration.of(replacement.source().grant());
             Instant reset = Instant.now().plus(Duration.ofHours(1));
             pauses.pause(scope, generation.connectionId(), generation.generation(), reset);
             Set<Question> questions = call.getArgument(4);
@@ -1333,8 +1352,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                             ? null
                             : new Pause(
                                     until,
-                                    new CredentialGeneration(
-                                            credential.connectionId(), credential.credentialsGeneration())));
+                                    CredentialGeneration.of(credential.source().grant())));
         }
     }
 

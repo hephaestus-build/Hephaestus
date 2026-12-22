@@ -21,7 +21,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
@@ -102,7 +101,7 @@ import reactor.core.publisher.Mono;
 /** Runs the lifecycle trigger over the one GitLab sync body and real job transactions; provider responses are controlled. */
 class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
-    private ConnectionQueries connectionQueries;
+    private SourceConnections sources;
 
     @Autowired
     private GitLabProjectAdmission projectAdmission;
@@ -836,7 +835,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 teams,
                 null);
         return new GitLabWorkspaceDataSyncTrigger(
-                initialization, scopeSync, workspaceLookup, connectionQueries, jobService, syncSchedulerProperties);
+                initialization, scopeSync, workspaceLookup, sources, jobService, syncSchedulerProperties);
     }
 
     private Repository monitoredRepository(String name, long nativeId) {

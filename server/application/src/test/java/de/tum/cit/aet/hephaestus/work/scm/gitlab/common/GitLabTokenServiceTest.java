@@ -56,7 +56,7 @@ class GitLabTokenServiceTest extends BaseUnitTest {
 
         @Test
         void shouldReadTheCurrentTokenAfterReplacement() {
-            when(credentials.withToken(1L)).thenReturn(access("first"), access("second"));
+            when(credentials.withToken(1L)).thenReturn(access("first")).thenReturn(access("second"));
 
             assertThat(tokenService.getAccessToken(1L)).isEqualTo("first");
             assertThat(tokenService.getAccessToken(1L)).isEqualTo("second");
