@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthBrowserBinding;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization.VerifiedInstallation;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.AccountType;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.InstallationData;

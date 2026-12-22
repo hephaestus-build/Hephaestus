@@ -21,8 +21,6 @@ import de.tum.cit.aet.hephaestus.connections.oauth.OAuthCallbackService;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateProperties;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService.StateBinding;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization.VerifiedInstallation;
 import de.tum.cit.aet.hephaestus.connections.provider.InstallationRepositoryEnumerator.InstallationRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.InstallationData;
@@ -397,8 +395,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 installationId, accountId, login, ProvisioningListener.AccountType.ORGANIZATION, null, List.of());
         callbacks.completeFirstConnection(
                 new StateBinding(workspace.getId(), IntegrationKind.GITHUB, Instant.now(), ownerOf(workspace)),
-                ConnectFinalization.Completed.ofGitHubInstallation(
-                        appTokens.appId(), new VerifiedInstallation(installation, RepositorySelection.ALL)));
+                new VerifiedInstallation(installation, RepositorySelection.ALL).completed(appTokens.appId()));
     }
 
     private Workspace workspace() {

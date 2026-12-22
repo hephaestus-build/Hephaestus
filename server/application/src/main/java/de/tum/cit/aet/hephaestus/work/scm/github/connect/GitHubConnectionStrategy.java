@@ -7,12 +7,12 @@ import de.tum.cit.aet.hephaestus.connections.api.OAuthStates;
 import de.tum.cit.aet.hephaestus.connections.api.RedirectConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.api.SignedState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization.VerifiedInstallation;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppUserAuthorizationClient;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppUserAuthorizationClient.UserInstallation;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubProperties;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubUserAuthorizationException;
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.GitHubInstallationBinding;
+import de.tum.cit.aet.hephaestus.connections.scm.github.installation.VerifiedInstallation;
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.adoption.GitHubInstallationReader;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -150,7 +150,8 @@ public class GitHubConnectionStrategy implements RedirectConnectionStrategy {
 
     @Override
     public <T> T complete(long workspaceId, ConnectFinalization.Completed verified, Supplier<T> connection) {
-        return binding.connect(Objects.requireNonNull(verified.installation()), workspaceId, connection);
+        return binding.connect(
+                (VerifiedInstallation) Objects.requireNonNull(verified.evidence()), workspaceId, connection);
     }
 
     @Override
@@ -201,8 +202,7 @@ public class GitHubConnectionStrategy implements RedirectConnectionStrategy {
             return new ConnectFinalization.Failed(Objects.requireNonNull(refused.getReason()));
         }
         if (live.accountId() != account.id()) return notConfirmed();
-        return ConnectFinalization.Completed.ofGitHubInstallation(
-                app.id(), new VerifiedInstallation(live.data(), live.repositorySelection()));
+        return new VerifiedInstallation(live.data(), live.repositorySelection()).completed(app.id());
     }
 
     private static ConnectFinalization notConfirmed() {

@@ -24,8 +24,6 @@ import de.tum.cit.aet.hephaestus.connections.oauth.OAuthCallbackService;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateProperties;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService.StateBinding;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization.VerifiedInstallation;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppTokenService;
@@ -33,6 +31,7 @@ import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppTokenServic
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppUserAuthorizationClient;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppUserAuthorizationClient.UserInstallation;
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.GitHubInstallationBinding;
+import de.tum.cit.aet.hephaestus.connections.scm.github.installation.VerifiedInstallation;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -402,9 +401,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
 
     private void connected(StateBinding attempt) {
         callbacks.completeFirstConnection(
-                attempt,
-                ConnectFinalization.Completed.ofGitHubInstallation(
-                        configuredApp.appId(), new VerifiedInstallation(data(), RepositorySelection.ALL)));
+                attempt, new VerifiedInstallation(data(), RepositorySelection.ALL).completed(configuredApp.appId()));
     }
 
     private InstallationData data() {

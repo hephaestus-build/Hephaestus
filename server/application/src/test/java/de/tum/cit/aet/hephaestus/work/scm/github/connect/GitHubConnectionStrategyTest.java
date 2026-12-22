@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization.VerifiedInstallation;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.AccountType;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppUserAuthorizationClient;
@@ -26,6 +25,7 @@ import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppUserAuthori
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubProperties;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubUserAuthorizationException;
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.GitHubInstallationBinding;
+import de.tum.cit.aet.hephaestus.connections.scm.github.installation.VerifiedInstallation;
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.adoption.GitHubInstallationReader;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -94,8 +94,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
         Supplier<String> connection = () -> "stored";
         when(binding.connect(verified, 7L, connection)).thenReturn("bound");
 
-        assertThat(strategy()
-                        .complete(7L, ConnectFinalization.Completed.ofGitHubInstallation(123L, verified), connection))
+        assertThat(strategy().complete(7L, verified.completed(123L), connection))
                 .isEqualTo("bound");
     }
 

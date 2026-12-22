@@ -3,14 +3,10 @@ package de.tum.cit.aet.hephaestus.connections.provider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.api.Capability;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.SignedState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.InstallationData;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import java.net.URI;
-import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -86,7 +82,7 @@ public interface ConnectionStrategy extends CapabilityImplementation {
                 @Nullable String displayName,
                 @Nullable ConnectionConfig config,
                 @Nullable UUID exchangeAttemptId,
-                @Nullable VerifiedInstallation installation)
+                @Nullable Evidence evidence)
                 implements ConnectFinalization {
             public Completed(
                     String instanceKey,
@@ -109,23 +105,10 @@ public interface ConnectionStrategy extends CapabilityImplementation {
             public Completed(String instanceKey, @Nullable CredentialBundle credentials, @Nullable String displayName) {
                 this(instanceKey, credentials, displayName, null);
             }
-
-            /** An installation of the GitHub App {@code appId}. It has no credential. */
-            public static Completed ofGitHubInstallation(long appId, VerifiedInstallation installation) {
-                InstallationData data = installation.data();
-                return new Completed(
-                        Long.toString(data.installationId()),
-                        null,
-                        data.accountLogin(),
-                        new ConnectionConfig.GitHubAppConfig(
-                                data.installationId(), appId, data.accountLogin(), null, Set.of()),
-                        null,
-                        installation);
-            }
         }
 
-        /** An installation as the provider described it to the app itself, not to the person. */
-        record VerifiedInstallation(InstallationData data, RepositorySelection repositorySelection) {}
+        /** What an adapter verified beyond the connection. Only its own strategy reads it, when it stores the connection. */
+        interface Evidence {}
 
         record Failed(String reason) implements ConnectFinalization {}
     }
