@@ -262,13 +262,15 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
         }
     }
 
+    /** Reads pg_locks: pg_stat_activity would keep its first list of sessions until this transaction ends. */
     private void awaitASessionBlockedBy(int backend, Future<?> contender) {
         await().atMost(Duration.ofSeconds(30)).pollInSameThread().until(() -> {
             assertThat(contender.isDone())
                     .as("the bootstrap must wait for the erasure")
                     .isFalse();
             return Boolean.TRUE.equals(jdbc.queryForObject(
-                    "SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid)))",
+                    "SELECT EXISTS(SELECT 1 FROM pg_locks WHERE NOT granted AND locktype = 'advisory'"
+                            + " AND ? = ANY(pg_blocking_pids(pid)))",
                     Boolean.class,
                     backend));
         });
