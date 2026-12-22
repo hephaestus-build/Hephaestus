@@ -9,7 +9,8 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.mentor.slack.capture.ThreadCaptureSource;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
@@ -56,8 +57,10 @@ class SlackManifestContractTest extends ReadOnlyManifestContractTest implements 
 
     @Override
     Read readableItem(Connection connection) {
-        var connections = mock(ConnectionService.class);
-        when(connections.findActiveConnections(WORKSPACE, connection.getKind())).thenReturn(List.of(connection));
+        var connections = mock(SlackBindings.class);
+        when(connections.findActiveRefs(WORKSPACE))
+                .thenReturn(List.of(new IntegrationRef(
+                        connection.getKind(), WORKSPACE, connection.getInstanceKey(), connection.getId())));
         var threads = mock(SlackThreadRepository.class);
         var thread = mock(SlackThreadRepository.SettledCandidateRow.class);
         when(thread.getSlackTeamId()).thenReturn("T1");
@@ -87,8 +90,7 @@ class SlackManifestContractTest extends ReadOnlyManifestContractTest implements 
                             when(threads.findConsentedCandidateRow(WORKSPACE, SOURCE))
                                     .thenReturn(Optional.empty());
                         case SUSPENDED ->
-                            when(connections.findActiveConnections(WORKSPACE, connection.getKind()))
-                                    .thenReturn(List.of());
+                            when(connections.findActiveRefs(WORKSPACE)).thenReturn(List.of());
                         case FOREIGN_INSTANCE -> when(thread.getSlackTeamId()).thenReturn("T2");
                         case OTHER_WORKSPACE ->
                             when(threads.findConsentedCandidateRow(WORKSPACE + 1, SOURCE))

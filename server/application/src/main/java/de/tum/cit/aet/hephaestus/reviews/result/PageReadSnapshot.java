@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
 /**
- * The transaction of a practice page read: standings, group standings, the profile overview and its review list. Each
+ * The transaction of a page read for standings, profiles, reviews, results and scan reports. Each
  * request runs as one read-only REPEATABLE READ snapshot, so the source, access and consent checks of one request read
  * the database as of one moment, and a check that repeats inside it can be kept ({@code SnapshotMemo}). A withdrawal
  * that commits during a request shows on the next one. A page that makes several requests reads several moments.

@@ -1,0 +1,223 @@
+import { CircleCheckIcon, CircleXIcon, RotateCcwIcon, TriangleAlertIcon } from "lucide-react";
+import { useId } from "react";
+
+import type { ConsumerDeadLetter } from "@/api/types.gen";
+import { EmptyState } from "@/components/common/EmptyState";
+import { InfiniteListEnd, LOADING_MORE_ROWS } from "@/components/common/InfiniteListEnd";
+import type { PanelState } from "@/components/common/panel-state";
+import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { RelativeTime } from "@/components/common/RelativeTime";
+import { definitionFor, type StatusDefs, UNKNOWN_STATUS_DEF } from "@/components/common/status-def";
+import { StatusBadge } from "@/components/common/StatusBadge";
+import { TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";
+import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
+import { GitHubIcon, GitLabIcon, OutlineIcon, SlackIcon } from "@/components/icons/brand";
+import { Button } from "@/components/ui/button";
+import {
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "@/components/ui/table";
+import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
+
+/** The inbox names a provider in lower case, unlike the integration catalog. */
+const PROVIDERS = {
+	github: { label: "GitHub", icon: GitHubIcon },
+	gitlab: { label: "GitLab", icon: GitLabIcon },
+	slack: { label: "Slack", icon: SlackIcon },
+	outline: { label: "Outline", icon: OutlineIcon },
+} satisfies Record<string, { label: string; icon: typeof GitHubIcon }>;
+
+const STATUS_DEFS = {
+	failed: {
+		label: "Failed",
+		icon: CircleXIcon,
+		badgeVariant: "destructive",
+		description: "Hephaestus stopped trying to handle this event.",
+	},
+	failedAgain: {
+		label: "Failed again",
+		icon: TriangleAlertIcon,
+		badgeVariant: "destructive",
+		description: "Hephaestus stopped trying to handle this event after a replay too.",
+	},
+	replayed: {
+		label: "Replayed",
+		icon: RotateCcwIcon,
+		badgeVariant: "secondary",
+		description:
+			"Hephaestus handles this event again. The status changes if the event fails again.",
+	},
+} satisfies StatusDefs<string>;
+
+/** A replay answers with the old failure and its own time, so the later of the two is the current fact. */
+function statusOf({ failedAt, replayedAt }: ConsumerDeadLetter): keyof typeof STATUS_DEFS {
+	if (replayedAt === undefined) {
+		return "failed";
+	}
+	return replayedAt > failedAt ? "replayed" : "failedAgain";
+}
+
+const SKELETON_COLUMNS = ["w-28", "w-40", "w-24", "w-24", "w-28", "w-20"];
+
+export interface FailedEventsProps {
+	/** The failed events, and the events replayed on this page. */
+	state: PanelState<{ events: ConsumerDeadLetter[] } & MorePages>;
+	/** The events whose replay request has no answer yet. */
+	replaying: ReadonlySet<number>;
+	onReplay: (event: ConsumerDeadLetter) => void;
+}
+
+/** The events from connected tools that Hephaestus stopped trying to handle, each with its replay. */
+export function FailedEvents({ state, replaying, onReplay }: FailedEventsProps) {
+	if (state.status === "error") {
+		return (
+			<QueryErrorAlert
+				title="We could not load failed events"
+				error={state.error}
+				pending={state.pending}
+				onRetry={state.onRetry}
+			/>
+		);
+	}
+	if (state.status === "loading") {
+		return (
+			<Table bordered aria-label="Failed events" aria-busy>
+				<FailedEventsHeader />
+				<TableRowsSkeleton columns={SKELETON_COLUMNS} />
+			</Table>
+		);
+	}
+	const { events, refreshFailure, ...more } = state;
+	return (
+		<div className="space-y-4">
+			{refreshFailure !== undefined && (
+				<QueryErrorAlert title="Failed events may be out of date" {...refreshFailure} />
+			)}
+			{events.length === 0 ? (
+				<EmptyState
+					icon={<CircleCheckIcon />}
+					title="No failed events"
+					headingLevel={2}
+					description="An event that Hephaestus stops trying to handle appears here."
+				/>
+			) : (
+				<>
+					<p className="max-w-prose text-sm text-muted-foreground">
+						A replay handles the stored event again, without the steps that already finished. It
+						does not undo later events. If the cause is still there, the event fails again. By
+						default, Hephaestus deletes a failed event 30 days after it failed.
+					</p>
+					<Table bordered aria-label="Failed events" aria-busy={more.isLoadingMore || undefined}>
+						<FailedEventsHeader />
+						<TableBody>
+							{events.map((event) => (
+								<FailedEventRow
+									key={event.id}
+									event={event}
+									replaying={replaying.has(event.id)}
+									onReplay={() => onReplay(event)}
+								/>
+							))}
+						</TableBody>
+						{more.isLoadingMore && (
+							<TableRowsSkeleton columns={SKELETON_COLUMNS} rows={LOADING_MORE_ROWS} continues />
+						)}
+					</Table>
+					<InfiniteListEnd
+						{...more}
+						moreLabel="View more failed events"
+						failedLabel="We could not load more failed events."
+					/>
+				</>
+			)}
+		</div>
+	);
+}
+
+function FailedEventsHeader() {
+	return (
+		<TableHeader>
+			<TableRow>
+				<TableHead scope="col">Event</TableHead>
+				<TableHead scope="col">Error type</TableHead>
+				<TableHead scope="col">Received</TableHead>
+				<TableHead scope="col">Failed</TableHead>
+				<TableHead scope="col">Status</TableHead>
+				<TableHead scope="col">
+					<span className="sr-only">Actions</span>
+				</TableHead>
+			</TableRow>
+		</TableHeader>
+	);
+}
+
+function FailedEventRow({
+	event,
+	replaying,
+	onReplay,
+}: {
+	event: ConsumerDeadLetter;
+	replaying: boolean;
+	onReplay: () => void;
+}) {
+	const statusId = useId();
+	const replayRef = useFocusOnLeave(statusId);
+	const provider = definitionFor(PROVIDERS, event.provider, {
+		label: event.provider,
+		icon: UNKNOWN_STATUS_DEF.icon,
+	});
+	const status = statusOf(event);
+	return (
+		<TableRow>
+			<TableCell>
+				<span className="flex items-center gap-2 whitespace-nowrap">
+					<provider.icon className="size-4 shrink-0" aria-hidden />
+					<span>
+						<span className="font-medium">{provider.label}</span>{" "}
+						<span className="text-muted-foreground tabular-nums">event {event.id}</span>
+					</span>
+				</span>
+			</TableCell>
+			<TableCell className="font-mono text-xs">{errorTypeOf(event.errorClass)}</TableCell>
+			<TableCell className="whitespace-nowrap">
+				<RelativeTime value={event.receivedAt} />
+			</TableCell>
+			<TableCell className="whitespace-nowrap">
+				<RelativeTime value={event.failedAt} />
+			</TableCell>
+			<TableCell>
+				<div id={statusId} tabIndex={-1}>
+					<StatusBadge def={definitionFor(STATUS_DEFS, status)} />
+					{status !== "failed" && (
+						<div className="mt-1 text-xs text-muted-foreground">
+							{status === "failedAgain" && "Replayed "}
+							<RelativeTime value={event.replayedAt} />
+						</div>
+					)}
+				</div>
+			</TableCell>
+			<TableCell className="text-right">
+				{status !== "replayed" && (
+					<Button
+						ref={replayRef}
+						variant="outline"
+						size="sm"
+						pending={replaying}
+						onClick={onReplay}
+					>
+						{replaying ? "Replaying…" : "Replay"} <span className="sr-only">event {event.id}</span>
+					</Button>
+				)}
+			</TableCell>
+		</TableRow>
+	);
+}
+
+/** The class without its package. The server log writes the full name. */
+function errorTypeOf(errorClass: string): string {
+	return errorClass.slice(errorClass.lastIndexOf(".") + 1);
+}

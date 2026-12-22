@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
@@ -496,6 +497,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
         long administratorId = accountId(administratorUser);
         jdbc.update("UPDATE account SET status='ACTIVE',app_role='APP_ADMIN' WHERE id=?", administratorId);
         UUID request = admittedErasure(administratorId, fixture.accountId());
+        ErasureFixtures.pastTheOpenWrites(jdbc, request);
 
         CountDownLatch holding = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);

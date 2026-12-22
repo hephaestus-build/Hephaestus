@@ -87,9 +87,12 @@ const serverInputsOfTheWebapp = [
 // The docs page the server packages into its jar (`processResources` in `server/application/build.gradle.kts`):
 // the composers and Hephaestus read its feedback writing guide. Keep in step with the server filters in `cicd.yml`.
 export const FEEDBACK_WRITING_GUIDE = "docs/contributor/practice-feedback-language.mdx";
-const serverDocs = new Set([
+/** The guide, and the pages that the server's architecture tests read. */
+export const serverDocs: ReadonlySet<string> = new Set([
 	FEEDBACK_WRITING_GUIDE,
 	"docs/admin/dsms/personal-data-map.mdx",
+	"docs/contributor/api-error-handling.mdx",
+	"docs/contributor/system-design.mdx",
 	"docs/user/integrations.mdx",
 ]);
 
@@ -339,13 +342,13 @@ function main(): void {
 		console.log("Complete local quality gate passed.");
 	} else {
 		console.log(
-			"Affected checks passed. The complete local gate has not run; the pre-push hook and CI check the change next.",
+			"Affected checks passed. The complete local gate has not run; CI checks the change next.",
 		);
 	}
 }
 
 if (import.meta.main) {
-	// The pre-push hook repeats these checks; say so when Git would skip it.
+	// Say so when Git would skip the pre-push hook.
 	const warning = missingHooksWarning();
 	if (warning !== undefined) {
 		process.stderr.write(warning);

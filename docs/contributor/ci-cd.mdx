@@ -86,7 +86,7 @@ The gate continues to judge native results.
 
 ## Quality gates
 
-The local pre-push hook runs the focused checks in `check:push`.
+The local pre-push hook runs the checks of `check:push`, which end in seconds: format and lint of the changed files, and text checks.
 It does not replace the full quality gate or any CI check.
 [Local verification](./local-verification.mdx#pre-push-hook) defines its scope and exclusions.
 
@@ -97,13 +97,13 @@ The job's own limit cancels the run and can lose its log, so the list is the evi
 
 | Job                                                                     | Checks                                                                                                                                                                                                    | Local command                                                            |
 | ------------------------------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Quality → Server | Spotless and PMD on main and test sources, which compiles the tests with their analysis. NullAway policy, the PMD canary when PMD inputs changed, source-use contracts, setting delivery per runtime role. On a pull request that changes Gradle inputs, the verification metadata check | `vp run gate:server`, `gate:java-nullness`, `gate:contracts`, `gate:env`, `node scripts/check-gradle-verification-metadata.ts` |
+| Quality → Server | The text checks of the server and of the repository: ADR confirmations, retired terms, docs addresses, API pagination and architecture debt. Spotless and PMD on main and test sources, which compiles the tests with their analysis. NullAway policy, the PMD canary when PMD inputs changed, source-use contracts, setting delivery per runtime role. On a pull request that changes Gradle inputs, the verification metadata check | `vp run gate:server`, `gate:java-nullness`, `gate:contracts`, `gate:env`, `node scripts/check-gradle-verification-metadata.ts` |
 | Quality → Tooling and docs                                              | toolchain and agent-runtime pins, the runner and lint contracts, `gate:agents`, load-test format and syntax, agent specs, instruction mirrors, retired paths, docs format and `docs:lint`, Mermaid parse. The pinned ShellCheck on every tracked `.sh` script and the Git hooks, none of which turns errexit or pipefail off | `vp run gate:agents`, `gate:docs`, `test:agents`, `gate:shell`, `gate:no-legacy` |
-| Quality → Webapp                                                        | `vp check`, presentational components, story prose, docs color tokens, Vite build with a `routeTree.gen.ts` diff and the bundle budget against the base build                                                               | `vp run check:webapp`, `test:webapp`, `verification:webapp-build`        |
+| Quality → Webapp                                                        | `vp check`, presentational components, prose, docs color tokens, ADR confirmations, retired terms, docs addresses, Vite build with a `routeTree.gen.ts` diff and the bundle budget against the base build                                                               | `vp run check:webapp`, `test:webapp`, `verification:webapp-build`        |
 | Quality → Webapp tests (1 of 3) to (3 of 3), Webapp test report | One third of the web app's unit tests each. The report merges the three, checks the [coverage floors](testing.mdx#web-app-coverage) on the whole suite and runs the lint-rule tests. It merges each shard's newest attempt, so **Re-run failed jobs** on one shard still reports the whole suite | `vp run test:webapp` |
 | Quality → Webapp stories                                               | Storybook interaction tests, `export:assets` diff, Storybook build and [affected renders](#visual-review)                                                                                                                             | `vp run test:webapp:stories`                                             |
 | Quality → Webapp story plays (1) to (4) | Every story of the built Storybook in a plain frame, as the Storybook interface and Chromatic open it, one quarter of the stories per shard. A play or render that throws fails the job, even if it then passes when it opens again alone. Only when the [`story-plays` filter](#path-filters) selects it, and nightly on `main` | `vp run --filter webapp build-storybook`, then `node scripts/ci-browser.ts vp run ci:webapp-story-plays` |
-| Quality → Extension                                                     | `vp check` for `extension/`, format, unit and story tests, the production zip and its manifest check. Keeps the zip as `extension-chrome-*`                                                               | `vp run ci:extension`                                                    |
+| Quality → Extension                                                     | `vp check` for `extension/`, ADR confirmations, retired terms, docs addresses, format, unit and story tests, the production zip and its manifest check. Keeps the zip as `extension-chrome-*`                                                               | `vp run ci:extension`                                                    |
 | Quality → Windows                                                       | Every gate that needs neither Gradle, Docker nor the agent sandbox, on `windows-latest`, uncached                                                                                                         | `vp run --no-cache ci:windows`                                           |
 | Quality → Evals tests | The tests of the `evals` package, only for a pull request and a merge group ([Folder owners](#folder-owners)) | `vp run test:evals` |
 | Quality → Client generators | The [client generator round trip](#client-generator-round-trip) when the spec, the templates or the script change | `vp run gate:client-generators` |
@@ -279,7 +279,7 @@ If they differ from the commit, the job fails.
 
 The diff shows that the clients match the spec, not that they compile.
 The lint configurations ignore the generated clients, so `gate:webapp-api-typecheck` and `gate:extension-api-typecheck` type-check them with `tsc`.
-These gates run in the Webapp and Extension legs and in the pre-push hook.
+These gates run in the Webapp and Extension legs.
 The Figma plugin's `tsc` gate already includes its client.
 
 The job keeps a Git patch and a record of the original generated paths in the `openapi-generated` artifact for seven days.
@@ -412,7 +412,7 @@ List the break or restore the endpoint, then run the job again.
 #### OpenAPI lint
 
 `vp run gate:openapi-lint` lints `server/openapi.yaml` with [Redocly CLI](https://redocly.com/docs/cli/) and the rules in `server/redocly.yaml`.
-It is part of `check`, so the pre-push hook runs it for a server change.
+It is part of `check`, and the pre-push hook runs it for a server change.
 In CI, `Build → Generated API` runs it on the spec that the job generates from the packaged JAR.
 The gate turns off the telemetry and the update check of Redocly.
 
@@ -2411,7 +2411,7 @@ The Gradle profile (`--profile`) of each job is the phase breakdown: it lists th
 ## Running CI locally
 
 ```bash
-vp run format && vp run check   # every gate; the pre-push hook runs the ones for your change
+vp run format && vp run check   # every gate; the pre-push hook runs only the ones that take seconds
 ```
 
 When relevant to the change, also run `vp run build:webapp`, `vp run test:server:verification`
