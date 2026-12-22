@@ -153,7 +153,8 @@ public class GitHubInstallationLifecycle {
      * Suspends the workspace of an installation that GitHub suspended. An uninstall closes it:
      * {@link #closeWorkspaceForInstallation(long)}.
      *
-     * @return the workspace, unchanged if it is purged, or empty if the installation applies to none
+     * @return the workspace, unchanged if it is purged, or empty if no connection of the installation is active
+     *     or can become active without a person
      */
     @Transactional
     public Optional<Workspace> suspendForInstallation(long installationId) {
@@ -163,7 +164,8 @@ public class GitHubInstallationLifecycle {
     /**
      * Releases GitHub's pause of the workspace when GitHub reports the installation as active.
      *
-     * @return the workspace, unchanged if it is purged, or empty if the installation applies to none
+     * @return the workspace, unchanged if it is purged, or empty if no connection of the installation is active
+     *     or can become active without a person
      */
     @Transactional
     public Optional<Workspace> resumeForInstallation(long installationId) {
@@ -188,16 +190,10 @@ public class GitHubInstallationLifecycle {
             return Optional.of(workspace);
         }
         long workspaceId = workspace.getId();
-        if (!usage.appliesTo(workspaceId, installationId)) {
-            // The workspace also remembers GitHub's pause while an admin's suspension holds, so that it stays paused
-            // when the admin resumes the connection. A disconnected installation only releases an earlier pause.
-            if (usage.hasActiveConnection(workspaceId)) return Optional.empty();
-            if (active) workspaces.resume(workspaceId);
-            else if (!usage.isDisconnected(workspaceId, installationId)) workspaces.suspend(workspaceId);
-            return Optional.empty();
-        }
-        if (active) workspaces.resume(workspaceId);
-        else workspaces.suspend(workspaceId);
+        if (active && usage.releasesPause(workspaceId, installationId)) workspaces.resume(workspaceId);
+        if (!active && usage.appliesTo(workspaceId, installationId)) workspaces.suspend(workspaceId);
+        // An installation that waits for a person starts no synchronization.
+        if (!usage.bindsAutomatically(workspaceId, installationId)) return Optional.empty();
 
         connectionService
                 .findActive(workspaceId, IntegrationKind.GITHUB)

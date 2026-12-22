@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceClosingAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceRootsAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceResumeBlockedException;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -388,16 +389,18 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
     private void locked(Workspace workspace) {
         when(workspaceRepository.findByInstallationIdForUpdate(INSTALLATION_ID)).thenReturn(Optional.of(workspace));
         lenient().when(workspaceRepository.findByIdForUpdate(workspace.getId())).thenReturn(Optional.of(workspace));
+        var inUse = new ConnectionQueries.ConnectionView(
+                1L,
+                IntegrationKind.GITHUB,
+                IntegrationState.ACTIVE,
+                new ConnectionConfig.GitHubAppConfig(INSTALLATION_ID, 1L, null, null, Set.of()),
+                Long.toString(INSTALLATION_ID),
+                null);
         lenient()
                 .when(connections.findReferenced(
                         new IntegrationRef(IntegrationKind.GITHUB, workspace.getId(), Long.toString(INSTALLATION_ID))))
-                .thenReturn(Optional.of(new ConnectionQueries.ConnectionView(
-                        1L,
-                        IntegrationKind.GITHUB,
-                        IntegrationState.ACTIVE,
-                        new ConnectionConfig.GitHubAppConfig(INSTALLATION_ID, 1L, null, null, Set.of()),
-                        Long.toString(INSTALLATION_ID),
-                        null)));
+                .thenReturn(Optional.of(inUse));
+        lenient().when(connections.findByWorkspaceId(workspace.getId())).thenReturn(List.of(inUse));
     }
 
     private static Workspace workspace(long id, String slug) {

@@ -165,34 +165,38 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         assertThat(state(disconnected)).isEqualTo(IntegrationState.UNINSTALLED);
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IntegrationState.class,
-            names = {"UNINSTALLED", "SUSPENDED"})
-    void shouldLeaveTheWorkspaceUnchangedWhenGitHubReportsOnAnInstallationThatAnAdminEnded(IntegrationState ended) {
+    @Test
+    void shouldLeaveTheWorkspaceUnchangedWhenGitHubReportsOnADisconnectedInstallation() {
         var installation = installation();
         var connection = connectedByAPerson(installation);
-        end(connection, ended);
+        disconnect(connection);
         var before = workspace(connection);
 
+        lifecycle.suspendForInstallation(installation.id());
         lifecycle.updateRepositorySelection(installation.id(), RepositorySelection.SELECTED);
         lifecycle.handleAccountRename(
                 installation.id(), installation.login(), "renamed-" + installation.accountId(), Instant.now());
 
         assertThat(workspace(connection))
-                .extracting(Workspace::getRepositorySelection, Workspace::getAccountLogin)
-                .containsExactly(before.getRepositorySelection(), before.getAccountLogin());
+                .extracting(Workspace::getStatus, Workspace::getRepositorySelection, Workspace::getAccountLogin)
+                .containsExactly(
+                        Workspace.WorkspaceStatus.ACTIVE, before.getRepositorySelection(), before.getAccountLogin());
     }
 
     @Test
-    void shouldNotPauseTheWorkspaceWhenGitHubSuspendsADisconnectedInstallation() {
+    void shouldFollowTheAccountButStaySuspendedWhenGitHubRenamesItDuringAnAdminsSuspension() {
         var installation = installation();
         var connection = connectedByAPerson(installation);
-        disconnect(connection);
+        end(connection, IntegrationState.SUSPENDED);
+        String renamed = "renamed-" + installation.accountId();
 
-        lifecycle.suspendForInstallation(installation.id());
+        lifecycle.updateRepositorySelection(installation.id(), RepositorySelection.SELECTED);
+        lifecycle.handleAccountRename(installation.id(), installation.login(), renamed, Instant.now());
 
-        assertThat(workspace(connection).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
+        assertThat(workspace(connection))
+                .extracting(Workspace::getRepositorySelection, Workspace::getAccountLogin)
+                .containsExactly(RepositorySelection.SELECTED, renamed);
+        assertThat(state(connection)).isEqualTo(IntegrationState.SUSPENDED);
     }
 
     @Test
@@ -255,18 +259,24 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         assertThat(state(connection)).isEqualTo(IntegrationState.UNINSTALLED);
     }
 
-    @Test
-    void shouldKeepThePauseOfTheCurrentInstallationWhenGitHubUnsuspendsTheDisconnectedOne() {
+    @ParameterizedTest
+    @EnumSource(
+            value = IntegrationState.class,
+            names = {"ACTIVE", "SUSPENDED"})
+    void shouldKeepThePauseOfTheCurrentInstallationWhenGitHubReportsTheDisconnectedOneAsActive(IntegrationState state) {
         var earlier = installation();
         var disconnected = connectedByAPerson(earlier);
         disconnect(disconnected);
         var current = installation();
-        connect(disconnected.getWorkspace(), current);
+        var connected = connect(disconnected.getWorkspace(), current);
+        if (state == IntegrationState.SUSPENDED) end(connected, state);
         lifecycle.suspendForInstallation(current.id());
 
         lifecycle.resumeForInstallation(earlier.id());
-
         assertThat(workspace(disconnected).getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
+
+        lifecycle.resumeForInstallation(current.id());
+        assertThat(workspace(disconnected).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
     }
 
     /** {@code boundBefore}: the history then already holds the bind, so the transition alone would report success. */

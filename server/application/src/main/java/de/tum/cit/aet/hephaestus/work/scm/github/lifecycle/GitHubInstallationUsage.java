@@ -23,23 +23,46 @@ class GitHubInstallationUsage {
                 ref(workspaceId, installationId), PROVIDER_UNINSTALLED, correlation(installationId));
     }
 
-    /** Whether GitHub's reports on the installation apply to the workspace: its connection waits for no person. */
-    boolean appliesTo(long workspaceId, long installationId) {
+    /** Whether the connection of the installation is active or can become active without a person. */
+    boolean bindsAutomatically(long workspaceId, long installationId) {
         return connections
                 .findReferenced(ref(workspaceId, installationId))
                 .filter(connection -> connection.state().admitsAutomaticBind())
                 .isPresent();
     }
 
-    boolean isDisconnected(long workspaceId, long installationId) {
-        return connections
-                .findReferenced(ref(workspaceId, installationId))
-                .filter(connection -> connection.state() == IntegrationState.UNINSTALLED)
-                .isPresent();
+    /**
+     * Whether GitHub's reports on the installation change the workspace. An admin's suspension keeps the installation
+     * with the workspace. A disconnect, or another active connection, ends that.
+     */
+    boolean appliesTo(long workspaceId, long installationId) {
+        return speaksForWorkspace(workspaceId, installationId, false);
     }
 
-    boolean hasActiveConnection(long workspaceId) {
-        return connections.hasConnectionInState(workspaceId, IntegrationKind.GITHUB, IntegrationState.ACTIVE);
+    /**
+     * Whether GitHub's release of the installation ends the workspace's pause. A disconnected installation can have
+     * caused it earlier, so it releases the pause while no other connection can have one.
+     */
+    boolean releasesPause(long workspaceId, long installationId) {
+        return speaksForWorkspace(workspaceId, installationId, true);
+    }
+
+    /** One read of all connections: if an admin resumes this one meanwhile, it must not look like another. */
+    private boolean speaksForWorkspace(long workspaceId, long installationId, boolean alsoDisconnected) {
+        String key = Long.toString(installationId);
+        var rows = connections.findByWorkspaceId(workspaceId).stream()
+                .filter(connection -> connection.kind() == IntegrationKind.GITHUB)
+                .toList();
+        var own = rows.stream()
+                .filter(connection -> key.equals(connection.instanceKey()))
+                .findFirst();
+        if (own.isEmpty()) return false;
+        boolean disconnected = own.get().state() == IntegrationState.UNINSTALLED;
+        if (disconnected && !alsoDisconnected) return false;
+        return rows.stream()
+                .filter(connection -> !key.equals(connection.instanceKey()))
+                .noneMatch(other -> other.state() == IntegrationState.ACTIVE
+                        || (disconnected && other.state() == IntegrationState.SUSPENDED));
     }
 
     static IntegrationRef ref(long workspaceId, long installationId) {

@@ -212,17 +212,18 @@ The state of the connection decides what the next server start or installation e
 Only a pending or active connection binds automatically. The other states wait for a person to connect again.
 `IntegrationState#admitsAutomaticBind` owns this rule. The audit rows record what happened and do not decide it.
 
-GitHub can also report that the account of such an installation is renamed, or that it has another repository selection.
-These reports do not change the workspace.
-Four reports still apply:
+An admin's suspension keeps the installation with the workspace.
+GitHub's reports about it still change the workspace, but they do not activate the connection.
+If GitHub suspends the installation too, the workspace stays paused until GitHub releases it.
+If GitHub reports an uninstall, the connection ends. If no other source control connection is active, the workspace closes.
 
-- An uninstall at GitHub ends a suspended connection. If no other source control connection is active, the workspace closes.
-- If GitHub suspends the installation while an admin's suspension holds, the workspace pauses.
-  It stays paused when the admin resumes the connection. A disconnected installation pauses nothing.
-- GitHub's unsuspend event, or a server start that checks the installation and finds it active, releases GitHub's pause.
+A disconnected installation no longer changes the workspace. A suspended one does not either while another GitHub connection is active.
+Two reports still apply:
+
+- GitHub's unsuspend event releases a pause that GitHub caused before the disconnect.
+  A server start that checks the installation and finds it active does the same.
+  Neither applies while another GitHub connection of the workspace is active or suspended.
 - A repository that GitHub removed from the installation leaves the workspace, unless the workspace is paused.
-
-If another GitHub connection of the workspace is active, the installation neither pauses the workspace nor releases a pause.
 
 ### A redelivered or older payload changes nothing
 
