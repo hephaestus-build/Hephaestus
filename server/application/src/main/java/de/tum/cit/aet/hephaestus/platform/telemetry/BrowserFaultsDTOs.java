@@ -1,6 +1,6 @@
-package de.tum.cit.aet.hephaestus.operations.browserfaults;
+package de.tum.cit.aet.hephaestus.platform.telemetry;
 
-import de.tum.cit.aet.hephaestus.operations.webvitals.WebVitalsDTOs.Page;
+import de.tum.cit.aet.hephaestus.platform.telemetry.WebVitalsDTOs.Page;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
