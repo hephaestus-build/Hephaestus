@@ -1348,6 +1348,11 @@ Use this procedure after the log of the upgrade said `PostgreSQL 19 is active`.
      > "$work/privacy-journal.sql"
    ```
 
+   Require the command to succeed, and the line `PostgreSQL database dump complete` in the file.
+
+   If Hephaestus in numbers was on, also [copy its releases and withdrawals](./public-usage#keep-copies-outside-the-database).
+   Without these copies, its page must stay off.
+
    The return loses the writes of that server. Get the explicit approval of the owner of the data before you continue.
 
    If no server started after the final archive, no erasure followed it, and you do not need this step.
@@ -1455,16 +1460,17 @@ Do the recovery even if you found no erasure, because it also holds the sends th
 
 1. Keep every server stopped.
    Limit the public address of the instance to the recovery operators, as step 1 of [Recover the live installation](./backup-restore#recover-the-live-installation) describes.
-2. Keep `postgresql.majorVersion=18` in your site values if the chart supports PostgreSQL 19.
+2. If the chart supports PostgreSQL 19, keep `postgresql.majorVersion=18` in your site values.
    Add the values of [Deny external egress](./backup-restore#deny-external-egress), and apply them with `server.stopped=true`.
 3. If you returned to a release from `v1.0.0-rc.9` to `v1.0.0-rc.31`, it cannot run the recovery.
    Upgrade to a release that is later than `v1.0.0-rc.31` and supports PostgreSQL 18.
-   Use `server.stopped=true`, `migration.enabled=true` and `postgresql.majorVersion=18`.
+   Add `postgresql.majorVersion=18` to your site values, and use `server.stopped=true` and `migration.enabled=true`.
    Wait until the migration Job is `Complete`.
    Then stay on that release, because the earlier release cannot use the migrated database.
 4. Turn off Hephaestus in numbers, as step 6 of [Recover the live installation](./backup-restore#recover-the-live-installation) describes.
 5. Continue with step 7 of [Recover the live installation](./backup-restore#recover-the-live-installation), and do all its later steps.
-   Use the time of the final archive or of the last stop on PostgreSQL 18 as the recovery point.
+   After a copy and after a link, use the `start` time in `receipt.txt` of the final archive as the recovery point.
+   No server wrote between that time and the upgrade to PostgreSQL 19.
    The recovery leaves the restore barrier up and silent mode on. The later steps check both before they open access.
 
 ## Change a volume size

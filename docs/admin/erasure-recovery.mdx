@@ -827,8 +827,8 @@ The log has no `restore.hold.raised` or `restore.hold.kept` record after the com
 
 1. Keep the other servers stopped and external egress denied.
 2. Read the startup error of the Pod, and correct its cause.
-   Another release or other chart values can be necessary.
-   Then follow step 2 of the section above instead of the next steps.
+   Does the correction need another release or other chart values?
+   If so, follow step 2 of the section above instead of the next steps.
 3. Delete the recovery Pod, so that the Deployment starts it again. The facts that it replayed do not replay again.
 4. Wait for the recovery Pod, as step 4 of the recovery start describes.
 5. Continue with [Return to normal operation](#return-to-normal-operation).
