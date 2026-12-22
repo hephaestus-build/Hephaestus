@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIssuanceHolds;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.CommittedConsentQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.FirstAgreementAnswers;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.InstanceRoleQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PersonalAiScope;
 import de.tum.cit.aet.hephaestus.accounts.event.AiChoiceChangedEvent;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -42,6 +43,7 @@ public class AccountDirectoryService
                 AccountIssuanceHolds,
                 CommittedConsentQuery,
                 FirstAgreementAnswers,
+                InstanceRoleQuery,
                 PersonalAiScope {
     /** The zone ids this runtime knows. A stored id can be unknown after a time zone data update. */
     private static final Set<String> KNOWN_ZONES = Set.copyOf(ZoneId.getAvailableZoneIds());

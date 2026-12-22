@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.AppRole;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.InstanceRoleQuery;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
 import java.util.Optional;
@@ -15,13 +15,13 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class StandingWorkspaceAccessAdapter implements StandingWorkspaceAccess {
 
-    private final AccountDirectory accounts;
+    private final InstanceRoleQuery instanceRoles;
     private final WorkspaceRepository workspaces;
     private final MembershipRepository memberships;
 
     @Override
     public boolean mayAdminister(long workspaceId, long accountId) {
-        Optional<AppRole> instanceRole = accounts.activeInstanceRole(accountId);
+        Optional<AppRole> instanceRole = instanceRoles.activeInstanceRole(accountId);
         Optional<Workspace> workspace = workspaces.findById(workspaceId).filter(WorkspaceAdmission::serves);
         if (instanceRole.isEmpty() || workspace.isEmpty()) return false;
 

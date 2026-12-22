@@ -17,9 +17,6 @@ public interface AccountDirectory {
 
     Map<Long, AccountView> findAll(Collection<Long> accountIds);
 
-    /** The instance role of an active account as committed now; empty for an account that cannot act. */
-    Optional<Account.AppRole> activeInstanceRole(long accountId);
-
     /** The active instance admins, who can receive a person's support share. */
     List<AccountView> activeInstanceAdmins();
 
