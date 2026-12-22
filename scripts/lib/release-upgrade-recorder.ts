@@ -2,7 +2,8 @@
  * TEST ONLY. The provider APIs of the upgrade drill: it answers every call to the hosts in `PROVIDER_HOSTS` over TLS,
  * and lists the calls at `GET /calls?after=<sequence>` on its control port. It sends nothing on. The answers are empty
  * successes, so a release continues after its write and the drill sees the next one. One read has a real answer:
- * GitHub names the account, because a release creates a GitHub workspace only for an account that GitHub confirmed.
+ * GitHub names the account, because the candidate creates a GitHub workspace only for an account that GitHub
+ * confirmed.
  *
  * Run: `node release-upgrade-recorder.ts serve <directory>` with the files of `writeProviderCertificates`: provider
  * calls on 443, the control port on 8080. `node release-upgrade-recorder.ts plant <directory>` posts the planted write
