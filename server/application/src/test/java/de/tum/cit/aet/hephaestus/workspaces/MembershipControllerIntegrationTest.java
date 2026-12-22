@@ -517,7 +517,10 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         ProblemDetail known = refusedRole(workspace, caller, existing, role);
 
         assertThat(unknown.getStatus()).isEqualTo(404);
-        assertThat(known).usingRecursiveComparison().isEqualTo(unknown);
+        assertThat(known)
+                .usingRecursiveComparison()
+                .ignoringFields("properties.requestId")
+                .isEqualTo(unknown);
         assertThat(workspaceMembershipRepository.findByWorkspace_IdAndId_AccountId(workspace.getId(), existing))
                 .isEmpty();
         assertThat(jdbc.queryForObject(
