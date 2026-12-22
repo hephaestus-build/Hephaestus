@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -29,12 +29,14 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionModeConflictException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineClientModels;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConnectionResolver;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineContentClient;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookTestFixtures;
@@ -66,6 +68,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.event.OutlineDocumentsErasedEvent;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -196,7 +199,13 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     private OutlineAccess access;
 
     @Autowired
-    private ConnectionSources sources;
+    private ConnectionGrants connectionGrants;
+
+    @Autowired
+    private CredentialReader credentialReader;
+
+    @Autowired
+    private WorkspaceLocks workspaceLocks;
 
     private Grant grant() {
         return access.require(workspaceId).grant();
@@ -351,8 +360,14 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                     return Optional.empty();
                 })
                 .thenReturn(Optional.empty());
+        var admitting = new OutlineConnectionResolver(
+                connectionRepository,
+                connectionGrants,
+                credentialReader,
+                workspaceLocks,
+                new OutlineOriginPolicy(Set.of(SERVER_URL)));
         var handler = new OutlineWebhookMessageHandler(
-                sources, access, scheduler, JsonMapper.builder().build(), new OutlineOriginPolicy(Set.of(SERVER_URL)));
+                admitting, scheduler, JsonMapper.builder().build());
         var deletion = new ProviderEvent(
                 "outline.sub.documents~delete",
                 Map.of(ProviderEvent.OUTLINE_ROUTE, "key/route"),

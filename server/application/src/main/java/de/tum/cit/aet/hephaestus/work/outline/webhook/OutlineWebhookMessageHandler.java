@@ -1,9 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.outline.webhook;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
 import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.OutlineSource;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
@@ -12,7 +9,6 @@ import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineDocumen
 import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -33,9 +29,8 @@ import tools.jackson.databind.ObjectMapper;
  * body's event name, while the specific event still travels on the subject and dedup key for observability.
  *
  * <p>The workspace is resolved from the subscription id in the (HMAC-covered) body, never from the subject. The
- * receiver verified the delivery against the route it was posted to ({@link ProviderEvent#OUTLINE_ROUTE});
- * a delivery whose route is not the one that subscription registered was signed for another connection and is
- * dropped.
+ * receiver verified the delivery against the route it was posted to ({@link ProviderEvent#OUTLINE_ROUTE}), and
+ * {@link OutlineAccess#forDelivery} drops it if that subscription registered another route.
  * Throwing propagates to the consumer's poison handler rather than being swallowed.
  */
 @Component
@@ -45,23 +40,15 @@ public class OutlineWebhookMessageHandler implements IntegrationMessageHandler {
 
     private static final Logger log = LoggerFactory.getLogger(OutlineWebhookMessageHandler.class);
 
-    private final ConnectionSources sources;
     private final OutlineAccess access;
     private final OutlineDocumentSyncScheduler syncScheduler;
     private final ObjectMapper objectMapper;
-    private final OutlineOriginPolicy originPolicy;
 
     public OutlineWebhookMessageHandler(
-            ConnectionSources sources,
-            OutlineAccess access,
-            OutlineDocumentSyncScheduler syncScheduler,
-            ObjectMapper objectMapper,
-            OutlineOriginPolicy originPolicy) {
-        this.sources = sources;
+            OutlineAccess access, OutlineDocumentSyncScheduler syncScheduler, ObjectMapper objectMapper) {
         this.access = access;
         this.syncScheduler = syncScheduler;
         this.objectMapper = objectMapper;
-        this.originPolicy = originPolicy;
     }
 
     @Override
@@ -72,23 +59,10 @@ public class OutlineWebhookMessageHandler implements IntegrationMessageHandler {
     @Override
     public void onMessage(ProviderEvent stored) {
         Delivery delivery = parse(stored.payload());
-        var subscription =
-                sources.findOutlineSubscription(delivery.subscriptionId(), stored.header(ProviderEvent.OUTLINE_ROUTE));
-        String serverUrl = subscription.map(OutlineSource::serverUrl).orElse(null);
-        if (serverUrl == null || !originPolicy.allows(serverUrl)) {
-            // The subscription was deleted/disconnected between publish and consume. Nothing to
-            // refresh; ACK-as-no-op (returning normally) rather than NAK-looping forever.
-            log.debug("outline.consumer: no ACTIVE subscription for delivery, skipping");
-            return;
-        }
-        long workspaceId = subscription.get().workspaceId();
-        // The subscription names a workspace, not a connection. Another connection's server must not receive its work.
-        var grant = access.find(new IntegrationRef(IntegrationKind.OUTLINE, workspaceId, null))
-                .map(OutlineAccess.Install::grant)
-                .filter(current -> current.serverUrl().equals(serverUrl))
+        var grant = access.forDelivery(delivery.subscriptionId(), stored.header(ProviderEvent.OUTLINE_ROUTE))
                 .orElse(null);
         if (grant == null) {
-            log.warn("outline.consumer: workspaceId={} has no single usable connection, dropping", workspaceId);
+            // There is nothing to refresh. Return normally, so the inbox does not try the delivery again.
             return;
         }
         String event = delivery.event();
@@ -104,7 +78,7 @@ public class OutlineWebhookMessageHandler implements IntegrationMessageHandler {
             syncScheduler.refreshCollectionCatalogNow(
                     grant, event, delivery.payloadId().isBlank() ? null : delivery.payloadId());
         } else {
-            log.debug("outline.consumer: ignoring event '{}' for workspaceId={}", event, workspaceId);
+            log.debug("outline.consumer: ignoring event '{}' for workspaceId={}", event, grant.workspaceId());
         }
         // A write is refused when the connection or key changes after the lookup above. Do not settle that delivery:
         // the retry uses the current connection, or drops the delivery if there is none.

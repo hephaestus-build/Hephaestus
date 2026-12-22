@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.GitLabSource;
 import de.tum.cit.aet.hephaestus.connections.connection.OutlineSource;
 import java.util.List;
 import java.util.Optional;
-import org.jspecify.annotations.Nullable;
 
 /** Source metadata without credentials. A row with settings for a different provider grants no source. */
 public interface ConnectionSources {
@@ -26,7 +25,4 @@ public interface ConnectionSources {
 
     /** Includes uninstalled connections for identity and document projection. */
     Optional<OutlineSource> findOutline(long workspaceId, long connectionId);
-
-    /** Only a unique active subscription on the route that received the delivery. */
-    Optional<OutlineSource> findOutlineSubscription(@Nullable String subscriptionId, @Nullable String route);
 }

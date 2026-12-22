@@ -8,8 +8,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.OutlineSource;
 import de.tum.cit.aet.hephaestus.connections.inbox.ConsumerSubjectMath;
@@ -22,7 +20,6 @@ import de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookSignatureVeri
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.VerificationResult;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.WebhookRequest;
-import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
 import java.io.IOException;
@@ -37,7 +34,6 @@ import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.stream.Stream;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -79,9 +75,6 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
 
     @Mock
     private OutlineAccess access;
-
-    @Mock
-    private ConnectionSources sources;
 
     @Mock
     private OutlineDocumentSyncScheduler syncScheduler;
@@ -151,16 +144,10 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
                 "team-1",
                 "https://wiki.example.com",
                 new ConnectionGrant(71L, IntegrationKind.OUTLINE, 2L, 4L));
-        var install = Optional.of(new OutlineAccess.Install(grant, Optional::empty));
-        when(access.find(new IntegrationRef(IntegrationKind.OUTLINE, WORKSPACE_ID, null)))
-                .thenReturn(install);
-        when(access.current(grant)).thenReturn(install);
-        when(sources.findOutlineSubscription(subscriptionId, ROUTE))
-                .thenReturn(Optional.of(
-                        new OutlineSource(1L, WORKSPACE_ID, true, "https://wiki.example.com", null, null, true)));
+        when(access.forDelivery(subscriptionId, ROUTE)).thenReturn(Optional.of(grant));
+        when(access.current(grant)).thenReturn(Optional.of(new OutlineAccess.Install(grant, Optional::empty)));
 
-        OutlineWebhookMessageHandler handler = new OutlineWebhookMessageHandler(
-                sources, access, syncScheduler, MAPPER, new OutlineOriginPolicy(Set.of("https://wiki.example.com")));
+        OutlineWebhookMessageHandler handler = new OutlineWebhookMessageHandler(access, syncScheduler, MAPPER);
 
         // Route the fixture bytes exactly as they arrive off the wire — the handler only trusts
         // event/payload.id for routing (never the document body), but feeding the

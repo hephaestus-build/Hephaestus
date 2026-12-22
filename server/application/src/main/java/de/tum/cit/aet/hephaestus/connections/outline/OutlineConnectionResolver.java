@@ -9,10 +9,14 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
+import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -22,10 +26,13 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
 public class OutlineConnectionResolver implements OutlineAccess {
+    private static final Logger log = LoggerFactory.getLogger(OutlineConnectionResolver.class);
+
     private final ConnectionRepository connections;
     private final ConnectionGrants grants;
     private final CredentialReader credentials;
     private final WorkspaceLocks workspaces;
+    private final OutlineOriginPolicy originPolicy;
 
     @Override
     public Optional<Install> find(IntegrationRef ref) {
@@ -76,6 +83,45 @@ public class OutlineConnectionResolver implements OutlineAccess {
                                 grant.connection().credentialGeneration())
                         .isPresent()
                 && current(grant).isPresent();
+    }
+
+    /**
+     * The subscription ID comes from the body of the delivery, so it costs one indexed read and never a scan of all
+     * connections.
+     */
+    @Override
+    public Optional<Grant> forDelivery(String subscriptionId, @Nullable String route) {
+        if (subscriptionId.isBlank()) return Optional.empty();
+        var subscriptions = connections.findOutlineSubscriptionsBySubscriptionId(subscriptionId);
+        if (subscriptions.size() > 1) {
+            // Outline gives each subscription its own ID. A choice between two rows could refresh the wrong workspace.
+            // Never log the ID: the sender supplies it.
+            log.error(
+                    "outline.consumer: {} ACTIVE connections have the subscription of a delivery, dropping",
+                    subscriptions.size());
+            return Optional.empty();
+        }
+        var subscription = subscriptions.isEmpty() ? null : subscriptions.getFirst();
+        String registeredRoute = subscription == null ? null : subscription.getRoute();
+        if (subscription == null || registeredRoute == null || registeredRoute.isBlank()) {
+            log.debug("outline.consumer: no subscription for a delivery, dropping");
+            return Optional.empty();
+        }
+        if (!registeredRoute.equals(route)) {
+            log.warn("outline.consumer: delivery route does not match its subscription, dropping");
+            return Optional.empty();
+        }
+        long workspaceId = subscription.getWorkspaceId();
+        var grant = find(new IntegrationRef(
+                        IntegrationKind.OUTLINE, workspaceId, null, subscription.getConnectionId()))
+                .map(Install::grant)
+                // A reconnect at another address keeps the row. Its new server must not receive work of the old one.
+                .filter(current -> current.serverUrl().equals(subscription.getServerUrl())
+                        && originPolicy.allows(current.serverUrl()));
+        if (grant.isEmpty()) {
+            log.warn("outline.consumer: workspaceId={} has no usable connection for a delivery, dropping", workspaceId);
+        }
+        return grant;
     }
 
     private Optional<Connection> active(long workspaceId) {

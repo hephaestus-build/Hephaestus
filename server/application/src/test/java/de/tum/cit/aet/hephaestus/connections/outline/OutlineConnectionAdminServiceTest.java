@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiClient.OutlineTokenDescription;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.io.IOException;
@@ -76,7 +77,9 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
                 .thenReturn(new ConnectionConfig.OutlineConfig(SERVER_URL, null, null, Set.of()));
         lenient().when(connections.findConnected(WS, IntegrationKind.OUTLINE)).thenReturn(List.of(connection));
         return new OutlineConnectionAdminService(
-                new OutlineConnectionResolver(connections, grants, credentials, workspaces), apiClient);
+                new OutlineConnectionResolver(
+                        connections, grants, credentials, workspaces, new OutlineOriginPolicy(Set.of(SERVER_URL))),
+                apiClient);
     }
 
     private void storedToken(String token) {

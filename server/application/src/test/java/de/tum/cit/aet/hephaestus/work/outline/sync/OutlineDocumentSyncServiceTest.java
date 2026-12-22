@@ -157,7 +157,8 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         lenient()
                 .when(collectionRepository.shareForWrite(anyLong(), anyLong(), anyString()))
                 .thenReturn(Optional.of(1L));
-        var access = new OutlineConnectionResolver(connections, grants, credentials, workspaces);
+        var access = new OutlineConnectionResolver(
+                connections, grants, credentials, workspaces, new OutlineOriginPolicy(Set.of(SERVER_URL)));
         OutlineMirrorWriter mirrorWriter = new OutlineMirrorWriter(new OutlineMirrorTransactions(
                 access, documentRepository, collectionRepository, people, mock(ApplicationEventPublisher.class)));
         return new OutlineDocumentSyncService(
@@ -336,7 +337,8 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     void shouldRejectAnotherRowForTheSameTeamThroughTheManualRunner() {
         var scheduler = new OutlineDocumentSyncScheduler(
                 mock(ConnectionQueries.class),
-                new OutlineConnectionResolver(connections, grants, credentials, workspaces),
+                new OutlineConnectionResolver(
+                        connections, grants, credentials, workspaces, new OutlineOriginPolicy(Set.of(SERVER_URL))),
                 service(10),
                 collectionRepository,
                 mock(SyncJobService.class));

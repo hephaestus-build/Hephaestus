@@ -349,7 +349,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
      * predicate must be literally {@code kind = 'OUTLINE' AND state = 'ACTIVE'} for the planner to
      * pick the partial index. {@code workspace_id} is in the projection, which is what the tenancy
      * statement inspector requires; the query is deliberately cross-workspace because the
-     * subscription id IS the tenant selector — see {@code ConnectionSourceReader#findOutlineSubscription},
+     * subscription id IS the tenant selector — see {@code OutlineAccess#forDelivery},
      * which fails closed on a non-unique match.
      *
      * <p>Returns a list (not {@code Optional}) so a corrupt fleet-wide duplicate surfaces as an
@@ -358,7 +358,6 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
      */
     @Query(value = """
         SELECT c.workspace_id AS "workspaceId", c.id AS "connectionId",
-               c.outline_origin AS "origin", c.instance_key AS "teamId",
                c.config ->> 'serverUrl' AS "serverUrl",
                c.config ->> 'webhookRoute' AS "route"
         FROM connection c
@@ -409,13 +408,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     interface OutlineSubscriptionProjection {
         long getConnectionId();
 
-        @Nullable
-        String getOrigin();
-
-        @Nullable
-        String getTeamId();
-
-        Long getWorkspaceId();
+        long getWorkspaceId();
 
         @Nullable
         String getServerUrl();

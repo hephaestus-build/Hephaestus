@@ -14,8 +14,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionModeConflictException;
 import de.tum.cit.aet.hephaestus.connections.connection.OutlineSource;
@@ -24,12 +22,10 @@ import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.connections.provider.PayloadParsingException;
-import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
-import java.util.Set;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -41,10 +37,10 @@ import org.mockito.Mock;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The consumer-side handler resolves the body's subscription id to its workspace and routes on the
+ * The consumer-side handler asks Connections which connection takes the delivery and routes on the
  * body's event name: {@code documents.*} with a payload id → targeted document refresh, without one →
  * whole-workspace reconcile fallback; {@code collections.*} → catalog refresh; anything else is
- * acknowledged without work. A delivery whose subscription no longer resolves (disconnected between
+ * acknowledged without work. A delivery that no connection takes (disconnected between
  * publish and consume) is a no-op rather than a NAK loop. Every {@code documents.*} delivery also
  * appends one row to the per-document event log — best-effort, so a log failure never blocks routing.
  */
@@ -56,18 +52,11 @@ class OutlineWebhookMessageHandlerTest extends BaseUnitTest {
     private OutlineAccess access;
 
     @Mock
-    private ConnectionSources sources;
-
-    @Mock
     private OutlineDocumentSyncScheduler syncScheduler;
 
     private OutlineWebhookMessageHandler handler() {
         return new OutlineWebhookMessageHandler(
-                sources,
-                access,
-                syncScheduler,
-                JsonMapper.builder().build(),
-                new OutlineOriginPolicy(Set.of("https://wiki.example.com")));
+                access, syncScheduler, JsonMapper.builder().build());
     }
 
     private static ProviderEvent message(String subscriptionId, String event, @Nullable String payloadId) {
@@ -108,68 +97,14 @@ class OutlineWebhookMessageHandlerTest extends BaseUnitTest {
     private static final Grant GRANT = new Grant(
             42L, "team-1", "https://wiki.example.com", new ConnectionGrant(71L, IntegrationKind.OUTLINE, 2L, 4L));
 
-    private void resolves(String subscriptionId, long workspaceId) {
-        var install = Optional.of(new OutlineAccess.Install(GRANT, Optional::empty));
-        when(access.find(new IntegrationRef(IntegrationKind.OUTLINE, workspaceId, null)))
-                .thenReturn(install);
-        when(access.current(GRANT)).thenReturn(install);
-        when(sources.findOutlineSubscription(subscriptionId, ROUTE))
-                .thenReturn(Optional.of(
-                        new OutlineSource(1L, workspaceId, true, "https://wiki.example.com", null, null, true)));
-    }
-
-    @Test
-    void aDeliveryOnAnotherRouteIsNotPersistedOrRefreshed() {
-        when(sources.findOutlineSubscription("sub-1", ROUTE)).thenReturn(Optional.empty());
-
-        handler().onMessage(message("sub-1", "documents.update", "doc-9"));
-
-        verifyNoInteractions(syncScheduler);
-    }
-
-    @Test
-    void shouldDropAnEarlierDeletionEvenWhenTheSubscriptionStillResolvesToOneWorkspace() {
-        when(sources.findOutlineSubscription("sub-1", ROUTE))
-                .thenReturn(
-                        Optional.of(new OutlineSource(1L, 42L, true, "https://wiki.example.com", null, null, true)));
-        var workspace = new IntegrationRef(IntegrationKind.OUTLINE, 42L, null);
-        when(access.find(workspace)).thenReturn(Optional.empty());
-        var deletion = message("sub-1", "documents.delete", "doc-9");
-
-        handler().onMessage(deletion);
-
-        verify(access).find(workspace);
-        verifyNoInteractions(syncScheduler);
-    }
-
-    @Test
-    void shouldDiscardADeletionWhenTheWorkspaceNowPointsToAnotherOrigin() {
-        when(sources.findOutlineSubscription("sub-1", ROUTE))
-                .thenReturn(
-                        Optional.of(new OutlineSource(1L, 42L, true, "https://wiki.example.com", null, null, true)));
-        when(access.find(new IntegrationRef(IntegrationKind.OUTLINE, 42L, null)))
-                .thenReturn(Optional.of(new OutlineAccess.Install(
-                        new Grant(42L, "team-1", "https://other.example.com", GRANT.connection()), Optional::empty)));
-
-        handler().onMessage(message("sub-1", "documents.delete", "doc-9"));
-
-        verifyNoInteractions(syncScheduler);
-    }
-
-    @Test
-    void removedOriginIsNotPersistedOrRefreshed() {
-        when(sources.findOutlineSubscription("sub-1", ROUTE))
-                .thenReturn(
-                        Optional.of(new OutlineSource(1L, 42L, true, "https://removed.example.com", null, null, true)));
-
-        handler().onMessage(message("sub-1", "documents.update", "doc-9"));
-
-        verifyNoInteractions(syncScheduler);
+    private void admits(String subscriptionId) {
+        when(access.forDelivery(subscriptionId, ROUTE)).thenReturn(Optional.of(GRANT));
+        when(access.current(GRANT)).thenReturn(Optional.of(new OutlineAccess.Install(GRANT, Optional::empty)));
     }
 
     @Test
     void documentEventWithPayloadId_refreshesThatDocument() {
-        resolves("sub-1", 42L);
+        admits("sub-1");
         OutlineWebhookMessageHandler handler = handler();
         // The handler registers under the single collapsed document key the parser folds every event onto.
         assertThat(handler.key()).isEqualTo(OutlineEventType.KEY);
@@ -182,7 +117,7 @@ class OutlineWebhookMessageHandlerTest extends BaseUnitTest {
 
     @Test
     void documentDeleteEvent_routesTheEventNameThrough() {
-        resolves("sub-1", 42L);
+        admits("sub-1");
 
         handler().onMessage(message("sub-1", "documents.delete", "doc-9"));
 
@@ -191,7 +126,7 @@ class OutlineWebhookMessageHandlerTest extends BaseUnitTest {
 
     @Test
     void documentEventWithoutPayloadId_fallsBackToWorkspaceReconcile() {
-        resolves("sub-1", 42L);
+        admits("sub-1");
 
         handler().onMessage(message("sub-1", "documents.update", null));
 
@@ -202,7 +137,7 @@ class OutlineWebhookMessageHandlerTest extends BaseUnitTest {
 
     @Test
     void collectionEvent_refreshesTheCatalog() {
-        resolves("sub-1", 42L);
+        admits("sub-1");
 
         handler().onMessage(message("sub-1", "collections.delete", "col-3"));
 
@@ -213,7 +148,7 @@ class OutlineWebhookMessageHandlerTest extends BaseUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {"documents.delete", "documents.update", "collections.delete"})
     void shouldLeaveTheDeliveryForARetryWhenTheConnectionChangesWhileItIsHandled(String event) {
-        resolves("sub-1", 42L);
+        admits("sub-1");
         when(access.current(GRANT)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> handler().onMessage(message("sub-1", event, "id-1")))
@@ -222,7 +157,7 @@ class OutlineWebhookMessageHandlerTest extends BaseUnitTest {
 
     @Test
     void collectionEventWithoutPayloadId_passesNull() {
-        resolves("sub-1", 42L);
+        admits("sub-1");
 
         handler().onMessage(message("sub-1", "collections.update", null));
 
@@ -231,18 +166,19 @@ class OutlineWebhookMessageHandlerTest extends BaseUnitTest {
 
     @Test
     void unknownEvent_isAcknowledgedWithoutWork() {
-        resolves("sub-1", 42L);
+        admits("sub-1");
 
         handler().onMessage(message("sub-1", "webhookSubscriptions.update", "x"));
 
         verifyNoInteractions(syncScheduler);
     }
 
-    @Test
-    void unresolvableSubscription_isNoOp() {
-        when(sources.findOutlineSubscription("gone", ROUTE)).thenReturn(Optional.empty());
+    @ParameterizedTest
+    @ValueSource(strings = {"documents.update", "documents.delete", "collections.delete"})
+    void shouldDoNothingWhenConnectionsDoesNotAdmitTheDelivery(String event) {
+        when(access.forDelivery("gone", ROUTE)).thenReturn(Optional.empty());
 
-        handler().onMessage(message("gone", "documents.update", "doc-9"));
+        handler().onMessage(message("gone", event, "id-1"));
 
         verifyNoInteractions(syncScheduler);
     }
@@ -266,7 +202,7 @@ class OutlineWebhookMessageHandlerTest extends BaseUnitTest {
     void documentEventWithNonObjectModel_fallsBackToNullWithoutCrashing() {
         // payload.model is a JSON string, not the expected object — parseModel's field lookups on a
         // scalar node must degrade to "no usable model", not throw.
-        resolves("sub-1", 42L);
+        admits("sub-1");
         ProviderEvent msg = routedMessage(ROUTE);
         String body = "{\"webhookSubscriptionId\":\"sub-1\",\"event\":\"documents.update\","
                 + "\"payload\":{\"id\":\"doc-9\",\"model\":\"not-an-object\"}}";
@@ -279,7 +215,7 @@ class OutlineWebhookMessageHandlerTest extends BaseUnitTest {
 
     @Test
     void documentEventWithUsableModel_passesItThrough() {
-        resolves("sub-1", 42L);
+        admits("sub-1");
         ProviderEvent msg = routedMessage(ROUTE);
         String body = "{\"webhookSubscriptionId\":\"sub-1\",\"event\":\"documents.update\","
                 + "\"payload\":{\"id\":\"doc-9\",\"model\":{\"id\":\"doc-9\",\"collectionId\":\"col-1\","
@@ -298,7 +234,7 @@ class OutlineWebhookMessageHandlerTest extends BaseUnitTest {
 
     @Test
     void documentEventWithModelMissingCollectionId_fallsBackToNull() {
-        resolves("sub-1", 42L);
+        admits("sub-1");
         ProviderEvent msg = routedMessage(ROUTE);
         String body = "{\"webhookSubscriptionId\":\"sub-1\",\"event\":\"documents.update\","
                 + "\"payload\":{\"id\":\"doc-9\",\"model\":{\"id\":\"doc-9\",\"title\":\"Doc\"}}}";

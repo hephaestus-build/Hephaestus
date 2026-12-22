@@ -25,6 +25,13 @@ public interface OutlineAccess {
     /** Nonblocking final check for a transaction that has already admitted authors. */
     boolean tryHold(Grant grant);
 
+    /**
+     * The usable connection that registered {@code subscriptionId} and receives its deliveries on {@code route}. Empty
+     * if the subscription is not known, the delivery came in on another route, or the connection may no longer be used.
+     * The delivery then has no effect.
+     */
+    Optional<Grant> forDelivery(String subscriptionId, @Nullable String route);
+
     default Install require(long workspaceId) {
         return find(new IntegrationRef(IntegrationKind.OUTLINE, workspaceId, null))
                 .orElseThrow(() -> new EntityNotFoundException("Outline connection", Long.toString(workspaceId)));

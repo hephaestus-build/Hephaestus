@@ -131,7 +131,7 @@ class ConnectionSourcesIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldMatchTheRouteOnlyWhileTheOutlineSubscriptionIsActive() {
+    void shouldKeepADisconnectedOutlineSourceOutOfTheActiveOnes() {
         var mine = workspace();
         String subscription = UUID.randomUUID().toString();
         String url = "https://wiki.example.test";
@@ -143,20 +143,15 @@ class ConnectionSourcesIntegrationTest extends BaseIntegrationTest {
                         new ConnectionConfig.OutlineConfig(url, subscription, "private-route", Set.of())),
                 IntegrationState.ACTIVE);
         long id = connection.getId();
-        var source =
-                sources.findOutlineSubscription(subscription, "private-route").orElseThrow();
+        var source = sources.findOutline(mine.getId(), id).orElseThrow();
         assertThat(source).isEqualTo(new OutlineSource(id, mine.getId(), true, url, url, "team", true));
         assertThat(source.toString()).doesNotContain("synthetic-credential", "private-route", subscription);
         assertThat(sources.findActiveOutline(mine.getId())).contains(source);
         assertThat(sources.findOutline(workspace().getId(), id)).isEmpty();
-        assertThat(sources.findOutlineSubscription(subscription, "another-route"))
-                .isEmpty();
 
         ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
         connections.flush();
         assertThat(sources.findActiveOutline(mine.getId())).doesNotContain(source);
-        assertThat(sources.findOutlineSubscription(subscription, "private-route"))
-                .isEmpty();
         assertThat(sources.findOutline(mine.getId(), id))
                 .contains(new OutlineSource(id, mine.getId(), false, url, url, "team", true));
     }

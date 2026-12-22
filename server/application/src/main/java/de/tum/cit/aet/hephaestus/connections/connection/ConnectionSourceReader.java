@@ -11,8 +11,6 @@ import java.util.Optional;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,7 +18,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 class ConnectionSourceReader implements ConnectionSources {
-    private static final Logger log = LoggerFactory.getLogger(ConnectionSourceReader.class);
     private final ConnectionRepository connections;
 
     @Override
@@ -109,39 +106,5 @@ class ConnectionSourceReader implements ConnectionSources {
                 row.instanceKey(),
                 config.webhookSubscriptionId() != null
                         && !config.webhookSubscriptionId().isBlank()));
-    }
-
-    @Override
-    public Optional<OutlineSource> findOutlineSubscription(@Nullable String subscriptionId, @Nullable String route) {
-        if (subscriptionId == null || subscriptionId.isBlank()) return Optional.empty();
-        var matches = connections.findOutlineSubscriptionsBySubscriptionId(subscriptionId);
-        if (matches.isEmpty()) return Optional.empty();
-        // Reject duplicates before comparing routes. Never log the supplied subscription or route.
-        if (matches.size() > 1) {
-            log.error(
-                    "Outline webhook subscription id matches {} ACTIVE connections — rejecting delivery; out-of-band fix required",
-                    matches.size());
-            return Optional.empty();
-        }
-        var match = matches.getFirst();
-        String serverUrl = match.getServerUrl();
-        String registered = match.getRoute();
-        if (registered == null
-                || registered.isBlank()
-                || serverUrl == null
-                || serverUrl.isBlank()
-                || match.getWorkspaceId() == null) return Optional.empty();
-        if (!registered.equals(route)) {
-            log.warn("outline.consumer: delivery route does not match its subscription, dropping");
-            return Optional.empty();
-        }
-        return Optional.of(new OutlineSource(
-                match.getConnectionId(),
-                match.getWorkspaceId(),
-                true,
-                serverUrl,
-                match.getOrigin(),
-                match.getTeamId(),
-                true));
     }
 }
