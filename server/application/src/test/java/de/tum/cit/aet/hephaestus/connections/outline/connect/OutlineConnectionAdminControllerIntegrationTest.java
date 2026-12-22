@@ -65,11 +65,11 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 @TestPropertySource(
         properties = {
             "hephaestus.integration.outline.enabled=true",
-            "hephaestus.integration.outline.allowed-origins=https://outline.example.test"
+            "hephaestus.integration.outline.allowed-origins=https://wiki.example.com"
         })
 class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
-    private static final String SERVER_URL = "https://outline.example.test";
+    private static final String SERVER_URL = "https://wiki.example.com";
 
     @Autowired
     private WebTestClient webTestClient;
@@ -286,10 +286,12 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         disconnect();
         var bothChecked = new CyclicBarrier(2);
         for (String team : List.of("team-2", "team-3")) {
-            lenient().when(outlineApiClient.validateToken(SERVER_URL, team + "-key")).thenAnswer(call -> {
-                bothChecked.await(30, TimeUnit.SECONDS);
-                return new OutlineIdentity(team, "Acme", "user-1");
-            });
+            lenient()
+                    .when(outlineApiClient.validateToken(SERVER_URL, team + "-key"))
+                    .thenAnswer(call -> {
+                        bothChecked.await(30, TimeUnit.SECONDS);
+                        return new OutlineIdentity(team, "Acme", "user-1");
+                    });
         }
 
         List<HttpStatusCode> answers;
