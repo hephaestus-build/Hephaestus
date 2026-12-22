@@ -60,10 +60,11 @@ public class PracticeVersionService {
      */
     @Transactional(readOnly = true)
     public boolean wasTried(Practice practice) {
-        var tried = pins.acceptedForms(definitionOf(practice.getCurrentVersion())).stream()
+        var current = practice.getCurrentVersion();
+        var tried = pins.acceptedForms(definitionOf(current)).stream()
                 .map(digests::of)
                 .toList();
-        return versions.existsTrialWithDigest(practice.getWorkspace().getId(), practice.getId(), tried);
+        return versions.existsTrialWithDigest(current.getWorkspaceId(), practice.getId(), tried);
     }
 
     /**

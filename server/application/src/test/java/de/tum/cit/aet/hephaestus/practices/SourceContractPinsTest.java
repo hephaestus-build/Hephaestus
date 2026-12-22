@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.practices;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.curated.BundledPracticeCatalog;
@@ -133,7 +133,9 @@ class SourceContractPinsTest extends BaseUnitTest {
     private static SourceContractPins pins(
             ClasspathSourceCatalogRegistry sources, PracticeDefinition... bundledDefinitions) {
         var bundled = mock(BundledPracticeCatalogLoader.class);
-        when(bundled.catalog())
+        // Not every test reads the bundled catalog.
+        lenient()
+                .when(bundled.catalog())
                 .thenReturn(new BundledPracticeCatalog(
                         List.of(),
                         Stream.of(bundledDefinitions)
