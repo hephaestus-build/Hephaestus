@@ -26,6 +26,9 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
         var suites =
                 discoverSuites(IntegrationManifestContractTest.class, getClass().getPackageName());
         var inline = discoverSuites(InlineFeedbackContract.class, "de.tum.cit.aet.hephaestus");
+        var deliveries =
+                discoverSuites(InboundDeliveryContract.class, getClass().getPackageName());
+        var listings = discoverSuites(ListingContract.class, "de.tum.cit.aet.hephaestus");
         assertThat(registry.registeredKinds()).containsExactlyInAnyOrder(IntegrationKind.values());
         for (var kind : registry.registeredKinds()) {
             var registered = registry.manifestFor(kind).orElseThrow();
@@ -46,8 +49,18 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
             assertThat(enabled.capabilities()).isEqualTo(registered.capabilities());
             for (var role : enabled.capabilities().declared()) {
                 switch (role) {
-                    case WEBHOOK_INGEST ->
+                    case WEBHOOK_INGEST -> {
                         assertThat(suite).as("events for %s", kind).isInstanceOf(EventIntakeContract.class);
+                        assertThat(deliveries)
+                                .filteredOn(test -> test.kind() == kind)
+                                .as("inbound delivery contract for %s", kind)
+                                .hasSize(1);
+                        // An adapter that receives events keeps copies, so it must also know when to remove one.
+                        assertThat(listings)
+                                .filteredOn(test -> test.kind() == kind)
+                                .as("listing contract for %s", kind)
+                                .hasSize(1);
+                    }
                     case FEEDBACK_DELIVERY ->
                         assertThat(suite).as("delivery for %s", kind).isInstanceOf(ScmManifestContractTest.class);
                     case INLINE_FEEDBACK ->
@@ -75,7 +88,10 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
         var contracts = new ArrayList<T>();
         for (var candidate : scan.findCandidateComponents(root)) {
             var type = ClassUtils.resolveClassName(Objects.requireNonNull(candidate.getBeanClassName()), null);
-            contracts.add(type.asSubclass(base).getDeclaredConstructor().newInstance());
+            var constructor = type.asSubclass(base).getDeclaredConstructor();
+            // A test class is package-private, and the listing contract is implemented beside each sweep.
+            constructor.setAccessible(true);
+            contracts.add(constructor.newInstance());
         }
         return contracts;
     }

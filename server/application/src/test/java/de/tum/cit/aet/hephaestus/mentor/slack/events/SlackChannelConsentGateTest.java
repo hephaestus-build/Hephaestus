@@ -32,9 +32,9 @@ class SlackChannelConsentGateTest extends BaseUnitTest {
 
     @Test
     void activeChannel_allowsIngest() {
-        when(monitoredChannelRepository.findConsentState(7L, "C1")).thenReturn(Optional.of(ConsentState.ACTIVE));
+        when(monitoredChannelRepository.findConsentState(7L, "T1", "C1")).thenReturn(Optional.of(ConsentState.ACTIVE));
 
-        assertThat(gate.ingestAllowed(7L, "C1")).isTrue();
+        assertThat(gate.ingestAllowed(7L, "T1", "C1")).isTrue();
     }
 
     /**
@@ -48,15 +48,15 @@ class SlackChannelConsentGateTest extends BaseUnitTest {
             value = ConsentState.class,
             names = {"PENDING", "PAUSED", "REVOKED"})
     void nonActiveChannel_blocksIngest(ConsentState blockedState) {
-        when(monitoredChannelRepository.findConsentState(7L, "C1")).thenReturn(Optional.of(blockedState));
+        when(monitoredChannelRepository.findConsentState(7L, "T1", "C1")).thenReturn(Optional.of(blockedState));
 
-        assertThat(gate.ingestAllowed(7L, "C1")).isFalse();
+        assertThat(gate.ingestAllowed(7L, "T1", "C1")).isFalse();
     }
 
     @Test
     void absentRow_failsClosed() {
-        when(monitoredChannelRepository.findConsentState(7L, "C1")).thenReturn(Optional.empty());
+        when(monitoredChannelRepository.findConsentState(7L, "T1", "C1")).thenReturn(Optional.empty());
 
-        assertThat(gate.ingestAllowed(7L, "C1")).isFalse();
+        assertThat(gate.ingestAllowed(7L, "T1", "C1")).isFalse();
     }
 }

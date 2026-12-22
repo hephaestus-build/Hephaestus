@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
@@ -347,6 +348,7 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
         UUID request = messageRequest(source(UUID.randomUUID(), person, "APP"));
         long administrator = administrator(leftTheWorkspace);
         UUID erasure = admitErasure(administrator);
+        ErasureFixtures.pastTheOpenWrites(jdbc, erasure);
         var holderPid = new AtomicInteger();
         var membership = HeldTransaction.holdIn(transactions, jdbc, () -> {
             holderPid.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));

@@ -25,7 +25,7 @@ public interface ThreadEvidence {
     List<ResultFacts> deciding(long workspaceId, Collection<UUID> resultIds);
 
     /**
-     * Whether {@code resultId} proved one of {@code problemIds} No longer present, as
+     * Whether {@code resultId} proved one of {@code problemIds} no longer present, as
      * {@link ProblemLineageRepository#namesAny} reads it.
      */
     boolean namesAny(long workspaceId, UUID resultId, Collection<UUID> problemIds);

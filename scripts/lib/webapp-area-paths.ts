@@ -24,8 +24,48 @@ for (const [area, kinds] of Object.entries(asRecord(readJsonFileSync(TABLE), TAB
 const moduleOf = (file: string) =>
 	file.replace(/(?:\.(?:test|stories))?(?:\.(?:tsx?|json))?$/u, "");
 
+/** What a person reads as feedback moved again, from `reviews` to `mentor`: each module that moved, by its first place. */
+const FEEDBACK = new Map(
+	Object.entries({
+		hooks: [
+			"practice-profile-overview-scope",
+			"use-feedback-response-write",
+			"use-own-copy-on-the-work",
+			"use-practice-group-detail",
+			"use-practice-page-feedback",
+			"use-practice-profile-overview",
+		],
+		"practice-profile": [
+			"AllPracticeGroupsLevel",
+			"FeedbackEmpty",
+			"PracticeDetailLevel",
+			"PracticeGroupDetailDrawer",
+			"PracticePatternLine",
+			"PracticeProfilePage",
+			"compose-overview",
+			"feedback-search",
+			"own-copy-on-the-work",
+			"practice-feedback-cards",
+			"practice-pattern",
+		],
+		profile: ["ItemFeedbackPage", "ObservationFeedback", "OwnFeedbackList"],
+		vocabulary: ["CopyOnTheWork", "copy-commands"],
+	}).flatMap(([folder, names]) =>
+		names.map((name) => [
+			`areas/reviews/${folder}/${name}`,
+			`areas/mentor/${folder === "hooks" ? "hooks" : "feedback"}`,
+		]),
+	),
+);
+
 /** The new path of a file or folder below `webapp/src`, or the same path when it stays. */
 export function areaPath(file: string): string {
+	const first = firstAreaPath(file);
+	const folder = FEEDBACK.get(moduleOf(first));
+	return folder === undefined ? first : `${folder}/${path.posix.basename(first)}`;
+}
+
+function firstAreaPath(file: string): string {
 	const [tree = "", ...rest] = file.split("/");
 	if (tree === "components" && rest[0] === VOCABULARY) {
 		const name = rest.slice(1).join("/");
@@ -102,10 +142,10 @@ export function inAreaDebt(text: string): string {
 	);
 }
 
-/** Each `src/components/…`, `src/hooks/…` and `src/lib/…` in a text, at its new place. */
+/** Each `src/areas/…`, `src/components/…`, `src/hooks/…` and `src/lib/…` in a text, at its new place. */
 export function inAreaPaths(text: string): string {
 	return text.replaceAll(
-		/(?<root>@\/|(?<![\w/.-])(?:webapp\/)?src\/)(?<file>(?:components|hooks|lib)\/[\w$./-]*[\w$])/gu,
+		/(?<root>@\/|(?<![\w/.-])(?:webapp\/)?src\/)(?<file>(?:areas|components|hooks|lib)\/[\w$./-]*[\w$])/gu,
 		(whole: string, root: string, file: string) => {
 			const moved = areaPath(file);
 			return moved === file ? whole : `${root}${moved}`;
