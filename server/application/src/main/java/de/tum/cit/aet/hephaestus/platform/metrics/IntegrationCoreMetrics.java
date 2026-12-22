@@ -7,6 +7,8 @@ public final class IntegrationCoreMetrics {
     public static final String INTEGRATION_CONSUMER_BACKLOG_SAMPLER_FAILURES =
             "integration.consumer.backlog.sampler.failures";
     public static final String INTEGRATION_CONSUMER_OLDEST_DUE_SECONDS = "integration.consumer.oldest.due.seconds";
+    public static final String INTEGRATION_CONSUMER_NEWEST_DEAD_TIMESTAMP_SECONDS =
+            "integration.consumer.newest_dead.timestamp_seconds";
     public static final String INTEGRATION_CONSUMER_RETRY = "integration.consumer.retry";
     public static final String INTEGRATION_CONSUMER_POISON = "integration.consumer.poison";
     public static final String INBOX_RETENTION_FAILURES = "integration.consumer.inbox.retention.failures";

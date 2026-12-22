@@ -2,12 +2,17 @@ package de.tum.cit.aet.hephaestus.accounts.identity.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /** Read-only identity provider metadata. */
 public interface IdentityProviderLookup {
     Optional<Provider> findById(long providerId);
+
+    /** Facts for every referenced provider, or an error if any reference is missing. */
+    Map<Long, Provider> requireByIds(Set<Long> providerIds);
 
     Optional<Provider> findByOrigin(IdentityProviderType type, String origin);
 

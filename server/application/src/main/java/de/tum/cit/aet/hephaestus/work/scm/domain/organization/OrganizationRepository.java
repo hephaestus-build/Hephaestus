@@ -45,7 +45,7 @@ public interface OrganizationRepository extends JpaRepository<Organization, Long
         VALUES (:nativeId, :providerId, :login)
         ON CONFLICT (provider_id, native_id) DO NOTHING
         """, nativeQuery = true)
-    void insertIfAbsent(
+    int insertIfAbsent(
             @Param("nativeId") Long nativeId, @Param("providerId") Long providerId, @Param("login") String login);
 
     /**

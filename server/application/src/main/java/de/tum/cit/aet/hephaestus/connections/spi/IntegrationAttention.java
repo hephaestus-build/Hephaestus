@@ -4,11 +4,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent;
 import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent.Problem;
 
-/** Records connection problems and recoveries in the caller's transaction. */
+/** Records connection problems and recoveries. A write joins the caller's transaction, or commits on its own. */
 public interface IntegrationAttention {
     void report(long connectionId, long workspaceId, Problem problem, boolean recovered);
 
-    /** Preserve any other problem that the admin must address first. */
+    /** Keep any other problem, which the admin must address first. A recovery clears only {@code problem}. */
     void reportUnlessOther(long connectionId, long workspaceId, Problem problem, boolean recovered);
 
     /** Ignore a provider response if the stored token has changed since the request. */

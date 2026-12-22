@@ -6,8 +6,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.spi.WebhookSignatureVerifier.VerificationResult;
 import de.tum.cit.aet.hephaestus.connections.spi.WebhookSignatureVerifier.WebhookRequest;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
+import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -15,6 +18,8 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Unit tests pinning the GitHub HMAC-SHA256 verifier to the canonical
@@ -25,20 +30,66 @@ import org.junit.jupiter.api.Test;
 class GitHubWebhookSignatureVerifierTest extends BaseUnitTest {
 
     private static final String SECRET = "github-app-shared-secret-32-bytes-long-XYZ";
+    private static final String PREVIOUS = "github-app-previous-secret-32-bytes-long-ABC";
+    private static final Instant UNTIL = Instant.parse("2027-01-10T12:00:00Z");
 
     @Test
     void validSignatureVerified() {
         byte[] body = body("{\"action\":\"opened\"}");
-        String sig = "sha256=" + hmacHex(body);
+        String sig = "sha256=" + hmacHex(SECRET, body);
         VerificationResult result = newVerifier(SECRET).verify(req(body, header("X-Hub-Signature-256", sig)));
 
         assertThat(result).isInstanceOf(VerificationResult.Verified.class);
     }
 
     @Test
+    void shouldVerifyBothSecretsWhenThePreviousOneIsSet() {
+        byte[] body = body("{\"action\":\"opened\"}");
+        GitHubWebhookSignatureVerifier verifier = newVerifier(SECRET, PREVIOUS);
+
+        assertThat(verifier.verify(signed(SECRET, body))).isInstanceOf(VerificationResult.Verified.class);
+        assertThat(verifier.verify(signed(PREVIOUS, body))).isInstanceOf(VerificationResult.Verified.class);
+        assertThat(verifier.verify(signed("another-secret", body)))
+                .isEqualTo(new VerificationResult.Invalid("signature-mismatch"));
+    }
+
+    @Test
+    void shouldRefuseThePreviousSecretWhenItsEndTimePassesWithoutARestart() {
+        byte[] body = body("{}");
+        ControlledClock clock = new ControlledClock(UNTIL.minusSeconds(1));
+        GitHubWebhookSignatureVerifier verifier = newVerifier(SECRET, PREVIOUS, clock);
+        assertThat(verifier.verify(signed(PREVIOUS, body))).isInstanceOf(VerificationResult.Verified.class);
+
+        clock.set(UNTIL);
+
+        assertThat(verifier.verify(signed(PREVIOUS, body)))
+                .isEqualTo(new VerificationResult.Invalid("signature-mismatch"));
+        assertThat(verifier.verify(signed(SECRET, body))).isInstanceOf(VerificationResult.Verified.class);
+    }
+
+    @Test
+    void shouldRefuseThePreviousSecretWhenItIsRemoved() {
+        byte[] body = body("{}");
+
+        assertThat(newVerifier(SECRET).verify(signed(PREVIOUS, body)))
+                .isEqualTo(new VerificationResult.Invalid("signature-mismatch"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {" ", "\t"})
+    void shouldVerifyNothingWithTheSecretWhenItIsBlank(String blank) {
+        byte[] body = body("{}");
+
+        assertThat(newVerifier(SECRET, blank).verify(signed(blank, body)))
+                .isEqualTo(new VerificationResult.Invalid("signature-mismatch"));
+        assertThat(newVerifier(null, blank).verify(signed(blank, body)))
+                .isEqualTo(new VerificationResult.Invalid("missing-secret"));
+    }
+
+    @Test
     void tamperedBodyInvalid() {
         byte[] signedBody = body("{\"action\":\"opened\"}");
-        String sig = "sha256=" + hmacHex(signedBody);
+        String sig = "sha256=" + hmacHex(SECRET, signedBody);
         byte[] tampered = body("{\"action\":\"OPENED\"}");
 
         VerificationResult result = newVerifier(SECRET).verify(req(tampered, header("X-Hub-Signature-256", sig)));
@@ -68,7 +119,7 @@ class GitHubWebhookSignatureVerifierTest extends BaseUnitTest {
     @Test
     void unconfiguredSecretSurfacesAsInvalid() {
         byte[] body = body("{}");
-        String sig = "sha256=" + hmacHex(body);
+        String sig = "sha256=" + hmacHex(SECRET, body);
 
         VerificationResult result = newVerifier(null).verify(req(body, header("X-Hub-Signature-256", sig)));
 
@@ -86,7 +137,7 @@ class GitHubWebhookSignatureVerifierTest extends BaseUnitTest {
     @Test
     void headerLookupIsCaseInsensitive() {
         byte[] body = body("{}");
-        String sig = "sha256=" + hmacHex(body);
+        String sig = "sha256=" + hmacHex(SECRET, body);
 
         VerificationResult result = newVerifier(SECRET).verify(req(body, header("x-hub-signature-256", sig)));
 
@@ -117,26 +168,41 @@ class GitHubWebhookSignatureVerifierTest extends BaseUnitTest {
     // Helpers
 
     private static GitHubWebhookSignatureVerifier newVerifier(@Nullable String secret) {
-        return new GitHubWebhookSignatureVerifier(new GitHubWebhookSecretSource(propsWithSecret(secret)));
+        return newVerifier(secret, null);
+    }
+
+    private static GitHubWebhookSignatureVerifier newVerifier(@Nullable String secret, @Nullable String previous) {
+        return newVerifier(secret, previous, new ControlledClock(UNTIL.minusSeconds(1)));
+    }
+
+    private static GitHubWebhookSignatureVerifier newVerifier(
+            @Nullable String secret, @Nullable String previous, Clock clock) {
+        return new GitHubWebhookSignatureVerifier(new GitHubWebhookSecretSource(props(secret, previous), clock));
     }
 
     /** Builds a fully-populated WebhookProperties (record requires all components). */
-    private static WebhookProperties propsWithSecret(@Nullable String secret) {
+    private static WebhookProperties props(@Nullable String secret, @Nullable String previous) {
         return new WebhookProperties(
                 secret,
+                previous,
+                UNTIL.toString(),
                 new WebhookProperties.TokenRotation(7, 90),
                 new WebhookProperties.Http(26_214_400L),
                 new WebhookProperties.Routing(null, null));
     }
 
-    private static String hmacHex(byte[] body) {
+    private static String hmacHex(String secret, byte[] body) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
             return HexFormat.of().formatHex(mac.doFinal(body));
         } catch (Exception e) {
             throw new AssertionError(e);
         }
+    }
+
+    private static WebhookRequest signed(String secret, byte[] body) {
+        return req(body, header("X-Hub-Signature-256", "sha256=" + hmacHex(secret, body)));
     }
 
     private static byte[] body(String s) {

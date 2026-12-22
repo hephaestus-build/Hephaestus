@@ -3,6 +3,7 @@ import { HttpResponse, http, type PathParams } from "msw";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import type { AdminWorkspaceLlmUsage, WorkspaceLlmUsageReport } from "@/api/types.gen";
+import { adminUsageReport } from "@/areas/ai-models/admin/usage/fixtures";
 import { currentMonthUtc, formatMonthLabel } from "@/areas/ai-models/admin/usage/usage-utils";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
@@ -76,7 +77,7 @@ function mockUsageRoutes(options: {
 	server.use(
 		http.get("*/admin/llm/usage", ({ request }) => {
 			requestedMonths.push(new URL(request.url).searchParams.get("month") ?? "");
-			return HttpResponse.json({ month: MONTH, workspaces: [row(budget)] });
+			return HttpResponse.json(adminUsageReport(MONTH, [row(budget)]));
 		}),
 		http.get("*/workspaces/:workspaceSlug/llm/usage", () => HttpResponse.json(detail(budget))),
 		http.put<PathParams, { monthlyBudgetUsd?: number }>(
@@ -195,7 +196,9 @@ function mockManyWorkspaces() {
 			instanceTotalCostUsd: index + 1,
 		};
 	});
-	server.use(http.get("*/admin/llm/usage", () => HttpResponse.json({ month: MONTH, workspaces })));
+	server.use(
+		http.get("*/admin/llm/usage", () => HttpResponse.json(adminUsageReport(MONTH, workspaces))),
+	);
 }
 
 function goToPageTwo() {

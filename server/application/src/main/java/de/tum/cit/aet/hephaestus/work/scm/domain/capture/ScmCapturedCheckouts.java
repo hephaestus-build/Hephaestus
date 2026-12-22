@@ -85,14 +85,15 @@ public class ScmCapturedCheckouts implements CapturedCheckouts {
 
     private void fetch(RepositoryKey repository, CheckoutKey key) {
         long workspaceId = repository.workspaceId();
-        var permitted = preparer.permittedRepositories(workspaceId).stream()
-                .filter(candidate -> candidate.getId() == key.repositoryId())
+        var permitted = preparer.permittedRepositories(workspaceId)
+                .orElseThrow(() -> unverified(Reason.UNAVAILABLE, "SCM connection is unavailable"));
+        var project = permitted.repositories().stream()
+                .filter(candidate -> candidate.id() == key.repositoryId())
                 .findFirst()
                 .orElseThrow(() -> unverified(Reason.UNAVAILABLE, "The workspace no longer monitors the repository"));
-        var source = preparer.activeTokenSource(workspaceId)
+        var source = preparer.currentSource(workspaceId, permitted)
                 .orElseThrow(() -> unverified(Reason.UNAVAILABLE, "SCM connection is unavailable"));
-        String cloneUrl = source.serverUrl(workspaceId)
-                .flatMap(serverUrl -> GitCloneUrl.of(serverUrl, permitted.getNameWithOwner()))
+        String cloneUrl = GitCloneUrl.of(permitted.serverUrl(), project.path())
                 .orElseThrow(() -> unverified(Reason.UNAVAILABLE, "SCM server is unavailable"));
         String token = source.accessToken(workspaceId)
                 .orElseThrow(() -> unverified(Reason.UNAVAILABLE, "SCM credentials are unavailable"));

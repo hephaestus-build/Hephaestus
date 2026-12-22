@@ -5,8 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
@@ -14,18 +12,14 @@ import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -48,19 +42,10 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
     private AccountRepository accounts;
 
     @Autowired
-    private SourceProviderNamespaces namespaces;
-
-    @Autowired
-    private IdentityProviderLookup.Registration registration;
-
-    @Autowired
     private PlatformTransactionManager transactions;
 
     @Autowired
     private ConnectionQueries queries;
-
-    @PersistenceContext
-    private @Nullable EntityManager entityManager;
 
     @Test
     void shouldRefuseAnotherWorkspacesAnswerAndRefreshTheLockedConnection() {
@@ -192,26 +177,6 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
                                 IntegrationKind.SLACK, foreign.getWorkspace().getId(), null, foreign.getId()))
                         .map(ConnectionQueries.ConnectionView::config))
                 .contains(foreign.getConfig());
-    }
-
-    @Test
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    void shouldResolveTheMirrorReferenceInEachWritersOwnPersistenceContext() {
-        var writer = new TransactionTemplate(transactions);
-        long id = Objects.requireNonNull(writer.execute(status -> registration.createIdentityProvider(
-                IdentityProviderType.GITLAB, "https://writer-" + UUID.randomUUID() + ".example.test")));
-        var independent = new TransactionTemplate(transactions);
-        independent.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        writer.executeWithoutResult(status -> {
-            var outer = namespaces.referenceForMirror(id);
-            independent.executeWithoutResult(inner -> {
-                var reference = namespaces.referenceForMirror(id);
-                assertThat(reference).isNotSameAs(outer);
-                assertThat(Objects.requireNonNull(entityManager).contains(reference))
-                        .isTrue();
-                assertThat(reference.getId()).isEqualTo(id);
-            });
-        });
     }
 
     private Connection activeConnection() {

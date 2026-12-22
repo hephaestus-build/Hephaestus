@@ -10,9 +10,15 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlInterceptor;
+import de.tum.cit.aet.hephaestus.connections.spi.ActiveScm;
+import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.spi.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.spi.InstallationTokenProvider.ScmConnection;
+import de.tum.cit.aet.hephaestus.connections.spi.ProviderReply;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.CircuitBreakerOpenException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabCredentialHealthFilter;
@@ -66,6 +72,21 @@ class GitLabGraphQlClientProviderTest extends BaseUnitTest {
                 rateLimitTracker,
                 clientFactory,
                 mock(GitLabCredentialHealthFilter.class));
+    }
+
+    @Test
+    void shouldRefuseACredentialFromTheOtherProviderBeforeBuildingAClient() {
+        var credential = new ActiveScm(
+                1L,
+                0L,
+                IntegrationKind.GITHUB,
+                new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, "https://other.example.test"),
+                new BearerToken("synthetic-token", null));
+
+        assertThatThrownBy(() -> provider.forRestoreRead(credential)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> provider.forCredential(42L, credential, new ProviderReply.Exchange()))
+                .isInstanceOf(IllegalStateException.class);
+        verifyNoInteractions(clientFactory);
     }
 
     @Nested

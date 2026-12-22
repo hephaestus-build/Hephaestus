@@ -81,7 +81,7 @@ public class ReviewContractValidator {
                 if (descriptor.isEmpty() || !descriptor.get().copyCapabilities().contains(copy))
                     violations.add("Unsupported copy capability: " + copy);
                 Capability required = LANE_CAPABILITIES.get(copy);
-                if (required != null && !manifest.declaredCapabilities().contains(required))
+                if (required != null && !manifest.capabilities().declared().contains(required))
                     violations.add("Missing delivery capability: " + required);
             }
         });

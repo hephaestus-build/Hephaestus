@@ -9,9 +9,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProviderInstanceRegi
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.hibernate.Session;
 import org.jspecify.annotations.Nullable;
@@ -28,6 +30,9 @@ class IdentityProviderLookupIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private IdentityProviderLookup lookup;
+
+    @Autowired
+    private SqlStatementCounter statements;
 
     @Autowired
     private IdentityProviderLookup.Registration registration;
@@ -75,6 +80,27 @@ class IdentityProviderLookupIntegrationTest extends BaseIntegrationTest {
         assertThat(registration.registerIdentityProvider(IdentityProviderType.OIDC, origin + "/first"))
                 .isEqualTo(first);
         assertThat(lookup.findId(IdentityProviderType.OIDC, origin + "/second")).contains(second);
+    }
+
+    @Test
+    void shouldReadEachRequestedProviderWithoutLoadingEntitiesAndRejectAnIncompleteBatch() {
+        var session = Objects.requireNonNull(entityManager).unwrap(Session.class);
+        String url = "https://batch-" + UUID.randomUUID() + ".example.test";
+        long first = registration.createIdentityProvider(IdentityProviderType.GITLAB, url);
+        long second = registration.createIdentityProvider(IdentityProviderType.GITHUB, url);
+        session.clear();
+
+        var batch = statements.measure(() -> lookup.requireByIds(Set.of(first, second)));
+        assertThat(batch.statements()).isOne();
+        assertThat(batch.value())
+                .hasSize(2)
+                .containsEntry(first, new IdentityProviderLookup.Provider(first, IdentityProviderType.GITLAB, url))
+                .containsEntry(second, new IdentityProviderLookup.Provider(second, IdentityProviderType.GITHUB, url));
+        assertThat(session.getStatistics().getEntityCount()).isZero();
+        assertThat(lookup.requireByIds(Set.of())).isEmpty();
+        providers.deleteById(second);
+        providers.flush();
+        assertThatThrownBy(() -> lookup.requireByIds(Set.of(first, second))).isInstanceOf(IllegalStateException.class);
     }
 
     @Test

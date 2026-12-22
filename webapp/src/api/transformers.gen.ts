@@ -481,10 +481,18 @@ const fxRateInfoSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
+const installationUsageSchemaResponseTransformer = (data: any) => {
+	if (data.resetsAt) {
+		data.resetsAt = new Date(data.resetsAt);
+	}
+	return data;
+};
+
 const adminLlmUsageReportSchemaResponseTransformer = (data: any) => {
 	if (data.fx) {
 		data.fx = fxRateInfoSchemaResponseTransformer(data.fx);
 	}
+	data.installation = installationUsageSchemaResponseTransformer(data.installation);
 	return data;
 };
 

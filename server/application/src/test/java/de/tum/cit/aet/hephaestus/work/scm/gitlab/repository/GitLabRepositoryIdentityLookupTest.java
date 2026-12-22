@@ -11,7 +11,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAuditRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
@@ -108,7 +107,7 @@ class GitLabRepositoryIdentityLookupTest extends BaseUnitTest {
                 Clock.systemUTC(),
                 mock(ProviderResourceRepairs.class),
                 mock(ProviderResourceRegistrations.class),
-                new ActiveScmConnections(connections, credentials),
+                mock(),
                 (kind, refs) -> {});
     }
 }
