@@ -11,8 +11,8 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerTok
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -72,7 +72,7 @@ class GitLabWebhookDeliveryLiveTest extends BaseIntegrationTest {
     private ConnectionRepository connections;
 
     @Autowired
-    private ConnectionService connectionService;
+    private ConnectionLifecycle connectionLifecycle;
 
     @Autowired
     private CredentialBundleConverter converter;
@@ -160,9 +160,9 @@ class GitLabWebhookDeliveryLiveTest extends BaseIntegrationTest {
         var connection = new Connection(workspace, IntegrationKind.GITLAB, fixture.server(), config);
         connection.setCredentials(new BearerToken(fixture.token(), null), converter);
         connection = connections.saveAndFlush(connection);
-        connectionService.transition(
+        connectionLifecycle.transition(
                 connection,
-                new ConnectionService.TransitionRequest(
+                new ConnectionLifecycle.TransitionRequest(
                         IntegrationState.ACTIVE,
                         "CONNECT",
                         "SYSTEM",

@@ -304,12 +304,11 @@ de.tum.cit.aet.hephaestus.work.api.ItemIndexService.workspacesWithSources(java.u
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionAuditRepository.scrubOlderThan(int)
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionAuditRetentionJob.sweep()
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionMaintenanceQueries.findActiveInstallationSnapshot(long)
-de.tum.cit.aet.hephaestus.connections.connection.ConnectionMaintenanceQueries.findSuspendedGitLabWebhookCandidates()
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionQuery.findActiveOutlineRoutes()
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionQuery.findWorkspaceIdsByKindAndState(de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind, de.tum.cit.aet.hephaestus.connections.api.IntegrationState)
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findActiveInstallationSnapshot(java.lang.String)
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findAllByKindAndInstanceKeyAndStateIn(de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind, java.lang.String, java.util.Collection)
-de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findAllByKindAndStateIn(de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind, java.util.Collection)
+de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findAllByKindAndState(de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind, de.tum.cit.aet.hephaestus.connections.api.IntegrationState)
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findByStateAndProviderTeardownRequestedAtBeforeOrderByProviderTeardownRequestedAtAsc(de.tum.cit.aet.hephaestus.connections.api.IntegrationState, java.time.Instant)
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findByStateAndProviderTeardownRequestedAtNotNull(de.tum.cit.aet.hephaestus.connections.api.IntegrationState)
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.lockCredentialRotationBatch(int, int)
@@ -322,7 +321,6 @@ de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairAdminService.
 de.tum.cit.aet.hephaestus.connections.repair.ConnectionProviderRepairRepository.findByRepair_Id(java.util.UUID)
 de.tum.cit.aet.hephaestus.connections.repair.ConnectionProviderRepairRepository.readOwners(java.util.Collection)
 de.tum.cit.aet.hephaestus.connections.repair.ConnectionProviderRepairRepository.readReplacementCandidates(java.util.Collection)
-de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations.suspendedOutlineHooks()
 de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairDispatcher
 de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairRepository
 de.tum.cit.aet.hephaestus.connections.inbox.ConsumerDeadLetterReplayService.replayInstallation(java.lang.Long, java.lang.Long)
@@ -520,7 +518,6 @@ de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallati
 de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubClosedWorkspaceErasure
 de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabPreflightService
-de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabSuspendedWebhookCleanup.reconcile()
 de.tum.cit.aet.hephaestus.work.scm.privacy.ScmRestrictedIdentitySweep
 de.tum.cit.aet.hephaestus.work.scm.sync.backfill.HistoricalBackfillScheduler
 de.tum.cit.aet.hephaestus.work.scm.workspace.ExcludedRepositoryWithdrawalService

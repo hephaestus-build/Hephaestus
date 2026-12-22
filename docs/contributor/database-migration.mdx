@@ -240,6 +240,16 @@ State conditions as `preConditions` inside the change set.
 Review the result as in step 3.
 Add the database-level test required by the paragraph on populated tables below.
 
+A stop that needs a person's decision goes before the first change set, as `preConditions` of the whole changelog file.
+Liquibase checks these for all files before it runs a change set, so a stopped upgrade changes nothing.
+The previous release can then start again on the same database.
+A failed check shows the `onFailMessage` of the file, so write there what the person must do.
+The report also shows the message of a query that fails, so the query must return a count or a flag, and never row data.
+The changelog whose name ends with `-refactor-remove-connection-suspend.xml` does this.
+
+The check runs again before each later update, so it must also pass after the upgrade.
+Promotion refuses content outside a change set, so add the check to the promoted file.
+
 ## Enum columns
 
 A column that stores a Java enum has a `CHECK` that lists the enum's values, or the values that its converter writes.
@@ -259,6 +269,8 @@ The JPA diff does not write these checks, so write each one as a [draft](#native
   Release *N* stops writing the value and keeps the constant, so it can still read stored rows.
   A later release removes the constant and removes the value from the check.
   That release also corrects the stored rows as a [data correction](#data-corrections).
+  An audit column that no code reads through its entity can keep the value in its check.
+  List such a column in `HISTORY` of `EnumColumnConstraintIntegrationTest`.
 
 Never edit the changelog that added a check after it reached `main` ([Changelog immutability policy](#changelog-immutability-policy)).
 
@@ -521,7 +533,10 @@ A seed is two files:
 - `<name>.expect.sql` names the expected disposition of each seeded row. It raises an exception when a row does not have it.
 
 The release upgrade test (`scripts/release-upgrade-test.ts`) runs each seed after the previous release stops, before the migration.
-It runs each expected disposition after the candidate migrates.
+It runs each expected disposition after the candidate migrates, in a read-only transaction.
+Later it stops the candidate and runs the completed migration again, as each rollout does.
+The second run must leave the Liquibase history unchanged, and each expected disposition must pass again.
+
 The test starts from the release that `upgradeFromOf` in `scripts/lib/previous-release.ts` selects.
 This release can be the upgrade floor or a later release, so a seed writes its rows on the schema of each.
 A seed also runs on the releases that already contain its change set, until the seed is removed.

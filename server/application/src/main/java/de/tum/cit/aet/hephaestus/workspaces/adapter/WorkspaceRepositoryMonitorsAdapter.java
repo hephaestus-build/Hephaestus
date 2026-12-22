@@ -8,7 +8,10 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorSources;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryMonitors;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.Hibernate;
 import org.springframework.stereotype.Component;
@@ -25,6 +28,14 @@ public class WorkspaceRepositoryMonitorsAdapter
     @Override
     public List<RepositoryToMonitor> monitors(long workspaceId) {
         return monitors.findByWorkspaceId(workspaceId);
+    }
+
+    @Override
+    public Set<Long> monitoredNativeIds(long workspaceId) {
+        return monitors(workspaceId).stream()
+                .map(RepositoryToMonitor::getNativeId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
     }
 
     @Override

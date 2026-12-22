@@ -228,7 +228,7 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
         long nativeId = nativeIds.incrementAndGet();
         Repository repository = new Repository();
         repository.setNativeId(nativeId);
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName("repository-" + nativeId);
         repository.setNameWithOwner("readers/repository-" + nativeId);
         repository.setHtmlUrl(provider.getServerUrl() + "/readers/repository-" + nativeId);

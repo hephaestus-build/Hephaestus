@@ -3,17 +3,14 @@ package de.tum.cit.aet.hephaestus.connections.repair;
 import static de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs.overlaps;
 import static de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs.ref;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMaintenanceQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
-import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
@@ -32,8 +29,8 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Records the provider resources that a connection leaves to repair: removals captured when a connection disconnects,
- * is suspended or completes new credentials, and the registration, ownership and release of its hooks. Identity locks
+ * Records the provider resources that a connection leaves to repair: removals captured when a connection disconnects
+ * or completes new credentials, and the registration, ownership and release of its hooks. Identity locks
  * and adoption checks come from {@link ProviderResourceRepairs}.
  */
 @Service
@@ -96,52 +93,28 @@ public class ProviderResourceRegistrations {
                 || !Objects.equals(current.getVersion(), expectedVersion)) {
             throw new IllegalStateException("This connection request was superseded. Start a new connection.");
         }
-        boolean pendingHook = current.getState() == IntegrationState.SUSPENDED
-                && (current.getKind() == IntegrationKind.GITLAB || current.getKind() == IntegrationKind.OUTLINE);
         boolean pendingTeardown =
                 current.getState() == IntegrationState.UNINSTALLED && current.getProviderTeardownRequestedAt() != null;
-        if ((pendingHook || pendingTeardown) && !current.providerRepairWasCaptured()) {
-            captureRemoval(current, pendingHook);
+        if (pendingTeardown && !current.providerRepairWasCaptured()) {
+            captureRemoval(current);
         }
         return current;
     }
 
-    @Transactional(readOnly = true)
-    @WorkspaceAgnostic("Finds suspended Outline hooks; capture rereads each connection under its scoped lock")
-    public List<ConnectionMaintenanceQueries.WebhookCleanupCandidate> suspendedOutlineHooks() {
-        return connections.findSuspendedWebhookCandidates(IntegrationKind.OUTLINE);
-    }
-
-    @Transactional
-    public void captureSuspendedHook(long workspaceId, long connectionId) {
-        Connection owner =
-                connections.findByIdAndWorkspaceId(connectionId, workspaceId).orElse(null);
-        if (owner == null) return;
-        coordination.lockIdentities(owner);
-        if (connections
-                .findAndLockLifecycleConnection(connectionId, workspaceId)
-                .isEmpty()) return;
-        Objects.requireNonNull(entityManager).refresh(owner);
-        if (owner.getState() == IntegrationState.SUSPENDED) captureRemoval(owner, true);
-    }
-
-    /** Called before state/config/credentials are cleared, in the transaction that disconnects or suspends. */
+    /** Called before state/config/credentials are cleared, in the transaction that disconnects. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void requestRemoval(Connection connection, boolean suspension) {
-        captureRemoval(connection, suspension);
+    public void requestRemoval(Connection connection) {
+        captureRemoval(connection);
     }
 
-    private void captureRemoval(Connection connection, boolean suspension) {
+    private void captureRemoval(Connection connection) {
         List<Resource> targets = coordination.resources(
                 ref(connection), connection.getConfig(), coordination.retainedCredential(connection));
         coordination.lockIdentities(targets);
         boolean earlierCallUntracked = !connection.providerRepairWasCaptured()
-                && ((connection.getState() == IntegrationState.UNINSTALLED
-                                && connection.getProviderTeardownRequestedAt() != null)
-                        || (suspension && connection.getState() == IntegrationState.SUSPENDED));
+                && connection.getState() == IntegrationState.UNINSTALLED
+                && connection.getProviderTeardownRequestedAt() != null;
         for (Resource target : targets) {
-            if (suspension && target.kind() != IntegrationKind.GITLAB && target.kind() != IntegrationKind.OUTLINE)
-                continue;
             if (heldElsewhere(connection, target)) continue;
             ProviderResourceRepair repair = repairs.findByIdentityHash(target.identity())
                     .orElseGet(() -> repairs.save(
@@ -156,7 +129,6 @@ public class ProviderResourceRegistrations {
             }
             events.publishEvent(new ProviderResourceRepairRequested(repair.getId()));
         }
-        if (suspension) connection.markProviderRepairCaptured();
     }
 
     /** The caller must finish this transaction before it sends the external creation request. */
@@ -280,7 +252,8 @@ public class ProviderResourceRegistrations {
         coordination.lockIdentities(connection);
         connections.acquireLifecycleLock(connectionId, workspaceId);
         Objects.requireNonNull(entityManager).refresh(connection);
-        captureRemoval(connection, true);
+        captureRemoval(connection);
+        connection.markProviderRepairCaptured();
     }
 
     /**
@@ -350,11 +323,7 @@ public class ProviderResourceRegistrations {
     }
 
     private boolean heldByLiveConnection(@Nullable Long removingId, Resource target) {
-        return connections
-                .findAllByKindAndStateIn(target.kind(), List.of(IntegrationState.ACTIVE, IntegrationState.SUSPENDED))
-                .stream()
-                .filter(owner -> owner.getState() == IntegrationState.ACTIVE
-                        || (target.kind() != IntegrationKind.GITLAB && target.kind() != IntegrationKind.OUTLINE))
+        return connections.findAllByKindAndState(target.kind(), IntegrationState.ACTIVE).stream()
                 .filter(owner -> !Objects.equals(owner.getId(), removingId))
                 .flatMap(owner -> coordination.resources(ref(owner), owner.getConfig(), null).stream())
                 .anyMatch(owned -> overlaps(owned, target));

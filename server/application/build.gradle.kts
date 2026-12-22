@@ -796,15 +796,14 @@ tasks.jacocoTestCoverageVerification {
             }
         }
         // The floor of a whole package also counts the classes beside these.
-        // This one names the classes that parse or verify a delivery.
-        // Integration tests cover GitLabConnectionWebhookController, so only the package floor
-        // counts it.
+        // This one names the classes that receive, parse or verify a delivery.
         rule {
             element = "CLASS"
             includes =
                 listOf(
                     "de.tum.cit.aet.hephaestus.connections.scm.github.GitHubSubject*",
                     "de.tum.cit.aet.hephaestus.connections.scm.github.GitHubWebhook*",
+                    "de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabConnectionWebhookController",
                     "de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredential*",
                     "de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabSubject*",
                 )

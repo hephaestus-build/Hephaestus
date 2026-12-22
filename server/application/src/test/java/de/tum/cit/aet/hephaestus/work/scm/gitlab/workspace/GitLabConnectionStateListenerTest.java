@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -17,42 +16,23 @@ class GitLabConnectionStateListenerTest extends BaseUnitTest {
     @Mock
     private GitLabWorkspaceInitializationService initService;
 
-    @Mock
-    private GitLabSuspendedWebhookCleanup cleanup;
-
     private GitLabConnectionStateListener listener;
 
     @BeforeEach
     void setUp() {
-        listener = new GitLabConnectionStateListener(initService, cleanup);
+        listener = new GitLabConnectionStateListener(initService);
     }
 
     @Test
     void shouldDispatchGitLabInitialization() {
         listener.onActivated(new ConnectionLifecycleEvent.Activated(42L, 5L, IntegrationKind.GITLAB));
         verify(initService).initializeAsync(5L);
-        verifyNoInteractions(cleanup);
     }
 
     @Test
     void shouldIgnoreOtherAdapters() {
         listener.onActivated(new ConnectionLifecycleEvent.Activated(42L, 5L, IntegrationKind.GITHUB));
-        listener.onDeactivated(new ConnectionLifecycleEvent.Deactivated(42L, 5L, IntegrationKind.SLACK));
-        verifyNoInteractions(initService, cleanup);
-    }
-
-    @Test
-    void shouldRemoveTheDeactivatedConnectionsHook() {
-        listener.onDeactivated(new ConnectionLifecycleEvent.Deactivated(42L, 5L, IntegrationKind.GITLAB));
-        verify(cleanup).remove(5L, 42L);
-    }
-
-    @Test
-    void shouldLeaveFailedRemovalForRegistryRedelivery() {
-        doThrow(new IllegalStateException("provider unavailable")).when(cleanup).remove(5L, 42L);
-        assertThatThrownBy(() -> listener.onDeactivated(
-                        new ConnectionLifecycleEvent.Deactivated(42L, 5L, IntegrationKind.GITLAB)))
-                .isInstanceOf(IllegalStateException.class);
+        verifyNoInteractions(initService);
     }
 
     @Test

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
 import static de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCaptureContext.OUTPUT_PREFIX;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
@@ -89,7 +90,11 @@ public class ReviewThreadContentSource {
      *     review as stored now, which may have been edited since
      */
     private ObjectNode collect(
-            long workspaceId, long pullRequestId, ScmCapturedWork metadata, @Nullable ObjectNode occasionDecision) {
+            long workspaceId,
+            long pullRequestId,
+            IntegrationKind kind,
+            ScmCapturedWork metadata,
+            @Nullable ObjectNode occasionDecision) {
         try {
             var posted = deliveredComments.findForPullRequest(workspaceId, pullRequestId, ScmItemEvents.PULL_REQUEST);
             List<Long> threadIds =
@@ -100,6 +105,7 @@ public class ReviewThreadContentSource {
             List<PullRequestReview> reviews =
                     new ArrayList<>(erasedReviews.without(reviewRepository.findRecentByPullRequestIdWithAuthor(
                             pullRequestId,
+                            kind == IntegrationKind.GITLAB,
                             Set.of(PullRequestReview.State.PENDING, PullRequestReview.State.UNKNOWN),
                             Pageable.unpaged())));
             reviews.sort(Comparator.comparing(
@@ -187,8 +193,12 @@ public class ReviewThreadContentSource {
             return CaptureContribution.unavailable(selectedKinds, SourceAbsenceReason.NOT_FOUND);
         }
         var occasion = request.occasion();
-        ObjectNode root =
-                collect(request.workspaceId(), pullRequestId, metadata, occasion == null ? null : occasion.decision());
+        ObjectNode root = collect(
+                request.workspaceId(),
+                pullRequestId,
+                Objects.requireNonNull(request.pinned().integration()).kind(),
+                metadata,
+                occasion == null ? null : occasion.decision());
         if (occasion != null) {
             JsonNode decision = occasion.record().get("review_decision");
             if (decision != null) root.set("review_decision", decision);

@@ -361,7 +361,7 @@ class GitLabPushMessageHandlerTest extends BaseUnitTest {
         String path = Objects.requireNonNull(projectInfo.pathWithNamespace());
         repository.setNameWithOwner(path);
         repository.setNativeId(Objects.requireNonNull(projectInfo.id()));
-        repository.setProvider(gitLabProvider);
+        repository.setProviderId(Objects.requireNonNull(gitLabProvider.getId()));
         lenient()
                 .when(repositoryRepository.findByNameWithOwnerAndProviderId(path, PROVIDER_ID))
                 .thenReturn(Optional.of(repository));

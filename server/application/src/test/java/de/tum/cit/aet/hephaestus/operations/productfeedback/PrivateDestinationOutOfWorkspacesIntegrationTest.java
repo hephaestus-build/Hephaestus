@@ -770,22 +770,6 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     }
 
     @Test
-    void aSuspendedGitLabWorkspaceKeepsItsProjectOnTheSamePath() {
-        var gitLab = WorkspaceTestFixtures.persistGitLabWorkspace(
-                workspaces,
-                connections,
-                WorkspaceTestFixtures.gitLabPatWorkspace("acme"),
-                "https://gitlab.example.org");
-        monitorRows.save(WorkspaceTestFixtures.repositoryMonitor(gitLab, PRIVATE, 5L));
-        jdbc.update("UPDATE connection SET state = 'SUSPENDED' WHERE workspace_id = ?", gitLab.getId());
-
-        save(PRIVATE);
-
-        assertThat(number("SELECT COUNT(*) FROM repository_to_monitor WHERE workspace_id = ?", gitLab.getId()))
-                .isEqualTo(1);
-    }
-
-    @Test
     void aGitLabProjectOnTheSamePathStaysWithItsWorkspace() {
         var gitLab = WorkspaceTestFixtures.persistGitLabWorkspace(
                 workspaces,

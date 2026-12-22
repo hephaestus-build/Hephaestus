@@ -7,8 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService.TransitionRequest;
-import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateNonceStore;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
@@ -22,6 +21,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,10 +42,7 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connections;
 
     @Autowired
-    private ConnectionService service;
-
-    @Autowired
-    private OAuthStateNonceStore connectAttempts;
+    private ConnectionLifecycle service;
 
     @Autowired
     private List<ConnectionStrategy> strategies;
@@ -81,9 +78,9 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepTheDataOfTheActiveConnectionWhenAConnectionThatWasNeverActiveEnds() {
-        String nonce = UUID.randomUUID().toString().replace("-", "");
-        connectAttempts.issue(nonce, workspace.getId(), IntegrationKind.GITHUB, Instant.now());
-        var attempt = connection(IntegrationKind.GITHUB);
+        // An earlier release stored a connection when someone only started to connect. This release stores none.
+        var attempt = connections.save(new Connection(
+                workspace, IntegrationKind.GITHUB, null, new ConnectionConfig.GitHubPatConfig(null, null, Set.of())));
         assertThat(attempt.getState()).isEqualTo(IntegrationState.PENDING);
 
         disconnect(attempt);
@@ -152,7 +149,7 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
         project.setPushedAt(Instant.now());
         project.setCreatedAt(Instant.now());
         project.setUpdatedAt(Instant.now());
-        project.setProvider(provider);
+        project.setProviderId(Objects.requireNonNull(provider.getId()));
         var saved = repositories.save(project);
         monitors.save(WorkspaceTestFixtures.repositoryMonitor(workspace, "group/project", 9001L));
         return Objects.requireNonNull(saved.getId());

@@ -56,8 +56,7 @@ public record ScmOccasionEvidence(
      * so it still finds a person whose mirror row is gone; capture checks consent and records the copy by them.
      */
     public record Participant(long userId, PersonIdentity identity, PersonCopyIdentity copy) {
-        static Participant of(User user) {
-            var contributor = ScmCaptureConsent.Contributor.of(user);
+        static Participant of(User user, ScmCaptureConsent.Contributor contributor) {
             return new Participant(user.getId(), contributor.identity(), contributor.copy());
         }
 

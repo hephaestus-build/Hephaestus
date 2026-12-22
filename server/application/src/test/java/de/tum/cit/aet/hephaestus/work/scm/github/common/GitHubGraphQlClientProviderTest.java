@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider.ScmConnection;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
@@ -75,9 +76,7 @@ class GitHubGraphQlClientProviderTest extends BaseUnitTest {
     @Test
     void shouldRefuseACredentialFromTheOtherProviderBeforeBuildingAClient() {
         var credential = new ActiveScm(
-                1L,
-                0L,
-                IntegrationKind.GITLAB,
+                new ConnectionGrant(1L, IntegrationKind.GITLAB, 0L, 0L),
                 new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, "https://other.example.test"),
                 new BearerToken("synthetic-token", null));
 
@@ -90,9 +89,7 @@ class GitHubGraphQlClientProviderTest extends BaseUnitTest {
     @Test
     void shouldRefuseAnAppWithoutAnInstallationIdBeforeMintingAToken() {
         var app = new ActiveScm(
-                1L,
-                0L,
-                IntegrationKind.GITHUB,
+                new ConnectionGrant(1L, IntegrationKind.GITHUB, 0L, 0L),
                 new ScmConnection(AuthMode.INSTALLATION_APP, null, "https://github.com"),
                 null);
 

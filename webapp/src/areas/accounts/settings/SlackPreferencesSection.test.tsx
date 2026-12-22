@@ -16,7 +16,6 @@ const workspace: SlackUserWorkspacePreferences = {
 	channelMessagesAllowed: true,
 	activeMonitoredChannelCount: 2,
 	personalContext: { granted: false, termsVersion: 1 },
-	paused: false,
 	slackAccountConnected: true,
 };
 

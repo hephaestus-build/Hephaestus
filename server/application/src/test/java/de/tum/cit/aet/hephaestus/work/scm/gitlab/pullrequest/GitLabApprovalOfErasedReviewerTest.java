@@ -32,6 +32,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -84,7 +85,7 @@ class GitLabApprovalOfErasedReviewerTest extends BaseUnitTest {
         var repository = new Repository();
         repository.setId(10L);
         repository.setNativeId(PROJECT);
-        repository.setProvider(gitLab);
+        repository.setProviderId(Objects.requireNonNull(gitLab.getId()));
         pr = new PullRequest();
         pr.setId(20L);
         pr.setNativeId(MR);
@@ -132,7 +133,7 @@ class GitLabApprovalOfErasedReviewerTest extends BaseUnitTest {
         var held = approval(GitLabMergeRequestReadiness.generateApprovalNativeId(MR, 8L), approver, LATER);
         erased(8L);
 
-        var context = ProcessingContext.forSync(PROVIDER_ID, gitLab);
+        var context = ProcessingContext.forSync(PROVIDER_ID, PROVIDER_ID, IdentityProviderType.GITLAB);
         readiness.reconcileApprovals(List.of(listed(approver)), pr, PROVIDER_ID, context, null);
         readiness.reconcileApprovals(List.of(), pr, PROVIDER_ID, context, null);
 
@@ -255,7 +256,7 @@ class GitLabApprovalOfErasedReviewerTest extends BaseUnitTest {
         user.setId(nativeId + 1000);
         user.setNativeId(nativeId);
         user.setLogin("user" + nativeId);
-        user.setProvider(gitLab);
+        user.setProviderId(Objects.requireNonNull(gitLab.getId()));
         return user;
     }
 
@@ -278,7 +279,7 @@ class GitLabApprovalOfErasedReviewerTest extends BaseUnitTest {
         var review = new PullRequestReview();
         review.setId(nextId++);
         review.setNativeId(nativeId);
-        review.setProvider(gitLab);
+        review.setProviderId(Objects.requireNonNull(gitLab.getId()));
         review.setState(PullRequestReview.State.APPROVED);
         review.setAuthor(author);
         review.setSubmittedAt(submittedAt);

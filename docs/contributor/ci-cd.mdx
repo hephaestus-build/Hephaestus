@@ -427,6 +427,7 @@ Thus, a Redocly update cannot add a rule that we did not review.
 | `operation-operationId-unique`, `operation-operationId-url-safe` | An operation ID that is not unique, or that is not safe in a URL |
 | `no-unresolved-refs`, `no-unused-components` | A `$ref` that points to nothing, or a component that nothing uses |
 | `path-parameters-defined`, `no-identical-paths` | A path variable without its parameter, or two paths that differ only in the names of their variables |
+| `no-invalid-media-type-examples`, `no-invalid-schema-examples`, `no-invalid-parameter-examples` | An example that does not match its own schema |
 | `hephaestus/deprecation-header` | A deprecated operation with a success response that does not declare the `Deprecation` header ([ADR 0103](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0103-the-public-api-grows-only-by-addition-and-every-client-tolerates-what-it-does-not-know.md) rule 7) |
 
 `scripts/openapi-lint/plugin.ts` contains the `hephaestus/deprecation-header` rule.

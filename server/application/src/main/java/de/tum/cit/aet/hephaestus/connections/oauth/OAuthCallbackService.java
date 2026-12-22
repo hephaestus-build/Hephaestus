@@ -4,28 +4,34 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.OAuthExchangeRepair;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService.TransitionRequest;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService.StateBinding;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.platform.errors.DataIntegrityViolationConstraints;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import jakarta.persistence.EntityNotFoundException;
 import java.io.Serial;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -42,12 +48,11 @@ import org.springframework.web.server.ResponseStatusException;
  * {@code ArchitectureTest.controllersDoNotAccessRepositories} rule and the
  * {@code CodeQualityTest.controllersAreThin} 5-param ceiling.
  *
- * <p>This is intentionally a separate type from {@link ConnectionService}: that one
- * owns the state-machine + audit invariants and has many callers (credential
- * providers, lifecycle webhooks, purge contributor). This service owns the
- * OAuth-finalization-specific orchestration: find-or-create in-flight Connection,
- * stamp the vendor-side instance_key + display_name, persist credentials placeholder,
- * and transition PENDING → ACTIVE.
+ * <p>This is intentionally a separate type from {@link ConnectionLifecycle}: that one
+ * owns the state-machine + audit invariants and has many callers (lifecycle
+ * webhooks, purge contributor). This service owns the
+ * OAuth-finalization-specific orchestration: find or create the Connection of the verified provider
+ * instance, stamp its instance_key + display_name, persist credentials placeholder, and activate it.
  */
 @Service
 public class OAuthCallbackService {
@@ -74,15 +79,23 @@ public class OAuthCallbackService {
                     "GitHub App installation",
                     "GitHub"));
 
+    /** The unique indexes that allow a workspace one active connection. */
+    private static final Set<String> ONE_FOR_EACH_WORKSPACE = Set.of(
+            "uq_connection_one_active_scm_per_workspace",
+            "uq_connection_one_active_slack_per_workspace",
+            "uq_connection");
+
     private final ConnectionRepository connectionRepository;
-    private final ConnectionService connectionService;
+    private final ConnectionLifecycle connectionLifecycle;
     private final ProviderResourceRegistrations registrations;
     private final OAuthExchangeRepair exchangeRepairs;
     private final SourceProviderNamespaces sourceNamespaces;
     private final WorkspaceSummaryQuery workspaces;
+    private final WorkspaceRoots workspaceRoots;
     private final CredentialBundleConverter credentialBundleConverter;
     private final AccountMembershipQuery membershipQuery;
     private final TransactionTemplate transactionTemplate;
+    private final List<ConnectionStrategy> strategies;
 
     public String workspaceSlug(long workspaceId) {
         return workspaces
@@ -93,41 +106,108 @@ public class OAuthCallbackService {
 
     public OAuthCallbackService(
             ConnectionRepository connectionRepository,
-            ConnectionService connectionService,
+            ConnectionLifecycle connectionLifecycle,
             WorkspaceSummaryQuery workspaces,
+            WorkspaceRoots workspaceRoots,
             CredentialBundleConverter credentialBundleConverter,
             AccountMembershipQuery membershipQuery,
             PlatformTransactionManager transactionManager,
             ProviderResourceRegistrations registrations,
             OAuthExchangeRepair exchangeRepairs,
-            SourceProviderNamespaces sourceNamespaces) {
+            SourceProviderNamespaces sourceNamespaces,
+            List<ConnectionStrategy> strategies) {
+        this.strategies = strategies;
         this.registrations = registrations;
         this.sourceNamespaces = sourceNamespaces;
         this.exchangeRepairs = exchangeRepairs;
         this.connectionRepository = connectionRepository;
-        this.connectionService = connectionService;
+        this.connectionLifecycle = connectionLifecycle;
         this.workspaces = workspaces;
+        this.workspaceRoots = workspaceRoots;
         this.credentialBundleConverter = credentialBundleConverter;
         this.membershipQuery = membershipQuery;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
+    /** The connection that the person reconnects, or null for a first connection. Both only while the attempt counts. */
     @Transactional(readOnly = true)
-    public Connection findAttemptConnection(StateBinding binding) {
+    public @Nullable Connection findAttemptConnection(StateBinding binding) {
+        if (binding.connectionId() == null) {
+            var sameKind = connectionsOfKind(binding);
+            // Which instance the person chose is not known yet. An active one can be the same.
+            if (sameKind.stream().noneMatch(connection -> connection.getState() == IntegrationState.ACTIVE))
+                requireUnchanged(binding, sameKind);
+            return null;
+        }
         Connection owner = connectionRepository
                 .findByIdAndWorkspaceId(binding.connectionId(), binding.workspaceId())
-                .orElseThrow(() ->
-                        new IllegalStateException("This connection request was superseded. Start a new connection."));
+                .orElseThrow(OAuthCallbackService::superseded);
         if (owner.getKind() != binding.kind() || owner.getLifecycleGeneration() != binding.lifecycleGeneration()) {
-            throw new IllegalStateException("This connection request was superseded. Start a new connection.");
+            throw superseded();
         }
         return owner;
     }
 
+    private List<Connection> connectionsOfKind(StateBinding attempt) {
+        return connectionRepository.findByWorkspaceId(attempt.workspaceId()).stream()
+                .filter(connection -> connection.getKind() == attempt.kind())
+                .toList();
+    }
+
+    private static void requireUnchanged(StateBinding attempt, List<Connection> sameKind) {
+        if (sameKind.stream().mapToLong(Connection::getLifecycleGeneration).sum() != attempt.lifecycleGeneration())
+            throw superseded();
+    }
+
+    /** Not a {@link TargetRefusedException}: after an exchange, the evidence of the issued token must stay. */
+    private static IllegalStateException superseded() {
+        return new IllegalStateException("This connection request was superseded. Start a new connection.");
+    }
+
     /**
-     * Finalize a successful OAuth flow: stamp instance_key + display_name, persist the
-     * credential placeholder, and transition PENDING (or ACTIVE on reconnect) → ACTIVE
-     * with an audit row attributed to {@code actorAccountId}.
+     * Completes a first connection. The row that holds the verified instance is connected again, or else the workspace
+     * gets a new one.
+     */
+    public Connection completeFirstConnection(StateBinding attempt, ConnectFinalization.Completed completed) {
+        return complete(
+                attempt.kind(),
+                attempt.workspaceId(),
+                completed,
+                attempt.actorAccountId(),
+                () -> firstConnection(attempt, completed));
+    }
+
+    /**
+     * An attempt can refresh the instance that is active now. It cannot connect one that ended after the person started,
+     * and no other instance either.
+     */
+    private Connection firstConnection(StateBinding attempt, ConnectFinalization.Completed completed) {
+        // Held first, as an automatic bind does. It refuses a removed workspace, which may have no connection to show
+        // it.
+        Workspace workspace = workspaceRoots.beginConnection(attempt.workspaceId());
+        var sameKind = connectionsOfKind(attempt);
+        String instanceKey = completed.instanceKey();
+        Optional<Connection> known = sameKind.stream()
+                .filter(connection -> instanceKey.equals(connection.getInstanceKey()))
+                .findFirst();
+        if (known.isEmpty() || known.get().getState() != IntegrationState.ACTIVE) requireUnchanged(attempt, sameKind);
+        // A request that an earlier version started and nobody finished left a row without an instance.
+        return known.or(() -> sameKind.stream()
+                        .filter(connection -> connection.getInstanceKey() == null)
+                        .findFirst())
+                .orElseGet(() -> {
+                    connectedElsewhere(attempt.kind(), attempt.workspaceId(), instanceKey, attempt.actorAccountId())
+                            .ifPresent(conflict -> {
+                                throw new InstanceConnectedElsewhereException(conflict, null);
+                            });
+                    return connectionRepository.save(new Connection(
+                            workspace, attempt.kind(), instanceKey, Objects.requireNonNull(completed.config())));
+                });
+    }
+
+    /**
+     * Finalize the successful OAuth flow of a connection that the attempt named: stamp instance_key + display_name,
+     * persist the credential placeholder, and activate it with an audit row attributed to {@code actorAccountId}.
      *
      * <p>Throws {@link InstanceConnectedElsewhereException} if another workspace holds the Slack
      * team or GitHub App installation, and {@link IllegalStateException} if the transition guard
@@ -136,11 +216,20 @@ public class OAuthCallbackService {
      */
     public Connection completeConnection(
             Connection pending, ConnectFinalization.Completed completed, @Nullable Long actorAccountId) {
+        return complete(pending.getKind(), pending.getWorkspace().getId(), completed, actorAccountId, () -> pending);
+    }
+
+    private Connection complete(
+            IntegrationKind kind,
+            long workspaceId,
+            ConnectFinalization.Completed completed,
+            @Nullable Long actorAccountId,
+            Supplier<Connection> chosen) {
         try {
-            return Objects.requireNonNull(
-                    transactionTemplate.execute(status -> complete(pending, completed, actorAccountId)));
+            return Objects.requireNonNull(transactionTemplate.execute(
+                    status -> completeLocked(kind, workspaceId, completed, actorAccountId, chosen)));
         } catch (RuntimeException rejected) {
-            RuntimeException failure = completionFailure(pending, completed, actorAccountId, rejected);
+            RuntimeException failure = completionFailure(kind, workspaceId, completed, actorAccountId, rejected);
             boolean deterministic = failure instanceof TargetRefusedException
                     || failure instanceof InstanceConnectedElsewhereException
                     || failure instanceof ResponseStatusException;
@@ -154,18 +243,24 @@ public class OAuthCallbackService {
     }
 
     private RuntimeException completionFailure(
-            Connection pending,
+            IntegrationKind kind,
+            long workspaceId,
             ConnectFinalization.Completed completed,
             @Nullable Long actorAccountId,
             RuntimeException rejected) {
-        ExclusiveInstance exclusive = EXCLUSIVE_INSTANCES.get(pending.getKind());
+        ExclusiveInstance exclusive = EXCLUSIVE_INSTANCES.get(kind);
+        if (rejected instanceof DataIntegrityViolationException taken
+                && ONE_FOR_EACH_WORKSPACE.stream()
+                        .anyMatch(index -> DataIntegrityViolationConstraints.hasName(taken, index))) {
+            // Two connections at once: the one that commits first decides, and the evidence of the other's token stays.
+            return new IllegalStateException("The workspace was connected in the meantime.", taken);
+        }
         if (!(rejected instanceof DataIntegrityViolationException violation)
                 || exclusive == null
                 || !DataIntegrityViolationConstraints.hasName(violation, exclusive.index())) return rejected;
         try {
             // A concurrent connect can commit after the ownership check.
-            return connectedElsewhere(
-                            pending.getKind(), pending.getWorkspace().getId(), completed.instanceKey(), actorAccountId)
+            return connectedElsewhere(kind, workspaceId, completed.instanceKey(), actorAccountId)
                     .<RuntimeException>map(conflict -> new InstanceConnectedElsewhereException(conflict, violation))
                     .orElse(violation);
         } catch (RuntimeException unavailable) {
@@ -174,10 +269,19 @@ public class OAuthCallbackService {
         }
     }
 
-    private Connection complete(
-            Connection pending, ConnectFinalization.Completed completed, @Nullable Long actorAccountId) {
+    private Connection completeLocked(
+            IntegrationKind kind,
+            long workspaceId,
+            ConnectFinalization.Completed completed,
+            @Nullable Long actorAccountId,
+            Supplier<Connection> chosen) {
         // The activation below waits for the copy fence, which comes before the connection row.
         sourceNamespaces.holdBeforeConnection();
+        var target = new IntegrationRef(kind, workspaceId, completed.instanceKey());
+        var adapters =
+                strategies.stream().filter(s -> s.kind() == target.kind()).toList();
+        adapters.forEach(adapter -> adapter.holdForCompletion(target));
+        Connection pending = chosen.get();
         Connection current = registrations.prepareCredentialCompletion(
                 pending,
                 completed.config() == null ? pending.getConfig() : completed.config(),
@@ -190,7 +294,7 @@ public class OAuthCallbackService {
         connection = connectionRepository.save(connection);
 
         String correlationId = "oauth-" + completed.instanceKey() + "-" + UUID.randomUUID();
-        connection = connectionService.transition(
+        connection = connectionLifecycle.transition(
                 connection,
                 TransitionRequest.byAccount(
                         IntegrationState.ACTIVE,
@@ -199,10 +303,11 @@ public class OAuthCallbackService {
                         actorAccountId,
                         correlationId,
                         completed.displayName()));
+        adapters.forEach(adapter -> adapter.afterCompletion(target));
         log.info(
                 "OAuth complete: kind={} workspace={} connection={} instanceKey={} actor={}",
                 connection.getKind(),
-                connection.getWorkspace().getId(),
+                workspaceId,
                 connection.getId(),
                 sanitizeForLog(completed.instanceKey()),
                 actorAccountId);
@@ -322,12 +427,12 @@ public class OAuthCallbackService {
     }
 
     /**
-     * Reauthorizing the Slack team an active or suspended connection already holds refreshes its credential and team
+     * Reauthorizing the Slack team an active connection already holds refreshes its credential and team
      * name only: the provider knows nothing of the workspace's retention or streams, so its defaults must not replace
      * them. An uninstalled row starts over, because disconnecting erased what those settings governed.
      */
     private static ConnectionConfig refreshedConfig(Connection connection, ConnectionConfig vendor) {
-        if ((connection.getState() == IntegrationState.ACTIVE || connection.getState() == IntegrationState.SUSPENDED)
+        if (connection.getState() == IntegrationState.ACTIVE
                 && vendor instanceof ConnectionConfig.SlackConfig refreshed
                 && connection.getConfig() instanceof ConnectionConfig.SlackConfig current
                 && refreshed.teamId() != null

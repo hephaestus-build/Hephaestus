@@ -298,7 +298,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
                 .findById(Objects.requireNonNull(
                         Objects.requireNonNull(pinned.integration()).connectionId()))
                 .orElseThrow();
-        ConnectionFixtures.reachState(original, IntegrationState.SUSPENDED);
+        ConnectionFixtures.reachState(original, IntegrationState.UNINSTALLED);
         connections.saveAndFlush(original);
         String otherTeam = "other-" + UUID.randomUUID();
         var other = new Connection(

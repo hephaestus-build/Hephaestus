@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -69,7 +70,7 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
     }
 
     private ProcessingContext testContext() {
-        return ProcessingContext.forSync(testWorkspace.getId(), testRepository);
+        return ProcessingContext.forSync(testWorkspace.getId(), testRepository, IdentityProviderType.GITLAB);
     }
 
     @Nested
@@ -392,7 +393,8 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
         }
 
         private ProcessingContext hook() {
-            return ProcessingContext.forWebhook(testWorkspace.getId(), testRepository, "update");
+            return ProcessingContext.forWebhook(
+                    testWorkspace.getId(), testRepository, "update", IdentityProviderType.GITLAB);
         }
 
         private Milestone stored() {
@@ -474,7 +476,9 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
 
             Milestone first = milestoneProcessor.process(groupDto, testRepository, testContext());
             Milestone second = milestoneProcessor.process(
-                    groupDto, secondRepo, ProcessingContext.forSync(testWorkspace.getId(), secondRepo));
+                    groupDto,
+                    secondRepo,
+                    ProcessingContext.forSync(testWorkspace.getId(), secondRepo, IdentityProviderType.GITLAB));
 
             assertThat(first).isNotNull();
             assertThat(second).isNotNull();
@@ -507,7 +511,9 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
 
             Milestone first = milestoneProcessor.process(groupDto, testRepository, testContext());
             Milestone second = milestoneProcessor.process(
-                    groupDto, secondRepo, ProcessingContext.forSync(testWorkspace.getId(), secondRepo));
+                    groupDto,
+                    secondRepo,
+                    ProcessingContext.forSync(testWorkspace.getId(), secondRepo, IdentityProviderType.GITLAB));
 
             // Both rows must carry the shared iid …
             assertNotNull(first);
@@ -556,7 +562,8 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
 
         private Repository createRepository(long nativeId, String name, String fullName) {
             Organization org = organizationRepository
-                    .findByLoginIgnoreCaseAndProvider_Type(FIXTURE_ORG_LOGIN, IdentityProviderType.GITLAB)
+                    .findByLoginIgnoreCaseAndProviderId(
+                            FIXTURE_ORG_LOGIN, Objects.requireNonNull(gitlabProvider.getId()))
                     .orElseThrow(() -> new IllegalStateException("Test org not found"));
 
             Repository repo = new Repository();
@@ -570,7 +577,7 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
             repo.setUpdatedAt(testRepository.getUpdatedAt());
             repo.setPushedAt(testRepository.getPushedAt());
             repo.setOrganization(org);
-            repo.setProvider(gitlabProvider);
+            repo.setProviderId(Objects.requireNonNull(gitlabProvider.getId()));
             return repositoryRepository.save(repo);
         }
     }
@@ -629,7 +636,7 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
         org.setName("HephaestusTest");
         org.setAvatarUrl("");
         org.setHtmlUrl("https://gitlab.lrz.de/hephaestustest");
-        org.setProvider(gitlabProvider);
+        org.setProviderId(Objects.requireNonNull(gitlabProvider.getId()));
         org = organizationRepository.save(org);
 
         testRepository = new Repository();
@@ -643,7 +650,7 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
         testRepository.setUpdatedAt(Instant.now());
         testRepository.setPushedAt(Instant.now());
         testRepository.setOrganization(org);
-        testRepository.setProvider(gitlabProvider);
+        testRepository.setProviderId(Objects.requireNonNull(gitlabProvider.getId()));
         testRepository = repositoryRepository.save(testRepository);
 
         testWorkspace = new Workspace();

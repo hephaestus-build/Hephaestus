@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.sync;
 
 import java.io.Serial;
-import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -14,32 +13,18 @@ import org.jspecify.annotations.Nullable;
  * unavoidable from here since that advice has no {@code basePackages} scoping. A distinct exception
  * type sidesteps it entirely; {@code SyncController} maps this one to 409 explicitly.
  *
- * <p>Optionally carries machine-readable {@link #properties()} (RFC 9457 extension members) so the
- * 409 body tells the client the conflicting state — the connection's state, or the in-flight job's
- * id/type/status — without a follow-up refetch.
+ * <p>The message is the {@code detail} of the answer, so it names the state that stands in the way.
  */
 public class SyncStateConflictException extends RuntimeException {
 
     @Serial
     private static final long serialVersionUID = 1L;
 
-    private final transient Map<String, Object> properties;
-
     public SyncStateConflictException(String message) {
-        this(message, Map.of());
+        this(message, null);
     }
 
-    public SyncStateConflictException(String message, Map<String, Object> properties) {
-        this(message, properties, null);
-    }
-
-    public SyncStateConflictException(String message, Map<String, Object> properties, @Nullable Throwable cause) {
+    public SyncStateConflictException(String message, @Nullable Throwable cause) {
         super(message, cause);
-        this.properties = Map.copyOf(properties);
-    }
-
-    /** RFC 9457 extension members the handler copies onto the {@code ProblemDetail} (may be empty). */
-    public Map<String, Object> properties() {
-        return properties;
     }
 }

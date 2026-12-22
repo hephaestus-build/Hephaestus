@@ -28,13 +28,15 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAudit;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAuditRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAuditRows;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
+import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventClaimers;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventNotifications;
@@ -43,6 +45,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.RepositoryIdentityLookup.R
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabConnectionWebhookController;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredential;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabSubjectKeyDeriver;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabTokenRotationClient;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookIngestPipeline;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -71,9 +75,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipR
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenRotationClient;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabDescendantGroupResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupMemberResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabProjectResponse;
@@ -106,6 +108,7 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.sync.api.ConnectionHealth;
 import de.tum.cit.aet.hephaestus.work.sync.api.SyncJobDTO;
+import de.tum.cit.aet.hephaestus.work.sync.api.SyncJobProgressDTO;
 import de.tum.cit.aet.hephaestus.work.sync.api.SyncStatusService;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
@@ -280,13 +283,19 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     private ConnectionService connectionService;
 
     @Autowired
+    private ConnectWorkspace connect;
+
+    @Autowired
+    private ReplaceToken tokenReplacement;
+
+    @Autowired
+    private ConnectionSettings connectionSettings;
+
+    @Autowired
     private ItemIndexService itemWriter;
 
     @Autowired
     private ConnectionRepository connectionRepository;
-
-    @Autowired
-    private ConnectionAuditRepository connectionAuditRepository;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
@@ -430,8 +439,6 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .when(gitLabUserService)
                 .fetchCanonicalUsers(anyLong(), anyCollection());
         when(gitLabTokenRotationClient.probe(any())).thenReturn(new GitLabTokenRotationClient.TokenInfo(1L, 93L, null));
-        when(gitLabWebhookClient.lookupGroup(anyLong(), eq(GROUP)))
-                .thenReturn(new GitLabWebhookClient.GroupInfo(GROUP_ID, "HephaestusTest", GROUP));
         when(gitLabWebhookClient.registerGroupWebhook(anyLong(), eq(GROUP_ID), any()))
                 .thenAnswer(invocation -> registerHook(invocation.getArgument(2)));
         when(gitLabWebhookClient.listGroupWebhooks(anyLong(), eq(GROUP_ID)))
@@ -482,11 +489,9 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                         .getStatus(connected.getId(), job.getConnectionId())
                         .health())
                 .isEqualTo(ConnectionHealth.DEGRADED);
-        assertThat(SyncJobDTO.from(job).progress()).containsEntry("phase", "repositories");
-        assertThat(SyncJobDTO.from(job).progress())
-                .extractingByKey("currentStep")
-                .asString()
-                .containsIgnoringCase("rate limit");
+        var progress = Objects.requireNonNull(SyncJobDTO.from(job).progress());
+        assertThat(progress.phase()).isEqualTo("repositories");
+        assertThat(progress.currentStep()).containsIgnoringCase("rate limit");
     }
 
     @Test
@@ -501,8 +506,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         assertThat(job.getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED_WITH_WARNINGS);
         assertThat(job.getErrorSummary()).isNull();
         assertThat(SyncJobDTO.from(job).progress())
-                .containsEntry("phase", "repositories")
-                .containsEntry("currentStep", "Project discovery completed with warnings.");
+                .isEqualTo(new SyncJobProgressDTO(
+                        "repositories", "Project discovery completed with warnings.", GROUP, null, null));
     }
 
     @Test
@@ -1031,7 +1036,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         assertThat(workspaceRepository.findById(holder.getId()).orElseThrow().getRepositorySelection())
                 .isEqualTo(holder.getRepositorySelection());
         assertThat(selectionChanges(connected))
-                .extracting(ConnectionAudit::getDetail, ConnectionAudit::getActorAccountId)
+                .extracting(ConnectionAuditRows.Row::detail, ConnectionAuditRows.Row::actorAccountId)
                 .containsExactlyInAnyOrder(tuple("ALL → SELECTED", actor), tuple("SELECTED → ALL", actor));
     }
 
@@ -1127,12 +1132,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 accountRepository.save(new Account(displayName)).getId());
     }
 
-    private List<ConnectionAudit> selectionChanges(Workspace target) {
-        return connectionAuditRepository
-                .findByWorkspaceIdAndConnectionIdOrderByOccurredAtDesc(target.getId(), connectionId(target))
-                .stream()
-                .filter(audit -> audit.getEventType().equals("PROJECT_SELECTION_CHANGED"))
-                .toList();
+    private List<ConnectionAuditRows.Row> selectionChanges(Workspace target) {
+        return ConnectionAuditRows.of(jdbc, target.getId(), connectionId(target), "PROJECT_SELECTION_CHANGED");
     }
 
     @Test
@@ -1429,7 +1430,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 .orElseGet(() -> identityProviderRepository.save(
                         new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.example.com")));
         Repository samePathElsewhere = foreignRepository(GROUP + "/on-another-instance", 901L);
-        samePathElsewhere.setProvider(otherInstance);
+        samePathElsewhere.setProviderId(Objects.requireNonNull(otherInstance.getId()));
         samePathElsewhere = repositoryRepository.save(samePathElsewhere);
         Repository outsideGroup = foreignRepository("othergroup/outside", 902L);
         Workspace loaded = workspaceRepository.findById(workspaceId).orElseThrow();
@@ -1467,7 +1468,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 connectionRepository.acquireLifecycleLock(connectionId, workspaceId);
                 Connection connection =
                         connectionRepository.findById(connectionId).orElseThrow();
-                ReflectionTestUtils.setField(connection, "state", IntegrationState.SUSPENDED);
+                ReflectionTestUtils.setField(connection, "state", IntegrationState.UNINSTALLED);
                 connectionRepository.save(connection);
                 locked.countDown();
                 awaitUninterruptibly(release);
@@ -1631,7 +1632,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 WorkspaceTestFixtures.gitLabPatWorkspace(GROUP).withSlug("same-path-elsewhere"),
                 "https://gitlab.example.com");
         workspace = elsewhere;
-        connectionService.updateConfig(
+        connectionSettings.update(
                 elsewhere.getId(),
                 IntegrationKind.GITLAB,
                 config -> ((ConnectionConfig.GitLabConfig) config).withGitlabGroupId(GROUP_ID));
@@ -1662,7 +1663,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         GitLabWebhookClient.WebhookConfig hook = registeredHooks.getLast();
         Connection connection =
                 connectionRepository.findById(connectionId(connected)).orElseThrow();
-        ReflectionTestUtils.setField(connection, "state", IntegrationState.SUSPENDED);
+        ReflectionTestUtils.setField(connection, "state", IntegrationState.UNINSTALLED);
         connectionRepository.save(connection);
 
         assertThat(ingest(
@@ -2002,9 +2003,10 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     private Team team(long nativeId, String organization, String slug) {
         Team team = new Team();
         team.setNativeId(nativeId);
-        team.setProvider(identityProviderRepository
+        team.setProviderId(Objects.requireNonNull(identityProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, SERVER_URL)
-                .orElseThrow());
+                .orElseThrow()
+                .getId()));
         team.setName(slug);
         team.setSlug(slug);
         team.setHtmlUrl(SERVER_URL + "/" + organization + "/" + slug);
@@ -2047,9 +2049,10 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
         repository.setPushedAt(Instant.now());
-        repository.setProvider(identityProviderRepository
+        repository.setProviderId(Objects.requireNonNull(identityProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, SERVER_URL)
-                .orElseThrow());
+                .orElseThrow()
+                .getId()));
         return repositoryRepository.save(repository);
     }
 
@@ -2065,13 +2068,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         Workspace saved = workspaceRepository.save(
                 WorkspaceTestFixtures.gitLabPatWorkspace(GROUP).build());
         workspace = saved;
-        connectionService.provisionPatConnection(
-                saved,
-                IntegrationKind.GITLAB,
-                SERVER_URL,
-                new ConnectionConfig.GitLabConfig(SERVER_URL, 42L, null, Set.of(), null),
-                "glpat-test",
-                "event-routing-" + saved.getId());
+        connect.withGitLabToken(saved.getId(), GROUP, SERVER_URL, 42L, "glpat-test", "event-routing-" + saved.getId());
         return saved;
     }
 
@@ -2080,9 +2077,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         Workspace saved = WorkspaceTestFixtures.persistGitLabWorkspace(
                 workspaceRepository, connectionRepository, WorkspaceTestFixtures.gitLabPatWorkspace(GROUP), SERVER_URL);
         workspace = saved;
-        connectionService.rotateBearerToken(
-                saved.getId(), IntegrationKind.GITLAB, new BearerToken("glpat-test", null), null);
-        connectionService.updateConfig(
+        tokenReplacement.replace(saved.getId(), IntegrationKind.GITLAB, new BearerToken("glpat-test", null), null);
+        connectionSettings.update(
                 saved.getId(),
                 IntegrationKind.GITLAB,
                 config -> ((ConnectionConfig.GitLabConfig) config).withGitlabGroupId(GROUP_ID));
@@ -2104,7 +2100,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
             organization.setHtmlUrl(SERVER_URL + "/" + GROUP);
             organization.setCreatedAt(Instant.now());
             organization.setUpdatedAt(Instant.now());
-            organization.setProvider(provider);
+            organization.setProviderId(Objects.requireNonNull(provider.getId()));
             organization = organizationRepository.save(organization);
 
             Repository repository = new Repository();
@@ -2118,7 +2114,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
             repository.setUpdatedAt(Instant.now());
             repository.setPushedAt(Instant.now());
             repository.setOrganization(organization);
-            repository.setProvider(provider);
+            repository.setProviderId(Objects.requireNonNull(provider.getId()));
             return repositoryRepository.save(repository);
         });
     }

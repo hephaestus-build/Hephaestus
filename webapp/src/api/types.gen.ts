@@ -1052,62 +1052,98 @@ export type ConfigurationRequirement = string;
  */
 export type ConfigurationStatus = string;
 
+/**
+ * Connect GitHub. The answer is an address where a GitHub owner installs the GitHub App.
+ */
+export type ConnectGitHubRequest = {
+	kind: "GITHUB";
+};
+
+/**
+ * Connect or reconnect an Outline team
+ */
+export type ConnectOutlineRequest = {
+	kind: "OUTLINE";
+	/**
+	 * The address of Outline. The instance operator approves each address.
+	 */
+	serverUrl: string;
+	/**
+	 * Outline API key
+	 */
+	token: string;
+};
+
+/**
+ * Connect a Slack workspace. The answer is an address where a Slack admin approves the app.
+ */
+export type ConnectSlackRequest = {
+	kind: "SLACK";
+};
+
 export type ConnectionConfigWebhookFailure = "CONNECTION_ERROR" | "HTTP_ERROR";
 
 /**
- * Detailed view of a single Connection — extends {@link ConnectionSummaryDTO ConnectionSummaryDTO} with the
- * sealed config serialized to a free-form JSON object (<code>Map&lt;String, Object&gt;</code> →
- * <code>type: object, additionalProperties: true</code> in the spec, so it round-trips through
- * client codegen). NEVER carries credentials: the encrypted credential blob stays inside the
- * entity, and every secret-bearing key of the config itself is stripped by
- * <code>redactSensitive</code> before serialization.
- *
- * <p><b>Why redact here and not with <code>@JsonIgnore</code> on the record component?</b> The very
- * same <code>ObjectMapper</code> bean serializes <code>ConnectionConfig</code> into the JSONB
- * <code>connection.config</code> column (Hibernate's <code>json_format_mapper</code> is wired to it in
- * <code>HibernateJacksonFormatMapperConfig</code>). Annotating the component would therefore drop the
- * secret on write and destroy the stored value — the API-boundary filter below is the only place
- * the two concerns can be separated.
- *
- * <p>Mirroring the summary fields (rather than embedding the summary record) keeps
- * the JSON shape flat — the API consumer sees one record, not a nested <code>summary</code>
- * object.
+ * A connection, with what is known about its token and its webhook
  */
 export type ConnectionDetail = {
 	attentionProblem?: IntegrationAttentionChangedEventProblem;
-	config?: {
-		[key: string]: unknown;
-	};
-	createdAt?: Date;
+	createdAt: Date;
 	credentialsUnreadableSince?: Date;
 	displayName?: string;
-	family?: IntegrationFamily;
-	id?: number;
-	kind?: IntegrationKind;
-	state?: IntegrationState;
+	/**
+	 * Names the state of the connection. Send it in `If-Match` to disconnect the connection
+	 */
+	etag: string;
+	family: IntegrationFamily;
+	id: number;
+	kind: IntegrationKind;
+	state: IntegrationState;
 	tokenExpiresAt?: Date;
 	tokenExpiryCheckedAt?: Date;
-	updatedAt?: Date;
+	updatedAt: Date;
 	webhookFailure?: ConnectionConfigWebhookFailure;
 };
 
-export type ConnectionHealth = "PENDING" | "HEALTHY" | "DEGRADED" | "FAILED" | "SUSPENDED";
+export type ConnectionHealth = "PENDING" | "HEALTHY" | "DEGRADED" | "FAILED" | "DISCONNECTED";
 
 /**
- * Wire shape returned by the <code>GET /workspaces/{workspaceSlug</code>/connections}
- * list + by lifecycle endpoints (suspend, reactivate). Lightweight — no config, no
- * credentials, no audit.
+ * What an admin must do before the integration is connected
+ */
+export type ConnectionNextAction = {
+	/**
+	 * When this request to connect ends. Send it again for a new page.
+	 */
+	expiresAt: Date;
+	type: ConnectionNextActionType;
+	/**
+	 * The provider's page. Open it in the browser that sent this request.
+	 */
+	url: string;
+};
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type ConnectionNextActionType = string;
+
+/**
+ * A connection between a workspace and an integration
  */
 export type ConnectionSummary = {
 	attentionProblem?: IntegrationAttentionChangedEventProblem;
-	createdAt?: Date;
+	createdAt: Date;
 	credentialsUnreadableSince?: Date;
 	displayName?: string;
-	family?: IntegrationFamily;
-	id?: number;
-	kind?: IntegrationKind;
-	state?: IntegrationState;
-	updatedAt?: Date;
+	/**
+	 * Names the state of the connection. Send it in `If-Match` to disconnect the connection
+	 */
+	etag: string;
+	family: IntegrationFamily;
+	id: number;
+	kind: IntegrationKind;
+	state: IntegrationState;
+	updatedAt: Date;
 };
 
 /**
@@ -1752,6 +1788,34 @@ export type CreateCheckInRequest = {
 	requestId: string;
 	timeZone: string;
 	weekday: "MONDAY" | "TUESDAY" | "WEDNESDAY" | "THURSDAY" | "FRIDAY" | "SATURDAY" | "SUNDAY";
+};
+
+export type CreateConnectionRequest =
+	| ({
+			kind: "GITHUB";
+	  } & ConnectGitHubRequest)
+	| ({
+			kind: "GITLAB";
+	  } & ReconnectGitLabRequest)
+	| ({
+			kind: "SLACK";
+	  } & ConnectSlackRequest)
+	| ({
+			kind: "OUTLINE";
+	  } & ConnectOutlineRequest);
+
+/**
+ * The active connection, or what an admin must do first. Exactly one of the two is present.
+ */
+export type CreateConnectionResult = {
+	/**
+	 * The active connection
+	 */
+	connection?: ConnectionSummary;
+	/**
+	 * What an admin must do first. The answer names no connection until then.
+	 */
+	nextAction?: ConnectionNextAction;
 };
 
 export type CreateFeedbackDecisionRequest = {
@@ -3608,48 +3672,6 @@ export type InapplicabilityWarrant = {
 };
 
 /**
- * Inbound payload for <code>POST /workspaces/{workspaceSlug</code>/connections}.
- *
- * <p><code>userInput</code> is intentionally a free-form map so per-kind ConnectionStrategy
- * implementations can dictate their own field schema (e.g. Outline needs <code>server_url</code>; GitHub
- * needs nothing because the install URL is server-configured).
- */
-export type InitiateConnectionRequest = {
-	kind: IntegrationKind;
-	userInput?: {
-		[key: string]: string;
-	};
-};
-
-/**
- * Flat response for <code>POST /workspaces/{workspaceSlug</code>/connections}.
- *
- * <p>Two outcomes, distinguished by <code>type</code>:
- * <ul>
- * <li><code>REDIRECT</code> — OAuth / App-install flows (GitHub, Slack). <code>vendorUrl</code> is the
- * URL to bounce the browser to; the signed OAuth state is already embedded in it.</li>
- * <li><code>LINKED</code> — inline-credential flows (GitLab PAT). <code>connectionId</code> is the
- * newly-created Connection; no further round-trip is needed.</li>
- * </ul>
- *
- * <p>Deliberately a flat record (nullable per-variant fields) rather than a sealed
- * <code>oneOf</code> hierarchy: a discriminated union serialises to OpenAPI <code>oneOf +
- * discriminator</code>, which the webapp's hey-api react-query transformer mishandles. A flat shape
- * round-trips cleanly through code generation, so the webapp consumes the generated client
- * instead of a hand-rolled fetch wrapper.
- */
-export type InitiateConnectionResponse = {
-	connectionId?: number;
-	type: InitiateConnectionResponseType;
-	vendorUrl?: string;
-};
-
-/**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
-export type InitiateConnectionResponseType = string;
-
-/**
  * The current choice and the selected month's spend on instance model tests and report drafts.
  */
 export type InstallationUsage = {
@@ -3703,11 +3725,10 @@ export type InstanceSettings = {
 	silentModeReason?: string;
 };
 
-export type IntegrationAttentionChangedEventProblem =
-	| "CREDENTIAL_EXPIRING"
-	| "CREDENTIAL_REVOKED"
-	| "PROVIDER_SUSPENDED"
-	| "WEBHOOK_UNAVAILABLE";
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type IntegrationAttentionChangedEventProblem = string;
 
 /**
  * Integration kind availability + connection status for this workspace
@@ -3729,6 +3750,10 @@ export type IntegrationCatalogEntry = {
 	 * Whether this workspace has a (non-UNINSTALLED) connection for this kind
 	 */
 	connected: boolean;
+	/**
+	 * Names the state of the connection that this entry names. Send it in `If-Match` to disconnect the connection
+	 */
+	connectionEtag?: string;
 	/**
 	 * ID of the selected connection, including a disconnected one when it is the last on record
 	 */
@@ -3765,7 +3790,10 @@ export type IntegrationFamily = string;
  */
 export type IntegrationKind = string;
 
-export type IntegrationState = "PENDING" | "ACTIVE" | "SUSPENDED" | "UNINSTALLED";
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type IntegrationState = string;
 
 export type IntroducedBasis = Omit<ClaimBasis, "type"> & {
 	explanation?: string;
@@ -6885,6 +6913,17 @@ export type ReasonCount = {
 
 export type ReasoningEffort = "NONE" | "MINIMAL" | "LOW" | "MEDIUM" | "HIGH" | "XHIGH" | "MAX";
 
+/**
+ * Reconnect the GitLab group that this workspace was created with. Create a workspace to connect another group.
+ */
+export type ReconnectGitLabRequest = {
+	kind: "GITLAB";
+	/**
+	 * A GitLab access token that can read the group
+	 */
+	personalAccessToken: string;
+};
+
 export type RecordResearchRemovals = {
 	participantKeys: Array<string>;
 };
@@ -7092,11 +7131,11 @@ export type ReorderRequest = {
 };
 
 /**
- * A new API key of the connected Outline team
+ * A new token for a connection that you connected with a token
  */
-export type ReplaceOutlineTokenRequest = {
+export type ReplaceConnectionTokenRequest = {
 	/**
-	 * Outline API key
+	 * A token of the same provider that reaches the work of this connection
 	 */
 	token: string;
 };
@@ -9034,11 +9073,6 @@ export type SlackUserPreferences = {
 export type SlackUserWorkspacePreferences = {
 	activeMonitoredChannelCount?: number;
 	channelMessagesAllowed?: boolean;
-	/**
-	 * whether an admin paused the workspace's Slack connection; a paused workspace is listed only while the
-	 * person holds a personal context grant there, so the screen can turn it off
-	 */
-	paused: boolean;
 	personalContext: SlackPersonalContext;
 	/**
 	 * whether the person's Slack account is connected to their account now; after a
@@ -9326,11 +9360,9 @@ export type SyncJob = {
 	 */
 	itemsTotal?: number;
 	/**
-	 * Per-phase progress detail, integration-specific shape
+	 * What the job does now, or did last
 	 */
-	progress?: {
-		[key: string]: unknown;
-	};
+	progress?: SyncJobProgress;
 	/**
 	 * When the job started running
 	 */
@@ -9351,6 +9383,32 @@ export type SyncJob = {
 	 * What kind of pass this is
 	 */
 	type: SyncJobType;
+};
+
+/**
+ * What a sync job does now, or did last
+ */
+export type SyncJobProgress = {
+	/**
+	 * The repository, channel or collection that the sync works on
+	 */
+	currentRepository?: string;
+	/**
+	 * One sentence that says what the sync does
+	 */
+	currentStep?: string;
+	/**
+	 * The part of the sync that runs. A client accepts a value that it does not know
+	 */
+	phase?: string;
+	/**
+	 * How many units of this phase are complete
+	 */
+	unitsCompleted?: number;
+	/**
+	 * How many units this phase has, if known
+	 */
+	unitsTotal?: number;
 };
 
 /**
@@ -10237,20 +10295,6 @@ export type UpdateCheckInRequest = {
 };
 
 /**
- * Request to update a connection's lifecycle status
- */
-export type UpdateConnectionStatusRequest = {
-	/**
-	 * Optional human-readable reason recorded on the audit trail
-	 */
-	reason?: string;
-	/**
-	 * Target lifecycle state. Admin-settable: ACTIVE, SUSPENDED, UNINSTALLED.
-	 */
-	state: IntegrationState;
-};
-
-/**
  * Update instance-wide LLM governance settings (all fields optional)
  */
 export type UpdateInstanceLlmSettingsRequest = {
@@ -10768,16 +10812,6 @@ export type UpdateWorkspaceStatusRequest = {
 	 * Target lifecycle status. PURGED is not a status transition: purge is irreversible and owner-only, so it lives at DELETE /workspaces/{workspaceSlug}.
 	 */
 	status: WorkspaceStatus;
-};
-
-/**
- * Request to update the workspace's SCM Personal Access Token
- */
-export type UpdateWorkspaceTokenRequest = {
-	/**
-	 * SCM Personal Access Token for API access
-	 */
-	personalAccessToken: string;
 };
 
 /**
@@ -14706,6 +14740,14 @@ export type ReleaseOrphanProviderRepairData = {
 
 export type ReleaseOrphanProviderRepairErrors = {
 	/**
+	 * The account is not an instance admin, or must sign in again
+	 */
+	403: ProblemDetail;
+	/**
+	 * The confirmation does not match, or an earlier step at the provider is not finished
+	 */
+	409: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -14720,10 +14762,13 @@ export type ReleaseOrphanProviderRepairError =
 
 export type ReleaseOrphanProviderRepairResponses = {
 	/**
-	 * OK
+	 * Hephaestus no longer tracks this resource at the provider
 	 */
-	200: unknown;
+	204: void;
 };
+
+export type ReleaseOrphanProviderRepairResponse =
+	ReleaseOrphanProviderRepairResponses[keyof ReleaseOrphanProviderRepairResponses];
 
 export type AdminGetReleaseData = {
 	body?: never;
@@ -16378,6 +16423,22 @@ export type CallbackGetData = {
 
 export type CallbackGetErrors = {
 	/**
+	 * The caller accepts only JSON, and the request or the provider ended the connection
+	 */
+	400: ProblemDetail;
+	/**
+	 * The caller accepts only JSON, and this server has no such integration or the workspace is gone
+	 */
+	404: ProblemDetail;
+	/**
+	 * The caller accepts only JSON, and the connection changed in the meantime or belongs to another workspace
+	 */
+	409: ProblemDetail;
+	/**
+	 * The caller accepts only JSON, and Hephaestus is updating
+	 */
+	503: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -16388,17 +16449,6 @@ export type CallbackGetErrors = {
 };
 
 export type CallbackGetError = CallbackGetErrors[keyof CallbackGetErrors];
-
-export type CallbackGetResponses = {
-	/**
-	 * OK
-	 */
-	200: {
-		[key: string]: unknown;
-	};
-};
-
-export type CallbackGetResponse = CallbackGetResponses[keyof CallbackGetResponses];
 
 export type CallbackPostData = {
 	body?: never;
@@ -16415,6 +16465,22 @@ export type CallbackPostData = {
 
 export type CallbackPostErrors = {
 	/**
+	 * The caller accepts only JSON, and the request or the provider ended the connection
+	 */
+	400: ProblemDetail;
+	/**
+	 * The caller accepts only JSON, and this server has no such integration or the workspace is gone
+	 */
+	404: ProblemDetail;
+	/**
+	 * The caller accepts only JSON, and the connection changed in the meantime or belongs to another workspace
+	 */
+	409: ProblemDetail;
+	/**
+	 * The caller accepts only JSON, and Hephaestus is updating
+	 */
+	503: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -16425,17 +16491,6 @@ export type CallbackPostErrors = {
 };
 
 export type CallbackPostError = CallbackPostErrors[keyof CallbackPostErrors];
-
-export type CallbackPostResponses = {
-	/**
-	 * OK
-	 */
-	200: {
-		[key: string]: unknown;
-	};
-};
-
-export type CallbackPostResponse = CallbackPostResponses[keyof CallbackPostResponses];
 
 export type GetOperatorStatementData = {
 	body?: never;
@@ -20572,6 +20627,14 @@ export type ListData = {
 
 export type ListErrors = {
 	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace does not exist, or the account cannot open it
+	 */
+	404: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -20585,15 +20648,15 @@ export type ListError = ListErrors[keyof ListErrors];
 
 export type ListResponses = {
 	/**
-	 * OK
+	 * Each connection of the workspace
 	 */
 	200: Array<ConnectionSummary>;
 };
 
 export type ListResponse = ListResponses[keyof ListResponses];
 
-export type InitiateData = {
-	body: InitiateConnectionRequest;
+export type CreateConnectionData = {
+	body: CreateConnectionRequest;
 	path: {
 		/**
 		 * Workspace slug
@@ -20604,7 +20667,31 @@ export type InitiateData = {
 	url: "/workspaces/{workspaceSlug}/connections";
 };
 
-export type InitiateErrors = {
+export type CreateConnectionErrors = {
+	/**
+	 * The integration cannot connect this way, or the workspace is not ready for it. The answer says what to do.
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace does not exist, or the account cannot open it
+	 */
+	404: ProblemDetail;
+	/**
+	 * An earlier connection to the same place is not cleaned up yet, or the workspace already has an Outline connection
+	 */
+	409: ProblemDetail;
+	/**
+	 * The provider refused the token, or the token does not reach the work of this workspace
+	 */
+	422: ProblemDetail;
+	/**
+	 * The provider gave no answer that confirms or refuses the token
+	 */
+	502: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -20615,16 +20702,20 @@ export type InitiateErrors = {
 	"5XX": ProblemDetail;
 };
 
-export type InitiateError = InitiateErrors[keyof InitiateErrors];
+export type CreateConnectionError = CreateConnectionErrors[keyof CreateConnectionErrors];
 
-export type InitiateResponses = {
+export type CreateConnectionResponses = {
 	/**
-	 * OK
+	 * An earlier connection is active again, or an admin must first approve at the provider. The answer has `connection` or `nextAction`.
 	 */
-	200: InitiateConnectionResponse;
+	200: CreateConnectionResult;
+	/**
+	 * The connection is new and active. The answer has `connection`.
+	 */
+	201: CreateConnectionResult;
 };
 
-export type InitiateResponse = InitiateResponses[keyof InitiateResponses];
+export type CreateConnectionResponse = CreateConnectionResponses[keyof CreateConnectionResponses];
 
 export type GetIntegrationCatalogData = {
 	body?: never;
@@ -20640,6 +20731,14 @@ export type GetIntegrationCatalogData = {
 
 export type GetIntegrationCatalogErrors = {
 	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace does not exist, or the account cannot open it
+	 */
+	404: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -20654,7 +20753,7 @@ export type GetIntegrationCatalogError =
 
 export type GetIntegrationCatalogResponses = {
 	/**
-	 * OK
+	 * Each integration, with the connection that the workspace has
 	 */
 	200: Array<IntegrationCatalogEntry>;
 };
@@ -20675,6 +20774,10 @@ export type GetOutlineTokenStatusData = {
 };
 
 export type GetOutlineTokenStatusErrors = {
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
 	/**
 	 * The workspace has no ACTIVE Outline connection
 	 */
@@ -20702,49 +20805,6 @@ export type GetOutlineTokenStatusResponses = {
 export type GetOutlineTokenStatusResponse =
 	GetOutlineTokenStatusResponses[keyof GetOutlineTokenStatusResponses];
 
-export type ReplaceOutlineTokenData = {
-	body: ReplaceOutlineTokenRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/connections/outline/token";
-};
-
-export type ReplaceOutlineTokenErrors = {
-	/**
-	 * Outline does not accept the key, or the key belongs to another Outline team
-	 */
-	400: ProblemDetail;
-	/**
-	 * The workspace has no ACTIVE Outline connection
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ReplaceOutlineTokenError = ReplaceOutlineTokenErrors[keyof ReplaceOutlineTokenErrors];
-
-export type ReplaceOutlineTokenResponses = {
-	/**
-	 * Key replaced; the state of the new key returned
-	 */
-	200: OutlineTokenStatus;
-};
-
-export type ReplaceOutlineTokenResponse =
-	ReplaceOutlineTokenResponses[keyof ReplaceOutlineTokenResponses];
-
 export type ListConnectionProviderRepairsData = {
 	body?: never;
 	path: {
@@ -20763,6 +20823,14 @@ export type ListConnectionProviderRepairsData = {
 
 export type ListConnectionProviderRepairsErrors = {
 	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace does not exist, or the account cannot open it
+	 */
+	404: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -20777,7 +20845,7 @@ export type ListConnectionProviderRepairsError =
 
 export type ListConnectionProviderRepairsResponses = {
 	/**
-	 * OK
+	 * A page of provider repairs
 	 */
 	200: OffsetPageDtoProviderResourceRepair;
 };
@@ -20801,6 +20869,18 @@ export type ReleaseConnectionProviderRepairData = {
 
 export type ReleaseConnectionProviderRepairErrors = {
 	/**
+	 * The account is not an instance admin, or must sign in again
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace does not exist, or the account cannot open it
+	 */
+	404: ProblemDetail;
+	/**
+	 * The confirmation does not match, or an earlier step at the provider is not finished
+	 */
+	409: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -20815,10 +20895,13 @@ export type ReleaseConnectionProviderRepairError =
 
 export type ReleaseConnectionProviderRepairResponses = {
 	/**
-	 * OK
+	 * Hephaestus no longer tracks this resource at the provider
 	 */
-	200: unknown;
+	204: void;
 };
+
+export type ReleaseConnectionProviderRepairResponse =
+	ReleaseConnectionProviderRepairResponses[keyof ReleaseConnectionProviderRepairResponses];
 
 export type GetConnectionSyncStatusData = {
 	body?: never;
@@ -20835,6 +20918,14 @@ export type GetConnectionSyncStatusData = {
 
 export type GetConnectionSyncStatusErrors = {
 	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no connection with this ID
+	 */
+	404: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -20849,7 +20940,7 @@ export type GetConnectionSyncStatusError =
 
 export type GetConnectionSyncStatusResponses = {
 	/**
-	 * OK
+	 * The sync status
 	 */
 	200: ConnectionSyncStatus;
 };
@@ -20875,6 +20966,14 @@ export type ListConnectionSyncJobsData = {
 
 export type ListConnectionSyncJobsErrors = {
 	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no connection with this ID
+	 */
+	404: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -20889,7 +20988,7 @@ export type ListConnectionSyncJobsError =
 
 export type ListConnectionSyncJobsResponses = {
 	/**
-	 * OK
+	 * A page of sync jobs
 	 */
 	200: OffsetPageDtoSyncJob;
 };
@@ -20915,6 +21014,10 @@ export type TriggerSyncJobErrors = {
 	 * Missing or invalid request body (e.g. absent sync type)
 	 */
 	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
 	/**
 	 * Connection not found in this workspace
 	 */
@@ -20972,6 +21075,10 @@ export type UpdateConnectionSyncJobErrors = {
 	 */
 	400: ProblemDetail;
 	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
 	 * Job not found in this workspace, or not owned by this connection
 	 */
 	404: ProblemDetail;
@@ -21017,6 +21124,14 @@ export type ListConnectionSyncResourcesData = {
 
 export type ListConnectionSyncResourcesErrors = {
 	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no connection with this ID
+	 */
+	404: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -21031,13 +21146,145 @@ export type ListConnectionSyncResourcesError =
 
 export type ListConnectionSyncResourcesResponses = {
 	/**
-	 * OK
+	 * The state of each resource
 	 */
 	200: Array<SyncResourceState>;
 };
 
 export type ListConnectionSyncResourcesResponse =
 	ListConnectionSyncResourcesResponses[keyof ListConnectionSyncResourcesResponses];
+
+export type ReplaceConnectionTokenData = {
+	body: ReplaceConnectionTokenRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/token";
+};
+
+export type ReplaceConnectionTokenErrors = {
+	/**
+	 * The token is missing or too long
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no connection with this ID
+	 */
+	404: ProblemDetail;
+	/**
+	 * The connection takes no token or is not active, the integration is off on this server, or the connection or its token changed during the request
+	 */
+	409: ProblemDetail;
+	/**
+	 * The provider refused the token, or the token does not reach the work of this connection
+	 */
+	422: ProblemDetail;
+	/**
+	 * The provider gave no answer that confirms or refuses the token
+	 */
+	502: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ReplaceConnectionTokenError =
+	ReplaceConnectionTokenErrors[keyof ReplaceConnectionTokenErrors];
+
+export type ReplaceConnectionTokenResponses = {
+	/**
+	 * The new token is stored
+	 */
+	204: void;
+};
+
+export type ReplaceConnectionTokenResponse =
+	ReplaceConnectionTokenResponses[keyof ReplaceConnectionTokenResponses];
+
+export type DisconnectConnectionData = {
+	body?: never;
+	headers: {
+		/**
+		 * The `etag` of the connection that the admin disconnects
+		 */
+		"If-Match": string;
+	};
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		id: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{id}";
+};
+
+export type DisconnectConnectionErrors = {
+	/**
+	 * If-Match is not an entity tag
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no connection with this ID
+	 */
+	404: ProblemDetail;
+	/**
+	 * A sync is running and was asked to stop, or the integration is off on this server
+	 */
+	409: ProblemDetail;
+	/**
+	 * The state of the connection changed after it was read
+	 */
+	412: ProblemDetail;
+	/**
+	 * If-Match is required
+	 */
+	428: ProblemDetail;
+	/**
+	 * The copied work could not be erased. The connection did not change.
+	 */
+	500: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type DisconnectConnectionError =
+	DisconnectConnectionErrors[keyof DisconnectConnectionErrors];
+
+export type DisconnectConnectionResponses = {
+	/**
+	 * The integration is disconnected
+	 */
+	204: void;
+};
+
+export type DisconnectConnectionResponse =
+	DisconnectConnectionResponses[keyof DisconnectConnectionResponses];
 
 export type ReadData = {
 	body?: never;
@@ -21054,6 +21301,14 @@ export type ReadData = {
 
 export type ReadErrors = {
 	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no connection with this ID
+	 */
+	404: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -21067,49 +21322,12 @@ export type ReadError = ReadErrors[keyof ReadErrors];
 
 export type ReadResponses = {
 	/**
-	 * OK
+	 * The connection
 	 */
 	200: ConnectionDetail;
 };
 
 export type ReadResponse = ReadResponses[keyof ReadResponses];
-
-export type UpdateConnectionStatusData = {
-	body: UpdateConnectionStatusRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		id: number;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/connections/{id}/status";
-};
-
-export type UpdateConnectionStatusErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type UpdateConnectionStatusError =
-	UpdateConnectionStatusErrors[keyof UpdateConnectionStatusErrors];
-
-export type UpdateConnectionStatusResponses = {
-	/**
-	 * OK
-	 */
-	200: ConnectionSummary;
-};
-
-export type UpdateConnectionStatusResponse =
-	UpdateConnectionStatusResponses[keyof UpdateConnectionStatusResponses];
 
 export type DeleteConversationData = {
 	body?: never;
@@ -30041,40 +30259,6 @@ export type UpdateRepositoryVisibilityResponses = {
 	 */
 	200: unknown;
 };
-
-export type UpdateTokenData = {
-	body: UpdateWorkspaceTokenRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/token";
-};
-
-export type UpdateTokenErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type UpdateTokenError = UpdateTokenErrors[keyof UpdateTokenErrors];
-
-export type UpdateTokenResponses = {
-	/**
-	 * Workspace updated
-	 */
-	200: Workspace;
-};
-
-export type UpdateTokenResponse = UpdateTokenResponses[keyof UpdateTokenResponses];
 
 export type GetUsersWithTeamsData = {
 	body?: never;

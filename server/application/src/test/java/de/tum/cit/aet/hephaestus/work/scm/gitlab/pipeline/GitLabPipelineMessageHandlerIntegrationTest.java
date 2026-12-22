@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -47,7 +48,7 @@ import tools.jackson.databind.node.ObjectNode;
 class GitLabPipelineMessageHandlerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
-    private ConnectionService routeConnectionService;
+    private ConnectionSettings routeSettings;
 
     @Autowired
     private GitLabProjectAdmission routeAdmissionReads;
@@ -104,7 +105,7 @@ class GitLabPipelineMessageHandlerIntegrationTest extends BaseIntegrationTest {
         org.setName("HephaestusTest");
         org.setAvatarUrl("");
         org.setHtmlUrl("https://gitlab.lrz.de/hephaestustest");
-        org.setProvider(provider);
+        org.setProviderId(Objects.requireNonNull(provider.getId()));
         org = organizationRepository.save(org);
         repository = new Repository();
         repository.setNativeId(246765L);
@@ -117,7 +118,7 @@ class GitLabPipelineMessageHandlerIntegrationTest extends BaseIntegrationTest {
         repository.setUpdatedAt(Instant.now());
         repository.setPushedAt(Instant.now());
         repository.setOrganization(org);
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository = repositoryRepository.save(repository);
         Workspace workspace = new Workspace();
         workspace.setWorkspaceSlug("hephaestus-test-gitlab");
@@ -223,7 +224,7 @@ class GitLabPipelineMessageHandlerIntegrationTest extends BaseIntegrationTest {
         pr.setHeadRefOid(PIPELINE_SHA);
         pr.setCreatedAt(Instant.now());
         pr.setUpdatedAt(Instant.now());
-        pr.setProvider(provider);
+        pr.setProviderId(Objects.requireNonNull(provider.getId()));
         return pullRequestRepository.save(pr);
     }
 
@@ -236,7 +237,7 @@ class GitLabPipelineMessageHandlerIntegrationTest extends BaseIntegrationTest {
     private <T> @Nullable T onRoute(Object event, Supplier<@Nullable T> handling) {
         return new GitLabRouteTestFixtures.Deliveries(
                         connections,
-                        routeConnectionService,
+                        routeSettings,
                         routeAdmissionReads,
                         objectMapper,
                         transactionTemplate,

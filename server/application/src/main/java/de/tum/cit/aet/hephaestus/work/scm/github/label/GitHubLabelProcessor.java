@@ -85,8 +85,8 @@ public class GitHubLabelProcessor {
             existingOpt =
                     labelRepository.findByNativeIdAndProviderId(dto.id(), Objects.requireNonNull(context.providerId()));
         }
-        // The insert names the provider and the repository by ID. The caller's provider proxy belongs to the
-        // suspended session and cannot be attached to this one.
+        // The insert names the provider and the repository by ID. The caller's repository belongs to the suspended
+        // session.
         boolean isNew = false;
         if (existingOpt.isEmpty()) {
             long nativeId = dto.id() != null ? dto.id() : generateDeterministicId(repository.getId(), dto.name());

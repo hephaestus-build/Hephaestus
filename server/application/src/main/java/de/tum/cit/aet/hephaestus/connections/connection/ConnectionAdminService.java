@@ -6,8 +6,8 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.Credentia
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionCredentialsReplacedEvent;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.CatalogRow;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService.TransitionRequest;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SummaryRow;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.DataIntegrityViolationConstrain
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import jakarta.persistence.EntityManager;
@@ -43,9 +44,9 @@ import org.springframework.web.server.ResponseStatusException;
  * adapter — required by the {@code ArchitectureTest.controllersDoNotAccessRepositories}
  * rule and the {@code CodeQualityTest.controllersAreThin} 5-param ceiling.
  *
- * <p>This is intentionally a separate type from {@link ConnectionService}: that one
- * owns the state-machine + audit invariants (called from many places — credential
- * providers, lifecycle webhooks, purge contributor). This service owns admin-only
+ * <p>This is intentionally a separate type from {@link ConnectionLifecycle}: that one
+ * owns the state-machine + audit invariants (called from many places — lifecycle
+ * webhooks, purge contributor). This service owns admin-only
  * orchestration (list, lookup, inline-credentials Connection
  * creation) and is only called from the REST surface.
  */
@@ -62,7 +63,7 @@ public class ConnectionAdminService {
     private @Nullable EntityManager entityManager;
 
     private final ConnectionRepository connectionRepository;
-    private final ConnectionService connectionService;
+    private final ConnectionLifecycle connectionLifecycle;
     private final ProviderResourceRepairs repairs;
     private final ProviderResourceRegistrations registrations;
     private final WorkspaceSummaryQuery workspaces;
@@ -73,7 +74,7 @@ public class ConnectionAdminService {
 
     public ConnectionAdminService(
             ConnectionRepository connectionRepository,
-            ConnectionService connectionService,
+            ConnectionLifecycle connectionLifecycle,
             WorkspaceSummaryQuery workspaces,
             ProviderNames.Registered providerNames,
             CredentialBundleConverter credentialConverter,
@@ -86,7 +87,7 @@ public class ConnectionAdminService {
         this.repairs = repairs;
         this.registrations = registrations;
         this.connectionRepository = connectionRepository;
-        this.connectionService = connectionService;
+        this.connectionLifecycle = connectionLifecycle;
         this.workspaces = workspaces;
         this.providerNames = providerNames;
         this.credentialConverter = credentialConverter;
@@ -94,15 +95,15 @@ public class ConnectionAdminService {
 
     @Transactional(readOnly = true)
     public List<IntegrationCatalogEntryDTO> catalog(long workspaceId, Set<IntegrationKind> connectable) {
-        var selected = new EnumMap<IntegrationKind, CatalogRow>(IntegrationKind.class);
-        for (var row : connectionRepository.findCatalogRows(workspaceId)) {
+        var selected = new EnumMap<IntegrationKind, SummaryRow>(IntegrationKind.class);
+        for (var row : connectionRepository.findSummaryRows(workspaceId)) {
             selected.merge(row.kind(), row, ConnectionAdminService::preferred);
         }
         // Only a live SCM binding rules out setting up another SCM.
         var scm = selected.values().stream()
                 .filter(row ->
                         row.kind().family() == IntegrationFamily.SCM && row.state() != IntegrationState.UNINSTALLED)
-                .map(CatalogRow::kind)
+                .map(SummaryRow::kind)
                 .findFirst()
                 .orElse(null);
         return providerNames.registeredKinds().stream()
@@ -113,7 +114,7 @@ public class ConnectionAdminService {
                 .toList();
     }
 
-    private static CatalogRow preferred(CatalogRow current, CatalogRow candidate) {
+    private static SummaryRow preferred(SummaryRow current, SummaryRow candidate) {
         boolean currentLive = current.state() != IntegrationState.UNINSTALLED;
         boolean candidateLive = candidate.state() != IntegrationState.UNINSTALLED;
         if (currentLive != candidateLive) return currentLive ? current : candidate;
@@ -121,7 +122,7 @@ public class ConnectionAdminService {
     }
 
     private IntegrationCatalogEntryDTO catalogEntry(
-            IntegrationKind kind, boolean connectable, @Nullable CatalogRow row) {
+            IntegrationKind kind, boolean connectable, @Nullable SummaryRow row) {
         boolean app = row != null && row.appInstallation();
         return new IntegrationCatalogEntryDTO(
                 kind,
@@ -133,12 +134,15 @@ public class ConnectionAdminService {
                 app,
                 row != null && !app && row.credentialPresent(),
                 row == null || app ? null : row.rotationFailedAt(),
-                row == null ? null : row.attentionProblem());
+                row == null ? null : row.attentionProblem(),
+                row == null ? null : EntityTagPrecondition.format(Long.toString(row.lifecycleGeneration())));
     }
 
     @Transactional(readOnly = true)
-    public List<Connection> listForWorkspace(long workspaceId) {
-        return connectionRepository.findByWorkspaceId(workspaceId);
+    public List<ConnectionSummaryDTO> listForWorkspace(long workspaceId) {
+        return connectionRepository.findSummaryRows(workspaceId).stream()
+                .map(ConnectionSummaryDTO::from)
+                .toList();
     }
 
     /**
@@ -173,13 +177,13 @@ public class ConnectionAdminService {
      * pair stays in lockstep through {@link Connection#setCredentials}.
      */
     @Transactional
-    public Connection createInlineConnection(
+    public InlineConnection createInlineConnection(
             long workspaceId, IntegrationKind kind, ConnectInitiation.Inline inline, @Nullable Long actorAccountId) {
         try {
-            Connection connection = connectInline(workspaceId, kind, inline, actorAccountId);
+            InlineConnection connected = connectInline(workspaceId, kind, inline, actorAccountId);
             // A reconnected row changes only at a flush, and the index has to answer inside this method.
             connectionRepository.flush();
-            return connection;
+            return connected;
         } catch (DataIntegrityViolationException violation) {
             if (!DataIntegrityViolationConstraints.hasName(violation, ONE_OUTLINE_INDEX)) throw violation;
             throw new ResponseStatusException(
@@ -189,7 +193,7 @@ public class ConnectionAdminService {
         }
     }
 
-    private Connection connectInline(
+    private InlineConnection connectInline(
             long workspaceId, IntegrationKind kind, ConnectInitiation.Inline inline, @Nullable Long actorAccountId) {
         // The activation below waits for the copy fence, which comes before the workspace and connection rows.
         sourceNamespaces.holdBeforeConnection();
@@ -214,10 +218,9 @@ public class ConnectionAdminService {
         // Reconnect-friendly upsert: (workspace, kind, instance_key) is unique, so a previous
         // UNINSTALLED install of the same vendor instance is revived with fresh config +
         // credentials instead of colliding — the guarded INITIATE reconnect in
-        // ConnectionService.transition allows the UNINSTALLED → ACTIVE revival.
-        Connection connection = connectionRepository
-                .findByWorkspaceIdAndKindAndInstanceKey(workspaceId, kind, instanceKey)
-                .map(existing -> {
+        // ConnectionLifecycle allows the UNINSTALLED → ACTIVE revival.
+        var previous = connectionRepository.findByWorkspaceIdAndKindAndInstanceKey(workspaceId, kind, instanceKey);
+        Connection connection = previous.map(existing -> {
                     Connection locked = registrations.prepareCredentialCompletion(existing, config, credentials);
                     locked.setConfig(config);
                     return locked;
@@ -231,7 +234,7 @@ public class ConnectionAdminService {
         persistCredentials(connection, credentials);
 
         String correlationId = "initiate-" + connection.getId() + "-" + UUID.randomUUID();
-        connection = connectionService.transition(
+        connection = connectionLifecycle.transition(
                 connection,
                 TransitionRequest.byAccount(
                         IntegrationState.ACTIVE,
@@ -241,8 +244,11 @@ public class ConnectionAdminService {
                         correlationId,
                         "Inline credentials accepted"));
         log.info("Initiated inline Connection id={} workspace={} kind={}", connection.getId(), workspaceId, kind);
-        return connection;
+        return new InlineConnection(connection, previous.isEmpty());
     }
+
+    /** An active connection, and whether this request made its row or revived an earlier one. */
+    public record InlineConnection(Connection connection, boolean created) {}
 
     private void persistCredentials(Connection connection, CredentialBundle bundle) {
         connection.setCredentials(bundle, credentialConverter);
@@ -273,7 +279,7 @@ public class ConnectionAdminService {
                 .orElseThrow(() ->
                         new InvalidInputException("This workspace has no " + provider + " connection to reconnect."));
         long previousId = previous.getId();
-        ConnectionConfig planned = previous.getConfig().updatedBy(reconnect.reconfigure());
+        ConnectionConfig planned = previous.getConfig().reconnected();
         Long expectedVersion = previous.getVersion();
         repairs.requireAdoptableChange(previous, planned, reconnect.credentials());
         connectionRepository.acquireLifecycleLock(previousId, workspaceId);
@@ -285,6 +291,6 @@ public class ConnectionAdminService {
         if (previous.getState() != IntegrationState.UNINSTALLED) {
             throw new InvalidInputException("This " + provider + " connection changed. Reload before reconnecting.");
         }
-        return previous.getConfig().updatedBy(reconnect.reconfigure());
+        return previous.getConfig().reconnected();
     }
 }

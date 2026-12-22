@@ -246,9 +246,18 @@ The connection page shows the expiry date, or says that the token has no expiry.
 When GitHub or GitLab refuses a token, **Administration → Integrations** says, for example, **GitHub no longer accepts this token**.
 Sync cannot continue until you replace the token.
 
+Use a token of the same account as before.
+Comments on GitHub and GitLab belong to the account that posted them.
+With a token of another account, Hephaestus may be unable to change or remove comments that it already posted, for example when you withdraw feedback.
+A new GitLab group token always has a new account. To keep the account, rotate the group token in GitLab while it is still active.
+If you must change the account, withdraw the feedback that you no longer want first, while the old token still works.
+
 1. Under **Administration → Integrations**, open GitHub or GitLab.
 2. Enter the token in **New personal access token**.
 3. Select **Replace token**.
+
+Hephaestus checks the new token with GitHub or GitLab first.
+If the token is refused, or cannot reach your group or repositories, the page says why and the stored token stays.
 
 Your repositories and synced work stay.
 If the GitLab connection was disconnected, the button reads **Reconnect GitLab**.

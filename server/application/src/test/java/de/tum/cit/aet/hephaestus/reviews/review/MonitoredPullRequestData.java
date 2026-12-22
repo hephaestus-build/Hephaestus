@@ -65,7 +65,7 @@ public class MonitoredPullRequestData {
                         new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
         var repository = new Repository();
         repository.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName("standing");
         repository.setNameWithOwner(seed.workspace().getAccountLogin() + "/standing");
         repository.setHtmlUrl("https://github.com/" + repository.getNameWithOwner());
@@ -87,7 +87,7 @@ public class MonitoredPullRequestData {
         identities.saveAndFlush(identity);
         var pull = new PullRequest();
         pull.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        pull.setProvider(provider);
+        pull.setProviderId(Objects.requireNonNull(provider.getId()));
         pull.setRepository(repository);
         pull.setNumber(1);
         pull.setTitle("Standing work");

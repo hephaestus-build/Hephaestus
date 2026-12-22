@@ -46,6 +46,25 @@ import org.jspecify.annotations.Nullable;
 public class RequestedReviewer {
 
     /**
+     * HQL: the GitLab half of {@link #AWAITING_REVIEW}. For a GitHub request it is true only while the reviewer has no
+     * standing verdict, so a GitHub reader also accepts a request without a stated review.
+     */
+    public static final String AWAITING_GITLAB_REVIEW = """
+            (request.reviewState NOT IN (
+                de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.RequestedReviewer$ReviewState.APPROVED,
+                de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.RequestedReviewer$ReviewState.REQUESTED_CHANGES
+            )
+            OR (request.reviewState IS NULL AND NOT EXISTS (
+                    SELECT 1 FROM PullRequestReview review
+                    WHERE review.pullRequest = work
+                    AND review.pullRequest.deletedAt IS NULL
+                    AND review.author = request.user
+                    AND
+            """ + PullRequestReview.VERDICT + """
+                )))
+            """;
+
+    /**
      * HQL: the request {@code request} on the pull request {@code work} still awaits its reviewer's verdict, an
      * approval or a request for changes. A comment is not one, so a reviewer who only commented is still asked.
      * Where GitLab stated the review, the stated state decides; GitHub lists only the reviewers it is waiting for; a
@@ -53,22 +72,8 @@ public class RequestedReviewer {
      * {@code pullRequest.deletedAt} check repeats {@code work}'s because {@code MirrorQueryPredicateGuardTest} requires
      * it on every review a query reads.
      */
-    public static final String AWAITING_REVIEW = """
-            (request.reviewState NOT IN (
-                de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.RequestedReviewer$ReviewState.APPROVED,
-                de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.RequestedReviewer$ReviewState.REQUESTED_CHANGES
-            )
-            OR (request.reviewState IS NULL AND (
-                work.provider.type <> de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType.GITLAB
-                OR NOT EXISTS (
-                    SELECT 1 FROM PullRequestReview review
-                    WHERE review.pullRequest = work
-                    AND review.pullRequest.deletedAt IS NULL
-                    AND review.author = request.user
-                    AND
-            """ + PullRequestReview.VERDICT + """
-                ))))
-            """;
+    public static final String AWAITING_REVIEW =
+            "((:gitLab = false AND request.reviewState IS NULL) OR " + AWAITING_GITLAB_REVIEW + ")";
 
     @EmbeddedId
     @EqualsAndHashCode.Include

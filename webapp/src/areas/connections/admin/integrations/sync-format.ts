@@ -62,7 +62,7 @@ export const HEALTH_LABEL: Record<ConnectionHealth, string> = {
 	HEALTHY: "Healthy",
 	DEGRADED: "Degraded",
 	FAILED: "Failed",
-	SUSPENDED: "Suspended",
+	DISCONNECTED: "Disconnected",
 };
 
 /**
@@ -88,12 +88,11 @@ export type ConnectionState = NonNullable<IntegrationCatalogEntry["connectionSta
  * the *next action* lives in `WorkspaceConnectionStateNotice`, which is the only thing that should be explaining
  * a blocked state at length.
  */
-export const CONNECTION_STATE_LABEL: Record<ConnectionState, string> = {
+export const CONNECTION_STATE_LABEL = {
 	PENDING: "finishing setup",
 	ACTIVE: "connected",
-	SUSPENDED: "suspended",
 	UNINSTALLED: "removed",
-};
+} satisfies Record<string, string>;
 
 export const JOB_STATUS_DEFS = {
 	PENDING: {
@@ -204,45 +203,6 @@ export const jobTypeLabel = (type: SyncJob["type"]) =>
 	definitionFor(JOB_TYPE_LABEL, type, stateLabel(type));
 export const jobTriggerLabel = (trigger: SyncJob["trigger"]) =>
 	definitionFor(JOB_TRIGGER_LABEL, trigger, stateLabel(trigger));
-
-/**
- * The `progress` JSONB narrowed to the shape the server's `SyncProgress` record writes.
- *
- * On the wire this is `{ [key: string]: unknown }` — OpenAPI models the column as a free-form object,
- * so TypeScript gives us no guarantee that any key is present or has the type we expect. Every read
- * goes through this one narrowing rather than casting at each call site: a runner that writes a
- * malformed value degrades to "field absent" instead of rendering `[object Object]` into the admin's
- * status line.
- */
-export interface SyncJobProgress {
-	phase?: string;
-	currentStep?: string;
-	currentRepository?: string;
-	unitsCompleted?: number;
-	unitsTotal?: number;
-}
-
-function asNonEmptyString(value: unknown): string | undefined {
-	return typeof value === "string" && value.length > 0 ? value : undefined;
-}
-
-function asFiniteNumber(value: unknown): number | undefined {
-	return typeof value === "number" && Number.isFinite(value) ? value : undefined;
-}
-
-export function jobProgress(job: Pick<SyncJob, "progress">): SyncJobProgress {
-	const { progress } = job;
-	if (progress == null) {
-		return {};
-	}
-	return {
-		phase: asNonEmptyString(progress.phase),
-		currentStep: asNonEmptyString(progress.currentStep),
-		currentRepository: asNonEmptyString(progress.currentRepository),
-		unitsCompleted: asFiniteNumber(progress.unitsCompleted),
-		unitsTotal: asFiniteNumber(progress.unitsTotal),
-	};
-}
 
 /**
  * Display names for the phase tokens `SyncPhase` emits. Unknown tokens are sentence-cased by

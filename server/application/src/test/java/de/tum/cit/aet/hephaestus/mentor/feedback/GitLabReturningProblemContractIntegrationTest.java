@@ -436,7 +436,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
         var now = Instant.now();
         var repository = new Repository();
         repository.setNativeId(random.nextLong(1, Long.MAX_VALUE));
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName("work-" + authorNativeId);
         repository.setNameWithOwner("contract-group/work-" + authorNativeId);
         repository.setHtmlUrl(ScriptedGitLabNotes.SERVER + "/" + repository.getNameWithOwner());
@@ -452,7 +452,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
         int iid = random.nextInt(1_000, Integer.MAX_VALUE);
         var pull = new PullRequest();
         pull.setNativeId(random.nextLong(1, Long.MAX_VALUE));
-        pull.setProvider(provider);
+        pull.setProviderId(Objects.requireNonNull(provider.getId()));
         pull.setRepository(repository);
         pull.setNumber(iid);
         pull.setTitle("Retry the invoice export");

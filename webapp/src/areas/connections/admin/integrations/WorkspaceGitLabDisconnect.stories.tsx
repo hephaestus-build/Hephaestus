@@ -12,6 +12,7 @@ import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
 import { WorkspaceGitLabDisconnect } from "./WorkspaceGitLabDisconnect";
 import { SCM_TOKEN_HEADING_ID } from "./WorkspaceScmTokenSettings";
 
+const target = { connectionId: 7, etag: '"3"' };
 const onDisconnect = fn(async () => undefined);
 const onRejectedDisconnect = fn(async () => {
 	throw new Error("GitLab did not answer");
@@ -21,7 +22,7 @@ const meta = preview.meta({
 	component: WorkspaceGitLabDisconnect,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
-	args: { onDisconnect, isDisconnecting: false },
+	args: { target, onDisconnect, isDisconnecting: false },
 });
 
 export const Default = meta.story({
@@ -60,6 +61,7 @@ function DisconnectThatEnds({ request }: { request: () => Promise<void> }) {
 			</h2>
 			{state !== "disconnected" && (
 				<WorkspaceGitLabDisconnect
+					target={target}
 					isDisconnecting={state === "disconnecting"}
 					onDisconnect={async () => {
 						setState("disconnecting");
@@ -80,7 +82,7 @@ function DisconnectThatEnds({ request }: { request: () => Promise<void> }) {
  */
 export const DisconnectByKeyboard = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
-	render: (args) => <DisconnectThatEnds request={args.onDisconnect} />,
+	render: (args) => <DisconnectThatEnds request={async () => args.onDisconnect(target)} />,
 	play: async ({ args, canvas, userEvent }) => {
 		const dialog = await openConfirmByKeyboard(
 			canvas.getByRole("button", { name: "Disconnect GitLab…" }),

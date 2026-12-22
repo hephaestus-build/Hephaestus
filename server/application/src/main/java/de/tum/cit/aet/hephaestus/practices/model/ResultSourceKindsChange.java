@@ -5,6 +5,9 @@ import java.sql.Array;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import liquibase.change.custom.CustomTaskChange;
 import liquibase.database.Database;
@@ -19,10 +22,10 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Records the source kinds of each result that an earlier release wrote, with {@link EvidenceSources#sourceKinds}, the
- * extraction that a new result records at its insert. A result whose sources are not all named keeps NULL, which
- * withholds it, as the extraction would on every read. Liquibase checksums only this class's name, so this extraction
- * must stay the one that new results use.
+ * Records the source kinds of each result that an earlier release wrote. A result whose sources are not all named keeps
+ * NULL, which withholds it. Liquibase checksums only this class's name, so an edit here changes a released upgrade step
+ * without a trace: this class keeps its own copy of the extraction, which stays as it is when
+ * {@link EvidenceSources#sourceKinds}, the one for new results, changes.
  */
 @WorkspaceAgnostic("Upgrade-time record of a value derived from each result's own row, across all workspaces")
 public class ResultSourceKindsChange implements CustomTaskChange {
@@ -79,7 +82,7 @@ public class ResultSourceKindsChange implements CustomTaskChange {
             if (page.isEmpty()) return;
             try (var update = connection.prepareStatement(RECORD)) {
                 for (var row : page) {
-                    var kinds = EvidenceSources.sourceKinds(row.evidence(), row.example());
+                    var kinds = sourceKinds(row.evidence(), row.example());
                     if (kinds == null) {
                         withheld++;
                         continue;
@@ -94,6 +97,36 @@ public class ResultSourceKindsChange implements CustomTaskChange {
             }
             after = page.getLast().id();
         }
+    }
+
+    /** The distinct kinds that the citations and the consulted sources name, or null when one is not a string. */
+    private static @Nullable List<String> sourceKinds(@Nullable JsonNode evidence, @Nullable JsonNode example) {
+        Set<String> kinds = new TreeSet<>();
+        for (JsonNode citation : citations(evidence, example)) {
+            if (!citation.path("sourceKind").isString()) return null;
+            kinds.add(citation.path("sourceKind").asString());
+        }
+        if (evidence != null) {
+            for (String warrant : List.of("search", "inapplicability")) {
+                for (JsonNode consulted : evidence.path(warrant).path("consulted")) {
+                    if (!consulted.isString()) return null;
+                    kinds.add(consulted.asString());
+                }
+            }
+        }
+        return List.copyOf(kinds);
+    }
+
+    private static List<JsonNode> citations(@Nullable JsonNode evidence, @Nullable JsonNode example) {
+        List<JsonNode> all = new ArrayList<>();
+        if (evidence != null) {
+            evidence.path("citations").forEach(all::add);
+            for (JsonNode question : evidence.path("openQuestions")) {
+                if (question.path("citation").isObject()) all.add(question.path("citation"));
+            }
+        }
+        if (example != null && example.path("citation").isObject()) all.add(example.path("citation"));
+        return List.copyOf(all);
     }
 
     private @Nullable JsonNode parse(@Nullable String text) {

@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection.SourceInstance;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -39,9 +40,11 @@ class WorkspaceActorSelectorTest extends BaseUnitTest {
     @Test
     void shouldSelectTheActorOnTheConnectedInstanceWhenItWasLinkedLater() {
         connectGitLab();
-        when(providers.actor(22L))
-                .thenReturn(Optional.of(new GitProviderRegistry.ActorProfile(
-                        22L, 2L, "GITLAB", "https://gitlab.lrz.de", "123", "developer", "Developer", true)));
+        when(providers.actors(LINK_ORDER))
+                .thenReturn(Map.of(
+                        22L,
+                        new GitProviderRegistry.ActorProfile(
+                                22L, 2L, "GITLAB", "https://gitlab.lrz.de", "123", "developer", "Developer", true)));
 
         assertThat(selector.select(WORKSPACE_ID, LINK_ORDER)).contains(22L);
     }

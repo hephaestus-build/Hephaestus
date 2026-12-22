@@ -4,12 +4,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.api.Capability;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.SignedState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import java.net.URI;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
-import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -35,6 +36,16 @@ public interface ConnectionStrategy extends CapabilityImplementation {
      * callback with code/state/etc.
      */
     ConnectFinalization finalizeConnect(IntegrationRef ref, Map<String, String> callbackParams);
+
+    /**
+     * Holds the provider instance of a verified callback, so that the provider's own event on it waits for the result.
+     * Joins the transaction that completes the connection, after the copy fence and before any workspace or connection
+     * row.
+     */
+    default void holdForCompletion(IntegrationRef target) {}
+
+    /** Updates the adapter's own records in the same transaction, after the connection is active. */
+    default void afterCompletion(IntegrationRef target) {}
 
     /**
      * Where a callback carrying no state goes when it is the provider ending a flow started on its own site rather
@@ -64,12 +75,13 @@ public interface ConnectionStrategy extends CapabilityImplementation {
     record InitiateRequest(
             long workspaceId,
             IntegrationKind kind,
-            Map<String, String> userInput, // pasted PAT, configured server URL, etc.
+            @Nullable String serverUrl, // present for a kind whose request names a server
+            @Nullable String token, // present for a kind that connects with a pasted token
             @Nullable Long actorAccountId // initiating admin, woven into the OAuth state so the audit row attributes it
             ) {}
 
     sealed interface ConnectInitiation {
-        record RedirectToVendor(URI vendorUrl, String oauthState) implements ConnectInitiation {}
+        record RedirectToVendor(URI vendorUrl, SignedState state) implements ConnectInitiation {}
 
         sealed interface Inline extends ConnectInitiation {
             CredentialBundle credentials();
@@ -81,12 +93,10 @@ public interface ConnectionStrategy extends CapabilityImplementation {
         record Install(CredentialBundle credentials, String instanceKey, ConnectionConfig config) implements Inline {}
 
         /**
-         * Reuse the disconnected source and its scope. The operation must be pure. The transaction applies it
-         * once to check resource ownership and again after it locks and refreshes the connection.
+         * Reuse the disconnected source and its scope. Its settings are read in the transaction that connects it, so a
+         * change after the credential check is kept.
          */
-        record ReconnectSource(
-                CredentialBundle credentials, String instanceKey, UnaryOperator<ConnectionConfig> reconfigure)
-                implements Inline {}
+        record ReconnectSource(CredentialBundle credentials, String instanceKey) implements Inline {}
     }
 
     sealed interface ConnectFinalization permits ConnectFinalization.Completed, ConnectFinalization.Failed {
@@ -113,6 +123,15 @@ public interface ConnectionStrategy extends CapabilityImplementation {
             /** 3-arg overload for strategies that don't need to upgrade the config blob. */
             public Completed(String instanceKey, @Nullable CredentialBundle credentials, @Nullable String displayName) {
                 this(instanceKey, credentials, displayName, null);
+            }
+
+            /** An installation of the GitHub App {@code appId} on the account {@code login}. It has no credential. */
+            public static Completed ofGitHubInstallation(long installationId, long appId, String login) {
+                return new Completed(
+                        Long.toString(installationId),
+                        null,
+                        login,
+                        new ConnectionConfig.GitHubAppConfig(installationId, appId, login, null, Set.of()));
             }
         }
 

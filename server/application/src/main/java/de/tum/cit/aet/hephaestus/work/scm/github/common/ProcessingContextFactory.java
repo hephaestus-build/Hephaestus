@@ -87,7 +87,7 @@ public class ProcessingContextFactory {
                     && !repositoryScopeFilter.isRepositoryMonitored(scopeId, repository.getId())) {
                 scopeId = null;
             }
-            return ProcessingContext.forWebhook(scopeId, repository, action);
+            return ProcessingContext.forWebhook(scopeId, repository, action, IdentityProviderType.GITHUB);
         });
     }
 
@@ -133,7 +133,8 @@ public class ProcessingContextFactory {
         }
 
         Long scopeId = resolveScopeId(repository);
-        ProcessingContext context = ProcessingContext.forWebhook(scopeId, repository, action);
+        ProcessingContext context =
+                ProcessingContext.forWebhook(scopeId, repository, action, IdentityProviderType.GITHUB);
 
         return Optional.of(context);
     }
@@ -144,7 +145,7 @@ public class ProcessingContextFactory {
     @Transactional(readOnly = true)
     public ProcessingContext forSync(Repository repository) {
         Long scopeId = resolveScopeId(repository);
-        return ProcessingContext.forSync(scopeId, repository);
+        return ProcessingContext.forSync(scopeId, repository, IdentityProviderType.GITHUB);
     }
 
     /**

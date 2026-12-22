@@ -3,10 +3,10 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.collaborator;
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants.MAX_PAGINATION_PAGES;
 
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebClients;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
@@ -80,7 +80,7 @@ public class GitLabProjectUsersClient {
                             projectId,
                             page)
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenService.getAccessToken(scopeId))
-                    .attribute(GitLabGraphQlClientProvider.SCOPE_ID_ATTRIBUTE, scopeId)
+                    .attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, scopeId)
                     .retrieve()
                     .toEntity(new ParameterizedTypeReference<List<ProjectUser>>() {})
                     .doOnNext(answer -> rateLimit.updateRateLimit(scopeId, answer.getHeaders()))

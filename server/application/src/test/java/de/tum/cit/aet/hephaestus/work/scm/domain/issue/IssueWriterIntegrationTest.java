@@ -90,7 +90,7 @@ class IssueWriterIntegrationTest extends BaseIntegrationTest {
     private Fixture repository(IdentityProviderType type) {
         var provider = providers.save(new IdentityProvider(type, "https://" + UUID.randomUUID() + ".example.test"));
         var repo = new Repository();
-        repo.setProvider(provider);
+        repo.setProviderId(Objects.requireNonNull(provider.getId()));
         repo.setNativeId(2001L);
         repo.setName("repo");
         repo.setNameWithOwner("owner/repo");

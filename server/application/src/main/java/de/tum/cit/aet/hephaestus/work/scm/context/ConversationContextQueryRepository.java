@@ -57,21 +57,21 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
             COALESCE((SELECT COUNT(DISTINCT p1)
                 FROM PullRequest p1
                 JOIN RepositoryToMonitor rtm1 ON rtm1.nameWithOwner = p1.repository.nameWithOwner
-                    AND monitor_covers_repository(rtm1.workspace.id, rtm1.nativeId, p1.repository.nativeId, p1.repository.provider.id) = true
+                    AND monitor_covers_repository(rtm1.workspace.id, rtm1.nativeId, p1.repository.nativeId, p1.repository.providerId) = true
                 WHERE p1.author.id IN :userIds
                   AND p1.deletedAt IS NULL
                   AND rtm1.workspace.id = :workspaceId
-                  AND p1.repository.provider.id = :providerId
+                  AND p1.repository.providerId = :providerId
         """ + NOT_HIDDEN + "p1.repository)" + """
                   AND p1.state = de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State.OPEN), 0L),
             COALESCE((SELECT COUNT(DISTINCT p2)
                 FROM PullRequest p2
                 JOIN RepositoryToMonitor rtm2 ON rtm2.nameWithOwner = p2.repository.nameWithOwner
-                    AND monitor_covers_repository(rtm2.workspace.id, rtm2.nativeId, p2.repository.nativeId, p2.repository.provider.id) = true
+                    AND monitor_covers_repository(rtm2.workspace.id, rtm2.nativeId, p2.repository.nativeId, p2.repository.providerId) = true
                 WHERE p2.author.id IN :userIds
                   AND p2.deletedAt IS NULL
                   AND rtm2.workspace.id = :workspaceId
-                  AND p2.repository.provider.id = :providerId
+                  AND p2.repository.providerId = :providerId
         """ + NOT_HIDDEN + "p2.repository)" + """
                   AND p2.isMerged = true
                   AND p2.mergedAt > :#{#weeks.weekAgo()}
@@ -79,11 +79,11 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
             COALESCE((SELECT COUNT(DISTINCT p3)
                 FROM PullRequest p3
                 JOIN RepositoryToMonitor rtm3 ON rtm3.nameWithOwner = p3.repository.nameWithOwner
-                    AND monitor_covers_repository(rtm3.workspace.id, rtm3.nativeId, p3.repository.nativeId, p3.repository.provider.id) = true
+                    AND monitor_covers_repository(rtm3.workspace.id, rtm3.nativeId, p3.repository.nativeId, p3.repository.providerId) = true
                 WHERE p3.author.id IN :userIds
                   AND p3.deletedAt IS NULL
                   AND rtm3.workspace.id = :workspaceId
-                  AND p3.repository.provider.id = :providerId
+                  AND p3.repository.providerId = :providerId
         """ + NOT_HIDDEN
             + "p3.repository)" + """
                   AND p3.isMerged = true
@@ -92,22 +92,22 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
             COALESCE((SELECT COUNT(DISTINCT i)
                 FROM Issue i
                 JOIN RepositoryToMonitor rtmi ON rtmi.nameWithOwner = i.repository.nameWithOwner
-                    AND monitor_covers_repository(rtmi.workspace.id, rtmi.nativeId, i.repository.nativeId, i.repository.provider.id) = true
+                    AND monitor_covers_repository(rtmi.workspace.id, rtmi.nativeId, i.repository.nativeId, i.repository.providerId) = true
                 WHERE TYPE(i) = Issue
                   AND i.author.id IN :userIds
                   AND i.deletedAt IS NULL
                   AND rtmi.workspace.id = :workspaceId
-                  AND i.repository.provider.id = :providerId
+                  AND i.repository.providerId = :providerId
         """ + NOT_HIDDEN + "i.repository)" + """
                   AND i.state = de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State.OPEN), 0L),
             COALESCE((SELECT COUNT(DISTINCT r1)
                 FROM PullRequestReview r1
                 JOIN RepositoryToMonitor rtmr1 ON rtmr1.nameWithOwner = r1.pullRequest.repository.nameWithOwner
-                    AND monitor_covers_repository(rtmr1.workspace.id, rtmr1.nativeId, r1.pullRequest.repository.nativeId, r1.pullRequest.repository.provider.id) = true
+                    AND monitor_covers_repository(rtmr1.workspace.id, rtmr1.nativeId, r1.pullRequest.repository.nativeId, r1.pullRequest.repository.providerId) = true
                 WHERE r1.author.id IN :userIds
                   AND r1.pullRequest.deletedAt IS NULL
                   AND rtmr1.workspace.id = :workspaceId
-                  AND r1.pullRequest.repository.provider.id = :providerId
+                  AND r1.pullRequest.repository.providerId = :providerId
                   AND r1.pullRequest.repository.id IN :confirmed
         """ + NOT_HIDDEN + "r1.pullRequest.repository)"
             + """
@@ -116,11 +116,11 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
             COALESCE((SELECT COUNT(DISTINCT r2)
                 FROM PullRequestReview r2
                 JOIN RepositoryToMonitor rtmr2 ON rtmr2.nameWithOwner = r2.pullRequest.repository.nameWithOwner
-                    AND monitor_covers_repository(rtmr2.workspace.id, rtmr2.nativeId, r2.pullRequest.repository.nativeId, r2.pullRequest.repository.provider.id) = true
+                    AND monitor_covers_repository(rtmr2.workspace.id, rtmr2.nativeId, r2.pullRequest.repository.nativeId, r2.pullRequest.repository.providerId) = true
                 WHERE r2.author.id IN :userIds
                   AND r2.pullRequest.deletedAt IS NULL
                   AND rtmr2.workspace.id = :workspaceId
-                  AND r2.pullRequest.repository.provider.id = :providerId
+                  AND r2.pullRequest.repository.providerId = :providerId
                   AND r2.pullRequest.repository.id IN :confirmed
         """ + NOT_HIDDEN + "r2.pullRequest.repository)" + """
                   AND r2.submittedAt > :#{#weeks.twoWeeksAgo()}
@@ -128,24 +128,24 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
             COALESCE((SELECT COUNT(DISTINCT r3)
                 FROM PullRequestReview r3
                 JOIN RepositoryToMonitor rtmr3 ON rtmr3.nameWithOwner = r3.pullRequest.repository.nameWithOwner
-                    AND monitor_covers_repository(rtmr3.workspace.id, rtmr3.nativeId, r3.pullRequest.repository.nativeId, r3.pullRequest.repository.provider.id) = true
+                    AND monitor_covers_repository(rtmr3.workspace.id, rtmr3.nativeId, r3.pullRequest.repository.nativeId, r3.pullRequest.repository.providerId) = true
                 WHERE r3.pullRequest.author.id IN :userIds
                   AND r3.pullRequest.deletedAt IS NULL
                   AND rtmr3.workspace.id = :workspaceId
-                  AND r3.pullRequest.repository.provider.id = :providerId
+                  AND r3.pullRequest.repository.providerId = :providerId
         """ + NOT_HIDDEN + "r3.pullRequest.repository)" + """
                   AND r3.submittedAt > :#{#weeks.weekAgo()}
                   AND r3.submittedAt <= :#{#weeks.now()}), 0L),
             COALESCE((SELECT COUNT(DISTINCT work)
                 FROM PullRequest work
                 JOIN RepositoryToMonitor rtmpr ON rtmpr.nameWithOwner = work.repository.nameWithOwner
-                    AND monitor_covers_repository(rtmpr.workspace.id, rtmpr.nativeId, work.repository.nativeId, work.repository.provider.id) = true
+                    AND monitor_covers_repository(rtmpr.workspace.id, rtmpr.nativeId, work.repository.nativeId, work.repository.providerId) = true
                 JOIN work.requestedReviewers request
                 WHERE request.user.id IN :userIds
                   AND work.deletedAt IS NULL
                   AND work.isDraft = false
                   AND rtmpr.workspace.id = :workspaceId
-                  AND work.repository.provider.id = :providerId
+                  AND work.repository.providerId = :providerId
                   AND work.repository.id IN :confirmed
         """
             + NOT_HIDDEN + "work.repository)" + """
@@ -156,11 +156,11 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
             COALESCE((SELECT COUNT(DISTINCT t)
                 FROM PullRequestReviewThread t
                 JOIN RepositoryToMonitor rtmt ON rtmt.nameWithOwner = t.pullRequest.repository.nameWithOwner
-                    AND monitor_covers_repository(rtmt.workspace.id, rtmt.nativeId, t.pullRequest.repository.nativeId, t.pullRequest.repository.provider.id) = true
+                    AND monitor_covers_repository(rtmt.workspace.id, rtmt.nativeId, t.pullRequest.repository.nativeId, t.pullRequest.repository.providerId) = true
                 WHERE t.pullRequest.author.id IN :userIds
                   AND t.pullRequest.deletedAt IS NULL
                   AND rtmt.workspace.id = :workspaceId
-                  AND t.pullRequest.repository.provider.id = :providerId
+                  AND t.pullRequest.repository.providerId = :providerId
         """ + NOT_HIDDEN
             + "t.pullRequest.repository)" + """
                   AND t.pullRequest.state = de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State.OPEN
@@ -172,6 +172,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
     ConversationUserCounts fetchUserCounts(
             @Param("workspaceId") Long workspaceId,
             @Param("providerId") Long providerId,
+            @Param("gitLab") boolean gitLab,
             @Param("userIds") Collection<Long> userIds,
             @Param("confirmed") Collection<Long> confirmed,
             @Param("weeks") Weeks weeks);
@@ -191,7 +192,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
         SELECT DISTINCT i
         FROM Issue i
         JOIN RepositoryToMonitor rtm ON rtm.nameWithOwner = i.repository.nameWithOwner
-            AND monitor_covers_repository(rtm.workspace.id, rtm.nativeId, i.repository.nativeId, i.repository.provider.id) = true
+            AND monitor_covers_repository(rtm.workspace.id, rtm.nativeId, i.repository.nativeId, i.repository.providerId) = true
         LEFT JOIN FETCH i.repository
         LEFT JOIN FETCH i.milestone
         LEFT JOIN FETCH i.labels
@@ -200,7 +201,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
               WHERE assignee.id IN :userIds AND assignee MEMBER OF i.assignees)
           AND i.deletedAt IS NULL
           AND rtm.workspace.id = :workspaceId
-          AND i.repository.provider.id = :providerId
+          AND i.repository.providerId = :providerId
           AND (i.repository.id IN :confirmed OR i.author.id IN :userIds)
         """ + NOT_HIDDEN + "i.repository)" + """
           AND i.state = de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State.OPEN
@@ -221,7 +222,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
             work.id,work.number,work.title,work.htmlUrl,author.login,repository.nameWithOwner,work.createdAt)
         FROM PullRequest work
         JOIN RepositoryToMonitor rtm ON rtm.nameWithOwner = work.repository.nameWithOwner
-            AND monitor_covers_repository(rtm.workspace.id, rtm.nativeId, work.repository.nativeId, work.repository.provider.id) = true
+            AND monitor_covers_repository(rtm.workspace.id, rtm.nativeId, work.repository.nativeId, work.repository.providerId) = true
         JOIN work.requestedReviewers request
         LEFT JOIN work.author author
         LEFT JOIN work.repository repository
@@ -229,7 +230,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
           AND work.deletedAt IS NULL
           AND work.isDraft = false
           AND rtm.workspace.id = :workspaceId
-          AND work.repository.provider.id = :providerId
+          AND work.repository.providerId = :providerId
           AND work.repository.id IN :confirmed
         """ + NOT_HIDDEN + "work.repository)" + """
           AND work.state = de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State.OPEN
@@ -240,6 +241,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
     List<ConversationWorkQuery.RequestedReview> findPendingReviewRequestPrs(
             @Param("workspaceId") Long workspaceId,
             @Param("providerId") Long providerId,
+            @Param("gitLab") boolean gitLab,
             @Param("userIds") Collection<Long> userIds,
             @Param("confirmed") Collection<Long> confirmed);
 
@@ -252,11 +254,11 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
         SELECT p
         FROM PullRequest p
         JOIN RepositoryToMonitor rtm ON rtm.nameWithOwner = p.repository.nameWithOwner
-            AND monitor_covers_repository(rtm.workspace.id, rtm.nativeId, p.repository.nativeId, p.repository.provider.id) = true
+            AND monitor_covers_repository(rtm.workspace.id, rtm.nativeId, p.repository.nativeId, p.repository.providerId) = true
         WHERE p.author.id IN :userIds
           AND p.deletedAt IS NULL
           AND rtm.workspace.id = :workspaceId
-          AND p.repository.provider.id = :providerId
+          AND p.repository.providerId = :providerId
         """ + NOT_HIDDEN + "p.repository)" + """
         ORDER BY COALESCE(p.updatedAt, p.createdAt) DESC NULLS LAST, p.id DESC
         """)
@@ -274,11 +276,11 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
         SELECT i
         FROM Issue i
         JOIN RepositoryToMonitor rtm ON rtm.nameWithOwner = i.repository.nameWithOwner
-            AND monitor_covers_repository(rtm.workspace.id, rtm.nativeId, i.repository.nativeId, i.repository.provider.id) = true
+            AND monitor_covers_repository(rtm.workspace.id, rtm.nativeId, i.repository.nativeId, i.repository.providerId) = true
         WHERE i.author.id IN :userIds
           AND i.deletedAt IS NULL
           AND rtm.workspace.id = :workspaceId
-          AND i.repository.provider.id = :providerId
+          AND i.repository.providerId = :providerId
           AND TYPE(i) = Issue
         """ + NOT_HIDDEN + "i.repository)" + """
         ORDER BY COALESCE(i.updatedAt, i.createdAt) DESC NULLS LAST, i.id DESC
@@ -295,12 +297,12 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
         FROM PullRequest p
         JOIN p.repository r
         JOIN RepositoryToMonitor rtm ON rtm.nameWithOwner = r.nameWithOwner
-            AND monitor_covers_repository(rtm.workspace.id, rtm.nativeId, r.nativeId, r.provider.id) = true
+            AND monitor_covers_repository(rtm.workspace.id, rtm.nativeId, r.nativeId, r.providerId) = true
         WHERE p.author.id IN :userIds
           AND p.deletedAt IS NULL
           AND p.state = de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.State.OPEN
           AND rtm.workspace.id = :workspaceId
-          AND r.provider.id = :providerId
+          AND r.providerId = :providerId
         """ + NOT_HIDDEN + "r)" + """
         ORDER BY p.updatedAt DESC NULLS LAST, p.id DESC
         """)
@@ -319,12 +321,12 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
         FROM PullRequest p
         JOIN p.repository r
         JOIN RepositoryToMonitor rtm ON rtm.nameWithOwner = r.nameWithOwner
-            AND monitor_covers_repository(rtm.workspace.id, rtm.nativeId, r.nativeId, r.provider.id) = true
+            AND monitor_covers_repository(rtm.workspace.id, rtm.nativeId, r.nativeId, r.providerId) = true
         WHERE p.id = :pullRequestId
           AND p.author.id IN :userIds
           AND p.deletedAt IS NULL
           AND rtm.workspace.id = :workspaceId
-          AND r.provider.id = :providerId
+          AND r.providerId = :providerId
         """ + NOT_HIDDEN + "r)")
     List<PullRequest> findAuthoredPullRequestOnInstance(
             @Param("workspaceId") Long workspaceId,
@@ -343,13 +345,13 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
         FROM PullRequest p
         JOIN p.repository r
         JOIN RepositoryToMonitor rtm ON rtm.nameWithOwner = r.nameWithOwner
-            AND monitor_covers_repository(rtm.workspace.id, rtm.nativeId, r.nativeId, r.provider.id) = true
+            AND monitor_covers_repository(rtm.workspace.id, rtm.nativeId, r.nativeId, r.providerId) = true
         JOIN p.closingIssues i
         WHERE p.id = :pullRequestId
           AND p.author.id IN :userIds
           AND p.deletedAt IS NULL
           AND rtm.workspace.id = :workspaceId
-          AND r.provider.id = :providerId
+          AND r.providerId = :providerId
           AND (r.id IN :confirmed OR i.author.id IN :userIds)
         """ + NOT_HIDDEN + "r)" + """
           AND TYPE(i) = Issue
@@ -382,7 +384,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
     List<PullRequestReviewComment> findThreadCommentsUnresolvedFirst(
             @Param("pullRequestId") Long pullRequestId, Pageable page);
 
-    /** Which requested reviewers of a pull request still owe it a verdict ({@link RequestedReviewer#AWAITING_REVIEW}). */
+    /** Which requests still await a verdict under the GitLab rule, including its standing reviews. */
     @WorkspaceAgnostic("Reads one pull request that MergeReadinessContentSource first resolved through the"
             + " workspace's monitors (findAuthoredPullRequestOnInstance, findOpenAuthoredPullRequestsOnInstance)")
     @Query("""
@@ -392,7 +394,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
         WHERE work.id = :pullRequestId
           AND work.deletedAt IS NULL
           AND
-        """ + RequestedReviewer.AWAITING_REVIEW)
+        """ + RequestedReviewer.AWAITING_GITLAB_REVIEW)
     Set<Long> findAwaitingReviewerIds(@Param("pullRequestId") Long pullRequestId);
 
     /** The commits the provider associates with a pull request, oldest first. */
@@ -449,13 +451,13 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
         FROM Issue i
         JOIN i.repository r
         JOIN RepositoryToMonitor rtm ON rtm.nameWithOwner = r.nameWithOwner
-            AND monitor_covers_repository(rtm.workspace.id, rtm.nativeId, r.nativeId, r.provider.id) = true
+            AND monitor_covers_repository(rtm.workspace.id, rtm.nativeId, r.nativeId, r.providerId) = true
         LEFT JOIN i.assignees assignee
         WHERE TYPE(i) = Issue
           AND i.id = :issueId
           AND i.deletedAt IS NULL
           AND rtm.workspace.id = :workspaceId
-          AND r.provider.id = :providerId
+          AND r.providerId = :providerId
           AND (i.author.id IN :userIds OR (assignee.id IN :userIds AND r.id IN :confirmed))
         """ + NOT_HIDDEN + "r)")
     List<Issue> findOwnIssueOnInstance(
@@ -474,12 +476,12 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
         FROM PullRequest p
         JOIN p.closingIssues i
         JOIN RepositoryToMonitor rtm ON rtm.nameWithOwner = p.repository.nameWithOwner
-            AND monitor_covers_repository(rtm.workspace.id, rtm.nativeId, p.repository.nativeId, p.repository.provider.id) = true
+            AND monitor_covers_repository(rtm.workspace.id, rtm.nativeId, p.repository.nativeId, p.repository.providerId) = true
         LEFT JOIN FETCH p.author
         WHERE i.id = :issueId
           AND p.deletedAt IS NULL
           AND rtm.workspace.id = :workspaceId
-          AND p.repository.provider.id = :providerId
+          AND p.repository.providerId = :providerId
           AND (p.repository.id IN :confirmed OR p.author.id IN :userIds)
         """ + NOT_HIDDEN + "p.repository)" + """
         ORDER BY p.createdAt DESC, p.id DESC
@@ -499,7 +501,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
     String RELATED_IN_SCOPE = """
           AND r.deletedAt IS NULL
           AND rtm.workspace.id = :workspaceId
-          AND repo.provider.id = :providerId
+          AND repo.providerId = :providerId
           AND (repo.id IN :confirmed OR r.author.id IN :userIds)
         """ + NOT_HIDDEN + "repo)" + """
         ORDER BY r.number ASC, r.id ASC
@@ -508,7 +510,7 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
     /** Joins the monitor of a related issue's repository {@code repo}. */
     String RELATED_MONITOR = """
         JOIN RepositoryToMonitor rtm ON rtm.nameWithOwner = repo.nameWithOwner
-            AND monitor_covers_repository(rtm.workspace.id, rtm.nativeId, repo.nativeId, repo.provider.id) = true
+            AND monitor_covers_repository(rtm.workspace.id, rtm.nativeId, repo.nativeId, repo.providerId) = true
         """;
 
     /** The issue's parent, when it is in scope. */
@@ -595,12 +597,12 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
         SELECT p
         FROM PullRequest p
         JOIN RepositoryToMonitor rtm ON rtm.nameWithOwner = p.repository.nameWithOwner
-            AND monitor_covers_repository(rtm.workspace.id, rtm.nativeId, p.repository.nativeId, p.repository.provider.id) = true
+            AND monitor_covers_repository(rtm.workspace.id, rtm.nativeId, p.repository.nativeId, p.repository.providerId) = true
         LEFT JOIN FETCH p.repository
         WHERE p.author.id IN :userIds
           AND p.deletedAt IS NULL
           AND rtm.workspace.id = :workspaceId
-          AND p.repository.provider.id = :providerId
+          AND p.repository.providerId = :providerId
           AND (p.createdAt >= :since OR p.mergedAt >= :since OR p.closedAt >= :since)
         """ + NOT_HIDDEN + "p.repository)" + """
         ORDER BY COALESCE(p.mergedAt, p.closedAt, p.createdAt) DESC, p.id DESC
@@ -617,13 +619,13 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
         SELECT i
         FROM Issue i
         JOIN RepositoryToMonitor rtm ON rtm.nameWithOwner = i.repository.nameWithOwner
-            AND monitor_covers_repository(rtm.workspace.id, rtm.nativeId, i.repository.nativeId, i.repository.provider.id) = true
+            AND monitor_covers_repository(rtm.workspace.id, rtm.nativeId, i.repository.nativeId, i.repository.providerId) = true
         LEFT JOIN FETCH i.repository
         WHERE TYPE(i) = Issue
           AND i.author.id IN :userIds
           AND i.deletedAt IS NULL
           AND rtm.workspace.id = :workspaceId
-          AND i.repository.provider.id = :providerId
+          AND i.repository.providerId = :providerId
           AND (i.createdAt >= :since OR i.closedAt >= :since)
         """ + NOT_HIDDEN + "i.repository)" + """
         ORDER BY COALESCE(i.closedAt, i.createdAt) DESC, i.id DESC
@@ -643,13 +645,13 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
         LEFT JOIN FETCH pr.author
         LEFT JOIN FETCH pr.repository
         JOIN RepositoryToMonitor rtm ON rtm.nameWithOwner = pr.repository.nameWithOwner
-            AND monitor_covers_repository(rtm.workspace.id, rtm.nativeId, pr.repository.nativeId, pr.repository.provider.id) = true
+            AND monitor_covers_repository(rtm.workspace.id, rtm.nativeId, pr.repository.nativeId, pr.repository.providerId) = true
         WHERE r.author.id IN :userIds
           AND r.pullRequest.deletedAt IS NULL
           AND (pr.author IS NULL OR pr.author.id NOT IN :userIds)
           AND r.submittedAt >= :since
           AND rtm.workspace.id = :workspaceId
-          AND pr.repository.provider.id = :providerId
+          AND pr.repository.providerId = :providerId
           AND pr.repository.id IN :confirmed
         """ + NOT_HIDDEN + "pr.repository)" + """
         ORDER BY r.submittedAt DESC, r.id DESC
@@ -669,12 +671,12 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
         JOIN FETCH c.issue i
         LEFT JOIN FETCH i.repository
         JOIN RepositoryToMonitor rtm ON rtm.nameWithOwner = i.repository.nameWithOwner
-            AND monitor_covers_repository(rtm.workspace.id, rtm.nativeId, i.repository.nativeId, i.repository.provider.id) = true
+            AND monitor_covers_repository(rtm.workspace.id, rtm.nativeId, i.repository.nativeId, i.repository.providerId) = true
         WHERE c.author.id IN :userIds
           AND c.issue.deletedAt IS NULL
           AND c.createdAt >= :since
           AND rtm.workspace.id = :workspaceId
-          AND i.repository.provider.id = :providerId
+          AND i.repository.providerId = :providerId
           AND (i.repository.id IN :confirmed OR i.author.id IN :userIds)
         """ + NOT_HIDDEN + "i.repository)" + """
         ORDER BY c.createdAt DESC, c.id DESC
@@ -694,12 +696,12 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
         JOIN FETCH c.pullRequest pr
         LEFT JOIN FETCH pr.repository
         JOIN RepositoryToMonitor rtm ON rtm.nameWithOwner = pr.repository.nameWithOwner
-            AND monitor_covers_repository(rtm.workspace.id, rtm.nativeId, pr.repository.nativeId, pr.repository.provider.id) = true
+            AND monitor_covers_repository(rtm.workspace.id, rtm.nativeId, pr.repository.nativeId, pr.repository.providerId) = true
         WHERE c.author.id IN :userIds
           AND c.pullRequest.deletedAt IS NULL
           AND c.createdAt >= :since
           AND rtm.workspace.id = :workspaceId
-          AND pr.repository.provider.id = :providerId
+          AND pr.repository.providerId = :providerId
           AND (pr.repository.id IN :confirmed OR pr.author.id IN :userIds)
         """ + NOT_HIDDEN + "pr.repository)" + """
         ORDER BY c.createdAt DESC, c.id DESC
@@ -718,11 +720,11 @@ public interface ConversationContextQueryRepository extends JpaRepository<User, 
         FROM Commit c
         JOIN FETCH c.repository repo
         JOIN RepositoryToMonitor rtm ON rtm.nameWithOwner = repo.nameWithOwner
-            AND monitor_covers_repository(rtm.workspace.id, rtm.nativeId, repo.nativeId, repo.provider.id) = true
+            AND monitor_covers_repository(rtm.workspace.id, rtm.nativeId, repo.nativeId, repo.providerId) = true
         WHERE c.author.id IN :userIds
           AND c.authoredAt >= :since
           AND rtm.workspace.id = :workspaceId
-          AND repo.provider.id = :providerId
+          AND repo.providerId = :providerId
         """ + NOT_HIDDEN + "repo)" + """
         ORDER BY c.authoredAt DESC, c.id DESC
         """)

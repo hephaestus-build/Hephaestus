@@ -5,7 +5,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { hasText } from "@/lib/text";
 
 import { formatNumber } from "@/lib/numbers";
-import { jobProgress, jobTypeLabel, phaseLabel } from "./sync-format";
+import { jobTypeLabel, phaseLabel } from "./sync-format";
 
 export interface WorkspaceActiveJobProgressProps {
 	job?: SyncJob | null;
@@ -25,7 +25,7 @@ export function WorkspaceActiveJobProgress({ job }: WorkspaceActiveJobProgressPr
 
 	const processed = job.itemsProcessed ?? 0;
 	const total = job.itemsTotal;
-	const { currentStep, phase } = jobProgress(job);
+	const { currentStep, phase } = job.progress ?? {};
 	const isDeterminate = total != null && total > 0;
 
 	// The step is long by design (repo name plus an id range), so it gets its own line under the bar;

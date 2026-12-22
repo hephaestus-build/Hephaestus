@@ -99,7 +99,7 @@ class AccountProviderRegistryIntegrationTest extends BaseIntegrationTest {
         assertThat(resolver.visibleInWorkspace(id, other.getId())).isFalse();
         assertThat(resolver.visibleInWorkspace(Objects.requireNonNull(wrongKind.getId()), mine.getId()))
                 .isFalse();
-        ConnectionFixtures.reachState(connection, IntegrationState.SUSPENDED);
+        ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
         connections.saveAndFlush(connection);
         assertThat(resolver.visibleInWorkspace(id, mine.getId())).isFalse();
     }

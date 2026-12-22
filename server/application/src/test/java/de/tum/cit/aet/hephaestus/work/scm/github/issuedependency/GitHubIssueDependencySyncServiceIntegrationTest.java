@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import jakarta.persistence.EntityManager;
+import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -62,7 +63,7 @@ class GitHubIssueDependencySyncServiceIntegrationTest extends BaseIntegrationTes
         testRepository.setName("test-repo");
         testRepository.setNameWithOwner("test-org/test-repo");
         testRepository.setHtmlUrl("https://github.com/test-org/test-repo");
-        testRepository.setProvider(gitProvider);
+        testRepository.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         testRepository = repositoryRepository.save(testRepository);
 
         // Create issue that will be blocked
@@ -72,7 +73,7 @@ class GitHubIssueDependencySyncServiceIntegrationTest extends BaseIntegrationTes
         blockedIssue.setTitle("Feature: Implement something");
         blockedIssue.setState(Issue.State.OPEN);
         blockedIssue.setRepository(testRepository);
-        blockedIssue.setProvider(gitProvider);
+        blockedIssue.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         blockedIssue = issueRepository.save(blockedIssue);
 
         // Create issue that will block
@@ -82,7 +83,7 @@ class GitHubIssueDependencySyncServiceIntegrationTest extends BaseIntegrationTes
         blockingIssue.setTitle("Bug: Fix prerequisite");
         blockingIssue.setState(Issue.State.OPEN);
         blockingIssue.setRepository(testRepository);
-        blockingIssue.setProvider(gitProvider);
+        blockingIssue.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         blockingIssue = issueRepository.save(blockingIssue);
     }
 

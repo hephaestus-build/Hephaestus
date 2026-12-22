@@ -195,7 +195,7 @@ class GitHubPushMessageHandlerTest extends BaseUnitTest {
     private Repository createMockRepository(Long id, String nameWithOwner, String defaultBranch) {
         Repository repo = TestEntities.repository(id, nameWithOwner, defaultBranch);
         repo.setOrganization(null);
-        repo.setProvider(TestEntities.gitProvider(1L, IdentityProviderType.GITHUB));
+        repo.setProviderId(1L);
         return repo;
     }
 
@@ -571,7 +571,8 @@ class GitHubPushMessageHandlerTest extends BaseUnitTest {
             mockActiveScopeForRepo("owner/repo");
             when(gitRepositoryManager.isEnabled()).thenReturn(true);
             when(tokenService.isConfigured()).thenReturn(false);
-            when(authorResolver.resolveByEmail("author@test.com", 1L)).thenReturn(42L);
+            when(authorResolver.resolveByEmail("author@test.com", 1L, IdentityProviderType.GITHUB))
+                    .thenReturn(42L);
             CommitDetails commitInfo = createCommitInfo("sha1aabbccdd112233445566778899aabbccddeeff");
             stubCommitRange(List.of(commitInfo));
 
