@@ -254,6 +254,13 @@ An action that was live then can have reached its provider later, and the restor
 The restore barrier holds every send until each such action is checked or suppressed.
 The code is `RestoreBarrier`, `RestoreChecks` and `RestoreCheckStore`.
 
+The `erasure-recovery` profile raises the barrier and turns on Silent Mode in one transaction, after the privacy journal replay (`RestoreBarrierEngagement`).
+`restore_barrier.raised_for_restore_point` names the recovery point.
+A restart for the same recovery point keeps a barrier that is up, with its check results. Any other start of the profile raises a new one.
+The lift does not wait for Silent Mode.
+After the lift, a refusal by Silent Mode ends an action as at any other time.
+Thus most released sends are withheld and not sent later.
+
 While the barrier is up:
 
 - No claim, `claimById` or `start` takes an action. `start` throws `SendingHeldException` (503).

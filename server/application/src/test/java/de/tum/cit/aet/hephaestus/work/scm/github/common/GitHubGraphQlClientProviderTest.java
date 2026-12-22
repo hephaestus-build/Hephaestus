@@ -101,8 +101,17 @@ class GitHubGraphQlClientProviderTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldBuildNoClientForAScopeThatIsConnectedToAnotherTool() {
+        when(tokenProvider.access(42L, IntegrationKind.GITHUB))
+                .thenReturn(new InstallationTokenProvider.ScmAccess(true, ScmConnection.NONE, null));
+
+        assertThatThrownBy(() -> provider.forScope(42L)).isInstanceOf(IllegalStateException.class);
+        verifyNoInteractions(clientFactory, appTokens);
+    }
+
+    @Test
     void shouldReturnGuardedClientWhenPersonalAccessTokenScopeIsActive() {
-        when(tokenProvider.access(42L))
+        when(tokenProvider.access(42L, IntegrationKind.GITHUB))
                 .thenReturn(new InstallationTokenProvider.ScmAccess(
                         true, new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, null), "github-token"));
         HttpGraphQlClient guardedClient = mock(HttpGraphQlClient.class);

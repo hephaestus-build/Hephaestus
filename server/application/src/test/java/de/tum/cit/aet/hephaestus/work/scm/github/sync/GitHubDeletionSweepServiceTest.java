@@ -19,7 +19,9 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.conformance.ListingContract;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -41,7 +43,11 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Deque;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -62,7 +68,7 @@ import reactor.core.publisher.Mono;
  * matter most are the ones asserting that the sweep deletes <em>nothing</em> when it cannot prove it
  * saw the whole upstream set — one per way a listing can come up short.
  */
-class GitHubDeletionSweepServiceTest extends BaseUnitTest {
+class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingContract {
 
     private static final Long SCOPE_ID = 100L;
     private static final Long REPO_ID = 7L;
@@ -102,21 +108,7 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest {
     void setUp() {
         // The handle's checkpoint is the code under test, over the stubbed request flag.
         lenient().doCallRealMethod().when(handle).stopsHere();
-        GitHubSyncProperties syncProperties = new GitHubSyncProperties(
-                Duration.ofSeconds(30),
-                Duration.ofSeconds(60),
-                Duration.ofSeconds(120),
-                Duration.ZERO,
-                Duration.ofMinutes(5),
-                10);
-
-        service = new GitHubDeletionSweepService(
-                issueRepository,
-                repositoryRepository,
-                graphQlClientProvider,
-                graphQlSyncHelper,
-                syncProperties,
-                syncTargets);
+        service = serviceWithDeadline(Duration.ofSeconds(30));
 
         lenient().when(graphQlClientProvider.forScope(SCOPE_ID)).thenReturn(client);
         lenient().when(client.documentName(anyString())).thenReturn(requestSpec);
@@ -124,6 +116,23 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest {
         lenient()
                 .when(requestSpec.execute())
                 .thenAnswer(invocation -> scriptedResponses.isEmpty() ? Mono.empty() : scriptedResponses.poll());
+    }
+
+    private GitHubDeletionSweepService serviceWithDeadline(Duration graphqlTimeout) {
+        GitHubSyncProperties syncProperties = new GitHubSyncProperties(
+                graphqlTimeout,
+                Duration.ofSeconds(60),
+                Duration.ofSeconds(120),
+                Duration.ZERO,
+                Duration.ofMinutes(5),
+                10);
+        return new GitHubDeletionSweepService(
+                issueRepository,
+                repositoryRepository,
+                graphQlClientProvider,
+                graphQlSyncHelper,
+                syncProperties,
+                syncTargets);
     }
 
     private static Repository repository() {
@@ -227,6 +236,57 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest {
         verify(issueRepository, never()).tombstoneIssuesByRepositoryIdAndNumbers(anyLong(), anyCollection(), any());
         verify(issueRepository, never())
                 .tombstonePullRequestsByRepositoryIdAndNumbers(anyLong(), anyCollection(), any());
+    }
+
+    @Override
+    public IntegrationKind kind() {
+        return IntegrationKind.GITHUB;
+    }
+
+    @Override
+    public String unlistedCopy() {
+        return REPO_ID + "/2";
+    }
+
+    @Override
+    public Set<String> removedCopies(Answer answer) {
+        stubLocalNumbers(List.of(1, 2, 3), List.of());
+        Set<String> removed = new HashSet<>();
+        lenient()
+                .when(issueRepository.tombstoneIssuesByRepositoryIdAndNumbers(anyLong(), anyCollection(), any()))
+                .thenAnswer(call -> {
+                    Collection<Integer> numbers = call.getArgument(1);
+                    numbers.forEach(number -> removed.add(call.getArgument(0) + "/" + number));
+                    return numbers.size();
+                });
+        ClientGraphQlResponse refused = mock(ClientGraphQlResponse.class);
+        lenient()
+                .when(graphQlSyncHelper.classifyGraphQlErrors(any()))
+                .thenReturn(ClassificationResult.rateLimited(Duration.ofMinutes(30), "rate limited"));
+        Mono<ClientGraphQlResponse> first = Mono.just(issuePage(List.of(1), true, 2));
+        Mono<ClientGraphQlResponse> second = switch (answer) {
+            case COMPLETE -> Mono.just(issuePage(List.of(3), false, 2));
+            case INCOMPLETE -> Mono.just(issuePage(List.of(), false, 2));
+            case SLOW -> Mono.never();
+            case LIMITED -> Mono.just(refused);
+        };
+        Mono<ClientGraphQlResponse> pullRequests = Mono.just(pullRequestPage(List.of(), false, 0));
+        // Each query has its own answers, so a repeated issue page never reads the pull requests.
+        AtomicInteger calls = new AtomicInteger();
+        var issueRequest = answering(() -> calls.getAndIncrement() == 0 ? first : second);
+        var pullRequestRequest = answering(() -> pullRequests);
+        lenient().when(client.documentName("GetRepositoryIssueNumbers")).thenReturn(issueRequest);
+        lenient().when(client.documentName("GetRepositoryPullRequestNumbers")).thenReturn(pullRequestRequest);
+        serviceWithDeadline(answer == Answer.SLOW ? Duration.ofMillis(100) : Duration.ofSeconds(30))
+                .sweepRepository(SCOPE_ID, repository(), handle);
+        return removed;
+    }
+
+    private static GraphQlClient.RequestSpec answering(Supplier<Mono<ClientGraphQlResponse>> response) {
+        GraphQlClient.RequestSpec request = mock(GraphQlClient.RequestSpec.class);
+        lenient().when(request.variable(anyString(), any())).thenReturn(request);
+        lenient().when(request.execute()).thenAnswer(call -> response.get());
+        return request;
     }
 
     @Nested

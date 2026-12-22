@@ -10,7 +10,7 @@ import {
 } from "./FeedbackFilters";
 import { FeedbackResults, type FeedbackResultsState } from "./FeedbackResults";
 import { clearedScope } from "./review-scope";
-import type { FeedbackSearch } from "./review-search";
+import { type FeedbackSearch, scopeQuery } from "./review-search";
 import { loadingMoreRows, ReviewListEnd } from "./ReviewListEnd";
 import { ReviewListRefresh } from "./ReviewListRefresh";
 import type { ScopeRecordFilter } from "./ReviewScopeFilters";
@@ -25,6 +25,16 @@ export interface FeedbackListPageProps {
 	practices: FacetSource;
 	/** The one record the scope is filtered to, by name, for its pill. */
 	record?: ScopeRecordFilter;
+}
+
+/** The practice of personal feedback comes from a personal observation, so the server never matches on it. */
+const PERSONAL_FEEDBACK_NOTE =
+	"Feedback from personal reviews stays off this list while you filter by practice or group.";
+
+/** The list sends a practice or a group only when the filter holds exactly one. */
+function narrowsByPractice(search: FeedbackSearch): boolean {
+	const { practiceSlug, groupSlug } = scopeQuery(search);
+	return practiceSlug !== undefined || groupSlug !== undefined;
 }
 
 function resultsState(
@@ -64,6 +74,9 @@ export function FeedbackListPage({
 				total={feedback.status === "ready" ? feedback.total : undefined}
 				record={record}
 			/>
+			{narrowsByPractice(search) && (
+				<p className="text-sm text-muted-foreground">{PERSONAL_FEEDBACK_NOTE}</p>
+			)}
 			{feedback.status !== "ready" && <FeedbackResults state={feedback} />}
 			{feedback.status === "ready" && (
 				<>

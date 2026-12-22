@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationRequests;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -45,6 +46,9 @@ class GitHubWorkspaceProvisioningAdapterDeletionTest extends BaseUnitTest {
     @Mock
     private WorkspaceSummaryQuery workspaces;
 
+    @Mock
+    private GitHubInstallationRequests installationRequests;
+
     private GitHubWorkspaceProvisioningAdapter adapter;
 
     @BeforeEach
@@ -56,7 +60,7 @@ class GitHubWorkspaceProvisioningAdapterDeletionTest extends BaseUnitTest {
                 workspaceScopeFilter,
                 dataSyncTrigger,
                 monitoringExecutor,
-                mock(),
+                installationRequests,
                 workspaces);
     }
 
@@ -104,6 +108,17 @@ class GitHubWorkspaceProvisioningAdapterDeletionTest extends BaseUnitTest {
 
         verifyNoInteractions(installationLifecycle);
         verify(monitoringExecutor).execute(any(Runnable.class));
+    }
+
+    @Test
+    void shouldStartNoSyncWhenTheStatusIsUnknownAndTheConnectionWaitsForAPerson() {
+        when(workspaces.findStateByInstallationId(INSTALLATION_ID))
+                .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceState(11L, "acme", "ACTIVE", true)));
+        when(installationRequests.awaitsPerson(11L, INSTALLATION_ID)).thenReturn(true);
+
+        adapter.onInstallationSyncRequested(INSTALLATION_ID, false);
+
+        verifyNoInteractions(installationLifecycle, monitoringExecutor);
     }
 
     @Test

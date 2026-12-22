@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 
 import com.slack.api.model.block.LayoutBlock;
 import com.slack.api.model.view.View;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationRefusal;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackHephaestusUiLinks;
@@ -23,7 +24,6 @@ import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIden
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsentRepository;
-import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackWorkspaceResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackInteractiveReplyAdapter;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationReadinessQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -40,7 +40,7 @@ import tools.jackson.databind.json.JsonMapper;
 class SlackAppHomeServiceTest extends BaseUnitTest {
 
     @Mock
-    private SlackWorkspaceResolver workspaceResolver;
+    private SlackBindings workspaceResolver;
 
     @Mock
     private SlackConversationIdentityResolver identityResolver;
@@ -86,7 +86,8 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
                 workspaces);
         lenient().when(conversationReadinessQuery.isReady(7L)).thenReturn(true);
         lenient()
-                .when(monitoredChannelRepository.countByWorkspaceIdAndConsentState(7L, ConsentState.ACTIVE))
+                .when(monitoredChannelRepository.countByWorkspaceIdAndSlackTeamIdAndConsentState(
+                        7L, "T1", ConsentState.ACTIVE))
                 .thenReturn(1L);
         lenient().when(uiLinks.userSettingsUrl()).thenReturn("https://heph.example/settings");
         lenient()
