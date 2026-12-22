@@ -507,10 +507,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "WorkspaceScopedTables", // EntityManagerFactory is consumed transitively by
                     // HibernatePropertiesCustomizer — lazy lookup breaks the EMF<->tenancy
                     // startup cycle (see WorkspaceScopedTables javadoc)
-                    "OutlineWorkspacePurgeAdapter", // OutlineWebhookRegistrar is optional (gated by
-                    // @ConditionalOnProperty(hephaestus.integration.outline.enabled));
-                    // the always-on purge contributor resolves it lazily so it still
-                    // drops leftover documents when Outline is disabled
                     "GitLabConnectionSyncStateProvider", // Rate-limit tracker is conditional with the GitLab runtime
                     // beans
                     "OutlineConnectionSyncStateProvider", // Rate-limit tracker (OutlineRateLimitTracker) is

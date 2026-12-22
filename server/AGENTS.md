@@ -204,7 +204,7 @@ Configuration binds to
 `hephaestus.webhook.*` through `connections.webhook.WebhookProperties`, shared with auto-registration in
 `connections/scm/gitlab/GitLabWebhookService`.
 GitLab and Outline each have a connection endpoint: `GitLabConnectionWebhookController` in `connections/scm/gitlab/`
-and `OutlineWebhookController` in `work/outline/webhook/`.
+and `OutlineWebhookController` in `connections/outline/`.
 That endpoint verifies a route credential and calls `WebhookIngestPipeline#publishAuthenticated`.
 
 - **Reception stops while no server runs.** The chart uses a rolling update. Inbox leases order provider events across replicas.
