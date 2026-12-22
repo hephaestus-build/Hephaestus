@@ -684,6 +684,20 @@ describe("search engines", () => {
 		]);
 	});
 
+	it("stay away from the sign-in page that a workspace without a public page leads to", async () => {
+		server.use(unauthenticatedUser);
+		const { router } = renderRouteAtWithRouter("/w/private");
+
+		await waitFor(
+			() =>
+				expect(router.state.matches.at(-1)).toMatchObject({
+					routeId: "/login",
+					meta: expect.arrayContaining([{ name: "robots", content: "noindex" }]),
+				}),
+			ROUTE_RENDER_WAIT,
+		);
+	});
+
 	it("may list the page when the workspace allows them", async () => {
 		server.use(unauthenticatedUser);
 		publish(publicActivity({ allowSearchEngines: true }));

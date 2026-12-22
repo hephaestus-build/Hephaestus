@@ -108,6 +108,24 @@ class WebAppIntegrationTest extends RealAuthIntegrationTest {
                 .andExpect(header().string("Content-Security-Policy", containsString("'strict-dynamic'")));
     }
 
+    @Test
+    void shouldKeepEveryPageButTheStartPageAndAWorkspacesOwnPageOutOfSearchResults() throws Exception {
+        // The page of a workspace sets its own robots meta tag. A header here would overrule the workspace's choice.
+        for (String path : new String[] {"/", "/w/acme", "/w/acme/"}) {
+            mvc().perform(get(path))
+                    .andExpect(status().isOk())
+                    .andExpect(header().doesNotExist("X-Robots-Tag"));
+        }
+        for (String path : new String[] {
+            "/index.html", "/login", "/usage", "/about", "/imprint", "/w", "/w/acme/login", "/w/acme/activity", "/admin"
+        }) {
+            mvc().perform(get(path))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("X-Robots-Tag", "noindex"));
+        }
+        mvc().perform(head("/login")).andExpect(header().string("X-Robots-Tag", "noindex"));
+    }
+
     private void switchPublicUsage(boolean on) {
         jdbc.update(
                 "INSERT INTO instance_settings (id, silent_mode_engaged, version, public_usage_allowed)"

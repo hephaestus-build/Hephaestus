@@ -50,6 +50,12 @@ class WebAppConfiguration implements WebMvcConfigurer {
     private static final Pattern STATIC_FILE =
             Pattern.compile(".*\\.(?:ico|png|jpe?g|gif|webp|svg|woff2?|ttf|otf|eot)");
 
+    /**
+     * The start page, and the page of a workspace, whose robots meta tag follows the choice of that workspace. No other
+     * page belongs in a search result. This is a request to search engines, not access control.
+     */
+    private static final Pattern PAGE_FOR_SEARCH_ENGINES = Pattern.compile("/(?:w/[^/]+/?)?");
+
     private final WebAppProperties properties;
 
     WebAppConfiguration(WebAppProperties properties) {
@@ -65,10 +71,11 @@ class WebAppConfiguration implements WebMvcConfigurer {
             // The header writer reads the nonce when the response commits, after this handler chose it.
             String nonce = WebAppIndex.newNonce();
             request.servletRequest().setAttribute(WebAppRequests.SCRIPT_NONCE, nonce);
-            return ServerResponse.ok()
-                    .contentType(MediaType.TEXT_HTML)
-                    .cacheControl(CacheControl.noStore())
-                    .body(index.html(nonce));
+            var page = ServerResponse.ok().contentType(MediaType.TEXT_HTML).cacheControl(CacheControl.noStore());
+            if (!PAGE_FOR_SEARCH_ENGINES.matcher(path(request)).matches()) {
+                page.header("X-Robots-Tag", "noindex");
+            }
+            return page.body(index.html(nonce));
         });
     }
 
