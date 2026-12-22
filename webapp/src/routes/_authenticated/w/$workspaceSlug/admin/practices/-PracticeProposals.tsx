@@ -1,4 +1,4 @@
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import {
@@ -11,7 +11,6 @@ import type { PracticeProposal } from "@/api/types.gen";
 import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import { WorkspacePracticeProposals } from "@/areas/practices/admin/practices/WorkspacePracticeProposals";
 import { practiceCatalogStructureScope } from "@/areas/practices/hooks/practice-catalog-cache";
-import { refreshPracticeGuidance } from "@/areas/practices/hooks/practice-guidance-cache";
 import {
 	usePracticeRepositoryRefresh,
 	useRecentSignIn,
@@ -22,7 +21,6 @@ import { toast } from "@/lib/toast";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 export default function PracticeProposals({ workspaceSlug }: { workspaceSlug: string }) {
-	const queryClient = useQueryClient();
 	const options = listPracticeProposalsOptions({ path: { workspaceSlug } });
 	const proposals = useQuery({ ...options, staleTime: 0 });
 	useQueryReadRefusal(options.queryKey, proposals.isError, proposals.error);
@@ -45,7 +43,7 @@ export default function PracticeProposals({ workspaceSlug }: { workspaceSlug: st
 		})),
 	});
 	const recent = useRecentSignIn();
-	const { refreshPractice } = usePracticeRepositoryRefresh(workspaceSlug);
+	const { refreshPractices } = usePracticeRepositoryRefresh(workspaceSlug);
 	const publish = useMutation({
 		scope: practiceCatalogStructureScope(workspaceSlug),
 		mutationFn: async (proposal: PracticeProposal) => {
@@ -63,23 +61,19 @@ export default function PracticeProposals({ workspaceSlug }: { workspaceSlug: st
 		},
 		onSuccess: async (_, proposal) => {
 			select(undefined);
-			await Promise.all([
-				refreshPractice(proposal.slug),
-				refreshPracticeGuidance(queryClient, workspaceSlug, proposal.slug),
-				proposals.refetch(),
-			]);
+			await refreshPractices();
 			toast.success(
 				proposal.state === "DRAFT" ? "Practice put in use with feedback off" : "Practice updated",
 			);
 		},
-		onError: async (problem, proposal) => {
+		onError: async (problem) => {
 			const challenge = stepUpChallengeOf(problem);
 			if (challenge) {
 				recent.ask(challenge);
 				return;
 			}
 			toast.error("We could not save the practice", { description: problemDetailOf(problem) });
-			await Promise.all([refreshPractice(proposal.slug), proposals.refetch()]);
+			await refreshPractices();
 		},
 	});
 	const dismiss = useMutation({

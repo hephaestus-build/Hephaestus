@@ -32,6 +32,8 @@ import { personLevelLink } from "./people-links";
 export type ActivityFacets = Pick<ActivityPeople, "teams" | "repositories">;
 
 export interface WorkspaceActivityPageProps {
+	/** The title's id. The title takes focus when the row whose link had it leaves the people table. */
+	headingId: string;
 	/** A sync is running, so an empty table may not stay empty. */
 	syncing?: boolean;
 	view: WorkspaceActivityView;
@@ -60,6 +62,7 @@ export interface WorkspaceActivityPageProps {
  * of the work.
  */
 export function WorkspaceActivityPage({
+	headingId,
 	syncing,
 	view,
 	onViewChange,
@@ -86,6 +89,7 @@ export function WorkspaceActivityPage({
 	return (
 		<PageLayout className="space-y-8">
 			<PageHeader
+				headingId={headingId}
 				icon={<Building2 />}
 				title="Workspace activity"
 				description={ready && coverageNote(ready.coverage)}
@@ -137,6 +141,7 @@ export function WorkspaceActivityPage({
 								onOrderChange={onOrderChange}
 								repo={repo}
 								personLink={personLevelLink}
+								removedFocusId={headingId}
 								syncing={syncing}
 							/>
 						</Section>

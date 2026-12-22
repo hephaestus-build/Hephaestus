@@ -425,12 +425,17 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReadTheDevelopersAttemptsInAFixedNumberOfStatementsHoweverManyRunsTheWorkspaceRetains() {
         long colleague = Objects.requireNonNull(data.member(workspace()).getId());
+        var rows = new TeamReviewRows(jdbc);
+        var readers = rows.team(workspace(), developerId);
         Runnable runs = () -> {
             for (int run = 0; run < 3; run++) {
                 var own = retainedReview(null);
                 retainedRun(UUID.randomUUID(), own.reviewId(), List.of(own));
                 var theirs = retainedReview(null, json.createObjectNode().put("developerId", colleague));
                 retainedRun(UUID.randomUUID(), theirs.reviewId(), List.of(theirs));
+                var teams = retainedReview(null);
+                retainedRun(UUID.randomUUID(), teams.reviewId(), List.of(teams));
+                rows.readBy(teams.reviewId(), readers);
             }
         };
         runs.run();
@@ -531,6 +536,52 @@ class ReviewAttemptsContentSourceIntegrationTest extends BaseIntegrationTest {
                     .doesNotContain(teamJob.toString())
                     .doesNotContain(team.reviewId().toString());
         }
+        assertThat(itemPath(colleague).path("status").asString())
+                .as("the item's only runs are not the colleague's, and the read is complete, so it says so")
+                .isEqualTo("NOT_FOUND");
+    }
+
+    /** The reviewed item's own resource, as the developer's conversation reads it. */
+    private JsonNode itemPath(long developer) {
+        var item = scenario.item();
+        return attempts.read(
+                        workspace(),
+                        developer,
+                        ReviewAttemptsContentSource.resourceOf(
+                                item.getKind(), Objects.requireNonNull(item.getSourceId())),
+                        ConversationContextRequest.Sources.NONE)
+                .orElseThrow();
+    }
+
+    /** The source reads the newest 200 runs. As many newer runs of a team review leave a person's older run in it. */
+    @Test
+    void shouldStillListAPersonsRunAfterMoreTeamRunsThanItReads() {
+        var own = retainedReview(null);
+        var ownJob = retainedRun(UUID.randomUUID(), own.reviewId(), List.of(own));
+        var team = retainedReview(null);
+        for (int run = 0; run < 200; run++) retainedRun(UUID.randomUUID(), team.reviewId(), List.of(team));
+        var rows = new TeamReviewRows(jdbc);
+        rows.readBy(team.reviewId(), rows.team(workspace(), developerId));
+
+        var overview = attempts.overview(workspace(), developerId);
+
+        assertThat(overview.path("attempts"))
+                .singleElement()
+                .satisfies(row -> assertThat(row.path("jobId").asString()).isEqualTo(ownJob.toString()));
+        assertThat(overview.path("coverage").path("listingComplete").asBoolean())
+                .isTrue();
+    }
+
+    /** Only a team review's run is left out in silence: another run that names nobody may be anyone's own. */
+    @Test
+    void shouldSayTheListIsIncompleteForAnOperationalRunThatItCannotAttribute() {
+        var operational = retainedReview(null);
+        retainedRun(UUID.randomUUID(), operational.reviewId(), List.of());
+        new TeamReviewRows(jdbc).audience(operational.reviewId(), ReviewAudience.OPERATIONAL, null);
+
+        var coverage = attempts.overview(workspace(), developerId).path("coverage");
+
+        assertThat(coverage.path("attributionComplete").asBoolean()).isFalse();
     }
 
     @Test

@@ -20,7 +20,10 @@ import org.springframework.stereotype.Component;
 public class ReviewAttemptHistory {
     private final ReviewJobRepository jobs;
 
-    /** The newest runs of the workspace since {@code since}, with only the columns a run's history shows. */
+    /**
+     * The newest runs of the workspace since {@code since}, with only the columns a run's history shows. A team review's
+     * run is nobody's own attempt, so it is left out here, before the page is cut: it cannot push out a person's run.
+     */
     public List<RetainedAttempt> recent(long workspaceId, Instant since, Pageable page) {
         return jobs.findRecentAttempts(workspaceId, since, page);
     }

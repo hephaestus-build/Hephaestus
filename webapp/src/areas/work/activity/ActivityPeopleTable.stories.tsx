@@ -23,6 +23,7 @@ const meta = preview.meta({
 		onOrderChange: fn(),
 		repo: [],
 		personLink: personLevelLink,
+		removedFocusId: "activity-heading",
 	},
 	render: (args) => (
 		<Stateful initial={args.order}>

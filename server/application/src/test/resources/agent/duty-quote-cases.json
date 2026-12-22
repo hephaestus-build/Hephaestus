@@ -46,21 +46,21 @@
     "criteria": "## Standard\nA pull request that changes behavior explains its goal, its risk and its check.\nName the risk\u00a0first.",
     "questions": [],
     "quote": "its check. Name the risk",
-    "quoted": false
+    "quoted": true
   },
   {
     "name": "a quote with a space where the criteria have a no-break space",
     "criteria": "## Standard\nA pull request that changes behavior explains its goal, its risk and its check.\nName the risk\u00a0first.",
     "questions": [],
     "quote": "the risk first",
-    "quoted": false
+    "quoted": true
   },
   {
-    "name": "a quote with a space that the criteria do not have",
+    "name": "a quote with a space after its last word",
     "criteria": "## Standard\nA pull request that changes behavior explains its goal, its risk and its check.\nName the risk\u00a0first.",
     "questions": [],
     "quote": "its check. ",
-    "quoted": false
+    "quoted": true
   },
   {
     "name": "an empty quote",
@@ -127,6 +127,227 @@
     "criteria": "## Standard\nEach caf\u00e9 entry names its source.",
     "questions": [],
     "quote": "Each caf\u00e9 entry",
+    "quoted": true
+  },
+  {
+    "name": "a quote without the emphasis, the code marks and the line break",
+    "criteria": "A low-fi screen can hold placeholder text.\nIt does **not** meet the standard where it takes the place of\nthe screen's `purpose` line. See [the guide](https://example.org/a_b).",
+    "questions": [],
+    "quote": "It does not meet the standard where it takes the place of the screen's purpose line.",
+    "quoted": true
+  },
+  {
+    "name": "a quote that keeps one mark and drops another",
+    "criteria": "A low-fi screen can hold placeholder text.\nIt does **not** meet the standard where it takes the place of\nthe screen's `purpose` line. See [the guide](https://example.org/a_b).",
+    "questions": [],
+    "quote": "It does **not** meet the standard where it takes the place of the screen's purpose line.",
+    "quoted": true
+  },
+  {
+    "name": "a quote that starts inside an emphasis",
+    "criteria": "A low-fi screen can hold placeholder text.\nIt does **not** meet the standard where it takes the place of\nthe screen's `purpose` line. See [the guide](https://example.org/a_b).",
+    "questions": [],
+    "quote": "not** meet the standard",
+    "quoted": true
+  },
+  {
+    "name": "a quote with an emphasis that the criteria do not have",
+    "criteria": "A low-fi screen can hold placeholder text.\nIt does **not** meet the standard where it takes the place of\nthe screen's `purpose` line. See [the guide](https://example.org/a_b).",
+    "questions": [],
+    "quote": "can hold *placeholder* text",
+    "quoted": true
+  },
+  {
+    "name": "a quote without the link target",
+    "criteria": "A low-fi screen can hold placeholder text.\nIt does **not** meet the standard where it takes the place of\nthe screen's `purpose` line. See [the guide](https://example.org/a_b).",
+    "questions": [],
+    "quote": "line. See the guide.",
+    "quoted": true
+  },
+  {
+    "name": "a quote with the link as the criteria have it",
+    "criteria": "A low-fi screen can hold placeholder text.\nIt does **not** meet the standard where it takes the place of\nthe screen's `purpose` line. See [the guide](https://example.org/a_b).",
+    "questions": [],
+    "quote": "purpose line. See [the guide](https://example.org/a_b).",
+    "quoted": true
+  },
+  {
+    "name": "a quote that adds a link target",
+    "criteria": "A low-fi screen can hold placeholder text.\nIt does **not** meet the standard where it takes the place of\nthe screen's `purpose` line. See [the guide](https://example.org/a_b).",
+    "questions": [],
+    "quote": "can hold [placeholder](https://example.org) text",
+    "quoted": false
+  },
+  {
+    "name": "a quote with another link target",
+    "criteria": "A low-fi screen can hold placeholder text.\nIt does **not** meet the standard where it takes the place of\nthe screen's `purpose` line. See [the guide](https://example.org/a_b).",
+    "questions": [],
+    "quote": "See [the guide](https://example.com)",
+    "quoted": false
+  },
+  {
+    "name": "a quote that drops the emphasized word",
+    "criteria": "A low-fi screen can hold placeholder text.\nIt does **not** meet the standard where it takes the place of\nthe screen's `purpose` line. See [the guide](https://example.org/a_b).",
+    "questions": [],
+    "quote": "It does meet the standard",
+    "quoted": false
+  },
+  {
+    "name": "a quote that adds a word beside an emphasis",
+    "criteria": "A low-fi screen can hold placeholder text.\nIt does **not** meet the standard where it takes the place of\nthe screen's `purpose` line. See [the guide](https://example.org/a_b).",
+    "questions": [],
+    "quote": "It does **not always** meet the standard",
+    "quoted": false
+  },
+  {
+    "name": "a quote that reorders emphasized words",
+    "criteria": "Write **the goal** and *the risk*.",
+    "questions": [],
+    "quote": "the risk and the goal",
+    "quoted": false
+  },
+  {
+    "name": "nested emphasis",
+    "criteria": "Name ***every*** risk, **the _one_ goal** and *a **clear** check*.",
+    "questions": [],
+    "quote": "Name every risk, the one goal and a clear check.",
+    "quoted": true
+  },
+  {
+    "name": "code and globs without their code marks",
+    "criteria": "Name the field `user_id` or max_line_length, check `src/**/*.ts` and `*_test.go`, and keep src/*/lib/*.js as it is.",
+    "questions": [],
+    "quote": "Name the field user_id or max_line_length, check src/**/*.ts and *_test.go, and keep src/*/lib/*.js as it is.",
+    "quoted": true
+  },
+  {
+    "name": "a quote that drops the underscore of a name in code",
+    "criteria": "Name the field `user_id` or max_line_length, check `src/**/*.ts` and `*_test.go`, and keep src/*/lib/*.js as it is.",
+    "questions": [],
+    "quote": "Name the field userid",
+    "quoted": false
+  },
+  {
+    "name": "a quote that drops the underscores of a name in text",
+    "criteria": "Name the field `user_id` or max_line_length, check `src/**/*.ts` and `*_test.go`, and keep src/*/lib/*.js as it is.",
+    "questions": [],
+    "quote": "or maxlinelength",
+    "quoted": false
+  },
+  {
+    "name": "a quote that drops the stars of a glob in code",
+    "criteria": "Name the field `user_id` or max_line_length, check `src/**/*.ts` and `*_test.go`, and keep src/*/lib/*.js as it is.",
+    "questions": [],
+    "quote": "check src//.ts",
+    "quoted": false
+  },
+  {
+    "name": "a quote that drops the stars of a glob in text",
+    "criteria": "Name the field `user_id` or max_line_length, check `src/**/*.ts` and `*_test.go`, and keep src/*/lib/*.js as it is.",
+    "questions": [],
+    "quote": "keep src//lib/.js as it is",
+    "quoted": false
+  },
+  {
+    "name": "a quote that drops stars that stand for multiplication",
+    "criteria": "The area is 2 * 3 * 4.",
+    "questions": [],
+    "quote": "The area is 2  3  4.",
+    "quoted": false
+  },
+  {
+    "name": "a quote that drops text in brackets that is no link",
+    "criteria": "Name the risk [if any](not the cost).",
+    "questions": [],
+    "quote": "Name the risk if any.",
+    "quoted": false
+  },
+  {
+    "name": "a quote that drops the marks of struck text",
+    "criteria": "Name ~~the cost~~ the risk.",
+    "questions": [],
+    "quote": "Name the cost the risk.",
+    "quoted": false
+  },
+  {
+    "name": "only emphasis marks",
+    "criteria": "A low-fi screen can hold placeholder text.\nIt does **not** meet the standard where it takes the place of\nthe screen's `purpose` line. See [the guide](https://example.org/a_b).",
+    "questions": [],
+    "quote": "****",
+    "quoted": false
+  },
+  {
+    "name": "a question without its code marks",
+    "criteria": "A low-fi screen can hold placeholder text.\nIt does **not** meet the standard where it takes the place of\nthe screen's `purpose` line. See [the guide](https://example.org/a_b).",
+    "questions": [
+      "Does the `title` name\nthe **goal**?"
+    ],
+    "quote": "Does the title name the goal?",
+    "quoted": true
+  },
+  {
+    "name": "part of a question without its marks",
+    "criteria": "A low-fi screen can hold placeholder text.\nIt does **not** meet the standard where it takes the place of\nthe screen's `purpose` line. See [the guide](https://example.org/a_b).",
+    "questions": [
+      "Does the `title` name the **goal**?"
+    ],
+    "quote": "name the goal?",
+    "quoted": false
+  },
+  {
+    "name": "an invisible character that is no space before the quote",
+    "criteria": "## Standard\nA pull request that changes behavior explains its goal, its risk and its check.\nName the risk\u00a0first.",
+    "questions": [],
+    "quote": "\ufeffexplains its goal",
+    "quoted": false
+  },
+  {
+    "name": "a control character that is no space before the quote",
+    "criteria": "## Standard\nA pull request that changes behavior explains its goal, its risk and its check.\nName the risk\u00a0first.",
+    "questions": [],
+    "quote": "\u001cexplains its goal",
+    "quoted": false
+  },
+  {
+    "name": "code marks around a space",
+    "criteria": "## Standard\nA pull request that changes behavior explains its goal, its risk and its check.\nName the risk\u00a0first.",
+    "questions": [],
+    "quote": "` `",
+    "quoted": false
+  },
+  {
+    "name": "a quote that drops marks after a word",
+    "criteria": "Never return int*, char* or void*, and index (_id,_key). Never match `*all*` or call `__init__`.",
+    "questions": [],
+    "quote": "Never return int, char or void",
+    "quoted": false
+  },
+  {
+    "name": "a quote that drops marks before a word",
+    "criteria": "Never return int*, char* or void*, and index (_id,_key). Never match `*all*` or call `__init__`.",
+    "questions": [],
+    "quote": "and index (id,key)",
+    "quoted": false
+  },
+  {
+    "name": "a quote that drops paired stars in code",
+    "criteria": "Never return int*, char* or void*, and index (_id,_key). Never match `*all*` or call `__init__`.",
+    "questions": [],
+    "quote": "Never match all",
+    "quoted": false
+  },
+  {
+    "name": "a quote that drops paired underscores in code",
+    "criteria": "Never return int*, char* or void*, and index (_id,_key). Never match `*all*` or call `__init__`.",
+    "questions": [],
+    "quote": "or call init",
+    "quoted": false
+  },
+  {
+    "name": "paired marks in code without the code marks",
+    "criteria": "Never return int*, char* or void*, and index (_id,_key). Never match `*all*` or call `__init__`.",
+    "questions": [],
+    "quote": "Never match *all* or call __init__.",
     "quoted": true
   }
 ]

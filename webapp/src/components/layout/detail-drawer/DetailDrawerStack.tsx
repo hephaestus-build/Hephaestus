@@ -24,6 +24,12 @@ export interface DetailDrawerStackProps<TKind extends string = string> {
 	guardedKinds?: readonly TKind[];
 	/** Called with the depth to close down to — `close(0)` dismisses the whole stack. */
 	onClose: (depth: number) => void;
+	/**
+	 * The id of the heading that takes focus when the stack closes and the control that opened it has
+	 * left the page, as when a level hides or deletes the row it opened from. It also does when no
+	 * control opened the stack, as when the address did.
+	 */
+	removedFocusId?: string | undefined;
 	children: (entry: DetailStackEntry<TKind>, level: DetailDrawerLevel) => ReactNode;
 	/**
 	 * What a level shows under its body, after whatever `children` draws for it: one place for a
@@ -56,6 +62,7 @@ export function DetailDrawerStack<TKind extends string>({
 	stack,
 	guardedKinds,
 	onClose,
+	removedFocusId,
 	footer,
 	children,
 }: DetailDrawerStackProps<TKind>) {
@@ -85,7 +92,11 @@ export function DetailDrawerStack<TKind extends string>({
 			// The entry owns the complete level lifecycle, including initial focus and nested arrival.
 			key={keyAt(stack, 0)}
 			depth={0}
-			finalFocus={() => opener.current}
+			finalFocus={() =>
+				opener.current?.isConnected !== true && removedFocusId !== undefined
+					? document.getElementById(removedFocusId)
+					: opener.current
+			}
 			parentEntered
 			stack={stack}
 			guardedKinds={guardedKinds}
@@ -99,7 +110,10 @@ export function DetailDrawerStack<TKind extends string>({
 	);
 }
 
-interface DetailDrawerLevelViewProps<TKind extends string> extends DetailDrawerStackProps<TKind> {
+interface DetailDrawerLevelViewProps<TKind extends string> extends Omit<
+	DetailDrawerStackProps<TKind>,
+	"removedFocusId"
+> {
 	depth: number;
 	/** Where focus goes when the outermost level closes; a nested level returns it to its parent. */
 	finalFocus?: () => HTMLElement | null;

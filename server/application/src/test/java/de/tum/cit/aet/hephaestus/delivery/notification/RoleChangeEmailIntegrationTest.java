@@ -188,6 +188,8 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
         User joining = persistUser("member-notice-joining");
         verified(accountId(owner));
         verified(accountId(joining));
+        ensureMembership(workspace, joining, WorkspaceRole.MEMBER);
+        workspaceMembershipService.leave(workspace.getId(), accountId(joining));
 
         assign(workspace, joining, WorkspaceRole.MEMBER);
         webTestClient
@@ -334,7 +336,9 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
         User owner = persistUser("self-grant-owner");
         Workspace workspace = createWorkspace("self-grant", "Self grant", "self-grant", AccountType.ORG, owner);
         User actor = persistUser("admin");
-        // The instance administrator may assign the role before they belong to this workspace.
+        // A former member, whom the instance role lets into the administration of the workspace.
+        ensureMembership(workspace, actor, WorkspaceRole.MEMBER);
+        workspaceMembershipService.leave(workspace.getId(), accountId(actor));
         var actorAccount = accountRepository.findById(accountId(actor)).orElseThrow();
         actorAccount.setAppRole(Account.AppRole.APP_ADMIN);
         accountRepository.save(actorAccount);

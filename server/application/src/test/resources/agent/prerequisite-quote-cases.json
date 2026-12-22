@@ -58,5 +58,35 @@
     "criteria": "Check every step² of the plan.",
     "quote": "Check every step",
     "quoted": false
+  },
+  {
+    "name": "a quote without the emphasis and the line break",
+    "criteria": "A pull request that **changes\nbehavior** explains its `goal_line` and its check.",
+    "quote": "A pull request that changes behavior",
+    "quoted": true
+  },
+  {
+    "name": "a quote that drops the emphasized words",
+    "criteria": "A pull request that **changes\nbehavior** explains its `goal_line` and its check.",
+    "quote": "A pull request that explains",
+    "quoted": false
+  },
+  {
+    "name": "a quote that ends inside an emphasized word",
+    "criteria": "A pull request that **changes\nbehavior** explains its `goal_line` and its check.",
+    "quote": "request that changes behav",
+    "quoted": false
+  },
+  {
+    "name": "a quote that drops the underscore of a name",
+    "criteria": "A pull request that **changes\nbehavior** explains its `goal_line` and its check.",
+    "quote": "explains its goalline",
+    "quoted": false
+  },
+  {
+    "name": "a single word with its marks",
+    "criteria": "A pull request that **changes\nbehavior** explains its `goal_line` and its check.",
+    "quote": "`goal_line`",
+    "quoted": false
   }
 ]
