@@ -139,10 +139,13 @@ public class GitHubGraphQlClientProvider {
     }
 
     private String credentialToken(ActiveScm credential) {
-        if (credential.kind() != IntegrationKind.GITHUB) throw new IllegalStateException("Expected a GitHub connection");
+        if (credential.kind() != IntegrationKind.GITHUB)
+            throw new IllegalStateException("Expected a GitHub connection");
         var connection = credential.connection();
         if (connection.authMode() == AuthMode.INSTALLATION_APP && connection.installationId() != null) {
-            return appTokens.getInstallationTokenDetails(connection.installationId()).token();
+            return appTokens
+                    .getInstallationTokenDetails(connection.installationId())
+                    .token();
         }
         if (credential.bearer() != null) return credential.bearer().token();
         throw new IllegalStateException("GitHub connection has no credential");

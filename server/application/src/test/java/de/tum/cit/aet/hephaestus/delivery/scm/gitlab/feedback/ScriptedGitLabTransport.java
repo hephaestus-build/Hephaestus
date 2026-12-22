@@ -56,8 +56,9 @@ public class ScriptedGitLabTransport {
                                     return gitlab.getObject().provider().forScope(call.<Long>getArgument(0));
                                 if (method.equals("forRestoreRead")
                                         && call.<ActiveScm>getArgument(0).kind() == IntegrationKind.GITLAB
-                                        && ScriptedGitLabNotes.SERVER.equals(
-                                                call.<ActiveScm>getArgument(0).connection().serverUrl()))
+                                        && ScriptedGitLabNotes.SERVER.equals(call.<ActiveScm>getArgument(0)
+                                                .connection()
+                                                .serverUrl()))
                                     return gitlab.getObject().restoreClient();
                                 return call.callRealMethod();
                             }));

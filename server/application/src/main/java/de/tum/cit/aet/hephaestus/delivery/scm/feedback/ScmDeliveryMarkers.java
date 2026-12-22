@@ -82,7 +82,8 @@ class ScmDeliveryMarkers implements DeliveryMarkers {
                     .withReadOnlyToken(workspaceId)
                     .filter(connection -> connection.kind() == kind)
                     .orElseThrow(() -> new ReadFailure("no-binding"));
-            long providerId = PersonSourceNamespace.from(kind.name(), credential.connection().serverUrl())
+            long providerId = PersonSourceNamespace.from(
+                            kind.name(), credential.connection().serverUrl())
                     .flatMap(namespace -> providers.findId(IdentityProviderType.from(kind), namespace.serverUrl()))
                     .orElseThrow(() -> new ReadFailure("no-binding"));
             var bindings = repositories.findMonitoredPaths(workspaceId, repositoryId, providerId);

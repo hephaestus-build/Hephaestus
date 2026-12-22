@@ -104,9 +104,7 @@ class GitHubGraphQlClientProviderTest extends BaseUnitTest {
     void shouldReturnGuardedClientWhenPersonalAccessTokenScopeIsActive() {
         when(tokenProvider.access(42L))
                 .thenReturn(new InstallationTokenProvider.ScmAccess(
-                        true,
-                        new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, null),
-                        "github-token"));
+                        true, new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, null), "github-token"));
         HttpGraphQlClient guardedClient = mock(HttpGraphQlClient.class);
         when(clientFactory.withBearerTokenAndAttribute(
                         baseClient, "github-token", GitHubCredentialRefusalFilter.SCOPE_ID_ATTRIBUTE, 42L))

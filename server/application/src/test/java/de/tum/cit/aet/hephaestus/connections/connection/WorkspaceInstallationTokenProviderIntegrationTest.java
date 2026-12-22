@@ -62,7 +62,8 @@ class WorkspaceInstallationTokenProviderIntegrationTest extends AbstractWorkspac
         var workspace = workspace("token-restore");
         var gitlab = gitLab(workspace);
 
-        var read = reads.measure(() -> credentials.withReadOnlyToken(workspace.getId()).orElseThrow());
+        var read = reads.measure(
+                () -> credentials.withReadOnlyToken(workspace.getId()).orElseThrow());
 
         assertThat(read.cost().statements()).isEqualTo(1);
         assertThat(read.value().connectionId()).isEqualTo(gitlab.getId());

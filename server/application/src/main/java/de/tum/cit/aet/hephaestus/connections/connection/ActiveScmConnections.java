@@ -91,11 +91,7 @@ public class ActiveScmConnections implements ActiveScmCredentials {
                             .orElse(null)
                     : null;
             return new ActiveScm(
-                    connection.getId(),
-                    connection.getCredentialsGeneration(),
-                    connection.getKind(),
-                    settings,
-                    bearer);
+                    connection.getId(), connection.getCredentialsGeneration(), connection.getKind(), settings, bearer);
         });
     }
 
