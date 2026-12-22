@@ -39,7 +39,7 @@ class FeedbackHistoryEntryTest extends BaseUnitTest {
                 .isNull();
     }
 
-    /** An erasure finds a copy of the words through what the copy records, also when the record is incomplete. */
+    /** An erasure finds a copy of the words through what the copy records. */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldGiveACopyThePeopleTheRepositoriesAndTheReviewsOfThePiece(boolean authority) {
