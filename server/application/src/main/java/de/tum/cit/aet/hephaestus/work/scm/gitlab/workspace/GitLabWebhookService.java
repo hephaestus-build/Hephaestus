@@ -1,19 +1,19 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitLabProjectHook;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.WebhookFailure;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.repair.ProviderResourceRegistrations;
-import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent.Problem;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.webhook.GitLabConnectionWebhookController;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.webhook.GitLabRouteCredential;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationAttention;
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderResourceAdapter;
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderResourceAdapter.Resource;
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderResourceAdapter.ResourceType;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
+import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabConnectionWebhookController;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredential;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookClient;

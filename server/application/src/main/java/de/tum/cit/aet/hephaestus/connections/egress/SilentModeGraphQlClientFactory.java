@@ -4,10 +4,12 @@ import org.springframework.graphql.client.GraphQlClientInterceptor;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.graphql.support.DocumentSource;
 import org.springframework.http.HttpHeaders;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 
 @Component
+@NamedInterface(name = "api", propagate = false)
 public class SilentModeGraphQlClientFactory {
 
     private final SilentModeGraphQlInterceptor interceptor;

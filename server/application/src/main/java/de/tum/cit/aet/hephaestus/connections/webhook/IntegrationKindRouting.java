@@ -5,6 +5,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 
 /**
@@ -17,6 +18,7 @@ import org.springframework.stereotype.Component;
  * to that connection.
  */
 @Component
+@NamedInterface(name = "api", propagate = false)
 public class IntegrationKindRouting {
 
     private static final Map<String, IntegrationKind> ROUTES =

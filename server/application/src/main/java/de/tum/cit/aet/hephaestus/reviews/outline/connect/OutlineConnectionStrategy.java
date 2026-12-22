@@ -2,12 +2,12 @@ package de.tum.cit.aet.hephaestus.reviews.outline.connect;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineApiClient.OutlineIdentity;
-import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineTokenClient;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiClient.OutlineIdentity;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineTokenClient;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
@@ -34,7 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>{@link #initiate} validates the token by calling {@code auth.info} through the SSRF-guarded
  * client and returns {@link ConnectInitiation.Install} immediately — the resolved team id
- * becomes the Connection's instance key, so a workspace can connect more than one Outline instance.
+ * becomes the Connection's instance key. The database lets a workspace hold one Outline connection at a time.
  * There is no vendor redirect, so {@link #finalizeConnect} is not applicable.
  *
  * <p>Disconnect is a GDPR erase, not just a state flip: {@link #eraseLocalData} removes the workspace's

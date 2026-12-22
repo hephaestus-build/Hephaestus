@@ -13,11 +13,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestriction;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -399,12 +399,14 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void anotherApprovedConnectionCannotPermitAnUnapprovedDocumentOrigin() {
+    void shouldNotPermitADocumentOfAFormerConnectionWhenAnApprovedConnectionFollows() {
         var fixture = readableDocument("https://unapproved.example.com");
         var document = documents
                 .findById(Objects.requireNonNull(fixture.item().sourceId()))
                 .orElseThrow();
         var connection = connections.findById(document.getConnectionId()).orElseThrow();
+        ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
+        connections.saveAndFlush(connection);
         var approved = new Connection(
                 connection.getWorkspace(),
                 IntegrationKind.OUTLINE,

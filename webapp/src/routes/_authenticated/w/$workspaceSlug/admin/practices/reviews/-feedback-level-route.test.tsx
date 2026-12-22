@@ -93,6 +93,27 @@ describe("what feedback is based on", () => {
 			`result:${basis.resultId}`,
 		]);
 	});
+
+	it("says that personal observations are not listed when the server names none", async () => {
+		const detail = {
+			...feedbackDetail("77777777-6666-6666-6666-666666666666"),
+			basis: [],
+			resultCount: 0,
+		};
+		server.use(
+			...feedbackCountHandlers(),
+			http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/:feedbackId", () =>
+				HttpResponse.json(detail),
+			),
+			...reviewHandlers(),
+		);
+		renderRouteAtWithRouter(
+			`/w/acme/admin/practices/reviews/feedback?detail=feedback:${detail.id}`,
+		);
+
+		await screen.findByText(/No observations listed/u, undefined, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("list", { name: "Based on" })).toBeNull();
+	});
 });
 
 type Phase = "unknown" | "checking" | "found";

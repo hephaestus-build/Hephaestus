@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
+import static com.tngtech.archunit.core.domain.properties.HasName.Predicates.nameMatching;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 
 import com.tngtech.archunit.core.domain.JavaClasses;
@@ -19,6 +21,11 @@ import org.junit.jupiter.api.Test;
  */
 class OutlineApiDtoIsolationTest extends HephaestusArchitectureTest {
 
+    /** The client classes and their tests, by name, because the connection flow of Outline shares their package. */
+    private static final String CLIENT = ".*\\.connections\\.outline\\."
+            + "(OutlineApiClient|OutlineContentClient|OutlineWebhookClient|OutlineEnvelope"
+            + "|OutlineClientModels|OutlineApiFixtureDeserializationTest|OutlineDeserializationToleranceTest)(\\$.*)?";
+
     @Test
     void outlineWireModelsStayOnTheExtractSeam() {
         ArchRule rule = classes()
@@ -26,13 +33,13 @@ class OutlineApiDtoIsolationTest extends HephaestusArchitectureTest {
                 .resideInAPackage("..connections.outline.client.model..")
                 .should()
                 .onlyBeAccessed()
-                .byClassesThat()
-                .resideInAnyPackage(
-                        "..connections.outline.client..",
-                        "..work.outline.sync..",
-                        "..work.outline.collection..",
-                        "..work.outline.lifecycle..",
-                        "..work.outline.webhook..")
+                .byClassesThat(resideInAnyPackage(
+                                "..connections.outline.client.model..",
+                                "..work.outline.sync..",
+                                "..work.outline.collection..",
+                                "..work.outline.lifecycle..",
+                                "..work.outline.webhook..")
+                        .or(nameMatching(CLIENT)))
                 .because(
                         "Outline wire models are an implementation detail of the client and its sync, collection-admin, "
                                 + "lifecycle-registrar, and webhook consumers on the extract seam; they must not leak into the "

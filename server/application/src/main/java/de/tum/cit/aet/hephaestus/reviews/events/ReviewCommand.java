@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.events;
 
-import de.tum.cit.aet.hephaestus.connections.spi.SourceControlContract;
+import de.tum.cit.aet.hephaestus.connections.api.SourceControlContract;
 import java.util.Locale;
 import org.jspecify.annotations.Nullable;
 
