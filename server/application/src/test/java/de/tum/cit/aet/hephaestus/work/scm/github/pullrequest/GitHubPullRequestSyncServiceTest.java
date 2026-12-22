@@ -39,7 +39,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreview.GitHubPullReq
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.math.BigInteger;
 import java.time.Duration;
 import java.time.OffsetDateTime;

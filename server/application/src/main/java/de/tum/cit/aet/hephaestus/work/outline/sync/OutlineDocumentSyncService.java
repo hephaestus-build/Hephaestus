@@ -1,14 +1,14 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
-import de.tum.cit.aet.hephaestus.connections.consumer.DeliveryInbox;
-import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineAccess;
-import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineAccess.Grant;
-import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineApiException;
-import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineContentClient;
-import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineRateLimitedException;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiException;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineContentClient;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineRateLimitedException;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineCollectionModel;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineDocumentModel;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.OutlineProperties;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;

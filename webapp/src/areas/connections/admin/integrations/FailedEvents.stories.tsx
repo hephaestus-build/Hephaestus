@@ -28,7 +28,7 @@ const failedAgain: ConsumerDeadLetter = {
 const replayed: ConsumerDeadLetter = {
 	id: 4915,
 	provider: "gitlab",
-	errorClass: "de.tum.cit.aet.hephaestus.connections.consumer.HandlerTimeoutException",
+	errorClass: "de.tum.cit.aet.hephaestus.connections.inbox.HandlerTimeoutException",
 	receivedAt: hoursBefore(20),
 	failedAt: hoursBefore(19),
 	replayedAt: hoursBefore(1),
