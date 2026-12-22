@@ -137,7 +137,8 @@ class RateLimitByDefaultArchTest extends HephaestusArchitectureTest {
     @Test
     void shouldRefuseADeclarationThatDoesNothing() {
         assertThat(misplaced(new ClassFileImporter().importClasses(Misplaced.class)))
-                .hasSize(3)
+                .hasSize(4)
+                .anyMatch(found -> found.startsWith("Misplaced.noReason "))
                 .anyMatch(found -> found.startsWith("Misplaced.both "))
                 .anyMatch(found -> found.startsWith("Misplaced.noOperation "))
                 .anyMatch(found -> found.startsWith("Misplaced.ordinaryRead "));
@@ -165,6 +166,11 @@ class RateLimitByDefaultArchTest extends HephaestusArchitectureTest {
                     found.add(name(method) + " is limited and exempt; keep one of the two");
                 } else if (!isOperation(method)) {
                     found.add(name(method) + " takes no request, so its declaration does nothing");
+                } else if (exempt
+                        && method.getAnnotationOfType(RateLimitExempt.class)
+                                .reason()
+                                .isBlank()) {
+                    found.add(name(method) + " gives no reason for its exemption");
                 } else if (exempt && needsBudget(method, costly).isEmpty()) {
                     found.add(name(method) + " needs no budget, so it needs no exemption");
                 }
@@ -480,6 +486,13 @@ class RateLimitByDefaultArchTest extends HephaestusArchitectureTest {
         @GetMapping("/both")
         @PreAuthorize("permitAll()")
         public String both() {
+            return "";
+        }
+
+        @RateLimitExempt(reason = " ")
+        @GetMapping("/no-reason")
+        @PreAuthorize("permitAll()")
+        public String noReason() {
             return "";
         }
 
