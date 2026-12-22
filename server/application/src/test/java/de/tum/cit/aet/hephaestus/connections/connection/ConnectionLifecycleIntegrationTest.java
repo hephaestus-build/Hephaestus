@@ -171,6 +171,26 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
                 .isFalse();
     }
 
+    /** The key can have 128 characters, and the ID of a request in the history has at most 64. */
+    @ParameterizedTest
+    @ValueSource(ints = {64, 128})
+    void shouldRecordTheConnectWhenTheProviderConfirmsALongKey(int length) {
+        var ended = connection("k".repeat(length));
+        ConnectionFixtures.end(connectionLifecycle, ended);
+
+        ConnectionFixtures.connect(connectionLifecycle, current(ended));
+
+        assertThat(current(ended).getState()).isEqualTo(IntegrationState.ACTIVE);
+        assertThat(jdbc.queryForList(
+                        "SELECT correlation_id FROM connection_audit"
+                                + " WHERE workspace_id = ? AND connection_id = ? AND event_type = 'OAUTH_COMPLETE'",
+                        String.class,
+                        ended.getWorkspaceId(),
+                        ended.getId()))
+                .singleElement()
+                .satisfies(correlation -> assertThat(correlation).startsWith("oauth-" + ended.getId() + "-"));
+    }
+
     private boolean removedAtProvider(Connection connection) {
         return connectionLifecycle.record(
                 connection.getWorkspaceId(),
@@ -370,10 +390,14 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     }
 
     private Connection connection() {
+        return connection("pat");
+    }
+
+    private Connection connection(String instanceKey) {
         var workspace =
                 workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("lifecycle-" + UUID.randomUUID()));
-        var connection =
-                new Connection(workspace.getId(), IntegrationKind.GITHUB, "pat", new GitHubPatConfig("course", null));
+        var connection = new Connection(
+                workspace.getId(), IntegrationKind.GITHUB, instanceKey, new GitHubPatConfig("course", null));
         connection.setCredentials(new BearerToken("old-generation", null), credentials);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         return connections.saveAndFlush(connection);

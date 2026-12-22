@@ -113,7 +113,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
                         "OAUTH_COMPLETE",
                         "USER",
                         accountId,
-                        "oauth-" + confirmed.instanceKey() + "-" + UUID.randomUUID(),
+                        "oauth-" + connection.getId() + "-" + UUID.randomUUID(),
                         confirmed.displayName()),
                 ConnectAuthority.CHECKED_AT_PROVIDER);
     }

@@ -180,7 +180,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         assertThat(audit.getValue().getEventType()).isEqualTo("OAUTH_COMPLETE");
         assertThat(audit.getValue().getActorKind()).isEqualTo("USER");
         assertThat(audit.getValue().getActorAccountId()).isEqualTo(42L);
-        assertThat(audit.getValue().getCorrelationId()).startsWith("oauth-100-");
+        assertThat(audit.getValue().getCorrelationId()).startsWith("oauth-55-");
         assertThat(audit.getValue().getDetail()).isEqualTo("acme");
     }
 
