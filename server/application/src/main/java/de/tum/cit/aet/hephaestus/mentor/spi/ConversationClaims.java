@@ -37,5 +37,9 @@ public interface ConversationClaims {
     /** Holds the feedback in id order against withdrawal until the transaction that admits a reply ends. */
     void shareForReply(long workspaceId, Collection<UUID> feedbackIds);
 
+    /**
+     * Records what became of a claimed conversation copy. Feedback that is gone, for example because another replica
+     * settled the claim and retention then deleted the feedback, has no copy left to settle, so nothing is recorded.
+     */
     void recordConversationReceipt(long workspaceId, ConversationCopyWriteFence fence, ConversationCopyReceipt receipt);
 }

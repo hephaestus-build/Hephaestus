@@ -385,7 +385,7 @@ class FeedbackConversationReceiptIntegrationTest extends AbstractFeedbackDeliver
         }));
         assertThat(locked.await(30, TimeUnit.SECONDS)).isTrue();
         var claiming = CompletableFuture.supplyAsync(() -> claim(1));
-        waitForALockWait();
+        waitForALockWait("FOR SHARE OF t");
         assertThat(claiming).as("the claim waits for the end").isNotDone();
         release.countDown();
         ending.get(30, TimeUnit.SECONDS);
@@ -395,16 +395,16 @@ class FeedbackConversationReceiptIntegrationTest extends AbstractFeedbackDeliver
         assertThat(chatCopy().getState()).isEqualTo(FeedbackCopyState.PLANNED);
     }
 
-    private void waitForALockWait() throws InterruptedException {
+    private void waitForALockWait(String waitingQuery) throws InterruptedException {
         for (int i = 0; i < 300; i++) {
             Integer waiting = jdbc.queryForObject(
                     "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type='Lock'"
-                            + " AND query LIKE '%FOR SHARE OF t%'",
-                    Integer.class);
+                            + " AND query LIKE '%' || ? || '%'",
+                    Integer.class, waitingQuery);
             if (waiting != null && waiting > 0) return;
             Thread.sleep(50); // NOPMD - poll interval of a bounded wait
         }
-        throw new AssertionError("The claim never waited for the turn lock");
+        throw new AssertionError("No query waited for a lock: " + waitingQuery);
     }
 
     @Test
@@ -680,6 +680,64 @@ class FeedbackConversationReceiptIntegrationTest extends AbstractFeedbackDeliver
         assertThat(copies.findById(copyId)).isEmpty();
     }
 
+    /**
+     * A repeated settlement can hold a claim that it read before another replica settled it and retention deleted the
+     * feedback. Nothing is left to settle, so the repeat ends and needs no further attempt.
+     */
+    @Test
+    void shouldEndTheSettlementOfAClaimWhoseFeedbackWasDeletedSinceItsRead() {
+        var fence = claim();
+        var unconfirmed = receipt(
+                ConversationCopyOutcome.UNCONFIRMED,
+                null,
+                fence.writeStartedAt().plusSeconds(1),
+                "No confirmation");
+        conversationClaims.recordConversationReceipt(workspace.getId(), fence, unconfirmed);
+        retention.purgeWorkspace(workspace.getId(), LATER);
+        assertThat(feedback.findById(conversationId)).isEmpty();
+
+        assertThatCode(() -> conversationClaims.recordConversationReceipt(workspace.getId(), fence, unconfirmed))
+                .doesNotThrowAnyException();
+    }
+
+    /** The deletion commits after the settlement read the feedback and before it gets the feedback's lock. */
+    @Test
+    void shouldEndTheSettlementThatWaitsForTheDeletionOfItsFeedback() throws Exception {
+        var fence = claim();
+        var unconfirmed = receipt(
+                ConversationCopyOutcome.UNCONFIRMED,
+                null,
+                fence.writeStartedAt().plusSeconds(1),
+                "No confirmation");
+        conversationClaims.recordConversationReceipt(workspace.getId(), fence, unconfirmed);
+        CountDownLatch deleted = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        var deletion = CompletableFuture.runAsync(() -> new TransactionTemplate(transactionManager)
+                .executeWithoutResult(status -> {
+                    purge.deleteWorkspaceData(workspace.getId());
+                    deleted.countDown();
+                    try {
+                        assertThat(release.await(30, TimeUnit.SECONDS)).isTrue();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException(e);
+                    }
+                }));
+        assertThat(deleted.await(30, TimeUnit.SECONDS)).isTrue();
+
+        var settlement = CompletableFuture.runAsync(
+                () -> conversationClaims.recordConversationReceipt(workspace.getId(), fence, unconfirmed));
+        try {
+            waitForALockWait("from feedback f");
+        } finally {
+            release.countDown();
+        }
+        deletion.get(30, TimeUnit.SECONDS);
+
+        assertThatCode(() -> settlement.get(30, TimeUnit.SECONDS)).doesNotThrowAnyException();
+        assertThat(feedback.findById(conversationId)).isEmpty();
+    }
+
     /** A workspace purge finishes with a conversation copy that a receipt settled unconfirmed (#5449). */
     @Test
     void shouldLetAWorkspacePurgeFinishWithASettledUnconfirmedConversationCopy() {
@@ -805,7 +863,7 @@ class FeedbackConversationReceiptIntegrationTest extends AbstractFeedbackDeliver
                         new ConversationCopyWriteFence(
                                 conversationId, UUID.randomUUID(), turnId, fence.writeStartedAt()),
                         receipt))
-                .isInstanceOf(RuntimeException.class);
+                .isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> conversationClaims.recordConversationReceipt(
                         workspace.getId(),
                         new ConversationCopyWriteFence(
@@ -821,8 +879,11 @@ class FeedbackConversationReceiptIntegrationTest extends AbstractFeedbackDeliver
                         new ConversationCopyReceipt(
                                 UUID.randomUUID(), null, ConversationCopyOutcome.UNCONFIRMED, receipt.at(), null)))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> conversationClaims.recordConversationReceipt(workspace.getId() + 1, fence, receipt))
-                .isInstanceOf(RuntimeException.class);
+        conversationClaims.recordConversationReceipt(workspace.getId() + 1, fence, receipt);
+        assertThat(chatCopy().getLastError())
+                .as("another workspace has no such feedback")
+                .isNull();
+        assertThat(conversation().getState()).isEqualTo(FeedbackState.UNCONFIRMED);
         assertThat(chatCopy().getWriteStartedAt()).isEqualTo(fence.writeStartedAt());
         assertThat(chatCopy().getPostedAt()).isNull();
     }
