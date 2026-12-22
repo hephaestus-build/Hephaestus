@@ -157,7 +157,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                 UUID.randomUUID().toString(),
                 null);
         people.ensureHuman(identity, name);
-        long account = people.claim(identity);
+        long account = people.claim(identity, null);
         jdbc.update(
                 "INSERT INTO membership(workspace_id,account_id,role) VALUES (?,?,'MEMBER')",
                 workspace.getId(),

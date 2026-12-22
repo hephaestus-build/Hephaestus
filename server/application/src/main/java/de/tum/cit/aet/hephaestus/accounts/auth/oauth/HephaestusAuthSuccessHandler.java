@@ -187,7 +187,9 @@ public class HephaestusAuthSuccessHandler extends SimpleUrlAuthenticationSuccess
             }
             if (intent == null
                     || intent.mode() != AuthIntentCookie.Intent.Mode.LINK
-                    || !("identity_processing_suppressed".equals(code) || "provider_already_linked".equals(code)))
+                    || !("identity_processing_suppressed".equals(code)
+                            || "provider_already_linked".equals(code)
+                            || AccountProvisioningService.IDENTITY_UNCERTAIN.equals(code)))
                 throw e;
             authEventLogger
                     .event(AuthEvent.EventType.IDENTITY_LINKED, AuthEvent.Result.FAILURE)

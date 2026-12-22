@@ -92,6 +92,7 @@ function captureNavigation(): string[] {
 it.each([
 	["identity_processing_suppressed", "This account cannot be connected"],
 	["provider_already_linked", "Another account is already connected"],
+	["identity_uncertain", "We could not confirm that this account is yours"],
 ])("explains a refused link for %s", async (code, name) => {
 	renderRouteAt(`/auth/error?code=${code}`);
 	const heading = await screen.findByRole("heading", { name }, ROUTE_RENDER_WAIT);

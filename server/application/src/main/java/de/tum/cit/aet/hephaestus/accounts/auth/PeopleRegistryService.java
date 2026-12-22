@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.oauth.AccountProvisioningService;
 import de.tum.cit.aet.hephaestus.accounts.auth.oauth.VerifiedAccountClaim;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccount;
@@ -15,6 +16,8 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -23,7 +26,11 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,6 +41,11 @@ import org.springframework.web.server.ResponseStatusException;
 @WorkspaceAgnostic("Exact human identity ownership spans workspaces")
 @RequiredArgsConstructor
 public class PeopleRegistryService implements PeopleRegistry {
+    private static final Logger log = LoggerFactory.getLogger(PeopleRegistryService.class);
+
+    /** The provider's clock and ours can differ, and a member sync can file a person seconds after their account. */
+    private static final Duration CLOCK_DIFFERENCE = Duration.ofMinutes(5);
+
     private final AccountRepository accounts;
     private final IdentityRepository identities;
     private final List<AccountAbsorptionContributor> contributors;
@@ -143,13 +155,16 @@ public class PeopleRegistryService implements PeopleRegistry {
 
     @Override
     @Transactional
-    public long claim(PersonIdentity identity) {
+    public long claim(PersonIdentity identity, @Nullable Instant providerAccountCreatedAt) {
         lockIdentity(identity);
         var row = identities.findByExactKey(identity.providerId(), identity.subject(), identity.teamKey()).stream()
                 .findFirst()
                 .orElseThrow(() -> conflict("This identity has no account to claim."));
         var account = lockedOwner(row);
-        if (account.getStatus() == Account.Status.UNCLAIMED) account.claim();
+        if (account.getStatus() == Account.Status.UNCLAIMED) {
+            requireSamePerson(row, providerAccountCreatedAt);
+            account.claim();
+        }
         if (account.getStatus() != Account.Status.ACTIVE) throw conflict("This account cannot sign in.");
         row.setDisabledAt(null);
         row.setLinkedVia(Identity.LinkedVia.SIGN_IN);
@@ -166,10 +181,12 @@ public class PeopleRegistryService implements PeopleRegistry {
         if (claimedAccountId == unclaimedAccountId) return;
         var sourceIdentities = identities.findByAccount_Id(unclaimedAccountId);
         if (sourceIdentities.isEmpty()) throw conflict("The unclaimed account has no identity.");
-        var sourceKeys = sourceIdentities.stream()
-                .map(i -> PersonIdentity.of(i.getProviderId(), i.getProviderUserKey(), i.getTeamKey()))
-                .toList();
-        if (!sourceKeys.contains(verifiedIdentity)) throw conflict("The verified identity does not own this account.");
+        var sourceKeys = sourceIdentities.stream().map(PeopleRegistryService::keyOf).toList();
+        var claimed = sourceIdentities.stream()
+                .filter(row -> keyOf(row).equals(verifiedIdentity))
+                .findFirst()
+                .orElseThrow(() -> conflict("The verified identity does not own this account."));
+        requireSamePerson(claimed, claim.getProviderAccountCreatedAt());
         identityKeys.holdAndLock(sourceKeys);
         // The keys, then the workspace rows, then the account rows: the order of a member sync (ProviderSyncLocks).
         for (var contributor : contributors) contributor.beforeAbsorb(claimedAccountId, unclaimedAccountId);
@@ -207,6 +224,23 @@ public class PeopleRegistryService implements PeopleRegistry {
         accounts.delete(source);
         // The claim that follows reads the target again, which drops a change that is not in the database yet.
         accounts.flush();
+    }
+
+    /**
+     * Hephaestus files an identity after the provider created its account. A later creation date therefore names another
+     * provider account that got the same user ID. A missing date contradicts nothing.
+     */
+    private static void requireSamePerson(Identity filed, @Nullable Instant providerAccountCreatedAt) {
+        if (providerAccountCreatedAt == null
+                || !providerAccountCreatedAt.isAfter(filed.getLinkedAt().plus(CLOCK_DIFFERENCE))) return;
+        log.warn(
+                "auth.claim: refused, the provider account is newer than the stored identity identityId={}",
+                filed.getId());
+        throw new OAuth2AuthenticationException(AccountProvisioningService.IDENTITY_UNCERTAIN);
+    }
+
+    private static PersonIdentity keyOf(Identity row) {
+        return PersonIdentity.of(row.getProviderId(), row.getProviderUserKey(), row.getTeamKey());
     }
 
     private Account lockedOwner(Identity identity) {

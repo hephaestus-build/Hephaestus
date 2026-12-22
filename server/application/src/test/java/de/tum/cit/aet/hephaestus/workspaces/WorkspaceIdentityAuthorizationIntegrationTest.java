@@ -137,7 +137,7 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
         createWorkspace("identity-hidden", "Hidden", "hidden", AccountType.ORG, owner);
         connectActivitySource(connected, owner.getProvider());
         long providerId = Objects.requireNonNull(owner.getProvider().getId());
-        people.claim(new PersonIdentity(providerId, owner.getNativeId().toString(), null));
+        people.claim(new PersonIdentity(providerId, owner.getNativeId().toString(), null), null);
         long accountId = accountId(owner);
         String token = "mock-jwt-user-sub-" + accountId;
 
@@ -182,7 +182,7 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
         workspace.setPublicActivityEnabled(false);
         workspaces.saveAndFlush(workspace);
         connectActivitySource(workspace, provider);
-        people.claim(new PersonIdentity(providerId, owner.getNativeId().toString(), null));
+        people.claim(new PersonIdentity(providerId, owner.getNativeId().toString(), null), null);
         var account = accounts.findById(accountId(owner)).orElseThrow();
         var accountId = account.getId();
         assertNotNull(accountId);
@@ -242,7 +242,7 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
         var workspace = createWorkspace("identity-profile", "Profile", "profile", AccountType.ORG, namesake);
         ensureMembership(workspace, actor, Membership.WorkspaceRole.MEMBER);
         people.claim(new PersonIdentity(
-                Objects.requireNonNull(provider.getId()), actor.getNativeId().toString(), null));
+                Objects.requireNonNull(provider.getId()), actor.getNativeId().toString(), null), null);
         var account = accounts.findById(accountId(actor)).orElseThrow();
         connectActivitySource(workspace, provider);
         recordIssueOpened(workspace, namesake);

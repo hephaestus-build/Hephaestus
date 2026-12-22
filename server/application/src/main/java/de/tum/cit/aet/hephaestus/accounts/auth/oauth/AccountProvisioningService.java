@@ -19,6 +19,8 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
+import java.time.DateTimeException;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -39,6 +41,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class AccountProvisioningService {
     /** The sign-in refusal code for an account that an instance admin blocked. */
     public static final String ACCOUNT_BLOCKED = "account_blocked";
+
+    /** The refusal code for an unclaimed account that may belong to an earlier holder of the provider's user ID. */
+    public static final String IDENTITY_UNCERTAIN = "identity_uncertain";
 
     private static final Logger log = LoggerFactory.getLogger(AccountProvisioningService.class);
 
@@ -235,6 +240,7 @@ public class AccountProvisioningService {
         String teamId = verifiedIdentity.teamId();
         // A username can change and is not unique (OpenID Connect Core § 5.7), so it grants no bootstrap admin.
         String bootstrapLogin = oidc ? null : loginOf(principal);
+        Instant providerAccountCreatedAt = providerAccountCreatedAt(provider.getType(), principal);
         @Nullable Long linkingAccountId = null;
         if (mode == AuthIntentCookie.Intent.Mode.LINK) {
             if (intent == null || intent.linkingAccountId() == null) {
@@ -259,14 +265,15 @@ public class AccountProvisioningService {
             if (linkingAccountId != null && accountId != linkingAccountId) {
                 if (account.getStatus() != Account.Status.UNCLAIMED)
                     throw new AccountLinkConflictException(registrationId, subject, accountId);
-                people.absorbUnclaimed(new VerifiedAccountClaim(linkingAccountId, accountId, verifiedIdentity));
+                people.absorbUnclaimed(new VerifiedAccountClaim(
+                        linkingAccountId, accountId, verifiedIdentity, providerAccountCreatedAt));
                 // Bulk absorption can detach the identity read before the move.
                 accountId = linkingAccountId;
                 account = accountRepository.findById(accountId).orElseThrow();
                 absorbed = true;
             }
             if ((absorbed || account.getStatus() == Account.Status.UNCLAIMED || reactivated)
-                    && people.claim(verifiedIdentity) != accountId) {
+                    && people.claim(verifiedIdentity, providerAccountCreatedAt) != accountId) {
                 throw new OAuth2AuthenticationException("identity_processing_suppressed");
             }
             requireActiveAccountForWrite(accountId);
@@ -287,9 +294,10 @@ public class AccountProvisioningService {
                     .requireAccountId();
             requireActiveAccountForWrite(linkingAccountId);
             if (sourceId != linkingAccountId) {
-                people.absorbUnclaimed(new VerifiedAccountClaim(linkingAccountId, sourceId, verifiedIdentity));
+                people.absorbUnclaimed(new VerifiedAccountClaim(
+                        linkingAccountId, sourceId, verifiedIdentity, providerAccountCreatedAt));
             }
-            people.claim(verifiedIdentity);
+            people.claim(verifiedIdentity, providerAccountCreatedAt);
             Account account = accountRepository.findById(linkingAccountId).orElseThrow();
             var linked = identityRepository
                     .findActiveByProviderSubject(providerId, subject, teamId)
@@ -311,7 +319,7 @@ public class AccountProvisioningService {
             account.setPrimaryEmailVerifiedAt(clock.instant());
         }
         Identity newLink = newIdentity(account, providerId, subject, teamId);
-        Account created = accountJitCreator.create(account, newLink);
+        Account created = accountJitCreator.create(account, newLink, providerAccountCreatedAt);
         log.info(
                 "auth.success: resolved accountId={} via provider={} emailVerified={}",
                 created.getId(),
@@ -399,6 +407,22 @@ public class AccountProvisioningService {
                     registrationId);
         }
         return account;
+    }
+
+    /**
+     * When the provider created the account that signed in. GitHub and GitLab state it in the user that every sign-in
+     * reads. The other providers state no date that Hephaestus reads, so nothing can contradict a claim there.
+     */
+    private static @Nullable Instant providerAccountCreatedAt(
+            LoginProvider.ProviderType provider, OAuth2User principal) {
+        if (provider != LoginProvider.ProviderType.GITHUB && provider != LoginProvider.ProviderType.GITLAB) return null;
+        String createdAt = stringAttr(principal, "created_at");
+        if (createdAt == null) return null;
+        try {
+            return Instant.parse(createdAt);
+        } catch (DateTimeException notADate) {
+            return null;
+        }
     }
 
     private static @Nullable String loginOf(OAuth2User principal) {

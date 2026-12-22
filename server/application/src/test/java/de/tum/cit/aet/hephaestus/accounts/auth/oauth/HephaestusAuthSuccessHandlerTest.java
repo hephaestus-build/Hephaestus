@@ -285,7 +285,7 @@ class HephaestusAuthSuccessHandlerTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"identity_processing_suppressed", "provider_already_linked"})
+    @ValueSource(strings = {"identity_processing_suppressed", "provider_already_linked", "identity_uncertain"})
     void refusedLinkShowsTheReasonWithoutIssuingASession(String code) throws Exception {
         when(authIntentCookie.read(any())).thenReturn(AuthIntentCookie.Intent.link(42L, "/settings"));
         when(identityLinkAuthentication.resolveAuthenticatedAccountId(any())).thenReturn(42L);

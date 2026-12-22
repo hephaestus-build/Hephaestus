@@ -120,8 +120,14 @@ The model trusts these principals:
 - PostgreSQL administrator.
 - Instance encryption key.
 - Configured instance admins.
+- Operator of each enabled login provider.
 
-Their compromise is outside the isolation guarantees described here.
+Hephaestus accepts the answer of a login provider as proof of identity.
+Therefore, the operator of a provider can sign in as any person who uses that provider, also as an instance admin.
+By default, the Helm chart also requires a [passkey](./passkeys) for instance administration.
+Enable only providers whose operator you trust with every account that uses them.
+
+The compromise of a trusted principal is outside the isolation guarantees described here.
 
 ## Mitigations index
 

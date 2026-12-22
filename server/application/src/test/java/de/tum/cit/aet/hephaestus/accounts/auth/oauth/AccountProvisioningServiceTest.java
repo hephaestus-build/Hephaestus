@@ -94,7 +94,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
         lenient().when(loginProviderRepository.findByRegistrationId(any())).thenReturn(Optional.of(githubProvider));
         lenient().when(gitProviderRegistry.resolveProviderId(any(), any())).thenReturn(PROVIDER_ID);
         lenient().when(accountRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        lenient().when(accountJitCreator.create(any(), any())).thenAnswer(inv -> {
+        lenient().when(accountJitCreator.create(any(), any(), any())).thenAnswer(inv -> {
             Account created = inv.getArgument(0);
             created.setId(101L);
             return created;
@@ -131,7 +131,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
 
         verify(identityRepository, never()).save(any());
         verify(accountRepository, never()).findById(anyLong());
-        verify(accountJitCreator, never()).create(any(), any());
+        verify(accountJitCreator, never()).create(any(), any(), any());
     }
 
     @Test
@@ -142,7 +142,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
                         "slack", "U123", principal(), AuthIntentCookie.Intent.login(null, null)))
                 .isInstanceOf(LinkOnlyProviderLoginException.class);
 
-        verify(accountJitCreator, never()).create(any(), any());
+        verify(accountJitCreator, never()).create(any(), any(), any());
         verify(identityRepository, never()).save(any());
     }
 
@@ -166,7 +166,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
                         "outline", "0aa1bb2c-user", principal(), AuthIntentCookie.Intent.login(null, null)))
                 .isInstanceOf(LinkOnlyProviderLoginException.class);
 
-        verify(accountJitCreator, never()).create(any(), any());
+        verify(accountJitCreator, never()).create(any(), any(), any());
         verify(identityRepository, never()).save(any());
     }
 
@@ -303,7 +303,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
         service.resolveOrProvision("github", "sub-1", principal(), AuthIntentCookie.Intent.login(null, null));
 
         ArgumentCaptor<Account> saved = ArgumentCaptor.forClass(Account.class);
-        verify(accountJitCreator).create(saved.capture(), any());
+        verify(accountJitCreator).create(saved.capture(), any(), any());
         assertThat(saved.getValue().getPrimaryEmail()).isEqualTo("u@v.de");
         assertThat(saved.getValue().getPrimaryEmailVerifiedAt()).isEqualTo(NOW);
     }
@@ -318,7 +318,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
         service.resolveOrProvision("github", "sub-1", principal(), AuthIntentCookie.Intent.login(null, null));
 
         ArgumentCaptor<Account> saved = ArgumentCaptor.forClass(Account.class);
-        verify(accountJitCreator).create(saved.capture(), any());
+        verify(accountJitCreator).create(saved.capture(), any(), any());
         assertThat(saved.getValue().getPrimaryEmail()).isEqualTo("u@v.de");
         assertThat(saved.getValue().getPrimaryEmailVerifiedAt()).isNull();
     }
@@ -330,7 +330,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
                 .thenReturn(Optional.empty());
         when(verifiedEmailResolver.resolve(eq(ProviderType.GITHUB), any()))
                 .thenReturn(new VerifiedEmailResolver.ResolvedEmail("u@v.de", true));
-        doReturn(winner).when(accountJitCreator).create(any(), any());
+        doReturn(winner).when(accountJitCreator).create(any(), any(), any());
 
         var result =
                 service.resolveOrProvision("github", "sub-1", principal(), AuthIntentCookie.Intent.login(null, null));
@@ -348,7 +348,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
                 .thenReturn(new VerifiedEmailResolver.ResolvedEmail("u@v.de", true));
         doThrow(new DataIntegrityViolationException("invalid persisted identity"))
                 .when(accountJitCreator)
-                .create(any(), any());
+                .create(any(), any(), any());
 
         assertThatThrownBy(() -> service.resolveOrProvision(
                         "github", "sub-1", principal(), AuthIntentCookie.Intent.login(null, null)))
@@ -409,7 +409,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
         service.resolveOrProvision("github", "777", principal(), AuthIntentCookie.Intent.login(null, null));
 
         var link = ArgumentCaptor.forClass(Identity.class);
-        verify(accountJitCreator).create(any(), link.capture());
+        verify(accountJitCreator).create(any(), link.capture(), any());
     }
 
     @Test
@@ -506,7 +506,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
                 .thenReturn(false);
         assertThatThrownBy(() -> service.resolveOrProvision("github", "42", mock(OAuth2User.class), null))
                 .isInstanceOf(OAuth2AuthenticationException.class);
-        verify(accountJitCreator, never()).create(any(), any());
+        verify(accountJitCreator, never()).create(any(), any(), any());
         verify(identityRepository, never()).save(any());
     }
 }

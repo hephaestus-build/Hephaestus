@@ -24,6 +24,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.restclient.RestTemplateBuilder;
 import org.springframework.mock.env.MockEnvironment;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.client.endpoint.OAuth2AuthorizationCodeGrantRequest;
@@ -34,6 +35,7 @@ import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationExchange;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationResponse;
+import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.reactive.function.client.WebClient;
 
@@ -83,12 +85,19 @@ class AuthSecurityConfigGuardedClientsTest extends BaseUnitTest {
         assertNotNull(user);
         assertThat(user.getName()).isEqualTo("stable-id");
         assertThat(user.getAttributes()).containsOnlyKeys("id");
-        var clients = AuthSecurityConfig.loginClients(id -> registration);
-        var client = new OAuth2AuthorizedClient(registration, user.getName(), token);
+    }
+
+    @Test
+    void shouldKeepNoProviderTokensOfAFinishedSignIn() {
+        var token = new OAuth2AccessToken(OAuth2AccessToken.TokenType.BEARER, "token", Instant.now(), null);
+        var user = new DefaultOAuth2User(List.of(new SimpleGrantedAuthority("ROLE_USER")), Map.of("id", "17"), "id");
+        var clients = AuthSecurityConfig.discardedLoginClients();
+
         clients.saveAuthorizedClient(
-                client, new OAuth2AuthenticationToken(user, user.getAuthorities(), registration.getRegistrationId()));
-        assertThat(clients.<OAuth2AuthorizedClient>loadAuthorizedClient(
-                        registration.getRegistrationId(), user.getName()))
+                new OAuth2AuthorizedClient(registration(), "17", token),
+                new OAuth2AuthenticationToken(user, user.getAuthorities(), "gitlab"));
+
+        assertThat(clients.<OAuth2AuthorizedClient>loadAuthorizedClient("gitlab", "17"))
                 .isNull();
     }
 

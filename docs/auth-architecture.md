@@ -40,7 +40,9 @@ The full issuer and subject identify the account ([ADR 0187, rule 4](decisions/0
 
 Each [`identity`](./auth-glossary.md) row keys an account to one provider user by
 `(provider_id, provider_user_key, team_key)`. Roster sync creates an unclaimed account for each new
-provider user, and sign-in claims it. Slack identity resolution and account erasure use
+provider user, and sign-in claims it.
+[A provider account that is newer than the stored identity](./admin/instance-admin.mdx#check-of-a-first-sign-in)
+cannot claim it. `PeopleRegistryService` checks this in the two writes that hand over an unclaimed account. Slack identity resolution and account erasure use
 this key rather than comparing login names.
 
 An active link to a claimed account prevents another account from linking the same identity.

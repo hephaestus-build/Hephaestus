@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 
+import { LegalLink } from "@/areas/accounts/auth/LegalLinks";
 import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
@@ -11,11 +12,18 @@ const ALREADY_CONNECTED = {
 		"That provider identity is already connected to another account. Sign in with the original account instead.",
 };
 
+interface ErrorCopy {
+	title: string;
+	description: string;
+	/** The privacy contact decides the case, and this page is all that the person can open: link the notice that names them. */
+	privacyContact?: boolean;
+}
+
 /**
  * PII-free copy keyed by the server's auth-failure codes. A `Map` rather than an object literal, so
  * a code such as `toString` or `__proto__` cannot reach an inherited value.
  */
-const ERROR_COPY = new Map<string, { title: string; description: string }>([
+const ERROR_COPY = new Map<string, ErrorCopy>([
 	[
 		"oauth_failure",
 		{
@@ -70,6 +78,15 @@ const ERROR_COPY = new Map<string, { title: string; description: string }>([
 		},
 	],
 	[
+		"identity_uncertain",
+		{
+			title: "We could not confirm that this account is yours",
+			description:
+				"Hephaestus already has data for your user ID at this provider, and it may belong to someone else. Write to your instance’s privacy contact.",
+			privacyContact: true,
+		},
+	],
+	[
 		"provider_already_linked",
 		{
 			title: "Another account is already connected",
@@ -117,7 +134,7 @@ const ERROR_COPY = new Map<string, { title: string; description: string }>([
 	],
 ]);
 
-const GENERIC_ERROR = {
+const GENERIC_ERROR: ErrorCopy = {
 	title: "We could not sign you in",
 	description: "Try again. If it keeps failing, contact your instance operator.",
 };
@@ -134,7 +151,7 @@ export interface AuthErrorPageProps {
 
 /** Where the server sends a sign-in or account connection that it refused. */
 export function AuthErrorPage({ code, next }: AuthErrorPageProps) {
-	const { title, description } =
+	const { title, description, privacyContact } =
 		(hasText(code) ? ERROR_COPY.get(code) : undefined) ?? GENERIC_ERROR;
 	return (
 		<div className="flex min-h-svh flex-col items-center justify-center gap-6 bg-background p-6">
@@ -144,6 +161,11 @@ export function AuthErrorPage({ code, next }: AuthErrorPageProps) {
 				<CardHeader>
 					<h1 className="text-xl font-semibold tracking-tight">{title}</h1>
 					<CardDescription>{description}</CardDescription>
+					{privacyContact === true && (
+						<CardDescription>
+							Find the contact in the <LegalLink to="/privacy">privacy notice</LegalLink>.
+						</CardDescription>
+					)}
 				</CardHeader>
 				<CardContent>
 					{next.kind === "confirm-access" ? (

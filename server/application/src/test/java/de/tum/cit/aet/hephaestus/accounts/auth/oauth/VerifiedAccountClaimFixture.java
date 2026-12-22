@@ -8,6 +8,6 @@ public final class VerifiedAccountClaimFixture {
     private VerifiedAccountClaimFixture() {}
 
     public static VerifiedAccountClaim verifiedClaim(long claimed, long unclaimed, PersonIdentity identity) {
-        return new VerifiedAccountClaim(claimed, unclaimed, identity);
+        return new VerifiedAccountClaim(claimed, unclaimed, identity, null);
     }
 }

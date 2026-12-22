@@ -374,4 +374,48 @@ Contributor details belong in [Instance administration implementation](/contribu
 Roster sync can create an Unclaimed human account with membership before the person signs in.
 It creates no sign-in credential and gives bots no account.
 A verified sign-in claims the existing identity rather than creating another developer.
+The provider and its user ID select the identity, never an email address.
 Account choices apply across connected identities and workspaces.
+
+### Check of a first sign-in
+
+GitHub and GitLab state when they created the account that signs in.
+At the first sign-in, or when a signed-in person connects the account, Hephaestus compares that date with the date when it stored the identity.
+If the provider account is more than 5 minutes newer, the identity can belong to another person, so Hephaestus refuses.
+The unclaimed account and its data stay unchanged, and the person gets no session, role or connected account.
+The person sees **We could not confirm that this account is yours**, with a link to your privacy notice.
+
+For an OpenID Connect, Slack or Outline identity, Hephaestus reads no such date and makes no check.
+It also accepts the sign-in if GitHub or GitLab states no date.
+Therefore, do not rely on this check after a rebuild. Follow [After you rebuild a provider](#after-you-rebuild-a-provider).
+
+To answer a person whom Hephaestus refused:
+
+1. In the audit log of the instance, find the **Failed sign-in** with the reason `identity_uncertain`.
+   For a signed-in person, find the failed **Sign-in account connected** with the same reason.
+2. In the server log, find `auth.claim: refused` at the same time.
+   It gives the `identityId`, which is the `id` in the table `identity`.
+3. Ask the administrator of the provider whether the user ID belonged to another person before.
+4. If it did, follow [After you rebuild a provider](#after-you-rebuild-a-provider).
+   Never give the person the data of the unclaimed account.
+5. If it did not, compare the clocks of the provider and of the server.
+
+Hephaestus has no control that accepts a refused identity.
+The person can use another login provider of the instance.
+
+### After you rebuild a provider
+
+A provider that you install again can give a user ID to another person.
+A restore from an old backup can do the same for the accounts that the backup does not have.
+Hephaestus knows a provider by its address, so another login provider for the same address uses the same identities.
+
+1. Before people can sign in to the rebuilt provider, give it a host name that Hephaestus did not use before.
+   Do not use the old host name again.
+2. Open **Instance administration → Login providers**.
+3. Add a login provider with the new address and a new registration ID.
+4. Disable the old login provider.
+5. Tell people that their first sign-in at the rebuilt provider creates a new account.
+   A person who can still sign in to the existing account can connect the new provider in [User settings](/user/user-settings#connected-accounts) instead.
+
+If the old provider was the only one, no admin can sign in for step 2.
+[Add an OpenID Connect provider from the Helm chart](./sign-in-with-openid-connect.mdx#add-it-from-the-helm-chart-instead) first, and name its admin in `config.auth.bootstrapAdmins`.
