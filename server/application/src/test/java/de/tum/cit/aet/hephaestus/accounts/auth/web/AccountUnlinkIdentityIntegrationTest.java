@@ -222,7 +222,8 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
 
         var disabled = identityRepository.findById(persistedId(github.getId())).orElseThrow();
         assertThat(disabled.getDisabledAt()).isNotNull();
-        long claimed = people.claim(new PersonIdentity(disabled.getProviderId(), disabled.getProviderUserKey(), null), null);
+        long claimed =
+                people.claim(new PersonIdentity(disabled.getProviderId(), disabled.getProviderUserKey(), null), null);
         assertThat(claimed).isEqualTo(persistedId(account.getId()));
         var relinked = identityRepository.findById(persistedId(github.getId())).orElseThrow();
         assertThat(relinked.getDisabledAt()).isNull();

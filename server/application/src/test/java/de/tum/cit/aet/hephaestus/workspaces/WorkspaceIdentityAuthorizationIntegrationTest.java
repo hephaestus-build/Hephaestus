@@ -241,8 +241,12 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
         var actor = userRepository.saveAndFlush(TestUserFactory.createUser(989L, "shared-profile", provider));
         var workspace = createWorkspace("identity-profile", "Profile", "profile", AccountType.ORG, namesake);
         ensureMembership(workspace, actor, Membership.WorkspaceRole.MEMBER);
-        people.claim(new PersonIdentity(
-                Objects.requireNonNull(provider.getId()), actor.getNativeId().toString(), null), null);
+        people.claim(
+                new PersonIdentity(
+                        Objects.requireNonNull(provider.getId()),
+                        actor.getNativeId().toString(),
+                        null),
+                null);
         var account = accounts.findById(accountId(actor)).orElseThrow();
         connectActivitySource(workspace, provider);
         recordIssueOpened(workspace, namesake);

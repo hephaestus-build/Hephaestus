@@ -181,7 +181,8 @@ public class PeopleRegistryService implements PeopleRegistry {
         if (claimedAccountId == unclaimedAccountId) return;
         var sourceIdentities = identities.findByAccount_Id(unclaimedAccountId);
         if (sourceIdentities.isEmpty()) throw conflict("The unclaimed account has no identity.");
-        var sourceKeys = sourceIdentities.stream().map(PeopleRegistryService::keyOf).toList();
+        var sourceKeys =
+                sourceIdentities.stream().map(PeopleRegistryService::keyOf).toList();
         var claimed = sourceIdentities.stream()
                 .filter(row -> keyOf(row).equals(verifiedIdentity))
                 .findFirst()
