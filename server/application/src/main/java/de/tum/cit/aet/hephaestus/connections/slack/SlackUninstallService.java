@@ -11,6 +11,8 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
@@ -48,6 +50,7 @@ class SlackUninstallService implements SlackRemoval {
     static final Duration SETTLING = Duration.ofMinutes(1);
 
     private final ConnectionService connectionService;
+    private final ConnectionLifecycle connectionLifecycle;
     private final ConnectionCommands connectionCommands;
     private final CredentialReader credentials;
     private final SlackTokenCheck tokens;
@@ -59,6 +62,7 @@ class SlackUninstallService implements SlackRemoval {
 
     SlackUninstallService(
             ConnectionService connectionService,
+            ConnectionLifecycle connectionLifecycle,
             ConnectionCommands connectionCommands,
             CredentialReader credentials,
             SlackTokenCheck tokens,
@@ -68,6 +72,7 @@ class SlackUninstallService implements SlackRemoval {
             TransactionTemplate transactions,
             Clock clock) {
         this.connectionService = connectionService;
+        this.connectionLifecycle = connectionLifecycle;
         this.connectionCommands = connectionCommands;
         this.credentials = credentials;
         this.tokens = tokens;
@@ -105,7 +110,7 @@ class SlackUninstallService implements SlackRemoval {
                     .map(BearerToken.class::cast)
                     .orElseThrow(() -> new IllegalStateException("No stored bot token to check with Slack"));
             if (tokens.isRevoked(teamId, token)) {
-                var request = new ConnectionService.TransitionRequest(
+                var request = new TransitionRequest(
                         IntegrationState.UNINSTALLED,
                         "app_uninstalled".equalsIgnoreCase(eventType) ? "APP_UNINSTALLED" : "TOKENS_REVOKED",
                         "SLACK",
@@ -119,15 +124,11 @@ class SlackUninstallService implements SlackRemoval {
         });
     }
 
-    private void remove(
-            IntegrationRef ref,
-            Connection connection,
-            ConnectionGrant refused,
-            ConnectionService.TransitionRequest request) {
+    private void remove(IntegrationRef ref, Connection connection, ConnectionGrant refused, TransitionRequest request) {
         transactions.executeWithoutResult(status -> {
             if (!DeliveryInbox.claim(STEP)) return;
             // Slack sends both notices for one removal, in any order. Only the one that ends the connection reports it.
-            connectionService
+            connectionLifecycle
                     .uninstallFromProvider(connection, request, refused)
                     .ifPresent(ended -> {
                         long connectionId = ended.getId();

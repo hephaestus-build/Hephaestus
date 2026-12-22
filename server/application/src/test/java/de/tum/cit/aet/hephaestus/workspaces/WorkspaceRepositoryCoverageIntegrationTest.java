@@ -18,8 +18,8 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerTok
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.InstallationRepositoryEnumerator;
@@ -137,7 +137,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     private RepositorySyncTargets workspaceSyncTargetProvider;
 
     @Autowired
-    private ConnectionService connectionService;
+    private ConnectionLifecycle connectionLifecycle;
 
     @Autowired
     private ScmWorkspaceContentEraser scmWorkspaceContentEraser;
@@ -548,9 +548,9 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                                     connection.getId()))
                             .isEqualTo(connection.getId());
                 });
-                connectionService.transition(
+                connectionLifecycle.transition(
                         connection,
-                        new ConnectionService.TransitionRequest(
+                        new ConnectionLifecycle.TransitionRequest(
                                 IntegrationState.UNINSTALLED,
                                 "DISCONNECT",
                                 "SYSTEM",
@@ -559,9 +559,9 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                                 "Disconnected"));
                 Connection disconnected =
                         connectionRepository.findById(connection.getId()).orElseThrow();
-                connectionService.transition(
+                connectionLifecycle.transition(
                         disconnected,
-                        new ConnectionService.TransitionRequest(
+                        new ConnectionLifecycle.TransitionRequest(
                                 IntegrationState.ACTIVE,
                                 "INITIATE",
                                 "SYSTEM",
@@ -1012,9 +1012,9 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 })
                 .when(strategy)
                 .eraseLocalData(any());
-        connectionService.disconnect(
+        connectionLifecycle.disconnect(
                 connection,
-                new ConnectionService.TransitionRequest(
+                new ConnectionLifecycle.TransitionRequest(
                         IntegrationState.UNINSTALLED,
                         "DISCONNECT",
                         "SYSTEM",

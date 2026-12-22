@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerTok
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService.TransitionRequest;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -52,6 +52,12 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     private ConnectionService service;
 
     @Autowired
+    private ConnectionLifecycle connectionLifecycle;
+
+    @Autowired
+    private ReplaceToken tokens;
+
+    @Autowired
     private RepositoryToMonitorRepository monitors;
 
     @Autowired
@@ -69,7 +75,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRejectAnUnverifiedRevivalWithoutChangingTheConnectionOrItsAudit() {
         var original = connection();
-        var stopped = service.transition(
+        var stopped = connectionLifecycle.transition(
                 original,
                 request(
                         IntegrationState.UNINSTALLED,
@@ -78,7 +84,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
                         "Disconnected"));
         long generation = stopped.getLifecycleGeneration();
         long credentialGeneration = stopped.getCredentialsGeneration();
-        assertThatThrownBy(() -> service.transition(
+        assertThatThrownBy(() -> connectionLifecycle.transition(
                         stopped,
                         request(
                                 IntegrationState.ACTIVE,
@@ -104,7 +110,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         var oldMonitor = monitor(original, "before");
         var calls = new AtomicInteger();
         var disconnect = request(IntegrationState.UNINSTALLED, "DISCONNECT", correlation, "Disconnected");
-        var stopped = service.disconnectForErasure(original, disconnect, () -> {
+        var stopped = connectionLifecycle.disconnectForErasure(original, disconnect, () -> {
             calls.incrementAndGet();
             monitors.deleteById(oldMonitor.getId());
         });
@@ -112,7 +118,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         var active = Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
             var row = current(stopped);
             row.setCredentials(new BearerToken("new-generation", null), credentials);
-            return service.transition(
+            return connectionLifecycle.transition(
                     row,
                     request(
                             IntegrationState.ACTIVE,
@@ -125,7 +131,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         var replacementMonitor = monitor(active, "after");
         long generation = active.getLifecycleGeneration();
         long credentialGeneration = active.getCredentialsGeneration();
-        var replay = service.disconnectForErasure(active, disconnect, () -> {
+        var replay = connectionLifecycle.disconnectForErasure(active, disconnect, () -> {
             calls.incrementAndGet();
             monitors.deleteById(replacementMonitor.getId());
         });
@@ -146,10 +152,10 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheReasonGenerationAndAuditWhenTheSameStateIsRequestedAgain() {
         var original = connection();
-        var stopped = service.transition(
+        var stopped = connectionLifecycle.transition(
                 original, request(IntegrationState.UNINSTALLED, "UNINSTALL", "first", "Disconnected"));
-        var repeated =
-                service.transition(stopped, request(IntegrationState.UNINSTALLED, "UNINSTALL", "different", "Ignored"));
+        var repeated = connectionLifecycle.transition(
+                stopped, request(IntegrationState.UNINSTALLED, "UNINSTALL", "different", "Ignored"));
         var current = current(repeated);
         assertThat(current.getStateReason()).isEqualTo("Disconnected");
         assertThat(current.getLifecycleGeneration()).isEqualTo(stopped.getLifecycleGeneration());
@@ -222,7 +228,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     }
 
     private void disconnect(Connection connection, String correlation) {
-        service.disconnect(
+        connectionLifecycle.disconnect(
                 connection,
                 request(IntegrationState.UNINSTALLED, "DISCONNECT", correlation, "Disconnected"),
                 mock(ConnectionStrategy.class));
@@ -230,7 +236,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
 
     private Optional<BearerTokenReplacement> replaceToken(
             Connection connection, String token, @Nullable ConnectionGrant expected) {
-        return service.rotateBearerToken(
+        return tokens.replace(
                 connection.getWorkspace().getId(), IntegrationKind.GITHUB, new BearerToken(token, null), expected);
     }
 

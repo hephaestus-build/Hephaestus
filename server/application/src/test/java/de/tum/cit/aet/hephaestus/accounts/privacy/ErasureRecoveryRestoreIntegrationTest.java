@@ -39,8 +39,8 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
@@ -155,7 +155,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     private ConnectionRepository connections;
 
     @Autowired
-    private ConnectionService connectionService;
+    private ConnectionLifecycle connectionLifecycle;
 
     @Autowired
     private CredentialBundleConverter credentials;
@@ -272,9 +272,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldDisconnectAgainAConnectionThatARestoreBroughtBack() throws Exception {
         var backup = Backup.of(jdbc, workspace.getId());
-        connectionService.disconnect(
+        connectionLifecycle.disconnect(
                 connection,
-                ConnectionService.TransitionRequest.byAccount(
+                ConnectionLifecycle.TransitionRequest.byAccount(
                         IntegrationState.UNINSTALLED,
                         "DISCONNECT",
                         "ADMIN",

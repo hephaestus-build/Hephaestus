@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
@@ -23,19 +24,19 @@ public class ConnectionPurgeContributor implements WorkspacePurgeContributor {
 
     private final ConnectionRepository connectionRepository;
     private final ConnectionAuditRepository audits;
-    private final ConnectionService connectionService;
+    private final ConnectionLifecycle connectionLifecycle;
     private final ObjectProvider<ProviderTeardown> providerTeardown;
     private final Map<IntegrationKind, ConnectionStrategy> strategies;
 
     public ConnectionPurgeContributor(
             ConnectionRepository connectionRepository,
             ConnectionAuditRepository audits,
-            ConnectionService connectionService,
+            ConnectionLifecycle connectionLifecycle,
             ObjectProvider<ProviderTeardown> providerTeardown,
             List<ConnectionStrategy> strategyBeans) {
         this.connectionRepository = connectionRepository;
         this.audits = audits;
-        this.connectionService = connectionService;
+        this.connectionLifecycle = connectionLifecycle;
         this.providerTeardown = providerTeardown;
         this.strategies = new EnumMap<>(IntegrationKind.class);
         for (ConnectionStrategy strategy : strategyBeans) {
@@ -57,9 +58,9 @@ public class ConnectionPurgeContributor implements WorkspacePurgeContributor {
                 continue;
             }
             ConnectionStrategy strategy = strategies.get(c.getKind());
-            connectionService.disconnectForErasure(
+            connectionLifecycle.disconnectForErasure(
                     c,
-                    new ConnectionService.TransitionRequest(
+                    new TransitionRequest(
                             IntegrationState.UNINSTALLED,
                             "WORKSPACE_PURGED",
                             "SYSTEM",

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
@@ -15,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
+import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.SecurityRetentionDeletionProof;
@@ -117,6 +119,7 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
                 connections,
                 credentials,
                 beans.getBeanProvider(ProviderResourceAdapter.class),
+                new PublicApiUrls(AuthPropertiesFixture.defaults()),
                 mock(WorkspaceSummaryQuery.class),
                 clock);
         ReflectionTestUtils.setField(repairs, "entityManager", Objects.requireNonNull(entities));
@@ -620,20 +623,6 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
         @Override
         public IntegrationKind kind() {
             return IntegrationKind.OUTLINE;
-        }
-
-        @Override
-        public List<Resource> resources(
-                IntegrationRef ref, ConnectionConfig config, @Nullable CredentialBundle credential) {
-            if (!(config instanceof ConnectionConfig.OutlineConfig outline) || outline.webhookSubscriptionId() == null)
-                return List.of();
-            return List.of(new Resource(
-                    kind(),
-                    "https://outline.example.test",
-                    ResourceType.SUBSCRIPTION,
-                    "",
-                    outline.webhookSubscriptionId(),
-                    "ownership"));
         }
 
         @Override

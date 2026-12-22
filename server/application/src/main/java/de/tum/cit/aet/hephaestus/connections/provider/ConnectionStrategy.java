@@ -9,8 +9,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import java.net.URI;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
-import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -93,12 +93,10 @@ public interface ConnectionStrategy extends CapabilityImplementation {
         record Install(CredentialBundle credentials, String instanceKey, ConnectionConfig config) implements Inline {}
 
         /**
-         * Reuse the disconnected source and its scope. The operation must be pure. The transaction applies it
-         * once to check resource ownership and again after it locks and refreshes the connection.
+         * Reuse the disconnected source and its scope. Its settings are read in the transaction that connects it, so a
+         * change after the credential check is kept.
          */
-        record ReconnectSource(
-                CredentialBundle credentials, String instanceKey, UnaryOperator<ConnectionConfig> reconfigure)
-                implements Inline {}
+        record ReconnectSource(CredentialBundle credentials, String instanceKey) implements Inline {}
     }
 
     sealed interface ConnectFinalization permits ConnectFinalization.Completed, ConnectFinalization.Failed {
@@ -125,6 +123,15 @@ public interface ConnectionStrategy extends CapabilityImplementation {
             /** 3-arg overload for strategies that don't need to upgrade the config blob. */
             public Completed(String instanceKey, @Nullable CredentialBundle credentials, @Nullable String displayName) {
                 this(instanceKey, credentials, displayName, null);
+            }
+
+            /** An installation of the GitHub App {@code appId} on the account {@code login}. It has no credential. */
+            public static Completed ofGitHubInstallation(long installationId, long appId, String login) {
+                return new Completed(
+                        Long.toString(installationId),
+                        null,
+                        login,
+                        new ConnectionConfig.GitHubAppConfig(installationId, appId, login, null, Set.of()));
             }
         }
 

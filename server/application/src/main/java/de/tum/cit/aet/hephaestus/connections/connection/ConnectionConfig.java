@@ -89,6 +89,11 @@ public sealed interface ConnectionConfig
         }
     }
 
+    /** The same source and scope with a new credential. */
+    default ConnectionConfig reconnected() {
+        return this;
+    }
+
     default ConnectionConfig updatedBy(UnaryOperator<ConnectionConfig> mutator) {
         ConnectionConfig next = Objects.requireNonNull(mutator.apply(this), "Connection config");
         if (!next.getClass().equals(getClass()))
@@ -310,6 +315,12 @@ public sealed interface ConnectionConfig
                     failure);
         }
 
+        /** The new token has no health history and must not take over a group hook pending removal. */
+        @Override
+        public GitLabConfig reconnected() {
+            return withTokenMetadata(null).withGitlabWebhookId(null);
+        }
+
         public GitLabConfig withTokenMetadata(@Nullable GitLabTokenMetadata metadata) {
             return new GitLabConfig(
                     serverUrl,
@@ -428,11 +439,13 @@ public sealed interface ConnectionConfig
             return new GitLabProjectExclusions(ids, receipts);
         }
 
-        /** Keeps the project excluded and spends its receipt once the retained work is removed. */
-        public GitLabProjectExclusions withoutStopReceipt(long nativeId) {
+        /** Keeps the project excluded with its receipt spent, as it is once the retained work is removed. */
+        public GitLabProjectExclusions stopWithoutReceipt(long nativeId) {
+            Set<Long> ids = new HashSet<>(nativeIds);
+            ids.add(nativeId);
             Map<Long, UUID> receipts = new HashMap<>(stopReceipts);
             receipts.remove(nativeId);
-            return new GitLabProjectExclusions(nativeIds, receipts);
+            return new GitLabProjectExclusions(ids, receipts);
         }
 
         public GitLabProjectExclusions include(long nativeId) {

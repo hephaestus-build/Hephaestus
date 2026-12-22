@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
@@ -13,8 +14,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAuditRows;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -91,7 +92,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
     private ConnectionRepository connectionRepository;
 
     @Autowired
-    private ConnectionService connectionService;
+    private ConnectWorkspace connect;
+
+    @Autowired
+    private ConnectionLifecycle connectionLifecycle;
 
     @Autowired
     private RepositoryRepository repositoryRepository;
@@ -551,11 +555,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         Workspace workspace =
                 createWorkspace("repo-conflict", "Repo Conflict", "repo-conflict", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
-        connectionService.provisionPatConnection(
-                workspace,
-                IntegrationKind.GITHUB,
-                "pat",
-                new ConnectionConfig.GitHubPatConfig("repo-conflict", null, Set.of()),
+        connect.withGitHubToken(
+                workspace.getId(),
+                "repo-conflict",
+                null,
                 "ghp_dummy_token_for_test",
                 "repo-conflict-" + workspace.getId());
 
@@ -825,11 +828,11 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         ensureOwnerMembership(gitHub);
         seedGitHubAppConnection(gitHub);
         Workspace disconnected = seedActiveGitLabWorkspace("selection-disconnected", 7601L);
-        connectionService.transition(
+        connectionLifecycle.transition(
                 connectionRepository
                         .findActive(disconnected.getId(), IntegrationKind.GITLAB)
                         .orElseThrow(),
-                new ConnectionService.TransitionRequest(
+                new ConnectionLifecycle.TransitionRequest(
                         IntegrationState.UNINSTALLED,
                         "TEST_DISCONNECTED",
                         "SYSTEM",

@@ -247,7 +247,7 @@ Thus this lifecycle has no terminal state; it declares the reason with `@Continu
 GitLab and Outline do not use that OAuth authority.
 These event names are internal authority from the connection use case, not caller-supplied state changes.
 
-`ConnectionService` first coordinates provider identities, then holds the scoped connection lifecycle lock and reads the current row again.
+`ConnectionLifecycle` first coordinates provider identities, then holds the scoped connection lifecycle lock and reads the current row again.
 It skips a recorded event and refuses an illegal transition before local erasure, cancellation or state writes.
 The audit identity includes the connection, event type and correlation ID, including a null correlation ID.
 The unique database index remains the last duplicate fence.

@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitLabTokenMetadata;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabTokenRotationClient.Credentials;
@@ -42,6 +43,7 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 @Slf4j
 public class GitLabTokenLifecycleService implements CapabilityImplementation {
     private final ConnectionService connections;
+    private final ReplaceToken replaceToken;
     private final ConnectionCommands commands;
     private final GitLabTokenRotationClient rotationClient;
     private final GitLabCredentialHealth health;
@@ -57,6 +59,7 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
 
     public GitLabTokenLifecycleService(
             ConnectionService connections,
+            ReplaceToken replaceToken,
             ConnectionCommands commands,
             GitLabTokenRotationClient rotationClient,
             GitLabCredentialHealth health,
@@ -66,6 +69,7 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
             OutboundEgressGuard egress,
             PlatformTransactionManager transactions) {
         this.connections = connections;
+        this.replaceToken = replaceToken;
         this.commands = commands;
         this.rotationClient = rotationClient;
         this.health = health;
@@ -178,8 +182,8 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
         if (rotated != null) {
             // The fence rejects a result after the lease. The credential owner coordinates provider identities before
             // taking its lifecycle lock.
-            admitted = connections
-                    .rotateBearerToken(
+            admitted = replaceToken
+                    .replace(
                             workspaceId,
                             IntegrationKind.GITLAB,
                             new BearerToken(

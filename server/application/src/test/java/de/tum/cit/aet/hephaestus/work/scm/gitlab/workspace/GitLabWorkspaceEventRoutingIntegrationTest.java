@@ -28,12 +28,15 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAuditRows;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
+import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventClaimers;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventNotifications;
@@ -278,6 +281,15 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConnectionService connectionService;
+
+    @Autowired
+    private ConnectWorkspace connect;
+
+    @Autowired
+    private ReplaceToken tokenReplacement;
+
+    @Autowired
+    private ConnectionSettings connectionSettings;
 
     @Autowired
     private ItemIndexService itemWriter;
@@ -1620,7 +1632,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 WorkspaceTestFixtures.gitLabPatWorkspace(GROUP).withSlug("same-path-elsewhere"),
                 "https://gitlab.example.com");
         workspace = elsewhere;
-        connectionService.updateConfig(
+        connectionSettings.update(
                 elsewhere.getId(),
                 IntegrationKind.GITLAB,
                 config -> ((ConnectionConfig.GitLabConfig) config).withGitlabGroupId(GROUP_ID));
@@ -2056,13 +2068,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         Workspace saved = workspaceRepository.save(
                 WorkspaceTestFixtures.gitLabPatWorkspace(GROUP).build());
         workspace = saved;
-        connectionService.provisionPatConnection(
-                saved,
-                IntegrationKind.GITLAB,
-                SERVER_URL,
-                new ConnectionConfig.GitLabConfig(SERVER_URL, 42L, null, Set.of(), null),
-                "glpat-test",
-                "event-routing-" + saved.getId());
+        connect.withGitLabToken(saved.getId(), GROUP, SERVER_URL, 42L, "glpat-test", "event-routing-" + saved.getId());
         return saved;
     }
 
@@ -2071,9 +2077,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         Workspace saved = WorkspaceTestFixtures.persistGitLabWorkspace(
                 workspaceRepository, connectionRepository, WorkspaceTestFixtures.gitLabPatWorkspace(GROUP), SERVER_URL);
         workspace = saved;
-        connectionService.rotateBearerToken(
-                saved.getId(), IntegrationKind.GITLAB, new BearerToken("glpat-test", null), null);
-        connectionService.updateConfig(
+        tokenReplacement.replace(saved.getId(), IntegrationKind.GITLAB, new BearerToken("glpat-test", null), null);
+        connectionSettings.update(
                 saved.getId(),
                 IntegrationKind.GITLAB,
                 config -> ((ConnectionConfig.GitLabConfig) config).withGitlabGroupId(GROUP_ID));

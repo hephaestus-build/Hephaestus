@@ -35,7 +35,7 @@ public class ConnectionTokenReplacement {
     private static final Logger log = LoggerFactory.getLogger(ConnectionTokenReplacement.class);
 
     private final ConnectionRepository connections;
-    private final ConnectionService connectionService;
+    private final ReplaceToken replaceToken;
     private final List<ReplacementTokenCheck> checks;
     private final WorkspaceLocks workspaces;
     private final ConfigAuditPort configAudit;
@@ -44,14 +44,14 @@ public class ConnectionTokenReplacement {
 
     public ConnectionTokenReplacement(
             ConnectionRepository connections,
-            ConnectionService connectionService,
+            ReplaceToken replaceToken,
             List<ReplacementTokenCheck> checks,
             WorkspaceLocks workspaces,
             ConfigAuditPort configAudit,
             Clock clock,
             PlatformTransactionManager transactionManager) {
         this.connections = connections;
-        this.connectionService = connectionService;
+        this.replaceToken = replaceToken;
         this.checks = checks;
         this.workspaces = workspaces;
         this.configAudit = configAudit;
@@ -77,8 +77,8 @@ public class ConnectionTokenReplacement {
             if (!workspaces.holdActive(workspaceId)) {
                 throw changedMeanwhile();
             }
-            BearerTokenReplacement replacement = connectionService
-                    .rotateBearerToken(workspaceId, kind, new BearerToken(token, null), target.grant())
+            BearerTokenReplacement replacement = replaceToken
+                    .replace(workspaceId, kind, new BearerToken(token, null), target.grant())
                     .orElseThrow(ConnectionTokenReplacement::changedMeanwhile);
             // rotatedAt is what makes this row exist at all: a new token leaves every other component identical, and
             // ConfigAuditRecorder drops an update whose diff is empty.

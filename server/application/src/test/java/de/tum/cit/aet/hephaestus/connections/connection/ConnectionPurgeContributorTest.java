@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.testconfig.CredentialReaders;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.lang.reflect.Field;
@@ -64,7 +63,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
 
     private final RecordingPrivacyJournal journal = new RecordingPrivacyJournal();
     private CredentialBundleConverter credentialConverter;
-    private ConnectionService connectionService;
+    private ConnectionLifecycle connectionLifecycle;
     private final ProviderResourceRepairs resourceRepairs = mock(ProviderResourceRepairs.class);
     private final ProviderResourceRegistrations resourceRegistrations = mock(ProviderResourceRegistrations.class);
     private Workspace workspace;
@@ -72,18 +71,16 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         credentialConverter = new CredentialBundleConverter("a".repeat(32));
-        connectionService = new ConnectionService(
+        connectionLifecycle = new ConnectionLifecycle(
                 connectionRepository,
                 auditRepository,
                 credentialConverter,
                 eventPublisher,
                 activeSyncJobs,
-                CredentialReaders.forTests(credentialConverter),
                 mock(SourceProviderNamespaces.class),
                 Clock.systemUTC(),
                 resourceRepairs,
                 resourceRegistrations,
-                new ActiveScmConnections(connectionRepository, mock(CredentialReader.class)),
                 journal);
         lenient().when(connectionRepository.save(any(Connection.class))).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
@@ -165,7 +162,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
         return new ConnectionPurgeContributor(
                 connectionRepository,
                 auditRepository,
-                connectionService,
+                connectionLifecycle,
                 new StaticListableBeanFactory().getBeanProvider(ProviderTeardown.class),
                 strategies);
     }

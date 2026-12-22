@@ -16,12 +16,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -176,7 +177,10 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     private ConnectionRepository connections;
 
     @Autowired
-    private ConnectionCommands connectionCommands;
+    private ConnectionGrants connectionGrants;
+
+    @Autowired
+    private ConnectionSources connectionSources;
 
     @Autowired
     private ConnectionQueries connectionQueries;
@@ -266,7 +270,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     private JdbcTemplate jdbc;
 
     @Autowired
-    private ConnectionService connectionService;
+    private ConnectionSettings connectionSettings;
 
     /** GitLab's answers by operation and group path, each consumed in order. */
     private final Map<String, Deque<String>> answers = new HashMap<>();
@@ -351,11 +355,16 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 projectAdmission,
                 mock(GitLabProjectUsersClient.class));
         snapshots = new GitLabSelectionSnapshots(
-                workspaceLookup, providerAccounts, monitorPort, connectionCommands, connectionQueries, actorSelector);
+                workspaceLookup,
+                providerAccounts,
+                monitorPort,
+                connectionGrants,
+                connectionQueries,
+                connectionSources,
+                actorSelector);
         // Its persistence context, as the container injects it.
         beanFactory.autowireBean(snapshots);
         projection = new GitLabSelectedMembershipProjection(
-                connectionCommands,
                 roster,
                 collaboratorSync,
                 teamSync,
@@ -1422,7 +1431,6 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 .when(lookups)
                 .isErased(argThat(lookup -> lookup != null && "late".equals(lookup.username())), anyLong());
         var racing = new GitLabSelectedMembershipProjection(
-                connectionCommands,
                 roster,
                 collaboratorSync,
                 teamSync,
@@ -1813,7 +1821,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
     /** Records the GitLab group the workspace's active connection reads, as a connection lifecycle update does. */
     private void connectToGroup(long groupId) {
-        assertThat(connectionService.updateConfig(
+        assertThat(connectionSettings.update(
                         workspace.getId(),
                         IntegrationKind.GITLAB,
                         config -> config instanceof ConnectionConfig.GitLabConfig gitLabConfig
@@ -1861,7 +1869,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                         relinked.setOrganizationId(null);
                         workspaces.saveAndFlush(relinked);
                         workspaceLinkService.link(relinked);
-                        assertThat(connectionService.updateConfig(
+                        assertThat(connectionSettings.update(
                                         workspaceId,
                                         IntegrationKind.GITLAB,
                                         config -> config instanceof ConnectionConfig.GitLabConfig gitLabConfig

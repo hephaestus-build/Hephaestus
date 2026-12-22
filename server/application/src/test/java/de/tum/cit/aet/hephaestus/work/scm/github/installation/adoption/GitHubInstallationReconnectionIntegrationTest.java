@@ -8,7 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService.AppInstallation;
@@ -42,7 +42,7 @@ class GitHubInstallationReconnectionIntegrationTest extends AbstractWorkspaceInt
     private OrganizationService organizations;
 
     @Autowired
-    private ConnectionService connections;
+    private ConnectWorkspace connect;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -108,7 +108,7 @@ class GitHubInstallationReconnectionIntegrationTest extends AbstractWorkspaceInt
     private void connect(Workspace workspace) {
         transactions.executeWithoutResult(status -> {
             reconnection.hold(installation);
-            connections.upsertGitHubAppConnection(workspace, 1L, installation, login, "connect-" + installation);
+            connect.toInstallation(workspace.getId(), 1L, installation, login, "connect-" + installation);
             reconnection.connected(installation, workspace.getId());
         });
     }

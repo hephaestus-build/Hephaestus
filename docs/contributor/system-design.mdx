@@ -435,7 +435,7 @@ No bean claims to receive events, because only a mapped path can prove it.
   The callback completes the connection.
 - Outline checks the token and supplies the verified server address and team ID.
 - GitLab checks the new token against the original group.
-  The adapter specifies how to clear the old token metadata and group hook ID.
+  The connection then drops the old token metadata and group hook ID.
 - The Figma plugin submits a selection.
   It does not install a workspace credential.
 
@@ -447,11 +447,11 @@ For an inline connection, the controller passes the result of the check to `Conn
 For a source reconnect, the service locks the workspace and checks that no other source remains connected.
 It checks resource ownership before it locks the connection.
 It then reads the connection again and rejects a change to its version or state.
-The service applies the rule from the adapter to the current configuration.
+For GitLab, the service keeps the current configuration without the old token metadata and group hook ID.
 This preserves the project exclusions.
 
 The service stores the encrypted credential and requests activation in the same transaction.
-`ConnectionService` owns the transition, audit record and events.
+`ConnectionLifecycle` owns the transition, audit record and events.
 Suspension retains the credential.
 A disconnect erases local data and records the work that remains at the provider.
 A verified reinstall can reuse the row with a new lifecycle generation.

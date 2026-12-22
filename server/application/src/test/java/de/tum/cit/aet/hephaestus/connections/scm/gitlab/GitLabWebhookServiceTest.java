@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.WebhookFailure;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
@@ -99,6 +100,9 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
     private ConnectionService connectionService;
 
     @Mock
+    private ConnectionSettings settings;
+
+    @Mock
     private ObjectProvider<GitLabTokenLifecycleService> tokenLifecycle;
 
     @Mock
@@ -149,6 +153,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
                 credential,
                 accounts,
                 connectionService,
+                settings,
                 repairs,
                 tokenLifecycle,
                 monitors,
@@ -263,7 +268,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
                     return Optional.ofNullable(gitLabBearerTokens.get(id));
                 });
         lenient()
-                .when(connectionService.updateConfig(anyLong(), eq(IntegrationKind.GITLAB), any()))
+                .when(settings.update(anyLong(), eq(IntegrationKind.GITLAB), any()))
                 .thenAnswer(this::applyUpdateConfig);
     }
 
@@ -693,6 +698,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
                     new GitLabRouteCredential(unconfigured),
                     accounts,
                     connectionService,
+                    settings,
                     mock(ProviderResourceRegistrations.class),
                     tokenLifecycle,
                     monitors,

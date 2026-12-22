@@ -23,8 +23,8 @@ import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
@@ -73,7 +73,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     private static final String TS = "1700000000.000100";
 
     @Autowired
-    private ConnectionService connectionService;
+    private ConnectionLifecycle connectionLifecycle;
 
     @Autowired
     private ConnectionRepository connectionRepository;
@@ -185,9 +185,9 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     void shouldEraseConversationDerivedPracticeRowsWhenAnAdminDisconnectsSlack() {
         BoundConversation conversation = seedConversation();
 
-        connectionService.disconnect(
+        connectionLifecycle.disconnect(
                 connection,
-                ConnectionService.TransitionRequest.byAccount(
+                ConnectionLifecycle.TransitionRequest.byAccount(
                         IntegrationState.UNINSTALLED,
                         "DISCONNECT",
                         "ADMIN",
@@ -210,9 +210,9 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                     jsonb_build_object(CAST(? AS text), 'MENTOR'), ''::bytea, 'DONE', 0, 0, 0, now(), now())
                 """, workspaceId, ProviderEvent.PRODUCER);
 
-        connectionService.disconnect(
+        connectionLifecycle.disconnect(
                 connection,
-                ConnectionService.TransitionRequest.byAccount(
+                ConnectionLifecycle.TransitionRequest.byAccount(
                         IntegrationState.UNINSTALLED,
                         "DISCONNECT",
                         "ADMIN",
@@ -376,9 +376,9 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         uninstall(TEAM, "app_uninstalled", "EvRepeated");
         var removed = connectionRepository.findById(connection.getId()).orElseThrow();
         assertThat(removed.getState()).isEqualTo(IntegrationState.UNINSTALLED);
-        connectionService.transition(
+        connectionLifecycle.transition(
                 removed,
-                ConnectionService.TransitionRequest.byAccount(
+                ConnectionLifecycle.TransitionRequest.byAccount(
                         IntegrationState.ACTIVE, "OAUTH_COMPLETE", "USER", memberId, "oauth-reconnected", null));
         var reconnected = stored();
         reconnected.setCredentials(new BearerToken("xoxb-reconnected", null), credentialConverter);

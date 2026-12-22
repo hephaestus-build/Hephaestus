@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmReviewFixtures;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
@@ -71,7 +71,7 @@ import tools.jackson.databind.ObjectMapper;
 class GitLabIssueMessageHandlerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
-    private ConnectionService routeConnectionService;
+    private ConnectionSettings routeSettings;
 
     @Autowired
     private ProductItemQuery currentItems;
@@ -890,7 +890,7 @@ class GitLabIssueMessageHandlerIntegrationTest extends BaseIntegrationTest {
     private <T> @Nullable T onRoute(Object event, Supplier<@Nullable T> handling) {
         return new GitLabRouteTestFixtures.Deliveries(
                         connectionRepository,
-                        routeConnectionService,
+                        routeSettings,
                         routeAdmissionReads,
                         objectMapper,
                         transactionTemplate,

@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
+import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.connection.GitHubSource;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ScmTokenSource;
 import java.util.Optional;
@@ -25,11 +27,14 @@ public class GitHubScmTokenSource implements ScmTokenSource {
     private static final Logger log = LoggerFactory.getLogger(GitHubScmTokenSource.class);
     private static final String DEFAULT_GITHUB_URL = "https://github.com";
 
-    private final ConnectionService connectionService;
+    private final ConnectionSources sources;
+    private final SourceCredentials credentials;
     private final GitHubAppTokenService gitHubAppTokenService;
 
-    public GitHubScmTokenSource(ConnectionService connectionService, GitHubAppTokenService gitHubAppTokenService) {
-        this.connectionService = connectionService;
+    public GitHubScmTokenSource(
+            ConnectionSources sources, SourceCredentials credentials, GitHubAppTokenService gitHubAppTokenService) {
+        this.sources = sources;
+        this.credentials = credentials;
         this.gitHubAppTokenService = gitHubAppTokenService;
     }
 
@@ -41,7 +46,8 @@ public class GitHubScmTokenSource implements ScmTokenSource {
     @Override
     public Optional<String> accessToken(long scopeId) {
         // GitHub App first: mint a short-lived installation token.
-        Optional<ConnectionConfig.GitHubAppConfig> appConfig = connectionService.findActiveGitHubAppConfig(scopeId);
+        var appConfig =
+                sources.findActiveGitHub(scopeId).filter(source -> source.authMode() == AuthMode.INSTALLATION_APP);
         if (appConfig.isPresent()) {
             Long installationId = appConfig.get().installationId();
             if (installationId == null) {
@@ -60,7 +66,7 @@ public class GitHubScmTokenSource implements ScmTokenSource {
             }
         }
         // PAT fallback.
-        return connectionService
+        return credentials
                 .findActiveBearerToken(scopeId, IntegrationKind.GITHUB)
                 .map(b -> b.token())
                 .filter(t -> t != null && !t.isBlank());
@@ -68,18 +74,9 @@ public class GitHubScmTokenSource implements ScmTokenSource {
 
     @Override
     public Optional<String> serverUrl(long scopeId) {
-        return connectionService
-                .findActive(scopeId, IntegrationKind.GITHUB)
-                .map(c -> {
-                    if (c.getConfig() instanceof ConnectionConfig.GitHubAppConfig app) {
-                        return app.serverUrl();
-                    }
-                    if (c.getConfig() instanceof ConnectionConfig.GitHubPatConfig pat) {
-                        return pat.serverUrl();
-                    }
-                    return null;
-                })
-                .filter(u -> u != null && !u.isBlank())
+        return sources.findActiveGitHub(scopeId)
+                .map(GitHubSource::serverUrl)
+                .filter(url -> !url.isBlank())
                 .or(() -> Optional.of(DEFAULT_GITHUB_URL));
     }
 

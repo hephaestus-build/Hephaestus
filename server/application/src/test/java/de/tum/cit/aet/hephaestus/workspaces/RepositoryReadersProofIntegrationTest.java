@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerTok
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
@@ -73,7 +73,7 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
     private IntegrationAttention attention;
 
     @Autowired
-    private ConnectionService connectionService;
+    private ReplaceToken tokenReplacement;
 
     @Autowired
     private RepositoryReadersMeter meter;
@@ -333,7 +333,7 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
                 .findActive(scope, IntegrationKind.GITLAB)
                 .orElseThrow()
                 .getId();
-        connectionService.rotateBearerToken(scope, IntegrationKind.GITLAB, new BearerToken("refused", null), null);
+        tokenReplacement.replace(scope, IntegrationKind.GITLAB, new BearerToken("refused", null), null);
         var before =
                 provider.beginReadersProof(scope, monitor.getId(), REPOSITORY, Objects.requireNonNull(source.getId()));
         attention.report(connection, scope, Problem.CREDENTIAL_EXPIRING, false);
@@ -354,7 +354,7 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
 
         assertFailedOutsideWaitingGauge(monitor, ProofReason.CREDENTIAL_REVOKED);
 
-        connectionService.rotateBearerToken(scope, IntegrationKind.GITLAB, new BearerToken("replacement", null), null);
+        tokenReplacement.replace(scope, IntegrationKind.GITLAB, new BearerToken("replacement", null), null);
         assertThat(provider.getSyncSession(scope, IntegrationKind.GITLAB)).isPresent();
         assertThat(proof(monitor)).isEqualTo("UNPROVEN PENDING AWAITING_READERS");
         var fresh = provider.beginReadersProof(scope, monitor.getId(), REPOSITORY, before.providerId());

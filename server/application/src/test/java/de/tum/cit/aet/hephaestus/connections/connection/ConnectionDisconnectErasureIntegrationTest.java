@@ -9,8 +9,9 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.InstallationCredential;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService.TransitionRequest;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.repair.ConnectionProviderRepairRepository;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
@@ -99,7 +100,10 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     private final JdbcTemplate schemaOwner = PostgreSQLTestContainer.ownerJdbc();
 
     @Autowired
-    private ConnectionService connectionService;
+    private ConnectWorkspace connect;
+
+    @Autowired
+    private ConnectionLifecycle connectionLifecycle;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -277,8 +281,8 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     void shouldRefuseTheSameInstallationWhileRemovalIsUnresolved() {
         disconnect();
         ConnectionConfig.GitHubAppConfig old = (ConnectionConfig.GitHubAppConfig) connection.getConfig();
-        assertThatThrownBy(() -> connectionService.upsertGitHubAppConnection(
-                        workspace,
+        assertThatThrownBy(() -> connect.toInstallation(
+                        workspace.getId(),
                         1L,
                         Objects.requireNonNull(old.installationId()),
                         workspace.getAccountLogin(),
@@ -304,8 +308,8 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                 .orElseThrow()
                 .resource();
         long freshInstallation = System.nanoTime();
-        connectionService.upsertGitHubAppConnection(
-                workspace,
+        connect.toInstallation(
+                workspace.getId(),
                 1L,
                 freshInstallation,
                 workspace.getAccountLogin(),
@@ -384,7 +388,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     @Test
     void shouldEraseLocallyAndRetainTheFenceWhenTheProviderCannotConfirmRemoval() {
         var purge = new ConnectionPurgeContributor(
-                connectionRepository, connectionAuditRepository, connectionService, teardowns, strategies);
+                connectionRepository, connectionAuditRepository, connectionLifecycle, teardowns, strategies);
         new TransactionTemplate(transactionManager)
                 .executeWithoutResult(status -> purge.deleteWorkspaceData(workspace.getId()));
         Connection erased = connectionRepository.findById(connection.getId()).orElseThrow();
@@ -563,7 +567,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
 
     private void disconnect(Connection target) {
         var actor = persistAccount("disconnect administrator " + UUID.randomUUID());
-        connectionService.disconnect(
+        connectionLifecycle.disconnect(
                 target,
                 TransitionRequest.byAccount(
                         IntegrationState.UNINSTALLED,

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionLoginErasure;
 import java.util.Collection;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -13,31 +14,28 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Component
 @RequiredArgsConstructor
-public class ConnectionLoginErasure {
+class WorkspaceConnectionLoginErasure implements ConnectionLoginErasure {
     private final ConnectionRepository connections;
 
-    /** Whether every one of these ids is a GitHub or GitLab connection of the workspace. */
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean allScm(long workspaceId, Collection<Long> connectionIds) {
         return connections.countScmConnections(workspaceId, connectionIds.toArray(Long[]::new)) == connectionIds.size();
     }
 
-    /** Whether the workspace has, or had, a GitLab group connection: its namespace is a group's, not a person's. */
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean belongsToGitLabGroup(long workspaceId) {
         return connections.hasGitLabGroupConnection(workspaceId);
     }
 
-    /** The display names of these connections of the workspace. */
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public List<String> names(long workspaceId, Collection<Long> connectionIds) {
         return connections.findDisplayNamesForErasure(workspaceId, connectionIds.toArray(Long[]::new));
     }
 
-    /**
-     * Names these connections of the workspace {@code label} and removes the login from their settings, moving their
-     * version. Returns how many changed; a connection already erased is not counted again.
-     */
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public int erase(long workspaceId, Collection<Long> connectionIds, String label) {
         return connections.eraseLogin(workspaceId, connectionIds.toArray(Long[]::new), label);

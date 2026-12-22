@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
@@ -113,7 +113,7 @@ import tools.jackson.databind.node.ObjectNode;
 class GitLabNoteMessageHandlerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
-    private ConnectionService routeConnectionService;
+    private ConnectionSettings routeSettings;
 
     private Workspace savedWorkspace;
 
@@ -1885,7 +1885,7 @@ class GitLabNoteMessageHandlerIntegrationTest extends BaseIntegrationTest {
     private <T> @Nullable T onRoute(Object event, Supplier<@Nullable T> handling) {
         return new GitLabRouteTestFixtures.Deliveries(
                         connections,
-                        routeConnectionService,
+                        routeSettings,
                         projectAdmission,
                         objectMapper,
                         transactionTemplate,

@@ -54,7 +54,7 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
     private ConnectionRepository connections;
 
     @Mock
-    private ConnectionService connectionService;
+    private ReplaceToken replaceToken;
 
     @Mock
     private ReplacementTokenCheck providerCheck;
@@ -75,7 +75,7 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
         when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         tokens = new ConnectionTokenReplacement(
                 connections,
-                connectionService,
+                replaceToken,
                 List.of(providerCheck),
                 workspaces,
                 configAudit,
@@ -100,7 +100,7 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
     }
 
     private void verifyNothingStored() {
-        verify(connectionService, never()).rotateBearerToken(anyLong(), any(), any(), any());
+        verify(replaceToken, never()).replace(anyLong(), any(), any(), any());
         verifyNoInteractions(configAudit);
     }
 
@@ -142,8 +142,7 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
     void shouldRefuseTheReplacementWhenTheConnectionChangedDuringTheCheck() {
         var fence = connected().grant();
         when(workspaces.holdActive(7L)).thenReturn(true);
-        when(connectionService.rotateBearerToken(7L, IntegrationKind.GITHUB, NEW_TOKEN, fence))
-                .thenReturn(Optional.empty());
+        when(replaceToken.replace(7L, IntegrationKind.GITHUB, NEW_TOKEN, fence)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> tokens.replace(7L, 11L, "ghp-new"))
                 .isInstanceOfSatisfying(
@@ -216,7 +215,7 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
         var connection = connected();
         var fence = connection.grant();
         when(workspaces.holdActive(7L)).thenReturn(true);
-        when(connectionService.rotateBearerToken(7L, IntegrationKind.GITHUB, NEW_TOKEN, fence))
+        when(replaceToken.replace(7L, IntegrationKind.GITHUB, NEW_TOKEN, fence))
                 .thenReturn(Optional.of(new BearerTokenReplacement(connection, true)));
 
         tokens.replace(7L, 11L, "ghp-new");
@@ -228,12 +227,12 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
         assertThat(audited.getValue().after())
                 .isEqualTo(new TokenSnapshot(11L, true, "GITHUB", Instant.parse("2026-09-05T08:00:00Z")));
         // No transaction is open while the provider answers, and the audit commits with the token.
-        InOrder order = inOrder(transactionManager, providerCheck, workspaces, connectionService, configAudit);
+        InOrder order = inOrder(transactionManager, providerCheck, workspaces, replaceToken, configAudit);
         order.verify(transactionManager).commit(any());
         order.verify(providerCheck).requireAccess(GITHUB, "https://github.com", null, "ghp-new");
         order.verify(transactionManager).getTransaction(any());
         order.verify(workspaces).holdActive(7L);
-        order.verify(connectionService).rotateBearerToken(anyLong(), any(), any(), any());
+        order.verify(replaceToken).replace(anyLong(), any(), any(), any());
         order.verify(configAudit).record(any());
         order.verify(transactionManager).commit(any());
     }

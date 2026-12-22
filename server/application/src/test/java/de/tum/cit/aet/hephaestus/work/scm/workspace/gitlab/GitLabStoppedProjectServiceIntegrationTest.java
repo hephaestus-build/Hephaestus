@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -132,6 +133,9 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
     private ConnectionService connectionService;
 
     @Autowired
+    private ReplaceToken tokenReplacement;
+
+    @Autowired
     private CredentialBundleConverter credentialConverter;
 
     /** GitLab itself: a manual Add asks it whether the workspace's own stored token reads the project. */
@@ -232,7 +236,7 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
                     .isTrue();
             if (replaced) {
                 var replacement = new BearerToken(tokenOf(own) + "-replaced", null);
-                assertThat(connectionService.rotateBearerToken(own.getId(), IntegrationKind.GITLAB, replacement, null))
+                assertThat(tokenReplacement.replace(own.getId(), IntegrationKind.GITLAB, replacement, null))
                         .isPresent();
                 assertThat(connectionService.findActiveBearerToken(own.getId(), IntegrationKind.GITLAB))
                         .contains(replacement);

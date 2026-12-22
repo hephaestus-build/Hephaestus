@@ -9,13 +9,14 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService.TransitionRequest;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
@@ -87,7 +88,10 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connections;
 
     @Autowired
-    private ConnectionService service;
+    private ConnectWorkspace connect;
+
+    @Autowired
+    private ConnectionLifecycle connectionLifecycle;
 
     @Autowired
     private GitHubConnectionStrategy strategy;
@@ -157,8 +161,8 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
                 .isNull();
         // A pending removal refuses the bind first. Without it, the state of the connection has to refuse it.
         releaseRemoval(connection);
-        assertThatThrownBy(
-                        () -> service.transition(reload(connection), byAdmin(IntegrationState.ACTIVE, "INSTALL_BIND")))
+        assertThatThrownBy(() -> connectionLifecycle.transition(
+                        reload(connection), byAdmin(IntegrationState.ACTIVE, "INSTALL_BIND")))
                 .as("an admin's disconnect that commits after the check of the row")
                 .isInstanceOf(IllegalStateException.class);
         assertThat(state(connection)).isEqualTo(IntegrationState.UNINSTALLED);
@@ -306,8 +310,8 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         disconnect(connection);
         releaseRemoval(connection);
 
-        assertThatThrownBy(() -> service.upsertGitHubAppConnection(
-                        workspace(connection),
+        assertThatThrownBy(() -> connect.toInstallation(
+                        workspace(connection).getId(),
                         1L,
                         installation.id(),
                         installation.login(),
@@ -355,7 +359,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         releaseRemoval(connection);
         restart(installation);
 
-        service.transition(reload(connection), byAdmin(IntegrationState.ACTIVE, "OAUTH_COMPLETE"));
+        connectionLifecycle.transition(reload(connection), byAdmin(IntegrationState.ACTIVE, "OAUTH_COMPLETE"));
         restart(installation);
 
         assertThat(state(connection)).isEqualTo(IntegrationState.ACTIVE);
@@ -442,7 +446,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
                     IntegrationKind.GITHUB,
                     Long.toString(installation.id()),
                     new ConnectionConfig.GitHubAppConfig(installation.id(), 1L, installation.login(), null, Set.of())));
-            return service.transition(pending, byAdmin(IntegrationState.ACTIVE, "OAUTH_COMPLETE"));
+            return connectionLifecycle.transition(pending, byAdmin(IntegrationState.ACTIVE, "OAUTH_COMPLETE"));
         }));
     }
 
@@ -458,7 +462,8 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
     }
 
     private void disconnect(Connection connection) {
-        service.disconnect(reload(connection), byAdmin(IntegrationState.UNINSTALLED, "DISCONNECT"), strategy);
+        connectionLifecycle.disconnect(
+                reload(connection), byAdmin(IntegrationState.UNINSTALLED, "DISCONNECT"), strategy);
     }
 
     private Workspace workspace(Connection connection) {

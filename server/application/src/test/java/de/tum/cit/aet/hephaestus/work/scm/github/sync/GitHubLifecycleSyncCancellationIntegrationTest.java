@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -80,7 +81,10 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     private RepositoryObservationStore observations;
 
     @Autowired
-    private ConnectionQueries connectionQueries;
+    private ConnectionSources sources;
+
+    @Autowired
+    private ConnectionQueries.ActiveSources activeSources;
 
     @Autowired
     private IdentityProviderLookup identityProviders;
@@ -360,12 +364,13 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         StaticListableBeanFactory beans = new StaticListableBeanFactory();
         beans.addBean("service", service);
         beans.addBean("targets", syncTargets);
-        beans.addBean("connections", connectionQueries);
+        beans.addBean("connections", activeSources);
         beans.addBean("jobs", jobs);
         GitHubWorkspaceDataSyncTrigger trigger = new GitHubWorkspaceDataSyncTrigger(
                 beans.getBeanProvider(GitHubDataSyncService.class),
                 beans.getBeanProvider(SyncTargetProvider.class),
-                beans.getBeanProvider(ConnectionQueries.class),
+                beans.getBeanProvider(ConnectionQueries.ActiveSources.class),
+                sources,
                 beans.getBeanProvider(SyncJobService.class),
                 beans.getBeanProvider(WorkspaceRepositoryMonitorService.class),
                 new ConcurrentTaskExecutor(Runnable::run));

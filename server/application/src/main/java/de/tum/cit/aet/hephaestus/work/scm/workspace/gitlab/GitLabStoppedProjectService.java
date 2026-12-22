@@ -3,11 +3,10 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionChangeLog;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
+import de.tum.cit.aet.hephaestus.connections.connection.GitLabProjectStops;
+import de.tum.cit.aet.hephaestus.connections.connection.GitLabProjectStops.StoppedProjects;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository;
@@ -39,9 +38,9 @@ public class GitLabStoppedProjectService {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabStoppedProjectService.class);
 
-    private final ConnectionService connectionService;
-    private final ConnectionCommands connectionCommands;
-    private final ConnectionQueries connectionQueries;
+    private final ConnectionGrants grants;
+    private final GitLabProjectStops stops;
+    private final ConnectionChangeLog changes;
     private final ScmItemQueryRepository items;
     private final WorkspaceRepositoryMonitorService repositoryMonitorService;
     private final ApplicationEventPublisher eventPublisher;
@@ -49,9 +48,8 @@ public class GitLabStoppedProjectService {
 
     @Transactional(readOnly = true)
     public List<GitLabStoppedProjectDTO> getStoppedProjects(long workspaceId) {
-        return connectionQueries
-                .findActive(workspaceId, IntegrationKind.GITLAB)
-                .map(connection -> stoppedProjects(workspaceId, connection.config()).stream()
+        return stops.find(workspaceId)
+                .map(stopped -> stoppedProjects(workspaceId, stopped).stream()
                         .map(project -> new GitLabStoppedProjectDTO(
                                 String.valueOf(project.itemId()), project.nameWithOwner(), project.receipt()))
                         .toList())
@@ -61,16 +59,16 @@ public class GitLabStoppedProjectService {
     @Transactional
     public void removeStoppedProject(long workspaceId, long repositoryItemId, UUID stopReceipt, long actorAccountId) {
         // Taking the lock first: Stop rotates and Add clears the receipt while they hold it.
-        var current = connectionService.updateGitLabProjectExclusions(workspaceId, exclusions -> exclusions);
+        var current = grants.holdActive(workspaceId, IntegrationKind.GITLAB).flatMap(held -> stops.find(workspaceId));
         if (journal.confirmIfRecorded(
                 stopReceipt,
                 PrivacyJournalKind.REPOSITORY_REMOVED,
                 Map.of("workspaceId", workspaceId, "itemId", repositoryItemId))) {
             return;
         }
-        Connection connection = current.orElseThrow(() -> new ResponseStatusException(
+        StoppedProjects stopped = current.orElseThrow(() -> new ResponseStatusException(
                 HttpStatus.CONFLICT, "This workspace has no GitLab connection to remove project work from."));
-        StoppedProject project = stoppedProjects(workspaceId, connection.getConfig()).stream()
+        StoppedProject project = stoppedProjects(workspaceId, stopped).stream()
                 .filter(candidate -> candidate.itemId() == repositoryItemId)
                 .findFirst()
                 .orElseThrow(() -> new ResponseStatusException(
@@ -80,8 +78,8 @@ public class GitLabStoppedProjectService {
                     HttpStatus.CONFLICT,
                     "This project was added or stopped again after the list was loaded. Reload and try again.");
         }
-        connectionService.updateGitLabProjectExclusions(
-                workspaceId, exclusions -> exclusions.withoutStopReceipt(project.nativeId()));
+        // The project stays stopped, and the receipt is spent.
+        stops.stop(workspaceId, project.nativeId(), null);
         // The workspace no longer monitors the source, so this unindexes its repository item.
         eventPublisher.publishEvent(new RepositoryMonitoringChangedEvent(workspaceId, List.of(project.repositoryId())));
         repositoryMonitorService.deleteRepositoryIfOrphaned(project.repositoryId());
@@ -98,8 +96,9 @@ public class GitLabStoppedProjectService {
                         repositoryItemId,
                         "nativeId",
                         project.nativeId()));
-        connectionCommands.recordAdministrativeChange(
-                connection,
+        changes.recordAdministrativeChange(
+                workspaceId,
+                stopped.connectionId(),
                 "STOPPED_PROJECT_WORK_REMOVED",
                 actorAccountId,
                 stopReceipt.toString(),
@@ -111,14 +110,12 @@ public class GitLabStoppedProjectService {
     }
 
     /** Kept roots of this connection's GitLab origin whose project the connection excludes under a receipt. */
-    private List<StoppedProject> stoppedProjects(long workspaceId, ConnectionConfig supplied) {
-        if (!(supplied instanceof ConnectionConfig.GitLabConfig config)) return List.of();
-        Optional<String> origin = supplied.sourceOrigin(IntegrationKind.GITLAB);
+    private List<StoppedProject> stoppedProjects(long workspaceId, StoppedProjects stopped) {
+        Optional<String> origin = ScmOrigin.of(stopped.serverUrl());
         if (origin.isEmpty()) return List.of();
-        var exclusions = config.projectExclusions();
         return items.unmonitored(workspaceId, ScmItemEvents.REPOSITORY.value(), IntegrationKind.GITLAB.name()).stream()
                 .filter(row -> origin.equals(ScmOrigin.of(row.getServerUrl())))
-                .flatMap(row -> exclusions.stopReceipt(row.getNativeId()).stream()
+                .flatMap(row -> stopped.receipt(row.getNativeId()).stream()
                         .map(receipt -> new StoppedProject(
                                 row.getItemId(),
                                 row.getRepositoryId(),

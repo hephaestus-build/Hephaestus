@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
+import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.connection.GitLabSource;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabSyncSetup;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabSyncSetup.HookWork;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.WebhookSetupResult;
@@ -70,8 +70,8 @@ public class GitLabWorkspaceInitializationService {
     private final ObjectProvider<GitLabSyncSetup> setupProvider;
     private final ObjectProvider<GitLabWorkspaceDataSyncTrigger> dataSyncTriggerProvider;
 
-    // Authoritative source for per-workspace integration config (server URL, PAT presence).
-    private final ConnectionService connectionService;
+    private final ConnectionSources sources;
+    private final SourceCredentials credentials;
     private final GitLabRepositoryMonitors repositoryMonitors;
     private final GitLabWorkspaceLinkService workspaceLinkService;
 
@@ -83,7 +83,8 @@ public class GitLabWorkspaceInitializationService {
             @Nullable GitLabGroupSyncService groupSyncService,
             ObjectProvider<GitLabSyncSetup> setupProvider,
             ObjectProvider<GitLabWorkspaceDataSyncTrigger> dataSyncTriggerProvider,
-            ConnectionService connectionService,
+            ConnectionSources sources,
+            SourceCredentials credentials,
             GitLabWorkspaceLinkService workspaceLinkService,
             GitLabRepositoryMonitors repositoryMonitors,
             @Qualifier("monitoringExecutor") AsyncTaskExecutor monitoringExecutor) {
@@ -91,7 +92,8 @@ public class GitLabWorkspaceInitializationService {
         this.groupSyncService = groupSyncService;
         this.setupProvider = setupProvider;
         this.dataSyncTriggerProvider = dataSyncTriggerProvider;
-        this.connectionService = connectionService;
+        this.sources = sources;
+        this.credentials = credentials;
         this.workspaceLinkService = workspaceLinkService;
         this.repositoryMonitors = repositoryMonitors;
         this.monitoringExecutor = monitoringExecutor;
@@ -149,12 +151,11 @@ public class GitLabWorkspaceInitializationService {
     }
 
     public SyncResult initialize(Workspace workspace, @Nullable SyncExecutionHandle handle) {
-        var gitLabConfigOpt = connectionService.findActiveGitLabConfig(workspace.getId());
-        if (gitLabConfigOpt.isEmpty()) {
+        if (sources.findActiveGitLab(workspace.getId()).isEmpty()) {
             return SyncResult.completed(0);
         }
 
-        boolean hasToken = connectionService
+        boolean hasToken = credentials
                 .findActiveBearerToken(workspace.getId(), IntegrationKind.GITLAB)
                 .map(b -> b.token() != null && !b.token().isBlank())
                 .orElse(false);
@@ -187,10 +188,9 @@ public class GitLabWorkspaceInitializationService {
             // Phase 1: Discover group projects via GraphQL. A credential that GitLab already refused is a known
             // state that the admin sees as an attention problem, so discovery does not ask GitLab again. The
             // token inspection above still runs: it is the call that sees the credential accepted again.
-            boolean credentialRefused = connectionService
-                    .findActive(workspace.getId(), IntegrationKind.GITLAB)
-                    .filter(connection -> connection.getAttentionProblem() == Problem.CREDENTIAL_REVOKED)
-                    .isPresent();
+            boolean credentialRefused = sources.findActiveGitLab(workspace.getId())
+                    .map(GitLabSource::credentialRevoked)
+                    .orElse(false);
             if (credentialRefused) {
                 log.atWarn()
                         .addKeyValue("event.name", "integration.credential.refused")
@@ -336,9 +336,8 @@ public class GitLabWorkspaceInitializationService {
             // Pass the connection's server URL so per-instance repos get stamped with the matching
             // git_provider row instead of falling back to the global default (which silently fuses
             // cross-instance identities under gitlab.com).
-            String serverUrl = connectionService
-                    .findActiveGitLabConfig(workspace.getId())
-                    .map(ConnectionConfig.GitLabConfig::serverUrl)
+            String serverUrl = sources.findActiveGitLab(workspace.getId())
+                    .map(GitLabSource::serverUrl)
                     .orElse(null);
             GitLabSyncResult result =
                     groupSyncService.syncGroupProjects(workspace.getId(), workspace.getAccountLogin(), serverUrl);

@@ -13,8 +13,8 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * Reacts to a GitLab {@link de.tum.cit.aet.hephaestus.connections.connection.Connection} becoming
- * ACTIVE (published by {@code ConnectionService.transition}) — the direct SCM analogue of
+ * Reacts to a GitLab connection becoming
+ * ACTIVE (published in the transaction of the change) — the direct SCM analogue of
  * {@code OutlineConnectionStateListener}.
  *
  * <p><b>Activation</b> drives the connect-time initial sync off the {@code Activated} AFTER_COMMIT event
@@ -25,7 +25,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
  * falling to an unrecorded body. {@code initializeAsync} confirms the provider inbox scope consumer for the discovered
  * repositories before it registers the webhook, and runs the full sync after both.
  *
- * <p>A disconnect needs no listener: {@code ConnectionService#disconnect} captures the hooks, and
+ * <p>A disconnect needs no listener: the disconnect captures the hooks, and
  * {@code ProviderTeardown} removes them.
  */
 @Component

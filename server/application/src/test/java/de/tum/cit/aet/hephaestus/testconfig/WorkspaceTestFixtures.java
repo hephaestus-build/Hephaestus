@@ -75,7 +75,7 @@ public final class WorkspaceTestFixtures {
     /**
      * Persist a GitLab PAT workspace AND its backing {@code Connection} row. PAT
      * itself is NOT persisted on the Connection (skipped in unit-test fixtures); use
-     * {@code ConnectionService.rotateBearerToken} in tests that need a real token blob.
+     * {@code ReplaceToken.replace} in tests that need a real token blob.
      */
     public static Workspace persistGitLabWorkspace(
             WorkspaceRepository workspaceRepository,

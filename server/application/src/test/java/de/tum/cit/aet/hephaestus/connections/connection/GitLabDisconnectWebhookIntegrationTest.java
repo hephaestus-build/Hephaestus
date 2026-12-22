@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionCredentialsReplacedEvent;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService.TransitionRequest;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairDispatcher;
@@ -53,7 +53,7 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
     private GitLabWebhookClient provider;
 
     @Autowired
-    private ConnectionService service;
+    private ConnectionLifecycle connectionLifecycle;
 
     @Autowired
     private ConnectionRepository connections;
@@ -137,7 +137,7 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
     }
 
     private void disconnect(Connection connection) {
-        service.disconnect(
+        connectionLifecycle.disconnect(
                 current(connection),
                 TransitionRequest.byAccount(
                         IntegrationState.UNINSTALLED,

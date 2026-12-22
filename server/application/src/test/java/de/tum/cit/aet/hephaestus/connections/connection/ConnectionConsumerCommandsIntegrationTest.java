@@ -8,14 +8,14 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.api.HeldConnection;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -53,47 +53,10 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
     private PlatformTransactionManager transactions;
 
     @Autowired
-    private ConnectionQueries queries;
+    private InstallationConnections installations;
 
     @Autowired
     private ConnectionGrants grants;
-
-    @Test
-    void shouldRefuseAnotherWorkspacesAnswerAndRefreshTheLockedConnection() {
-        var mine = activeConnection();
-        var foreign = activeConnection();
-        long workspaceId = mine.getWorkspace().getId();
-        assertThat(service.holdAnsweringConnection(workspaceId, IntegrationKind.SLACK, foreign.getId()))
-                .isEmpty();
-
-        long version = mine.getVersion();
-        jdbc.update(
-                "UPDATE connection SET display_name = ?, version = version + 1 WHERE id = ? AND workspace_id = ?",
-                "Updated while cached",
-                mine.getId(),
-                workspaceId);
-        assertThat(mine.getDisplayName()).isEqualTo("Before the lock");
-
-        var held = service.holdAnsweringConnection(workspaceId, IntegrationKind.SLACK, mine.getId())
-                .orElseThrow();
-        assertThat(held.getId()).isEqualTo(mine.getId());
-        assertThat(held.getDisplayName()).isEqualTo("Updated while cached");
-        assertThat(held.getVersion()).isEqualTo(version + 1);
-        assertThat(foreign.getDisplayName()).isEqualTo("Before the lock");
-    }
-
-    @Test
-    void shouldRefuseToLockAnInactiveConnectionDespiteCachedActiveState() {
-        var mine = activeConnection();
-        long workspaceId = mine.getWorkspace().getId();
-        jdbc.update(
-                "UPDATE connection SET state = 'UNINSTALLED', version = version + 1 WHERE id = ? AND workspace_id = ?",
-                mine.getId(),
-                workspaceId);
-        assertThat(mine.getState()).isEqualTo(IntegrationState.ACTIVE);
-        assertThat(service.holdActiveConnection(workspaceId, IntegrationKind.SLACK))
-                .isEmpty();
-    }
 
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -104,9 +67,8 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
                 .getId());
         String correlation = UUID.randomUUID().toString();
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            var held = service.holdActiveConnection(workspaceId, IntegrationKind.SLACK)
-                    .orElseThrow();
-            service.recordAdministrativeChange(held, "PROJECT_SELECTION_CHANGED", actor, correlation, "ALL → SELECTED");
+            service.recordAdministrativeChange(
+                    workspaceId, connection.getId(), "PROJECT_SELECTION_CHANGED", actor, correlation, "ALL → SELECTED");
             var audit = jdbc.queryForMap(
                     "SELECT connection_id, from_state, to_state, actor_kind, actor_account_id, correlation_id, detail"
                             + " FROM connection_audit WHERE workspace_id = ? AND connection_id = ? AND correlation_id = ?",
@@ -132,21 +94,30 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldRecordNoChangeOnTheConnectionOfAnotherWorkspace() {
+        var mine = activeConnection();
+        var foreign = activeConnection();
+
+        assertThatThrownBy(() -> service.recordAdministrativeChange(
+                        mine.getWorkspace().getId(),
+                        foreign.getId(),
+                        "PROJECT_SELECTION_CHANGED",
+                        0L,
+                        UUID.randomUUID().toString(),
+                        "ALL → SELECTED"))
+                .isInstanceOf(NoSuchElementException.class);
+    }
+
+    @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void shouldRefuseConsumerCommandsWithoutTheCallersTransaction() {
         var connection = activeConnection();
         long workspaceId = connection.getWorkspace().getId();
-        assertThatThrownBy(() -> service.holdActiveConnection(workspaceId, IntegrationKind.SLACK))
-                .isInstanceOf(IllegalTransactionStateException.class);
-        assertThatThrownBy(
-                        () -> service.holdAnsweringConnection(workspaceId, IntegrationKind.SLACK, connection.getId()))
-                .isInstanceOf(IllegalTransactionStateException.class);
-        assertThatThrownBy(() -> service.fenceActiveInstallation(workspaceId, 123L))
-                .isInstanceOf(IllegalTransactionStateException.class);
-        assertThatThrownBy(() -> service.holdConnection(workspaceId, connection.getId()))
+        assertThatThrownBy(() -> installations.fenceActiveInstallation(workspaceId, 123L))
                 .isInstanceOf(IllegalTransactionStateException.class);
         assertThatThrownBy(() -> service.recordAdministrativeChange(
-                        connection,
+                        workspaceId,
+                        connection.getId(),
                         "PROJECT_SELECTION_CHANGED",
                         0L,
                         UUID.randomUUID().toString(),
@@ -154,40 +125,6 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOf(IllegalTransactionStateException.class);
         assertThatThrownBy(() -> service.holdLifecycleLock(workspaceId, connection.getId()))
                 .isInstanceOf(IllegalTransactionStateException.class);
-        assertThatThrownBy(() -> service.findHeldConnection(workspaceId, connection.getId()))
-                .isInstanceOf(IllegalTransactionStateException.class);
-        assertThatThrownBy(() -> service.configurationInState(workspaceId, connection.getId(), IntegrationState.ACTIVE))
-                .isInstanceOf(IllegalTransactionStateException.class);
-        assertThatThrownBy(() -> service.replaceHeldConfig(connection, connection.getConfig()))
-                .isInstanceOf(IllegalTransactionStateException.class);
-    }
-
-    @Test
-    void shouldKeepTheConfigReplacementAndItsAdmissionReadInTheHeldWorkspace() {
-        var connection = activeConnection();
-        var foreign = activeConnection();
-        long workspaceId = connection.getWorkspace().getId();
-        service.holdLifecycleLock(workspaceId, connection.getId());
-        var held = service.findHeldConnection(workspaceId, connection.getId()).orElseThrow();
-        assertThat(service.findHeldConnection(foreign.getWorkspace().getId(), connection.getId()))
-                .isEmpty();
-        assertThat(service.configurationInState(workspaceId, connection.getId(), IntegrationState.ACTIVE))
-                .contains(connection.getConfig());
-        assertThat(service.configurationInState(
-                        foreign.getWorkspace().getId(), connection.getId(), IntegrationState.ACTIVE))
-                .isEmpty();
-        var replacement =
-                new ConnectionConfig.SlackConfig(connection.getInstanceKey(), "Updated by owner", null, Set.of());
-        service.replaceHeldConfig(held, replacement);
-        connections.flush();
-        assertThat(queries.findReferenced(
-                                new IntegrationRef(IntegrationKind.SLACK, workspaceId, null, connection.getId()))
-                        .map(ConnectionQueries.ConnectionView::config))
-                .contains(replacement);
-        assertThat(queries.findReferenced(new IntegrationRef(
-                                IntegrationKind.SLACK, foreign.getWorkspace().getId(), null, foreign.getId()))
-                        .map(ConnectionQueries.ConnectionView::config))
-                .contains(foreign.getConfig());
     }
 
     @Test

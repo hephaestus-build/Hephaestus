@@ -5,12 +5,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMaintenanceQueries;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.GitLabProjectStops;
 import de.tum.cit.aet.hephaestus.connections.provider.InstallationRepositoryEnumerator;
 import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
@@ -88,10 +89,12 @@ public class WorkspaceRepositoryMonitorService {
     private final Map<IntegrationKind, WorkspaceDataSyncTrigger> dataSyncTriggers;
     private final ApplicationEventPublisher eventPublisher;
 
-    private final ConnectionService connectionService;
+    private final ConnectionQueries.ActiveSources activeSources;
+    private final ConnectionSources sources;
     private final ConnectionQueries connectionQueries;
-    private final ConnectionCommands connectionCommands;
-    private final ConnectionMaintenanceQueries maintenanceQueries;
+    private final ConnectionGrants grants;
+    private final GitLabProjectStops stops;
+    private final InstallationConnections installations;
     private final TransactionTemplate transactionTemplate;
     private final TransactionTemplate readTransactionTemplate;
     private final ManualRepositoryMonitorService manualAdds;
@@ -105,10 +108,12 @@ public class WorkspaceRepositoryMonitorService {
             RepositoryRepository repositoryRepository,
             IdentityProviderLookup identityProviders,
             WorkspaceScopeFilter workspaceScopeFilter,
-            ConnectionService connectionService,
+            ConnectionQueries.ActiveSources activeSources,
+            ConnectionSources sources,
             ConnectionQueries connectionQueries,
-            ConnectionCommands connectionCommands,
-            ConnectionMaintenanceQueries maintenanceQueries,
+            ConnectionGrants grants,
+            GitLabProjectStops stops,
+            InstallationConnections installations,
             List<InstallationSuspensionTracker> suspensionTrackerList,
             List<InstallationRepositoryEnumerator> installationEnumeratorList,
             List<WorkspaceDataSyncTrigger> dataSyncTriggerList,
@@ -128,10 +133,12 @@ public class WorkspaceRepositoryMonitorService {
         this.repositoryRepository = repositoryRepository;
         this.identityProviders = identityProviders;
         this.workspaceScopeFilter = workspaceScopeFilter;
-        this.connectionService = connectionService;
+        this.activeSources = activeSources;
+        this.sources = sources;
         this.connectionQueries = connectionQueries;
-        this.connectionCommands = connectionCommands;
-        this.maintenanceQueries = maintenanceQueries;
+        this.grants = grants;
+        this.stops = stops;
+        this.installations = installations;
         this.eventPublisher = eventPublisher;
         this.transactionTemplate = transactionTemplate;
         this.readTransactionTemplate = new TransactionTemplate(
@@ -211,15 +218,13 @@ public class WorkspaceRepositoryMonitorService {
         transactionTemplate.executeWithoutResult(status -> {
             Workspace workspace = requireWorkspace(slug);
 
-            boolean gitLab = connectionService
+            boolean gitLab = activeSources
                     .findActiveProviderKind(workspace.getId())
                     .map(kind -> kind == IntegrationKind.GITLAB)
                     .orElse(false);
             if (gitLab) {
                 // Takes the GitLab lock, so a discovery that runs at the same time finishes first.
-                if (connectionService
-                        .updateGitLabProjectExclusions(workspace.getId(), exclusions -> exclusions)
-                        .isEmpty()) {
+                if (grants.holdActive(workspace.getId(), IntegrationKind.GITLAB).isEmpty()) {
                     throw new RepositoryProviderNotConnectedException(slug);
                 }
             }
@@ -248,11 +253,7 @@ public class WorkspaceRepositoryMonitorService {
 
             List<Long> repositoryIds = monitorSources.sourceRepositoryIds(repositoryToMonitor.getId());
             if (gitLab) {
-                Long stoppedNativeId = repositoryToMonitor.getNativeId();
-                if (connectionService
-                        .updateGitLabProjectExclusions(
-                                workspace.getId(), exclusions -> exclusions.stop(stoppedNativeId, UUID.randomUUID()))
-                        .isEmpty()) {
+                if (!stops.stop(workspace.getId(), repositoryToMonitor.getNativeId(), UUID.randomUUID())) {
                     throw new RepositoryProviderNotConnectedException(slug);
                 }
             }
@@ -296,7 +297,7 @@ public class WorkspaceRepositoryMonitorService {
                     workspaceId);
             return Optional.empty();
         }
-        connectionCommands.fenceActiveInstallation(workspaceId, installationId);
+        installations.fenceActiveInstallation(workspaceId, installationId);
         var monitorOpt = monitors.monitorOf(workspaceId, expectedNativeId);
         if (monitorOpt.isEmpty()) {
             log.debug("Skipped repository removal: reason=notMonitored, workspaceId={}", workspaceId);
@@ -378,7 +379,7 @@ public class WorkspaceRepositoryMonitorService {
         Workspace workspace = workspaceOpt.get();
         Long workspaceId = workspace.getId();
 
-        var credential = connectionCommands
+        var credential = installations
                 .fenceActiveInstallation(workspaceId, installationId)
                 .orElse(null);
         if (credential == null) return;
@@ -422,8 +423,8 @@ public class WorkspaceRepositoryMonitorService {
                     IntegrationKind.GITHUB);
             return false;
         }
-        var captured = readTransactionTemplate.execute(
-                status -> maintenanceQueries.findActiveInstallationSnapshot(installationId));
+        var captured =
+                readTransactionTemplate.execute(status -> installations.findActiveInstallationSnapshot(installationId));
         if (captured == null || captured.isEmpty()) return false;
         var authority = captured.orElseThrow();
         Long providerId = identityProviders
@@ -444,18 +445,14 @@ public class WorkspaceRepositoryMonitorService {
                 discardedEnumeration(installationId, authority, "workspaceChanged");
                 return false;
             }
-            var heldConnection = connectionCommands.holdConnection(authority.workspaceId(), authority.connectionId());
-            if (heldConnection.isEmpty()) {
-                discardedEnumeration(installationId, authority, "connectionMissing");
-                return false;
-            }
-            var connection = heldConnection.orElseThrow();
-            if (connection.getState() != IntegrationState.ACTIVE
-                    || connection.getLifecycleGeneration() != authority.lifecycleGeneration()
-                    || !Objects.equals(connection.getVersion(), authority.version())
-                    || !(connection.getConfig() instanceof ConnectionConfig.GitHubAppConfig config)
-                    || !Objects.equals(config.installationId(), installationId)
-                    || isInstallationSuspended(installationId)) {
+            boolean unchanged = grants.holdActive(authority.workspaceId(), IntegrationKind.GITHUB)
+                    .filter(held -> held.grant().connectionId() == authority.connectionId())
+                    .filter(held -> held.grant().lifecycleGeneration() == authority.lifecycleGeneration())
+                    .filter(held -> held.version() == authority.version())
+                    .flatMap(held -> sources.findActiveGitHub(authority.workspaceId()))
+                    .filter(source -> Objects.equals(source.installationId(), installationId))
+                    .isPresent();
+            if (!unchanged || isInstallationSuspended(installationId)) {
                 discardedEnumeration(installationId, authority, "connectionChanged");
                 return false;
             }
@@ -466,7 +463,7 @@ public class WorkspaceRepositoryMonitorService {
     }
 
     private void discardedEnumeration(
-            long installationId, ConnectionMaintenanceQueries.InstallationSnapshot authority, String reason) {
+            long installationId, InstallationConnections.InstallationSnapshot authority, String reason) {
         log.info(
                 "Skipped repository enumeration result: reason={}, installationId={}, workspaceId={}, connectionId={}",
                 reason,
@@ -580,7 +577,7 @@ public class WorkspaceRepositoryMonitorService {
 
     private void announceRepositoryMonitor(Workspace workspace, RepositoryToMonitor monitor, boolean deferSync) {
         // A GitLab project on the private repository's path is another repository, so only GitHub asks the exclusion.
-        boolean gitLab = connectionService
+        boolean gitLab = activeSources
                 .findActiveProviderKind(workspace.getId())
                 .filter(kind -> kind == IntegrationKind.GITLAB)
                 .isPresent();
@@ -596,7 +593,7 @@ public class WorkspaceRepositoryMonitorService {
         if (repositoryAllowed) {
             // Sync the just-persisted target through the bound kind's trigger (async, looked up
             // by monitor id). No trigger for the active kind = no sync wiring, not an error.
-            connectionService.findActiveProviderKind(workspace.getId()).ifPresent(kind -> {
+            activeSources.findActiveProviderKind(workspace.getId()).ifPresent(kind -> {
                 WorkspaceDataSyncTrigger trigger = dataSyncTriggers.get(kind);
                 if (trigger != null) {
                     trigger.syncSingleSyncTarget(monitor.getId());
@@ -719,12 +716,12 @@ public class WorkspaceRepositoryMonitorService {
     }
 
     private boolean isGitHubAppWorkspace(Workspace workspace) {
-        return (connectionService
+        return (activeSources
                         .findActiveProviderKind(workspace.getId())
                         .map(k -> k == IntegrationKind.GITHUB)
                         .orElse(false)
-                && connectionService
-                        .findActiveGitHubAppConfig(workspace.getId())
+                && sources.findActiveGitHub(workspace.getId())
+                        .filter(source -> source.authMode() == AuthMode.INSTALLATION_APP)
                         .isPresent());
     }
 }

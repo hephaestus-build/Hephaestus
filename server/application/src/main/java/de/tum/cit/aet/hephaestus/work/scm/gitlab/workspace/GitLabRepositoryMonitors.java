@@ -3,9 +3,8 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
+import de.tum.cit.aet.hephaestus.connections.connection.GitLabProjectStops;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -49,7 +48,8 @@ public class GitLabRepositoryMonitors {
     private final RepositoryMonitorCommands monitorCommands;
     private final RepositoryRepository repositoryRepository;
     private final WorkspaceProviderAccounts providerAccounts;
-    private final ConnectionCommands connectionCommands;
+    private final ConnectionGrants grants;
+    private final GitLabProjectStops stops;
     private final SyncTargetProvider syncTargetProvider;
     private final IdentityProviderLookup providers;
 
@@ -59,7 +59,8 @@ public class GitLabRepositoryMonitors {
             RepositoryMonitorCommands monitorCommands,
             RepositoryRepository repositoryRepository,
             WorkspaceProviderAccounts providerAccounts,
-            ConnectionCommands connectionCommands,
+            ConnectionGrants grants,
+            GitLabProjectStops stops,
             SyncTargetProvider syncTargetProvider,
             IdentityProviderLookup providers) {
         this.workspaceScopeFilter = workspaceScopeFilter;
@@ -67,7 +68,8 @@ public class GitLabRepositoryMonitors {
         this.monitorCommands = monitorCommands;
         this.repositoryRepository = repositoryRepository;
         this.providerAccounts = providerAccounts;
-        this.connectionCommands = connectionCommands;
+        this.grants = grants;
+        this.stops = stops;
         this.syncTargetProvider = syncTargetProvider;
         this.providers = providers;
     }
@@ -99,16 +101,13 @@ public class GitLabRepositoryMonitors {
         // The connection's lifecycle lock, held until this transaction ends, serializes this with disconnect, manual
         // add and other calls here. The connection's state and instance and the workspace's group and selection are
         // read after it from the database, not from entities this transaction loaded before it.
-        GitLabConfig config = connectionCommands
-                .holdActiveConnection(workspaceId, IntegrationKind.GITLAB)
-                .map(Connection::getConfig)
-                .filter(GitLabConfig.class::isInstance)
-                .map(GitLabConfig.class::cast)
+        var connection = grants.holdActive(workspaceId, IntegrationKind.GITLAB)
+                .flatMap(held -> stops.find(workspaceId))
                 .orElse(null);
         WorkspaceProviderAccounts.ProviderAccount policy =
                 providerAccounts.providerAccount(workspaceId).orElse(null);
-        Optional<String> origin = config != null ? ScmOrigin.of(config.serverUrl()) : Optional.empty();
-        if (config == null || policy == null || origin.isEmpty()) {
+        Optional<String> origin = connection != null ? ScmOrigin.of(connection.serverUrl()) : Optional.empty();
+        if (connection == null || policy == null || origin.isEmpty()) {
             return 0;
         }
         String group = policy.accountLogin();
@@ -131,7 +130,7 @@ public class GitLabRepositoryMonitors {
                 continue;
             }
             Long nativeId = repository.nativeId();
-            if (config.projectExclusions().excludes(nativeId)) {
+            if (connection.excludes(nativeId)) {
                 continue;
             }
             List<RepositoryToMonitor> same = own.stream()

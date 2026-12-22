@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.web.AccountPrincipal;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
 import de.tum.cit.aet.hephaestus.connections.provider.RepositoryIdentityLookup.RepositoryIdentity;
 import de.tum.cit.aet.hephaestus.connections.provider.SelectedRepositoryVerifier;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
@@ -72,7 +73,7 @@ class PatWorkspaceServiceTest extends BaseUnitTest {
     private SelectedRepositoryVerifier gitLabVerifier;
 
     @Mock
-    private ConnectionService connectionService;
+    private ConnectWorkspace connect;
 
     @Mock
     private ApplicationEventPublisher eventPublisher;
@@ -89,7 +90,7 @@ class PatWorkspaceServiceTest extends BaseUnitTest {
                 currentAccountUsers,
                 gitLabWorkspaceInstance,
                 List.of(gitLabVerifier),
-                connectionService,
+                connect,
                 eventPublisher,
                 transactionManager);
     }
@@ -117,7 +118,7 @@ class PatWorkspaceServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> service.createWorkspace(gitLab(RepositorySelection.SELECTED, List.of(5L))))
                 .isInstanceOf(ResponseStatusException.class);
 
-        verifyNoInteractions(transactionManager, workspaceCreation, connectionService, eventPublisher);
+        verifyNoInteractions(transactionManager, workspaceCreation, connect, eventPublisher);
     }
 
     @Test
@@ -137,19 +138,11 @@ class PatWorkspaceServiceTest extends BaseUnitTest {
                 .isEqualTo(new Created(11L, workspace));
 
         ArgumentCaptor<NewWorkspace> created = ArgumentCaptor.forClass(NewWorkspace.class);
-        InOrder order =
-                inOrder(currentAccountUsers, transactionManager, workspaceCreation, connectionService, eventPublisher);
+        InOrder order = inOrder(currentAccountUsers, transactionManager, workspaceCreation, connect, eventPublisher);
         order.verify(transactionManager).getTransaction(any());
         order.verify(currentAccountUsers).providerLinks("GITLAB");
         order.verify(workspaceCreation).create(created.capture(), eq(3L));
-        order.verify(connectionService)
-                .provisionPatConnection(
-                        workspace,
-                        IntegrationKind.GITLAB,
-                        GITLAB,
-                        new ConnectionConfig.GitLabConfig(GITLAB, 42L, null, Set.of(), null),
-                        "glpat-test",
-                        "create-workspace-11");
+        order.verify(connect).withGitLabToken(11L, "my-group", GITLAB, 42L, "glpat-test", "create-workspace-11");
         order.verify(transactionManager).commit(any());
         // The workspace is announced once it and its connection committed.
         order.verify(eventPublisher).publishEvent(new WorkspaceCreatedEvent(11L, IntegrationKind.GITLAB));
@@ -173,7 +166,7 @@ class PatWorkspaceServiceTest extends BaseUnitTest {
 
         assertThatThrownBy(() -> service.createWorkspace(gitLab(null, null)))
                 .isInstanceOf(ResponseStatusException.class);
-        verifyNoInteractions(transactionManager, workspaceCreation, connectionService, eventPublisher);
+        verifyNoInteractions(transactionManager, workspaceCreation, connect, eventPublisher);
     }
 
     /** #6184: the request's type made a verified group a personal namespace. */
@@ -233,14 +226,7 @@ class PatWorkspaceServiceTest extends BaseUnitTest {
         verify(workspaceCreation).create(created.capture(), eq(3L));
         assertThat(created.getValue().selection()).isNull();
         assertThat(created.getValue().repositories()).isEmpty();
-        verify(connectionService)
-                .provisionPatConnection(
-                        workspace,
-                        IntegrationKind.GITHUB,
-                        "pat",
-                        new ConnectionConfig.GitHubPatConfig("my-group", null, Set.of()),
-                        "glpat-test",
-                        "create-workspace-12");
+        verify(connect).withGitHubToken(12L, "my-group", null, "glpat-test", "create-workspace-12");
         verifyNoInteractions(gitLabVerifier, gitLabWorkspaceInstance);
     }
 
@@ -255,8 +241,8 @@ class PatWorkspaceServiceTest extends BaseUnitTest {
         Workspace workspace = TestEntities.workspace(13L, "gitlab-failed");
         when(workspaceCreation.create(any(), anyLong())).thenReturn(new Created(13L, workspace));
         doThrow(new IllegalStateException("provisioning failed"))
-                .when(connectionService)
-                .provisionPatConnection(any(), any(), any(), any(), anyString(), anyString());
+                .when(connect)
+                .withGitLabToken(anyLong(), anyString(), anyString(), anyLong(), anyString(), anyString());
 
         assertThatThrownBy(() -> service.createWorkspace(gitLab(null, null)))
                 .isInstanceOf(IllegalStateException.class)
@@ -276,7 +262,7 @@ class PatWorkspaceServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> service.createWorkspace(request("no-link", IntegrationKind.GITHUB, null, null)))
                 .isInstanceOf(AccessForbiddenException.class);
 
-        verifyNoInteractions(workspaceCreation, connectionService, eventPublisher);
+        verifyNoInteractions(workspaceCreation, connect, eventPublisher);
         verify(transactionManager).rollback(any());
     }
 
@@ -294,7 +280,7 @@ class PatWorkspaceServiceTest extends BaseUnitTest {
                         ResponseStatusException.class,
                         refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
 
-        verifyNoInteractions(workspaceCreation, connectionService, eventPublisher);
+        verifyNoInteractions(workspaceCreation, connect, eventPublisher);
         verify(transactionManager).rollback(any());
     }
 

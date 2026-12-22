@@ -1,11 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.RateLimitSnapshot;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.GitLabSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker;
@@ -26,7 +25,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
@@ -38,7 +36,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnBean(GitLabWorkspaceInitializationService.class)
 public class GitLabConnectionSyncStateProvider implements ConnectionSyncStateProvider {
 
-    private final ConnectionService connectionService;
+    private final ConnectionSources sources;
     private final ObjectProvider<GitLabRateLimitTracker> rateLimitTrackerProvider;
     private final SyncSchedulerProperties syncSchedulerProperties;
     private final WorkspaceRepositoryMonitors monitors;
@@ -47,14 +45,14 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
     private final Clock clock;
 
     public GitLabConnectionSyncStateProvider(
-            ConnectionService connectionService,
+            ConnectionSources sources,
             ObjectProvider<GitLabRateLimitTracker> rateLimitTrackerProvider,
             SyncSchedulerProperties syncSchedulerProperties,
             WorkspaceRepositoryMonitors monitors,
             RepositoryRepository repositoryRepository,
             ScmResourceCountReader countReader,
             Clock clock) {
-        this.connectionService = connectionService;
+        this.sources = sources;
         this.rateLimitTrackerProvider = rateLimitTrackerProvider;
         this.syncSchedulerProperties = syncSchedulerProperties;
         this.monitors = monitors;
@@ -71,10 +69,8 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
     @Override
     public ConnectionSyncDetails describe(IntegrationRef ref, long connectionId) {
         long workspaceId = ref.workspaceId();
-        Optional<ConnectionConfig.GitLabConfig> config = connectionService.findActiveGitLabConfig(workspaceId);
-        Boolean webhookRegistered = config.map(
-                        c -> c.gitlabWebhookId() != null || !c.projectHooks().isEmpty())
-                .orElse(null);
+        var source = sources.findActiveGitLab(workspaceId);
+        Boolean webhookRegistered = source.map(GitLabSource::webhookRegistered).orElse(null);
 
         GitLabRateLimitTracker tracker = rateLimitTrackerProvider.getIfAvailable();
         RateLimitSnapshot rateLimit = tracker == null ? null : tracker.snapshot(workspaceId);
@@ -95,12 +91,10 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
                 CronSchedules.interval(syncSchedulerProperties.cron(), clock),
                 rateLimit,
                 backfill,
-                config.map(c -> c.webhookFailure() != null).orElse(false)
-                        || connectionService
-                                .findInWorkspace(workspaceId, connectionId)
-                                .map(c -> c.getAttentionProblem()
-                                        == IntegrationAttentionChangedEvent.Problem.CREDENTIAL_REVOKED)
-                                .orElse(false));
+                source.map(GitLabSource::webhookFailed).orElse(false)
+                        || source.filter(current -> current.connectionId() == connectionId)
+                                .map(GitLabSource::credentialRevoked)
+                                .orElseGet(() -> sources.isCredentialRevoked(workspaceId, connectionId)));
     }
 
     @Override

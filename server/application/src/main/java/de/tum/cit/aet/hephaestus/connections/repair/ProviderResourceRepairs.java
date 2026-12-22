@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
+import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -41,6 +42,7 @@ public class ProviderResourceRepairs {
     private final ConnectionRepository connections;
     private final CredentialReader credentials;
     private final ObjectProvider<ProviderResourceAdapter> adapters;
+    private final PublicApiUrls urls;
     private final WorkspaceSummaryQuery workspaces;
     private final Clock clock;
 
@@ -53,6 +55,7 @@ public class ProviderResourceRepairs {
             ConnectionRepository connections,
             CredentialReader credentials,
             ObjectProvider<ProviderResourceAdapter> adapters,
+            PublicApiUrls urls,
             WorkspaceSummaryQuery workspaces,
             Clock clock) {
         this.repairs = repairs;
@@ -60,14 +63,14 @@ public class ProviderResourceRepairs {
         this.connections = connections;
         this.credentials = credentials;
         this.adapters = adapters;
+        this.urls = urls;
         this.workspaces = workspaces;
         this.clock = clock;
     }
 
     public List<Resource> resources(
             IntegrationRef ref, ConnectionConfig config, @Nullable CredentialBundle credential) {
-        return adapters.stream()
-                .flatMap(adapter -> adapter.resources(ref, config, credential).stream())
+        return HeldProviderResources.of(ref, config, credential, urls).stream()
                 .sorted(Comparator.comparing(Resource::identity))
                 .toList();
     }

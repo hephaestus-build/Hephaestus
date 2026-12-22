@@ -680,7 +680,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                                         // account
                                         // covers instance or workspace feedback
                                         // ConnectionLifecycleEvent.Activated / .Deactivated carry workspaceId directly
-                                        // (published from ConnectionService.transition; consumed by vendor adapters).
+                                        // (published from ConnectionLifecycle; consumed by vendor adapters).
                                         "Activated",
                                         "Deactivated",
                                         "SyncStateChangedEvent", // Carries workspaceId directly

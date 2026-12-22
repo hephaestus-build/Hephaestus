@@ -19,10 +19,9 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
+import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.connection.GitLabSource;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabSyncSetup;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabSyncSetup.HookWork;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.WebhookSetupResult;
@@ -43,7 +42,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -96,7 +94,10 @@ class GitLabWorkspaceInitializationServiceTest extends BaseUnitTest {
     private GitLabSyncSetup setup;
 
     @Mock
-    private ConnectionService connectionService;
+    private ConnectionSources sources;
+
+    @Mock
+    private SourceCredentials credentials;
 
     private static final long CONNECTED_PROVIDER_ID = 100L;
 
@@ -122,16 +123,11 @@ class GitLabWorkspaceInitializationServiceTest extends BaseUnitTest {
         workspace.setAccountLogin("my-group/subgroup");
         ReflectionTestUtils.setField(workspace, "id", 1L);
 
-        // GitLab integration metadata lives on a Connection row, not on Workspace. Each test that
-        // triggers initialize() needs an active GitLab Connection + bearer token; default-configure
-        // that
-        // here so the test bodies don't have to know about the Connection registry.
         lenient()
-                .when(connectionService.findActiveGitLabConfig(anyLong()))
-                .thenReturn(Optional.of(
-                        new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, null, Set.of(), null)));
+                .when(sources.findActiveGitLab(anyLong()))
+                .thenReturn(Optional.of(new GitLabSource(11L, 42L, "https://gitlab.com", false, false, false)));
         lenient()
-                .when(connectionService.findActiveBearerToken(anyLong(), eq(IntegrationKind.GITLAB)))
+                .when(credentials.findActiveBearerToken(anyLong(), eq(IntegrationKind.GITLAB)))
                 .thenReturn(Optional.of(new BearerToken("glpat-test-token", null)));
     }
 
@@ -141,7 +137,8 @@ class GitLabWorkspaceInitializationServiceTest extends BaseUnitTest {
                 groupSyncService,
                 setupProvider,
                 dataSyncTriggerProvider,
-                connectionService,
+                sources,
+                credentials,
                 new GitLabWorkspaceLinkService(
                         workspaces, workspaceLookup, providerAccounts, organizationRepository, actorSelector, monitors),
                 repositoryMonitors,
@@ -172,7 +169,7 @@ class GitLabWorkspaceInitializationServiceTest extends BaseUnitTest {
 
         @Test
         void shouldSkipWhenTheWorkspaceHasNoGitLabConnection() {
-            when(connectionService.findActiveGitLabConfig(anyLong())).thenReturn(Optional.empty());
+            when(sources.findActiveGitLab(anyLong())).thenReturn(Optional.empty());
 
             assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.completed(0));
 
@@ -181,7 +178,7 @@ class GitLabWorkspaceInitializationServiceTest extends BaseUnitTest {
 
         @Test
         void shouldSkipNullToken() {
-            when(connectionService.findActiveBearerToken(anyLong(), eq(IntegrationKind.GITLAB)))
+            when(credentials.findActiveBearerToken(anyLong(), eq(IntegrationKind.GITLAB)))
                     .thenReturn(Optional.empty());
 
             assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.abortedError(0));
@@ -191,7 +188,7 @@ class GitLabWorkspaceInitializationServiceTest extends BaseUnitTest {
 
         @Test
         void shouldSkipBlankToken() {
-            when(connectionService.findActiveBearerToken(anyLong(), eq(IntegrationKind.GITLAB)))
+            when(credentials.findActiveBearerToken(anyLong(), eq(IntegrationKind.GITLAB)))
                     .thenReturn(Optional.of(new BearerToken("   ", null)));
 
             assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.abortedError(0));
@@ -277,9 +274,8 @@ class GitLabWorkspaceInitializationServiceTest extends BaseUnitTest {
 
         @Test
         void shouldInspectTheTokenButNotDiscoverProjectsWhileTheCredentialIsRefused() throws Exception {
-            Connection refused = mock(Connection.class);
-            when(refused.getAttentionProblem()).thenReturn(Problem.CREDENTIAL_REVOKED);
-            when(connectionService.findActive(1L, IntegrationKind.GITLAB)).thenReturn(Optional.of(refused));
+            when(sources.findActiveGitLab(1L))
+                    .thenReturn(Optional.of(new GitLabSource(11L, 42L, "https://gitlab.com", false, false, true)));
 
             assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.abortedError(0));
 
