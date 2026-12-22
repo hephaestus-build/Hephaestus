@@ -33,15 +33,31 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.BiPredicate;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 @Component
 public class CandidateEvidenceVerifier {
     private static final Pattern WORD = Pattern.compile("\\P{IsWhite_Space}+");
-    private static final Pattern EDGE_SPACE = Pattern.compile("\\A\\p{IsWhite_Space}+|\\p{IsWhite_Space}+\\z");
+    private static final Pattern SPACES = Pattern.compile("\\p{IsWhite_Space}+");
     private static final Pattern WORD_CHARACTER = Pattern.compile("[\\p{L}\\p{N}]");
+    private static final Pattern CODE_SPAN = Pattern.compile("(?<!`)(`+)([^`]+)\\1(?!`)");
+    private static final Pattern LINK = Pattern.compile("!?\\[([^\\[\\]]+)]\\([^() ]+(?: \"[^\"]*\")?\\)");
+
+    /**
+     * Paired markers at the edges of words. A marker inside {@code snake_case} or in a glob such as {@code src/*.ts} is
+     * part of the text.
+     */
+    private static final Pattern EMPHASIS = Pattern.compile("(?<![\\p{L}\\p{N}*_/\\\\])"
+            + "(?:(\\*{1,3})(?![ ./])([^*]*[^* /])\\1|(_{1,3})(?![ ./])([^_]*[^_ /])\\3)"
+            + "(?![\\p{L}\\p{N}*_/])");
+
+    /** The marks of a code span are its text, so these stand in for them while the marks around it are dropped. */
+    private static final Map<String, String> CODE_MARKS = Map.of("*", "\uE000", "_", "\uE001", "[", "\uE002");
 
     private final ClasspathSourceCatalogRegistry catalogs;
     private final Map<ItemKind, CitationVerifier> verifiers;
@@ -325,17 +341,50 @@ public class CandidateEvidenceVerifier {
     }
 
     /**
-     * A duty quote holds verbatim in the pinned criteria, or it is the exact text of one of the pinned questions: a
-     * guarded review names the question that was not answered yes as the duty. The runtime applies the same rule before it
-     * keeps a result ({@code dutyQuoted} in {@code pi-question-review.ts}), and {@code duty-quote-cases.json} holds on
-     * both sides.
+     * The pinned criteria hold a duty quote, or it is the whole text of one of the pinned questions: a guarded review
+     * names the question that was not answered yes as the duty. Inline Markdown and line breaks can differ. The runtime
+     * applies the same rule before it keeps a result ({@code dutyQuoted} in {@code pi-question-review.ts}), and
+     * {@code duty-quote-cases.json} holds on both sides.
      */
     static boolean dutyQuoteVerified(String quote, PracticeDefinition definition) {
-        if (!WORD.matcher(quote).find()) return false;
-        if (definition.criteria().contains(quote)) return true;
+        if (readsAs(
+                definition.criteria(),
+                quote,
+                (text, words) -> WORD.matcher(words).find() && text.contains(words))) return true;
         var questions = definition.questions();
         return questions != null
-                && questions.stream().anyMatch(question -> question.text().equals(quote));
+                && questions.stream().anyMatch(question -> readsAs(question.text(), quote, String::equals));
+    }
+
+    /**
+     * Whether a practice's text and a quote of it, both as they read on one line, agree. Either can have the marks of
+     * inline Markdown or lack them. Only the practice's text can lose a link target: one that the quote adds is not the
+     * practice's.
+     */
+    private static boolean readsAs(String text, String quote, BiPredicate<String, String> agree) {
+        String line = onOneLine(text);
+        String quoted = onOneLine(quote);
+        var quotes = List.of(quoted, withoutMarks(quoted, true));
+        return Stream.of(line, withoutMarks(line, true), withoutMarks(line, false))
+                .anyMatch(written -> quotes.stream().anyMatch(words -> agree.test(written, words)));
+    }
+
+    private static String onOneLine(String text) {
+        return SPACES.matcher(text).replaceAll(" ").replaceAll("^ | $", "");
+    }
+
+    /** The text without the marks of inline emphasis and code, and without link targets unless it keeps links. */
+    private static String withoutMarks(String line, boolean links) {
+        String text = CODE_SPAN.matcher(line).replaceAll(span -> {
+            String code = span.group(2);
+            for (var mark : CODE_MARKS.entrySet()) code = code.replace(mark.getKey(), mark.getValue());
+            return Matcher.quoteReplacement(code);
+        });
+        if (!links) text = LINK.matcher(text).replaceAll("$1");
+        // The second pass drops the marks that the first one uncovers, as in *a **b***.
+        for (int pass = 0; pass < 2; pass++) text = EMPHASIS.matcher(text).replaceAll("$2$4");
+        for (var mark : CODE_MARKS.entrySet()) text = text.replace(mark.getValue(), mark.getKey());
+        return text;
     }
 
     private static void requireChangeVerifier(@Nullable CitationVerifier verifier) {
@@ -357,17 +406,20 @@ public class CandidateEvidenceVerifier {
     }
 
     /**
-     * A prerequisite holds as a quote of the criteria when the criteria hold it verbatim, as whole words, and it has at
-     * least {@link CandidateLimits#PREREQUISITE_WORDS} words: a single word such as "the" names no subject. The runtime
-     * applies the same rule before it derives Does not apply ({@code prerequisiteQuoted} in
-     * {@code pi-question-review.ts}). Both read a space as Unicode White_Space and a word character as a letter or a
-     * number, so that {@code prerequisite-quote-cases.json} holds on both sides.
+     * A prerequisite holds as a quote of the criteria when the criteria hold its whole words in their order, and it has
+     * at least {@link CandidateLimits#PREREQUISITE_WORDS} words: a single word such as "the" names no subject. Inline
+     * Markdown and line breaks can differ. The runtime applies the same rule before it derives Does not apply
+     * ({@code prerequisiteQuoted} in {@code pi-question-review.ts}). Both read a space as Unicode White_Space and a word
+     * character as a letter or a number, so that {@code prerequisite-quote-cases.json} holds on both sides.
      */
     static boolean prerequisiteQuoted(String quote, String criteria) {
-        var text = EDGE_SPACE.matcher(quote).replaceAll("");
-        if (WORD.matcher(text).results().count() < CandidateLimits.PREREQUISITE_WORDS) return false;
-        for (int at = criteria.indexOf(text); at >= 0; at = criteria.indexOf(text, at + 1)) {
-            if (!wordCharacter(criteria, at - 1) && !wordCharacter(criteria, at + text.length())) return true;
+        return readsAs(criteria, quote, CandidateEvidenceVerifier::holdsWholeWords);
+    }
+
+    private static boolean holdsWholeWords(String text, String quote) {
+        if (WORD.matcher(quote).results().count() < CandidateLimits.PREREQUISITE_WORDS) return false;
+        for (int at = text.indexOf(quote); at >= 0; at = text.indexOf(quote, at + 1)) {
+            if (!wordCharacter(text, at - 1) && !wordCharacter(text, at + quote.length())) return true;
         }
         return false;
     }

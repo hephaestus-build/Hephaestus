@@ -944,18 +944,22 @@ A result that names a source as consulted for an absence needs that source captu
 A partial or unknown capture stays usable for what its cited lines show, and otherwise admission withholds the result as `source_unavailable`.
 
 In every item review, a Not met problem on a duty basis says that the work lacks what the criteria ask for.
-Its `criterionQuote` holds verbatim in the pinned criteria, or it is the exact text of one of the pinned version's questions.
+Its `criterionQuote` holds the words of the pinned criteria in their order, or it is the whole text of one of the pinned version's questions.
 A practice that asks questions names the question that was not answered yes this way ([Practice script runner](./practice-script-runner.mdx#ask-a-practices-questions)).
 It speaks for each source it cites.
 It also speaks for each of the work's own sources that the capture lists, if the practice reads that source.
 It always speaks for the record, which is part of every item.
+
+The quote can lack or add the marks of emphasis and code, break its lines elsewhere, and leave out a link target.
+A mark that belongs to the text stays part of it, such as in `snake_case`, in a glob or inside a code span.
+The `prerequisite` of a practice that asks questions follows the same rule for its criteria.
 
 The runner checks the `criterionQuote` by the same rule first, at `submit_result` and at `upsert_problem`.
 It refuses the quote as `duty_quote_unverified` and names each problem, so that the session can quote the exact words.
 Such a refusal of a result counts toward the practice's limit of eight refusals.
 After eight refusals, the practice ends without a result.
 A wrong quote that still reaches admission is withheld there, and with it the whole result of the practice.
-`duty-quote-cases.json` holds the cases that both sides must decide alike.
+`duty-quote-cases.json` and `prerequisite-quote-cases.json` hold the cases that both sides must decide alike.
 
 Every session can read the diff and the repository tree through Git.
 For other sources, admission refuses a citation or a search if the practice does not declare the source.
