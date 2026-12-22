@@ -88,7 +88,8 @@ public class GitLabTokenService {
      * @return the server URL (never null, never blank)
      */
     public String resolveServerUrl(Long scopeId) {
-        String configured = tokenProvider.connection(scopeId, IntegrationKind.GITLAB).serverUrl();
+        String configured =
+                tokenProvider.connection(scopeId, IntegrationKind.GITLAB).serverUrl();
         return configured == null ? properties.defaultServerUrl() : serverUrlOf(configured);
     }
 
