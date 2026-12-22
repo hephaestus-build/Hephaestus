@@ -36463,8 +36463,8 @@ components:
           format: uuid
           description: "The observation of a judged pair, or the reused observation\
             \ of a reused pair. Null for every other status, and for an observation\
-            \ that the reader may not read: one of a personal review, or of a team that\
-            \ the reader is not in."
+            \ that the reader may not read: one of a personal review, or of a team\
+            \ that the reader is not in."
         status:
           $ref: "#/components/schemas/ReviewPairStatus"
       required:
@@ -36538,8 +36538,8 @@ components:
             description: "The practice's outcome counts; null for a personal review,\
               \ whose observations are private"
           - type: "null"
-          description: "The practice's outcome counts; null for a personal review, whose\
-            \ observations are private"
+          description: "The practice's outcome counts; null for a personal review,\
+            \ whose observations are private"
         script:
           anyOf:
           - $ref: "#/components/schemas/PracticeScriptRun"

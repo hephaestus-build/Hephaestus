@@ -8,7 +8,7 @@ import org.jspecify.annotations.Nullable;
 
 @JsonInclude(JsonInclude.Include.ALWAYS)
 @Schema(
-        description = "One practice's counts. A row read from 1 to "
+        description = "One practice's counts, without personal reviews. A row read from 1 to "
                 + (SmallCounts.MINIMUM - 1)
                 + " reviews is withheld. A breakdown that could reveal a withheld bucket is also null."
                 + " Rows with both breakdowns withheld come after the shown rows.")

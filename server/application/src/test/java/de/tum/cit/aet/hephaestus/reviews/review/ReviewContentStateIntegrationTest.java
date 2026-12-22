@@ -852,7 +852,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
 
         // ADR 0167's premise: each review counted in a content or timing figure can be opened on its own.
         for (int i = 0; i < 5; i++) {
-            var control = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, inWindow);
+            var control = data.operationalResult(data.onOtherWork(scm), ResultOutcome.NOT_MET, inWindow);
             withheldAfterMerge(control, inWindow);
             data.mark(control, ResultMarkKind.INCORRECT, developer);
             assertShown(body(reviewsPath + "/" + control.getReviewId()));
@@ -1017,9 +1017,9 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         return sql.toLowerCase(Locale.ROOT).contains("from team_item_version where");
     }
 
-    /** Another of the person's reviews, on other work, that every reader of the workspace reads. */
+    /** The result of another operational review, on other work, that every reader of the workspace reads. */
     private Result shownResult() {
-        return data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, at);
+        return data.operationalResult(data.onOtherWork(scm), ResultOutcome.NOT_MET, at);
     }
 
     private UUID withheld(Result result) {

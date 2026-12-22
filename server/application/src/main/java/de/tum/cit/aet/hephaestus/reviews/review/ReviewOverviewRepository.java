@@ -12,6 +12,11 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
+/**
+ * The counts of the Overview. Observations, and the practice of a piece of feedback, count only where the reader can
+ * open the observation behind them ({@link TeamAudience#STAFF_RESULT}). Readers compare overlapping windows, so a
+ * personal observation in a figure would give away its outcome (ADR 0167, update of 2026-12-22).
+ */
 public interface ReviewOverviewRepository extends Repository<Review, UUID> {
     /** The first review's time, a hidden review's as its UTC day, as the lists sort it (ADR 0125 decision 14). */
     @Query(
@@ -23,7 +28,7 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
     @Query(value = """
         SELECT r.practice_id AS practiceId, r.outcome, count(*) AS count, count(DISTINCT r.review_id) AS reviews
         FROM result r
-        WHERE r.workspace_id=:ws AND r.recorded_at>=:from AND r.recorded_at<:to AND\s""" + TeamAudience.RESULT_READABLE + """
+        WHERE r.workspace_id=:ws AND r.recorded_at>=:from AND r.recorded_at<:to AND\s""" + TeamAudience.STAFF_RESULT + """
         GROUP BY GROUPING SETS ((r.practice_id,r.outcome),(r.outcome))
         """, nativeQuery = true)
     List<OutcomeCount> outcomes(long ws, Instant from, Instant to, String readableTeams, String endedReviews);
@@ -33,7 +38,7 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
                 WITH pieces AS (SELECT DISTINCT f.id,f.state,f.review_id,r.practice_id FROM feedback f
                   JOIN feedback_basis b ON b.workspace_id=f.workspace_id AND b.feedback_id=f.id
                   JOIN result r ON r.workspace_id=b.workspace_id AND r.id=b.result_id
-                  WHERE f.workspace_id=:ws AND f.created_at>=:from AND f.created_at<:to AND\s""" + TeamAudience.FEEDBACK_READABLE + """
+                  WHERE f.workspace_id=:ws AND f.created_at>=:from AND f.created_at<:to AND\s""" + TeamAudience.FEEDBACK_READABLE + " AND " + TeamAudience.STAFF_RESULT + """
                 )
                 SELECT practice_id AS practiceId,state,count(*) AS count,count(DISTINCT review_id) AS reviews
                 FROM pieces GROUP BY practice_id,state
@@ -51,7 +56,7 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
               EXISTS (SELECT 1 FROM result_mark m WHERE m.workspace_id=r.workspace_id AND m.result_id=r.id
                       AND m.kind='INCORRECT' AND m.removed_at IS NULL) AS marked
             FROM result r
-            WHERE r.workspace_id=:ws AND r.recorded_at>=:from AND r.recorded_at<:to AND\s""" + TeamAudience.RESULT_READABLE + """
+            WHERE r.workspace_id=:ws AND r.recorded_at>=:from AND r.recorded_at<:to AND\s""" + TeamAudience.STAFF_RESULT + """
           )
           SELECT practice_id AS practiceId,count(*) FILTER(WHERE marked) AS count,
             count(DISTINCT review_id) FILTER(WHERE marked) AS reviews,
@@ -76,7 +81,7 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
     @Query(
             value = """
                     SELECT 'RESULTS' AS cell,CAST(NULL AS bigint) AS practiceId,count(DISTINCT r.review_id) AS reviews FROM result r
-                    WHERE r.workspace_id=:ws AND r.recorded_at>=:from AND r.recorded_at<:to AND\s""" + TeamAudience.RESULT_READABLE + """
+                    WHERE r.workspace_id=:ws AND r.recorded_at>=:from AND r.recorded_at<:to AND\s""" + TeamAudience.STAFF_RESULT + """
 
                     UNION ALL
                     SELECT 'FEEDBACK',NULL,count(DISTINCT f.review_id) FROM feedback f
@@ -86,13 +91,14 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
                     SELECT 'PRACTICE',parts.practice_id,count(DISTINCT parts.review_id) FROM (
                       SELECT r.practice_id,r.review_id FROM result r
                       WHERE r.workspace_id=:ws AND r.recorded_at>=:from AND r.recorded_at<:to AND\s"""
-                    + TeamAudience.RESULT_READABLE + """
+                    + TeamAudience.STAFF_RESULT + """
 
                     UNION ALL
                     SELECT r.practice_id,f.review_id FROM feedback f
                     JOIN feedback_basis b ON b.workspace_id=f.workspace_id AND b.feedback_id=f.id
                     JOIN result r ON r.workspace_id=b.workspace_id AND r.id=b.result_id
-                    WHERE f.workspace_id=:ws AND f.created_at>=:from AND f.created_at<:to AND\s""" + TeamAudience.FEEDBACK_READABLE + """
+                    WHERE f.workspace_id=:ws AND f.created_at>=:from AND f.created_at<:to AND\s"""
+                    + TeamAudience.FEEDBACK_READABLE + " AND " + TeamAudience.STAFF_RESULT + """
 
                     ) parts GROUP BY parts.practice_id
                     """,
@@ -107,7 +113,7 @@ public interface ReviewOverviewRepository extends Repository<Review, UUID> {
                     + TeamAudience.REVIEW_LISTED_IN_WINDOW + """
 
                     UNION ALL SELECT 'RESULT',r.review_id,r.recorded_at FROM result r WHERE r.workspace_id=:ws
-                      AND r.recorded_at>=:from AND r.recorded_at<:to AND\s""" + TeamAudience.RESULT_READABLE + """
+                      AND r.recorded_at>=:from AND r.recorded_at<:to AND\s""" + TeamAudience.STAFF_RESULT + """
                     UNION ALL SELECT 'FEEDBACK',f.review_id,f.created_at FROM feedback f WHERE f.workspace_id=:ws
                       AND f.created_at>=:from AND f.created_at<:to AND\s"""
                     + TeamAudience.FEEDBACK_READABLE + """

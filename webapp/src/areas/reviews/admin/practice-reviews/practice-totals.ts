@@ -118,7 +118,7 @@ export function practiceTotalsNotes(totals: PracticeTotals): string[] {
 	const delivered = exactCount(totals.feedback?.delivered ?? null);
 	if (inRows !== undefined && delivered !== undefined && inRows !== delivered) {
 		notes.push(
-			`Feedback delivered adds up to ${inRows} across the practices, but ${plural(delivered, "piece was", "pieces were")} delivered. A piece about several practices counts in the row of each, and a piece about no practice counts in none.`,
+			`Feedback delivered adds up to ${inRows} across the practices, but ${plural(delivered, "piece was", "pieces were")} delivered. A piece about several practices counts in the row of each. A piece about no practice, or from a personal review, counts in none.`,
 		);
 	}
 	return notes;

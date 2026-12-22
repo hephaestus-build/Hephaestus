@@ -9,7 +9,7 @@ import org.jspecify.annotations.Nullable;
 @JsonInclude(JsonInclude.Include.ALWAYS)
 @Schema(
         description =
-                "One UTC day, week or month. A count read from 1 to " + (SmallCounts.MINIMUM - 1)
+                "One UTC day, week or month. Its results leave out personal reviews. A count read from 1 to " + (SmallCounts.MINIMUM - 1)
                         + " reviews is null. A total can be null when a part is withheld in this response."
                         + " 0 is shown when its group is shown. When the whole bucket is withheld, every count is null, including 0.")
 public record ReviewBucketDTO(

@@ -51,7 +51,7 @@ describe("practiceTotals", () => {
 		const totals = practiceTotals(practiceReviewOverview, practiceReviewOverview.practices);
 		expect(totals.feedbackDeliveredInRows).toStrictEqual(figure(16));
 		expect(practiceTotalsNotes(totals)).toStrictEqual([
-			"Feedback delivered adds up to 16 across the practices, but 14 pieces were delivered. A piece about several practices counts in the row of each, and a piece about no practice counts in none.",
+			"Feedback delivered adds up to 16 across the practices, but 14 pieces were delivered. A piece about several practices counts in the row of each. A piece about no practice, or from a personal review, counts in none.",
 		]);
 	});
 

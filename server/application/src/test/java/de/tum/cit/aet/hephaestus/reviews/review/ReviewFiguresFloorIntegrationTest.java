@@ -113,6 +113,35 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
         assertThat(overview.at("/practices/0/feedback/delivered").asInt()).isEqualTo(5);
     }
 
+    /** Two windows that differ by one review give its outcome away, so each counted observation is one staff can open. */
+    @Test
+    void shouldKeepAPersonalObservationOutOfEveryFigureThatCouldGiveItsOutcomeAway() {
+        IntStream.range(0, 5)
+                .forEach(i ->
+                        reviewWithFeedback(data.onOtherWork(scenario), ResultOutcome.MET, DAY.plusSeconds(3600L + i)));
+        var before = body("/overview" + ONE_DAY);
+
+        var at = DAY.plusSeconds(7200);
+        IntStream.range(0, 5).forEach(i -> {
+            var practice = i == 0 ? otherPractice("personal-only") : scenario;
+            var personal = createdAt(data.result(data.onOtherWork(practice), ResultOutcome.NOT_MET, at), at);
+            data.mark(
+                    personal,
+                    ResultMarkKind.INCORRECT,
+                    Objects.requireNonNull(scenario.account().getId()));
+            new TeamReviewRows(jdbc)
+                    .feedback(personal.getReviewId(), personal, "PRACTICE_PAGE", "DELIVERED", null, true);
+        });
+        var after = body("/overview" + ONE_DAY);
+
+        for (var figure : List.of("/results", "/resultsMarkedIncorrect", "/practices", "/buckets/0/results"))
+            assertThat(after.at(figure)).as(figure).isEqualTo(before.at(figure));
+        assertThat(after.at("/results/met").asInt()).isEqualTo(5);
+        assertThat(after.at("/reviews/complete").asInt()).isEqualTo(10);
+        assertThat(after.at("/feedback/delivered").asInt()).isEqualTo(10);
+        assertThat(after.at("/buckets/0/feedback").asInt()).isEqualTo(10);
+    }
+
     @Test
     void shouldWithholdASingleCellReadFromFewerThanFiveReviewsInsideAShownGroup() {
         IntStream.range(0, 5)
@@ -290,7 +319,10 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
     }
 
     private Result review(Scenario of, ResultOutcome outcome, Instant at) {
-        var result = data.result(of, outcome, at);
+        return createdAt(data.operationalResult(of, outcome, at), at);
+    }
+
+    private Result createdAt(Result result, Instant at) {
         jdbc.sql("UPDATE review SET created_at = :at, completed_at = :completed WHERE id = :id")
                 .param("at", Timestamp.from(at))
                 .param("completed", Timestamp.from(at.plusSeconds(600)))

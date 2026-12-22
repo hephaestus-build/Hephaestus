@@ -372,9 +372,7 @@ export const Loading = meta.story({
 		await expect(canvas.getByRole("table")).toHaveAttribute("aria-busy", "true");
 		// Nothing is claimed before it is read.
 		await expect(canvas.queryByText(/^Nothing/u)).not.toBeInTheDocument();
-		await expect(
-			canvas.queryByText("No practice was checked in this range"),
-		).not.toBeInTheDocument();
+		await expect(canvas.queryByText("No practice figures in this range")).not.toBeInTheDocument();
 	},
 });
 
@@ -427,7 +425,7 @@ export const Empty = meta.story({
 			"No measured review time in the last 30 days.",
 			"Nothing delivered in the last 30 days",
 			"Nothing withheld in the last 30 days",
-			"No practice was checked in this range",
+			"No practice figures in this range",
 		]) {
 			await expect(canvas.getByText(said)).toBeVisible();
 		}

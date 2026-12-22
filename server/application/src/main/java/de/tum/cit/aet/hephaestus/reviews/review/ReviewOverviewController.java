@@ -60,7 +60,8 @@ public class ReviewOverviewController {
                     + " review that the reader cannot read by the UTC day of it, results by when they were recorded"
                     + " and feedback by when it was created. The range is split into UTC days, weeks or months, by"
                     + " its length. A count read from 1 to 4 reviews is null, as is a total that could reveal it."
-                    + " Queued and running counts are exact." + WHOLE_DAYS,
+                    + " Queued and running counts are exact. Results and the counts by practice leave out personal"
+                    + " reviews." + WHOLE_DAYS,
             operationId = "getReviewOverview")
     @ApiResponse(responseCode = "200", description = "Practice reviews counted")
     @ApiResponse(

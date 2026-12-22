@@ -10,7 +10,8 @@ import org.jspecify.annotations.Nullable;
 @JsonInclude(JsonInclude.Include.ALWAYS)
 @Schema(
         description = "Counts for one window. 0 is shown when its group is shown."
-                + " Every count in a withheld group is null, including 0. Queued and running counts are exact.")
+                + " Every count in a withheld group is null, including 0. Queued and running counts are exact."
+                + " Results leave out personal reviews.")
 public record ReviewOverviewDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant from,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant to,

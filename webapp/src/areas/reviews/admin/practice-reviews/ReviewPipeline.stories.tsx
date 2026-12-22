@@ -86,6 +86,10 @@ export const Default = meta.story({
 		// (TitlesOpenTheirTabs).
 		await expect(within(stages).queryByRole("link")).not.toBeInTheDocument();
 		within(stages).getByText("Reviews");
+		// The tile counts fewer observations than the reviews beside it recorded, so it says which.
+		within(stages).getByText(
+			"Observations from personal reviews stay private and are not counted.",
+		);
 		await expect(
 			within(canvas.getByRole("list", { name: "Reviews not finished yet" })).getByRole("listitem"),
 		).toHaveTextContent("3 not finished yet");
