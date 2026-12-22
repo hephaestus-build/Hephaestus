@@ -13,12 +13,15 @@ import com.sun.source.util.TreeScanner;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -27,8 +30,10 @@ import org.junit.jupiter.api.Test;
  * class that branches on {@code "scm.pull_request"} or on {@code GITHUB} serves one provider family, so a new
  * integration needs an edit there. The adapter declares what its kinds can do, and the core reads that declaration.
  *
- * <p>The baseline {@code provider-coupling.txt} lists each name and its exact count per file.
- * The architecture debt gate requires a reason for a new name or a higher count.
+ * <p>The baseline {@code provider-coupling.txt} lists each name and its exact count per file. {@code
+ * provider-coupling-scm.txt} does the same for the source-control code that GitHub and GitLab share. That code may name
+ * source-control items, because they are its subject, but a provider name there is a missing port.
+ * The architecture debt gate lets both lists only shrink.
  *
  * <p>javac inlines string constants, so this reads the source, not the bytecode. It counts string literals, including
  * SQL in text blocks, and identifiers. Comments do not count.
@@ -39,10 +44,14 @@ class ProviderCouplingArchTest {
 
     /**
      * The eight families that may name a provider, in any owner. Submission holds work a team submits itself (ADR 0165).
-     * Figma and Apollon read the documents their hosts capture.
+     * Figma and Apollon read the documents their hosts capture. Source control has two providers, so only its packages
+     * in {@link #SCM_ADAPTERS} are an adapter.
      */
     private static final Set<String> FAMILIES =
             Set.of("scm", "slack", "outline", "figma", "apollon", "chat", "docs", "submission");
+
+    private static final String SCM = "scm";
+    private static final Set<String> SCM_ADAPTERS = Set.of("github", "gitlab");
 
     private static final Path ROOT = Path.of(ArchitectureTestConstants.BASE_PACKAGE.replace('.', '/'));
 
@@ -52,23 +61,34 @@ class ProviderCouplingArchTest {
 
     @Test
     void shouldAddNoProviderNameOutsideTheAdapters() throws IOException {
-        var counts = new TreeMap<String, Integer>();
-        for (Path sources : PRODUCTION_SOURCES) {
-            Path root = sources.toAbsolutePath();
-            for (CompilationUnitTree unit : parse(coreSources(sources))) {
-                String file = root.relativize(Path.of(unit.getSourceFile().toUri()))
-                        .toString()
-                        .replace('\\', '/');
-                names(unit).forEach((name, count) -> counts.put(file + " " + name, count));
-            }
-        }
         LegacyBoundaryBaseline.assertMatches(
                 "provider-coupling",
-                counts.entrySet().stream()
-                        .map(entry -> entry.getKey() + " x" + entry.getValue())
-                        .toList(),
+                counted(path -> !inFamily(path), name -> true),
                 "Provider names outside the adapters. Read the trait from the item descriptor or the adapter's port"
                         + " instead of naming a kind or a provider, and lower or remove the line of a name you removed");
+    }
+
+    @Test
+    void shouldAddNoProviderNameToTheCodeThatSourceControlProvidersShare() throws IOException {
+        LegacyBoundaryBaseline.assertMatches(
+                "provider-coupling-scm",
+                counted(ProviderCouplingArchTest::inSharedScm, PROVIDERS::contains),
+                "Provider names in shared source-control code. Move the difference to a class in a github or gitlab"
+                        + " package, behind a port, and lower or remove the line of a name you removed");
+    }
+
+    @Test
+    void shouldTreatOnlyTheProviderPackagesOfSourceControlAsAdapters() {
+        var work = ROOT.resolve("work").resolve(SCM);
+        assertThat(inSharedScm(work.resolve("Probe.java"))).isTrue();
+        assertThat(inSharedScm(work.resolve("domain").resolve("Probe.java"))).isTrue();
+        assertThat(inSharedScm(work.resolve("github").resolve("Probe.java"))).isFalse();
+        assertThat(inSharedScm(work.resolve("sync").resolve("gitlab").resolve("Probe.java")))
+                .isFalse();
+        assertThat(inSharedScm(ROOT.resolve("work").resolve("slack").resolve("Probe.java")))
+                .isFalse();
+        assertThat(inSharedScm(ROOT.resolve("work").resolve("api").resolve("Probe.java")))
+                .isFalse();
     }
 
     @Test
@@ -94,24 +114,24 @@ class ProviderCouplingArchTest {
     }
 
     @Test
-    void shouldExcludeOnlyAdapterSources() throws IOException {
-        var checked = coreSources(SOURCES);
+    void shouldExcludeOnlyTheFamilies() throws IOException {
+        var checked = sources(SOURCES, path -> !inFamily(path));
         for (String family : FAMILIES) {
             try (var files = Files.walk(SOURCES)) {
-                assertThat(files.map(SOURCES::relativize).filter(ProviderCouplingArchTest::inAdapter))
+                assertThat(files.map(SOURCES::relativize).filter(ProviderCouplingArchTest::inFamily))
                         .as("adapter sources of %s", family)
                         .anyMatch(path -> path.toString().endsWith(".java")
                                 && path.getName(ROOT.getNameCount() + 1)
                                         .toString()
                                         .equals(family));
             }
-            assertThat(inAdapter(ROOT.resolve("work").resolve(family).resolve("Probe.java")))
+            assertThat(inFamily(ROOT.resolve("work").resolve(family).resolve("Probe.java")))
                     .isTrue();
-            assertThat(inAdapter(ROOT.resolve("work").resolve(family + "Extra").resolve("Probe.java")))
+            assertThat(inFamily(ROOT.resolve("work").resolve(family + "Extra").resolve("Probe.java")))
                     .isFalse();
-            assertThat(inAdapter(ROOT.resolve(family).resolve("work").resolve("Probe.java")))
+            assertThat(inFamily(ROOT.resolve(family).resolve("work").resolve("Probe.java")))
                     .isFalse();
-            assertThat(inAdapter(Path.of("other", "work", family, "Probe.java")))
+            assertThat(inFamily(Path.of("other", "work", family, "Probe.java")))
                     .isFalse();
         }
         for (String neutral : Set.of("connections/connection", "work/api", "delivery/spi", "workspaces/spi")) {
@@ -121,16 +141,44 @@ class ProviderCouplingArchTest {
         }
     }
 
-    private static List<Path> coreSources(Path sources) throws IOException {
+    /** One entry for each wanted name in each selected file, with its count. */
+    private static List<String> counted(Predicate<Path> selected, Predicate<String> wanted) throws IOException {
+        var entries = new ArrayList<String>();
+        for (Path sources : PRODUCTION_SOURCES) {
+            List<Path> files = sources(sources, selected);
+            // A module can have no such file, and the compiler refuses an empty list.
+            if (files.isEmpty()) continue;
+            Path root = sources.toAbsolutePath();
+            for (CompilationUnitTree unit : parse(files)) {
+                String file = root.relativize(Path.of(unit.getSourceFile().toUri()))
+                        .toString()
+                        .replace('\\', '/');
+                names(unit).forEach((name, count) -> {
+                    if (wanted.test(name)) entries.add(file + " " + name + " x" + count);
+                });
+            }
+        }
+        return entries;
+    }
+
+    private static List<Path> sources(Path sources, Predicate<Path> selected) throws IOException {
         try (Stream<Path> files = Files.walk(sources)) {
             return files.filter(path -> path.toString().endsWith(".java"))
-                    .filter(path -> !inAdapter(sources.relativize(path)))
+                    .filter(path -> selected.test(sources.relativize(path)))
                     .sorted()
                     .toList();
         }
     }
 
-    private static boolean inAdapter(Path source) {
+    private static boolean inSharedScm(Path source) {
+        return inFamily(source)
+                && source.getName(ROOT.getNameCount() + 1).toString().equals(SCM)
+                && StreamSupport.stream(source.spliterator(), false)
+                        .map(Path::toString)
+                        .noneMatch(SCM_ADAPTERS::contains);
+    }
+
+    private static boolean inFamily(Path source) {
         return source.startsWith(ROOT)
                 && source.getNameCount() > ROOT.getNameCount() + 2
                 && FAMILIES.contains(source.getName(ROOT.getNameCount() + 1).toString());

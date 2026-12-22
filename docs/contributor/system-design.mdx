@@ -204,7 +204,7 @@ These tests apply the module rules:
 | Every table has an owner module, and a foreign key follows a declared module edge. | `ForeignKeyDirectionDatabaseTest` |
 | The Mentor's own code uses no source-control contract and no provider adapter. | `DomainNeutralityArchTest` |
 | Each mentoring layer names a module that exists, so no rule above checks an empty set. | `ModulithVerificationTest` |
-| Code outside the provider adapters adds no `scm.*` item kind and no provider name, in a literal or an identifier. | `ProviderCouplingArchTest` |
+| Code outside the provider adapters adds no `scm.*` item kind and no provider name, in a literal or an identifier. The code that GitHub and GitLab share adds no provider name. | `ProviderCouplingArchTest` |
 | No new type outside the adapters is named `*Intake`, `*Ingress`, `*Scheduler` or `*Driver`, and no new `@Scheduled` method is in a domain module. | `EntryPointArchTest` |
 | An architecture rule names only packages that exist, and no rule passes on an empty match. | `ArchitectureRuleNamesTest` |
 | No new class calls an insert query for `mentor_event` or `mentor_request`. Keep provider names out of `mentor`. Only `MentorEffects` hands effects to the outbox. `MentorEffectKeys` computes delivery keys. | `MentorCoreArchTest` |

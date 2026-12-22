@@ -1,0 +1,56 @@
+# debt: shrink-only
+# Provider names in source-control code that GitHub and GitLab share (ProviderCouplingArchTest). A third source-control
+# provider needs a decision in each of these files. The owner of a section is the module that removes its entries.
+# Move the difference to a class in a github or gitlab package, behind a port that the shared code asks.
+# Format: <file under src/main/java> <name> x<count> | <the difference that the file holds>.
+
+# Owner: Delivery
+de/tum/cit/aet/hephaestus/delivery/scm/feedback/ScmDeliveryMarkers.java GITHUB x2 | Delivery reads the provider from the marker of a posted copy.
+de/tum/cit/aet/hephaestus/delivery/scm/feedback/ScmDeliveryMarkers.java GITLAB x1 | Delivery reads the provider from the marker of a posted copy.
+de/tum/cit/aet/hephaestus/delivery/scm/feedback/ScmFeedbackTargetResolver.java GITHUB x2 | Delivery writes the provider's number sign and subject prefix.
+de/tum/cit/aet/hephaestus/delivery/scm/feedback/ScmFeedbackTargetResolver.java GITLAB x1 | Delivery writes the provider's number sign and subject prefix.
+
+# Owner: Work
+de/tum/cit/aet/hephaestus/work/scm/domain/capture/ScmContextLoader.java GITHUB x1 | The capture names the provider's word for a proposed change.
+de/tum/cit/aet/hephaestus/work/scm/domain/capture/ScmContextLoader.java GITLAB x1 | The capture names the provider's word for a proposed change.
+de/tum/cit/aet/hephaestus/work/scm/domain/capture/ScmDiscussionSource.java GITHUB x1 | Only GitLab reports notes that we could not store.
+de/tum/cit/aet/hephaestus/work/scm/domain/capture/ScmRepositoryCheckouts.java GITHUB x1 | The checkout uses the provider's branch prefix for a proposed change.
+de/tum/cit/aet/hephaestus/work/scm/domain/capture/ScmRepositoryCheckouts.java GITLAB x1 | The checkout uses the provider's branch prefix for a proposed change.
+de/tum/cit/aet/hephaestus/work/scm/domain/issuecomment/IssueCommentRepository.java GITHUB x1 | GitHub numbers issues and pull requests in one space.
+de/tum/cit/aet/hephaestus/work/scm/domain/item/PullRequestChecksSource.java GITHUB x1 | Only GitHub check results are stored.
+de/tum/cit/aet/hephaestus/work/scm/domain/item/ScmEventSources.java GITHUB x5 | The item descriptors name the provider events that produce an item event.
+de/tum/cit/aet/hephaestus/work/scm/domain/item/ScmEventSources.java GITLAB x3 | The item descriptors name the provider events that produce an item event.
+de/tum/cit/aet/hephaestus/work/scm/domain/item/ScmItemAccess.java GITLAB x1 | GitLab writes a merge request with an exclamation mark.
+de/tum/cit/aet/hephaestus/work/scm/domain/item/ScmItemQueryRepository.java GITHUB x1 | The item query picks the provider's noun and lists the source-control providers.
+de/tum/cit/aet/hephaestus/work/scm/domain/item/ScmItemQueryRepository.java GITLAB x2 | The item query picks the provider's noun and lists the source-control providers.
+de/tum/cit/aet/hephaestus/work/scm/domain/item/ScmItemService.java GITLAB x1 | The item names the provider's noun for a proposed change.
+de/tum/cit/aet/hephaestus/work/scm/domain/item/ScmRepositoryAccess.java GITHUB x1 | Repository access lists the source-control providers.
+de/tum/cit/aet/hephaestus/work/scm/domain/item/ScmRepositoryAccess.java GITLAB x1 | Repository access lists the source-control providers.
+de/tum/cit/aet/hephaestus/work/scm/domain/item/ScmWorkCapture.java GITHUB x1 | GitLab counts unstored notes and has diff versions.
+de/tum/cit/aet/hephaestus/work/scm/domain/item/ScmWorkCapture.java GITLAB x1 | GitLab counts unstored notes and has diff versions.
+de/tum/cit/aet/hephaestus/work/scm/domain/pullrequest/RequestedReviewer.java GITLAB x1 | GitLab can store a review request without a state.
+de/tum/cit/aet/hephaestus/work/scm/domain/pullrequestreview/ErasedGitLabReviews.java GITLAB x1 | Only GitLab reviews of an erased reviewer need this lookup.
+de/tum/cit/aet/hephaestus/work/scm/domain/pullrequestreview/PullRequestReviewRepository.java GITLAB x1 | The review order puts a standing GitLab approval first.
+de/tum/cit/aet/hephaestus/work/scm/domain/pullrequestreviewcomment/PullRequestReviewComment.java GITHUB x1 | GitHub's original commit is the reviewed one, and GitLab's is the base.
+de/tum/cit/aet/hephaestus/work/scm/domain/repository/RepositoryRepository.java GITHUB x1 | The exclusion of a repository name applies to GitHub only.
+de/tum/cit/aet/hephaestus/work/scm/domain/repository/collaborator/RepositoryCollaborator.java GITHUB x1 | Each provider has its own roles that can read work.
+de/tum/cit/aet/hephaestus/work/scm/domain/repository/collaborator/RepositoryCollaborator.java GITLAB x1 | Each provider has its own roles that can read work.
+de/tum/cit/aet/hephaestus/work/scm/domain/user/UserRepository.java GITHUB x1 | The lookup of a person by native ID is for GitHub only.
+de/tum/cit/aet/hephaestus/work/scm/domain/workurl/ReviewedWorkUrls.java GITHUB x1 | Each provider has its own web addresses and note IDs.
+de/tum/cit/aet/hephaestus/work/scm/domain/workurl/ReviewedWorkUrls.java GITLAB x2 | Each provider has its own web addresses and note IDs.
+de/tum/cit/aet/hephaestus/work/scm/events/EventContext.java GITHUB x1 | Event listeners ask which provider sent the event.
+de/tum/cit/aet/hephaestus/work/scm/events/EventContext.java GITLAB x1 | Event listeners ask which provider sent the event.
+de/tum/cit/aet/hephaestus/work/scm/identity/AuthenticatedGitProviderUserService.java GITHUB x1 | The sign-in links are filtered to the source-control providers.
+de/tum/cit/aet/hephaestus/work/scm/identity/AuthenticatedGitProviderUserService.java GITLAB x1 | The sign-in links are filtered to the source-control providers.
+de/tum/cit/aet/hephaestus/work/scm/privacy/InstallationAccountPersonDataStore.java GITHUB x1 | The privacy query lists the source-control providers.
+de/tum/cit/aet/hephaestus/work/scm/privacy/InstallationAccountPersonDataStore.java GITLAB x1 | The privacy query lists the source-control providers.
+de/tum/cit/aet/hephaestus/work/scm/privacy/ScmPersonMirrorLookup.java GITHUB x1 | The privacy lookup lists the source-control providers.
+de/tum/cit/aet/hephaestus/work/scm/privacy/ScmPersonMirrorLookup.java GITLAB x1 | The privacy lookup lists the source-control providers.
+de/tum/cit/aet/hephaestus/work/scm/workspace/ManualRepositoryMonitorService.java GITHUB x5 | GitHub and GitLab add a repository in different ways.
+de/tum/cit/aet/hephaestus/work/scm/workspace/ManualRepositoryMonitorService.java GITLAB x1 | GitHub and GitLab add a repository in different ways.
+de/tum/cit/aet/hephaestus/work/scm/workspace/WorkspaceProvisioningService.java GITHUB x3 | GitHub and GitLab create a workspace in different ways.
+de/tum/cit/aet/hephaestus/work/scm/workspace/WorkspaceProvisioningService.java GITLAB x7 | GitHub and GitLab create a workspace in different ways.
+de/tum/cit/aet/hephaestus/work/scm/workspace/WorkspaceRepositoryMonitorService.java GITHUB x5 | GitHub and GitLab monitor repositories in different ways.
+de/tum/cit/aet/hephaestus/work/scm/workspace/WorkspaceRepositoryMonitorService.java GITLAB x4 | GitHub and GitLab monitor repositories in different ways.
+de/tum/cit/aet/hephaestus/work/scm/workspace/adapter/WorkspaceOrganizationMembershipAdapter.java GITLAB x2 | Only the grants of a GitLab group are compared with the connection.
+de/tum/cit/aet/hephaestus/work/scm/workspace/adapter/WorkspaceTeamMembershipAdapter.java GITLAB x1 | Team events come only from GitLab.

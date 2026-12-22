@@ -275,7 +275,7 @@ export function projectStores(files: Sources, paths: Sources, descriptor?: Moved
 		if (isScm(name)) {
 			return projectScm(key);
 		}
-		if (name === "provider-coupling.txt") {
+		if (name.startsWith("provider-coupling")) {
 			const path = /^\S+\.java(?= )/u.exec(key)?.[0];
 			if (path === undefined) {
 				throw new Error(`Unresolved provider path: ${key}`);
