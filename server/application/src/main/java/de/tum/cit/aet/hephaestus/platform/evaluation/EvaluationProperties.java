@@ -1,6 +1,5 @@
-package de.tum.cit.aet.hephaestus.operations.evaluation;
+package de.tum.cit.aet.hephaestus.platform.evaluation;
 
-import de.tum.cit.aet.hephaestus.platform.evaluation.ConditionalOnEvaluation;
 import java.net.URI;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;

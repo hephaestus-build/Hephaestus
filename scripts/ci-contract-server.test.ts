@@ -94,6 +94,73 @@ void describe("ci-contract: server", () => {
 		);
 	});
 
+	void test("a ready pull request runs its affected integration classes, and the database tests for a changed repository", async () => {
+		const caller = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
+		const tests = parseDocument(await readFile(".github/workflows/ci-tests.yml", "utf8"));
+		assert.equal(
+			caller.getIn(["jobs", "Test", "with", "affected_integration"]),
+			`\${{ needs.detect-changes.outputs.affected-integration }}`,
+		);
+		assert.equal(
+			runScript(caller, ["jobs", "detect-changes"], "Select the affected integration classes"),
+			'node scripts/affected-integration-tests.ts --from "$EVENT_BASE"',
+		);
+		const ready = {
+			should_skip: "false",
+			application_server_changed: "true",
+			full_integration: "false",
+			migration_only: "false",
+			affected_integration:
+				"de.tum.cit.aet.hephaestus.reviews.review.ReviewCommandSettlementIntegrationTest",
+		};
+		const affected = (inputs: Record<string, string>) =>
+			jobRuns(tests, "server-integration-affected", "pull_request", {}, false, {
+				...ready,
+				...inputs,
+			});
+		assert.equal(affected({}), true, "a ready pull request with affected classes runs them");
+		assert.equal(affected({ affected_integration: "" }), false, "no affected class runs no job");
+		assert.equal(
+			affected({ full_integration: "true" }),
+			false,
+			"the numbered shards hold every class already",
+		);
+		assert.equal(affected({ draft_tier: "true" }), false, "a draft leaves them to its ready run");
+		assert.equal(
+			affected({ light_tier: "true" }),
+			false,
+			"a stack layer leaves them to its merge group",
+		);
+		assert.equal(
+			tests.getIn(["jobs", "server-integration-affected", "env", "INTEGRATION_SHARD"]),
+			"affected",
+		);
+		const databaseTier = (outputs: Record<string, string>) =>
+			expandExpressions(caller.getIn(["jobs", "Build", "with", "database_tier"]), {
+				needs: {
+					"detect-changes": {
+						outputs: {
+							"rename-only": "false",
+							"server-tests": "true",
+							"full-integration": "false",
+							...outputs,
+						},
+					},
+				},
+			});
+		assert.equal(
+			databaseTier({ "repository-changed": "true" }),
+			"true",
+			"a changed repository runs the database tests",
+		);
+		assert.equal(databaseTier({ "repository-changed": "false" }), "false");
+		assert.equal(
+			databaseTier({ "repository-changed": "true", "rename-only": "true" }),
+			"false",
+			"a rename-only head leaves them to the merge group",
+		);
+	});
+
 	void test("weekly server profiles run CI's integration shards, never the whole tier", async () => {
 		const ci = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
 		const shards = serverShards(ci, true).filter((shard) => !SERVER_TIERS.has(shard));

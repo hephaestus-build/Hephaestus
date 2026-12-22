@@ -718,6 +718,22 @@ function traceQueryClient() {
 	return testQueryClient();
 }
 
+it("says what a trace covers when the server lists none for a listed review", async () => {
+	const review = reviewWithNotMet();
+	assert(review);
+	server.use(
+		http.get("*/workspaces/:workspaceSlug/practices/reviews/lineage", () =>
+			HttpResponse.json({ status: 404 }, { status: 404 }),
+		),
+	);
+
+	renderRouteAtWithRouter(`${REVIEWS}?detail=trace:review:${review.id}`);
+
+	await screen.findByText("No trace listed", undefined, ROUTE_RENDER_WAIT);
+	screen.getByText(/Personal reviews stay off this trace/u);
+	expect(screen.queryByText(/nothing was recorded/iu)).toBeNull();
+});
+
 describe("a review's trace while the review runs", () => {
 	const RUNNING_ID = "3f2b6c1e-8a4d-4f0b-9c7e-2d5a1b0c9e84";
 	const base = reviewDetail(LINEAGE_REVIEW_ID);

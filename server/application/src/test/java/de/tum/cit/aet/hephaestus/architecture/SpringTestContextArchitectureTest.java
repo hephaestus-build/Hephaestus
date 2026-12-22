@@ -208,7 +208,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
                     "real workspace creation and purge, persisted group identity and endpoint validation with only the provider group confirmation controlled"),
             Map.entry(
                     "erasure-recovery",
-                    "real recovery profile, manifest binding and lifecycle ordering before scheduler and consumer startup"),
+                    "real production recovery, manifest binding and lifecycle ordering before scheduler and consumer startup"),
             Map.entry(
                     "team-question-answers",
                     "real question route, tenancy, locks and erasure with a recording mentor port in place of the"
@@ -455,6 +455,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "reviews.project.HostReviewControllerIntegrationTest",
             "work.project.HostSubmissionControllerIntegrationTest",
             "work.project.HostSubmissionRateLimitIntegrationTest",
+            "accounts.privacy.PersonDataRecoveryStartupIntegrationTest",
             "accounts.privacy.PersonOutlineCopiesIntegrationTest",
             "accounts.privacy.LeftoverOutlineErasureIntegrationTest",
             "mentor.conversation.OutlineSourceErasureIntegrationTest",

@@ -1,7 +1,5 @@
-package de.tum.cit.aet.hephaestus.operations.evaluation;
+package de.tum.cit.aet.hephaestus.platform.evaluation;
 
-import de.tum.cit.aet.hephaestus.platform.evaluation.ConditionalOnEvaluation;
-import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationWork;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -11,7 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @ConditionalOnEvaluation
 @RequiredArgsConstructor
-class EvaluationSnapshot {
+public class EvaluationSnapshot {
 
     private final List<EvaluationWork> queues;
     private final EvaluationWork.Workspaces workspaces;

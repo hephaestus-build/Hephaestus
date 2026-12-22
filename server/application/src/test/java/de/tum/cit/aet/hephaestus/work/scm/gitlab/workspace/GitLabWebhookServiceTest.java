@@ -25,11 +25,11 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.WebhookFailure;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.IntegrationAttentionService;
 import de.tum.cit.aet.hephaestus.connections.connection.repair.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.webhook.GitLabRouteCredential;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.spi.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.spi.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.spi.ProviderResourceAdapter.ResourceType;
@@ -110,7 +110,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
     private WorkspaceRepositoryMonitors monitors;
 
     @Mock
-    private IntegrationAttentionService attention;
+    private IntegrationAttention attention;
 
     @Mock
     private ObjectProvider<LockProvider> lockProvider;

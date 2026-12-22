@@ -49,9 +49,6 @@ de.tum.cit.aet.hephaestus.delivery.action.ActionBacklogSampler -> de.tum.cit.aet
 de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor -> de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics
 de.tum.cit.aet.hephaestus.delivery.action.RestoreChecks -> de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics
 de.tum.cit.aet.hephaestus.delivery.adapter.SlackReplyDeleteAdapter -> de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics
-de.tum.cit.aet.hephaestus.operations.browserfaults.BrowserFaultRecorder -> de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics
-de.tum.cit.aet.hephaestus.operations.browserfaults.BrowserFaultsHttpConfiguration -> de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics
-de.tum.cit.aet.hephaestus.operations.webvitals.WebVitalsMetrics -> de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics
 de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusal -> de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics
 de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock -> de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics
 

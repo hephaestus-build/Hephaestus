@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonFeedbackAnswerRedact
 import de.tum.cit.aet.hephaestus.mentor.advice.AdviceRedaction;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackLineages;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdviceStaleCause;
@@ -25,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class RetiredFeedbackErasure implements FeedbackErasure {
     private final FeedbackRepository feedback;
+    private final FeedbackLineages lineages;
     private final FeedbackCopyCleanupCustody custody;
     private final FeedbackCopyRepository copies;
     private final AdviceRedaction advice;
@@ -42,28 +44,23 @@ class RetiredFeedbackErasure implements FeedbackErasure {
 
     @Override
     public List<Long> workspacesWithExpired(Instant cutoff) {
-        return feedback.workspacesWithExpiredFeedback(cutoff);
+        return lineages.workspacesWithExpired(cutoff);
     }
 
     @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public int eraseExpired(long workspaceId, Instant cutoff, int limit) {
-        var ids = feedback.expiredIds(workspaceId, cutoff, limit);
-        if (ids.isEmpty()) return 0;
-        custody.release(workspaceId, ids);
-        feedback.deleteByWorkspaceIdAndIds(workspaceId, ids.toArray(UUID[]::new));
-        return ids.size();
+    public void deleteExpired(long workspaceId, Instant cutoff) {
+        lineages.deleteExpired(workspaceId, cutoff);
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public int eraseBasedOn(long workspaceId, Collection<UUID> resultIds, AdviceStaleCause cause) {
-        var results = resultIds.toArray(UUID[]::new);
-        var ids = feedback.idsBasedOn(workspaceId, results);
-        custody.release(workspaceId, ids);
+        var ids =
+                lineages.lockForErasure(workspaceId, feedback.idsBasedOn(workspaceId, resultIds.toArray(UUID[]::new)));
         advice.beforeResultsDeleted(workspaceId, resultIds, cause);
-        if (cause != AdviceStaleCause.RETENTION && !ids.isEmpty()) redactChatAnswers(workspaceId, ids);
-        return feedback.deleteBasedOn(workspaceId, results);
+        if (ids.isEmpty()) return 0;
+        if (cause != AdviceStaleCause.RETENTION) redactChatAnswers(workspaceId, ids);
+        return feedback.deleteByWorkspaceIdAndIds(workspaceId, ids.toArray(UUID[]::new));
     }
 
     /** After the results and the advice are locked, as the person erasure orders them, and before the copies go. */
