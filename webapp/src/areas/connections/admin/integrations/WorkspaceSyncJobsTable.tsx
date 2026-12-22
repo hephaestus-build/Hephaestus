@@ -3,7 +3,7 @@ import { AlertCircleIcon, ChevronDownIcon, HistoryIcon } from "lucide-react";
 import { StatusBadge } from "@/components/common/StatusBadge";
 
 import { cn } from "cn";
-import type { SyncJob } from "@/api/types.gen";
+import type { SyncJob, SyncJobProgress } from "@/api/types.gen";
 import { DotSeparator } from "@/components/common/DotSeparator";
 import { FOCUS_RING } from "@/components/common/focus";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
@@ -27,14 +27,7 @@ import { formatNumber } from "@/lib/numbers";
 import { hasText } from "@/lib/text";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
-import {
-	jobStatusDef,
-	jobTriggerLabel,
-	jobTypeLabel,
-	jobProgress,
-	phaseLabel,
-	type SyncJobProgress,
-} from "./sync-format";
+import { jobStatusDef, jobTriggerLabel, jobTypeLabel, phaseLabel } from "./sync-format";
 
 export interface WorkspaceSyncJobsTableProps {
 	jobs: SyncJob[];
@@ -176,8 +169,8 @@ const SKELETON_COLUMNS = [null, "w-16", "w-32", "w-20", "w-12", "w-14", null];
  */
 function JobRow({ job, followed }: { job: SyncJob; followed: boolean }) {
 	const started = asDate(job.startedAt) ?? asDate(job.createdAt);
-	const progress = jobProgress(job);
-	const canExpand = hasProgressDetail(progress);
+	const { progress } = job;
+	const canExpand = progress !== undefined && hasProgressDetail(progress);
 
 	const cells = (
 		<TableRow data-job-id={job.id}>

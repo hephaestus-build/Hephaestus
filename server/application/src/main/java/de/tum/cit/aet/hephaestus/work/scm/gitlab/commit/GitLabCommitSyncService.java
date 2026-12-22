@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
@@ -15,9 +16,7 @@ import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import java.net.URLEncoder;
@@ -116,10 +115,7 @@ public class GitLabCommitSyncService {
             return SyncResult.completed(0);
         }
 
-        Long providerId = Objects.requireNonNull(
-                repository.getProvider() != null
-                        ? Objects.requireNonNull(repository.getProvider().getId())
-                        : null);
+        Long providerId = Objects.requireNonNull(repository.getProviderId());
         String serverUrl = tokenService.resolveServerUrl(scopeId);
         String token = tokenService.getAccessToken(scopeId);
         long nativeId = repository.getNativeId();
@@ -198,7 +194,7 @@ public class GitLabCommitSyncService {
                 .get()
                 .uri(commitUrl)
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                .attribute(GitLabGraphQlClientProvider.SCOPE_ID_ATTRIBUTE, scopeId);
+                .attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, scopeId);
 
         return (List<Map<String, Object>>) (List<?>) request.retrieve()
                 .bodyToMono(new ParameterizedTypeReference<List<Map<String, Object>>>() {})
@@ -226,8 +222,8 @@ public class GitLabCommitSyncService {
         Instant committedAt = parseInstant(committedDateStr);
 
         // Resolve author and committer
-        Long authorId = authorResolver.resolveByEmail(authorEmail, providerId);
-        Long committerId = authorResolver.resolveByEmail(committerEmail, providerId);
+        Long authorId = authorResolver.resolveByEmail(authorEmail, providerId, IdentityProviderType.GITLAB);
+        Long committerId = authorResolver.resolveByEmail(committerEmail, providerId, IdentityProviderType.GITLAB);
 
         // The REST list supplies email addresses but no account IDs or statistics.
         var observation = new CommitObservation(

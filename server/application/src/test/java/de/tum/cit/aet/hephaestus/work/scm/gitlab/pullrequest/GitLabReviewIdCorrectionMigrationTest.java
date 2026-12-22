@@ -119,10 +119,10 @@ class GitLabReviewIdCorrectionMigrationTest {
         var pull = new PullRequest();
         pull.setId(10L);
         pull.setNativeId(777L);
-        pull.setProvider(gitLab);
+        pull.setProviderId(Objects.requireNonNull(gitLab.getId()));
         var erased = new PullRequestReview();
         erased.setId(101L);
-        erased.setProvider(gitLab);
+        erased.setProviderId(Objects.requireNonNull(gitLab.getId()));
         erased.setPullRequest(pull);
         try (var row = sql.executeQuery("SELECT native_id,state,is_dismissed FROM pull_request_review WHERE id=101")) {
             assertThat(row.next()).isTrue();
@@ -143,7 +143,7 @@ class GitLabReviewIdCorrectionMigrationTest {
                 events,
                 mock(PullRequestDiffBase.class),
                 suppression);
-        var context = ProcessingContext.forSync(1L, gitLab);
+        var context = ProcessingContext.forSync(1L, pull.getProviderId(), IdentityProviderType.GITLAB);
         var approver = new SyncUserData("gid://gitlab/User/4242", "erased", null, null, null, null, false);
 
         sync.reconcileApprovals(List.of(approver), pull, 1L, context, null);

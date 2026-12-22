@@ -14,8 +14,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.GitLabWorkspaceInstance;
 import de.tum.cit.aet.hephaestus.connections.connection.PatWorkspaceService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLif
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationProvisioning;
 import de.tum.cit.aet.hephaestus.workspaces.dto.CreateWorkspaceRequestDTO;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -72,7 +73,7 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
     private ConnectionRepository activityConnections;
 
     @Autowired
-    private ConnectionService activityConnectionService;
+    private ConnectionLifecycle connectionLifecycle;
 
     @Autowired
     private PatWorkspaceService patWorkspaces;
@@ -99,9 +100,9 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
                 provider.getType() == IdentityProviderType.GITLAB ? IntegrationKind.GITLAB : IntegrationKind.GITHUB;
         Connection connection = activityConnections.saveAndFlush(
                 new Connection(workspace, kind, Long.toString(workspace.getId()), config));
-        activityConnectionService.transition(
+        connectionLifecycle.transition(
                 connection,
-                new ConnectionService.TransitionRequest(
+                new ConnectionLifecycle.TransitionRequest(
                         IntegrationState.ACTIVE,
                         "TEST_CONNECTED",
                         "SYSTEM",
@@ -111,7 +112,8 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
     }
 
     protected GitProviderRegistry.ActorProfile actor(User user) {
-        return fixtureActors.actor(Objects.requireNonNull(user.getId())).orElseThrow();
+        long id = Objects.requireNonNull(user.getId());
+        return Objects.requireNonNull(fixtureActors.actors(List.of(id)).get(id));
     }
 
     protected IdentityProvider ensureGitHubProvider() {
@@ -140,7 +142,7 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
         User user = new User();
         long nativeId = userIdGenerator.incrementAndGet();
         user.setNativeId(nativeId);
-        user.setProvider(provider);
+        user.setProviderId(Objects.requireNonNull(provider.getId()));
         user.setLogin(login);
         user.setName("User " + login);
         user.setAvatarUrl("https://example.com/" + login + ".png");

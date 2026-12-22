@@ -15,7 +15,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
+import de.tum.cit.aet.hephaestus.connections.api.HeldConnection;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
@@ -64,7 +66,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
     private static final long CONNECTION_ID = 42L;
     private static final String SERVER_URL = "https://outline.example.test";
     private static final Grant REF =
-            new Grant(new IntegrationRef(IntegrationKind.OUTLINE, WS, "team-1", CONNECTION_ID), SERVER_URL, 3L, 7L);
+            new Grant(WS, "team-1", SERVER_URL, new ConnectionGrant(CONNECTION_ID, IntegrationKind.OUTLINE, 3L, 7L));
     private static final String TOKEN = "outline-token";
     private static final String COLLECTION_ID = "col-1";
 
@@ -73,6 +75,9 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
 
     @Mock
     private CredentialReader credentials;
+
+    @Mock
+    private ConnectionGrants grants;
 
     @Mock
     private WorkspaceLocks workspaces;
@@ -103,13 +108,12 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
     private OutlineCollectionAdminService service() {
         lenient().when(workspaces.holdActive(WS)).thenReturn(true);
         lenient()
-                .when(connections.findAndLockLifecycleConnection(CONNECTION_ID, WS))
-                .thenReturn(Optional.of(CONNECTION_ID));
+                .when(grants.hold(WS, REF.connection()))
+                .thenReturn(Optional.of(new HeldConnection(REF.connection(), 1L)));
         lenient().when(connection.getState()).thenReturn(IntegrationState.ACTIVE);
         lenient().when(connection.getInstanceKey()).thenReturn("team-1");
         lenient().when(connection.getId()).thenReturn(CONNECTION_ID);
-        lenient().when(connection.getLifecycleGeneration()).thenReturn(3L);
-        lenient().when(connection.getCredentialsGeneration()).thenReturn(7L);
+        lenient().when(connection.grant()).thenReturn(REF.connection());
         lenient()
                 .when(connection.getConfig())
                 .thenReturn(new ConnectionConfig.OutlineConfig(SERVER_URL, null, null, Set.of()));
@@ -121,7 +125,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
             return saved;
         });
         return new OutlineCollectionAdminService(
-                new OutlineConnectionResolver(connections, credentials, workspaces),
+                new OutlineConnectionResolver(connections, grants, credentials, workspaces),
                 TransactionOperations.withoutTransaction(),
                 collectionRepository,
                 documentRepository,

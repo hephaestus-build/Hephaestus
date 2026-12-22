@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
@@ -25,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -160,8 +162,8 @@ public class GitLabMilestoneSyncService {
                     break;
                 }
 
-                ProcessingContext context =
-                        ProcessingContext.forSync(scopeId, repository).withObservedAt(pageRequestedAt);
+                ProcessingContext context = ProcessingContext.forSync(scopeId, repository, IdentityProviderType.GITLAB)
+                        .withObservedAt(pageRequestedAt);
                 for (Map<String, Object> node : nodes) {
                     @SuppressWarnings("unchecked")
                     Map<String, Object> typedNode = node;
@@ -208,7 +210,9 @@ public class GitLabMilestoneSyncService {
                     .write(
                             read,
                             () -> removeStaleMilestones(
-                                    repository.getId(), syncedNumbers, ProcessingContext.forSync(scopeId, repository)))
+                                    repository.getId(),
+                                    syncedNumbers,
+                                    ProcessingContext.forSync(scopeId, repository, IdentityProviderType.GITLAB)))
                     .orElse(0);
             if (removedCount > 0) {
                 log.info("Removed stale milestones: removedCount={}, projectPath={}", removedCount, safeProjectPath);
@@ -255,8 +259,10 @@ public class GitLabMilestoneSyncService {
      */
     public SyncResult syncMilestonesForGroup(Long scopeId, String groupFullPath, List<Repository> repositoriesInGroup) {
         var reads = new HashMap<Long, GitLabProjectAdmission.ProjectRead>();
+        var providers = admission.providersFor(
+                repositoriesInGroup.stream().map(Repository::getProviderId).collect(Collectors.toSet()));
         for (Repository repository : repositoriesInGroup) {
-            admission.capture(scopeId, repository).ifPresent(read -> reads.put(repository.getId(), read));
+            admission.capture(scopeId, repository, providers).ifPresent(read -> reads.put(repository.getId(), read));
         }
         return syncMilestonesForGroup(scopeId, groupFullPath, repositoriesInGroup, reads);
     }
@@ -388,8 +394,8 @@ public class GitLabMilestoneSyncService {
             for (Repository repo : repositoriesInGroup) {
                 GitLabProjectAdmission.ProjectRead read = reads.get(repo.getId());
                 if (read == null) continue;
-                ProcessingContext context =
-                        ProcessingContext.forSync(scopeId, repo).withObservedAt(readStartedAt);
+                ProcessingContext context = ProcessingContext.forSync(scopeId, repo, IdentityProviderType.GITLAB)
+                        .withObservedAt(readStartedAt);
                 for (GitLabMilestoneDTO dto : collected) {
                     try {
                         Milestone saved = admission

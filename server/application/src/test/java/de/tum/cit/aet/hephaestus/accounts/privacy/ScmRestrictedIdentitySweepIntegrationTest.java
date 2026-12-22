@@ -401,7 +401,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         organization.setHtmlUrl("https://github.com/sweep-org-" + nativeId);
         organization.setCreatedAt(Instant.now());
         organization.setUpdatedAt(Instant.now());
-        organization.setProvider(providers.findById(provider).orElseThrow());
+        organization.setProviderId(provider);
         return Objects.requireNonNull(organizations.saveAndFlush(organization).getId());
     }
 

@@ -269,7 +269,7 @@ public class GitHubPullRequestReviewCommentProcessor {
             PullRequestReviewThread thread) {
         PullRequestReviewComment comment = new PullRequestReviewComment();
         comment.setNativeId(dto.id());
-        comment.setProvider(pr.requireRepository().getProvider());
+        comment.setProviderId(pr.requireRepository().getProviderId());
         comment.setBody(dto.body());
         comment.setDiffHunk(dto.diffHunk());
         comment.setPath(dto.path());
@@ -321,17 +321,14 @@ public class GitHubPullRequestReviewCommentProcessor {
         if (dto.reviewId() != null) {
             reviewRepository
                     .findByNativeIdAndProviderId(
-                            dto.reviewId(),
-                            Objects.requireNonNull(
-                                    pr.requireRepository().getProvider().getId()))
+                            dto.reviewId(), pr.requireRepository().getProviderId())
                     .ifPresent(comment::setReview);
         }
 
         // Link author if present - ensure user exists (create if needed)
         if (dto.author() != null) {
             User author = userProcessor.findOrCreateAuthor(
-                    dto.author(),
-                    Objects.requireNonNull(pr.requireRepository().getProvider().getId()));
+                    dto.author(), pr.requireRepository().getProviderId());
             if (author != null) {
                 comment.setAuthor(author);
             }
@@ -341,9 +338,7 @@ public class GitHubPullRequestReviewCommentProcessor {
         if (dto.inReplyToId() != null) {
             commentRepository
                     .findByNativeIdAndProviderId(
-                            dto.inReplyToId(),
-                            Objects.requireNonNull(
-                                    pr.requireRepository().getProvider().getId()))
+                            dto.inReplyToId(), pr.requireRepository().getProviderId())
                     .ifPresent(comment::setInReplyTo);
         }
 
@@ -366,8 +361,7 @@ public class GitHubPullRequestReviewCommentProcessor {
         // If this is a reply, use the parent comment's thread
         if (dto.inReplyToId() != null) {
             // First try to get the thread from the existing parent comment
-            Long providerId =
-                    Objects.requireNonNull(pr.requireRepository().getProvider().getId());
+            Long providerId = pr.requireRepository().getProviderId();
             var parentThread = commentRepository
                     .findByNativeIdAndProviderId(dto.inReplyToId(), providerId)
                     .map(PullRequestReviewComment::getThread)
@@ -398,14 +392,13 @@ public class GitHubPullRequestReviewCommentProcessor {
      */
     private PullRequestReviewThread findOrCreateThreadForParent(
             Long parentCommentId, GitHubPullRequestReviewCommentEventDTO.GitHubReviewCommentDTO dto, PullRequest pr) {
-        Long providerId =
-                Objects.requireNonNull(pr.requireRepository().getProvider().getId());
+        Long providerId = pr.requireRepository().getProviderId();
         return threadRepository
                 .findByNativeIdAndProviderId(parentCommentId, providerId)
                 .orElseGet(() -> {
                     PullRequestReviewThread thread = new PullRequestReviewThread();
                     thread.setNativeId(parentCommentId); // Use parent's ID, not this comment's ID
-                    thread.setProvider(pr.requireRepository().getProvider());
+                    thread.setProviderId(pr.requireRepository().getProviderId());
                     thread.setPullRequest(pr);
                     thread.setPath(dto.path()); // Use reply's path as best guess
                     thread.setLine(dto.line());
@@ -424,14 +417,13 @@ public class GitHubPullRequestReviewCommentProcessor {
      */
     private PullRequestReviewThread createSyntheticThread(
             GitHubPullRequestReviewCommentEventDTO.GitHubReviewCommentDTO dto, PullRequest pr) {
-        Long providerId =
-                Objects.requireNonNull(pr.requireRepository().getProvider().getId());
+        Long providerId = pr.requireRepository().getProviderId();
         return threadRepository
                 .findByNativeIdAndProviderId(dto.id(), providerId)
                 .orElseGet(() -> {
                     PullRequestReviewThread thread = new PullRequestReviewThread();
                     thread.setNativeId(dto.id());
-                    thread.setProvider(pr.requireRepository().getProvider());
+                    thread.setProviderId(pr.requireRepository().getProviderId());
                     thread.setPullRequest(pr);
                     thread.setPath(dto.path());
                     thread.setLine(dto.line());
@@ -520,7 +512,7 @@ public class GitHubPullRequestReviewCommentProcessor {
 
         PullRequest pr = new PullRequest();
         pr.setNativeId(prId);
-        pr.setProvider(Objects.requireNonNull(context.provider()));
+        pr.setProviderId(Objects.requireNonNull(context.providerId()));
         pr.setNumber(dto.number());
         pr.setTitle(Objects.requireNonNullElse(sanitize(dto.title()), ""));
         pr.setBody(sanitize(dto.body()));
@@ -553,9 +545,7 @@ public class GitHubPullRequestReviewCommentProcessor {
 
         // Link author
         if (dto.author() != null) {
-            User author = userProcessor.findOrCreateAuthor(
-                    dto.author(),
-                    Objects.requireNonNull(repository.getProvider().getId()));
+            User author = userProcessor.findOrCreateAuthor(dto.author(), repository.getProviderId());
             pr.setAuthor(author);
         }
 

@@ -69,18 +69,6 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
      */
     private static final Map<String, Escape> ESCAPES = Map.ofEntries(
             Map.entry(
-                    "work.scm.gitlab.workspace.GitLabConnectionStateListener.onDeactivated(connections.api.ConnectionLifecycleEvent$Deactivated)",
-                    new Escape(
-                            Set.of(
-                                    "connections.api.CredentialUnreadableException",
-                                    "platform.security.EncryptionException"),
-                            "#5196: kept on purpose. The walk sees only catches in this class. The token read is"
-                                    + " ProviderResourceRepairs.retainedCredential, which catches"
-                                    + " CredentialUnreadableException and MissingCredentialKeyException and goes on"
-                                    + " without a token. CredentialReader turns each other EncryptionException into"
-                                    + " CredentialUnreadableException, so none reaches the listener. The repair then"
-                                    + " stops as NEEDS_AUTHORIZATION")),
-            Map.entry(
                     "reviews.review.ItemEventReviewListener.on(work.api.ItemEventRecorded)",
                     new Escape(
                             Set.of(

@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.OAuthExchangeRepair;
+import de.tum.cit.aet.hephaestus.connections.api.SignedState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
@@ -26,6 +27,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,6 +40,8 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 @Tag("unit")
 class SlackConnectionStrategyTest extends BaseUnitTest {
+
+    private static final Instant STATE_EXPIRY = Instant.parse("2026-12-01T09:10:00Z");
 
     @Mock
     private OAuthStateService oauthStateService;
@@ -136,12 +140,14 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
     void initiate_buildsAuthorizeUrlWithLockedScopes() {
         // The initiating admin's actorRef must be woven into the OAuth state so the post-callback
         // connection audit row attributes the connect to them.
-        when(oauthStateService.issue(42L, IntegrationKind.SLACK, 42L)).thenReturn("state-abc");
+        when(oauthStateService.issue(42L, IntegrationKind.SLACK, 42L))
+                .thenReturn(new SignedState("state-abc", STATE_EXPIRY));
 
-        var redirect = strategy.initiate(new InitiateRequest(42L, IntegrationKind.SLACK, Map.of(), 42L));
+        var redirect = strategy.initiate(new InitiateRequest(42L, IntegrationKind.SLACK, null, null, 42L));
 
         verify(oauthStateService).issue(42L, IntegrationKind.SLACK, 42L);
 
+        assertThat(redirect.state()).isEqualTo(new SignedState("state-abc", STATE_EXPIRY));
         String url = redirect.vendorUrl().toString();
         assertThat(url).startsWith("https://slack.com/oauth/v2/authorize?");
         assertThat(url).contains("chat%3Awrite");
@@ -173,7 +179,8 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
                 "",
                 new PublicApiUrls(AuthPropertiesFixture.defaults()));
 
-        assertThatThrownBy(() -> misconfigured.initiate(new InitiateRequest(42L, IntegrationKind.SLACK, Map.of(), 42L)))
+        assertThatThrownBy(
+                        () -> misconfigured.initiate(new InitiateRequest(42L, IntegrationKind.SLACK, null, null, 42L)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Slack is not set up on this instance");
     }
@@ -195,10 +202,11 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
                 messageService,
                 "client-id",
                 new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create(issuer))));
-        when(oauthStateService.issue(42L, IntegrationKind.SLACK, 42L)).thenReturn("state");
+        when(oauthStateService.issue(42L, IntegrationKind.SLACK, 42L))
+                .thenReturn(new SignedState("state", STATE_EXPIRY));
         when(oauthClient.exchangeCode("code", expected)).thenThrow(new SlackOAuthException("invalid_code"));
 
-        var redirect = callbackStrategy.initiate(new InitiateRequest(42L, IntegrationKind.SLACK, Map.of(), 42L));
+        var redirect = callbackStrategy.initiate(new InitiateRequest(42L, IntegrationKind.SLACK, null, null, 42L));
         String encoded = Objects.requireNonNull(UriComponentsBuilder.fromUri(redirect.vendorUrl())
                 .build()
                 .getQueryParams()

@@ -31,11 +31,6 @@ export interface SlackPersonalContextFieldProps {
 	currentTermsVersion: number;
 	/** A change is on its way to the server. */
 	pending: boolean;
-	/**
-	 * A workspace admin paused Slack: Hephaestus does not use the grant until Slack resumes, and only
-	 * turning off is offered.
-	 */
-	paused?: boolean;
 	problem?: SlackPersonalContextProblem;
 	/** Turns it on, for the version of the terms that this field shows. */
 	onGrant: (termsVersion: number) => void;
@@ -54,7 +49,6 @@ export function SlackPersonalContextField({
 	grantedAt,
 	currentTermsVersion,
 	pending,
-	paused = false,
 	problem,
 	onGrant,
 	onRevoke,
@@ -78,9 +72,8 @@ export function SlackPersonalContextField({
 				<Switch
 					id={id}
 					checked={granted}
-					// Turning on needs the terms that the person can read here and Slack running; turning off
-					// always works.
-					disabled={!granted && (termsChanged || paused)}
+					// Turning on needs the terms that the person can read here; turning off always works.
+					disabled={!granted && termsChanged}
 					pending={pending}
 					aria-busy={pending}
 					aria-describedby={`${id}-state ${id}-use ${id}-terms`}
@@ -114,15 +107,6 @@ export function SlackPersonalContextField({
 					disconnected from Slack. You then turn it on again.
 				</p>
 			</div>
-			{paused && granted && (
-				<Alert>
-					<AlertTitle>Slack is paused</AlertTitle>
-					<AlertDescription>
-						Slack is paused by your workspace admin. Hephaestus does not use your personal context
-						until Slack resumes. You can still turn it off.
-					</AlertDescription>
-				</Alert>
-			)}
 			{termsChanged && (
 				<Alert urgent={problem?.kind === "termsChanged"}>
 					<AlertTitle>The terms changed</AlertTitle>

@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -141,7 +142,7 @@ class PracticeReviewItemFactsIntegrationTest extends BaseIntegrationTest {
         ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         var repository = new Repository();
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setNativeId(scenario.item().getId());
         repository.setName("pilot");
         repository.setNameWithOwner(scenario.workspace().getWorkspaceSlug() + "/pilot");
@@ -152,7 +153,7 @@ class PracticeReviewItemFactsIntegrationTest extends BaseIntegrationTest {
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                 scenario.workspace(), repository.getNameWithOwner(), repository.getNativeId()));
         var pull = new PullRequest();
-        pull.setProvider(provider);
+        pull.setProviderId(Objects.requireNonNull(provider.getId()));
         pull.setNativeId(scenario.item().getId());
         pull.setRepository(repository);
         pull.setNumber(7);

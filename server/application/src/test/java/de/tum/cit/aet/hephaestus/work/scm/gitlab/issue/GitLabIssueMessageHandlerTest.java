@@ -9,6 +9,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -65,7 +66,7 @@ class GitLabIssueMessageHandlerTest extends BaseUnitTest {
 
         lenient()
                 .when(contextResolver.resolve(eq(PROJECT_PATH), any(), any()))
-                .thenReturn(ProcessingContext.forWebhook(1L, setupRepository(), "open"));
+                .thenReturn(ProcessingContext.forWebhook(1L, setupRepository(), "open", IdentityProviderType.GITLAB));
     }
 
     @Test

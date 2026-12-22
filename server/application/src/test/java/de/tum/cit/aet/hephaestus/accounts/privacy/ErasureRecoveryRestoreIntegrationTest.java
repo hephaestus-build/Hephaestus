@@ -40,8 +40,8 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
@@ -156,7 +156,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     private ConnectionRepository connections;
 
     @Autowired
-    private ConnectionService connectionService;
+    private ConnectionLifecycle connectionLifecycle;
 
     @Autowired
     private CredentialBundleConverter credentials;
@@ -273,9 +273,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldDisconnectAgainAConnectionThatARestoreBroughtBack() throws Exception {
         var backup = Backup.of(jdbc, workspace.getId());
-        connectionService.disconnect(
+        connectionLifecycle.disconnect(
                 connection,
-                ConnectionService.TransitionRequest.byAccount(
+                ConnectionLifecycle.TransitionRequest.byAccount(
                         IntegrationState.UNINSTALLED,
                         "DISCONNECT",
                         "ADMIN",
@@ -1827,7 +1827,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                         identityProviders.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, GITLAB_URL)));
         var repository = new Repository();
         repository.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName(nameWithOwner.substring(nameWithOwner.lastIndexOf('/') + 1));
         repository.setNameWithOwner(nameWithOwner);
         repository.setHtmlUrl(GITLAB_URL + "/" + nameWithOwner);

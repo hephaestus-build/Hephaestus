@@ -14,11 +14,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider.ScmConnection;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlInterceptor;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.CircuitBreakerOpenException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabCredentialHealthFilter;
@@ -77,9 +79,7 @@ class GitLabGraphQlClientProviderTest extends BaseUnitTest {
     @Test
     void shouldRefuseACredentialFromTheOtherProviderBeforeBuildingAClient() {
         var credential = new ActiveScm(
-                1L,
-                0L,
-                IntegrationKind.GITHUB,
+                new ConnectionGrant(1L, IntegrationKind.GITHUB, 0L, 0L),
                 new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, "https://other.example.test"),
                 new BearerToken("synthetic-token", null));
 
@@ -102,7 +102,7 @@ class GitLabGraphQlClientProviderTest extends BaseUnitTest {
                             eq(baseClient),
                             eq("https://gitlab.example.com/api/graphql"),
                             eq("glpat-test-token"),
-                            eq(GitLabGraphQlClientProvider.SCOPE_ID_ATTRIBUTE),
+                            eq(GitLabWebClients.SCOPE_ID_ATTRIBUTE),
                             eq(1L),
                             any(GraphQlClientInterceptor.class)))
                     .thenReturn(builtClient);
@@ -115,7 +115,7 @@ class GitLabGraphQlClientProviderTest extends BaseUnitTest {
                             eq(baseClient),
                             eq("https://gitlab.example.com/api/graphql"),
                             eq("glpat-test-token"),
-                            eq(GitLabGraphQlClientProvider.SCOPE_ID_ATTRIBUTE),
+                            eq(GitLabWebClients.SCOPE_ID_ATTRIBUTE),
                             eq(1L),
                             any(GraphQlClientInterceptor.class));
         }
@@ -165,7 +165,7 @@ class GitLabGraphQlClientProviderTest extends BaseUnitTest {
             assertThat(sent).singleElement().satisfies(request -> {
                 assertThat(request.url()).isEqualTo(URI.create("https://gitlab.bound.example.test/api/graphql"));
                 assertThat(request.headers().get(HttpHeaders.AUTHORIZATION)).containsExactly("Bearer " + TOKEN);
-                assertThat(request.attribute(GitLabGraphQlClientProvider.SCOPE_ID_ATTRIBUTE))
+                assertThat(request.attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE))
                         .contains(7L);
             });
             verify(credentialHealth).observe(7L, TOKEN, false);

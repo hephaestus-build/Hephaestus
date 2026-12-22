@@ -706,7 +706,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
     private Repository repository(IdentityProvider provider, String path) {
         Repository repository = new Repository();
         repository.setNativeId(nativeIds.incrementAndGet());
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName(path.substring(path.indexOf('/') + 1));
         repository.setNameWithOwner(path);
         repository.setHtmlUrl(provider.getServerUrl() + "/" + path);
@@ -722,7 +722,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
     private void hide(Repository repository) {
         Team team = new Team();
         team.setNativeId(nativeIds.incrementAndGet());
-        team.setProvider(instance);
+        team.setProviderId(Objects.requireNonNull(instance.getId()));
         team.setName("Hidden work");
         team.setSlug("hidden-work-" + team.getNativeId());
         team.setOrganization("context");
@@ -737,7 +737,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
     private PullRequest pullRequest(Repository repository, int number, User author) {
         PullRequest pr = new PullRequest();
         pr.setNativeId(nativeIds.incrementAndGet());
-        pr.setProvider(repository.getProvider());
+        pr.setProviderId(repository.getProviderId());
         pr.setRepository(repository);
         pr.setNumber(number);
         pr.setTitle("MR !" + number);
@@ -754,7 +754,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
     private Issue issue(Repository repository, int number, User author, String body) {
         Issue issue = new Issue();
         issue.setNativeId(nativeIds.incrementAndGet());
-        issue.setProvider(repository.getProvider());
+        issue.setProviderId(repository.getProviderId());
         issue.setRepository(repository);
         issue.setNumber(number);
         issue.setTitle("Issue " + number);
@@ -770,7 +770,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
     private void comment(Issue issue, User author, String body) {
         IssueComment comment = new IssueComment();
         comment.setNativeId(nativeIds.incrementAndGet());
-        comment.setProvider(issue.getProvider());
+        comment.setProviderId(issue.getProviderId());
         comment.setIssue(issue);
         comment.setAuthor(author);
         comment.setBody(body);
@@ -783,7 +783,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
     private void review(PullRequest pr, User reviewer, String body) {
         PullRequestReview review = new PullRequestReview();
         review.setNativeId(nativeIds.incrementAndGet());
-        review.setProvider(pr.getProvider());
+        review.setProviderId(pr.getProviderId());
         review.setPullRequest(pr);
         review.setAuthor(reviewer);
         review.setState(PullRequestReview.State.COMMENTED);

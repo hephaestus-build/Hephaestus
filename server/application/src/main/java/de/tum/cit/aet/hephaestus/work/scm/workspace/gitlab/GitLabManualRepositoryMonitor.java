@@ -2,8 +2,9 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
+import de.tum.cit.aet.hephaestus.connections.connection.GitLabProjectStops;
+import de.tum.cit.aet.hephaestus.connections.connection.GitLabSource;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ManualMonitorGrants;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryAlreadyMonitoredException;
@@ -29,8 +30,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class GitLabManualRepositoryMonitor {
     private final ManualMonitorGrants grants;
     private final WorkspaceRepositoryMonitors monitors;
-    private final ConnectionService connectionService;
     private final ConnectionQueries connectionQueries;
+    private final ConnectionSources sources;
+    private final GitLabProjectStops stops;
     private final GitLabRepositorySelectionService selection;
     private final TransactionTemplate transactionTemplate;
 
@@ -39,37 +41,35 @@ public class GitLabManualRepositoryMonitor {
         var connection = connectionQueries
                 .findActive(workspaceId, IntegrationKind.GITLAB)
                 .orElseThrow(() -> new RepositoryProviderNotConnectedException(workspace.getWorkspaceSlug()));
-        if (!(connection.config() instanceof ConnectionConfig.GitLabConfig initialConfig)) {
-            throw new RepositoryProviderNotConnectedException(workspace.getWorkspaceSlug());
-        }
+        // Read after the version: a change between the two reads moves the version that the write compares.
+        String serverUrl = sources.findActiveGitLab(workspaceId)
+                .map(GitLabSource::serverUrl)
+                .orElseThrow(() -> new RepositoryProviderNotConnectedException(workspace.getWorkspaceSlug()));
         boolean selected = selection.storedSelection(workspaceId) == RepositorySelection.SELECTED;
         if (monitors.monitorsPath(workspaceId, nameWithOwner)) {
             throw new RepositoryAlreadyMonitoredException(nameWithOwner);
         }
-        Long answeredVersion = connection.version();
         // Resolve an explicit Add against GitLab before taking the write lock. The id always comes from GitLab: a path
         // alone cannot tell which excluded project it is or whether it was reused, and a mirror another workspace
         // recorded at this path names a project without granting it to this one.
-        long resolvedNativeId = grants.confirmWithOwnCredential(IntegrationKind.GITLAB, workspace, nameWithOwner)
+        long nativeId = grants.confirmWithOwnCredential(IntegrationKind.GITLAB, workspace, nameWithOwner)
                 .nativeId();
         RepositoryToMonitor monitor = transactionTemplate.execute(status -> {
             var current = grants.lockAnsweringConnection(
                     workspaceId, IntegrationKind.GITLAB, connection.id(), workspace.getWorkspaceSlug());
-            if (!(current.getConfig() instanceof ConnectionConfig.GitLabConfig currentConfig)
-                    || !Objects.equals(currentConfig.serverUrl(), initialConfig.serverUrl())) {
+            if (sources.findActiveGitLab(workspaceId)
+                    .filter(source -> source.serverUrl().equals(serverUrl))
+                    .isEmpty()) {
                 throw new RepositoryProviderNotConnectedException(workspace.getWorkspaceSlug());
             }
             if (!selected && selection.storedSelection(workspaceId) == RepositorySelection.SELECTED) {
                 throw new RepositorySelectionChangedException();
             }
             // A new token or a reconnect keeps the row; only its version shows that GitLab answered an earlier one.
-            if (!Objects.equals(current.getVersion(), answeredVersion)) {
+            if (current.version() != connection.version()) {
                 throw new RepositorySelectionChangedException();
             }
-            long nativeId = resolvedNativeId;
-            if (connectionService
-                    .updateGitLabProjectExclusions(workspaceId, exclusions -> exclusions.include(nativeId))
-                    .isEmpty()) {
+            if (!stops.include(workspaceId, nativeId)) {
                 throw new RepositoryProviderNotConnectedException(workspace.getWorkspaceSlug());
             }
             if (monitors.monitorsPath(workspaceId, nameWithOwner)

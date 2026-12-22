@@ -17,7 +17,8 @@ import org.springframework.boot.diagnostics.FailureAnalysis;
  * <ul>
  *   <li>A validation failure. Its report lists checksums, changeset ids and failed preconditions, but also errored
  *       preconditions, which quote the driver message. The top-level preconditions in {@code db/master.xml} must
- *       therefore read only server settings, the catalog and {@code databasechangelog}.
+ *       therefore read only server settings, the catalog and {@code databasechangelog}. The preconditions of a whole
+ *       changelog file may also count the rows of a table, but never read row data.
  *   <li>A changeset precondition that halts the update when it fails. Its message is the changeset's
  *       {@code onFailMessage} or Liquibase's expected and actual result. A {@code sqlCheck} that halts must
  *       therefore return a count or flag, never row data.

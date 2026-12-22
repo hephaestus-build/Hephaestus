@@ -1,38 +1,29 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAuditRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
+import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials.BearerConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.RepositoryIdentityLookup.RepositoryIdentity;
-import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
-import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabProjectResponse;
-import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
-import java.time.Clock;
 import java.util.Optional;
-import java.util.Set;
+import java.util.function.Function;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.context.ApplicationEventPublisher;
 
 class GitLabRepositoryIdentityLookupTest extends BaseUnitTest {
     private static final long WORKSPACE_ID = 42L;
@@ -42,43 +33,41 @@ class GitLabRepositoryIdentityLookupTest extends BaseUnitTest {
     private static final String PATH = "shared-org/private-project";
 
     private final GitLabProjectSyncService projects = mock(GitLabProjectSyncService.class);
-    private final ConnectionRepository connections = mock(ConnectionRepository.class);
-    private final CredentialReader credentials = mock(CredentialReader.class);
+    private final SourceCredentials credentials = mock(SourceCredentials.class);
     private final GitLabTokenService tokens = mock(GitLabTokenService.class);
-    private final Connection connection = mock(Connection.class);
     private GitLabRepositoryIdentityLookup lookup;
 
     @BeforeEach
     void setUp() {
-        lenient()
-                .when(connection.getConfig())
-                .thenReturn(new ConnectionConfig.GitLabConfig(CONFIGURED, 42L, null, Set.of(), null));
-        lenient()
-                .when(connections.findActive(WORKSPACE_ID, IntegrationKind.GITLAB))
-                .thenReturn(Optional.of(connection));
         lenient().when(tokens.serverUrlOf(CONFIGURED)).thenReturn(SERVER);
-        lookup = new GitLabRepositoryIdentityLookup(projects, connectionService(), tokens);
+        lookup = new GitLabRepositoryIdentityLookup(projects, credentials, tokens);
+    }
+
+    private void storedToken() {
+        when(credentials.findActiveBearerConnection(eq(WORKSPACE_ID), eq(IntegrationKind.GITLAB), any()))
+                .thenAnswer(invocation -> {
+                    Function<String, @Nullable String> destination = invocation.getArgument(2);
+                    return Optional.ofNullable(destination.apply(CONFIGURED))
+                            .map(server -> new BearerConnection(server, new BearerToken(TOKEN, null)));
+                });
     }
 
     @Test
     void shouldSendTheStoredTokenOnlyToTheServerTheSameConnectionNames() {
-        when(credentials.credentialsOf(connection)).thenReturn(Optional.of(new BearerToken(TOKEN, null)));
+        storedToken();
         GitLabProjectResponse project = mock(GitLabProjectResponse.class);
         when(project.id()).thenReturn("gid://gitlab/Project/7101");
         when(project.fullPath()).thenReturn(PATH);
         when(projects.fetchProject(WORKSPACE_ID, TOKEN, SERVER, PATH)).thenReturn(Optional.of(project));
 
         assertThat(lookup.resolve(WORKSPACE_ID, PATH)).contains(new RepositoryIdentity(7101L, PATH));
-        verify(connections, times(1)).findActive(WORKSPACE_ID, IntegrationKind.GITLAB);
-        verify(credentials, times(1)).credentialsOf(connection);
+        verify(credentials).findActiveBearerConnection(eq(WORKSPACE_ID), eq(IntegrationKind.GITLAB), any());
         // The scope's token and server are never resolved again on their own.
         verify(projects, never()).fetchProject(anyLong(), anyString());
     }
 
     @Test
     void shouldAskNothingWithoutAStoredToken() {
-        when(credentials.credentialsOf(connection)).thenReturn(Optional.empty());
-
         assertThat(lookup.resolve(WORKSPACE_ID, PATH)).isEmpty();
         verify(projects, never()).fetchProject(anyLong(), anyString(), anyString(), anyString());
         verify(projects, never()).fetchProject(anyLong(), anyString());
@@ -86,28 +75,12 @@ class GitLabRepositoryIdentityLookupTest extends BaseUnitTest {
 
     @Test
     void shouldConfirmNothingWhenGitLabNamesNoPath() {
-        when(credentials.credentialsOf(connection)).thenReturn(Optional.of(new BearerToken(TOKEN, null)));
+        storedToken();
         GitLabProjectResponse project = mock(GitLabProjectResponse.class);
         lenient().when(project.id()).thenReturn("gid://gitlab/Project/7101");
         when(project.fullPath()).thenReturn(null);
         when(projects.fetchProject(WORKSPACE_ID, TOKEN, SERVER, PATH)).thenReturn(Optional.of(project));
 
         assertThat(lookup.resolve(WORKSPACE_ID, PATH)).isEmpty();
-    }
-
-    private ConnectionService connectionService() {
-        return new ConnectionService(
-                connections,
-                mock(ConnectionAuditRepository.class),
-                mock(CredentialBundleConverter.class),
-                mock(ApplicationEventPublisher.class),
-                mock(SyncJobService.class),
-                credentials,
-                mock(SourceProviderNamespaces.class),
-                Clock.systemUTC(),
-                mock(ProviderResourceRepairs.class),
-                mock(ProviderResourceRegistrations.class),
-                mock(),
-                (kind, refs) -> {});
     }
 }

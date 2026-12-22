@@ -89,7 +89,7 @@ class SlackManifestContractTest extends ReadOnlyManifestContractTest implements 
                         case ITEM_WITHDRAWN ->
                             when(threads.findConsentedCandidateRow(WORKSPACE, SOURCE))
                                     .thenReturn(Optional.empty());
-                        case SUSPENDED ->
+                        case DISCONNECTED ->
                             when(connections.findActiveRefs(WORKSPACE)).thenReturn(List.of());
                         case FOREIGN_INSTANCE -> when(thread.getSlackTeamId()).thenReturn("T2");
                         case OTHER_WORKSPACE ->

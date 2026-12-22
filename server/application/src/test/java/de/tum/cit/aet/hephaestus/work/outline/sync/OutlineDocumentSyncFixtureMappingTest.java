@@ -13,7 +13,9 @@ import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
+import de.tum.cit.aet.hephaestus.connections.api.HeldConnection;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
@@ -69,8 +71,8 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
     private static final long WORKSPACE = 42L;
     private static final long CONNECTION = 7L;
     private static final String SERVER_URL = "https://outline.example.test";
-    private static final Grant REF =
-            new Grant(new IntegrationRef(IntegrationKind.OUTLINE, WORKSPACE, "team-1", CONNECTION), SERVER_URL, 3L, 7L);
+    private static final Grant REF = new Grant(
+            WORKSPACE, "team-1", SERVER_URL, new ConnectionGrant(CONNECTION, IntegrationKind.OUTLINE, 3L, 7L));
 
     /** Real ids captured live — the "Engineering Docs" collection and the two fixture-capture documents. */
     private static final String COLLECTION_ID = "fbe68839-b131-44e2-bb93-0bc533d39193";
@@ -90,6 +92,9 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
 
     @Mock
     private CredentialReader credentials;
+
+    @Mock
+    private ConnectionGrants grants;
 
     @Mock
     private WorkspaceLocks workspaces;
@@ -119,7 +124,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
         lenient()
                 .when(collectionRepository.shareForWrite(anyLong(), anyLong(), anyString()))
                 .thenReturn(Optional.of(1L));
-        var access = new OutlineConnectionResolver(connections, credentials, workspaces);
+        var access = new OutlineConnectionResolver(connections, grants, credentials, workspaces);
         OutlineMirrorWriter mirrorWriter = new OutlineMirrorWriter(new OutlineMirrorTransactions(
                 access, documentRepository, collectionRepository, people, mock(ApplicationEventPublisher.class)));
         return new OutlineDocumentSyncService(
@@ -139,13 +144,12 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
         lenient().when(connection.getState()).thenReturn(IntegrationState.ACTIVE);
         lenient().when(connection.getInstanceKey()).thenReturn("team-1");
         lenient().when(connection.getId()).thenReturn(CONNECTION);
-        lenient().when(connection.getLifecycleGeneration()).thenReturn(3L);
+        lenient().when(connection.grant()).thenReturn(REF.connection());
         lenient().when(connections.tryHoldGrant(WORKSPACE, CONNECTION, 3L, 7L)).thenReturn(Optional.of(CONNECTION));
-        lenient().when(connection.getCredentialsGeneration()).thenReturn(7L);
         lenient().when(workspaces.holdActive(WORKSPACE)).thenReturn(true);
         lenient()
-                .when(connections.findAndLockLifecycleConnection(CONNECTION, WORKSPACE))
-                .thenReturn(Optional.of(CONNECTION));
+                .when(grants.hold(WORKSPACE, REF.connection()))
+                .thenReturn(Optional.of(new HeldConnection(REF.connection(), 1L)));
         lenient()
                 .when(connection.getConfig())
                 .thenReturn(new ConnectionConfig.OutlineConfig(SERVER_URL, "sub-1", "secret", Set.of()));

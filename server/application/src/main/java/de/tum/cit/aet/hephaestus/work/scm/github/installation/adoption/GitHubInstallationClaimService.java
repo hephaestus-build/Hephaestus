@@ -101,6 +101,7 @@ public class GitHubInstallationClaimService {
 
         GitHubInstallationReader.Installation live = github.read(installationId);
         return Objects.requireNonNull(transactions.execute(status -> {
+            gate.hold(installationId, live.account().id(), live.account().kind());
             Optional<WorkspaceSummaryQuery.WorkspaceState> workspace = workspaces
                     .findStateByInstallationId(installationId)
                     .filter(w -> !Workspace.WorkspaceStatus.PURGED.name().equals(w.status()));
@@ -121,16 +122,22 @@ public class GitHubInstallationClaimService {
                         "The workspace of this installation was deleted. Uninstall the app on GitHub, then install it again.");
             }
             String login = live.account().login();
+            if (decided.filter(s -> s == GitHubInstallationRequestStatus.DECLINED)
+                    .isPresent()) {
+                return new GitHubInstallationClaimDTO(GitHubInstallationClaimDTO.Outcome.DECLINED, null);
+            }
+            if (gate.belongsToDisconnectedWorkspace(
+                    live.account().id(), live.account().kind())) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "An admin disconnected GitHub from the workspace of this GitHub account. An admin of that workspace must connect GitHub again there.");
+            }
             if (!gate.requiresApproval()) {
                 if (!scopeFilter.isOrganizationAllowed(login)) {
                     throw new ResponseStatusException(
                             HttpStatus.CONFLICT, "This instance does not sync the GitHub account " + login + ".");
                 }
                 return new GitHubInstallationClaimDTO(GitHubInstallationClaimDTO.Outcome.SETTING_UP, null);
-            }
-            if (decided.filter(s -> s == GitHubInstallationRequestStatus.DECLINED)
-                    .isPresent()) {
-                return new GitHubInstallationClaimDTO(GitHubInstallationClaimDTO.Outcome.DECLINED, null);
             }
             if (!gate.recordPending(
                     installationId, live.account().id(), login, live.account().kind())) {

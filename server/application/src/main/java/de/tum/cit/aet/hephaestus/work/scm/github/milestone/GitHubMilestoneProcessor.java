@@ -137,7 +137,7 @@ public class GitHubMilestoneProcessor {
 
         // Set provider for new milestones
         if (isNew) {
-            milestone.setProvider(Objects.requireNonNull(context.provider()));
+            milestone.setProviderId(Objects.requireNonNull(context.providerId()));
         }
         if (dto.number() > 0) {
             milestone.setNumber(dto.number());

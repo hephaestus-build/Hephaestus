@@ -16,6 +16,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -110,7 +111,10 @@ class GitLabMergeRequestMessageHandlerTest extends BaseUnitTest {
                 transactionTemplate);
 
         var originalRead = new GitLabProjectAdmission.ProjectRead(
-                new GitLabProjectAdmission.ConnectionRead(1L, 1L, 1L, "org", Map.of()), 1L, 278964L, 1L);
+                new GitLabProjectAdmission.ConnectionRead(1L, 1L, 1L, "https://gitlab.example", "org", Map.of()),
+                1L,
+                278964L,
+                1L);
         lenient().when(contextResolver.capture(any())).thenReturn(Optional.of(originalRead));
         lenient().when(contextResolver.mayStillWrite(any(), any())).thenReturn(true);
         lenient()
@@ -120,7 +124,7 @@ class GitLabMergeRequestMessageHandlerTest extends BaseUnitTest {
         // Default: context resolver returns a valid context
         lenient()
                 .when(contextResolver.resolve(eq(PROJECT_PATH), any(), any()))
-                .thenReturn(ProcessingContext.forWebhook(1L, setupRepository(), "open"));
+                .thenReturn(ProcessingContext.forWebhook(1L, setupRepository(), "open", IdentityProviderType.GITLAB));
     }
 
     @Test

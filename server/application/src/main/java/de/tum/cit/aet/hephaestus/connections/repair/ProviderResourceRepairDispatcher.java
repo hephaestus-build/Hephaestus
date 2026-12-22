@@ -225,9 +225,6 @@ public class ProviderResourceRepairDispatcher {
     @Scheduled(fixedDelayString = "PT1M", initialDelayString = "PT1M")
     @SchedulerLock(name = "provider-resource-repair", lockAtMostFor = "PT30M", lockAtLeastFor = "PT10S")
     public void reconcile() {
-        for (var candidate : registrations.suspendedOutlineHooks()) {
-            registrations.captureSuspendedHook(candidate.workspaceId(), candidate.connectionId());
-        }
         for (ProviderResourceRepair repair :
                 repairs.findFirst100ByStateNotAndNextAttemptAtLessThanEqualOrderByNextAttemptAtAsc(
                         ProviderResourceRepair.State.CONFIRMATION_REQUIRED, clock.instant())) {

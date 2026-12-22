@@ -30,7 +30,7 @@ public interface WorkItemQueryRepository extends Repository<Issue, Long> {
                 SELECT 1 FROM RepositoryToMonitor rtm
                 WHERE rtm.workspace.id = :workspaceId
                 AND rtm.nameWithOwner = work.repository.nameWithOwner
-                    AND monitor_covers_repository(rtm.workspace.id, rtm.nativeId, work.repository.nativeId, work.repository.provider.id) = true
+                    AND monitor_covers_repository(rtm.workspace.id, rtm.nativeId, work.repository.nativeId, work.repository.providerId) = true
             )
             AND work.repository.id IN :repositoryIds
             """;
@@ -142,7 +142,7 @@ public interface WorkItemQueryRepository extends Repository<Issue, Long> {
 
     @WorkspaceAgnostic("Hydrates pull requests already read from this workspace's open work")
     @Query("""
-            SELECT request.pullRequest.id AS pullRequestId, request.pullRequest.provider.id AS providerId,
+            SELECT request.pullRequest.id AS pullRequestId, request.pullRequest.providerId AS providerId,
                 reviewer AS reviewer, request.reviewState AS reviewState
             FROM RequestedReviewer request
             JOIN request.user reviewer

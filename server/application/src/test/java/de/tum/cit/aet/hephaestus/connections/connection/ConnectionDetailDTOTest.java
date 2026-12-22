@@ -5,55 +5,27 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import java.lang.reflect.RecordComponent;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.ObjectMapper;
 
-/**
- * The {@link ConnectionDetailDTO} javadoc promises the payload "NEVER carries credentials". These tests pin the
- * redaction and the invariant that a future secret-shaped config component cannot be added without listing it.
- */
 @Tag("unit")
 class ConnectionDetailDTOTest {
 
     private final ObjectMapper mapper = new ObjectMapper();
 
     @Test
-    void outlineConfig_carriesItsRouteAndNoSecret() {
+    void shouldKeepTheStoredConfigurationOutOfTheAnswer() {
         Connection connection = outlineConnection(
                 new ConnectionConfig.OutlineConfig("https://o.test", "sub-1", "key/route", Set.of("documents")));
 
-        ConnectionDetailDTO dto = ConnectionDetailDTO.from(connection, mapper);
-
-        assertThat(dto.config()).containsEntry("serverUrl", "https://o.test");
-        assertThat(dto.config()).containsEntry("webhookSubscriptionId", "sub-1");
-        assertThat(dto.config()).containsEntry("webhookRoute", "key/route");
-        assertThat(dto.config()).containsEntry("type", "OUTLINE");
-    }
-
-    @Test
-    void aConfigWithoutSecretsIsPassedThroughUnchanged() {
-        Workspace workspace = new Workspace();
-        workspace.setId(7L);
-        Connection connection = new Connection(
-                workspace,
-                IntegrationKind.GITHUB,
-                "100",
-                new ConnectionConfig.GitHubAppConfig(100L, "acme", null, Set.of("issues")));
-        stampPersistenceFields(connection);
-
-        ConnectionDetailDTO dto = ConnectionDetailDTO.from(connection, mapper);
-
-        assertThat(dto.config()).containsEntry("orgLogin", "acme").containsKey("installationId");
-        assertThat(dto.config()).containsKey("serverUrl"); // null-valued keys survive redaction
+        assertThat(mapper.writeValueAsString(ConnectionDetailDTO.from(connection)))
+                .contains("\"kind\":\"OUTLINE\"")
+                .doesNotContain("https://o.test", "sub-1", "key/route", "documents");
     }
 
     @Test
@@ -75,43 +47,11 @@ class ConnectionDetailDTOTest {
                         .withGitlabWebhookId(99L)
                         .withWebhookFailure(ConnectionConfig.WebhookFailure.CONNECTION_ERROR));
         stampPersistenceFields(connection);
-        ConnectionDetailDTO dto = ConnectionDetailDTO.from(connection, mapper);
+        ConnectionDetailDTO dto = ConnectionDetailDTO.from(connection);
         assertThat(dto.tokenExpiresAt()).isEqualTo(expiry);
         assertThat(dto.tokenExpiryCheckedAt()).isEqualTo(checked);
         assertThat(dto.webhookFailure()).isEqualTo(ConnectionConfig.WebhookFailure.CONNECTION_ERROR);
-        assertThat(dto.config()).doesNotContainKeys("tokenMetadata", "webhookFailure");
         assertThat(mapper.writeValueAsString(dto)).contains("2026-12-05").doesNotContain("tokenMetadata");
-    }
-
-    /**
-     * Guard rail, not a behaviour test: any {@link ConnectionConfig} record component whose name
-     * smells like a credential must be in {@link ConnectionDetailDTO#SENSITIVE_CONFIG_KEYS}. Without
-     * this, the next integration that stashes a token in its config silently re-opens the leak.
-     */
-    @Test
-    void everySecretShapedConfigComponentIsRegisteredAsSensitive() {
-        List<String> unregistered = new ArrayList<>();
-        for (Class<?> variant : ConnectionConfig.class.getPermittedSubclasses()) {
-            RecordComponent[] components = variant.getRecordComponents();
-            if (components == null) {
-                continue;
-            }
-            for (RecordComponent component : components) {
-                String name = component.getName().toLowerCase(Locale.ROOT);
-                boolean secretShaped = name.contains("secret")
-                        || name.contains("token")
-                        || name.contains("password")
-                        || name.contains("credential")
-                        || name.contains("privatekey");
-                if (secretShaped && !ConnectionDetailDTO.SENSITIVE_CONFIG_KEYS.contains(name)) {
-                    unregistered.add(variant.getSimpleName() + "." + component.getName());
-                }
-            }
-        }
-        assertThat(unregistered)
-                .as(
-                        "add these to ConnectionDetailDTO.SENSITIVE_CONFIG_KEYS (lowercased) — they would be served by GET /connections/{id}")
-                .isEmpty();
     }
 
     private Connection outlineConnection(ConnectionConfig config) {

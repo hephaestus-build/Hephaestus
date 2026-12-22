@@ -23,8 +23,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
@@ -63,10 +65,11 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
     private static final Set<String> CONNECTION_LOCKS =
             Set.of("acquireLifecycleLock", "findAndLockLifecycleConnection");
 
+    private static final Set<String> GRANT_LOCKS = Set.of("hold", "holdActive");
+
     private static final Set<String> NAMESPACE_WAITS = Set.of("holdBeforeConnection", "ensure");
 
-    private static final Set<String> ACTIVATIONS =
-            Set.of("transition", "provisionPatConnection", "upsertGitHubAppConnection");
+    private static final Set<String> ACTIVATIONS = Set.of("toInstallation", "withGitHubToken", "withGitLabToken");
 
     private static final Set<String> COPY_FENCE_WAITS =
             Set.of("holdForCapture", "holdForErasure", "holdForErasureInRequest");
@@ -316,7 +319,8 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
         return (owner.isAssignableTo(PersonDataCopyFence.class) && COPY_FENCE_WAITS.contains(name))
                 || owner.isAssignableTo(IdentityProviderLookup.Registration.class)
                 || (owner.isEquivalentTo(SourceProviderNamespaces.class) && NAMESPACE_WAITS.contains(name))
-                || (owner.isEquivalentTo(ConnectionService.class) && ACTIVATIONS.contains(name));
+                || (owner.isEquivalentTo(ConnectionLifecycle.class) && name.equals("transition"))
+                || (owner.isEquivalentTo(ConnectWorkspace.class) && ACTIVATIONS.contains(name));
     }
 
     /**
@@ -360,6 +364,9 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
                 inner -> rowLock(inner, ConnectionRepository.class)
                         || (inner.getTargetOwner().isAssignableTo(ConnectionRepository.class)
                                 && CONNECTION_LOCKS.contains(inner.getName()))
+                        // A port between the caller and the grant would put the lock out of reach.
+                        || (inner.getTargetOwner().isAssignableTo(ConnectionGrants.class)
+                                && GRANT_LOCKS.contains(inner.getName()))
                         // It locks the connection two calls deep.
                         || (inner.getTargetOwner().isEquivalentTo(ProviderResourceRegistrations.class)
                                 && inner.getName().equals("prepareCredentialCompletion")));

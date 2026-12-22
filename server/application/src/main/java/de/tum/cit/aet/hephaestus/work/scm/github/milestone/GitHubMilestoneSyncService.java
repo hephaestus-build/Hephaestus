@@ -9,6 +9,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstan
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_RETRIES;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.adaptPageSize;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
@@ -276,8 +277,8 @@ public class GitHubMilestoneSyncService {
         if (repository == null) {
             return 0;
         }
-        ProcessingContext context =
-                ProcessingContext.forSync(scopeId, repository).withObservedAt(readStartedAt);
+        ProcessingContext context = ProcessingContext.forSync(scopeId, repository, IdentityProviderType.GITHUB)
+                .withObservedAt(readStartedAt);
         Set<Integer> syncedNumbers = new HashSet<>();
         int synced = 0;
         for (FetchedMilestone entry : fetched) {

@@ -15,8 +15,6 @@ import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -101,15 +99,14 @@ class IntegrationAttentionIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(attention.isCurrent(change)).isFalse();
     }
 
-    @ParameterizedTest
-    @EnumSource(names = {"SUSPENDED", "UNINSTALLED"})
-    void shouldWithdrawAPendingAlertWhenTheConnectionStops(IntegrationState stopped) {
+    @Test
+    void shouldWithdrawAPendingAlertWhenTheConnectionStops() {
         Connection connection = connection();
         move(connection, IntegrationState.ACTIVE, "INITIATE");
         var alert = refuse(connection);
         assertThat(attention.isCurrent(alert)).isTrue();
 
-        move(connection, stopped, "ADMIN_STOP");
+        move(connection, IntegrationState.UNINSTALLED, "ADMIN_STOP");
 
         assertThat(attention.isCurrent(alert)).isFalse();
         // The proof of repository readers reads the stored problem, so only its alert ends.
@@ -117,12 +114,11 @@ class IntegrationAttentionIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .isEqualTo(IntegrationAttentionChangedEvent.Problem.CREDENTIAL_REVOKED);
     }
 
-    @ParameterizedTest
-    @EnumSource(names = {"SUSPENDED", "UNINSTALLED"})
-    void shouldNotSendAnAlertThatWasReportedAfterTheConnectionStopped(IntegrationState stopped) {
+    @Test
+    void shouldNotSendAnAlertThatWasReportedAfterTheConnectionStopped() {
         Connection connection = connection();
         move(connection, IntegrationState.ACTIVE, "INITIATE");
-        move(connection, stopped, "ADMIN_STOP");
+        move(connection, IntegrationState.UNINSTALLED, "ADMIN_STOP");
 
         var late = report(connection, IntegrationAttentionChangedEvent.Problem.WEBHOOK_UNAVAILABLE);
 
@@ -155,9 +151,6 @@ class IntegrationAttentionIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         transactions.executeWithoutResult(
                 tx -> workspaces.suspendWorkspace(current(ended).getWorkspace().getWorkspaceSlug()));
-        assertThat(attention.isCurrent(alert)).isFalse();
-
-        move(replacement, IntegrationState.SUSPENDED, "ADMIN_STOP");
         assertThat(attention.isCurrent(alert)).isFalse();
     }
 

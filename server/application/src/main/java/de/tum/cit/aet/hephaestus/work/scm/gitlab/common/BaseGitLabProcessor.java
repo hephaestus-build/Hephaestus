@@ -197,7 +197,7 @@ public abstract class BaseGitLabProcessor {
         long nativeId = dto.id() != null
                 ? GitLabSyncConstants.toEntityId(dto.id())
                 : generateDeterministicLabelId(repository.getId(), dto.title());
-        Long providerId = Objects.requireNonNull(repository.getProvider().getId());
+        Long providerId = repository.getProviderId();
 
         labelRepository.insertIfAbsent(
                 nativeId, Objects.requireNonNull(providerId), dto.title(), dto.color(), repository.getId());
@@ -228,7 +228,7 @@ public abstract class BaseGitLabProcessor {
         }
 
         long nativeId = generateDeterministicLabelId(repository.getId(), title);
-        Long providerId = Objects.requireNonNull(repository.getProvider().getId());
+        Long providerId = repository.getProviderId();
 
         labelRepository.insertIfAbsent(nativeId, Objects.requireNonNull(providerId), title, color, repository.getId());
         return labelRepository

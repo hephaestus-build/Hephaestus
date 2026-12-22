@@ -2676,14 +2676,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(issuedTokens.findById(targetTokenId).orElseThrow().getRevokedReason())
                 .isEqualTo(IssuedJwt.RevokedReason.ACCOUNT_DELETED);
         assertThat(suppression.isSuppressed(
-                        Objects.requireNonNull(target.getProvider().getId()),
-                        target.getNativeId().toString(),
-                        null))
+                        target.getProviderId(), target.getNativeId().toString(), null))
                 .isTrue();
         assertThat(suppression.isSuppressed(
-                        Objects.requireNonNull(other.getProvider().getId()),
-                        other.getNativeId().toString(),
-                        null))
+                        other.getProviderId(), other.getNativeId().toString(), null))
                 .isFalse();
         for (var derived : targetDerived) {
             assertThat(conversation.refusal(derived.workspaceId(), targetAccount.getId()))
@@ -2965,9 +2961,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(personData.get(preview.request().getId()).request().getState())
                 .isEqualTo(PersonDataRequest.State.PREVIEW);
         assertThat(suppression.isSuppressed(
-                        Objects.requireNonNull(target.getProvider().getId()),
-                        target.getNativeId().toString(),
-                        null))
+                        target.getProviderId(), target.getNativeId().toString(), null))
                 .isFalse();
         assertThat(users.findById(target.getId()).orElseThrow().getLogin()).isEqualTo("target");
     }
@@ -3186,9 +3180,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .isFalse();
         assertThat(users.findById(other.getId()).orElseThrow().getLogin()).isEqualTo("OTHER-PROFILE-CANARY");
         assertThat(suppression.isSuppressed(
-                        Objects.requireNonNull(target.getProvider().getId()),
-                        target.getNativeId().toString(),
-                        null))
+                        target.getProviderId(), target.getNativeId().toString(), null))
                 .isTrue();
         personData.run(requestId);
         assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
@@ -3285,12 +3277,14 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
 
     private Account accountFor(User user) {
         var existing = links.findActiveByProviderSubject(
-                Objects.requireNonNull(user.getProvider().getId()),
-                user.getNativeId().toString(),
-                null);
+                user.getProviderId(), user.getNativeId().toString(), null);
         if (existing.isPresent()) return existing.get().getAccount();
         var account = accounts.saveAndFlush(new Account(user.getLogin()));
-        link(account, user.getProvider(), user.getNativeId().toString(), null);
+        link(
+                account,
+                providers.findById(user.getProviderId()).orElseThrow(),
+                user.getNativeId().toString(),
+                null);
         return account;
     }
 
@@ -3357,8 +3351,12 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 attemptInputs);
         files.beginPersonCapture(job);
         recorder.recordIdentity(new PersonCopyIdentity(
-                owner.getProvider().getType().name(),
-                owner.getProvider().getServerUrl(),
+                providers
+                        .findById(owner.getProviderId())
+                        .orElseThrow()
+                        .getType()
+                        .name(),
+                providers.findById(owner.getProviderId()).orElseThrow().getServerUrl(),
                 owner.getNativeId().toString(),
                 null));
         try (var prepared = files.prepare(

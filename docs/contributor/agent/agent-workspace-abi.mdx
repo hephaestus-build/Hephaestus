@@ -143,6 +143,10 @@ Then admission withholds a result without the receipt.
 The reason is `source_unavailable` when the capture does not hold the whole checkout.
 Otherwise the reason is `consulted_source_unread`.
 
+A scan session can read files and has no search, so its reads cannot back such a claim.
+The runner quotes each such clause and asks the session once to remove it, unless the cited lines show it.
+The runner keeps the result whatever the session answers, and admission does not withhold it for the claim.
+
 A search with the recorded checkout digest backs a claim only when it also names what the claim says is absent.
 Admission does not run a model's pattern.
 It reads the words of a plain pattern: words joined by `|`, with `\b` or a leading `(?i)` if needed.

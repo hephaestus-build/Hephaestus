@@ -148,10 +148,7 @@ public class GitLabCommitMergeRequestLinker {
         String projectPath = repository.getNameWithOwner();
         String safeProjectPath = Objects.requireNonNullElse(sanitizeForLog(projectPath), "<unknown>");
         long repositoryId = repository.getId();
-        Long providerId = Objects.requireNonNull(
-                repository.getProvider() != null
-                        ? Objects.requireNonNull(repository.getProvider().getId())
-                        : null);
+        Long providerId = Objects.requireNonNull(repository.getProviderId());
 
         log.info(
                 "Starting commit→MR linking: scopeId={}, projectPath={}, updatedAfter={}",

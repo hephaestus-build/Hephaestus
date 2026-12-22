@@ -164,21 +164,4 @@ public class WorkspaceQueryService {
     public Optional<Workspace> findBySlug(String slug) {
         return workspaceRepository.findByWorkspaceSlug(slug);
     }
-
-    /**
-     * Whether the workspace with this ID still has this slug. A purged workspace's slug can later name another
-     * workspace, so a caller that holds both checks them together.
-     */
-    public boolean holdsSlug(long workspaceId, String slug) {
-        return withSlug(workspaceId, slug).isPresent();
-    }
-
-    /** The workspace with this ID, while it still has this slug. */
-    public Optional<WorkspaceDTO> findWorkspaceDTO(long workspaceId, String slug) {
-        return withSlug(workspaceId, slug).map(this::toWorkspaceDTO);
-    }
-
-    private Optional<Workspace> withSlug(long workspaceId, String slug) {
-        return workspaceRepository.findById(workspaceId).filter(workspace -> slug.equals(workspace.getWorkspaceSlug()));
-    }
 }

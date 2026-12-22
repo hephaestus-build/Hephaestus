@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.RequiredArgsConstructor;
@@ -107,7 +108,7 @@ public class ReviewLookupData {
                 .findByTypeAndServerUrl(type, server)
                 .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(type, server)));
         var repository = new Repository();
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         repository.setName("project");
         repository.setNameWithOwner(workspace.getWorkspaceSlug() + "/project");
@@ -129,7 +130,7 @@ public class ReviewLookupData {
             pull.setHeadRefName("topic");
             work = pull;
         } else work = new Issue();
-        work.setProvider(provider);
+        work.setProviderId(Objects.requireNonNull(provider.getId()));
         work.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         work.setRepository(repository);
         work.setNumber(5);

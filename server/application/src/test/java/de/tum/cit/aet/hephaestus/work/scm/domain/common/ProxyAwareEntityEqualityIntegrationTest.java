@@ -40,7 +40,7 @@ class ProxyAwareEntityEqualityIntegrationTest extends BaseIntegrationTest {
         entityManager.persist(provider);
         repository = new Repository();
         repository.setNativeId(randomNativeId());
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName("proxy-equality");
         repository.setNameWithOwner("owner/proxy-equality-" + UUID.randomUUID());
         repository.setHtmlUrl("https://github.com/" + repository.getNameWithOwner());
@@ -133,7 +133,7 @@ class ProxyAwareEntityEqualityIntegrationTest extends BaseIntegrationTest {
 
     private <T extends Issue> T persist(T issue, int number) {
         issue.setNativeId(randomNativeId());
-        issue.setProvider(provider);
+        issue.setProviderId(Objects.requireNonNull(provider.getId()));
         issue.setRepository(repository);
         issue.setNumber(number);
         issue.setTitle("Proxy equality");

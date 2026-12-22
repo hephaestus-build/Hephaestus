@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.CircuitBreakerOpenException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabCredentialHealthFilter;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
@@ -29,12 +30,6 @@ import reactor.core.publisher.Mono;
 @Slf4j
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
 public class GitLabGraphQlClientProvider {
-
-    /**
-     * WebClient request attribute key for passing scopeId through to exchange filters.
-     * This attribute is internal to the HTTP client pipeline — never sent on the wire.
-     */
-    public static final String SCOPE_ID_ATTRIBUTE = "hephaestus.integration.gitlab.scopeId";
 
     private final GitLabCredentialHealthFilter credentialHealth;
     private final HttpGraphQlClient baseClient;
@@ -145,7 +140,7 @@ public class GitLabGraphQlClientProvider {
                 baseClient,
                 serverUrl + GITLAB_GRAPHQL_PATH,
                 token,
-                SCOPE_ID_ATTRIBUTE,
+                GitLabWebClients.SCOPE_ID_ATTRIBUTE,
                 scopeId,
                 new GraphQlClientInterceptor() {
                     @Override

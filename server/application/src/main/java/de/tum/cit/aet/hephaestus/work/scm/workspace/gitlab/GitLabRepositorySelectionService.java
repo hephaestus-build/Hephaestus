@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionChangeLog;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
+import de.tum.cit.aet.hephaestus.connections.connection.GitLabSource;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -39,8 +39,9 @@ public class GitLabRepositorySelectionService {
 
     private final WorkspaceLookup workspaceLookup;
     private final WorkspaceProviderAccounts providerAccounts;
-    private final ConnectionQueries connectionQueries;
-    private final ConnectionCommands connectionCommands;
+    private final ConnectionSources sources;
+    private final ConnectionGrants grants;
+    private final ConnectionChangeLog changes;
     private final TransactionTemplate transactionTemplate;
 
     public GitLabRepositorySelectionService(
@@ -48,15 +49,17 @@ public class GitLabRepositorySelectionService {
             WorkspaceLocks workspaceLocks,
             WorkspaceLookup workspaceLookup,
             WorkspaceProviderAccounts providerAccounts,
-            ConnectionQueries connectionQueries,
-            ConnectionCommands connectionCommands,
+            ConnectionSources sources,
+            ConnectionGrants grants,
+            ConnectionChangeLog changes,
             TransactionTemplate transactionTemplate) {
         this.workspaces = workspaces;
         this.workspaceLocks = workspaceLocks;
         this.workspaceLookup = workspaceLookup;
         this.providerAccounts = providerAccounts;
-        this.connectionQueries = connectionQueries;
-        this.connectionCommands = connectionCommands;
+        this.sources = sources;
+        this.grants = grants;
+        this.changes = changes;
         this.transactionTemplate = transactionTemplate;
     }
 
@@ -65,10 +68,7 @@ public class GitLabRepositorySelectionService {
     public RepositorySelection getGitLabRepositorySelection(WorkspaceContext workspaceContext) {
         String slug = requireSlug(workspaceContext);
         Long workspaceId = requireWorkspace(slug).getId();
-        if (connectionQueries
-                .findActive(workspaceId, IntegrationKind.GITLAB)
-                .filter(connection -> connection.config() instanceof ConnectionConfig.GitLabConfig)
-                .isEmpty()) {
+        if (sources.findActiveGitLab(workspaceId).isEmpty()) {
             throw gitLabNotActive(slug);
         }
         return storedSelection(workspaceId);
@@ -83,14 +83,13 @@ public class GitLabRepositorySelectionService {
             var _ = workspaceLocks
                     .lock(workspaceId)
                     .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
-            Connection current = connectionCommands
-                    .holdActiveConnection(workspaceId, IntegrationKind.GITLAB)
-                    .filter(connection -> connection.getConfig() instanceof ConnectionConfig.GitLabConfig)
+            GitLabSource current = grants.holdActive(workspaceId, IntegrationKind.GITLAB)
+                    .flatMap(held -> sources.findActiveGitLab(workspaceId))
                     .orElseThrow(() -> gitLabNotActive(slug));
             RepositorySelection stored = storedSelection(workspaceId);
             if (stored == requested) return stored;
             workspaces.selectRepositories(workspaceId, requested);
-            recordChange(current, stored, requested, actorAccountId);
+            recordChange(workspaceId, current.connectionId(), stored, requested, actorAccountId);
             log.info(
                     "Changed GitLab project selection: workspaceId={}, from={}, to={}", workspaceId, stored, requested);
             return requested;
@@ -110,9 +109,14 @@ public class GitLabRepositorySelectionService {
 
     /** Written in the caller's transaction, under the connection's lifecycle lock, beside the change it records. */
     private void recordChange(
-            Connection connection, RepositorySelection from, RepositorySelection to, long actorAccountId) {
-        connectionCommands.recordAdministrativeChange(
-                connection,
+            long workspaceId,
+            long connectionId,
+            RepositorySelection from,
+            RepositorySelection to,
+            long actorAccountId) {
+        changes.recordAdministrativeChange(
+                workspaceId,
+                connectionId,
                 "PROJECT_SELECTION_CHANGED",
                 actorAccountId,
                 // The idempotency index treats an absent correlation id as one value, so each change carries its own.

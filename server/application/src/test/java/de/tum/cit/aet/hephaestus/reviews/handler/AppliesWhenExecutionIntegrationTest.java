@@ -370,7 +370,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         var provider = providers.saveAndFlush(
                 new IdentityProvider(providerType, "https://" + UUID.randomUUID() + ".example.com"));
         var repository = new Repository();
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setNativeId(1L);
         repository.setName("repo");
         repository.setNameWithOwner("example/repo");
@@ -379,7 +379,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         repository.setVisibility(Repository.Visibility.PUBLIC);
         repositories.saveAndFlush(repository);
         var pullRequest = new PullRequest();
-        pullRequest.setProvider(provider);
+        pullRequest.setProviderId(Objects.requireNonNull(provider.getId()));
         pullRequest.setNativeId(1L);
         pullRequest.setRepository(repository);
         pullRequest.setNumber(1);
@@ -411,7 +411,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                         Objects.requireNonNull(pending.scenario().item().getSourceId()))
                 .orElseThrow();
         var repository = Objects.requireNonNull(work.getRepository());
-        var provider = repository.getProvider();
+        var provider = providers.findById(repository.getProviderId()).orElseThrow();
         var kind = IntegrationKind.valueOf(provider.getType().name());
         ConnectionConfig config = provider.getType() == IdentityProviderType.GITHUB
                 ? new ConnectionConfig.GitHubPatConfig("example", provider.getServerUrl(), Set.of())
@@ -467,8 +467,11 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         var fixture = ScmCaptureFixtures.context(metadata, assignment.item().workspaceId(), false);
         var snapshot = ItemFixtures.snapshot(assignment.item(), Map.of())
                 .integration(new IntegrationRef(
-                        IntegrationKind.valueOf(
-                                repository.getProvider().getType().name()),
+                        IntegrationKind.valueOf(providers
+                                .findById(repository.getProviderId())
+                                .orElseThrow()
+                                .getType()
+                                .name()),
                         assignment.item().workspaceId(),
                         null))
                 .version(assignment.version())

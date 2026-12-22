@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -91,7 +91,7 @@ public final class GitLabRouteTestFixtures {
         public static final long GROUP_ID = 4242L;
 
         private final ConnectionRepository connections;
-        private final ConnectionService connectionService;
+        private final ConnectionSettings settings;
         private final GitLabProjectAdmission admission;
         private final ObjectMapper objectMapper;
         private final TransactionTemplate transactions;
@@ -99,13 +99,13 @@ public final class GitLabRouteTestFixtures {
 
         public Deliveries(
                 ConnectionRepository connections,
-                ConnectionService connectionService,
+                ConnectionSettings settings,
                 GitLabProjectAdmission admission,
                 ObjectMapper objectMapper,
                 TransactionTemplate transactions,
                 String serverUrl) {
             this.connections = connections;
-            this.connectionService = connectionService;
+            this.settings = settings;
             this.admission = admission;
             this.objectMapper = objectMapper;
             this.transactions = transactions;
@@ -145,7 +145,7 @@ public final class GitLabRouteTestFixtures {
             var config = (ConnectionConfig.GitLabConfig) connection.getConfig();
             Long groupId = config.gitlabGroupId();
             if (groupId == null) {
-                connectionService.updateConfig(
+                settings.update(
                         workspaceId,
                         IntegrationKind.GITLAB,
                         current -> ((ConnectionConfig.GitLabConfig) current).withGitlabGroupId(GROUP_ID));
@@ -154,7 +154,7 @@ public final class GitLabRouteTestFixtures {
             return new GitLabRouteAdmission.AdmittedRoute(
                     Objects.requireNonNull(connection.getId()),
                     workspaceId,
-                    Objects.requireNonNull(repository.getProvider().getId()),
+                    repository.getProviderId(),
                     groupId,
                     Objects.requireNonNull(workspace.getAccountLogin()));
         }

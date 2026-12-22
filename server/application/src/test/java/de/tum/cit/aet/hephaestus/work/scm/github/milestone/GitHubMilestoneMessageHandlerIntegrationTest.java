@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -94,7 +95,7 @@ class GitHubMilestoneMessageHandlerIntegrationTest extends BaseIntegrationTest {
         org.setName("Hephaestus Test");
         org.setAvatarUrl("https://avatars.githubusercontent.com/u/" + FIXTURE_ORG_ID + "?v=4");
         org.setHtmlUrl("https://github.com/" + FIXTURE_ORG_LOGIN);
-        org.setProvider(gitProvider);
+        org.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         org = organizationRepository.save(org);
 
         // Create repository matching fixture data
@@ -109,7 +110,7 @@ class GitHubMilestoneMessageHandlerIntegrationTest extends BaseIntegrationTest {
         testRepository.setUpdatedAt(Instant.now());
         testRepository.setPushedAt(Instant.now());
         testRepository.setOrganization(org);
-        testRepository.setProvider(gitProvider);
+        testRepository.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         testRepository = repositoryRepository.save(testRepository);
 
         // Create workspace
@@ -203,7 +204,7 @@ class GitHubMilestoneMessageHandlerIntegrationTest extends BaseIntegrationTest {
         closedMilestone.setState(Milestone.State.CLOSED);
         closedMilestone.setHtmlUrl("https://github.com/" + FIXTURE_REPO_FULL_NAME + "/milestone/3");
         closedMilestone.setRepository(testRepository);
-        closedMilestone.setProvider(gitProvider);
+        closedMilestone.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         milestoneRepository.save(closedMilestone);
 
         // Load opened event
@@ -362,7 +363,7 @@ class GitHubMilestoneMessageHandlerIntegrationTest extends BaseIntegrationTest {
             existingMilestone.setDescription("original description");
             existingMilestone.setHtmlUrl("https://github.com/" + FIXTURE_REPO_FULL_NAME + "/milestone/10");
             existingMilestone.setRepository(testRepository);
-            existingMilestone.setProvider(gitProvider);
+            existingMilestone.setProviderId(Objects.requireNonNull(gitProvider.getId()));
             milestoneRepository.save(existingMilestone);
 
             // The handler sets only a non-null description.
@@ -499,7 +500,7 @@ class GitHubMilestoneMessageHandlerIntegrationTest extends BaseIntegrationTest {
             issue.setCreatedAt(Instant.now());
             issue.setUpdatedAt(Instant.now());
             issue.setMilestone(milestone);
-            issue.setProvider(gitProvider);
+            issue.setProviderId(Objects.requireNonNull(gitProvider.getId()));
             issueRepository.save(issue);
 
             GitHubMilestoneDTO editedDto = new GitHubMilestoneDTO(

@@ -47,8 +47,7 @@ public class SlackUserPreferencesService {
             long workspaceId,
             long connectionId,
             String teamId,
-            @Nullable String displayName,
-            boolean paused) {}
+            @Nullable String displayName) {}
 
     /**
      * The Slack links that an account holds for one team.
@@ -120,18 +119,9 @@ public class SlackUserPreferencesService {
             return new SlackUserPreferencesDTO(List.of());
         }
 
-        List<SlackBinding> active = workspaceIds.stream()
+        List<SlackUserWorkspacePreferencesDTO> workspaces = workspaceIds.stream()
                 .flatMap(workspaceId -> activeBinding(workspaceId).stream())
                 .filter(binding -> slackLinksByTeam.containsKey(binding.teamId()))
-                .toList();
-        Set<Long> listed = active.stream().map(SlackBinding::workspaceId).collect(Collectors.toSet());
-        // A person can turn their grant off while an admin has paused Slack, so a paused workspace is listed for as
-        // long as they hold one.
-        List<SlackBinding> paused = workspaceIds.stream()
-                .filter(workspaceId -> !listed.contains(workspaceId))
-                .flatMap(workspaceId -> pausedWithGrant(accountId, workspaceId, slackLinksByTeam).stream())
-                .toList();
-        List<SlackUserWorkspacePreferencesDTO> workspaces = Stream.concat(active.stream(), paused.stream())
                 .flatMap(binding ->
                         toDto(accountId, binding, Objects.requireNonNull(slackLinksByTeam.get(binding.teamId())), null)
                                 .stream())
@@ -246,34 +236,12 @@ public class SlackUserPreferencesService {
                 && hasText(link.providerUserKey());
     }
 
-    /** The workspace's SUSPENDED Slack connection that the account's current grant names, when the person is linked. */
-    private List<SlackBinding> pausedWithGrant(
-            long accountId, long workspaceId, Map<String, SlackLink> slackLinksByTeam) {
-        int terms = SlackPersonalContextGrant.TERMS_VERSION;
-        var granted = grants.findByWorkspaceIdAndAccountId(workspaceId, accountId).stream()
-                .filter(grant -> grant.getRevokedAt() == null && grant.getTermsVersion() == terms)
-                .filter(grant -> {
-                    var link = slackLinksByTeam.get(grant.getTeamId());
-                    return link != null && grant.getSlackUserId().equals(link.slackUserId());
-                })
-                .collect(Collectors.toMap(
-                        SlackPersonalContextGrant::getConnectionId, SlackPersonalContextGrant::getTeamId));
-        if (granted.isEmpty()) return List.of();
-        return connectionQueries.findByWorkspaceId(workspaceId).stream()
-                .filter(view -> view.kind() == IntegrationKind.SLACK && view.state() == IntegrationState.SUSPENDED)
-                .filter(view ->
-                        hasText(view.instanceKey()) && Objects.equals(view.instanceKey(), granted.get(view.id())))
-                .map(view -> new SlackBinding(
-                        workspaceId, view.id(), Objects.requireNonNull(view.instanceKey()), view.displayName(), true))
-                .toList();
-    }
-
     private Optional<SlackBinding> activeBinding(long workspaceId) {
         return connectionQueries
                 .findReferenced(new IntegrationRef(IntegrationKind.SLACK, workspaceId, null))
                 .filter(view -> view.state() == IntegrationState.ACTIVE && hasText(view.instanceKey()))
                 .map(view -> new SlackBinding(
-                        workspaceId, view.id(), Objects.requireNonNull(view.instanceKey()), view.displayName(), false));
+                        workspaceId, view.id(), Objects.requireNonNull(view.instanceKey()), view.displayName()));
     }
 
     private Set<Long> accessibleWorkspaceIds(long accountId) {
@@ -316,7 +284,6 @@ public class SlackUserPreferencesService {
                 monitoredChannelRepository.countByWorkspaceIdAndSlackTeamIdAndConsentState(
                         workspaceId, teamId, ConsentState.ACTIVE),
                 personalContext(binding, accountId, slackUserId),
-                binding.paused(),
                 slackLink.connected());
     }
 

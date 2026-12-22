@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.organization;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMemberRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembership;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
@@ -72,7 +71,6 @@ public class GitLabSelectedMembershipProjection {
         STALE
     }
 
-    private final ConnectionCommands connections;
     private final OrganizationMembershipRepository roster;
     private final GitLabCollaboratorSyncService collaboratorSync;
     private final GitLabTeamSyncService teamSync;
@@ -83,7 +81,6 @@ public class GitLabSelectedMembershipProjection {
     private final GitLabSelectionSnapshots snapshots;
 
     public GitLabSelectedMembershipProjection(
-            ConnectionCommands connections,
             OrganizationMembershipRepository roster,
             GitLabCollaboratorSyncService collaboratorSync,
             GitLabTeamSyncService teamSync,
@@ -92,7 +89,6 @@ public class GitLabSelectedMembershipProjection {
             ProviderSyncLocks syncLocks,
             TransactionTemplate transactionTemplate,
             GitLabSelectionSnapshots snapshots) {
-        this.connections = connections;
         this.roster = roster;
         this.collaboratorSync = collaboratorSync;
         this.teamSync = teamSync;
@@ -187,7 +183,6 @@ public class GitLabSelectedMembershipProjection {
             return Outcome.STALE;
         }
         Workspace workspace = sync.workspace();
-        connections.holdLifecycleLock(workspaceId, snapshot.connectionId());
         if (!snapshots.unchanged(snapshot, workspace)) {
             log.info("Skipped selected membership changes: reason=changedWhileRead, workspaceId={}", workspaceId);
             return Outcome.STALE;

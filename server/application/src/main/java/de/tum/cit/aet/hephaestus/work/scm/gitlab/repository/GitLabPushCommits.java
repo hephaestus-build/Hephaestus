@@ -135,13 +135,13 @@ class GitLabPushCommits {
             RepositoryKey key = new RepositoryKey(scopeId, repository.getId());
             gitRepositoryManager.ensureRepository(key, cloneUrl, token);
 
-            Long providerId = Objects.requireNonNull(repository.getProvider().getId());
+            Long providerId = repository.getProviderId();
             var origin = new CommitDetailsPersister.Origin(
                     scopeId,
                     DataSource.WEBHOOK,
                     IdentityProviderType.GITLAB,
                     sha -> CommitUtils.buildGitLabCommitUrl(serverUrl, repository.getNameWithOwner(), sha),
-                    email -> authorResolver.resolveByEmail(email, providerId));
+                    email -> authorResolver.resolveByEmail(email, providerId, IdentityProviderType.GITLAB));
             gitRepositoryManager.forEachCommitInRange(
                     key,
                     isInitialPush(beforeSha) ? null : beforeSha,

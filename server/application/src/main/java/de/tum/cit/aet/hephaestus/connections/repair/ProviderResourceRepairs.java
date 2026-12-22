@@ -11,7 +11,10 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
+import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
@@ -22,7 +25,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.TransientDataAccessResourceException;
@@ -40,6 +42,8 @@ public class ProviderResourceRepairs {
     private final ConnectionRepository connections;
     private final CredentialReader credentials;
     private final ObjectProvider<ProviderResourceAdapter> adapters;
+    private final PublicApiUrls urls;
+    private final WorkspaceSummaryQuery workspaces;
     private final Clock clock;
 
     @PersistenceContext
@@ -51,19 +55,22 @@ public class ProviderResourceRepairs {
             ConnectionRepository connections,
             CredentialReader credentials,
             ObjectProvider<ProviderResourceAdapter> adapters,
+            PublicApiUrls urls,
+            WorkspaceSummaryQuery workspaces,
             Clock clock) {
         this.repairs = repairs;
         this.references = references;
         this.connections = connections;
         this.credentials = credentials;
         this.adapters = adapters;
+        this.urls = urls;
+        this.workspaces = workspaces;
         this.clock = clock;
     }
 
     public List<Resource> resources(
             IntegrationRef ref, ConnectionConfig config, @Nullable CredentialBundle credential) {
-        return adapters.stream()
-                .flatMap(adapter -> adapter.resources(ref, config, credential).stream())
+        return HeldProviderResources.of(ref, config, credential, urls).stream()
                 .sorted(Comparator.comparing(Resource::identity))
                 .toList();
     }
@@ -79,6 +86,18 @@ public class ProviderResourceRepairs {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void coordinate(List<Resource> resources) {
+        lockIdentities(resources);
+    }
+
+    /**
+     * As {@link #coordinate(List)}, for a disconnect that erases local data. The erasure of GitHub or GitLab data can
+     * lock the workspace row, and a sync start locks that row before the connection. So this locks it first.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void coordinateErasure(long workspaceId, List<Resource> resources) {
+        if (workspaces.findStateForUpdate(workspaceId).isEmpty()) {
+            throw new EntityNotFoundException("Workspace", workspaceId);
+        }
         lockIdentities(resources);
     }
 
@@ -107,18 +126,11 @@ public class ProviderResourceRepairs {
         List<Resource> targets = adoptionIdentities(resources(ref, config, credential));
         lockIdentities(targets);
         // A removal that its connection requested before its resources were captured has no repair row yet.
-        boolean uncapturedRemoval = Stream.concat(
-                        connections
-                                .findByStateAndProviderTeardownRequestedAtNotNull(IntegrationState.UNINSTALLED)
-                                .stream(),
-                        Stream.of(IntegrationKind.GITLAB, IntegrationKind.OUTLINE)
-                                .flatMap(kind ->
-                                        connections
-                                                .findAllByKindAndStateIn(kind, List.of(IntegrationState.SUSPENDED))
-                                                .stream()))
-                .filter(owner -> !owner.providerRepairWasCaptured())
-                .flatMap(owner -> resources(ref(owner), owner.getConfig(), null).stream())
-                .anyMatch(old -> targets.stream().anyMatch(candidate -> overlaps(candidate, old)));
+        boolean uncapturedRemoval =
+                connections.findByStateAndProviderTeardownRequestedAtNotNull(IntegrationState.UNINSTALLED).stream()
+                        .filter(owner -> !owner.providerRepairWasCaptured())
+                        .flatMap(owner -> resources(ref(owner), owner.getConfig(), null).stream())
+                        .anyMatch(old -> targets.stream().anyMatch(candidate -> overlaps(candidate, old)));
         boolean pendingExchange = config instanceof ConnectionConfig.SlackConfig slack
                 && slack.teamId() != null
                 && !alreadyHoldsSlackTeam(ref, slack)
@@ -144,8 +156,7 @@ public class ProviderResourceRepairs {
         // Exchange intent cannot revoke anything. It must not stop the existing team holder from reauthorizing.
         return connections
                 .findByIdAndWorkspaceId(ref.connectionId(), ref.workspaceId())
-                .filter(owner ->
-                        owner.getState() == IntegrationState.ACTIVE || owner.getState() == IntegrationState.SUSPENDED)
+                .filter(owner -> owner.getState() == IntegrationState.ACTIVE)
                 .map(Connection::getConfig)
                 .filter(config -> config instanceof ConnectionConfig.SlackConfig)
                 .map(config -> (ConnectionConfig.SlackConfig) config)
@@ -232,15 +243,17 @@ public class ProviderResourceRepairs {
         var targets = new ArrayList<>(resources(ref(owner), owner.getConfig(), retainedCredential(owner)));
         targets.addAll(resources(ref(owner), next, credential));
         if (exchangeAttempt != null) {
-            var attempt = references
-                    .findByWorkspaceIdAndConnection_IdAndRepair_Id(
-                            owner.getWorkspace().getId(), owner.getId(), exchangeAttempt)
-                    .orElseThrow();
-            if (!(next instanceof ConnectionConfig.SlackConfig slack)
-                    || !attempt.getRepair().matchesOAuthIdentity(slack)) {
+            var attempt = repairs.findById(exchangeAttempt).orElseThrow();
+            // The exchange of a first connection has no owner. One with an owner completes only that connection.
+            boolean ownedElsewhere = references.findByRepair_Id(exchangeAttempt).stream()
+                    .anyMatch(reference ->
+                            !Objects.equals(reference.getConnection().getId(), owner.getId()));
+            if (ownedElsewhere
+                    || !(next instanceof ConnectionConfig.SlackConfig slack)
+                    || !attempt.matchesOAuthIdentity(slack)) {
                 throw new IllegalStateException("The authorization result does not match its exchange attempt");
             }
-            targets.add(attempt.getRepair().resource());
+            targets.add(attempt.resource());
         }
         lockIdentities(adoptionIdentities(targets));
         checkAdoption(ref(owner), next, credential, exchangeAttempt);

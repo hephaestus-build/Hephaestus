@@ -11,7 +11,7 @@ const HEALTH_VARIANT: Record<ConnectionHealth, BadgeVariant> = {
 	HEALTHY: "success",
 	DEGRADED: "warning",
 	FAILED: "destructive",
-	SUSPENDED: "outline",
+	DISCONNECTED: "outline",
 };
 
 export interface WorkspaceConnectionHealthBadgeProps {

@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
+import de.tum.cit.aet.hephaestus.connections.api.HeldConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.RepositoryIdentityLookup;
 import de.tum.cit.aet.hephaestus.platform.errors.DataIntegrityViolationConstraints;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -25,19 +25,19 @@ import org.springframework.stereotype.Component;
 public class ManualMonitorGrants {
     private final RepositoryMonitorCommands monitorCommands;
     private final RepositoryMonitorSources monitorSources;
-    private final ConnectionCommands connectionCommands;
+    private final ConnectionGrants connections;
     private final ApplicationEventPublisher eventPublisher;
     private final Map<IntegrationKind, RepositoryIdentityLookup> repositoryIdentityLookups;
 
     ManualMonitorGrants(
             RepositoryMonitorCommands monitorCommands,
             RepositoryMonitorSources monitorSources,
-            ConnectionCommands connectionCommands,
+            ConnectionGrants connections,
             ApplicationEventPublisher eventPublisher,
             List<RepositoryIdentityLookup> repositoryIdentityLookupList) {
         this.monitorCommands = monitorCommands;
         this.monitorSources = monitorSources;
-        this.connectionCommands = connectionCommands;
+        this.connections = connections;
         this.eventPublisher = eventPublisher;
         Map<IntegrationKind, RepositoryIdentityLookup> identityLookupMap = new EnumMap<>(IntegrationKind.class);
         for (RepositoryIdentityLookup lookup : repositoryIdentityLookupList) {
@@ -60,13 +60,14 @@ public class ManualMonitorGrants {
     }
 
     /**
-     * The workspace's active {@code kind} connection once its lifecycle lock is held, read again rather than taken
-     * from this persistence context; refused unless it is still the connection that answered the provider lookup.
+     * Holds the workspace's active {@code kind} connection until the caller's transaction ends; refused unless it is
+     * still the connection that answered the provider lookup.
      */
-    public Connection lockAnsweringConnection(
+    public HeldConnection lockAnsweringConnection(
             long workspaceId, IntegrationKind kind, long answeringConnectionId, String slug) {
-        return connectionCommands
-                .holdAnsweringConnection(workspaceId, kind, answeringConnectionId)
+        return connections
+                .holdActive(workspaceId, kind)
+                .filter(held -> held.grant().connectionId() == answeringConnectionId)
                 .orElseThrow(() -> new RepositoryProviderNotConnectedException(slug));
     }
 

@@ -12,8 +12,6 @@ public final class ConnectionFixtures {
     }
 
     public static void reachState(Connection connection, IntegrationState target, @Nullable String reason) {
-        if (target == IntegrationState.SUSPENDED && connection.getState() != IntegrationState.ACTIVE)
-            connection.transitionTo(IntegrationState.ACTIVE, "INITIATE", null);
         connection.transitionTo(target, "INITIATE", reason);
     }
 }

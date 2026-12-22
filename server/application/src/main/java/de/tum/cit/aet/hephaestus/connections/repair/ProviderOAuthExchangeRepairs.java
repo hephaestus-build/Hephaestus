@@ -15,11 +15,15 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ProviderOAuthExchangeRepairs implements OAuthExchangeRepair {
+    private static final Logger log = LoggerFactory.getLogger(ProviderOAuthExchangeRepairs.class);
+
     private final ProviderResourceRepairRepository repairs;
     private final ConnectionProviderRepairRepository references;
     private final ConnectionRepository connections;
@@ -45,8 +49,7 @@ public class ProviderOAuthExchangeRepairs implements OAuthExchangeRepair {
     @Override
     @Transactional
     public UUID begin(IntegrationRef owner) {
-        if (owner.kind() != IntegrationKind.SLACK || owner.connectionId() == null)
-            throw new IllegalArgumentException("A Slack exchange needs its bound connection");
+        if (owner.kind() != IntegrationKind.SLACK) throw new IllegalArgumentException("Not a Slack exchange");
         // The exchange calls Slack across transactions, so none starts during a migration.
         if (!repairs.maintenanceBarrierLifted()) throw new MaintenanceInProgressException();
         var resource = new Resource(
@@ -57,6 +60,16 @@ public class ProviderOAuthExchangeRepairs implements OAuthExchangeRepair {
                 UUID.randomUUID().toString(),
                 null);
         coordination.coordinate(List.of(resource));
+        if (owner.connectionId() == null) {
+            // A first connection has no row that could own the evidence, so only an instance admin sees and releases
+            // it.
+            var unowned = repairs.save(new ProviderResourceRepair(resource, clock.instant()));
+            log.info(
+                    "Started a first Slack authorization: workspaceId={}, repairId={}",
+                    owner.workspaceId(),
+                    unowned.getId());
+            return unowned.getId();
+        }
         if (connections
                 .findAndLockLifecycleConnection(owner.connectionId(), owner.workspaceId())
                 .isEmpty()) {
