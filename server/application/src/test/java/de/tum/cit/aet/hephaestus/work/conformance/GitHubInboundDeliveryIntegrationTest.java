@@ -12,11 +12,14 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 
@@ -83,21 +86,24 @@ class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
         return "X-Hub-Signature-256";
     }
 
-    @Test
-    void shouldStoreNothingForAnInactiveInstallationWhenTheWorkspaceHasAnotherActiveOne() {
-        var inactive = connect(IntegrationState.SUSPENDED);
-        long other = Long.parseLong(Objects.requireNonNull(inactive.getInstanceKey())) + 1_000_000;
-        var active = installation(inactive.getWorkspace(), other);
-        ConnectionFixtures.reachState(active, IntegrationState.ACTIVE);
-        connections.saveAndFlush(active);
-        var signed = delivery(inactive, handledEvent(), UUID.randomUUID().toString());
+    @ParameterizedTest
+    @CsvSource({"ACTIVE,SUSPENDED", "SUSPENDED,ACTIVE"})
+    void shouldFollowTheInstallationInTheSignedBodyWhenAHeaderNamesAnother(
+            IntegrationState signedState, IntegrationState headerState) {
+        var connection = connect(signedState);
+        long other = Long.parseLong(Objects.requireNonNull(connection.getInstanceKey())) + 1_000_000;
+        var named = installation(connection.getWorkspace(), other);
+        ConnectionFixtures.reachState(named, headerState);
+        connections.saveAndFlush(named);
+        var signed = delivery(connection, handledEvent(), UUID.randomUUID().toString());
         var headers = new LinkedHashMap<>(signed.headers());
         // Only the signed body names the installation. A header of the sender must not.
         headers.put("Hephaestus-GitHub-Installation-Id", Long.toString(other));
 
         assertThat(post(new Delivery(signed.path(), headers, signed.body()))).isEqualTo(HttpStatus.ACCEPTED);
 
-        assertThat(storedPayloads(inactive)).isEmpty();
+        assertThat(storedPayloads(connection))
+                .isEqualTo(signedState == IntegrationState.ACTIVE ? List.of(signed.body()) : List.of());
     }
 
     @Test

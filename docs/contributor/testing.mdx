@@ -238,7 +238,7 @@ An adapter that declares incoming events implements two contracts.
 | `ListingContract` | Its own removal sweep, and a provider script for each answer | Only a complete list removes a copy, and only the copy that the list does not contain. If the sweep learns of a slow answer, a rate limit or an incomplete list, it removes nothing. |
 
 `ListingContract` starts at a different point for each adapter.
-Outline runs its real client, so the contract also proves that the client recognizes a rate limit and a page without its list.
+Outline runs its real client, so the contract also proves that HTTP 429 and a page without its list remove nothing.
 GitHub and GitLab meet a real deadline, and the sweep compares the list with the count that the tool reports.
 For these two, the test supplies the decision that an answer is a rate limit.
 For Slack, the test supplies each refusal of the client. `SlackMessageServiceTest` proves that the client refuses a cut page.

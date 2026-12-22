@@ -245,7 +245,7 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
 
     @Override
     public String unlistedCopy() {
-        return "2";
+        return REPO_ID + "/2";
     }
 
     @Override
@@ -256,7 +256,7 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
                 .when(issueRepository.tombstoneIssuesByRepositoryIdAndNumbers(anyLong(), anyCollection(), any()))
                 .thenAnswer(call -> {
                     Collection<Integer> numbers = call.getArgument(1);
-                    numbers.forEach(number -> removed.add(number.toString()));
+                    numbers.forEach(number -> removed.add(call.getArgument(0) + "/" + number));
                     return numbers.size();
                 });
         ClientGraphQlResponse refused = mock(ClientGraphQlResponse.class);

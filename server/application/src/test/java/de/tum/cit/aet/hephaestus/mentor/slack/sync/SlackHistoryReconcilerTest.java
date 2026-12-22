@@ -206,9 +206,9 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
         Message kept = inSlack(AFTER_WATERMARK);
         when(slack.fetchHistoryPage(eq(WS), eq(CHANNEL), eq(WATERMARK), anyString(), any(), anyInt()))
                 .thenReturn(new HistoryPage(List.of(kept), "next"))
-                // SlackMessageService refuses each of these answers; SlackMessageServiceTest owns that it does.
                 .thenAnswer(call -> switch (answer) {
                     case COMPLETE -> new HistoryPage(List.of(), null);
+                    // SlackMessageServiceTest proves that the client refuses a page with more to read and no cursor.
                     case INCOMPLETE -> throw new SlackSendException(WS, CHANNEL, "history_truncated");
                     case SLOW -> throw new SlackSendException(WS, CHANNEL, "transport_failure");
                     case LIMITED -> throw new SlackSendException(WS, CHANNEL, "ratelimited");
