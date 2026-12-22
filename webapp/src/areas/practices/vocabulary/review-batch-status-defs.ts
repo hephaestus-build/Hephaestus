@@ -67,7 +67,7 @@ const REVIEW_BATCH_SKIP_REASON_SENTENCES = {
 		"No practice could review this work. Hephaestus does not always show the reason here.",
 	OUT_OF_REVIEW_SCOPE: ITEM_EVENT_REASON_SENTENCES.OUT_OF_REVIEW_SCOPE,
 	PRACTICES_DISABLED: ITEM_EVENT_REASON_SENTENCES.PRACTICES_DISABLED,
-	REF_UNSUPPORTED: "Only the default branch supports scans.",
+	REF_UNSUPPORTED: "A repository review reads only the default branch.",
 	REQUEST_CONFLICT: "A conflict stopped the review request.",
 	SOURCE_UNAVAILABLE: "Hephaestus could not access the source.",
 } satisfies Record<ReviewBatchSkipReason, string>;

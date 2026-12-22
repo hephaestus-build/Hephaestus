@@ -218,7 +218,7 @@ export const RepositoryReviews = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText(
-				/every week, scanning each repository in the review scope, up to \$25 for all repositories/iu,
+				/every week, reviewing each repository in the review scope, up to \$25 for all repositories/iu,
 			),
 		).toBeVisible();
 	},

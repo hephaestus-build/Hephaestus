@@ -339,8 +339,8 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
     }
 
     /**
-     * A practice of the repository itself, which a scan reviews once, on the repository at the scanned commit, when a
-     * setup names it. It reads the repository's tree.
+     * A practice of the repository itself, which a scan reviews once, on the repository at the scanned commit. It reads
+     * the repository's tree.
      */
     protected Practice repositoryPractice(Workspace workspace, String slug) {
         var reads = new PracticeReads(

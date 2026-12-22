@@ -20,7 +20,8 @@ public record ScanReportDTO(
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "Who requested the review; null for a recurring check")
+                description = "Who requested the review; null for a recurring check, and after the erasure"
+                        + " of the person who requested it")
         @Nullable
         AccountRefDTO requestedBy,
 

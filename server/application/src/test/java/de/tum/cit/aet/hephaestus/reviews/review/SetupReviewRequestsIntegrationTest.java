@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCoverageDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewItemCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewedItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.SetupReviewRequest;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.math.BigDecimal;
 import java.util.List;
@@ -265,11 +266,19 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
         assertThat(awaitClosed(all)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
         assertThat(levels(all)).containsExactlyInAnyOrder(files.getId() + " MEMBER", merge.getId() + " ITEM");
         assertThat(sandbox.judged).extracting(Judged::practiceSlug).contains("clear-files", "merge-rule");
+    }
 
-        var named = scan(upstream, false, merge);
+    /** A recurring check counts the skipped repository under this reason, so the admin looks at the practices. */
+    @Test
+    void shouldNameThePracticesAsTheReasonWhenOnlyTheRepositoryItselfHasAPractice() throws Exception {
+        var upstream = upstream(Map.of("src/Main.java", "class Main {}\n"));
+        repositoryPractice(upstream.workspace(), "merge-rule");
 
-        assertThat(awaitClosed(named)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
-        assertThat(levels(named)).containsExactly(merge.getId() + " ITEM");
+        assertThatThrownBy(() -> scan(upstream, false))
+                .isInstanceOfSatisfying(ReviewRequestRejected.class, refusal -> {
+                    assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.ITEM_INELIGIBLE);
+                    assertThat(refusal.eventReason()).isEqualTo(ReviewRequestReason.NO_ACTIVE_PRACTICE);
+                });
     }
 
     @Test

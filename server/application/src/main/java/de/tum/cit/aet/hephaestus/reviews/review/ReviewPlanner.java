@@ -191,7 +191,9 @@ class ReviewPlanner {
         // A scan lists the files of its commit for its file practices; without one it has nothing to list.
         if (request.kind() == ReviewKind.SCAN && planned.stream().noneMatch(p -> p.level() == PracticeLevel.MEMBER))
             throw new ReviewRequestRejected(
-                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.SCAN_NEEDS_FILE_PRACTICE);
+                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
+                    ReviewRefusal.SCAN_NEEDS_FILE_PRACTICE,
+                    ReviewRequestReason.NO_ACTIVE_PRACTICE);
         // A trial with nothing to try would end at once; it is refused instead, with the reason it could not run.
         if (request.origin() == ReviewOrigin.TRIAL && planned.getFirst().reason() != null) {
             var refusal =

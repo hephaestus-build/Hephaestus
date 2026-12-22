@@ -52,7 +52,7 @@ class SignedInApiReadCostIntegrationTest extends RealAuthIntegrationTest {
      * Every other route must answer 200, so a route that fails at both sizes cannot drop out of both measurements.
      */
     private static final Map<String, Integer> NOT_OK = Map.of(
-            "exportScanSarif", 409,
+            "exportReviewSarif", 409,
             "getGitLabRepositorySelection", 409,
             "getOutlineTokenStatus", 404,
             "getPracticeRepository", 204,
