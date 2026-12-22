@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import jakarta.persistence.EntityManager;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,12 +26,6 @@ class OutlineSourcesIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConnectionRepository connections;
-
-    @Autowired
-    private OutlineConnectionRepository outlineConnections;
-
-    @Autowired
-    private EntityManager entityManager;
 
     @Autowired
     private WorkspaceRepository workspaces;
