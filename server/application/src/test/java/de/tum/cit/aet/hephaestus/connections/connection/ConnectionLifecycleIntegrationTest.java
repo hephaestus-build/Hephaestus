@@ -299,7 +299,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheStoredTokenWhenAConnectionByTokenExistsAlready() {
         var original = connection();
-        long workspaceId = original.getWorkspace().getId();
+        long workspaceId = original.getWorkspaceId();
 
         assertThatThrownBy(() -> connect.withGitHubToken(workspaceId, "course", null, "second", "second-connection"))
                 .isInstanceOf(DataIntegrityViolationException.class);

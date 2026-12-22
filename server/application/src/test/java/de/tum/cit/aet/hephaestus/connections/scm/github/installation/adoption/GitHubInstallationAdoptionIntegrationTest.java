@@ -527,7 +527,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(request().getWorkspaceId()).isEqualTo(workspace.getId());
         assertThat(requests.findAllViews())
                 .as("the list of the instance admins")
-                .extracting(GitHubInstallationRequestDTO::installationId)
+                .extracting(GitHubInstallationRequestRepository.View::installationId)
                 .doesNotContain(installationId);
     }
 

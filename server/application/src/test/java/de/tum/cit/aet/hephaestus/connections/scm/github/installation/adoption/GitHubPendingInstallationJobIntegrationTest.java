@@ -144,7 +144,8 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
     @Test
     void shouldLeaveOnlyThePersonsWorkspaceWhenTheWebhookArrivesBeforeTheirCallback() {
         Workspace workspace = workspace(login);
-        String state = states.issue(workspace.getId(), IntegrationKind.GITHUB).value();
+        String state = states.issue(workspace.getId(), IntegrationKind.GITHUB, ownerOf(workspace))
+                .value();
 
         reported();
         assertWaits();
@@ -161,8 +162,8 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
     void shouldLeaveOnlyThePersonsWorkspaceWhenTheWebhookArrivesAfterTheirCallback() {
         Workspace workspace = workspace(login);
 
-        connected(states.consume(
-                states.issue(workspace.getId(), IntegrationKind.GITHUB).value()));
+        connected(states.consume(states.issue(workspace.getId(), IntegrationKind.GITHUB, ownerOf(workspace))
+                .value()));
         reported();
 
         assertOnlyWorkspace(workspace);
@@ -171,8 +172,9 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
     @Test
     void shouldLeaveOnlyThePersonsWorkspaceWhenTheWebhookAndTheirCallbackRunTogether() throws Exception {
         Workspace workspace = workspace(login);
-        StateBinding attempt = states.consume(
-                states.issue(workspace.getId(), IntegrationKind.GITHUB).value());
+        StateBinding attempt =
+                states.consume(states.issue(workspace.getId(), IntegrationKind.GITHUB, ownerOf(workspace))
+                        .value());
 
         together(() -> connected(attempt), this::reported);
 
@@ -181,7 +183,8 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
 
     @Test
     void shouldCreateTheWorkspaceAtOnceWhenThePersonConnectsAnotherProvider() {
-        states.issue(workspace("elsewhere-" + accountId).getId(), IntegrationKind.SLACK);
+        Workspace elsewhere = workspace("elsewhere-" + accountId);
+        states.issue(elsewhere.getId(), IntegrationKind.SLACK, ownerOf(elsewhere));
 
         reported();
 
@@ -238,7 +241,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
         reported();
         ended(elsewhere);
         when(github.installation(installationId)).thenAnswer(call -> {
-            states.issue(elsewhere.getId(), IntegrationKind.GITHUB);
+            states.issue(elsewhere.getId(), IntegrationKind.GITHUB, ownerOf(elsewhere));
             return installation();
         });
 
@@ -376,7 +379,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
     /** A person connects a workspace of theirs that has nothing to do with the installation. */
     private Workspace attemptElsewhere() {
         Workspace elsewhere = workspace("elsewhere-" + accountId);
-        states.issue(elsewhere.getId(), IntegrationKind.GITHUB);
+        states.issue(elsewhere.getId(), IntegrationKind.GITHUB, ownerOf(elsewhere));
         return elsewhere;
     }
 

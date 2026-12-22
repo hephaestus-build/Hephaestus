@@ -527,7 +527,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
                         """.formatted(installation, account.id(), account.login(), account.type()))
                 .collect(Collectors.joining(",", "[", "]"));
         var appTokens = mock(GitHubAppTokenService.class);
-        when(appTokens.isConfigured()).thenReturn(true);
+        when(appTokens.isAppConfigured()).thenReturn(true);
         when(appTokens.generateAppJWT()).thenReturn("app-jwt");
         var github = WebClient.builder()
                 .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.OK)

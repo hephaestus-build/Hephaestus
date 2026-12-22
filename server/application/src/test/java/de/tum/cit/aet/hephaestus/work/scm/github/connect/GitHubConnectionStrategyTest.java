@@ -166,7 +166,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
         when(userAuthorization.ownsOrganization("user-token", "acme")).thenReturn(true);
         when(installations.read(4242L)).thenReturn(live(78L, "acme", AccountType.ORGANIZATION));
 
-        assertThat(strategy().finalizeConnect(REF, installCallback("4242")))
+        assertThat(strategy().finalizeConnect(TARGET, installCallback("4242")))
                 .isEqualTo(new ConnectFinalization.Failed(
                         "GitHub could not confirm your access to this installation. Connect GitHub again."));
     }
@@ -178,7 +178,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
         when(installations.read(4242L))
                 .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT, "This installation is suspended."));
 
-        assertThat(strategy().finalizeConnect(REF, installCallback("4242")))
+        assertThat(strategy().finalizeConnect(TARGET, installCallback("4242")))
                 .isEqualTo(new ConnectFinalization.Failed("This installation is suspended."));
     }
 

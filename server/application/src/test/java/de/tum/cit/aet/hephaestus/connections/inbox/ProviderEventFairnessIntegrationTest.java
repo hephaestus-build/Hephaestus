@@ -328,7 +328,7 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldGiveAReturningThirdProviderATurnOnBothServers() throws Exception {
-        var servers = List.of(new Slots(8), new Slots(8));
+        var servers = List.of(new Slots(8, dispatcher), new Slots(8, dispatcher));
         for (int i = 0; i < servers.size(); i++) {
             enqueue("held-" + i, 6);
             long other = enqueue("held-other-" + i, 1);

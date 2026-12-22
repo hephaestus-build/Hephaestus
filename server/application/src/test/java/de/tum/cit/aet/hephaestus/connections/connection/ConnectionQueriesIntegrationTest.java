@@ -180,10 +180,6 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                 .hasValueSatisfying(found -> assertThat(found.getId()).isEqualTo(old.getId()));
         assertThat(queries.findActive(workspaceId, IntegrationKind.SLACK).map(ConnectionQueries.ConnectionSnapshot::id))
                 .contains(replacement.getId());
-        assertThat(activeSources
-                        .findActiveSource(workspaceId, IntegrationKind.SLACK)
-                        .map(ConnectionQueries.ActiveSource::connectionId))
-                .contains(replacement.getId());
 
         // Once the old row is gone, the reference finds nothing.
         connections.deleteById(old.getId());

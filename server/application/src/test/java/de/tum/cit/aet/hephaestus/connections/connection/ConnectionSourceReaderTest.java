@@ -33,7 +33,6 @@ class ConnectionSourceReaderTest extends BaseUnitTest {
                 IntegrationState.ACTIVE,
                 new ConnectionConfig.OutlineConfig("https://wiki.example.com", subscriptionId, null, Set.of()),
                 "team-" + id,
-                "https://wiki.example.com",
-                null);
+                "https://wiki.example.com");
     }
 }

@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.platform.async.SpringAsyncConfig;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Clock;
@@ -106,7 +105,7 @@ class CredentialReaderTest extends BaseUnitTest {
     /** The lane production writes the record on: one worker, a queue of 64, and a discard beyond that. */
     private static ThreadPoolTaskExecutor productionRecorder() {
         ThreadPoolTaskExecutor recorder =
-                (ThreadPoolTaskExecutor) new SpringAsyncConfig().credentialReadabilityExecutor();
+                (ThreadPoolTaskExecutor) new CredentialReadabilityConfiguration().credentialReadabilityExecutor();
         recorder.initialize();
         return recorder;
     }

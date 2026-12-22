@@ -39,7 +39,7 @@ class DeliveryInboxTest extends BaseUnitTest {
                     try {
                         DeliveryInbox.current().claim("step");
                     } catch (RuntimeException contained) {
-                        assertThat(contained).hasCauseReference(refused);
+                        assertThat(contained).cause().isSameAs(refused);
                     }
                 }))
                 .isSameAs(refused);

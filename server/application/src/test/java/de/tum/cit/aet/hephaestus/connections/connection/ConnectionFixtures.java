@@ -62,16 +62,4 @@ public final class ConnectionFixtures {
                         Cause.credentialReplaced(current.connectionId(), null)))
                 .isPresent();
     }
-
-    /** Stores a token on the active connection as it is now, as after a provider that accepted it. */
-    public static void storeToken(
-            ReplaceToken tokens,
-            ConnectionRepository connections,
-            long workspaceId,
-            IntegrationKind kind,
-            String token) {
-        var current = connections.findActive(workspaceId, kind).orElseThrow().grant();
-        assertThat(tokens.replace(workspaceId, kind, new BearerToken(token, null), current))
-                .isPresent();
-    }
 }

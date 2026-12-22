@@ -200,9 +200,10 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldSyncOnceWhenAConnectAttemptElsewhereEndedWithoutTheInstallation() throws Exception {
         String elsewhere = "elsewhere-" + accountId;
-        long attempting = createWorkspace(elsewhere, elsewhere, elsewhere, AccountType.ORG, persistUser(elsewhere))
+        var admin = persistUser(elsewhere);
+        long attempting = createWorkspace(elsewhere, elsewhere, elsewhere, AccountType.ORG, admin)
                 .getId();
-        states.issue(attempting, IntegrationKind.GITHUB);
+        states.issue(attempting, IntegrationKind.GITHUB, accountId(admin));
         event("created", false);
         assertThat(workspaces.findByInstallationId(installationId)).isEmpty();
         jdbc.update(
@@ -241,7 +242,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldSyncOnceWhenTheServerStartFindsANewInstallation() throws Exception {
-        doReturn(true).when(appTokens).isConfigured();
+        doReturn(true).when(appTokens).isAppConfigured();
         doReturn("app-jwt").when(appTokens).generateAppJWT();
 
         startServer(mock(WorkspaceProvisioning.class), reconciler());
@@ -313,7 +314,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var installation = new InstallationData(
                 installationId, accountId, login, ProvisioningListener.AccountType.ORGANIZATION, null, List.of());
         callbacks.completeFirstConnection(
-                new StateBinding(workspace.getId(), IntegrationKind.GITHUB, Instant.now(), null),
+                new StateBinding(workspace.getId(), IntegrationKind.GITHUB, Instant.now(), ownerOf(workspace)),
                 ConnectFinalization.Completed.ofGitHubInstallation(
                         appTokens.appId(), new VerifiedInstallation(installation, RepositorySelection.ALL)));
     }

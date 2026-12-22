@@ -55,7 +55,7 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        when(appTokens.isConfigured()).thenReturn(true);
+        when(appTokens.isAppConfigured()).thenReturn(true);
         when(appTokens.generateAppJWT()).thenReturn("app-jwt");
     }
 
