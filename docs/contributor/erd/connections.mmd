@@ -58,8 +58,8 @@ erDiagram
     ConnectionHook {
         UUID id PK
         UUID registration_id FK,UK "NOT NULL"
-        BIGINT workspace_id FK "NOT NULL"
-        VARCHAR(16) target FK "NOT NULL"
+        BIGINT workspace_id FK,UK "NOT NULL"
+        VARCHAR(16) target FK,UK "NOT NULL"
         BIGINT project_id UK
         VARCHAR(255) native_id "NOT NULL"
         VARCHAR(64) ownership_hash
