@@ -10,10 +10,10 @@ import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
-import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter.Discovery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryMonitors;
@@ -32,8 +32,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * How a connected GitLab workspace comes to monitor the projects GitLab reports for it (initial connect, discovery and
- * work or lifecycle events), and the policy for it: a workspace that follows every repository of its group monitors
- * each one the repository filter allows. Adding a project by hand is {@code WorkspaceRepositoryMonitorService}'s.
+ * work or lifecycle events). {@link WorkspaceScopeFilter#startsMonitoring} decides which of them it starts to monitor.
+ * Adding a project by hand is {@code WorkspaceRepositoryMonitorService}'s.
  *
  * <p>Callers hand in projects as GitLab reported them, so a monitor is matched by the project's id, not by the path it
  * had when it was created: a project renamed or moved inside the group keeps its one monitor, with its sync state,
@@ -78,7 +78,7 @@ public class GitLabRepositoryMonitors {
      */
     @Transactional
     public int monitorAllowed(Workspace workspace, Collection<Repository> repositories) {
-        return reconcile(workspace, repositories, false);
+        return reconcile(workspace, repositories, Discovery.LATER);
     }
 
     /**
@@ -88,10 +88,10 @@ public class GitLabRepositoryMonitors {
      */
     @Transactional
     public int monitorAll(Workspace workspace, Collection<Repository> repositories) {
-        return reconcile(workspace, repositories, true);
+        return reconcile(workspace, repositories, Discovery.SETUP);
     }
 
-    private int reconcile(Workspace given, Collection<Repository> repositories, boolean createAll) {
+    private int reconcile(Workspace given, Collection<Repository> repositories, Discovery discovery) {
         Long workspaceId = given.getId();
         if (workspaceId == null || repositories.isEmpty()) {
             return 0;
@@ -139,9 +139,7 @@ public class GitLabRepositoryMonitors {
                     .sorted(Comparator.comparing(RepositoryToMonitor::getId))
                     .toList();
             if (same.isEmpty()) {
-                // A workspace that selected its projects monitors only those it already monitors.
-                if (policy.repositorySelection() != RepositorySelection.SELECTED
-                        && (createAll || workspaceScopeFilter.isGroupRepositoryAllowed(group, path))) {
+                if (workspaceScopeFilter.startsMonitoring(policy, path, discovery)) {
                     if (own.stream().anyMatch(monitor -> path.equals(monitor.getNameWithOwner()))) {
                         log.warn(
                                 "Skipped repository monitor: reason=nameHeldByAnotherMonitor, workspaceId={}, repoId={}",

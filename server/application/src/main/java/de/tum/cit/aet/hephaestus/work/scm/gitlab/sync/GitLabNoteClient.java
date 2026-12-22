@@ -3,13 +3,12 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.sync;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabItemIdentity;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
@@ -86,7 +85,7 @@ public class GitLabNoteClient {
             var response = client.get()
                     .uri(url + "?per_page=100&page={page}&order_by=created_at&sort=asc", read.nativeId(), iid, page)
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                    .attribute(GitLabGraphQlClientProvider.SCOPE_ID_ATTRIBUTE, workspaceId)
+                    .attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, workspaceId)
                     .retrieve()
                     .toEntity(new ParameterizedTypeReference<List<Note>>() {})
                     .block(properties.graphqlTimeout());
@@ -148,7 +147,7 @@ public class GitLabNoteClient {
             Boolean missing = client.get()
                     .uri(url, read.nativeId(), iid, nativeId)
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                    .attribute(GitLabGraphQlClientProvider.SCOPE_ID_ATTRIBUTE, workspaceId)
+                    .attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, workspaceId)
                     .retrieve()
                     .toBodilessEntity()
                     .map(response -> false)
@@ -192,7 +191,7 @@ public class GitLabNoteClient {
                         read.nativeId(),
                         parent.getNumber())
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.getAccessToken(workspaceId))
-                .attribute(GitLabGraphQlClientProvider.SCOPE_ID_ATTRIBUTE, workspaceId)
+                .attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, workspaceId)
                 .retrieve()
                 .bodyToMono(Parent.class)
                 .block(properties.graphqlTimeout());

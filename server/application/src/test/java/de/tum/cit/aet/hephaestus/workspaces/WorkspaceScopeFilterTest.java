@@ -4,11 +4,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter.Discovery;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts.ProviderAccount;
 import java.util.List;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
 
 @Tag("unit")
 class WorkspaceScopeFilterTest {
@@ -53,6 +59,34 @@ class WorkspaceScopeFilterTest {
                 .isTrue();
         String sibling = "course.fixture.invalid/other-course";
         assertThat(filter.isRepositoryAllowed(workspace(sibling), sibling + "/project"))
+                .isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(Discovery.class)
+    void shouldStartMonitoringNoRepositoryWhenTheWorkspaceSelectedItsRepositories(Discovery discovery) {
+        var selected = new ProviderAccount("course/workshop", RepositorySelection.SELECTED);
+
+        assertThat(filter(Set.of(), Set.of()).startsMonitoring(selected, "course/workshop/project", discovery))
+                .isFalse();
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @EnumSource(value = RepositorySelection.class, names = "ALL")
+    void shouldStartMonitoringTheWholeGroupAtSetupAndOnlyAllowedRepositoriesLater(
+            @Nullable RepositorySelection selection) {
+        var following = new ProviderAccount("course/workshop", selection);
+        WorkspaceScopeFilter filter = filter(Set.of("course/workshop"), Set.of("course/workshop/allowed"));
+
+        assertThat(filter.startsMonitoring(following, "course/workshop/other", Discovery.SETUP))
+                .isTrue();
+        assertThat(filter.startsMonitoring(following, "course/workshop/other", Discovery.LATER))
+                .isFalse();
+        assertThat(filter.startsMonitoring(following, "course/workshop/allowed", Discovery.LATER))
+                .isTrue();
+        assertThat(filter.startsMonitoring(
+                        new ProviderAccount("course/sibling", selection), "course/workshop/allowed", Discovery.LATER))
                 .isFalse();
     }
 

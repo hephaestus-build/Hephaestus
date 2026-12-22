@@ -107,7 +107,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment(
                     "work.scm.github.installation.adoption.GitHubInstallationAdoptionIntegrationTest",
                     "github-installation-adoption"),
-            assignment("work.scm.gitlab.credentials.GitLabTokenLifecycleIntegrationTest", "gitlab-token-lifecycle"),
+            assignment("connections.scm.gitlab.GitLabTokenLifecycleIntegrationTest", "gitlab-token-lifecycle"),
             assignment("connections.scm.gitlab.GitLabWebhookIngressIntegrationTest", "provider-event-receiver-spy"),
             assignment("work.scm.gitlab.workspace.GitLabWorkspaceEventRoutingIntegrationTest", "gitlab-event-routing"),
             assignment(
@@ -558,7 +558,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "reviews.result.MigratedHistoryReadIntegrationTest",
             "reviews.profile.PracticeProfileReadCostIntegrationTest",
             "reviews.profile.PracticeProfileOverviewIntegrationTest",
-            "work.scm.gitlab.credentials.GitLabTokenLifecycleIntegrationTest",
+            "connections.scm.gitlab.GitLabTokenLifecycleIntegrationTest",
             "work.scm.gitlab.workspace.GitLabWorkspaceEventRoutingIntegrationTest",
             "work.scm.workspace.gitlab.GitLabStoppedProjectServiceIntegrationTest",
             "mentor.slack.SlackConsentLifecycleE2EIntegrationTest",

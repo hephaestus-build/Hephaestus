@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.scm.gitlab.connect;
+package de.tum.cit.aet.hephaestus.connections.scm.gitlab;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
@@ -6,10 +6,9 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.Credentia
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookClient;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookClient.WebhookInfo;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;

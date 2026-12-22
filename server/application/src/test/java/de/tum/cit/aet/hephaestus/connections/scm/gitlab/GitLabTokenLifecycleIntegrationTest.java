@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials;
+package de.tum.cit.aet.hephaestus.connections.scm.gitlab;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
@@ -27,18 +28,17 @@ import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenRotationClient;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabCredentialHealthFilter;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabScopeSync;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.status.GitLabConnectionSyncStateProvider;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWebhookService;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.metrics.WorkspaceMetrics;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
@@ -80,10 +80,13 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
     private ConnectionService connections;
 
     @Autowired
+    private ConnectionQueries queries;
+
+    @Autowired
     private WorkspaceRepository workspaces;
 
     @Autowired
-    private WorkspaceLookup workspaceLookup;
+    private ActiveWorkspaceIds activeWorkspaces;
 
     @Autowired
     private GitLabTokenLifecycleService lifecycle;
@@ -199,7 +202,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .thenReturn(new GitLabTokenRotationClient.RotatedToken("rotated-secret", nextExpiry));
         when(rotation.probe(forWorkspace(other.getWorkspace().getId())))
                 .thenReturn(new GitLabTokenRotationClient.TokenInfo(2, 94L, null));
-        new GitLabTokenRotationScheduler(connections, workspaceLookup, webhooks).rotateTokens();
+        new GitLabTokenRotationScheduler(queries, activeWorkspaces, webhooks).rotateTokens();
         assertThat(connections
                         .findActiveBearerToken(workspace, IntegrationKind.GITLAB)
                         .orElseThrow()
@@ -275,7 +278,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
         refused.get()
                 .uri("https://gitlab.com/api/v4/user")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer refused")
-                .attribute(GitLabGraphQlClientProvider.SCOPE_ID_ATTRIBUTE, workspace)
+                .attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, workspace)
                 .exchangeToMono(response -> response.releaseBody())
                 .block();
         health.observe(workspace, "refused", true);
@@ -288,7 +291,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
         success.get()
                 .uri("https://gitlab.com/api/v4/user")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer refused")
-                .attribute(GitLabGraphQlClientProvider.SCOPE_ID_ATTRIBUTE, workspace)
+                .attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, workspace)
                 .exchangeToMono(response -> response.releaseBody())
                 .block();
         assertThat(current(connection).getAttentionProblem()).isNull();
@@ -552,7 +555,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
             assertThat(TransactionSynchronizationManager.isActualTransactionActive())
                     .isFalse();
             // The second entry point cannot rotate the same credential while the first request is in flight.
-            webhooks.rotateTokenIfNeeded(workspaces.findById(workspace).orElseThrow());
+            webhooks.rotateTokenIfNeeded(workspace);
             return new GitLabTokenRotationClient.TokenInfo(1, 93L, null);
         });
         lifecycle.check(workspace);

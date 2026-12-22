@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
 import java.time.Instant;
 import java.util.List;
@@ -38,7 +38,7 @@ class GitLabApprovalClientTest extends BaseUnitTest {
                             .isEqualTo("https://gitlab.example/api/v4/projects/273327/merge_requests/11/approvals");
                     assertThat(request.headers().getFirst(HttpHeaders.AUTHORIZATION))
                             .isEqualTo("Bearer test-token");
-                    assertThat(request.attribute(GitLabGraphQlClientProvider.SCOPE_ID_ATTRIBUTE))
+                    assertThat(request.attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE))
                             .contains(9L);
                     return Mono.just(ClientResponse.create(HttpStatus.OK)
                             .header(HttpHeaders.CONTENT_TYPE, "application/json")

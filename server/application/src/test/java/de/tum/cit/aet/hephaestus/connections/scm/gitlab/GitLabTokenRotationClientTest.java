@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.scm.gitlab.common;
+package de.tum.cit.aet.hephaestus.connections.scm.gitlab;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -8,9 +8,9 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabTokenRotationClient.RotatedToken;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabTokenRotationClient.TokenInfo;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenRotationClient.RotatedToken;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenRotationClient.TokenInfo;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.HashMap;

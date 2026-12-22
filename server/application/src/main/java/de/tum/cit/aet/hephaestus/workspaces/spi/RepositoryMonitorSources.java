@@ -3,11 +3,15 @@ package de.tum.cit.aet.hephaestus.workspaces.spi;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /** Repository monitors by their own id, and the mirrored repositories they read. */
 public interface RepositoryMonitorSources {
     /** How many monitors of every workspace read the mirrored repository. */
     long countForRepository(long repositoryId);
+
+    /** Only projects with a provider id can receive a project hook. */
+    Set<Long> monitoredNativeIds(long workspaceId);
 
     /** A monitor by the id that a read of its workspace returned. */
     Optional<RepositoryToMonitor> find(long monitorId);

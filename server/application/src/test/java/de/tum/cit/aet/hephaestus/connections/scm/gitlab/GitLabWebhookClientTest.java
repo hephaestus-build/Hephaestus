@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.scm.gitlab.common;
+package de.tum.cit.aet.hephaestus.connections.scm.gitlab;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -8,15 +8,21 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
+import de.tum.cit.aet.hephaestus.connections.api.ActiveScmCredentials;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider.ScmConnection;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.Delivery;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.HookParent;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookClient.Delivery;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookClient.GroupInfo;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookClient.HookParent;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookClient.WebhookConfig;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookClient.WebhookInfo;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
@@ -28,8 +34,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.graphql.client.GraphQlClient;
-import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -47,10 +51,7 @@ import reactor.core.publisher.Mono;
 class GitLabWebhookClientTest extends BaseUnitTest {
 
     @Mock
-    private GitLabGraphQlClientProvider graphQlClientProvider;
-
-    @Mock
-    private GitLabTokenService tokenService;
+    private ActiveScmCredentials credentials;
 
     private WebClient mockWebClient;
     private GitLabWebhookClient webhookClient;
@@ -61,27 +62,46 @@ class GitLabWebhookClientTest extends BaseUnitTest {
     private static final String TOKEN = "glpat-test-token";
 
     @BeforeEach
-    @SuppressWarnings("unchecked")
     void setUp() {
         mockWebClient = mock(WebClient.class);
         WebClient.Builder builder = mock(WebClient.Builder.class);
         when(builder.build()).thenReturn(mockWebClient);
 
-        webhookClient = new GitLabWebhookClient(graphQlClientProvider, tokenService, () -> builder);
+        webhookClient = new GitLabWebhookClient(credentials, () -> builder);
     }
 
-    /** Sets up token service mocks for REST API tests. */
-    private void stubTokenService() {
-        when(tokenService.resolveServerUrl(SCOPE_ID)).thenReturn(SERVER_URL);
-        when(tokenService.getAccessToken(SCOPE_ID)).thenReturn(TOKEN);
+    private void stubCredential() {
+        when(credentials.withToken(SCOPE_ID))
+                .thenReturn(Optional.of(access(IntegrationKind.GITLAB, SERVER_URL + "/", TOKEN)));
+    }
+
+    private static ActiveScm access(IntegrationKind kind, String serverUrl, String token) {
+        return new ActiveScm(
+                new ConnectionGrant(1L, kind, 1L, 2L),
+                new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, serverUrl),
+                new BearerToken(token, null));
+    }
+
+    @Test
+    void refusesRequestsWithoutAnActiveGitLabCredentialAndServer() {
+        when(credentials.withToken(SCOPE_ID))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(access(IntegrationKind.GITHUB, SERVER_URL, TOKEN)))
+                .thenReturn(Optional.of(access(IntegrationKind.GITLAB, "", TOKEN)))
+                .thenReturn(Optional.of(access(IntegrationKind.GITLAB, SERVER_URL, " ")));
+        for (int attempt = 0; attempt < 4; attempt++) {
+            assertThatThrownBy(() -> webhookClient.listGroupWebhooks(SCOPE_ID, GROUP_ID))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageNotContaining(TOKEN);
+        }
+        verifyNoInteractions(mockWebClient);
     }
 
     @Test
     void shouldClassifyTheLatestHookEventWithoutExposingTheRequestOrResponse() {
-        stubTokenService();
+        stubCredential();
         var client = new GitLabWebhookClient(
-                graphQlClientProvider,
-                tokenService,
+                credentials,
                 () -> WebClient.builder().exchangeFunction(request -> {
                     assertThat(request.url().getRawQuery()).isEqualTo("per_page=1");
                     assertThat(request.headers().getFirst(HttpHeaders.AUTHORIZATION))
@@ -115,64 +135,12 @@ class GitLabWebhookClientTest extends BaseUnitTest {
     }
 
     @Nested
-    class LookupGroup {
-
-        @Test
-        @SuppressWarnings("unchecked")
-        void shouldReturnGroupInfo() {
-            HttpGraphQlClient mockGraphQlClient = mock(HttpGraphQlClient.class);
-            GraphQlClient.RequestSpec requestSpec = mock(GraphQlClient.RequestSpec.class);
-            GraphQlClient.RetrieveSpec retrieveSpec = mock(GraphQlClient.RetrieveSpec.class);
-
-            when(graphQlClientProvider.forScope(SCOPE_ID)).thenReturn(mockGraphQlClient);
-            when(mockGraphQlClient.documentName("GetGroup")).thenReturn(requestSpec);
-            when(requestSpec.variable("fullPath", "my-org")).thenReturn(requestSpec);
-            when(requestSpec.retrieve("group")).thenReturn(retrieveSpec);
-
-            GitLabGroupResponse groupResponse = new GitLabGroupResponse(
-                    "gid://gitlab/Group/42",
-                    "my-org",
-                    "My Organization",
-                    null,
-                    "https://gitlab.com/my-org",
-                    null,
-                    "public",
-                    null);
-            when(retrieveSpec.toEntity(GitLabGroupResponse.class)).thenReturn(Mono.just(groupResponse));
-
-            GroupInfo result = webhookClient.lookupGroup(SCOPE_ID, "my-org");
-
-            assertThat(result.id()).isEqualTo(42L);
-            assertThat(result.name()).isEqualTo("My Organization");
-            assertThat(result.fullPath()).isEqualTo("my-org");
-        }
-
-        @Test
-        @SuppressWarnings("unchecked")
-        void shouldThrowWhenGroupNotFound() {
-            HttpGraphQlClient mockGraphQlClient = mock(HttpGraphQlClient.class);
-            GraphQlClient.RequestSpec requestSpec = mock(GraphQlClient.RequestSpec.class);
-            GraphQlClient.RetrieveSpec retrieveSpec = mock(GraphQlClient.RetrieveSpec.class);
-
-            when(graphQlClientProvider.forScope(SCOPE_ID)).thenReturn(mockGraphQlClient);
-            when(mockGraphQlClient.documentName("GetGroup")).thenReturn(requestSpec);
-            when(requestSpec.variable("fullPath", "nonexistent")).thenReturn(requestSpec);
-            when(requestSpec.retrieve("group")).thenReturn(retrieveSpec);
-            when(retrieveSpec.toEntity(GitLabGroupResponse.class)).thenReturn(Mono.empty());
-
-            assertThatThrownBy(() -> webhookClient.lookupGroup(SCOPE_ID, "nonexistent"))
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("not found");
-        }
-    }
-
-    @Nested
     class RegisterGroupWebhook {
 
         @Test
         @SuppressWarnings("unchecked")
         void shouldRegisterWebhook() {
-            stubTokenService();
+            stubCredential();
             RequestBodyUriSpec bodyUriSpec = mock(RequestBodyUriSpec.class);
             RequestBodySpec bodySpec = mock(RequestBodySpec.class);
             ResponseSpec responseSpec = mock(ResponseSpec.class);
@@ -217,7 +185,7 @@ class GitLabWebhookClientTest extends BaseUnitTest {
         @Test
         @SuppressWarnings("unchecked")
         void shouldReturnWebhookWhenFound() {
-            stubTokenService();
+            stubCredential();
             RequestHeadersUriSpec<?> uriSpec = mock(RequestHeadersUriSpec.class);
             RequestHeadersSpec<?> headersSpec = mock(RequestHeadersSpec.class);
             ResponseSpec responseSpec = mock(ResponseSpec.class);
@@ -240,7 +208,7 @@ class GitLabWebhookClientTest extends BaseUnitTest {
         @DisplayName("should return empty when webhook not found (404)")
         @SuppressWarnings("unchecked")
         void shouldReturnEmptyWhen404() {
-            stubTokenService();
+            stubCredential();
             RequestHeadersUriSpec<?> uriSpec = mock(RequestHeadersUriSpec.class);
             RequestHeadersSpec<?> headersSpec = mock(RequestHeadersSpec.class);
 
@@ -264,7 +232,7 @@ class GitLabWebhookClientTest extends BaseUnitTest {
         @Test
         @SuppressWarnings("unchecked")
         void shouldReturnListOfWebhooks() {
-            stubTokenService();
+            stubCredential();
             RequestHeadersUriSpec<?> uriSpec = mock(RequestHeadersUriSpec.class);
             RequestHeadersSpec<?> headersSpec = mock(RequestHeadersSpec.class);
             ResponseSpec responseSpec = mock(ResponseSpec.class);
@@ -289,7 +257,7 @@ class GitLabWebhookClientTest extends BaseUnitTest {
         @Test
         @SuppressWarnings("unchecked")
         void shouldReturnEmptyList() {
-            stubTokenService();
+            stubCredential();
             RequestHeadersUriSpec<?> uriSpec = mock(RequestHeadersUriSpec.class);
             RequestHeadersSpec<?> headersSpec = mock(RequestHeadersSpec.class);
             ResponseSpec responseSpec = mock(ResponseSpec.class);

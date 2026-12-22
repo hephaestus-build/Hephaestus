@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlInterceptor;
@@ -34,7 +35,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGraphQlConfig;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabCredentialHealth;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabCredentialHealthFilter;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
@@ -448,11 +448,7 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
                 new GitLabGraphQlResponseHandler(mock(GitLabExceptionClassifier.class)),
                 users,
                 new GitLabProperties(
-                        "https://gitlab.example.test",
-                        Duration.ofSeconds(30),
-                        Duration.ofSeconds(60),
-                        Duration.ZERO,
-                        Duration.ofMinutes(5)),
+                        "https://gitlab.example.test", Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ZERO),
                 new TransactionTemplate(transactions),
                 workspaceLinkService,
                 projectAdmission,
@@ -569,7 +565,7 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
                 Clock.systemUTC());
         // The application's builder carries the credential health filter through its customizer.
         var health = new GitLabCredentialHealthFilter(
-                new StaticListableBeanFactory().getBeanProvider(GitLabCredentialHealth.class));
+                new StaticListableBeanFactory().getBeanProvider(IntegrationAttention.class));
         var webClient =
                 config.gitLabGraphQlWebClient(omittingNulls, WebClient.builder().filter(health.filter()));
         return config.gitLabGraphQlClient(

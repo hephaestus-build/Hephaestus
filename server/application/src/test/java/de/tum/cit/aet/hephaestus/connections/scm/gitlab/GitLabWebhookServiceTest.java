@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
+package de.tum.cit.aet.hephaestus.connections.scm.gitlab;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -32,22 +33,19 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredential;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabSyncSetup.HookWork;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.Delivery;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.HookParent;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookPropertiesFixture;
 import de.tum.cit.aet.hephaestus.platform.logging.ShippedLogEncoder;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookClient;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookClient.Delivery;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookClient.HookParent;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookClient.WebhookConfig;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookClient.WebhookInfo;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabTokenLifecycleService;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryMonitors;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorSources;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts.SourceAccount;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -70,6 +68,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.invocation.InvocationOnMock;
 import org.slf4j.LoggerFactory;
@@ -77,7 +76,6 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 /**
@@ -95,7 +93,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
     private GitLabWebhookClient webhookClient;
 
     @Mock
-    private WorkspaceLookup workspaceLookup;
+    private WorkspaceProviderAccounts accounts;
 
     @Mock
     private ConnectionService connectionService;
@@ -107,7 +105,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
     private ProviderResourceRegistrations repairs;
 
     @Mock
-    private WorkspaceRepositoryMonitors monitors;
+    private RepositoryMonitorSources monitors;
 
     @Mock
     private IntegrationAttention attention;
@@ -122,7 +120,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
     private GitLabWebhookService webhookService;
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
 
-    private Workspace workspace;
+    private SourceAccount workspace;
     private Map<Long, ConnectionConfig.GitLabConfig> gitLabConfigs;
     private Map<Long, BearerToken> gitLabBearerTokens;
 
@@ -149,7 +147,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
                 webhookClientProvider,
                 new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create(API_ORIGIN + "/api"))),
                 credential,
-                workspaceLookup,
+                accounts,
                 connectionService,
                 repairs,
                 tokenLifecycle,
@@ -238,9 +236,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
                         ? Optional.of(connection)
                         : Optional.empty());
 
-        workspace = new Workspace();
-        workspace.setAccountLogin("my-org");
-        ReflectionTestUtils.setField(workspace, "id", 1L);
+        workspace = new SourceAccount(1L, "my-org");
 
         gitLabConfigs = new HashMap<>();
         gitLabBearerTokens = new HashMap<>();
@@ -298,6 +294,22 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
         ConnectionConfig.GitLabConfig config = gitLabConfigs.get(workspaceId);
         assertNotNull(config);
         return config;
+    }
+
+    @Test
+    void retriesOnlyMissingOrProjectHooksOnSync() {
+        when(webhookClientProvider.getIfAvailable()).thenReturn(webhookClient);
+        assertThat(webhookService.beforeSync(1L)).isEqualTo(HookWork.INITIALIZE);
+        assertThat(service(credential(null, null)).beforeSync(1L)).isEqualTo(HookWork.NONE);
+        var config = currentConfig(1L);
+        bindGitLabConfig(1L, config.withProjectHook(7L, 40L, "hash", "marker"));
+        assertThat(webhookService.beforeSync(1L)).isEqualTo(HookWork.RECONCILE_PROJECTS);
+        bindGitLabConfig(1L, config.withWebhooksRefusedAt(Instant.parse("2026-11-15T12:00:00Z")));
+        assertThat(webhookService.beforeSync(1L)).isEqualTo(HookWork.NONE);
+        bindGitLabConfig(1L, new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, 99L, Set.of(), null));
+        assertThat(webhookService.beforeSync(1L)).isEqualTo(HookWork.NONE);
+        gitLabConfigs.clear();
+        assertThat(webhookService.beforeSync(1L)).isEqualTo(HookWork.NONE);
     }
 
     @Nested
@@ -417,6 +429,49 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
             verify(repairs, never()).recordOwnership(anyLong(), anyLong(), any(), any());
             assertThat(result.webhookId()).isEqualTo(100L);
             assertThat(registered).hasSize(1);
+        }
+
+        @Test
+        void shouldNotRecordTheOwnershipOfAHookWithAnotherFinalSegmentUnderAnAcceptedKey() {
+            GitLabRouteCredential rotating = credential(NEXT_KEY, KEY);
+            for (GitLabRouteCredential accepted : List.of(routeCredential, rotating)) {
+                String prefix = API_ORIGIN + "/webhooks/gitlab/connections/" + CONNECTION_ID + "/"
+                        + accepted.issue(ROUTE).keyId() + "/";
+                hooks.clear();
+                storeHook(99L, prefix + "changed-by-an-operator");
+
+                service(rotating).registerWebhook(workspace);
+
+                verify(repairs, never()).recordOwnership(anyLong(), anyLong(), any(), any());
+                assertThat(hooks).extracting(WebhookInfo::id).contains(99L);
+            }
+        }
+
+        @Test
+        void shouldNotRecordTheOwnershipOfAHookOnTheRouteOfAnotherWorkspaceOriginOrGroup() {
+            for (GitLabRouteCredential.Route other : List.of(
+                    new GitLabRouteCredential.Route(CONNECTION_ID, 2L, "https://gitlab.com", 42L, "my-org"),
+                    new GitLabRouteCredential.Route(CONNECTION_ID, 1L, "https://gitlab.example.com", 42L, "my-org"),
+                    new GitLabRouteCredential.Route(CONNECTION_ID, 1L, "https://gitlab.com", 43L, "my-org"),
+                    new GitLabRouteCredential.Route(CONNECTION_ID, 1L, "https://gitlab.com", 42L, "my-old-org"))) {
+                hooks.clear();
+                storeHook(99L, connectionUrl(routeCredential, other));
+
+                webhookService.registerWebhook(workspace);
+
+                verify(repairs, never()).recordOwnership(anyLong(), anyLong(), any(), any());
+            }
+        }
+
+        @Test
+        void shouldRecordTheOwnershipOfAReleaseCandidateHookUnderThePreviousKeyBeforeReplacingIt() {
+            storeHook(99L, connectionUrl(routeCredential));
+
+            service(credential(NEXT_KEY, KEY)).registerWebhook(workspace);
+
+            InOrder order = inOrder(repairs);
+            order.verify(repairs).recordOwnership(eq(1L), eq(CONNECTION_ID), any(), any());
+            order.verify(repairs).retireCurrentHook(1L, CONNECTION_ID);
         }
 
         @Test
@@ -603,7 +658,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
                     .thenThrow(WebClientResponseException.create(
                             403, "Forbidden", HttpHeaders.EMPTY, new byte[0], StandardCharsets.UTF_8));
 
-            workspace.setAccountLogin("private-account-login-canary");
+            workspace = new SourceAccount(1L, "private-account-login-canary");
             Logger logger = (Logger) LoggerFactory.getLogger(GitLabWebhookService.class);
             ListAppender<ILoggingEvent> appender = new ListAppender<>();
             appender.start();
@@ -636,7 +691,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
                     webhookClientProvider,
                     new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create(API_ORIGIN))),
                     new GitLabRouteCredential(unconfigured),
-                    workspaceLookup,
+                    accounts,
                     connectionService,
                     mock(ProviderResourceRegistrations.class),
                     tokenLifecycle,
@@ -658,12 +713,12 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
         @BeforeEach
         void bindActiveHookedWorkspace() {
             fakeGroupHooks();
-            when(workspaceLookup.active()).thenReturn(List.of(workspace));
+            when(accounts.activeSourceAccounts()).thenAnswer(inv -> List.of(workspace));
         }
 
         @Test
         void shouldReportARegistrationRefusalWithoutTheAccountLogin() {
-            workspace.setAccountLogin("private-account-login-canary");
+            workspace = new SourceAccount(1L, "private-account-login-canary");
             bindGitLabConfig(1L, new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, 99L, Set.of(), null));
             when(webhookClient.registerGroupWebhook(eq(1L), eq(42L), any(WebhookConfig.class)))
                     .thenThrow(WebClientResponseException.create(
@@ -804,13 +859,13 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
         private final List<Long> registeredOn = new ArrayList<>();
         private final List<Resource> released = new ArrayList<>();
         private final Set<Long> refusing = new HashSet<>();
-        private final List<RepositoryToMonitor> monitored = new ArrayList<>();
+        private final Set<Long> monitored = new HashSet<>();
 
         @BeforeEach
         void setUp() {
             lenient().when(webhookClientProvider.getIfAvailable()).thenReturn(webhookClient);
             refuseGroupHooks(HttpStatus.NOT_FOUND);
-            lenient().when(monitors.monitors(1L)).thenAnswer(inv -> List.copyOf(monitored));
+            lenient().when(monitors.monitoredNativeIds(1L)).thenAnswer(inv -> Set.copyOf(monitored));
             lenient().when(webhookClient.listProjectWebhooks(eq(1L), anyLong())).thenAnswer(inv -> {
                 long project = inv.getArgument(1);
                 if (refusing.contains(project)) throw refusal(HttpStatus.FORBIDDEN);
@@ -857,9 +912,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
         private void monitor(long... projectIds) {
             monitored.clear();
             for (long projectId : projectIds) {
-                RepositoryToMonitor monitor = new RepositoryToMonitor();
-                monitor.setNativeId(projectId);
-                monitored.add(monitor);
+                monitored.add(projectId);
             }
         }
 
@@ -1026,7 +1079,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
 
         @Test
         void shouldKeepAFailingProjectVisibleWhenAnotherProjectDelivers() {
-            when(workspaceLookup.active()).thenReturn(List.of(workspace));
+            when(accounts.activeSourceAccounts()).thenAnswer(inv -> List.of(workspace));
             monitor(7L, 8L);
             webhookService.registerWebhook(workspace);
             when(webhookClient.latestDelivery(1L, HookParent.PROJECT, 7L, 100L))
@@ -1043,7 +1096,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
 
         @Test
         void shouldReRegisterADeletedProjectHookOnTheHealthCheck() {
-            when(workspaceLookup.active()).thenReturn(List.of(workspace));
+            when(accounts.activeSourceAccounts()).thenAnswer(inv -> List.of(workspace));
             monitor(7L, 8L);
             webhookService.registerWebhook(workspace);
             String url = registered.getFirst().url();
@@ -1059,7 +1112,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
 
         @Test
         void shouldReplaceEveryProjectHookUnderANewMarkerWhenGitLabDisabledOne() {
-            when(workspaceLookup.active()).thenReturn(List.of(workspace));
+            when(accounts.activeSourceAccounts()).thenAnswer(inv -> List.of(workspace));
             monitor(7L, 8L);
             webhookService.registerWebhook(workspace);
             String url = registered.getFirst().url();
@@ -1075,7 +1128,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
 
         @Test
         void shouldAskGitLabAgainOnTheHealthCheckAfterItRefusedEveryHook() {
-            when(workspaceLookup.active()).thenReturn(List.of(workspace));
+            when(accounts.activeSourceAccounts()).thenAnswer(inv -> List.of(workspace));
             Connection refused = mock(Connection.class);
             when(refused.getId()).thenReturn(CONNECTION_ID);
             when(refused.getConfig()).thenAnswer(inv -> gitLabConfigs.get(1L));

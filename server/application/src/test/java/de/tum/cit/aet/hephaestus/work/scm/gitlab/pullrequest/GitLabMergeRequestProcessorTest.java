@@ -120,11 +120,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         GitLabProperties properties = new GitLabProperties(
-                "https://gitlab.com",
-                Duration.ofSeconds(30),
-                Duration.ofSeconds(60),
-                Duration.ofMillis(200),
-                Duration.ofMinutes(5));
+                "https://gitlab.com", Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ofMillis(200));
 
         readiness = new GitLabMergeRequestReadiness(
                 pullRequestRepository,

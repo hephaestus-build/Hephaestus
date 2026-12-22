@@ -202,7 +202,7 @@ It stores the verified envelope in the provider event inbox (`provider_event`), 
 
 Configuration binds to
 `hephaestus.webhook.*` through `connections.webhook.WebhookProperties`, shared with auto-registration in
-`work/scm/gitlab/workspace/GitLabWebhookService`.
+`connections/scm/gitlab/GitLabWebhookService`.
 GitLab and Outline each have a connection endpoint: `GitLabConnectionWebhookController` in `connections/scm/gitlab/`
 and `OutlineWebhookController` in `work/outline/webhook/`.
 That endpoint verifies a route credential and calls `WebhookIngestPipeline#publishAuthenticated`.

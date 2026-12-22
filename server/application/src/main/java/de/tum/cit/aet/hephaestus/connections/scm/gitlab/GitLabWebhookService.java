@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
+package de.tum.cit.aet.hephaestus.connections.scm.gitlab;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
@@ -12,22 +12,16 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabConnectionWebhookController;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredential;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.Delivery;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.HookParent;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookInfo;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.metrics.GitLabConnectionMetrics;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookClient;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookClient.Delivery;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookClient.HookParent;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookClient.WebhookConfig;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookClient.WebhookInfo;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.connect.GitLabResourceAdapter;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabTokenLifecycleService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.metrics.GitLabMetrics;
-import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryMonitors;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorSources;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts.SourceAccount;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
@@ -57,24 +51,11 @@ import org.springframework.util.Assert;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 /**
- * Orchestrates GitLab webhook auto-registration and PAT rotation for workspaces.
- *
- * <p>This service is the workspace-side orchestrator that coordinates:
- * <ol>
- *   <li><b>Token rotation:</b> Checks PAT expiry and rotates before it expires</li>
- *   <li><b>Webhook registration:</b> Registers the group hook idempotently. Where the GitLab tier has no group hooks
- *       (Community Edition and Free answer 404 or 403), it registers one hook on each monitored project instead.</li>
- *   <li><b>Webhook deregistration:</b> Best-effort cleanup during workspace purge</li>
- * </ol>
- *
- * <p>All GitLab API calls are delegated to clients in {@code work.scm.gitlab.common}.
- * This service handles idempotency, entity updates, and error handling.
- *
- * <p>Dependencies are injected via {@link ObjectProvider} to gracefully handle cases
- * where GitLab integration is disabled ({@code hephaestus.integration.gitlab.enabled=false}).
+ * Registers and checks group hooks. When GitLab refuses a group hook, each monitored project gets its own hook.
+ * The clients are optional because a deployment can disable GitLab.
  */
 @Service
-public class GitLabWebhookService {
+public class GitLabWebhookService implements GitLabSyncSetup {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabWebhookService.class);
     private static final String RESOURCE_QUERY = "?hephaestus_resource=";
@@ -84,11 +65,11 @@ public class GitLabWebhookService {
     private final ObjectProvider<GitLabWebhookClient> webhookClientProvider;
     private final PublicApiUrls publicApiUrls;
     private final GitLabRouteCredential routeCredential;
-    private final WorkspaceLookup workspaceLookup;
+    private final WorkspaceProviderAccounts accounts;
     private final ConnectionService connectionService;
     private final ProviderResourceRegistrations registrations;
     private final ObjectProvider<GitLabTokenLifecycleService> tokenLifecycle;
-    private final WorkspaceRepositoryMonitors monitors;
+    private final RepositoryMonitorSources monitors;
     private final IntegrationAttention attention;
     private final ObjectProvider<LockProvider> locks;
     private final Counter deliveryFailures;
@@ -97,50 +78,52 @@ public class GitLabWebhookService {
             ObjectProvider<GitLabWebhookClient> webhookClientProvider,
             PublicApiUrls publicApiUrls,
             GitLabRouteCredential routeCredential,
-            WorkspaceLookup workspaceLookup,
+            WorkspaceProviderAccounts accounts,
             ConnectionService connectionService,
             ProviderResourceRegistrations registrations,
             ObjectProvider<GitLabTokenLifecycleService> tokenLifecycle,
-            WorkspaceRepositoryMonitors monitors,
+            RepositoryMonitorSources monitors,
             IntegrationAttention attention,
             ObjectProvider<LockProvider> locks,
             MeterRegistry meters) {
         this.webhookClientProvider = webhookClientProvider;
         this.publicApiUrls = publicApiUrls;
         this.routeCredential = routeCredential;
-        this.workspaceLookup = workspaceLookup;
+        this.accounts = accounts;
         this.connectionService = connectionService;
         this.registrations = registrations;
         this.tokenLifecycle = tokenLifecycle;
         this.monitors = monitors;
         this.attention = attention;
         this.locks = locks;
-        deliveryFailures = Counter.builder(GitLabMetrics.GITLAB_WEBHOOK_DELIVERY_FAILURES)
+        deliveryFailures = Counter.builder(GitLabConnectionMetrics.WEBHOOK_DELIVERY_FAILURES)
                 .description("GitLab connection checks that found a failed webhook delivery")
                 .register(meters);
     }
 
-    /**
-     * Checks if the workspace's PAT is expiring soon and rotates it if needed.
-     *
-     * <p>Rotation happens <em>before</em> webhook registration and sync to ensure
-     * all subsequent API calls use a fresh token. The old token is immediately
-     * revoked by GitLab, so the new token must be persisted right away.
-     *
-     * @param workspace the workspace to check
-     */
-    public void rotateTokenIfNeeded(Workspace workspace) {
+    @Override
+    public void rotateTokenIfNeeded(long workspaceId) {
         var lifecycle = tokenLifecycle.getIfAvailable();
-        if (lifecycle != null) lifecycle.check(workspace.getId());
+        if (lifecycle != null) lifecycle.check(workspaceId);
     }
 
-    /** Whether this deployment registers group webhooks: it can sign their routes and has the GitLab webhook client. */
+    @Override
     public boolean isRegistrationEnabled() {
         return routeCredential.isConfigured() && webhookClientProvider.getIfAvailable() != null;
     }
 
-    private Optional<GitLabConfig> gitLabConfig(Workspace workspace) {
-        return connectionService.findActiveGitLabConfig(workspace.getId());
+    @Override
+    public HookWork beforeSync(long workspaceId) {
+        if (!isRegistrationEnabled()) return HookWork.NONE;
+        return connectionService
+                .findActiveGitLabConfig(workspaceId)
+                .map(config -> {
+                    if (!config.projectHooks().isEmpty()) return HookWork.RECONCILE_PROJECTS;
+                    if (config.gitlabWebhookId() == null && config.webhooksRefusedAt() == null)
+                        return HookWork.INITIALIZE;
+                    return HookWork.NONE;
+                })
+                .orElse(HookWork.NONE);
     }
 
     /**
@@ -150,26 +133,27 @@ public class GitLabWebhookService {
      * {@link GitLabRouteCredential} for them, so every registration of one route produces the same hook. A hook is
      * never edited: an exact URL is adopted, anything else gets a new hook. Its id is recorded only if the stored id is
      * still the one this registration started from, so a slower registration under an older key cannot replace a newer
-     * hook. Only then is the replaced hook deleted, and only when it is this connection's hook under a key this server
-     * knows; a hook an operator created and hooks of an unknown key are left alone.
+     * hook. Only then is the replaced hook deleted, and only when its ownership is recorded and it still has the
+     * recorded URL; a hook an operator created and hooks of an unknown key are left alone.
      *
      * @param workspace the workspace to register a webhook for
      * @return result indicating success or failure with reason
      */
-    public WebhookSetupResult registerWebhook(Workspace workspace) {
+    @Override
+    public WebhookSetupResult registerWebhook(SourceAccount workspace) {
         return registerWebhook(workspace, false);
     }
 
     /**
-     * {@link #registerWebhook(Workspace)}; with {@code verify}, it also reads each stored project hook back and
+     * {@link #registerWebhook(SourceAccount)}; with {@code verify}, it also reads each stored project hook back and
      * replaces one that GitLab deleted or disabled.
      */
-    private WebhookSetupResult registerWebhook(Workspace workspace, boolean verify) {
+    private WebhookSetupResult registerWebhook(SourceAccount workspace, boolean verify) {
         Assert.state(
                 !TransactionSynchronizationManager.isActualTransactionActive(),
                 "Provider calls require no active transaction");
         Long connectionId = connectionService
-                .findActive(workspace.getId(), IntegrationKind.GITLAB)
+                .findActive(workspace.id(), IntegrationKind.GITLAB)
                 .map(Connection::getId)
                 .orElse(null);
         if (connectionId == null) {
@@ -193,9 +177,9 @@ public class GitLabWebhookService {
         }
     }
 
-    private WebhookSetupResult reconcile(Workspace workspace, boolean verify) {
-        Optional<GitLabConfig> configOpt = gitLabConfig(workspace);
-        Optional<Connection> connection = connectionService.findActive(workspace.getId(), IntegrationKind.GITLAB);
+    private WebhookSetupResult reconcile(SourceAccount workspace, boolean verify) {
+        Optional<GitLabConfig> configOpt = connectionService.findActiveGitLabConfig(workspace.id());
+        Optional<Connection> connection = connectionService.findActive(workspace.id(), IntegrationKind.GITLAB);
         if (configOpt.isEmpty() || connection.isEmpty()) {
             return WebhookSetupResult.skipped(WebhookSetupResult.Reason.NOT_GITLAB);
         }
@@ -209,8 +193,8 @@ public class GitLabWebhookService {
             return WebhookSetupResult.skipped(WebhookSetupResult.Reason.CLIENT_UNAVAILABLE);
         }
 
-        Long scopeId = workspace.getId();
-        String accountLogin = workspace.getAccountLogin();
+        Long scopeId = workspace.id();
+        String accountLogin = workspace.accountLogin();
         if (accountLogin == null || accountLogin.isBlank()) {
             return WebhookSetupResult.skipped(WebhookSetupResult.Reason.GROUP_PATH_MISSING);
         }
@@ -224,8 +208,8 @@ public class GitLabWebhookService {
 
         try {
             long groupId = config.gitlabGroupId();
-            GitLabRouteCredential.Issued issued = routeCredential.issue(
-                    new GitLabRouteCredential.Route(connectionId, scopeId, origin.get(), groupId, accountLogin));
+            var route = new GitLabRouteCredential.Route(connectionId, scopeId, origin.get(), groupId, accountLogin);
+            GitLabRouteCredential.Issued issued = routeCredential.issue(route);
             String webhookUrl = connectionWebhookUrl(connectionId) + issued.keyId() + "/" + issued.routeId();
 
             // A stored group hook that still exists stays in use, whatever the listing answers. A connection on
@@ -251,9 +235,10 @@ public class GitLabWebhookService {
                 return result;
             }
 
-            // A group hook registered by a 1.0 release candidate records no ownership. It posts to this connection's
-            // route under a key this server accepts, so the URL that GitLab reports is its ownership. Remove this
-            // with the rc-to-1.0 cutover code (#4559).
+            // A group hook registered by an early 1.0 release candidate records no ownership. If it posts to exactly
+            // this route under a key this server accepts, the URL that GitLab reports is its ownership. At any other
+            // URL it stays unowned, because someone may have changed it. Remove this with the rc-to-1.0 cutover code
+            // (#4559).
             String ownership = config.webhookOwnershipHash();
             Long version = connection.get().getVersion();
             if (stored.isPresent()
@@ -261,10 +246,7 @@ public class GitLabWebhookService {
                     && connection.get().getConfig() instanceof GitLabConfig read
                     && Objects.equals(read.gitlabWebhookId(), storedWebhookId)
                     && read.webhookOwnershipHash() == null
-                    && !stored.get().url().contains("?")
-                    && ownKeyId(stored.get().url(), connectionId)
-                            .filter(routeCredential::isAccepted)
-                            .isPresent()) {
+                    && namesRoute(stored.get().url(), route)) {
                 long hookId = stored.get().id();
                 String recorded =
                         ProviderResourceAdapter.fingerprint(stored.get().url());
@@ -428,10 +410,7 @@ public class GitLabWebhookService {
         String url = webhookUrl + RESOURCE_QUERY + Objects.requireNonNull(marker);
         GitLabConfig stored = current ? config : config.withoutWebhooks();
 
-        Set<Long> monitored = monitors.monitors(scopeId).stream()
-                .map(RepositoryToMonitor::getNativeId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
+        Set<Long> monitored = monitors.monitoredNativeIds(scopeId);
         Set<Long> released = stored.projectHooks().stream()
                 .map(GitLabProjectHook::projectId)
                 .filter(project -> !monitored.contains(project) || gone.contains(project))
@@ -605,8 +584,8 @@ public class GitLabWebhookService {
     }
 
     /**
-     * The id of the one hook with exactly {@code webhookUrl}. Two concurrent registrations of the same route can both
-     * create one; each then keeps the lowest id and deletes the rest, which carry the same token.
+     * The lowest id among the hooks with exactly {@code webhookUrl}, after creating one when there is none. Any other
+     * hook with that URL stays at GitLab.
      */
     private long adoptOrRegister(
             GitLabWebhookClient client, Long scopeId, long groupId, String webhookUrl, Supplier<WebhookConfig> config) {
@@ -637,6 +616,16 @@ public class GitLabWebhookService {
         }
         String[] segments = url.substring(prefix.length()).split("/", -1);
         return segments.length == 2 ? Optional.of(segments[0]) : Optional.empty();
+    }
+
+    /** Whether {@code url} is exactly the hook URL of {@code route} under a key this server accepts. */
+    private boolean namesRoute(String url, GitLabRouteCredential.Route route) {
+        return ownKeyId(url, route.connectionId())
+                .flatMap(keyId -> routeCredential
+                        .acceptedRouteId(keyId, route)
+                        .map(routeId -> connectionWebhookUrl(route.connectionId()) + keyId + "/" + routeId))
+                .filter(url::equals)
+                .isPresent();
     }
 
     private String connectionWebhookUrl(long connectionId) {
@@ -712,15 +701,15 @@ public class GitLabWebhookService {
         }
 
         record GitLabHealthCandidate(
-                Workspace workspace,
+                SourceAccount workspace,
                 long connectionId,
                 Long groupId,
                 @Nullable Long webhookId,
                 @Nullable String ownershipHash) {}
 
-        List<GitLabHealthCandidate> gitLabWorkspaces = workspaceLookup.active().stream()
+        List<GitLabHealthCandidate> gitLabWorkspaces = accounts.activeSourceAccounts().stream()
                 .map(ws -> {
-                    var registration = activeRegistration(ws.getId());
+                    var registration = activeRegistration(ws.id());
                     if (registration == null) return null;
                     var cfg = registration.config();
                     if (cfg.gitlabWebhookId() == null
@@ -740,8 +729,8 @@ public class GitLabWebhookService {
 
         int checked = 0, reregistered = 0;
         for (GitLabHealthCandidate candidate : gitLabWorkspaces) {
-            Workspace workspace = candidate.workspace();
-            long workspaceId = workspace.getId();
+            SourceAccount workspace = candidate.workspace();
+            long workspaceId = workspace.id();
             if (candidate.webhookId() == null) {
                 // Project hooks are read back one by one, and a refused connection asks GitLab again.
                 try {
@@ -779,7 +768,9 @@ public class GitLabWebhookService {
                 }
 
                 if (own && !disabled) {
-                    // A hook from a 1.0 release candidate: registerWebhook records its ownership and keeps it.
+                    // A hook from an early 1.0 release candidate. registerWebhook records its ownership if it has the
+                    // exact URL of this route. It leaves a hook under a key this server does not know alone, and
+                    // registers a new one for any other URL.
                     WebhookSetupResult result = registerWebhook(workspace);
                     if (result.registered()) {
                         checkDeliveries(client, workspaceId, candidate.connectionId());

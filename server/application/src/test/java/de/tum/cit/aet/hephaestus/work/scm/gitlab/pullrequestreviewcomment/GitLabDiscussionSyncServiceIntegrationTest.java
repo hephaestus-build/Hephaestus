@@ -541,11 +541,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
             when(request.execute()).thenReturn(Mono.just(page.getValue()));
         }
         var properties = new GitLabProperties(
-                "https://example.com",
-                Duration.ofSeconds(3),
-                Duration.ofSeconds(3),
-                Duration.ZERO,
-                Duration.ofMinutes(5));
+                "https://example.com", Duration.ofSeconds(3), Duration.ofSeconds(3), Duration.ZERO);
         var responses = new GitLabGraphQlResponseHandler(mock(GitLabExceptionClassifier.class));
         var discussions = new GitLabDiscussionSyncService(
                 clients, responses, mock(), mock(), mock(), mock(), properties, projectAdmission, pullRequests);
@@ -603,11 +599,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
         }));
         when(clients.getRateLimitRemaining(workspaceId)).thenReturn(5000);
         var properties = new GitLabProperties(
-                "https://example.com",
-                Duration.ofSeconds(3),
-                Duration.ofSeconds(3),
-                Duration.ZERO,
-                Duration.ofMinutes(5));
+                "https://example.com", Duration.ofSeconds(3), Duration.ofSeconds(3), Duration.ZERO);
         var responses = new GitLabGraphQlResponseHandler(mock(GitLabExceptionClassifier.class));
         var notes = new GitLabNoteSyncService(
                 clients,

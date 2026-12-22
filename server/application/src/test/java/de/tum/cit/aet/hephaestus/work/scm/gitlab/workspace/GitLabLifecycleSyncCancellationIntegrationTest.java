@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabSyncSetup;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -782,7 +783,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         GitLabWorkspaceInitializationService initialization = new GitLabWorkspaceInitializationService(
                 workspaceLookup,
                 groupSync,
-                absent.getBeanProvider(GitLabWebhookService.class),
+                absent.getBeanProvider(GitLabSyncSetup.class),
                 absent.getBeanProvider(GitLabWorkspaceDataSyncTrigger.class),
                 discoveryConfig,
                 workspaceLinkService,

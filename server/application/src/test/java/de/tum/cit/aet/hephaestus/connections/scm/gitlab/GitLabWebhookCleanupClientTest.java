@@ -1,14 +1,14 @@
-package de.tum.cit.aet.hephaestus.work.scm.gitlab.common;
+package de.tum.cit.aet.hephaestus.connections.scm.gitlab;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ActiveScmCredentials;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.connect.GitLabResourceAdapter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -60,8 +60,7 @@ class GitLabWebhookCleanupClientTest extends BaseUnitTest {
                     .body(JsonMapper.builder().build().writeValueAsString(all.subList(from, to)))
                     .build());
         });
-        return new GitLabWebhookClient(
-                mock(GitLabGraphQlClientProvider.class), mock(GitLabTokenService.class), () -> builder);
+        return new GitLabWebhookClient(mock(ActiveScmCredentials.class), () -> builder);
     }
 
     private GitLabResourceAdapter adapter() {
@@ -91,6 +90,19 @@ class GitLabWebhookCleanupClientTest extends BaseUnitTest {
 
         assertThat(hooks.keySet()).containsExactly(1L, 2L);
         assertThat(deleted).containsExactly(3L);
+    }
+
+    @Test
+    void shouldNotDeleteAHookWithoutRecordedOwnership() {
+        hooks.put(3L, OWN + "key/route");
+        var unowned = new ProviderResourceAdapter.Resource(
+                target().kind(), target().origin(), target().type(), target().parentId(), target().resourceId(), null);
+
+        assertThat(adapter().remove(unowned, new BearerToken("test-token", null), () -> true))
+                .isEqualTo(ProviderResourceAdapter.Removal.NEEDS_AUTHORIZATION);
+
+        assertThat(hooks).containsKey(3L);
+        assertThat(deleted).isEmpty();
     }
 
     @Test

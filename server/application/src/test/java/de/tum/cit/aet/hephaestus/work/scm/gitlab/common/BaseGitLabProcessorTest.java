@@ -57,11 +57,7 @@ class BaseGitLabProcessorTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         GitLabProperties properties = new GitLabProperties(
-                "https://gitlab.lrz.de",
-                Duration.ofSeconds(30),
-                Duration.ofSeconds(60),
-                Duration.ofMillis(200),
-                Duration.ofMinutes(5));
+                "https://gitlab.lrz.de", Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ofMillis(200));
 
         processor = new TestProcessor(gitLabUserService, userRepository, labelRepository, properties);
 

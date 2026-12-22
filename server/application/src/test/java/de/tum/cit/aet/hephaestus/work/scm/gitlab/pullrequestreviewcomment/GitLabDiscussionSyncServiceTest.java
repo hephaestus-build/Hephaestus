@@ -611,11 +611,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
                 issueCommentProcessor,
                 reviewReconciler,
                 new GitLabProperties(
-                        "https://gitlab.lrz.de",
-                        Duration.ofSeconds(30),
-                        Duration.ofSeconds(60),
-                        Duration.ZERO,
-                        Duration.ofMinutes(5)),
+                        "https://gitlab.lrz.de", Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ZERO),
                 projectAdmission,
                 pullRequests);
     }

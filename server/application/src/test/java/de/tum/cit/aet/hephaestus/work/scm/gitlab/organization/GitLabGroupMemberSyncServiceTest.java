@@ -98,8 +98,7 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
             "https://gitlab.com",
             Duration.ofSeconds(30),
             Duration.ofSeconds(60),
-            Duration.ofMillis(10), // fast throttle for tests
-            Duration.ofMinutes(5));
+            Duration.ofMillis(10)); // fast throttle for tests
 
     private GitLabGroupMemberSyncService service;
     private Organization testOrg;

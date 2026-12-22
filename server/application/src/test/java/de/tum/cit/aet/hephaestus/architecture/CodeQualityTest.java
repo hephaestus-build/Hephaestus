@@ -313,7 +313,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
         @Test
         void tokenServicesInSecurityPackages() {
             ArchCondition<JavaClass> beInTokenAppropriatePackage =
-                    new ArchCondition<>("be in security, credentials, auth, app, common, or github package") {
+                    new ArchCondition<>("be in security, credentials, auth, app, common, or connections.scm package") {
                         @Override
                         public void check(JavaClass javaClass, ConditionEvents events) {
                             String packageName = javaClass.getPackageName();
@@ -322,14 +322,14 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                                     || packageName.contains(".security")
                                     || packageName.contains(".credentials")
                                     || packageName.contains(".common")
-                                    || packageName.contains(".github");
+                                    || packageName.contains(".connections.scm");
 
                             if (!isInAppropriatePackage) {
                                 events.add(SimpleConditionEvent.violated(
                                         javaClass,
                                         String.format(
                                                 "%s handles tokens but is not in"
-                                                        + " app/auth/security/credentials/common/github package",
+                                                        + " app/auth/security/credentials/common/connections.scm package",
                                                 javaClass.getSimpleName())));
                             }
                         }
