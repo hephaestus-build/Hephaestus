@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaCodeUnitAccess;
+import com.tngtech.archunit.core.domain.JavaMethodReference;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceScopedTables;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
@@ -31,8 +32,8 @@ import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.repository.Repository;
-import org.springframework.data.repository.query.Param;
 import org.springframework.data.repository.core.support.AbstractRepositoryMetadata;
+import org.springframework.data.repository.query.Param;
 
 /**
  * Workspaces share the provider's rows ({@link WorkspaceScopedTables#MIRROR_TABLES}), so the id of such a row proves
@@ -95,7 +96,7 @@ class MirrorRowLookupArchTest extends HephaestusArchitectureTest {
                         "architecture.MirrorRowLookupArchTest$Lookups#inherited -> TeamRepository#findById",
                         "architecture.MirrorRowLookupArchTest$Lookups#declared -> TeamRepository#findWithMembershipsById",
                         "architecture.MirrorRowLookupArchTest$Lookups#byParent -> LabelRepository#findAllByRepository_Id",
-                        "architecture.MirrorRowLookupArchTest$Lookups#referenced -> TeamRepository#findById",
+                        "architecture.MirrorRowLookupArchTest$Lookups#referenced -> CrudRepository#findById",
                         "architecture.MirrorRowLookupArchTest$Lookups#persistenceContext -> EntityManager#find");
     }
 
@@ -105,7 +106,7 @@ class MirrorRowLookupArchTest extends HephaestusArchitectureTest {
         if (caller.isAssignableTo(Repository.class)) return lookups;
         Stream.<JavaCodeUnitAccess<?>>concat(
                         caller.getMethodCallsFromSelf().stream(), caller.getMethodReferencesFromSelf().stream())
-                .filter(access -> isRepositoryLookup(access) || isEntityLookup(access))
+                .filter(access -> isRepositoryLookup(access) || isInheritedReference(access) || isEntityLookup(access))
                 .forEach(access -> lookups.add(caller.getName().substring(BASE.length()) + "#"
                         + access.getOrigin().getName() + " -> "
                         + access.getTargetOwner().getSimpleName() + "#"
@@ -115,16 +116,35 @@ class MirrorRowLookupArchTest extends HephaestusArchitectureTest {
 
     private static boolean isRepositoryLookup(JavaCodeUnitAccess<?> access) {
         JavaClass owner = access.getTargetOwner();
-        if (!owner.isInterface() || !owner.isAssignableTo(Repository.class) || !owner.getName().startsWith(BASE))
-            return false;
-        Class<?> repository = owner.reflect();
-        if (!isMirror(AbstractRepositoryMetadata.getMetadata(repository).getDomainType())) return false;
-        var target = target(repository, access);
+        if (!isMirrorRepository(owner)) return false;
+        var target = target(owner.reflect(), access);
         if (ENTITY_WRITES.contains(target.getName())
                 && !target.getDeclaringClass().getName().startsWith(BASE)) return false;
         return Arrays.stream(target.getParameters())
                 .map(MirrorRowLookupArchTest::name)
                 .noneMatch(WORKSPACE_PARAMETERS::contains);
+    }
+
+    /**
+     * The bytecode of {@code teams::findById} names Spring Data's interface that declares the method and not {@code teams}.
+     * It counts as a lookup if its class uses the repository of a mirror entity.
+     */
+    private static boolean isInheritedReference(JavaCodeUnitAccess<?> access) {
+        JavaClass owner = access.getTargetOwner();
+        return access instanceof JavaMethodReference
+                && owner.isAssignableTo(Repository.class)
+                && !owner.getName().startsWith(BASE)
+                && !ENTITY_WRITES.contains(access.getName())
+                && access.getOriginOwner().getDirectDependenciesFromSelf().stream()
+                        .anyMatch(dependency -> isMirrorRepository(dependency.getTargetClass()));
+    }
+
+    private static boolean isMirrorRepository(JavaClass type) {
+        return type.isInterface()
+                && type.isAssignableTo(Repository.class)
+                && type.getName().startsWith(BASE)
+                && isMirror(
+                        AbstractRepositoryMetadata.getMetadata(type.reflect()).getDomainType());
     }
 
     private static boolean isEntityLookup(JavaCodeUnitAccess<?> access) {
