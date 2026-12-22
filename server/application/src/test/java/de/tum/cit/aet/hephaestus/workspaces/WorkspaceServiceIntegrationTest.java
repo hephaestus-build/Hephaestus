@@ -221,6 +221,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldCreateAnInstallationsWorkspaceWithThePracticesOnceAndOnTheNextTryAfterAFailedCopy() {
+        ensureGitHubProvider();
         long installation = 998894L;
         long organization = 998895L;
         String login = "installed-practices";
