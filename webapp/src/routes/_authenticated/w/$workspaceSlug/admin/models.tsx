@@ -485,7 +485,7 @@ function WorkspaceProviders({
 		onSuccess: (created) => {
 			void invalidateProviders();
 			toast.success("Model added");
-			warnUntestedToolChoice(created.toolChoiceTestError);
+			warnUntestedToolChoice(created.toolChoiceTestError, "workspace");
 		},
 		onError: (error) => {
 			if (problemStatusOf(error) === 403) {
@@ -499,7 +499,7 @@ function WorkspaceProviders({
 		onSuccess: (updated) => {
 			void invalidateProviders();
 			toast.success("Model updated");
-			warnUntestedToolChoice(updated.toolChoiceTestError);
+			warnUntestedToolChoice(updated.toolChoiceTestError, "workspace");
 		},
 		onError: (error) =>
 			toast.error("We could not update the model", { description: problemDetailOf(error) }),
@@ -637,7 +637,7 @@ function WorkspaceProviders({
 						? {
 								supported: modelsQuery.data?.find((model) => model.id === modelForm.model.id)
 									?.forcedToolChoice,
-								test: toolChoiceTestState(modelForm.model.id, capabilityProbe),
+								test: toolChoiceTestState(modelForm.model.id, capabilityProbe, "workspace"),
 								onProbe: () =>
 									capabilityProbe.mutate({ path: { workspaceSlug, id: modelForm.model.id } }),
 							}

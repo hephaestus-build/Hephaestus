@@ -61,6 +61,7 @@ Every later write of the claimer names the epoch: `complete`, `retry`, `dead`, `
 The lease is 2 minutes. The claimer renews it every 30 seconds while its handler runs, up to `handler-timeout` (default `30m`).
 The reaper takes back an expired lease every 30 seconds on each server.
 A row that used `poison.max-attempts` becomes DEAD with `LeaseExpired`, so an event that stops every server cannot stop them in turn.
+The reaper logs and counts that dead letter, because no handler failure reports it.
 A stopping server releases its unfinished leases without counting the attempt.
 
 A lease row, not an advisory lock, holds the scope.

@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.events.ConnectionResourcesChangedEv
 import de.tum.cit.aet.hephaestus.connections.spi.ActiveSyncJobFence;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.spi.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;

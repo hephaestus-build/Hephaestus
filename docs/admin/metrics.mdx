@@ -501,6 +501,8 @@ The server log line `Refused a model call of team work` names the attempt.
 `not_composer_request` counts a request of a composition run that does not continue that composition's conversation.
 The composer never sends one, so any count is worth a look in the server log.
 A refusal at a budget cap also counts in `llm_budget_blocked_total`, with `surface="model_call"` and its `cap`.
+The cap is `instance` for shared models in a workspace and `byo` for its own provider.
+Instance model tests and report drafts use `installation`.
 
 ## Review model tool choice metric
 

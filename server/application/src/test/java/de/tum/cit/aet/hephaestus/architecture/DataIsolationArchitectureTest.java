@@ -131,6 +131,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "IssueType", // GitHub issue types are workspace-scoped through issue
             "IdentityProvider", // Global provider instances (e.g., github.com, gitlab.com)
             "LlmConnection", // Instance-owned provider connection; global, not tenant-scoped
+            "LlmBudget", // The instance owns the budget for calls without a workspace.
             "LlmModel", // Instance-curated model behind a connection; global
             "LlmModelPrice", // Instance model price history; global pricing authority
             "LlmCallPool", // Provider capacity shared by the workspaces whose models are in it

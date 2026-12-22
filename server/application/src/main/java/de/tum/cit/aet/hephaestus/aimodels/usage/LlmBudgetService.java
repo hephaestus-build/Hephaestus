@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.aimodels.usage;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelBudgets;
+import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
@@ -125,6 +126,22 @@ public class LlmBudgetService implements RunModelBudgets {
                         spend.getOwnProviderUnknown(),
                         capUsd,
                         boundUsd);
+    }
+
+    /** The caller holds the installation row and dates the call by the same clock as this spend read. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean fitsInstallation(LlmBudget.Choice choice, LlmUsageRecorder.OpenCall call, Instant at) {
+        if (call.price().pricingState() == UsagePricingState.NO_CHARGE) return true;
+        var limit = choice.monthlyUsd();
+        if (limit == null) return true;
+        var bound = call.costBoundUsd();
+        if (bound == null) return false;
+        Integer isolation = TransactionSynchronizationManager.getCurrentTransactionIsolationLevel();
+        if (isolation != null && isolation != Connection.TRANSACTION_READ_COMMITTED)
+            throw new IllegalStateException("The installation hold needs READ COMMITTED to see the preceding call");
+        var month = MonthWindow.of(YearMonth.from(at.atOffset(ZoneOffset.UTC)));
+        var spend = usageRepository.installationSpend(month.from(), month.to());
+        return judge(spend.getHeldUsd(), spend.getOpenUsd(), spend.getUnknown(), limit, bound) == LlmBudgetHold.FITS;
     }
 
     /**
