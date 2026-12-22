@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
@@ -73,6 +74,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewcomment.GitHub
 import de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
+import de.tum.cit.aet.hephaestus.work.scm.github.user.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
@@ -265,7 +267,7 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
                 "organization",
                 GHOrganization.class,
                 organization);
-        var organizationSync = organizationSync();
+        var organizationSync = organizationSync(context.getBean(GitHubUserProcessor.class));
 
         if (disconnects) {
             assertThatThrownBy(() -> organizationSync.syncOrganization(workspaceId, login))
@@ -278,6 +280,39 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
         assertThat(stored.isPresent()).isEqualTo(!disconnects);
         stored.ifPresent(found ->
                 assertThat(members.findUserIdsByOrganizationId(found.getId())).hasSize(1));
+    }
+
+    @Test
+    void shouldStoreTheMemberInANewTransactionWhenAnotherTransactionHoldsTheLoginFirst() {
+        var organization = organization();
+        String login = organization.getLogin();
+        answerAfter(() -> {}, "GetOrganization", "organization", GHOrganization.class, organization);
+        var separately = new TransactionTemplate(transactions);
+        separately.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        var users = context.getBean(GitHubUserProcessor.class);
+        var stored = context.getBean(UserRepository.class);
+        var observed = mock(GitHubUserProcessor.class);
+        List<Long> attempts = new ArrayList<>();
+        when(observed.ensureExists(any(), any())).thenAnswer(invocation -> {
+            GitHubUserDTO member = invocation.getArgument(0);
+            long providerId = invocation.<Long>getArgument(1);
+            attempts.add(Objects.requireNonNull(jdbc.queryForObject("SELECT txid_current()", Long.class)));
+            if (attempts.size() > 1) return users.ensureExists(member, providerId);
+            return separately.execute(status -> {
+                assertThat(stored.tryAcquireLoginLock(member.login(), providerId))
+                        .isTrue();
+                return users.ensureExists(member, providerId);
+            });
+        });
+
+        assertThat(organizationSync(observed).syncOrganization(workspaceId, login))
+                .isNotNull();
+
+        assertThat(attempts).hasSize(2).doesNotHaveDuplicates();
+        var found = organizations
+                .findByLoginIgnoreCaseAndProviderId(login, repository.getProviderId())
+                .orElseThrow();
+        assertThat(members.findUserIdsByOrganizationId(found.getId())).hasSize(1);
     }
 
     @ParameterizedTest
@@ -400,11 +435,11 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
         return organization;
     }
 
-    private GitHubOrganizationSyncService organizationSync() {
+    private GitHubOrganizationSyncService organizationSync(GitHubUserProcessor users) {
         return new GitHubOrganizationSyncService(
                 clients,
                 context.getBean(GitHubOrganizationProcessor.class),
-                context.getBean(GitHubUserProcessor.class),
+                users,
                 context.getBean(ErasedScmPeople.class),
                 members,
                 context.getBean(GitHubSyncProperties.class),

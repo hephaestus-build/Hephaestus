@@ -848,7 +848,7 @@ public class CommitAuthorEnrichmentService {
                 continue;
             }
             try {
-                sourceWrites.write(grant, () -> userProcessor.ensureExists(dto, providerId));
+                sourceWrites.writeWithRetry(grant, () -> userProcessor.ensureExists(dto, providerId));
                 processed++;
             } catch (ConnectionEndedException e) {
                 throw e;

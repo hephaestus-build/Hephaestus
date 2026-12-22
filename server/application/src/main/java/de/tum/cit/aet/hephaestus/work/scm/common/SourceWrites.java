@@ -9,10 +9,14 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEnde
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
+import java.time.Duration;
 import java.util.Optional;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.core.retry.RetryPolicy;
+import org.springframework.core.retry.RetryTemplate;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -23,12 +27,22 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 @RequiredArgsConstructor
 public class SourceWrites {
+    /** How often a write that another transaction blocks is tried again. Use it only outside a transaction. */
+    public static final RetryPolicy CONTENTION = RetryPolicy.builder()
+            .includes(PessimisticLockingFailureException.class)
+            .maxRetries(3)
+            .delay(Duration.ofMillis(100))
+            .jitter(Duration.ofMillis(50))
+            .multiplier(2)
+            .maxDelay(Duration.ofSeconds(1))
+            .build();
 
     private final SourceConnections sources;
     private final WorkspaceSummaryQuery workspaces;
     private final WorkspaceLocks workspaceLocks;
     private final ConnectionLocks locks;
     private final TransactionTemplate transactions;
+    private final RetryTemplate retries = new RetryTemplate(CONTENTION);
 
     /** The connection of one workspace that authorizes one read. */
     public record SourceGrant(long workspaceId, ConnectionFencingToken connection) {}
@@ -72,5 +86,14 @@ public class SourceWrites {
             }
             return write.get();
         });
+    }
+
+    /**
+     * As {@link #write}, for a write that another transaction can block for a moment, such as the login of a person. Each
+     * attempt has its own transaction and checks the connection again, so nothing is locked during the wait. Call it
+     * outside a transaction, with a write that can run again.
+     */
+    public <T extends @Nullable Object> T writeWithRetry(SourceGrant grant, Supplier<T> write) {
+        return retries.invoke(() -> write(grant, write));
     }
 }

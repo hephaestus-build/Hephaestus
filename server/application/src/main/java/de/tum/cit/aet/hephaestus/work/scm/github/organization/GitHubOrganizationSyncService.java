@@ -410,7 +410,7 @@ public class GitHubOrganizationSyncService {
             long providerId = organization.getProviderId();
             long databaseId = Objects.requireNonNull(userDTO.getDatabaseId());
             OrganizationMemberRole role = mapRole(edge.getRole());
-            Long keptUserId = sourceWrites.write(
+            Long keptUserId = sourceWrites.writeWithRetry(
                     grant, () -> storeMembership(organization.getId(), userDTO, providerId, databaseId, role));
             if (keptUserId == null) {
                 continue;
