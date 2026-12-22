@@ -96,6 +96,7 @@ DispatchHoldEvidenceDTO.full  # review queue holds
 DispatchHoldEvidenceDTO.spacing  # review queue holds
 DispatchHoldEvidenceDTO.starting  # review queue holds
 DutyBasis.event
+EmailStatusDTO.waitingForRetry  # emails that wait for another try
 ErasedNamespaceResultDTO.erasedConnections  # connections of one purged workspace
 EvidenceCitationDTO.endLine
 EvidenceCitationDTO.startLine
