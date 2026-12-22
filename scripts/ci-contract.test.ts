@@ -1094,6 +1094,12 @@ void test("the prose gate ratchets on Linux and Windows with the base history", 
 	);
 	assert.ok(isMap(checkout));
 	assert.equal(checkout.getIn(["with", "fetch-depth"]), 0);
+	// Without Vale, a leg that checks prose fails on the missing tool, or reports nothing.
+	const vale = steps.items.find((item) => isMap(item) && item.getIn(["with", "tool"]) === "vale");
+	assert.ok(isMap(vale));
+	for (const leg of ["tooling", "windows", "webapp"]) {
+		assert.ok(String(vale.get("if")).split(" || ").includes(`env.QUALITY_LEG == '${leg}'`), leg);
+	}
 	const source = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
 	const filter = step(source, ["jobs", "detect-changes"], "dorny/paths-filter");
 	const filters = asRecord(parseDocument(String(filter.get("filters"))).toJSON(), "CI filters");

@@ -19,7 +19,8 @@ import {
 	serverDocs,
 	touchesCluster,
 } from "./check-affected.ts";
-import { fileChecks, matchesAny, pushScopes, textChecks } from "./check-push.ts";
+import { fileChecks, pushScopes, textChecks } from "./check-push.ts";
+import { matchesAny, unnamedPaths } from "./find-unnamed-paths.ts";
 import {
 	environmentForGitFixture,
 	environmentWithoutGitRepository,
@@ -278,8 +279,8 @@ await test("each tracked file selects the CI leg that runs its checks of the hoo
 		maxBuffer: CAPTURE_LIMIT_BYTES,
 	});
 	const missing = files.split("\0").flatMap((file) => {
-		// No check reads the editor settings. The job `Generated API` generates the specification again.
-		if (file === "" || file.startsWith(".idea/") || file === "server/openapi.yaml") {
+		// The job `Generated API` generates the specification again, and a path that no leg names selects them all.
+		if (file === "" || file === "server/openapi.yaml" || unnamedPaths([file], filters).length > 0) {
 			return [];
 		}
 		const scopes = pushScopes([file], filters);

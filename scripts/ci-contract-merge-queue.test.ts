@@ -1267,7 +1267,7 @@ void describe("ci-contract: merge-queue", () => {
 		);
 		assert.match(
 			String(workflow.getIn(["jobs", "detect-changes", "outputs", "unfiltered"])),
-			/^\$\{\{ github\.event_name == 'push' \|\| github\.event_name == 'workflow_dispatch' \}\}$/u,
+			/^\$\{\{ github\.event_name == 'push' \|\| github\.event_name == 'workflow_dispatch' \|\| steps\.unnamed_paths\.outputs\.found == 'true' \}\}$/u,
 		);
 
 		// Asserted on the condition, not the whole job: a `with:` input the condition never reads
@@ -1286,7 +1286,7 @@ void describe("ci-contract: merge-queue", () => {
 		);
 		assert.ok(
 			String(workflow.getIn(["jobs", "detect-changes", "outputs", "server-tests"])).includes(
-				"github.event_name == 'push' || github.event_name == 'workflow_dispatch'",
+				"github.event_name == 'push' || github.event_name == 'workflow_dispatch' || steps.unnamed_paths.outputs.found == 'true'",
 			),
 			"server-tests runs the suites for every unfiltered event",
 		);

@@ -1509,6 +1509,10 @@ GitHub's `merge_group.base_sha` is the group's parent commit. Behind another gro
 The queue merges every pull request of a group that passes, so the group's checks must cover all of them.
 
 A push to `main` and a dispatch set the `unfiltered` selection flag for the core CI jobs.
+A pull request and a merge group set it too when they change a path that no quality leg names.
+A new top-level folder is such a path. The `Changes` job prints it.
+Add the path to a filter, and its next change runs only that leg.
+
 The seeded upgrade still reads the push diff. It runs when that diff changes an upgrade input, such as a migration, seed, or fixture.
 The CI gate requires the upgrade to succeed when selected. [The failure reporter](#scheduled-failures) alerts maintainers if the job fails or times out.
 
