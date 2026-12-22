@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
@@ -1135,7 +1136,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     }
 
     private OutboundEgressGuard guard() {
-        return new OutboundEgressGuard(() -> false, barrier);
+        return EgressGuards.behind(barrier);
     }
 
     private ActionStore.Claim beginWrite(UUID id) {

@@ -12,6 +12,10 @@ public final class EgressGuards {
 
     private EgressGuards() {}
 
+    public static OutboundEgressGuard behind(RestoreBarrier barrier) {
+        return new InstanceEgressGuard(() -> false, barrier);
+    }
+
     public static OutboundEgressGuard open() {
         return of(() -> false, () -> false);
     }
@@ -24,6 +28,6 @@ public final class EgressGuards {
                 call -> call.getMethod().getName().equals("isUp")
                         ? restoreBarrierUp.getAsBoolean()
                         : RETURNS_DEFAULTS.answer(call));
-        return new OutboundEgressGuard(silentMode, barrier);
+        return new InstanceEgressGuard(silentMode, barrier);
     }
 }
