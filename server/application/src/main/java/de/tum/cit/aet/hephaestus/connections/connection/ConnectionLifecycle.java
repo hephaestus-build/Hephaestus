@@ -355,10 +355,10 @@ public class ConnectionLifecycle implements ProviderUninstalls {
                 throw new ConnectionBusyException(connectionId, activeJobId);
             });
         }
+        // Reads the credential, the provider ids and the stored resources, so it comes before an erasure.
+        if (ending.footprint != Footprint.RELEASED) resourceRegistrations.requestRemoval(connection);
         beforeEnding.accept(connection);
         writeHistory(connection, IntegrationState.ACTIVE, IntegrationState.UNINSTALLED, cause);
-        // Reads the credential and the provider ids, so it comes before they go.
-        if (ending.footprint != Footprint.RELEASED) resourceRegistrations.requestRemoval(connection);
         connection.end(cause.detail());
         if (ending.footprint == Footprint.KEPT_UNTIL_REMOVED) {
             connection.requestProviderTeardown(clock.instant());
