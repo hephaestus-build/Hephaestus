@@ -9,7 +9,11 @@ import type {
 } from "@/api/types.gen";
 import { eventLabel } from "@/areas/reviews/practice-trace/fixtures";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
-import { UTC_DAY_TITLE, WITHHELD_CONTENT } from "@/areas/reviews/vocabulary/review-content-state";
+import {
+	PERSONAL_OUTCOMES,
+	UTC_DAY_TITLE,
+	WITHHELD_CONTENT,
+} from "@/areas/reviews/vocabulary/review-content-state";
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
 import { REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
 import { formatCalendarDate } from "@/lib/dates";
@@ -29,6 +33,7 @@ import { levelsOpenedBy, listOpenedBy } from "@/test/detail-stack";
 
 import {
 	feedbackCounts,
+	personalReview,
 	reviewDetailBackingOff,
 	reviewDetailCancelledOnBudget,
 	reviewDetailCompleted,
@@ -195,6 +200,23 @@ export const EvidenceNoLongerAvailable = meta.story({
 		await expect(panel.queryByText(WITHHELD_CONTENT.HIDDEN)).toBeNull();
 		await expect(panel.queryByRole("list", { name: "Every practice in this review" })).toBeNull();
 		await expect(panel.queryByText(/withdrawn|expired|erased/iu)).toBeNull();
+	},
+});
+
+/**
+ * The review of one person's work: staff read its work, status and practices, and no outcome. No row
+ * claims that a practice recorded nothing.
+ */
+export const PersonalReview = meta.story({
+	args: { review: ready(personalReview(reviewDetailCompleted)) },
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByText(PERSONAL_OUTCOMES)).toBeVisible();
+		const list = panel.getByRole("list", { name: "Every practice in this review" });
+		const done = list.querySelector('[data-practice-status="DONE"]');
+		await expect(done).toHaveTextContent("Done");
+		await expect(list).not.toHaveTextContent(/No observations|\d+ met/u);
+		await expect(panel.queryByRole("link", { name: /met|problems/iu })).toBeNull();
 	},
 });
 

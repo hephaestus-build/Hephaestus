@@ -32475,7 +32475,13 @@ components:
         practiceSlug:
           type: string
         results:
-          $ref: "#/components/schemas/ReviewResultCounts"
+          anyOf:
+          - $ref: "#/components/schemas/ReviewResultCounts"
+            description: "The outcome counts of the review; null without a review,\
+              \ and for a personal review, whose observations are private"
+          - type: "null"
+          description: "The outcome counts of the review; null without a review, and\
+            \ for a personal review, whose observations are private"
         review:
           anyOf:
           - $ref: "#/components/schemas/ReviewRef"
@@ -35018,10 +35024,11 @@ components:
         results:
           anyOf:
           - $ref: "#/components/schemas/ReviewResultCounts"
-            description: The review's outcome counts; null unless contentState is
-              SHOWN
+            description: "The review's outcome counts; null unless contentState is\
+              \ SHOWN, and for a personal review, whose observations are private"
           - type: "null"
-          description: The review's outcome counts; null unless contentState is SHOWN
+          description: "The review's outcome counts; null unless contentState is SHOWN,\
+            \ and for a personal review, whose observations are private"
         startedBy:
           anyOf:
           - $ref: "#/components/schemas/ItemEvent"
@@ -35606,10 +35613,11 @@ components:
         results:
           anyOf:
           - $ref: "#/components/schemas/ReviewResultCounts"
-            description: The review's outcome counts; null unless contentState is
-              SHOWN
+            description: "The review's outcome counts; null unless contentState is\
+              \ SHOWN, and for a personal review, whose observations are private"
           - type: "null"
-          description: The review's outcome counts; null unless contentState is SHOWN
+          description: "The review's outcome counts; null unless contentState is SHOWN,\
+            \ and for a personal review, whose observations are private"
         reviewedVersion:
           anyOf:
           - $ref: "#/components/schemas/ReviewedVersion"
@@ -36455,7 +36463,8 @@ components:
           format: uuid
           description: "The observation of a judged pair, or the reused observation\
             \ of a reused pair. Null for every other status, and for an observation\
-            \ of a team review that the reader may not read."
+            \ that the reader may not read: one of a personal review, or of a team that\
+            \ the reader is not in."
         status:
           $ref: "#/components/schemas/ReviewPairStatus"
       required:
@@ -36524,7 +36533,13 @@ components:
           - string
           - "null"
         results:
-          $ref: "#/components/schemas/ReviewResultCounts"
+          anyOf:
+          - $ref: "#/components/schemas/ReviewResultCounts"
+            description: "The practice's outcome counts; null for a personal review,\
+              \ whose observations are private"
+          - type: "null"
+          description: "The practice's outcome counts; null for a personal review, whose\
+            \ observations are private"
         script:
           anyOf:
           - $ref: "#/components/schemas/PracticeScriptRun"
@@ -37593,10 +37608,11 @@ components:
         results:
           anyOf:
           - $ref: "#/components/schemas/ReviewResultCounts"
-            description: The review's outcome counts; null unless contentState is
-              SHOWN
+            description: "The review's outcome counts; null unless contentState is\
+              \ SHOWN, and for a personal review, whose observations are private"
           - type: "null"
-          description: The review's outcome counts; null unless contentState is SHOWN
+          description: "The review's outcome counts; null unless contentState is SHOWN,\
+            \ and for a personal review, whose observations are private"
         reviewedVersion:
           anyOf:
           - $ref: "#/components/schemas/ReviewedVersion"

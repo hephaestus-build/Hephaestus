@@ -23,7 +23,13 @@ public record PracticeTraceEntryDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         ReviewRefDTO review,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewResultCountsDTO results,
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "The outcome counts of the review; null without a review, and for a personal review,"
+                        + " whose observations are private")
+        @Nullable
+        ReviewResultCountsDTO results,
+
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ReasonCountDTO> withheldReasons) {
     public PracticeTraceEntryDTO {
         withheldReasons = List.copyOf(withheldReasons);

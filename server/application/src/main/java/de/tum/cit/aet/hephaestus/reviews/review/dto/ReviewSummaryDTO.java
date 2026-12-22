@@ -52,7 +52,8 @@ public record ReviewSummaryDTO(
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "The review's outcome counts; null unless contentState is SHOWN")
+                description = "The review's outcome counts; null unless contentState is SHOWN, and for a"
+                        + " personal review, whose observations are private")
         @Nullable
         ReviewResultCountsDTO results,
 

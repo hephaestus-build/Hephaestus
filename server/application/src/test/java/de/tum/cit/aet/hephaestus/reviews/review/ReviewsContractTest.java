@@ -138,7 +138,15 @@ class ReviewsContractTest {
                     impossible.add(review.getKey() + ": a review whose content is not shown has outcomes");
                 continue;
             }
+            boolean personal = summary.get("audience").get("kind").asString().equals("PERSONAL");
+            // A personal review keeps its practices and leaves out every count of outcomes.
+            for (var practice : summary.get("practices"))
+                if (practice.get("results").isNull() != personal)
+                    impossible.add(review.getKey() + ": only a personal review leaves out a practice's outcomes");
+            if (summary.get("results").isNull() != personal)
+                impossible.add(review.getKey() + ": only a personal review leaves out its outcomes");
             for (var outcome : List.of("met", "notMet", "doesNotApply", "couldNotDetermine")) {
+                if (personal) break;
                 int sum = 0;
                 for (var practice : summary.get("practices"))
                     sum += practice.get("results").get(outcome).asInt();
@@ -464,7 +472,7 @@ class ReviewsContractTest {
                 ReviewStatus.COMPLETE,
                 ReviewVersionKind.ITEM_REVISION,
                 null,
-                List.of(practice("small-pull-requests", PracticeLevel.ITEM, counts(1, 1, 0, 0, 0))),
+                List.of(practice("small-pull-requests", PracticeLevel.ITEM, counts(1, 1, 0, 0, 0), null)),
                 null,
                 List.of(),
                 null,
@@ -626,7 +634,7 @@ class ReviewsContractTest {
     }
 
     private static ReviewPracticeDTO practice(
-            String slug, PracticeLevel level, ReviewItemCountsDTO counts, ReviewResultCountsDTO results) {
+            String slug, PracticeLevel level, ReviewItemCountsDTO counts, @Nullable ReviewResultCountsDTO results) {
         return new ReviewPracticeDTO(
                 slug,
                 slug,
@@ -641,17 +649,19 @@ class ReviewsContractTest {
                 level);
     }
 
-    /** The outcomes of a review, the sum of its practices' outcomes. */
-    private static ReviewResultCountsDTO total(List<ReviewPracticeDTO> practices) {
+    /** The outcomes of a review, the sum of its practices' outcomes; null where a personal review leaves them out. */
+    private static @Nullable ReviewResultCountsDTO total(List<ReviewPracticeDTO> practices) {
         int met = 0;
         int notMet = 0;
         int doesNotApply = 0;
         int couldNotDetermine = 0;
         for (var practice : practices) {
-            met += practice.results().met();
-            notMet += practice.results().notMet();
-            doesNotApply += practice.results().doesNotApply();
-            couldNotDetermine += practice.results().couldNotDetermine();
+            var results = practice.results();
+            if (results == null) return null;
+            met += results.met();
+            notMet += results.notMet();
+            doesNotApply += results.doesNotApply();
+            couldNotDetermine += results.couldNotDetermine();
         }
         return new ReviewResultCountsDTO(met, notMet, doesNotApply, couldNotDetermine);
     }

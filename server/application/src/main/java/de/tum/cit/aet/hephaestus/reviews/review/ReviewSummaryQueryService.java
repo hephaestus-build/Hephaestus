@@ -48,6 +48,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -220,7 +221,7 @@ public class ReviewSummaryQueryService {
                             hidden ? ReviewContentStates.day(review.getOrderedAt()) : review.getOrderedAt(),
                             review.getStopReason(),
                             shown ? practices : List.of(),
-                            shown ? reads.resultCounts(review.getId(), null) : null,
+                            shown ? reads.resultCounts(review, null) : null,
                             feedback,
                             Math.toIntExact(jobs.values().stream()
                                     .mapToLong(Long::longValue)
@@ -315,12 +316,16 @@ public class ReviewSummaryQueryService {
                     .filter(review -> review.getKind() != ReviewKind.SCAN)
                     .map(Review::getId)
                     .toList();
-            if (!itemReviews.isEmpty())
-                reviews.itemResultCounts(ws, itemReviews).forEach(this::addResults);
-            if (!scans.isEmpty()) reviews.scanResultCounts(ws, scans).forEach(this::addResults);
             var content = !onMemberRoutes && page.stream().anyMatch(r -> r.getAudience() == ReviewAudience.TEAM)
                     ? pageReferences.teamContent(ws)
                     : null;
+            var counted = onMemberRoutes ? admittedTeams(page) : content == null ? TeamContent.NONE : content;
+            var teams = counted.teamsParameter();
+            var ended = counted.endedReviewsParameter();
+            if (!itemReviews.isEmpty())
+                reviews.itemResultCounts(ws, itemReviews, teams, ended).forEach(this::addResults);
+            if (!scans.isEmpty())
+                reviews.scanResultCounts(ws, scans, teams, ended).forEach(this::addResults);
             // The member routes show the feedback states that a developer can see.
             feedback = feedbackCounts.byReview(ws, ids, content == null ? TeamContent.NONE : content, onMemberRoutes);
             refs = pageReferences.read(ws, page, content);
@@ -369,14 +374,29 @@ public class ReviewSummaryQueryService {
             });
         }
 
+        /** On the member routes the guard admitted every review, and an ended version's counts are never projected. */
+        private static TeamContent admittedTeams(List<Review> page) {
+            return new TeamContent(
+                    page.stream()
+                            .map(Review::getAudienceTeamId)
+                            .filter(Objects::nonNull)
+                            .collect(Collectors.toSet()),
+                    Set.of());
+        }
+
         private void addResults(ReviewRepository.PracticeResultCounts row) {
             results.computeIfAbsent(row.getReviewId(), ignored -> new HashMap<>())
                     .put(row.getPracticeId(), row);
         }
 
-        /** The review's result counts, of one practice or, with {@code practiceId} null, of all of them. */
-        ReviewResultCountsDTO resultCounts(UUID reviewId, @Nullable Long practiceId) {
-            var byPractice = results.getOrDefault(reviewId, Map.of());
+        /**
+         * The review's result counts, of one practice or, with {@code practiceId} null, of all of them. Null for a
+         * personal review, whose results staff do not read: zeros would say that it recorded none.
+         */
+        @Nullable
+        ReviewResultCountsDTO resultCounts(Review review, @Nullable Long practiceId) {
+            if (review.getAudience() == ReviewAudience.PERSONAL) return null;
+            var byPractice = results.getOrDefault(review.getId(), Map.of());
             var rows = practiceId == null
                     ? byPractice.values()
                     : Optional.ofNullable(byPractice.get(practiceId)).stream().toList();
@@ -517,7 +537,7 @@ public class ReviewSummaryQueryService {
                             a.getStatus(),
                             ReviewWithholdings.shownToStaff(a.getReason()),
                             itemCounts,
-                            reads.resultCounts(review.getId(), a.getPracticeId()),
+                            reads.resultCounts(review, a.getPracticeId()),
                             scriptRows.stream()
                                     .filter(run -> run.practiceId().equals(Long.toString(a.getPracticeId())))
                                     .max(Comparator.comparingInt(PracticeScriptRunDTO::attempt))

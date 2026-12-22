@@ -23,6 +23,7 @@ public record ReviewPairDTO(
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
                 description = "The observation of a judged pair, or the reused observation of a reused pair. Null for"
-                        + " every other status, and for an observation of a team review that the reader may not read.")
+                        + " every other status, and for an observation that the reader may not read: one of a personal"
+                        + " review, or of a team that the reader is not in.")
         @Nullable
         UUID resultId) {}

@@ -372,7 +372,7 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
                     assertThat(recorded.recordedAt()).isEqualTo(original.recordedAt());
                     assertThat(recorded.endedAt()).isNull();
                 });
-        assertThat(read.findOutsideTeamReviews(workspace, negative.getItemId()))
+        assertThat(read.findByWorkspaceIdAndItemIdAndEndedAtIsNull(workspace, negative.getItemId()))
                 .extracting(Result::getId)
                 .containsExactly(negative.getId());
 

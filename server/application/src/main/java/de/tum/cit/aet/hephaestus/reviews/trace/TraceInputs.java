@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
+/** @param results null when no review reached the practice, and for a personal review, whose results staff do not read */
 record TraceInputs(
         String practiceSlug,
         ReviewOn reviewOn,
@@ -17,8 +18,8 @@ record TraceInputs(
         FeedbackMode feedbackMode,
         @Nullable ReviewRefDTO review,
         @Nullable ReviewPractice assignment,
-        List<Result> results) {
+        @Nullable List<Result> results) {
     public TraceInputs {
-        results = List.copyOf(results);
+        results = results == null ? null : List.copyOf(results);
     }
 }

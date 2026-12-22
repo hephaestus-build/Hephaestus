@@ -137,7 +137,6 @@ ResultRepository#findCurrentWithoutPersonFor ONE_REVIEW the scan report's previo
 ResultRepository#findLaterOpportunities CHECKED_IN_JAVA its own SQL applies TeamAudience.REVIEW, which the guard cannot match once literals are blanked; practice-page reads and preparation use the rows
 ResultRepository#findOfTeamReview ONE_REVIEW the sealed team review's own results, for the team's own guidance writer
 ResultRepository#findOfTeamVersion CHECKED_IN_JAVA TeamObservationReads passes only the ids that ContentAudienceGuard.readableObservations admitted for the reader, without results that an active erasure froze
-ResultRepository#findOutsideTeamReviews ONE_REVIEW the item trace's results; its SQL excludes TEAM reviews inline (source.audience IS DISTINCT FROM 'TEAM')
 ResultRepository#findPreviousComparable ONE_REVIEW the problem-lineage writer and the member comparison read one result's predecessor in its own lineage; reuse never crosses a team boundary
 ResultRepository#findReuseCandidate ONE_REVIEW reuse for the review being written, inside its lineage and its team (the review_item_team trigger)
 ResultRepository#findStoredIds ALL_ROWS NEVER_SERVED source authorization checks which result ids are still stored; it returns ids only
@@ -158,7 +157,7 @@ ReviewItemCopiedIdentityRepository#findCustody ALL_ROWS NEVER_SERVED source auth
 ReviewItemCopiedIdentityRepository#findPeopleOfResults ALL_ROWS NEVER_SERVED feedback preparation names everyone whom a result of the workspace copied when no receipt vouches for a piece; identities only, never shown
 ReviewItemRepository#countByWorkspaceIdAndReviewIdAndPracticeId ALL_ROWS NEVER_SERVED the scan store counts the pairs of the review it writes; a count, no text
 ReviewItemRepository#countEndedPracticesByJob ALL_ROWS NEVER_SERVED the assignment store counts ended practices of a job it writes; a count, no text
-ReviewItemRepository#coveragePairs ONE_REVIEW the file coverage of one review whose audience its route checked; pair states and paths of that review only
+ReviewItemRepository#coveragePairs ONE_REVIEW the file coverage of one review whose audience its route checked; pair states and paths of that review, whose result ids the guard (TEAM) or ResultFactsQuery.readableByStaff (any other) admits first
 ReviewItemRepository#endStates ALL_ROWS AGGREGATE_NO_TEXT review outcome meters: counts by state for metrics, no text and no outcome per review
 ReviewItemRepository#executablePracticeIds ALL_ROWS NEVER_SERVED the planner reads which practices of the review it runs can execute; ids only
 ReviewItemRepository#existsByWorkspaceIdAndReviewIdAndJobIdAndState ALL_ROWS NEVER_SERVED the assignment store checks for staged pairs of the review it writes
@@ -191,11 +190,9 @@ ReviewRepository#comparisonPairs ONE_REVIEW the scan comparison written at close
 ReviewRepository#existsNewerReviewTakingOverPractice ALL_ROWS NEVER_SERVED freshness asks whether a later review of the item takes the practice over; a boolean
 ReviewFeedbackCountQuery#ofReviews CHECKED_IN_JAVA ReviewSummaryQueryService emits feedback counts, through ReviewFeedbackCounts.byReview, only for a review with SHOWN content
 ReviewRepository#findSubmittedTeamReviewsWithResults ALL_ROWS NEVER_SERVED selects only the id, item and version of submitted team reviews for the shared read's version check
-ReviewRepository#itemResultCounts CHECKED_IN_JAVA ReviewSummaryQueryService shows outcome counts only for a review whose content state is SHOWN for the reader
 ReviewRepository#items ONE_REVIEW ScanReportItemsService.items reads the pairs of one scan after ScanReportService.requireShown
 ReviewRepository#problems ONE_REVIEW ScanReportItemsService.problemRows reads one scan's problems for the SARIF export after requireShown
 ReviewRepository#proofIds CHECKED_IN_JAVA ScanReportService counts open proofs of scans whose summaries show counts only for a SHOWN content state, and reads one scan's proofs after requireShown or while it writes its report
-ReviewRepository#scanResultCounts CHECKED_IN_JAVA ReviewSummaryQueryService shows outcome counts only for a review whose content state is SHOWN for the reader
 ReviewRepository#workspacesWithExpiredProof ALL_ROWS NEVER_SERVED retention finds the workspaces that hold expired proof
 ReviewFeedbackCountQuery#ofResults CHECKED_IN_JAVA ReviewResultQueryService passes, through ReviewFeedbackCounts.byResult, results it read with ResultQueryFilter.forStaff or that the guard admitted; the feedback_basis trigger keeps their feedback on their side
 ReviewResultListRepository#problemCounts CHECKED_IN_JAVA ReviewResultQueryService passes results it read with ResultQueryFilter.forStaff or that the guard admitted

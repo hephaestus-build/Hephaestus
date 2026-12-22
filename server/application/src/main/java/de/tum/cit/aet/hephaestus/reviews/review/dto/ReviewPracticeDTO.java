@@ -30,7 +30,13 @@ public record ReviewPracticeDTO(
         String reason,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewItemCountsDTO itemCounts,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewResultCountsDTO results,
+
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "The practice's outcome counts; null for a personal review, whose observations are"
+                        + " private")
+        @Nullable
+        ReviewResultCountsDTO results,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         PracticeScriptRunDTO script,

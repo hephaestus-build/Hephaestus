@@ -147,18 +147,26 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         """, nativeQuery = true)
     Optional<UUID> newestEventOccasionAtVersion(long workspaceId, long itemId, String version);
 
-    /** The result counts of item reviews, per review and practice: the results each review recorded. */
+    /**
+     * The result counts of item reviews, per review and practice: the results each review recorded, of those that
+     * {@link TeamAudience#STAFF_RESULT} admits.
+     */
     @Query(value = """
         SELECT r.review_id AS reviewId,r.practice_id AS practiceId,
           COUNT(*) FILTER(WHERE r.outcome='MET') AS met,
           COUNT(*) FILTER(WHERE r.outcome='NOT_MET') AS notMet,
           COUNT(*) FILTER(WHERE r.outcome='DOES_NOT_APPLY') AS doesNotApply,
           COUNT(*) FILTER(WHERE r.outcome='COULD_NOT_DETERMINE') AS couldNotDetermine
-        FROM result r WHERE r.workspace_id=:ws AND r.review_id IN (:ids) GROUP BY r.review_id,r.practice_id
+        FROM result r WHERE r.workspace_id=:ws AND r.review_id IN (:ids) AND\s""" + TeamAudience.STAFF_RESULT + """
+         GROUP BY r.review_id,r.practice_id
         """, nativeQuery = true)
-    List<PracticeResultCounts> itemResultCounts(long ws, Collection<UUID> ids);
+    List<PracticeResultCounts> itemResultCounts(
+            long ws, Collection<UUID> ids, String readableTeams, String endedReviews);
 
-    /** The result counts of scans, per review and practice: each result a member of the scan retains, once. */
+    /**
+     * The result counts of scans, per review and practice: each result a member of the scan retains, once, of those
+     * that {@link TeamAudience#STAFF_RESULT} admits.
+     */
     @Query(value = """
         SELECT m.review_id AS reviewId,r.practice_id AS practiceId,
           COUNT(DISTINCT r.id) FILTER(WHERE r.outcome='MET') AS met,
@@ -166,9 +174,11 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
           COUNT(DISTINCT r.id) FILTER(WHERE r.outcome='DOES_NOT_APPLY') AS doesNotApply,
           COUNT(DISTINCT r.id) FILTER(WHERE r.outcome='COULD_NOT_DETERMINE') AS couldNotDetermine
         FROM review_item m JOIN result r ON r.id=m.result_id AND r.workspace_id=m.workspace_id
-        WHERE m.workspace_id=:ws AND m.review_id IN (:ids) GROUP BY m.review_id,r.practice_id
+        WHERE m.workspace_id=:ws AND m.review_id IN (:ids) AND\s""" + TeamAudience.STAFF_RESULT + """
+         GROUP BY m.review_id,r.practice_id
         """, nativeQuery = true)
-    List<PracticeResultCounts> scanResultCounts(long ws, Collection<UUID> ids);
+    List<PracticeResultCounts> scanResultCounts(
+            long ws, Collection<UUID> ids, String readableTeams, String endedReviews);
 
     interface PracticeResultCounts extends ResultCounts {
         UUID getReviewId();

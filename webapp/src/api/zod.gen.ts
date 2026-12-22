@@ -5454,7 +5454,7 @@ export const zPracticeTraceEntry = z.object({
 	about: zAboutRole.nullable(),
 	feedbackMode: zFeedbackMode,
 	practiceSlug: z.string(),
-	results: zReviewResultCounts,
+	results: zReviewResultCounts.nullable(),
 	review: zReviewRef.nullable(),
 	reviewOn: zReviewOn,
 	withheldReasons: z.array(zReasonCount),
@@ -6186,7 +6186,7 @@ export const zReviewPractice = z.object({
 		.regex(/^[1-9][0-9]*$/)
 		.nullable(),
 	reason: z.string().nullable(),
-	results: zReviewResultCounts,
+	results: zReviewResultCounts.nullable(),
 	script: zPracticeScriptRun.nullable(),
 	status: zReviewPracticeStatus,
 });

@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportTestData;
@@ -48,9 +47,6 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     @Autowired
     ReviewIntegrationData data;
-
-    @Autowired
-    ResultMarkService marks;
 
     @Autowired
     WebTestClient http;
@@ -119,8 +115,8 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 var at = Instant.now();
                 // Each new review of the work replaces the claim the previous one held, as the store does.
                 if (!recorded.isEmpty()) data.end(recorded.getLast(), at);
-                var result =
-                        data.result(scenario, recorded.size() % 2 == 0 ? ResultOutcome.MET : ResultOutcome.NOT_MET, at);
+                var result = data.operationalResult(
+                        scenario, recorded.size() % 2 == 0 ? ResultOutcome.MET : ResultOutcome.NOT_MET, at);
                 // The first reviews pin one practice alongside, the later ones two.
                 pinAlongside(result, recorded.size() < 2 ? alongside.subList(0, 1) : alongside);
                 jobOfReview.put(result.getReviewId(), scriptRun(result));
@@ -332,7 +328,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRetainPinnedPracticeAndDeveloperFactsAfterRuntimeExpiry() {
-        var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var result = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.now());
         get("/practices/reviews")
                 .expectStatus()
                 .isOk()
@@ -734,18 +730,10 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldExcludeIncorrectProofFromPracticeFiltersAndRestoreItWhenTheMarkIsRemoved() {
+    void shouldFindAReviewByItsPracticeWhetherOrNotAPersonalObservationIsMarkedIncorrect() {
         var result = data.result(scenario, ResultOutcome.MET, Instant.now());
-        var mark = data.mark(result, ResultMarkKind.INCORRECT, scenarioAccountId);
-        String path = "/practices/reviews?practiceSlug=" + scenario.practice().getSlug();
-        get(path).expectStatus().isOk().expectBody().jsonPath("$.totalElements").isEqualTo(0);
-        marks.remove(
-                scenario.workspace().getId(),
-                result.getId(),
-                mark.getId(),
-                scenarioAccountId,
-                "The recorded proof is correct.");
-        get(path)
+        data.mark(result, ResultMarkKind.INCORRECT, scenarioAccountId);
+        get("/practices/reviews?practiceSlug=" + scenario.practice().getSlug())
                 .expectStatus()
                 .isOk()
                 .expectBody()

@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
+import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ItemEventDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
@@ -19,6 +20,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackModeQuery;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -50,7 +52,9 @@ public class ItemTraceQueryService {
     public ItemTraceDTO trace(long ws, long itemId, long readerAccountId) {
         var item = requireItem(ws, itemId);
         var history = reviewsForItem(ws, itemId, readerAccountId);
-        var resultRows = results.findOutsideTeamReviews(ws, itemId);
+        // The trace leaves team reviews out, so it reads no team's results.
+        var resultRows = results.findOfItemForStaff(
+                ws, itemId, TeamContent.NONE.teamsParameter(), TeamContent.NONE.endedReviewsParameter());
         var practiceRows = practices.inUseForKind(ws, new ItemKind(item.kind()));
         // Each review's assignments, the versions they pinned and each review's reference are read once for the trace.
         Map<UUID, Map<Long, ReviewPractice>> assignedByReview = new HashMap<>();
@@ -105,11 +109,12 @@ public class ItemTraceQueryService {
                             modes.getOrDefault(p.id(), FeedbackMode.OFF),
                             review == null ? null : refs.get(review.getId()),
                             assigned,
-                            resultRows.stream()
-                                    .filter(r -> r.getPracticeId() == p.id()
-                                            && (review == null
-                                                    || r.getReviewId().equals(review.getId())))
-                                    .toList()));
+                            review == null || review.getAudience() == ReviewAudience.PERSONAL
+                                    ? null
+                                    : resultRows.stream()
+                                            .filter(r -> r.getPracticeId() == p.id()
+                                                    && r.getReviewId().equals(review.getId()))
+                                            .toList()));
                 })
                 .filter(Objects::nonNull)
                 .toList();

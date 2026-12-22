@@ -24,6 +24,12 @@ export function withheldContentWords(state: ReviewContentState): string | undefi
 }
 
 /**
+ * What stands for the outcomes of a review whose content the read shows but whose outcome counts it
+ * leaves out: staff do not read a person's observations (ADR 0125).
+ */
+export const PERSONAL_OUTCOMES = "Observations from personal reviews stay private.";
+
+/**
  * Whether a read carries the review's times as they are. A HIDDEN read carries each time as the start
  * of its UTC day, and lists sort and filter it by that day (ADR 0125 decision 14): it names the day
  * only, never a clock time or a duration. A state this client does not know reads as HIDDEN.

@@ -1,0 +1,3 @@
+# #4966 (ADR 0125): a practice's outcome counts are null for a personal review, whose observations staff do not
+# read, so a zero never reads as a clean result. .changeset/staff-review-outcomes.md tells API clients.
+in API POST /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/cancel removed the required property `practices/items/results/doesNotApply` from the response with the `200` status

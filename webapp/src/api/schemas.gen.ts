@@ -12110,7 +12110,18 @@ export const PracticeTraceEntrySchema = {
 			type: "string",
 		},
 		results: {
-			$ref: "#/components/schemas/ReviewResultCounts",
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewResultCounts",
+					description:
+						"The outcome counts of the review; null without a review, and for a personal review, whose observations are private",
+				},
+				{
+					type: "null",
+				},
+			],
+			description:
+				"The outcome counts of the review; null without a review, and for a personal review, whose observations are private",
 		},
 		review: {
 			anyOf: [
@@ -15216,13 +15227,15 @@ export const ReviewSchema = {
 			anyOf: [
 				{
 					$ref: "#/components/schemas/ReviewResultCounts",
-					description: "The review's outcome counts; null unless contentState is SHOWN",
+					description:
+						"The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose observations are private",
 				},
 				{
 					type: "null",
 				},
 			],
-			description: "The review's outcome counts; null unless contentState is SHOWN",
+			description:
+				"The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose observations are private",
 		},
 		startedBy: {
 			anyOf: [
@@ -15921,13 +15934,15 @@ export const ReviewDetailSchema = {
 			anyOf: [
 				{
 					$ref: "#/components/schemas/ReviewResultCounts",
-					description: "The review's outcome counts; null unless contentState is SHOWN",
+					description:
+						"The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose observations are private",
 				},
 				{
 					type: "null",
 				},
 			],
-			description: "The review's outcome counts; null unless contentState is SHOWN",
+			description:
+				"The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose observations are private",
 		},
 		reviewedVersion: {
 			anyOf: [
@@ -16954,7 +16969,7 @@ export const ReviewPairSchema = {
 			type: ["string", "null"],
 			format: "uuid",
 			description:
-				"The observation of a judged pair, or the reused observation of a reused pair. Null for every other status, and for an observation of a team review that the reader may not read.",
+				"The observation of a judged pair, or the reused observation of a reused pair. Null for every other status, and for an observation that the reader may not read: one of a personal review, or of a team that the reader is not in.",
 		},
 		status: {
 			$ref: "#/components/schemas/ReviewPairStatus",
@@ -17020,7 +17035,18 @@ export const ReviewPracticeSchema = {
 			type: ["string", "null"],
 		},
 		results: {
-			$ref: "#/components/schemas/ReviewResultCounts",
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewResultCounts",
+					description:
+						"The practice's outcome counts; null for a personal review, whose observations are private",
+				},
+				{
+					type: "null",
+				},
+			],
+			description:
+				"The practice's outcome counts; null for a personal review, whose observations are private",
 		},
 		script: {
 			anyOf: [
@@ -18327,13 +18353,15 @@ export const ReviewSummarySchema = {
 			anyOf: [
 				{
 					$ref: "#/components/schemas/ReviewResultCounts",
-					description: "The review's outcome counts; null unless contentState is SHOWN",
+					description:
+						"The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose observations are private",
 				},
 				{
 					type: "null",
 				},
 			],
-			description: "The review's outcome counts; null unless contentState is SHOWN",
+			description:
+				"The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose observations are private",
 		},
 		reviewedVersion: {
 			anyOf: [

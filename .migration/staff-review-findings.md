@@ -11,7 +11,7 @@ If you use the Practice reviews API, expect shorter lists.
 Requests that read or mark a personal result or problem return 404.
 So does a trace that starts at a personal review, result or problem.
 Review traces of work and feedback leave out links to personal findings.
-The Reviews tab, the details of a piece of work and its API trace still list personal reviews with counts by outcome.
+The Reviews tab, the details of a piece of work and its API trace still list personal reviews.
 
 Existing marks stay in history and keep their effect.
 An incorrect mark on a personal observation still withholds the feedback that rests on it.

@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeAssignments;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeAssignments.AssignedPractice;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeVersionFacts;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository.CoveragePair;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCoverageFileDTO;
@@ -44,10 +45,12 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Which files a review covered, practice by practice (REVIEWS-CONTRACT § Coverage by file). A projection of the planned
  * pairs and of the inventory's exclusions; it stores nothing. The read costs the same number of statements for one file
- * as for ten thousand: one for the pairs, one for their paths, and the exclusions come with the review row.
+ * as for ten thousand: one for the pairs, one for their paths, and the exclusions come with the review row. The check
+ * of which observations the reader may read adds statements only when a pair has one.
  *
  * <p>A team review reads only for a reader whom the content audience guard admits (ADR 0167 decision 3). Every other
- * reader gets the answer of an unknown review, and a pair's observation stays null unless the guard admits it too.
+ * reader gets the answer of an unknown review, and a pair's observation stays null unless the guard admits it too. Of
+ * any other review, a pair names only an observation that Practice reviews shows to staff.
  */
 @Service
 @ConditionalOnServerRole
@@ -67,6 +70,7 @@ public class ReviewFileCoverageService {
     private final ItemIndexService items;
     private final ScanReportService scanReports;
     private final TeamReviewQueryService teamReviews;
+    private final ResultFactsQuery results;
 
     public ReviewFileCoverageDTO coverage(long workspaceId, UUID reviewId, long readerAccountId) {
         var review = reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
@@ -85,15 +89,13 @@ public class ReviewFileCoverageService {
                         .toList());
         // Read after the rows: a version that ended in between, and whose rows went, must not read as zero coverage.
         if (!contentStates.unavailable(workspaceId, List.of(review)).isEmpty()) return unavailable(review);
+        var resultIds = pairs.stream()
+                .map(CoveragePair::getResultId)
+                .filter(Objects::nonNull)
+                .toList();
         var readable = review.getAudience() == ReviewAudience.TEAM
-                ? readableObservations(
-                        workspaceId,
-                        pairs.stream()
-                                .map(CoveragePair::getResultId)
-                                .filter(Objects::nonNull)
-                                .toList(),
-                        readerAccountId)
-                : null;
+                ? readableObservations(workspaceId, resultIds, readerAccountId)
+                : results.readableByStaff(workspaceId, resultIds, TeamContent.NONE);
         var practicesById = labels.assignedPractices(
                 workspaceId,
                 Stream.concat(
@@ -166,7 +168,7 @@ public class ReviewFileCoverageService {
                 || audience.mayReadReview(review.getWorkspaceId(), review.getId(), readerAccountId);
     }
 
-    private static ReviewPairDTO pair(Review review, CoveragePair row, String slug, @Nullable Set<UUID> readable) {
+    private static ReviewPairDTO pair(Review review, CoveragePair row, String slug, Set<UUID> readable) {
         var status = ReviewPairStatus.of(
                 ReviewItemState.valueOf(row.getState()), review.getStatus().isTerminal());
         var stop = review.getStopReason();
@@ -180,7 +182,7 @@ public class ReviewFileCoverageService {
         var result = row.getResultId();
         boolean shownResult = (status == ReviewPairStatus.JUDGED || status == ReviewPairStatus.REUSED)
                 && result != null
-                && (readable == null || readable.contains(result));
+                && readable.contains(result);
         return new ReviewPairDTO(slug, status, reason, shownResult ? result : null);
     }
 

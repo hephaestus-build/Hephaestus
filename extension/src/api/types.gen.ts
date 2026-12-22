@@ -6144,7 +6144,10 @@ export type PracticeTraceEntry = {
 	about: AboutRole | null;
 	feedbackMode: FeedbackMode;
 	practiceSlug: string;
-	results: ReviewResultCounts;
+	/**
+	 * The outcome counts of the review; null without a review, and for a personal review, whose observations are private
+	 */
+	results: ReviewResultCounts | null;
 	review: ReviewRef | null;
 	reviewOn: ReviewOn;
 	withheldReasons: Array<ReasonCount>;
@@ -7419,7 +7422,7 @@ export type Review = {
 	practices: Array<ReviewPractice>;
 	progress: ReviewProgress | null;
 	/**
-	 * The review's outcome counts; null unless contentState is SHOWN
+	 * The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose observations are private
 	 */
 	results: ReviewResultCounts | null;
 	startedBy: ItemEvent | null;
@@ -7657,7 +7660,7 @@ export type ReviewDetail = {
 	practices: Array<ReviewPractice>;
 	progress: ReviewProgress | null;
 	/**
-	 * The review's outcome counts; null unless contentState is SHOWN
+	 * The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose observations are private
 	 */
 	results: ReviewResultCounts | null;
 	reviewedVersion: ReviewedVersion | null;
@@ -7981,7 +7984,7 @@ export type ReviewPair = {
 	 */
 	reason: string | null;
 	/**
-	 * The observation of a judged pair, or the reused observation of a reused pair. Null for every other status, and for an observation of a team review that the reader may not read.
+	 * The observation of a judged pair, or the reused observation of a reused pair. Null for every other status, and for an observation that the reader may not read: one of a personal review, or of a team that the reader is not in.
 	 */
 	resultId: string | null;
 	status: ReviewPairStatus;
@@ -8008,7 +8011,10 @@ export type ReviewPractice = {
 	practiceSlug: string;
 	practiceVersionId: string | null;
 	reason: string | null;
-	results: ReviewResultCounts;
+	/**
+	 * The practice's outcome counts; null for a personal review, whose observations are private
+	 */
+	results: ReviewResultCounts | null;
 	script: PracticeScriptRun | null;
 	status: ReviewPracticeStatus;
 };
@@ -8371,7 +8377,7 @@ export type ReviewSummary = {
 	practices: Array<ReviewPractice>;
 	progress: ReviewProgress | null;
 	/**
-	 * The review's outcome counts; null unless contentState is SHOWN
+	 * The review's outcome counts; null unless contentState is SHOWN, and for a personal review, whose observations are private
 	 */
 	results: ReviewResultCounts | null;
 	reviewedVersion: ReviewedVersion | null;

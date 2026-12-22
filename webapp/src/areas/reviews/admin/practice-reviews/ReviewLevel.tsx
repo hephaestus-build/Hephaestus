@@ -22,7 +22,11 @@ import type {
 	FileCoverageState,
 	FileCoverageTreeProps,
 } from "@/areas/reviews/review-coverage/FileCoverageTree";
-import { showsTimes, withheldContentWords } from "@/areas/reviews/vocabulary/review-content-state";
+import {
+	PERSONAL_OUTCOMES,
+	showsTimes,
+	withheldContentWords,
+} from "@/areas/reviews/vocabulary/review-content-state";
 import { DotSeparator } from "@/components/common/DotSeparator";
 import { InlineLink } from "@/components/common/InlineLink";
 import type { PanelState } from "@/components/common/panel-state";
@@ -487,7 +491,9 @@ function ReviewWhat({
 			</ReviewFact>
 			<ReviewFact label="Observations">
 				{review.results === null ? (
-					<span className="text-muted-foreground">{withheldContentWords(review.contentState)}</span>
+					<span className="text-muted-foreground">
+						{withheldContentWords(review.contentState) ?? PERSONAL_OUTCOMES}
+					</span>
 				) : (
 					<ResultCountLinks
 						workspaceSlug={workspaceSlug}
@@ -634,12 +640,15 @@ function ReviewPracticeList({
 			</p>
 		);
 	}
-	// The same Done on every row says nothing; the results line already shows each one finished.
-	const showStatus = review.practices.some((practice) => practice.status !== "DONE");
+	// The same Done on every row says nothing where the results line already shows each one finished.
+	const showStatus = review.practices.some(
+		(practice) => practice.status !== "DONE" || practice.results === null,
+	);
 	return (
 		<ul aria-label="Every practice in this review" className="divide-y rounded-xl border">
 			{review.practices.map((practice) => {
-				const recorded = hasResults(practice.results);
+				const { results } = practice;
+				const recorded = results !== null && hasResults(results);
 				const reason = practiceReason(practice);
 				return (
 					<li
@@ -665,11 +674,11 @@ function ReviewPracticeList({
 								{practice.status !== "DONE" && recorded && (
 									<span>Observations recorded so far</span>
 								)}
-								{(practice.status === "DONE" || recorded) && (
+								{results !== null && (practice.status === "DONE" || recorded) && (
 									<span>
 										<ResultCountLinks
 											workspaceSlug={workspaceSlug}
-											counts={practice.results}
+											counts={results}
 											scope={{ reviewId: review.id, practiceSlug: [practice.practiceSlug] }}
 											practiceName={practice.practiceName}
 											empty="No observations"
