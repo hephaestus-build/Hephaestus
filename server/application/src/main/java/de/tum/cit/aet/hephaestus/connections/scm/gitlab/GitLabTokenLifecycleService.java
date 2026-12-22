@@ -7,8 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitLabTokenMetadata;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.TokenMetadata;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
@@ -17,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabTokenRotationClient.Credentials;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabTokenRotationClient.RotatedToken;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabTokenRotationClient.TokenInfo;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -220,7 +220,7 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
         var connection = admitted.get();
         var config = (GitLabConfig) connection.getConfig();
         connection.setConfig(config.withTokenMetadata(
-                new GitLabTokenMetadata(rotated == null ? info.expiresAt() : rotated.expiresAt(), clock.instant())));
+                new TokenMetadata(rotated == null ? info.expiresAt() : rotated.expiresAt(), clock.instant())));
         if (rotated == null) health.observe(workspaceId, check.credentials().token(), false);
         health.expiring(workspaceId, rotated == null && expiring);
     }
@@ -246,8 +246,7 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
             if (info != null
                     && connection.getLifecycleGeneration() == check.fence().lifecycleGeneration()
                     && connection.getConfig() instanceof GitLabConfig config)
-                connection.setConfig(
-                        config.withTokenMetadata(new GitLabTokenMetadata(info.expiresAt(), clock.instant())));
+                connection.setConfig(config.withTokenMetadata(new TokenMetadata(info.expiresAt(), clock.instant())));
             switch (signal) {
                 case REFUSED -> health.observe(workspaceId, check.credentials().token(), true);
                 case EXPIRING -> health.expiring(workspaceId, true);

@@ -30,7 +30,6 @@ import de.tum.cit.aet.hephaestus.connections.api.HookSet.Target;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Install;
 import de.tum.cit.aet.hephaestus.connections.outline.StoredOutlineSubscriptions.Created;
@@ -131,7 +130,7 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
     }
 
     private static ConnectionSnapshot snapshot(long connectionId) {
-        return new ConnectionSnapshot(connectionId, 0L, new ConnectionConfig.OutlineConfig(SERVER_URL));
+        return new ConnectionSnapshot(connectionId, 0L, new OutlineConfig(SERVER_URL));
     }
 
     private void stubCreateReturning(String subscriptionId) {

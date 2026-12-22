@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -224,11 +225,8 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
     }
 
     private Connection activeConnectionWithCredentials() throws Exception {
-        Connection connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITHUB,
-                "100",
-                new ConnectionConfig.GitHubAppConfig(100L, null, null));
+        Connection connection =
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, "100", new GitHubAppConfig(100L, null, null));
         Field id = Connection.class.getDeclaredField("id");
         id.setAccessible(true);
         id.set(connection, 55L);

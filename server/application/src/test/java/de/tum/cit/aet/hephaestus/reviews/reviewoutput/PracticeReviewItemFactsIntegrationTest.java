@@ -10,6 +10,8 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -135,8 +137,8 @@ class PracticeReviewItemFactsIntegrationTest extends BaseIntegrationTest {
                 .findByTypeAndServerUrl(type, origin)
                 .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(type, origin)));
         ConnectionConfig config = type == IdentityProviderType.GITHUB
-                ? new ConnectionConfig.GitHubAppConfig(123L, "pilot", null)
-                : new ConnectionConfig.GitLabConfig(origin, 42L, null);
+                ? new GitHubAppConfig(123L, "pilot", null)
+                : new GitLabConfig(origin, 42L, null);
         var connection = new Connection(scenario.workspace().getId(), provider.kind(), "pilot", config);
 
         ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);

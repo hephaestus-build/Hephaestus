@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.connections.api.HookSet;
 import de.tum.cit.aet.hephaestus.connections.api.HookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
@@ -28,6 +27,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Re
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookInfo;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabProjectExclusions;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -202,7 +203,7 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
                     workspace.getId(),
                     IntegrationKind.GITLAB,
                     ORIGIN.equals(origin) ? Long.toString(groupId) : origin + "/" + groupId,
-                    new ConnectionConfig.GitLabConfig(origin, groupId, null));
+                    new GitLabConfig(origin, groupId, null));
 
             connection.setCredentials(new BearerToken("project-hook-token", null), converter);
             ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
@@ -321,19 +322,16 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
 
     /** A concurrent change to the connection, which supersedes its open registrations. */
     private void change(Connection owner) {
-        configure(
-                owner,
-                config -> config.withProjectExclusions(
-                        new ConnectionConfig.GitLabProjectExclusions(Set.of(999L), Map.of())));
+        configure(owner, config -> config.withProjectExclusions(new GitLabProjectExclusions(Set.of(999L), Map.of())));
     }
 
     /** Another writer's change to the stored settings, without a new lifecycle or credential generation. */
-    private void configure(Connection owner, UnaryOperator<ConnectionConfig.GitLabConfig> update) {
+    private void configure(Connection owner, UnaryOperator<GitLabConfig> update) {
         transactions.executeWithoutResult(status -> {
             Connection current = connections
                     .findByIdAndWorkspaceId(owner.getId(), owner.getWorkspaceId())
                     .orElseThrow();
-            current.setConfig(update.apply((ConnectionConfig.GitLabConfig) current.getConfig()));
+            current.setConfig(update.apply((GitLabConfig) current.getConfig()));
             connections.saveAndFlush(current);
         });
     }
@@ -560,7 +558,7 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
         UUID intent = createNext(owner, 7L, 50L);
         Resource late = projectHook(7L, 50L, NEXT_HASH);
         // Another group now; a removal under it would look for the hook in the wrong place.
-        configure(owner, config -> new ConnectionConfig.GitLabConfig(ORIGIN, groupId + 1, null));
+        configure(owner, config -> new GitLabConfig(ORIGIN, groupId + 1, null));
 
         assertThat(registrations.completeRegistration(
                         owner.getWorkspaceId(),

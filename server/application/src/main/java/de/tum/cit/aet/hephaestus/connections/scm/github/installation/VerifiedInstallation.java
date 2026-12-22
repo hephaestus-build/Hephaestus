@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.connections.scm.github.installation;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization.Completed;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization.Evidence;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.InstallationData;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 
 /** An installation as GitHub described it to the app itself, not to the person. */

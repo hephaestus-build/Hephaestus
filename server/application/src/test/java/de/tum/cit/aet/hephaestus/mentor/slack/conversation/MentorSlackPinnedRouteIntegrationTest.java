@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerTok
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -31,6 +30,7 @@ import de.tum.cit.aet.hephaestus.connections.oauth.OAuthCallbackService;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackBots;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackCredentialProvider;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
@@ -367,10 +367,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
         memberships.createMembership(workspace, account, WorkspaceRole.MEMBER);
         long connection = Objects.requireNonNull(connections
                 .saveAndFlush(new Connection(
-                        workspace.getId(),
-                        IntegrationKind.SLACK,
-                        null,
-                        new ConnectionConfig.SlackConfig(null, null, null)))
+                        workspace.getId(), IntegrationKind.SLACK, null, new SlackConfig(null, null, null)))
                 .getId());
         install(connection, team, "first-token-" + suffix);
         var binding = new Binding(workspaceId, connection, team);
@@ -455,10 +452,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
 
     private Connection slackConnection(Workspace workspace, String team, String token) {
         var connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.SLACK,
-                team,
-                new ConnectionConfig.SlackConfig(team, "UBOT", null, null, null));
+                workspace.getId(), IntegrationKind.SLACK, team, new SlackConfig(team, "UBOT", null, null, null));
         connection.setCredentials(new BearerToken(token, null), converter);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         return connections.saveAndFlush(connection);

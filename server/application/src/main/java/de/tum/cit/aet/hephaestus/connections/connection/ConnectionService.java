@@ -44,12 +44,8 @@ public class ConnectionService {
     }
 
     @Transactional(readOnly = true)
-    public Optional<ConnectionConfig.GitLabConfig> findActiveGitLabConfig(long workspaceId) {
-        return connectionRepository
-                .findActive(workspaceId, IntegrationKind.GITLAB)
-                .map(Connection::getConfig)
-                .filter(c -> c instanceof ConnectionConfig.GitLabConfig)
-                .map(c -> (ConnectionConfig.GitLabConfig) c);
+    public Optional<ConnectionConfig> findActiveConfig(long workspaceId, IntegrationKind kind) {
+        return connectionRepository.findActive(workspaceId, kind).map(Connection::getConfig);
     }
 
     /**

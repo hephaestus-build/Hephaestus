@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.scm.gitlab;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;

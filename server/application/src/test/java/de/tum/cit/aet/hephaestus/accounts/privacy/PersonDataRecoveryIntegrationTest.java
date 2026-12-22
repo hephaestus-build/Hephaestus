@@ -54,9 +54,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestrictedRowRepair;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -3012,8 +3012,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 .findByTypeAndServerUrl(IdentityProviderType.OUTLINE, server)
                 .isEmpty()) inventory.saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, server));
         Workspace workspace = workspace("recovery-team-wiki");
-        var outline = new Connection(
-                workspace.getId(), IntegrationKind.OUTLINE, team, new ConnectionConfig.OutlineConfig(server));
+        var outline = new Connection(workspace.getId(), IntegrationKind.OUTLINE, team, new OutlineConfig(server));
 
         ConnectionFixtures.reachState(outline, IntegrationState.ACTIVE);
         long connectionId = Objects.requireNonNull(

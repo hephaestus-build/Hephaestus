@@ -21,7 +21,10 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredential;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
@@ -356,7 +359,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(projects.syncProject(own.getId(), NAME)).isEmpty();
         assertThat(repositories.findByNameWithOwnerAndProviderId(NAME, sourceProviderId))
                 .isEmpty();
-        var bound = (ConnectionConfig.GitLabConfig)
+        var bound = (GitLabConfig)
                 connections.findById(connection.getId()).orElseThrow().getConfig();
         assertThat(bound.projectExclusions().nativeIds()).containsExactly(NATIVE_ID);
 
@@ -403,7 +406,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         assertThatThrownBy(() -> monitorService.addRepositoryToMonitor(own.getWorkspaceSlug(), NAME))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Canonical lookup unavailable");
-        var current = (ConnectionConfig.GitLabConfig)
+        var current = (GitLabConfig)
                 connections.findById(connection.getId()).orElseThrow().getConfig();
         assertThat(current.projectExclusions().nativeIds()).containsExactly(NATIVE_ID);
         assertThat(monitors.findByWorkspaceIdAndNameWithOwner(own.getId(), NAME))
@@ -430,7 +433,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         var current =
                 monitors.findByWorkspaceIdAndNameWithOwner(own.getId(), NAME).orElseThrow();
         assertThat(current.getNativeId()).isEqualTo(NATIVE_ID);
-        var included = (ConnectionConfig.GitLabConfig)
+        var included = (GitLabConfig)
                 connections.findById(connection.getId()).orElseThrow().getConfig();
         assertThat(included.projectExclusions().nativeIds()).isEmpty();
         Repository recreated = projects.syncProject(own.getId(), NAME).orElseThrow();
@@ -478,7 +481,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                         .orElseThrow()
                         .getNativeId())
                 .isEqualTo(NATIVE_ID);
-        var included = (ConnectionConfig.GitLabConfig)
+        var included = (GitLabConfig)
                 connections.findById(connection.getId()).orElseThrow().getConfig();
         assertThat(included.projectExclusions().nativeIds()).isEmpty();
         assertThat(included.projectExclusions().stopReceipt(NATIVE_ID)).isEmpty();
@@ -511,7 +514,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 var cached = connections
                         .findByIdAndWorkspaceId(connection.getId(), own.getId())
                         .orElseThrow();
-                assertThat(((ConnectionConfig.GitLabConfig) cached.getConfig())
+                assertThat(((GitLabConfig) cached.getConfig())
                                 .projectExclusions()
                                 .nativeIds())
                         .isEmpty();
@@ -520,7 +523,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 return connectionSettings.update(
                         own.getId(),
                         IntegrationKind.GITLAB,
-                        config -> ((ConnectionConfig.GitLabConfig) config)
+                        config -> ((GitLabConfig) config)
                                 .withWebhookFailure(ConnectionConfig.WebhookFailure.CONNECTION_ERROR));
             }));
             try {
@@ -528,7 +531,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), NAME);
                 resume.complete(true);
                 assertThat(writer.get(20, TimeUnit.SECONDS)).isPresent();
-                var saved = (ConnectionConfig.GitLabConfig)
+                var saved = (GitLabConfig)
                         connections.findById(connection.getId()).orElseThrow().getConfig();
                 assertThat(saved.webhookFailure()).isEqualTo(ConnectionConfig.WebhookFailure.CONNECTION_ERROR);
                 assertThat(saved.projectExclusions().nativeIds()).containsExactly(NATIVE_ID);
@@ -712,9 +715,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         Connection connection = connect(own, source);
         connect(other, source);
         connectionSettings.update(
-                own.getId(),
-                IntegrationKind.GITLAB,
-                config -> ((ConnectionConfig.GitLabConfig) config).withGitlabGroupId(42L));
+                own.getId(), IntegrationKind.GITLAB, config -> ((GitLabConfig) config).withGitlabGroupId(42L));
         repository(source, NATIVE_ID, NAME);
         monitor(own, NATIVE_ID);
         monitor(other, NATIVE_ID);
@@ -1017,10 +1018,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 new IdentityProvider(IdentityProviderType.GITHUB, "https://enterprise.example.test"));
         repository(enterprise, NATIVE_ID, NAME);
         Connection pending = connections.saveAndFlush(new Connection(
-                workspace.getId(),
-                IntegrationKind.GITHUB,
-                "pat",
-                new ConnectionConfig.GitHubPatConfig("shared-org", null)));
+                workspace.getId(), IntegrationKind.GITHUB, "pat", new GitHubPatConfig("shared-org", null)));
         Connection active = ConnectionFixtures.connect(connectionLifecycle, pending);
         monitor(workspace, NATIVE_ID);
         Issue work = issue(mine);
@@ -1111,7 +1109,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 workspace.getId(),
                 IntegrationKind.GITLAB,
                 old.getServerUrl(),
-                new ConnectionConfig.GitLabConfig(old.getServerUrl(), 42L, null)));
+                new GitLabConfig(old.getServerUrl(), 42L, null)));
         monitor(workspace, NATIVE_ID);
         assertThat(repositories.findAllByWorkspaceMonitors(workspace.getId())).isEmpty();
         assertNoWorkFacts(workspace, issue(oldRepository));
@@ -1136,7 +1134,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 Long.toString(installationId),
-                new ConnectionConfig.GitHubAppConfig(installationId, "shared-org", null)));
+                new GitHubAppConfig(installationId, "shared-org", null)));
         ConnectionFixtures.connect(connectionLifecycle, pending);
         RepositoryToMonitor monitor = monitor(workspace, NATIVE_ID + 1);
         monitorService.removeRepositoryMonitorForInstallation(installationId, NAME, NATIVE_ID);
@@ -1400,7 +1398,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 workspace.getId(),
                 IntegrationKind.GITLAB,
                 provider.getServerUrl(),
-                new ConnectionConfig.GitLabConfig(provider.getServerUrl(), 42L, null));
+                new GitLabConfig(provider.getServerUrl(), 42L, null));
         // A synthetic token, so an explicit Add can ask GitLab with the token and server its connection stores.
         String token = "synthetic-token-" + workspace.getWorkspaceSlug();
         unsaved.setCredentials(new BearerToken(token, null), credentialConverter);

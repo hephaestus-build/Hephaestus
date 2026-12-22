@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
 import de.tum.cit.aet.hephaestus.connections.api.HeldConnection;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.scm.github.InstallationConnections;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -254,7 +255,7 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
                 workspace.getId(),
                 IntegrationKind.SLACK,
                 "T-" + suffix,
-                new ConnectionConfig.SlackConfig("T-" + suffix, "Engineering", null));
+                new SlackConfig("T-" + suffix, "Engineering", null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection.setDisplayName("Before the lock");
         return connections.saveAndFlush(connection);

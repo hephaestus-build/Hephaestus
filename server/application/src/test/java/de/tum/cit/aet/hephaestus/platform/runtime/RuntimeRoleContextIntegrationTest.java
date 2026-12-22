@@ -21,12 +21,12 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.ReviewSandboxDefaults;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.GitHubInstallationReconciler;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackRemoval;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.webhook.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookPayloadSizeFilter;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentBlocks;
@@ -345,8 +345,8 @@ class RuntimeRoleContextIntegrationTest {
         String team = "TROLECONSENT";
         String actor = "UROLEACTOR";
         String otherMember = "UROLEOTHER";
-        var connection = new Connection(
-                workspace.getId(), IntegrationKind.SLACK, team, new ConnectionConfig.SlackConfig(team, null, null));
+        var connection =
+                new Connection(workspace.getId(), IntegrationKind.SLACK, team, new SlackConfig(team, null, null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         application.getBean(ConnectionRepository.class).saveAndFlush(connection);
         linkSlackMember(application, workspace, team, actor);

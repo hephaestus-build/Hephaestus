@@ -9,11 +9,11 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.SyncConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionBusyException;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -94,10 +94,7 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
                 AccountType.ORG,
                 owner);
         connection = connectionRepository.save(new Connection(
-                workspace.getId(),
-                IntegrationKind.GITHUB,
-                "200",
-                new ConnectionConfig.GitHubAppConfig(200L, "sync-index-org", null)));
+                workspace.getId(), IntegrationKind.GITHUB, "200", new GitHubAppConfig(200L, "sync-index-org", null)));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection = connectionRepository.save(connection);
     }

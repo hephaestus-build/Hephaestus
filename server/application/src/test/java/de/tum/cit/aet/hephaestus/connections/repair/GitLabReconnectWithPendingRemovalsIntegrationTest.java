@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.connections.api.HookSet;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAdminService;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
@@ -25,6 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.Connect
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookInfo;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.connect.GitLabConnectionStrategy;
@@ -203,10 +203,7 @@ class GitLabReconnectWithPendingRemovalsIntegrationTest extends BaseIntegrationT
             var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
                     "reconnect-" + UUID.randomUUID().toString().substring(0, 8)));
             Connection connection = new Connection(
-                    workspace.getId(),
-                    IntegrationKind.GITLAB,
-                    ORIGIN,
-                    new ConnectionConfig.GitLabConfig(ORIGIN, groupId, null));
+                    workspace.getId(), IntegrationKind.GITLAB, ORIGIN, new GitLabConfig(ORIGIN, groupId, null));
             connection.setCredentials(new BearerToken(REFUSED_TOKEN, null), converter);
             ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
             connection = connections.saveAndFlush(connection);

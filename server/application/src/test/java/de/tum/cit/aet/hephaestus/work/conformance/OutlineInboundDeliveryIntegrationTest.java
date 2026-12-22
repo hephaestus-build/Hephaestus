@@ -7,9 +7,9 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerTok
 import de.tum.cit.aet.hephaestus.connections.api.HookSet;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineRouteCredential;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
@@ -46,7 +46,7 @@ class OutlineInboundDeliveryIntegrationTest extends InboundDeliveryContract {
 
     @Override
     Connection connection(Workspace workspace) {
-        var connection = connection(workspace, ORIGIN, new ConnectionConfig.OutlineConfig(ORIGIN));
+        var connection = connection(workspace, ORIGIN, new OutlineConfig(ORIGIN));
         connection.setCredentials(new BearerToken("synthetic-token", null), credentials);
         return connection;
     }

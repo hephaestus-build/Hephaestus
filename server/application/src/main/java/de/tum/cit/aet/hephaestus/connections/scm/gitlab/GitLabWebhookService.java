@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.connections.api.HookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.WebhookFailure;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
@@ -18,6 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.Deli
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.HookParent;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookInfo;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.metrics.GitLabConnectionMetrics;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
@@ -279,7 +279,9 @@ public class GitLabWebhookService implements GitLabSyncSetup {
     private WebhookSetupResult reconcile(SourceAccount workspace, boolean verify) {
         // The generations come first, so they are never newer than the settings that this reconcile acts on.
         Optional<Connection> connection = connectionService.findActive(workspace.id(), IntegrationKind.GITLAB);
-        Optional<GitLabConfig> configOpt = connectionService.findActiveGitLabConfig(workspace.id());
+        Optional<GitLabConfig> configOpt = connectionService
+                .findActiveConfig(workspace.id(), IntegrationKind.GITLAB)
+                .map(GitLabConfig.class::cast);
         if (configOpt.isEmpty() || connection.isEmpty()) {
             return WebhookSetupResult.skipped(WebhookSetupResult.Reason.NOT_GITLAB);
         }

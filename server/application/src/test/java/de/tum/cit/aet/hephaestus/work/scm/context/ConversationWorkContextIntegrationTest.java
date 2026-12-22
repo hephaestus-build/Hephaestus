@@ -10,9 +10,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.mentor.context.providers.conversation.UserContentSource;
 import de.tum.cit.aet.hephaestus.mentor.context.providers.conversation.WorkspaceContentSource;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -157,10 +157,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         tutor = userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "coach", instance));
         workspace = createWorkspace("work-context", "Work context", "work-context", AccountType.ORG, student);
         Connection connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITLAB,
-                "GITLAB",
-                new ConnectionConfig.GitLabConfig(INSTANCE, 42L, null));
+                workspace.getId(), IntegrationKind.GITLAB, "GITLAB", new GitLabConfig(INSTANCE, 42L, null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connectionRepository.saveAndFlush(connection);
         course = monitored("context/course");

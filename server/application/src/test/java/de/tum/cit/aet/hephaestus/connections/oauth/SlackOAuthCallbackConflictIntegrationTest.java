@@ -13,11 +13,11 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAuditRows;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenCheck;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthClient.OAuthV2Access;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthException;
@@ -216,8 +216,8 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
         Connection refreshed = reauthorize(workspace, admin, existing);
 
         assertThat(refreshed.getConfig())
-                .isEqualTo(new ConnectionConfig.SlackConfig(
-                        team, "U-BOT", SlackTokenCheck.fingerprint("xoxb-test"), "Intro Course", 90));
+                .isEqualTo(
+                        new SlackConfig(team, "U-BOT", SlackTokenCheck.fingerprint("xoxb-test"), "Intro Course", 90));
     }
 
     @Test
@@ -280,8 +280,8 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
         Connection revived = reauthorize(workspace, admin, existing);
 
         assertThat(revived.getConfig())
-                .isEqualTo(new ConnectionConfig.SlackConfig(
-                        team, "U-BOT", SlackTokenCheck.fingerprint("xoxb-test"), "Intro Course", null));
+                .isEqualTo(
+                        new SlackConfig(team, "U-BOT", SlackTokenCheck.fingerprint("xoxb-test"), "Intro Course", null));
     }
 
     @Test
@@ -644,10 +644,7 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
 
     private Connection connectSlack(Workspace workspace, IntegrationState state, @Nullable Integer retentionDays) {
         Connection connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.SLACK,
-                team,
-                new ConnectionConfig.SlackConfig(team, null, retentionDays));
+                workspace.getId(), IntegrationKind.SLACK, team, new SlackConfig(team, null, retentionDays));
         ConnectionFixtures.reachState(connection, state);
         return connectionRepository.save(connection);
     }

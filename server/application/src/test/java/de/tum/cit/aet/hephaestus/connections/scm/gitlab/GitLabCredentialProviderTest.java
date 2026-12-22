@@ -10,10 +10,10 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.Credentia
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.CredentialReaders;
 import java.util.Optional;
@@ -71,9 +71,6 @@ class GitLabCredentialProviderTest extends BaseUnitTest {
 
     private static Connection newGitlabConnection(long workspaceId) {
         return new Connection(
-                workspaceId,
-                IntegrationKind.GITLAB,
-                "200",
-                new ConnectionConfig.GitLabConfig("https://gitlab.example.com", 200L, null));
+                workspaceId, IntegrationKind.GITLAB, "200", new GitLabConfig("https://gitlab.example.com", 200L, null));
     }
 }

@@ -7,8 +7,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
@@ -58,7 +58,7 @@ class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
         return connection(
                 workspace,
                 Long.toString(id),
-                new ConnectionConfig.GitHubAppConfig(id, workspace.getAccountLogin(), "https://github.com"));
+                new GitHubAppConfig(id, workspace.getAccountLogin(), "https://github.com"));
     }
 
     @Override

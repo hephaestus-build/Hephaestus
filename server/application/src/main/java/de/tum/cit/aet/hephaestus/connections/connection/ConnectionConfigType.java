@@ -12,9 +12,11 @@ import org.hibernate.metamodel.spi.ValueAccess;
 import org.hibernate.type.SqlTypes;
 import org.hibernate.usertype.CompositeUserType;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.jsontype.NamedType;
 
 /**
  * Stores a {@link ConnectionConfig} as typed columns for the provider's address and IDs, and its other settings as JSON.
@@ -22,6 +24,8 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>The stored JSON holds no key that has a column, and it names its record in {@code mode}. An older server looks for
  * {@code type}, so it fails on such a row. Without that difference, it would read a GitHub Enterprise connection as one
  * on github.com.
+ *
+ * <p>Hibernate asks Spring for this type ({@code hibernate.cdi.extensions}), so it knows the settings of every tool.
  */
 class ConnectionConfigType implements CompositeUserType<ConnectionConfig> {
 
@@ -65,14 +69,25 @@ class ConnectionConfigType implements CompositeUserType<ConnectionConfig> {
 
     private static final TypeReference<Map<String, Object>> KEYS = new TypeReference<>() {};
 
-    private static final JsonMapper MAPPER = JsonMapper.builder()
-            .changeDefaultPropertyInclusion(inclusion -> inclusion.withValueInclusion(JsonInclude.Include.NON_NULL))
-            .enable(DeserializationFeature.USE_LONG_FOR_INTS)
-            .build();
+    private final JsonMapper mapper;
+
+    /** For a tool that reads only the columns, such as the comparison of the schema. It can read no settings. */
+    ConnectionConfigType() {
+        this(List.of());
+    }
+
+    @Autowired
+    ConnectionConfigType(List<ConnectionSettingsType> types) {
+        var builder = JsonMapper.builder()
+                .changeDefaultPropertyInclusion(inclusion -> inclusion.withValueInclusion(JsonInclude.Include.NON_NULL))
+                .enable(DeserializationFeature.USE_LONG_FOR_INTS);
+        types.forEach(type -> builder.registerSubtypes(new NamedType(type.settings(), type.storedName())));
+        mapper = builder.build();
+    }
 
     @Override
     public @Nullable Object getPropertyValue(ConnectionConfig config, int attribute) {
-        Map<String, Object> keys = MAPPER.convertValue(config, KEYS);
+        Map<String, Object> keys = mapper.convertValue(config, KEYS);
         if (attribute != SETTINGS) return keys.get(ATTRIBUTES.get(attribute));
         ATTRIBUTES.forEach(keys::remove);
         keys.put("mode", Objects.requireNonNull(keys.remove("type")));
@@ -82,12 +97,12 @@ class ConnectionConfigType implements CompositeUserType<ConnectionConfig> {
     @Override
     public ConnectionConfig instantiate(ValueAccess values) {
         Map<String, @Nullable Object> keys = new HashMap<>();
-        MAPPER.convertValue(values.getValue(SETTINGS, Map.class), KEYS).forEach(keys::put);
+        mapper.convertValue(values.getValue(SETTINGS, Map.class), KEYS).forEach(keys::put);
         keys.put("type", keys.remove("mode"));
         for (int attribute = 0; attribute < ATTRIBUTES.size(); attribute++) {
             if (attribute != SETTINGS) keys.put(ATTRIBUTES.get(attribute), values.getValue(attribute, Object.class));
         }
-        ConnectionConfig config = MAPPER.convertValue(keys, ConnectionConfig.class);
+        ConnectionConfig config = mapper.convertValue(keys, ConnectionConfig.class);
         // A config without an address can mean github.com. A row without one is broken, so its token must not go there.
         if (!Objects.equals(config.configuredUrl(), keys.get("serverUrl")))
             throw new IllegalStateException("A stored connection does not name its server");
@@ -126,12 +141,12 @@ class ConnectionConfigType implements CompositeUserType<ConnectionConfig> {
 
     @Override
     public Serializable disassemble(ConnectionConfig config) {
-        return MAPPER.writeValueAsString(config);
+        return mapper.writeValueAsString(config);
     }
 
     @Override
     public ConnectionConfig assemble(Serializable cached, Object owner) {
-        return MAPPER.readValue((String) cached, ConnectionConfig.class);
+        return mapper.readValue((String) cached, ConnectionConfig.class);
     }
 
     @Override

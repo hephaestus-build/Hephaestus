@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.figma.FigmaConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ActiveSyncJobFence;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
@@ -31,6 +32,10 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.Connect
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.PreconditionFailedException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
@@ -212,7 +217,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
     /** The hooks of the earlier lifetime wait for their removal. The new one must not claim them. */
     @Test
     void shouldForgetTheHooksOfTheEarlierLifetimeBeforeAReconnectIsActive() {
-        var config = new ConnectionConfig.GitLabConfig("https://gitlab.example", 12L, null);
+        var config = new GitLabConfig("https://gitlab.example", 12L, null);
         Connection connection = connection(56L, IntegrationKind.GITLAB, config);
         ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
         var stateAtTheForgetting = new AtomicReference<IntegrationState>();
@@ -281,8 +286,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
 
     @Test
     void shouldFindTheReferencedConnectionByItsIdAfterItEnded() {
-        Connection connection =
-                connection(58L, IntegrationKind.SLACK, new ConnectionConfig.SlackConfig("team-1", "Acme", null));
+        Connection connection = connection(58L, IntegrationKind.SLACK, new SlackConfig("team-1", "Acme", null));
         ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
         IntegrationRef ref = connection.toRef();
 
@@ -326,7 +330,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
 
     @Test
     void disconnectsAStoredFigmaConnectionUnderTheJobFenceWithoutProviderTeardown() {
-        var stored = connection(55L, IntegrationKind.FIGMA, new ConnectionConfig.FigmaConfig());
+        var stored = connection(55L, IntegrationKind.FIGMA, new FigmaConfig());
         connectionLifecycle.disconnect(stored, adminCause(), null);
         assertThat(stored.getState()).isEqualTo(IntegrationState.UNINSTALLED);
         verify(activeSyncJobs).requestCancelForTeardown(workspace.getId(), 55L);
@@ -337,7 +341,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
     @Test
     @ExtendWith(OutputCaptureExtension.class)
     void shouldEndARestoredConnectionOfAToolThatNoWorkspaceCanConnectAndSayThatNothingWasErased(CapturedOutput output) {
-        var stored = connection(55L, IntegrationKind.FIGMA, new ConnectionConfig.FigmaConfig());
+        var stored = connection(55L, IntegrationKind.FIGMA, new FigmaConfig());
         var recovery = new RestoredConnectionErasure(
                 connectionRepository, connectionLifecycle, new ConnectionStrategies(List.of()), tools);
         assertThat(recovery.disconnectAgain(7L, 55L)).isTrue();
@@ -574,11 +578,8 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
     }
 
     private Connection newConnection() {
-        Connection connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITHUB,
-                "100",
-                new ConnectionConfig.GitHubAppConfig(100L, null, null));
+        Connection connection =
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, "100", new GitHubAppConfig(100L, null, null));
         // Lifecycle events carry the connection id; persisted rows always have one.
         setId(connection, 55L);
         lenient()
@@ -617,7 +618,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
     /** A workspace can still have two connections of one kind, and the provider answered for the named one. */
     @Test
     void shouldReplaceTheTokenOfTheNamedConnectionWhenAnotherOneIsNewer() {
-        var config = new ConnectionConfig.GitHubPatConfig("acme", null);
+        var config = new GitHubPatConfig("acme", null);
         Connection named = connection(11L, IntegrationKind.GITHUB, config);
         Connection newer = connection(12L, IntegrationKind.GITHUB, config);
         named.setCredentials(new BearerToken("old", null), credentialConverter);
@@ -641,8 +642,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseToReplaceTheTokenOfAnAppInstallation() {
-        Connection app =
-                connection(11L, IntegrationKind.GITHUB, new ConnectionConfig.GitHubAppConfig(100L, null, null));
+        Connection app = connection(11L, IntegrationKind.GITHUB, new GitHubAppConfig(100L, null, null));
 
         var replaceToken = new ReplaceToken(
                 connectionRepository,

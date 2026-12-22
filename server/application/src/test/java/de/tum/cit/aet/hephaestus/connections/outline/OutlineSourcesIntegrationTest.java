@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
@@ -48,7 +47,7 @@ class OutlineSourcesIntegrationTest extends BaseIntegrationTest {
         var mine = workspace();
         String url = "https://wiki.example.test";
         var connection = save(
-                new Connection(mine.getId(), IntegrationKind.OUTLINE, "team", new ConnectionConfig.OutlineConfig(url)),
+                new Connection(mine.getId(), IntegrationKind.OUTLINE, "team", new OutlineConfig(url)),
                 IntegrationState.ACTIVE);
         long id = connection.getId();
         var source = sources.find(mine.getId(), id).orElseThrow();

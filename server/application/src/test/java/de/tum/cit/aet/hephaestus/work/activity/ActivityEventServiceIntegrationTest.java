@@ -12,9 +12,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.DuePublications;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -170,10 +170,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
         testRepository.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         testRepository = repositoryRepository.save(testRepository);
         var connection = new Connection(
-                testWorkspace.getId(),
-                IntegrationKind.GITHUB,
-                "GitHub",
-                new ConnectionConfig.GitHubPatConfig("test-org", null));
+                testWorkspace.getId(), IntegrationKind.GITHUB, "GitHub", new GitHubPatConfig("test-org", null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         jdbc.update(

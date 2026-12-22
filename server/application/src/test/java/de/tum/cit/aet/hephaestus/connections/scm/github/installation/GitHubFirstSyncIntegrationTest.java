@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthCallbackService;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateProperties;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService;
@@ -26,11 +25,13 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppTokenService.AppInstallation;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.adoption.GitHubInstallationRequests;
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.adoption.GitHubPendingInstallationJob;
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.dto.GitHubInstallationEventDTO;
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.dto.GitHubInstallationEventDTO.GitHubAccountDTO;
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.dto.GitHubInstallationEventDTO.GitHubInstallationDTO;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryEnumerator;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDataSyncService;
@@ -285,12 +286,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Workspace workspace = workspace();
 
         startServer(new TokenBootstrap(() -> connect.withToken(
-                workspace.getId(),
-                "pat",
-                new ConnectionConfig.GitHubPatConfig(login, null),
-                login,
-                "token",
-                "bootstrap-" + login)));
+                workspace.getId(), "pat", new GitHubPatConfig(login, null), login, "token", "bootstrap-" + login)));
 
         assertJobs(workspace.getId(), INITIAL);
         verify(dataSync).syncAllRepositories(eq(workspace.getId()), any());
@@ -304,7 +300,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         startServer(new TokenBootstrap(() -> connect.withToken(
                 workspace.getId(),
                 "https://gitlab.com",
-                new ConnectionConfig.GitLabConfig("https://gitlab.com", accountId, null),
+                new GitLabConfig("https://gitlab.com", accountId, null),
                 login,
                 "token",
                 "bootstrap-" + login)));

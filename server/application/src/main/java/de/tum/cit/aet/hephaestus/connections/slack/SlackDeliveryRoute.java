@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.api.DeliveryRoute;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventSubject;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope.Admitted;
 import java.util.Map;
 import java.util.Set;
@@ -35,7 +36,7 @@ public class SlackDeliveryRoute implements DeliveryRoute {
 
     @Override
     public Set<String> filters(ConnectionView connection, Admitted workspace) {
-        return connection.config() instanceof ConnectionConfig.SlackConfig slack
+        return connection.config() instanceof SlackConfig slack
                         && slack.teamId() != null
                         && !slack.teamId().isBlank()
                 ? Set.of(EventSubject.teamFilter("slack", slack.teamId()))

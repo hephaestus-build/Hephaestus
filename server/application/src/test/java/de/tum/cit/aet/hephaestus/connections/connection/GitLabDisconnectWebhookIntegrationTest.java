@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairDispatcher;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookInfo;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -179,7 +180,7 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
     private Connection connected(long group, long hook, CredentialBundleConverter writer) {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
                 "group-hook-" + UUID.randomUUID().toString().substring(0, 8)));
-        var config = new ConnectionConfig.GitLabConfig(ORIGIN, group, null);
+        var config = new GitLabConfig(ORIGIN, group, null);
         var connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, Long.toString(group), config);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection.setCredentials(new BearerToken(TOKEN, null), writer);

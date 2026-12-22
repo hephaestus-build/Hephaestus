@@ -12,12 +12,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackBots;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackCredentialProvider;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackProperties;
 import de.tum.cit.aet.hephaestus.mentor.slack.metrics.SlackMetrics;
@@ -57,7 +57,7 @@ class SlackMessageServiceLiveTest {
                 workspaceId,
                 IntegrationKind.SLACK,
                 "T-live-e2e",
-                new ConnectionConfig.SlackConfig("T-live-e2e", "hephaestus-test", null));
+                new SlackConfig("T-live-e2e", "hephaestus-test", null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection.setCredentials(new BearerToken(botToken, null), converter);
         // Prove the round-trip before we ever hit Slack: the stored blob decrypts back to the token.

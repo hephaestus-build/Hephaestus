@@ -12,6 +12,8 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerTok
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials.BearerConnection;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
@@ -37,7 +39,7 @@ class SourceCredentialReaderTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseTheDestinationBeforeReadingTheCredential() {
-        active(IntegrationKind.GITHUB, new ConnectionConfig.GitHubPatConfig(null, null));
+        active(IntegrationKind.GITHUB, new GitHubPatConfig(null, null));
 
         assertThat(reader.findActiveBearerConnection(17L, IntegrationKind.GITHUB, origin -> null))
                 .isEmpty();
@@ -47,7 +49,7 @@ class SourceCredentialReaderTest extends BaseUnitTest {
     @Test
     void shouldReadTheTokenAndDestinationFromOneConnection() {
         String url = "https://gitlab.example.test/";
-        var connection = active(IntegrationKind.GITLAB, new ConnectionConfig.GitLabConfig(url, 41L, null));
+        var connection = active(IntegrationKind.GITLAB, new GitLabConfig(url, 41L, null));
         var token = new BearerToken("synthetic-credential", null);
         when(credentials.credentialsOf(connection)).thenReturn(Optional.of(token));
 

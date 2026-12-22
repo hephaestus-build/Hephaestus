@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.connections.repair;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -182,7 +182,7 @@ public class ProviderResourceRepair {
         updatedAt = now;
     }
 
-    public boolean matchesOAuthIdentity(ConnectionConfig.SlackConfig config) {
+    public boolean matchesOAuthIdentity(SlackConfig config) {
         return resourceType == ResourceType.OAUTH_EXCHANGE
                 && observedTeamId != null
                 && observedTeamId.equals(config.teamId())

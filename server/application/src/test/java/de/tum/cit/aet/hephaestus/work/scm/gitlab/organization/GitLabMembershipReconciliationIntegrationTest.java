@@ -20,9 +20,9 @@ import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
 import de.tum.cit.aet.hephaestus.connections.api.HookDeliveryAuthority.Proof;
 import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -1826,7 +1826,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         assertThat(connectionSettings.update(
                         workspace.getId(),
                         IntegrationKind.GITLAB,
-                        config -> config instanceof ConnectionConfig.GitLabConfig gitLabConfig
+                        config -> config instanceof GitLabConfig gitLabConfig
                                 ? gitLabConfig.withGitlabGroupId(groupId)
                                 : config))
                 .isPresent();
@@ -1874,7 +1874,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                         assertThat(connectionSettings.update(
                                         workspaceId,
                                         IntegrationKind.GITLAB,
-                                        config -> config instanceof ConnectionConfig.GitLabConfig gitLabConfig
+                                        config -> config instanceof GitLabConfig gitLabConfig
                                                 ? gitLabConfig.withGitlabGroupId(replacementNativeId)
                                                 : config))
                                 .isPresent();

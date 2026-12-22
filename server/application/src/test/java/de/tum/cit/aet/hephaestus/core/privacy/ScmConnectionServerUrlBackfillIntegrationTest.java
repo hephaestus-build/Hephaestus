@@ -3,7 +3,9 @@ package de.tum.cit.aet.hephaestus.core.privacy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import liquibase.database.core.PostgresDatabase;
@@ -124,11 +126,8 @@ class ScmConnectionServerUrlBackfillIntegrationTest {
 
     @Test
     void shouldGiveEverySourceControlConfigOneInstance() {
-        assertThat(new ConnectionConfig.GitHubPatConfig("acme", null).serverUrl())
-                .isEqualTo("https://github.com");
-        assertThat(new ConnectionConfig.GitHubAppConfig(1L, "acme", null).serverUrl())
-                .isEqualTo("https://github.com");
-        assertThatThrownBy(() -> new ConnectionConfig.GitLabConfig(" ", 1L, null))
-                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(new GitHubPatConfig("acme", null).serverUrl()).isEqualTo("https://github.com");
+        assertThat(new GitHubAppConfig(1L, "acme", null).serverUrl()).isEqualTo("https://github.com");
+        assertThatThrownBy(() -> new GitLabConfig(" ", 1L, null)).isInstanceOf(IllegalArgumentException.class);
     }
 }

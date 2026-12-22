@@ -6,6 +6,8 @@ import static org.mockito.Mockito.mock;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.persistence.HibernateJacksonFormatMapperConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
@@ -21,6 +23,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.jsontype.NamedType;
 import tools.jackson.databind.module.SimpleModule;
 
 class NativeHibernateJsonFormatMapperTest extends BaseUnitTest {
@@ -29,7 +32,10 @@ class NativeHibernateJsonFormatMapperTest extends BaseUnitTest {
         var configured = JsonMapper.builder()
                 .findAndAddModules()
                 .addModule(new SimpleModule("native-json-fixture")
-                        .setMixInAnnotation(ConnectionConfig.GitLabTokenMetadata.class, MetadataMixin.class))
+                        .setMixInAnnotation(ConnectionConfig.TokenMetadata.class, MetadataMixin.class)
+                        .registerSubtypes(
+                                new NamedType(GitHubPatConfig.class, "GITHUB_PAT"),
+                                new NamedType(GitLabConfig.class, "GITLAB")))
                 .build();
         var properties = new HashMap<String, Object>();
         new HibernateJacksonFormatMapperConfig(configured).customize(properties);
@@ -40,12 +46,11 @@ class NativeHibernateJsonFormatMapperTest extends BaseUnitTest {
         Map<String, List<ConnectionConfig>> original = Map.of(
                 "providers",
                 List.of(
-                        new ConnectionConfig.GitHubPatConfig("acme", null),
-                        new ConnectionConfig.GitLabConfig(
+                        new GitHubPatConfig("acme", null),
+                        new GitLabConfig(
                                 "https://typed.example",
                                 42L,
-                                new ConnectionConfig.GitLabTokenMetadata(
-                                        null, Instant.parse("2026-10-01T12:00:00Z")))));
+                                new ConnectionConfig.TokenMetadata(null, Instant.parse("2026-10-01T12:00:00Z")))));
         String json = mapper.toString(original, type);
         assertThat(configured
                         .readTree(json)

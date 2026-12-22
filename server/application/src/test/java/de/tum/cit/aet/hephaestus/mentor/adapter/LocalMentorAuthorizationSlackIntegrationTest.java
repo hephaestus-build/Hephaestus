@@ -19,12 +19,12 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthCallbackService;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackConnectionStrategy;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.mentor.slack.preferences.SlackPersonalContextService;
@@ -147,8 +147,8 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
         identity = link(account, subject, team);
         workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("mentor-" + suffix.substring(0, 8)));
         memberships.createMembership(workspace, account, WorkspaceRole.MEMBER);
-        var pending = connections.saveAndFlush(new Connection(
-                workspace.getId(), IntegrationKind.SLACK, null, new ConnectionConfig.SlackConfig(null, null, null)));
+        var pending = connections.saveAndFlush(
+                new Connection(workspace.getId(), IntegrationKind.SLACK, null, new SlackConfig(null, null, null)));
         connection = Objects.requireNonNull(pending.getId());
         install("first-token-" + suffix);
         dm = new Audience(Transport.SLACK, connection, "D" + suffix, null);

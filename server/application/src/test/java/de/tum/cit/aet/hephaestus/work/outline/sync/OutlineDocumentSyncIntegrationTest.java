@@ -24,7 +24,6 @@ import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
@@ -38,6 +37,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineClientModels;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineConnectionResolver;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineContentClient;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineDeliveryRoute;
@@ -235,8 +235,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         Workspace workspace = workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("outline-sync"));
         workspaceId = workspace.getId();
 
-        Connection connection = new Connection(
-                workspace.getId(), IntegrationKind.OUTLINE, "team-1", new ConnectionConfig.OutlineConfig(SERVER_URL));
+        Connection connection =
+                new Connection(workspace.getId(), IntegrationKind.OUTLINE, "team-1", new OutlineConfig(SERVER_URL));
 
         connection.setCredentials(new BearerToken("outline-token", null), credentialConverter);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
@@ -302,10 +302,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
     private long otherTeam(IntegrationState state) {
         var other = new Connection(
-                workspaceId,
-                IntegrationKind.OUTLINE,
-                "team-2",
-                new ConnectionConfig.OutlineConfig("https://other.example.test"));
+                workspaceId, IntegrationKind.OUTLINE, "team-2", new OutlineConfig("https://other.example.test"));
         ConnectionFixtures.reachState(other, IntegrationState.ACTIVE);
         if (state != IntegrationState.ACTIVE) ConnectionFixtures.reachState(other, state);
         return connectionRepository.saveAndFlush(other).getId();

@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.slack;
 
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;

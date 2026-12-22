@@ -23,12 +23,12 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackCredentialProvider;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
@@ -1524,8 +1524,8 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     private Result readableFeedbackSupport() {
         long workspaceId = workspace.getId();
         String team = "T" + workspaceId;
-        var connection = new Connection(
-                workspace.getId(), IntegrationKind.SLACK, team, new ConnectionConfig.SlackConfig(team, null, null));
+        var connection =
+                new Connection(workspace.getId(), IntegrationKind.SLACK, team, new SlackConfig(team, null, null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         return new SlackThreadTestSupport(jdbc)

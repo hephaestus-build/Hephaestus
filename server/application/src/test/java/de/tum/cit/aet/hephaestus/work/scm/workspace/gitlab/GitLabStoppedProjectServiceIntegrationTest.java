@@ -14,12 +14,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -690,12 +690,12 @@ class GitLabStoppedProjectServiceIntegrationTest extends BaseIntegrationTest {
                 .getId());
     }
 
-    private ConnectionConfig.GitLabConfig gitLabConfig(Workspace workspace) {
+    private GitLabConfig gitLabConfig(Workspace workspace) {
         var config = connections
                 .findActive(workspace.getId(), IntegrationKind.GITLAB)
                 .orElseThrow()
                 .getConfig();
-        if (config instanceof ConnectionConfig.GitLabConfig gitLab) return gitLab;
+        if (config instanceof GitLabConfig gitLab) return gitLab;
         throw new IllegalStateException("Test workspace has no GitLab connection");
     }
 }

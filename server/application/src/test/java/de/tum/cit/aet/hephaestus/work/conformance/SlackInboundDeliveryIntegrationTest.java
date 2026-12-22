@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.conformance;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -26,7 +26,7 @@ class SlackInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     @Override
     Connection connection(Workspace workspace) {
         String team = "TINBOUND" + workspace.getId();
-        return connection(workspace, team, new ConnectionConfig.SlackConfig(team, null, null));
+        return connection(workspace, team, new SlackConfig(team, null, null));
     }
 
     @Override

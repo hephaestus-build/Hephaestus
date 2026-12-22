@@ -30,6 +30,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.core.database.CommitIdentityResolutionSeedChange;
 import de.tum.cit.aet.hephaestus.core.database.GitLabCommitIdentityResolutionSeedChange;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -214,7 +216,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 workspace,
                 IntegrationKind.GITHUB,
                 instanceKey,
-                new ConnectionConfig.GitHubPatConfig("identity", "https://github.com"),
+                new GitHubPatConfig("identity", "https://github.com"),
                 token);
     }
 
@@ -1423,12 +1425,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         var workspace = workspaces.findById(scope).orElseThrow();
         var original = connections.findActive(scope, IntegrationKind.GITHUB).orElseThrow();
         ConnectionFixtures.end(connectionLifecycle, original);
-        connect(
-                workspace,
-                IntegrationKind.GITLAB,
-                "test-gitlab",
-                new ConnectionConfig.GitLabConfig(server, 1L, null),
-                "old-test-token");
+        connect(workspace, IntegrationKind.GITLAB, "test-gitlab", new GitLabConfig(server, 1L, null), "old-test-token");
     }
 
     private Repository repository(IdentityProvider provider) {

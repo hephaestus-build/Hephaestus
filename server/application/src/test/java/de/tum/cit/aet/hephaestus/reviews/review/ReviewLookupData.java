@@ -8,6 +8,9 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -61,7 +64,7 @@ public class ReviewLookupData {
                 workspace.getId(),
                 IntegrationKind.OUTLINE,
                 "https://docs.example.test",
-                new ConnectionConfig.OutlineConfig("https://docs.example.test"));
+                new OutlineConfig("https://docs.example.test"));
         ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
     }
@@ -91,8 +94,8 @@ public class ReviewLookupData {
         String server = server(type);
         var kind = IntegrationKind.valueOf(type.name());
         ConnectionConfig config = type == IdentityProviderType.GITHUB
-                ? new ConnectionConfig.GitHubPatConfig(null, server)
-                : new ConnectionConfig.GitLabConfig(server, 42L, null);
+                ? new GitHubPatConfig(null, server)
+                : new GitLabConfig(server, 42L, null);
         var connection = new Connection(workspace.getId(), kind, server, config);
 
         ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);

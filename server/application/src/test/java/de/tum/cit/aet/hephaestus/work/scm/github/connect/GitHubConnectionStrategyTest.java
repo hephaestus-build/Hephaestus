@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.OAuthStates;
 import de.tum.cit.aet.hephaestus.connections.api.SignedState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
@@ -24,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppUserAuthori
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppUserAuthorizationClient.UserInstallation;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubProperties;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubUserAuthorizationException;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.GitHubInstallationBinding;
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.VerifiedInstallation;
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.adoption.GitHubInstallationReader;
@@ -108,8 +108,8 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
 
     @Test
     void shouldStoreTheVerifiedInstallationWhenGitHubIsAuthorizedAgain() {
-        var current = new ConnectionConfig.GitHubAppConfig(4242L, null, "old-name", null);
-        var verified = new ConnectionConfig.GitHubAppConfig(4242L, 123L, "acme", null);
+        var current = new GitHubAppConfig(4242L, null, "old-name", null);
+        var verified = new GitHubAppConfig(4242L, 123L, "acme", null);
         assertThat(strategy().reauthorized(current, verified)).isEqualTo(verified);
     }
 
@@ -169,7 +169,7 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
                         "4242",
                         null,
                         "acme",
-                        new ConnectionConfig.GitHubAppConfig(4242L, 123L, "acme", null),
+                        new GitHubAppConfig(4242L, 123L, "acme", null),
                         null,
                         new VerifiedInstallation(live.data(), RepositorySelection.ALL)));
     }

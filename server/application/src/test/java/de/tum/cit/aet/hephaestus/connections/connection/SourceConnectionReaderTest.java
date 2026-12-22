@@ -12,11 +12,11 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEven
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.api.SourceConnection.Health;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitHubPatConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.WebhookFailure;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SourceConnectionRow;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import java.util.stream.Stream;

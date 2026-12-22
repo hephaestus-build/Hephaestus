@@ -16,10 +16,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.InstallationRepositoryEnumerator.InstallationRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.RepositoryIdentityLookup.RepositoryIdentity;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingMailTestConfiguration;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssueUpdates;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
@@ -651,10 +652,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         Workspace manual = workspaces.save(WorkspaceTestFixtures.activeWorkspace("manual-private"));
         long manualId = Objects.requireNonNull(manual.getId());
         var connection = new Connection(
-                manual.getId(),
-                IntegrationKind.GITHUB,
-                "manual-private",
-                new ConnectionConfig.GitHubPatConfig("acme", null));
+                manual.getId(), IntegrationKind.GITHUB, "manual-private", new GitHubPatConfig("acme", null));
         ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
         connections.save(connection);
         doAnswer(call -> {
@@ -721,7 +719,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                 workspace.getId(),
                 IntegrationKind.GITLAB,
                 "https://gitlab.example.org",
-                new ConnectionConfig.GitLabConfig("https://gitlab.example.org", 42L, null));
+                new GitLabConfig("https://gitlab.example.org", 42L, null));
         ReflectionTestUtils.setField(leftover, "state", IntegrationState.UNINSTALLED);
         connections.save(leftover);
 

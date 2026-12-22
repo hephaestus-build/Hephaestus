@@ -11,11 +11,15 @@ import de.tum.cit.aet.hephaestus.connections.api.DeliveryRoute;
 import de.tum.cit.aet.hephaestus.connections.api.HookSet;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.figma.FigmaConfig;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventSubscriptions.Subscription;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineDeliveryRoute;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubDeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabDeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackDeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope.Admitted;
@@ -61,7 +65,7 @@ class WorkspaceEventSubscriptionsTest extends BaseUnitTest {
     private void monitorsGitHubRepository() {
         lenient().when(workspaces.monitoredRepositories(WS)).thenReturn(Set.of("acme/app"));
         lenient().when(workspaces.monitoring("acme/app")).thenReturn(List.of(WS));
-        connection(IntegrationKind.GITHUB, new ConnectionConfig.GitHubAppConfig(1L, "acme", "https://github.com"));
+        connection(IntegrationKind.GITHUB, new GitHubAppConfig(1L, "acme", "https://github.com"));
     }
 
     @Test
@@ -95,7 +99,7 @@ class WorkspaceEventSubscriptionsTest extends BaseUnitTest {
 
     @Test
     void shouldReachTheWorkspaceOfTheGitLabConnectionAlone() {
-        connection(IntegrationKind.GITLAB, new ConnectionConfig.GitLabConfig("https://gitlab.test", 1L, null));
+        connection(IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.test", 1L, null));
 
         assertThat(subscriptions.subscribers("gitlab.?connection.42.push")).containsExactly(new Subscription(WS, 42L));
         assertThat(subscriptions.subscribers("gitlab.?connection.43.push")).isEmpty();
@@ -103,7 +107,7 @@ class WorkspaceEventSubscriptionsTest extends BaseUnitTest {
 
     @Test
     void shouldReachNoWorkspaceWhenTheAdapterRegistersNoRoute() {
-        connection(IntegrationKind.GITLAB, new ConnectionConfig.GitLabConfig("https://gitlab.test", 1L, null));
+        connection(IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.test", 1L, null));
         subscriptions = new WorkspaceEventSubscriptions(
                 workspaces, connections, List.of(new GitHubDeliveryRoute(workspaces), new SlackDeliveryRoute()));
 
@@ -112,7 +116,7 @@ class WorkspaceEventSubscriptionsTest extends BaseUnitTest {
 
     @Test
     void shouldReachTheWorkspaceOfAProviderThatThisCodeDoesNotName() {
-        connection(IntegrationKind.FIGMA, new ConnectionConfig.FigmaConfig());
+        connection(IntegrationKind.FIGMA, new FigmaConfig());
         subscriptions = new WorkspaceEventSubscriptions(workspaces, connections, List.of(new FileRoute()));
 
         assertThat(subscriptions.subscribers("figma.file-42.update")).containsExactly(new Subscription(WS, 42L));
@@ -155,7 +159,7 @@ class WorkspaceEventSubscriptionsTest extends BaseUnitTest {
 
     @Test
     void shouldReachTheWorkspaceOfTheSlackTeam() {
-        connection(IntegrationKind.SLACK, new ConnectionConfig.SlackConfig("T1", null, null));
+        connection(IntegrationKind.SLACK, new SlackConfig("T1", null, null));
 
         assertThat(subscriptions.subscribers("slack.T1.C1.message")).containsExactly(new Subscription(WS, 42L));
         assertThat(subscriptions.subscribers("slack.T2.C1.message")).isEmpty();
@@ -163,7 +167,7 @@ class WorkspaceEventSubscriptionsTest extends BaseUnitTest {
 
     @Test
     void shouldReachAPausedWorkspaceWithARemovalNoticeAlone() {
-        connection(IntegrationKind.SLACK, new ConnectionConfig.SlackConfig("T1", null, null));
+        connection(IntegrationKind.SLACK, new SlackConfig("T1", null, null));
         when(workspaces.admitted(WS)).thenReturn(Optional.empty());
         when(workspaces.admittedForRemoval(WS)).thenReturn(Optional.of(new Admitted(WS, "acme")));
 

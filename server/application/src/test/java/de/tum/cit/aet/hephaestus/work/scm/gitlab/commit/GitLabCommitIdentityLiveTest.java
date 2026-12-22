@@ -9,11 +9,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.core.database.GitLabCommitIdentityResolutionSeedChange;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.LiveGitLabTest;
@@ -216,7 +216,7 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
         workspace.setAccountLogin(fixture.groupPath());
         workspace = workspaces.saveAndFlush(workspace);
         workspaceIds.add(workspace.getId());
-        var config = new ConnectionConfig.GitLabConfig(fixture.server(), fixture.groupId(), null);
+        var config = new GitLabConfig(fixture.server(), fixture.groupId(), null);
         var connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, fixture.server(), config);
 
         connection.setCredentials(new BearerToken(fixture.token(), null), converter);

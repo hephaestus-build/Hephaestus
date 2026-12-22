@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
@@ -206,7 +207,7 @@ public class ProviderResourceRepairs {
                         .flatMap(owner -> resources(owner.toRef(), owner.getConfig(), null).stream())
                         .anyMatch(old -> targets.stream().anyMatch(candidate -> overlaps(candidate, old)));
 
-        boolean pendingExchange = config instanceof ConnectionConfig.SlackConfig slack
+        boolean pendingExchange = config instanceof SlackConfig slack
                 && slack.teamId() != null
                 && !alreadyHoldsSlackTeam(target, slack)
                 && repairs.hasUnresolvedSlackExchange(
@@ -244,15 +245,15 @@ public class ProviderResourceRepairs {
         }
     }
 
-    private boolean alreadyHoldsSlackTeam(ConnectionTarget target, ConnectionConfig.SlackConfig next) {
+    private boolean alreadyHoldsSlackTeam(ConnectionTarget target, SlackConfig next) {
         if (target.connectionId() == null) return false;
         // Exchange intent cannot revoke anything. It must not stop the existing team holder from reauthorizing.
         return connections
                 .findByIdAndWorkspaceId(target.connectionId(), target.workspaceId())
                 .filter(owner -> owner.getState() == IntegrationState.ACTIVE)
                 .map(Connection::getConfig)
-                .filter(config -> config instanceof ConnectionConfig.SlackConfig)
-                .map(config -> (ConnectionConfig.SlackConfig) config)
+                .filter(config -> config instanceof SlackConfig)
+                .map(config -> (SlackConfig) config)
                 .filter(current -> Objects.equals(current.teamId(), next.teamId()))
                 .isPresent();
     }
@@ -317,9 +318,7 @@ public class ProviderResourceRepairs {
             boolean ownedElsewhere = references.findByRepair_Id(exchangeAttempt).stream()
                     .anyMatch(reference ->
                             !Objects.equals(reference.getConnection().getId(), owner.getId()));
-            if (ownedElsewhere
-                    || !(next instanceof ConnectionConfig.SlackConfig slack)
-                    || !attempt.matchesOAuthIdentity(slack)) {
+            if (ownedElsewhere || !(next instanceof SlackConfig slack) || !attempt.matchesOAuthIdentity(slack)) {
                 throw new IllegalStateException("The authorization result does not match its exchange attempt");
             }
             targets.add(attempt.resource());

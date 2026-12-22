@@ -6,12 +6,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineRouteCredential;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -99,7 +99,7 @@ class OutlineFrameworkRegistrationIntegrationTest extends BaseIntegrationTest {
                 workspace.getId(),
                 IntegrationKind.OUTLINE,
                 "https://outline.example",
-                new ConnectionConfig.OutlineConfig("https://outline.example"));
+                new OutlineConfig("https://outline.example"));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         long id = Objects.requireNonNull(connections.saveAndFlush(connection).getId());
         ConnectionHookFixtures.store(

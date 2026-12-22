@@ -10,15 +10,16 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.Credentia
 import de.tum.cit.aet.hephaestus.connections.api.HookSet;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenCheck;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
@@ -367,7 +368,7 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
                     workspace.getId(),
                     IntegrationKind.OUTLINE,
                     "replacement",
-                    new ConnectionConfig.OutlineConfig("https://outline.example.test"));
+                    new OutlineConfig("https://outline.example.test"));
             ConnectionFixtures.reachState(replacement, IntegrationState.ACTIVE);
             hooks.replace(
                     connections.saveAndFlush(replacement),
@@ -445,7 +446,7 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
                 connectionId);
         UUID captured = transactions.execute(status -> {
             Connection owner = connections.findById(connectionId).orElseThrow();
-            var fresh = new ConnectionConfig.OutlineConfig("https://outline.example.test");
+            var fresh = new OutlineConfig("https://outline.example.test");
             Connection locked = registrations.prepareCredentialCompletion(owner, fresh, null);
             locked.setConfig(fresh);
             ReflectionTestUtils.setField(locked, "providerTeardownRequestedAt", null);
@@ -473,10 +474,7 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
             Workspace other = workspaces.save(WorkspaceTestFixtures.activeWorkspace("shared-" + UUID.randomUUID()));
             var target = rows.findById(id).orElseThrow().resource();
             var owner = new Connection(
-                    other.getId(),
-                    IntegrationKind.OUTLINE,
-                    "shared",
-                    new ConnectionConfig.OutlineConfig(target.origin()));
+                    other.getId(), IntegrationKind.OUTLINE, "shared", new OutlineConfig(target.origin()));
             ConnectionFixtures.reachState(owner, IntegrationState.UNINSTALLED);
             owner = connections.saveAndFlush(owner);
             references.save(
@@ -547,7 +545,7 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
                     workspace.getId(),
                     IntegrationKind.SLACK,
                     team,
-                    new ConnectionConfig.SlackConfig(team, "U-BOT", fingerprint, "Team", null));
+                    new SlackConfig(team, "U-BOT", fingerprint, "Team", null));
             ConnectionFixtures.reachState(owner, IntegrationState.UNINSTALLED);
             owner = connections.saveAndFlush(owner);
             var record = rows.save(new ProviderResourceRepair(
@@ -589,7 +587,7 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
                     workspace.getId(),
                     IntegrationKind.OUTLINE,
                     "repair",
-                    new ConnectionConfig.OutlineConfig("https://outline.example.test"));
+                    new OutlineConfig("https://outline.example.test"));
             provider.upstream.put(suffix, "owned old subscription");
             ConnectionFixtures.reachState(
                     owner, earlierCallUntracked ? IntegrationState.UNINSTALLED : IntegrationState.ACTIVE);

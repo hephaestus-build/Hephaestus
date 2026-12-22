@@ -28,10 +28,10 @@ import de.tum.cit.aet.hephaestus.aimodels.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.PostedText;
@@ -1696,10 +1696,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         long installation = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
         // A token connection: the provider reads its stored token instead of minting one from GitHub.
         var connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITHUB,
-                null,
-                new ConnectionConfig.GitHubPatConfig("mentor-journey", null));
+                workspace.getId(), IntegrationKind.GITHUB, null, new GitHubPatConfig("mentor-journey", null));
         connection.setCredentials(new BearerToken("journey-token-" + installation, null), credentials);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);

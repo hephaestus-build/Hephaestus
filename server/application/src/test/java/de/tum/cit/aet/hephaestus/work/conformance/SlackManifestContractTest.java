@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.slack.capture.ThreadCaptureSource;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
@@ -46,7 +47,7 @@ class SlackManifestContractTest extends ReadOnlyManifestContractTest implements 
 
     @Override
     ConnectionConfig config() {
-        return new ConnectionConfig.SlackConfig("T1", "Team", null);
+        return new SlackConfig("T1", "Team", null);
     }
 
     @Override

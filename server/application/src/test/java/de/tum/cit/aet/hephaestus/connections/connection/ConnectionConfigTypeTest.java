@@ -3,6 +3,13 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.connections.figma.FigmaConfig;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabProjectExclusions;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -24,25 +31,31 @@ class ConnectionConfigTypeTest extends BaseUnitTest {
     private static final List<String> COLUMNS = List.of(
             "github_app_id", "gitlab_group_id", "github_installation_id", "server_url", "config", "slack_team_id");
 
-    private final ConnectionConfigType type = new ConnectionConfigType();
+    private final ConnectionConfigType type = new ConnectionConfigType(List.of(
+            new ConnectionSettingsType("GITHUB_APP", GitHubAppConfig.class),
+            new ConnectionSettingsType("GITHUB_PAT", GitHubPatConfig.class),
+            new ConnectionSettingsType("GITLAB", GitLabConfig.class),
+            new ConnectionSettingsType("SLACK", SlackConfig.class),
+            new ConnectionSettingsType("OUTLINE", OutlineConfig.class),
+            new ConnectionSettingsType("FIGMA", FigmaConfig.class)));
 
     static Stream<ConnectionConfig> configs() {
         return Stream.of(
-                new ConnectionConfig.GitHubAppConfig(42L, 7L, "org", "https://github.example.test"),
-                new ConnectionConfig.GitHubAppConfig(42L, "org", null),
-                new ConnectionConfig.GitHubPatConfig("org", "https://github.example.test"),
-                new ConnectionConfig.GitLabConfig(
+                new GitHubAppConfig(42L, 7L, "org", "https://github.example.test"),
+                new GitHubAppConfig(42L, "org", null),
+                new GitHubPatConfig("org", "https://github.example.test"),
+                new GitLabConfig(
                                 "https://gitlab.example.test",
                                 4_000_000_000L,
-                                new ConnectionConfig.GitLabTokenMetadata(
+                                new ConnectionConfig.TokenMetadata(
                                         LocalDate.of(2027, 1, 1), Instant.parse("2026-10-15T10:00:00Z")))
-                        .withProjectExclusions(ConnectionConfig.GitLabProjectExclusions.empty()
+                        .withProjectExclusions(GitLabProjectExclusions.empty()
                                 .stop(7001L, UUID.fromString("6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7"))),
-                new ConnectionConfig.SlackConfig("T42", "Team", 14),
-                new ConnectionConfig.SlackConfig(null, null, null),
-                new ConnectionConfig.OutlineConfig("https://outline.example.test"),
-                new ConnectionConfig.OutlineConfig(null),
-                new ConnectionConfig.FigmaConfig());
+                new SlackConfig("T42", "Team", 14),
+                new SlackConfig(null, null, null),
+                new OutlineConfig("https://outline.example.test"),
+                new OutlineConfig(null),
+                new FigmaConfig());
     }
 
     @ParameterizedTest
@@ -72,25 +85,25 @@ class ConnectionConfigTypeTest extends BaseUnitTest {
 
     @Test
     void shouldStoreEachProviderIdInItsOwnColumn() {
-        var app = store(new ConnectionConfig.GitHubAppConfig(42L, 7L, "org", null));
+        var app = store(new GitHubAppConfig(42L, 7L, "org", null));
         assertThat(app)
                 .containsEntry("github_installation_id", 42L)
                 .containsEntry("github_app_id", 7L)
                 .containsEntry("server_url", "https://github.com")
                 .containsEntry("gitlab_group_id", null)
                 .containsEntry("slack_team_id", null);
-        assertThat(store(new ConnectionConfig.GitLabConfig("https://gitlab.example.test", 9L, null)))
+        assertThat(store(new GitLabConfig("https://gitlab.example.test", 9L, null)))
                 .containsEntry("gitlab_group_id", 9L)
                 .containsEntry("server_url", "https://gitlab.example.test")
                 .containsEntry("github_installation_id", null);
-        assertThat(store(new ConnectionConfig.SlackConfig("T42", null, null)))
+        assertThat(store(new SlackConfig("T42", null, null)))
                 .containsEntry("slack_team_id", "T42")
                 .containsEntry("server_url", null);
     }
 
     @Test
     void shouldRefuseAStoredGitHubConnectionWithoutAServerInsteadOfReadingItAsGitHubCom() {
-        var stored = store(new ConnectionConfig.GitHubPatConfig("org", "https://github.example.test"));
+        var stored = store(new GitHubPatConfig("org", "https://github.example.test"));
         stored.put("server_url", null);
 
         assertThatThrownBy(() -> read(stored)).isInstanceOf(IllegalStateException.class);

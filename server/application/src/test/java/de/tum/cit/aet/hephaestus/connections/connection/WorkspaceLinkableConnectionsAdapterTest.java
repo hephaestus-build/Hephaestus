@@ -7,6 +7,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries.ConnectionView;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLinkableConnections.LinkableConnection;
 import java.util.List;
@@ -26,21 +29,21 @@ class WorkspaceLinkableConnectionsAdapterTest extends BaseUnitTest {
                                 7L,
                                 IntegrationKind.GITHUB,
                                 IntegrationState.ACTIVE,
-                                new ConnectionConfig.GitHubPatConfig("org", null),
+                                new GitHubPatConfig("org", null),
                                 "org",
                                 null),
                         new ConnectionView(
                                 8L,
                                 IntegrationKind.SLACK,
                                 IntegrationState.UNINSTALLED,
-                                new ConnectionConfig.SlackConfig("T123", "Engineering", null),
+                                new SlackConfig("T123", "Engineering", null),
                                 "ignored",
                                 "Team chat"),
                         new ConnectionView(
                                 9L,
                                 IntegrationKind.OUTLINE,
                                 IntegrationState.ACTIVE,
-                                new ConnectionConfig.OutlineConfig("https://docs.example.org"),
+                                new OutlineConfig("https://docs.example.org"),
                                 "team",
                                 null)));
 

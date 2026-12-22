@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
@@ -31,11 +30,13 @@ import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverte
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.repair.ConnectionProviderRepairRepository;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabConnectionWebhookController;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookService;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.ReconnectGitLabRequestDTO;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
@@ -422,7 +423,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 .singleElement()
                 .extracting(Connection::getConfig)
                 .isInstanceOfSatisfying(
-                        ConnectionConfig.GitLabConfig.class,
+                        GitLabConfig.class,
                         config -> assertThat(config.serverUrl()).isEqualTo(DEFAULT_INSTANCE));
     }
 
@@ -431,7 +432,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         var caller = gitLabCallerWithMirror("reconnector");
         Workspace workspace =
                 createWorkspace("reconnect-gitlab", "Reconnect GitLab", "my-group", AccountType.ORG, caller.scmUser());
-        var previousConfig = new ConnectionConfig.GitLabConfig(DEFAULT_INSTANCE, 42L, null);
+        var previousConfig = new GitLabConfig(DEFAULT_INSTANCE, 42L, null);
         Connection previous =
                 new Connection(workspace.getId(), IntegrationKind.GITLAB, DEFAULT_INSTANCE, previousConfig);
 
@@ -525,11 +526,10 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                     assertThat(connection.getProviderTeardownRequestedAt()).isNull();
                     assertThat(credentialReader.credentialsOf(connection))
                             .contains(new BearerToken("fresh-test-token", null));
-                    assertThat(connection.getConfig())
-                            .isInstanceOfSatisfying(ConnectionConfig.GitLabConfig.class, config -> {
-                                assertThat(config.serverUrl()).isEqualTo(DEFAULT_INSTANCE);
-                                assertThat(config.gitlabGroupId()).isEqualTo(42L);
-                            });
+                    assertThat(connection.getConfig()).isInstanceOfSatisfying(GitLabConfig.class, config -> {
+                        assertThat(config.serverUrl()).isEqualTo(DEFAULT_INSTANCE);
+                        assertThat(config.gitlabGroupId()).isEqualTo(42L);
+                    });
                 });
         assertThat(connectionHooks
                         .find(persistedId(workspace.getId()), previousId)
@@ -555,7 +555,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 workspace.getId(),
                 IntegrationKind.GITLAB,
                 DEFAULT_INSTANCE,
-                new ConnectionConfig.GitLabConfig(DEFAULT_INSTANCE, 99L, null));
+                new GitLabConfig(DEFAULT_INSTANCE, 99L, null));
         ConnectionFixtures.reachState(previous, IntegrationState.UNINSTALLED);
         long id = persistedId(connectionRepository.saveAndFlush(previous).getId());
 
@@ -585,7 +585,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 workspace.getId(),
                 IntegrationKind.GITLAB,
                 DEFAULT_INSTANCE,
-                new ConnectionConfig.GitLabConfig(DEFAULT_INSTANCE, 42L, null));
+                new GitLabConfig(DEFAULT_INSTANCE, 42L, null));
         ConnectionFixtures.reachState(previous, IntegrationState.UNINSTALLED);
         long id = persistedId(connectionRepository.saveAndFlush(previous).getId());
         doThrow(new ResponseStatusException(
@@ -618,14 +618,11 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 workspace.getId(),
                 IntegrationKind.GITLAB,
                 DEFAULT_INSTANCE,
-                new ConnectionConfig.GitLabConfig(DEFAULT_INSTANCE, 42L, null));
+                new GitLabConfig(DEFAULT_INSTANCE, 42L, null));
         ConnectionFixtures.reachState(previous, IntegrationState.UNINSTALLED);
         long id = persistedId(connectionRepository.saveAndFlush(previous).getId());
         Connection github = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITHUB,
-                "12345",
-                new ConnectionConfig.GitHubAppConfig(12345L, "my-group", null));
+                workspace.getId(), IntegrationKind.GITHUB, "12345", new GitHubAppConfig(12345L, "my-group", null));
         ConnectionFixtures.reachState(github, IntegrationState.ACTIVE);
         long githubId = persistedId(connectionRepository.saveAndFlush(github).getId());
 
@@ -657,7 +654,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 workspace.getId(),
                 IntegrationKind.GITLAB,
                 DEFAULT_INSTANCE,
-                new ConnectionConfig.GitLabConfig(DEFAULT_INSTANCE, 42L, null));
+                new GitLabConfig(DEFAULT_INSTANCE, 42L, null));
         ConnectionFixtures.reachState(previous, IntegrationState.UNINSTALLED);
         long id = persistedId(connectionRepository.saveAndFlush(previous).getId());
 
@@ -728,7 +725,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 .orElseThrow();
         assertThat(source.getConfig())
                 .isInstanceOfSatisfying(
-                        ConnectionConfig.GitLabConfig.class,
+                        GitLabConfig.class,
                         config -> assertThat(config.gitlabGroupId()).isEqualTo(42L));
         assertThat(credentialReader.credentialsOf(source)).contains(new BearerToken("glpat-test-token-12345", null));
         // A request that names no selection follows every project of the group.

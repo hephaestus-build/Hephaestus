@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubSubjectParser;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubCorrectionTestFixture;
@@ -45,7 +46,7 @@ class GitHubManifestContractTest extends ScmManifestContractTest {
 
     @Override
     ConnectionConfig config() {
-        return new ConnectionConfig.GitHubPatConfig("owner", null);
+        return new GitHubPatConfig("owner", null);
     }
 
     @Override

@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Clock;
@@ -52,8 +53,8 @@ class CredentialReaderTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        connection = new Connection(
-                7L, IntegrationKind.SLACK, TEAM_ID, new ConnectionConfig.SlackConfig(TEAM_ID, "hephaestus-test", null));
+        connection =
+                new Connection(7L, IntegrationKind.SLACK, TEAM_ID, new SlackConfig(TEAM_ID, "hephaestus-test", null));
         ReflectionTestUtils.setField(connection, "id", 55L);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
     }

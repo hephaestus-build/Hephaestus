@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
@@ -29,6 +28,7 @@ import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppTokenServic
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppTokenService.AppInstallation;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppUserAuthorizationClient;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppUserAuthorizationClient.UserInstallation;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.GitHubInstallationBinding;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
@@ -160,7 +160,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
                 existing.getId(),
                 IntegrationKind.GITHUB,
                 Long.toString(installationId),
-                new ConnectionConfig.GitHubAppConfig(installationId, login, null)));
+                new GitHubAppConfig(installationId, login, null)));
 
         installationRequests.recordFiltered(
                 installationId, accountId, login, ProvisioningListener.AccountType.ORGANIZATION);
@@ -187,7 +187,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
                 existing.getId(),
                 IntegrationKind.GITHUB,
                 Long.toString(installationId),
-                new ConnectionConfig.GitHubAppConfig(installationId, login, null)));
+                new GitHubAppConfig(installationId, login, null)));
 
         installationCreated(ProvisioningListener.AccountType.ORGANIZATION);
 
@@ -484,7 +484,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 Long.toString(earlier),
-                new ConnectionConfig.GitHubAppConfig(earlier, login, null));
+                new GitHubAppConfig(earlier, login, null));
         ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
         connections.save(connection);
         transactions.executeWithoutResult(

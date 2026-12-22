@@ -16,10 +16,14 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerTok
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SummaryRow;
+import de.tum.cit.aet.hephaestus.connections.figma.FigmaConfig;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.CredentialReaders;
@@ -312,8 +316,8 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
     @Test
     void findInWorkspaceOrThrow_matchingWorkspace_returns() {
         long workspaceId = 7L;
-        Connection c = new Connection(
-                workspaceId, IntegrationKind.GITHUB, "100", new ConnectionConfig.GitHubAppConfig(100L, null, null));
+        Connection c =
+                new Connection(workspaceId, IntegrationKind.GITHUB, "100", new GitHubAppConfig(100L, null, null));
         when(connectionRepository.findById(42L)).thenReturn(Optional.of(c));
 
         assertThat(service.findInWorkspaceOrThrow(workspaceId, 42L)).isSameAs(c);
@@ -327,8 +331,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
 
     @Test
     void findInWorkspaceOrThrow_wrongWorkspace_throws() {
-        Connection c = new Connection(
-                1L, IntegrationKind.GITHUB, "100", new ConnectionConfig.GitHubAppConfig(100L, null, null));
+        Connection c = new Connection(1L, IntegrationKind.GITHUB, "100", new GitHubAppConfig(100L, null, null));
         when(connectionRepository.findById(42L)).thenReturn(Optional.of(c));
 
         // requested workspace 999 != actual 1
@@ -354,9 +357,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 });
 
         var checked = new ConnectInitiation.Install(
-                new BearerToken("ol-test", null),
-                "200",
-                new ConnectionConfig.OutlineConfig("https://wiki.example.com"));
+                new BearerToken("ol-test", null), "200", new OutlineConfig("https://wiki.example.com"));
         var inline = service.createInlineConnection(workspaceId, IntegrationKind.OUTLINE, checked, 42L);
 
         assertThat(inline.created()).isTrue();
@@ -366,8 +367,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
         assertThat(result.getInstanceKey()).isEqualTo("200");
         assertThat(result.getConfig())
                 .isInstanceOfSatisfying(
-                        ConnectionConfig.OutlineConfig.class,
-                        cfg -> assertThat(cfg.serverUrl()).isEqualTo("https://wiki.example.com"));
+                        OutlineConfig.class, cfg -> assertThat(cfg.serverUrl()).isEqualTo("https://wiki.example.com"));
         assertThat(result.getCredentialsAlg()).isEqualTo(CredentialBundleConverter.ALGORITHM_TAG);
         assertThat(result.getCredentialsEncrypted()).isNotNull();
         // Round-trip the freshly-encrypted blob to prove it's not a placeholder.
@@ -383,9 +383,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                         99L,
                         IntegrationKind.OUTLINE,
                         new ConnectInitiation.Install(
-                                new BearerToken("t", null),
-                                "x",
-                                new ConnectionConfig.OutlineConfig("https://wiki.example.com")),
+                                new BearerToken("t", null), "x", new OutlineConfig("https://wiki.example.com")),
                         42L))
                 .isInstanceOf(EntityNotFoundException.class);
     }
@@ -394,8 +392,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
     void shouldRefuseAWorkspaceCredentialForAReaderOnlyIntegration() {
         when(workspaces.findState(17L))
                 .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceState(17L, "test", "ACTIVE", true)));
-        var install = new ConnectInitiation.Install(
-                new BearerToken("token", null), "file", new ConnectionConfig.FigmaConfig());
+        var install = new ConnectInitiation.Install(new BearerToken("token", null), "file", new FigmaConfig());
 
         assertThatThrownBy(() -> service.createInlineConnection(17L, IntegrationKind.FIGMA, install, 42L))
                 .isInstanceOf(IllegalStateException.class);
@@ -408,7 +405,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceState(17L, "test", "ACTIVE", true)));
         String origin = "https://gitlab.example.test";
         var install = new ConnectInitiation.Install(
-                new BearerToken("fresh", null), origin, new ConnectionConfig.GitLabConfig(origin, 42L, null));
+                new BearerToken("fresh", null), origin, new GitLabConfig(origin, 42L, null));
 
         assertThatThrownBy(() -> service.createInlineConnection(17L, IntegrationKind.GITLAB, install, 42L))
                 .isInstanceOf(IllegalStateException.class);
@@ -418,7 +415,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
     @Test
     void shouldLeaveTheCredentialUntouchedWhenTheConnectionChangesBeforeTheLock() {
         String origin = "https://gitlab.example.test";
-        var config = new ConnectionConfig.GitLabConfig(origin, 42L, null);
+        var config = new GitLabConfig(origin, 42L, null);
         var workspace = new Workspace();
         workspace.setId(17L);
         var previous = new Connection(workspace.getId(), IntegrationKind.GITLAB, origin, config);

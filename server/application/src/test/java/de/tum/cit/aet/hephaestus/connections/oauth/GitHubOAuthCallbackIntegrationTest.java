@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
@@ -19,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppTokenServic
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppTokenService.AppInstallation;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppUserAuthorizationClient;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppUserAuthorizationClient.UserInstallation;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.GitHubInstallationBinding;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
@@ -117,8 +117,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .orElseThrow();
         assertThat(connection.getInstanceKey()).isEqualTo(Long.toString(installationId));
         assertThat(connection.getDisplayName()).isEqualTo(login);
-        assertThat(connection.getConfig())
-                .isEqualTo(new ConnectionConfig.GitHubAppConfig(installationId, 0L, login, null));
+        assertThat(connection.getConfig()).isEqualTo(new GitHubAppConfig(installationId, 0L, login, null));
         assertThat(connection.getCredentialsEncrypted()).isNull();
         var connected = workspaceRepository.findById(workspace.getId()).orElseThrow();
         assertThat(connected.getOrganizationId()).isNotNull().isEqualTo(organizationId());
@@ -267,7 +266,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
                         Long.class,
                         Long.toString(installationId)))
                 .isZero();
-        assertThat(((ConnectionConfig.GitHubAppConfig) connectionRepository
+        assertThat(((GitHubAppConfig) connectionRepository
                                 .findById(first.getId())
                                 .orElseThrow()
                                 .getConfig())
@@ -434,7 +433,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 Long.toString(installationId),
-                new ConnectionConfig.GitHubAppConfig(installationId, "acme", null));
+                new GitHubAppConfig(installationId, "acme", null));
         ConnectionFixtures.reachState(connection, state);
         return connectionRepository.save(connection);
     }

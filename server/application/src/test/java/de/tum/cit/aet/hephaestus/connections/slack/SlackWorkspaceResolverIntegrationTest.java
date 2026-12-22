@@ -6,9 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -32,11 +32,8 @@ class SlackWorkspaceResolverIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldRejectChannelMessagesWhenTheInstalledTeamDoesNotMatchTheRoute() {
         var owner = workspace();
-        var connection = new Connection(
-                owner.getId(),
-                IntegrationKind.SLACK,
-                "T-ROUTE",
-                new ConnectionConfig.SlackConfig("T-OTHER", null, null));
+        var connection =
+                new Connection(owner.getId(), IntegrationKind.SLACK, "T-ROUTE", new SlackConfig("T-OTHER", null, null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         assertThat(resolver.resolveChannelWorkspaceId("T-ROUTE")).isEmpty();
@@ -98,8 +95,8 @@ class SlackWorkspaceResolverIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private void connect(Workspace workspace, String team, IntegrationState state) {
-        Connection connection = new Connection(
-                workspace.getId(), IntegrationKind.SLACK, team, new ConnectionConfig.SlackConfig(team, null, null));
+        Connection connection =
+                new Connection(workspace.getId(), IntegrationKind.SLACK, team, new SlackConfig(team, null, null));
         ConnectionFixtures.reachState(connection, state);
         connections.saveAndFlush(connection);
     }

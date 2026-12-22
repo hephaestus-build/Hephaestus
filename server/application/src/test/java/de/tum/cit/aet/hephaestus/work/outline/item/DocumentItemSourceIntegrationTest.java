@@ -15,9 +15,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestriction;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -315,8 +315,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
     private ReadableDocument readableDocument(String serverUrl) {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("doc-source-" + UUID.randomUUID()));
         String team = UUID.randomUUID().toString();
-        var connection = new Connection(
-                workspace.getId(), IntegrationKind.OUTLINE, team, new ConnectionConfig.OutlineConfig(serverUrl));
+        var connection = new Connection(workspace.getId(), IntegrationKind.OUTLINE, team, new OutlineConfig(serverUrl));
 
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection = connections.saveAndFlush(connection);
@@ -375,7 +374,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         var connection = connections.findById(document.getConnectionId()).orElseThrow();
         String alternateUrl = "https://WIKI.example.com:443/";
         providers.saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, alternateUrl));
-        connection.setConfig(new ConnectionConfig.OutlineConfig(alternateUrl));
+        connection.setConfig(new OutlineConfig(alternateUrl));
         connections.saveAndFlush(connection);
         assertThat(resolver.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isTrue();
@@ -409,7 +408,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
                 connection.getWorkspaceId(),
                 IntegrationKind.OUTLINE,
                 "approved-" + fixture.teamId(),
-                new ConnectionConfig.OutlineConfig("https://wiki.example.com"));
+                new OutlineConfig("https://wiki.example.com"));
         ConnectionFixtures.reachState(approved, IntegrationState.ACTIVE);
         connections.saveAndFlush(approved);
         if (providers

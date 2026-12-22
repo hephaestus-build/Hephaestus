@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.connections.api.HookSet;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
@@ -28,6 +27,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineDeliveryUrl;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineWebhookSubscription;
@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubRestApi;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppInstallations;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.dto.GitHubInstallationEventDTO;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
@@ -478,7 +479,7 @@ class GitHubUninstallProviderRemovalIntegrationTest extends BaseIntegrationTest 
 
     private Connection gitLabConnection(Workspace workspace) {
         return Objects.requireNonNull(transactionTemplate.execute(status -> {
-            var config = new ConnectionConfig.GitLabConfig("https://gitlab.example.test", 31L, null);
+            var config = new GitLabConfig("https://gitlab.example.test", 31L, null);
             Connection connection =
                     new Connection(workspace.getId(), IntegrationKind.GITLAB, "gitlab-" + UUID.randomUUID(), config);
             ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
@@ -517,7 +518,7 @@ class GitHubUninstallProviderRemovalIntegrationTest extends BaseIntegrationTest 
         String key = "key-" + UUID.randomUUID().toString().substring(0, 8);
         String route = "route-" + UUID.randomUUID().toString().substring(0, 8);
         outline.put(subscription, OutlineDeliveryUrl.of(urls, key + "/" + route).value());
-        var config = new ConnectionConfig.OutlineConfig(OUTLINE);
+        var config = new OutlineConfig(OUTLINE);
 
         return Objects.requireNonNull(transactionTemplate.execute(status -> {
             Connection connection = new Connection(workspace.getId(), IntegrationKind.OUTLINE, OUTLINE, config);

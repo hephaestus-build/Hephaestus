@@ -16,10 +16,10 @@ import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.OAuthExchangeRepair;
 import de.tum.cit.aet.hephaestus.connections.api.SignedState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.InitiateRequest;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthClient.OAuthV2Access;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackWorkspaceContentEraser;
@@ -131,8 +131,8 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
         assertThat(c.displayName()).isEqualTo("Hephaestus Test");
         assertThat(c.credentials()).isInstanceOf(BearerToken.class);
         assertThat(((BearerToken) c.credentials()).token()).isEqualTo("xoxb-abc");
-        assertThat(c.config()).isInstanceOf(ConnectionConfig.SlackConfig.class);
-        ConnectionConfig.SlackConfig cfg = (ConnectionConfig.SlackConfig) c.config();
+        assertThat(c.config()).isInstanceOf(SlackConfig.class);
+        SlackConfig cfg = (SlackConfig) c.config();
         assertThat(cfg.teamId()).isEqualTo("T9");
         assertThat(cfg.teamName()).isEqualTo("Hephaestus Test");
         verify(messageService).evictBot(42L);
@@ -150,12 +150,12 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
 
     @Test
     void shouldKeepRetentionWhenTheSameTeamIsAuthorizedAgain() {
-        var current = new ConnectionConfig.SlackConfig("T1", "U-OLD", "old", "Acme", 30);
-        var verified = new ConnectionConfig.SlackConfig("T1", "U-NEW", "new", "Renamed", null);
+        var current = new SlackConfig("T1", "U-OLD", "old", "Acme", 30);
+        var verified = new SlackConfig("T1", "U-NEW", "new", "Renamed", null);
         assertThat(strategy.reauthorized(current, verified))
-                .isEqualTo(new ConnectionConfig.SlackConfig("T1", "U-NEW", "new", "Renamed", 30));
+                .isEqualTo(new SlackConfig("T1", "U-NEW", "new", "Renamed", 30));
 
-        var otherTeam = new ConnectionConfig.SlackConfig("T2", "U-NEW", "new", "Other", null);
+        var otherTeam = new SlackConfig("T2", "U-NEW", "new", "Other", null);
         assertThat(strategy.reauthorized(current, otherTeam)).isEqualTo(otherTeam);
     }
 

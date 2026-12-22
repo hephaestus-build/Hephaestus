@@ -26,8 +26,11 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.AccountType;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.InstallationData;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.VerifiedInstallation;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenCheck;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackConnectionStrategy;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthException;
@@ -119,8 +122,8 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
         team = "T" + suffix.replace("-", "").substring(0, 10).toUpperCase(Locale.ROOT);
         token = "test-bot-token-" + suffix;
         workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("exchange-" + suffix));
-        owner = connections.saveAndFlush(new Connection(
-                workspace.getId(), IntegrationKind.SLACK, null, new ConnectionConfig.SlackConfig(null, null, null)));
+        owner = connections.saveAndFlush(
+                new Connection(workspace.getId(), IntegrationKind.SLACK, null, new SlackConfig(null, null, null)));
         when(client.exchangeCode(anyString(), anyString()))
                 .thenReturn(new SlackOAuthClient.OAuthV2Access(
                         true, null, token, new SlackOAuthClient.OAuthV2Access.Team(team, "Team"), null, null, "U-BOT"));
@@ -209,7 +212,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
         assertThatThrownBy(() -> new TransactionTemplate(manager)
                         .executeWithoutResult(status -> coordination.requireAdoptable(
                                 new ConnectionTarget(IntegrationKind.SLACK, workspace.getId() + 1, team, null),
-                                new ConnectionConfig.SlackConfig(team, "U-BOT", fingerprint, "Team", null),
+                                new SlackConfig(team, "U-BOT", fingerprint, "Team", null),
                                 new BearerToken(token, null))))
                 .isInstanceOf(ResponseStatusException.class);
     }
@@ -217,7 +220,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
     @Test
     void shouldDiscardAnExchangeAfterADeterministicDifferentTeamRefusalWithoutFencingThatTeam() {
         owner.bindInstanceKey("T-EXISTING-" + workspace.getId());
-        owner.setConfig(new ConnectionConfig.SlackConfig(owner.getInstanceKey(), "U-EXISTING", null, "Existing", null));
+        owner.setConfig(new SlackConfig(owner.getInstanceKey(), "U-EXISTING", null, "Existing", null));
         ConnectionFixtures.reachState(owner, IntegrationState.ACTIVE);
         owner = connections.saveAndFlush(owner);
         var completed = strategy.finalizeConnect(target(), Map.of("code", "code"));
@@ -241,7 +244,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
     @CsvSource({"true,true", "true,false", "false,true", "false,false"})
     void shouldLetTheLiveTeamHolderReauthorizeAfterAnExchangeWasSuperseded(
             boolean otherWorkspace, boolean legacyMetadata) {
-        var heldConfig = new ConnectionConfig.SlackConfig(
+        var heldConfig = new SlackConfig(
                 team,
                 legacyMetadata ? null : "U-BOT",
                 legacyMetadata ? null : SlackTokenCheck.fingerprint(token),
@@ -290,7 +293,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
                 strategy.finalizeConnect(ConnectionTarget.of(freshHolder.toRef()), Map.of("code", "new"));
         Connection active = callbacks.completeConnection(freshHolder, next, actorAccountId);
         assertThat(active.getState()).isEqualTo(IntegrationState.ACTIVE);
-        assertThat(((ConnectionConfig.SlackConfig) active.getConfig()).botTokenFingerprint())
+        assertThat(((SlackConfig) active.getConfig()).botTokenFingerprint())
                 .isEqualTo(SlackTokenCheck.fingerprint(replacement));
         assertThat(rows.existsById(firstId)).isTrue();
         assertThat(rows.existsById(Objects.requireNonNull(next.exchangeAttemptId())))
@@ -315,7 +318,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
     @Test
     void shouldRetryTheSameGitHubInstallationAfterALocalAdoptionRollback() {
         long installation = Math.floorMod(UUID.randomUUID().getMostSignificantBits(), Long.MAX_VALUE - 1) + 1;
-        var config = new ConnectionConfig.GitHubAppConfig(installation, 77L, "org", "https://github.com");
+        var config = new GitHubAppConfig(installation, 77L, "org", "https://github.com");
         var verified = new VerifiedInstallation(
                 new InstallationData(installation, installation, "org", AccountType.ORGANIZATION, null, List.of()),
                 RepositorySelection.ALL);
@@ -376,10 +379,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
         var attempt = firstAttempt(fresh);
         var completed = firstExchange(fresh, team);
         var other = new Connection(
-                fresh.getId(),
-                IntegrationKind.SLACK,
-                team,
-                new ConnectionConfig.SlackConfig(team, "U-BOT", null, "Team", null));
+                fresh.getId(), IntegrationKind.SLACK, team, new SlackConfig(team, "U-BOT", null, "Team", null));
         ConnectionFixtures.reachState(other, IntegrationState.ACTIVE);
         ConnectionFixtures.reachState(other, IntegrationState.UNINSTALLED);
         connections.saveAndFlush(other);
@@ -439,7 +439,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
                 fresh.getId(),
                 IntegrationKind.GITLAB,
                 "https://gitlab.com",
-                new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, null));
+                new GitLabConfig("https://gitlab.com", 42L, null));
         ConnectionFixtures.reachState(gitLab, IntegrationState.ACTIVE);
         connections.saveAndFlush(gitLab);
 
@@ -516,7 +516,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     private static ConnectionConfig installationConfig(long installation) {
-        return new ConnectionConfig.GitHubAppConfig(installation, 77L, "org", "https://github.com");
+        return new GitHubAppConfig(installation, 77L, "org", "https://github.com");
     }
 
     /** What the state of an attempt holds when the workspace has never changed a Slack connection. */
@@ -615,7 +615,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
         UUID repairId = Objects.requireNonNull(new TransactionTemplate(manager).execute(status -> {
             owner.bindInstanceKey(team);
             ConnectionFixtures.reachState(owner, IntegrationState.UNINSTALLED);
-            owner.setConfig(new ConnectionConfig.SlackConfig(team, "U-BOT", fingerprint, "Team", null));
+            owner.setConfig(new SlackConfig(team, "U-BOT", fingerprint, "Team", null));
             owner = connections.saveAndFlush(owner);
             Workspace otherWorkspace =
                     workspaces.save(WorkspaceTestFixtures.activeWorkspace("second-owner-" + UUID.randomUUID()));
@@ -637,8 +637,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
             for (int index = 0; index < ordered.size(); index++) {
                 Connection connection = ordered.get(index).getConnection();
                 String value = index == 0 ? token + "-rotated" : token;
-                connection.setConfig(new ConnectionConfig.SlackConfig(
-                        team, "U-BOT", SlackTokenCheck.fingerprint(value), "Team", null));
+                connection.setConfig(new SlackConfig(team, "U-BOT", SlackTokenCheck.fingerprint(value), "Team", null));
                 connection.setCredentials(new BearerToken(value, null), converter);
             }
             return row.getId();

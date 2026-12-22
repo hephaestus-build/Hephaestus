@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenCheck;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthClient.OAuthV2Access;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackWorkspaceContentEraser;
@@ -156,7 +157,7 @@ public class SlackConnectionStrategy implements RedirectConnectionStrategy {
             exchangeRepairs.observed(attempt, response.team().id(), identity.userId(), fingerprint);
             // This installation may be a different Slack app: the bot identity cached for the workspace is the old one.
             messageService.evictBot(target.workspaceId());
-            ConnectionConfig.SlackConfig config = new ConnectionConfig.SlackConfig(
+            SlackConfig config = new SlackConfig(
                     response.team().id(),
                     identity.userId(),
                     fingerprint,

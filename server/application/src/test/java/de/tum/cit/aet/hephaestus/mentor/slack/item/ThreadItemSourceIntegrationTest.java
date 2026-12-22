@@ -19,9 +19,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestriction;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.slack.capture.ThreadCaptureSource;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessage;
@@ -301,10 +301,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         connections.saveAndFlush(original);
         String otherTeam = "other-" + UUID.randomUUID();
         var other = new Connection(
-                workspace.getId(),
-                IntegrationKind.SLACK,
-                otherTeam,
-                new ConnectionConfig.SlackConfig(otherTeam, null, null));
+                workspace.getId(), IntegrationKind.SLACK, otherTeam, new SlackConfig(otherTeam, null, null));
         ConnectionFixtures.reachState(other, IntegrationState.ACTIVE);
         connections.saveAndFlush(other);
 
@@ -685,8 +682,8 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("thread-source-" + UUID.randomUUID()));
         long workspaceId = workspace.getId();
         String teamId = "T" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
-        var connection = new Connection(
-                workspace.getId(), IntegrationKind.SLACK, teamId, new ConnectionConfig.SlackConfig(teamId, null, null));
+        var connection =
+                new Connection(workspace.getId(), IntegrationKind.SLACK, teamId, new SlackConfig(teamId, null, null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         var channel = new SlackMonitoredChannel();

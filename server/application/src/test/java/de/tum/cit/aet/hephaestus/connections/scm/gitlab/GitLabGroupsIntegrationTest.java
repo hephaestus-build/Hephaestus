@@ -6,10 +6,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -49,8 +49,7 @@ class GitLabGroupsIntegrationTest extends BaseIntegrationTest {
         var mine = workspace();
         String url = "https://gitlab.example.test";
         var connection = save(
-                new Connection(
-                        mine.getId(), IntegrationKind.GITLAB, url, new ConnectionConfig.GitLabConfig(url, 41L, null)),
+                new Connection(mine.getId(), IntegrationKind.GITLAB, url, new GitLabConfig(url, 41L, null)),
                 IntegrationState.ACTIVE);
         assertThat(groups.findDisconnected(mine.getId(), url)).isEmpty();
 

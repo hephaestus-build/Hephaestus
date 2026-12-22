@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsentRepository;
@@ -232,7 +232,7 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
                 17L,
                 IntegrationKind.SLACK,
                 IntegrationState.ACTIVE,
-                new ConnectionConfig.SlackConfig("T1", "acme-slack", null),
+                new SlackConfig("T1", "acme-slack", null),
                 "T1",
                 "acme-slack");
     }

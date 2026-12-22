@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -25,6 +24,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.reviews.groupdetail.ProductItemDirectoryQuery;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
@@ -376,8 +377,8 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
     /** A token-managed GitHub connection can change its server while keeping its row. */
     private void moveGitHubServer(long workspaceId) {
         assertThat(connectionSettings.update(workspaceId, IntegrationKind.GITHUB, config -> switch (config) {
-                    case ConnectionConfig.GitHubPatConfig c ->
-                        new ConnectionConfig.GitHubPatConfig(c.orgLogin(), "https://github.enterprise.example.test");
+                    case GitHubPatConfig c ->
+                        new GitHubPatConfig(c.orgLogin(), "https://github.enterprise.example.test");
                     default -> config;
                 }))
                 .isPresent();
@@ -473,7 +474,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                 workspace.getId(),
                 IntegrationKind.GITLAB,
                 source.getServerUrl(),
-                new ConnectionConfig.GitLabConfig(source.getServerUrl(), 42L, null));
+                new GitLabConfig(source.getServerUrl(), 42L, null));
         unsaved.setCredentials(new BearerToken(tokenOf(workspace), null), credentialConverter);
         Connection connection = connections.saveAndFlush(unsaved);
         ConnectionFixtures.connect(connectionLifecycle, connection);
@@ -491,7 +492,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 null,
-                new ConnectionConfig.GitHubPatConfig(workspace.getAccountLogin(), serverUrl));
+                new GitHubPatConfig(workspace.getAccountLogin(), serverUrl));
         connection.setCredentials(new BearerToken(tokenOf(workspace), null), credentialConverter);
         connection.setDisplayName(workspace.getAccountLogin());
         ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);

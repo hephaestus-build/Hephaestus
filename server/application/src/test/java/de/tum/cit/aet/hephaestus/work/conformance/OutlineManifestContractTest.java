@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppressio
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineSource;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineSubjectParser;
@@ -59,7 +60,7 @@ class OutlineManifestContractTest extends ReadOnlyManifestContractTest implement
 
     @Override
     ConnectionConfig config() {
-        return new ConnectionConfig.OutlineConfig(origin());
+        return new OutlineConfig(origin());
     }
 
     @Override

@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.SelectedRepositoryVerifier;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;

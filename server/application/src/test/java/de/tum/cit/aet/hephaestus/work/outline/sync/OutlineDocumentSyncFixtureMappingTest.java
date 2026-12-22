@@ -18,13 +18,13 @@ import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
 import de.tum.cit.aet.hephaestus.connections.api.HeldConnection;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineClientConfig;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineConnectionResolver;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineEnvelope;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineSubscriptions;
@@ -160,7 +160,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
         lenient()
                 .when(grants.hold(WORKSPACE, REF.connection()))
                 .thenReturn(Optional.of(new HeldConnection(REF.connection(), 1L)));
-        lenient().when(connection.getConfig()).thenReturn(new ConnectionConfig.OutlineConfig(SERVER_URL));
+        lenient().when(connection.getConfig()).thenReturn(new OutlineConfig(SERVER_URL));
 
         lenient()
                 .when(connections.findConnected(WORKSPACE, IntegrationKind.OUTLINE))

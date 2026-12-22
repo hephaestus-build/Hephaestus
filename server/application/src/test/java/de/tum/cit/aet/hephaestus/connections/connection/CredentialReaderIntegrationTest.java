@@ -8,6 +8,8 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerTok
 import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -190,10 +192,7 @@ class CredentialReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private Connection writtenUnderAnotherKey(Workspace workspace, String instanceKey) {
         Connection connection = connectionRepository.save(new Connection(
-                workspace.getId(),
-                IntegrationKind.GITHUB,
-                instanceKey,
-                new ConnectionConfig.GitHubAppConfig(100L, null, null)));
+                workspace.getId(), IntegrationKind.GITHUB, instanceKey, new GitHubAppConfig(100L, null, null)));
         connection.setCredentials(TOKEN, new CredentialBundleConverter(OTHER_KEY));
         return connectionRepository.saveAndFlush(connection);
     }
@@ -203,7 +202,7 @@ class CredentialReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 workspace.getId(),
                 IntegrationKind.GITLAB,
                 "gitlab-" + System.nanoTime(),
-                new ConnectionConfig.GitLabConfig("https://gitlab.example.com", 42L, null));
+                new GitLabConfig("https://gitlab.example.com", 42L, null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection.setCredentials(token, converter);
         connectionRepository.saveAndFlush(connection);

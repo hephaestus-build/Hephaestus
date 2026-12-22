@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.platform.security.SecurityProperties;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -81,9 +82,6 @@ class CredentialRotationServiceIntegrationTest extends AbstractWorkspaceIntegrat
 
     private static Connection connection(Workspace workspace, String instanceKey) {
         return new Connection(
-                workspace.getId(),
-                IntegrationKind.GITHUB,
-                instanceKey,
-                new ConnectionConfig.GitHubAppConfig(100L, null, null));
+                workspace.getId(), IntegrationKind.GITHUB, instanceKey, new GitHubAppConfig(100L, null, null));
     }
 }

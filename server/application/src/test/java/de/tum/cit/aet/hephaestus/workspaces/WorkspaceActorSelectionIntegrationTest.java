@@ -15,6 +15,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import java.util.List;
@@ -50,7 +52,7 @@ class WorkspaceActorSelectionIntegrationTest extends AbstractWorkspaceIntegratio
 
         Workspace workspace = createWorkspace("actor-github", "GitHub", "acme", AccountType.ORG, gitlabActor);
         ensureMembership(workspace, githubActor, Membership.WorkspaceRole.MEMBER);
-        connect(workspace, IntegrationKind.GITHUB, new ConnectionConfig.GitHubPatConfig("acme", null));
+        connect(workspace, IntegrationKind.GITHUB, new GitHubPatConfig("acme", null));
         assertThat(actors.select(
                         workspace.getId(),
                         List.of(
@@ -85,10 +87,7 @@ class WorkspaceActorSelectionIntegrationTest extends AbstractWorkspaceIntegratio
 
         Workspace workspace = createWorkspace("actor-lrz", "LRZ", "group", AccountType.ORG, saasActor);
         ensureMembership(workspace, selfHostedActor, Membership.WorkspaceRole.MEMBER);
-        connect(
-                workspace,
-                IntegrationKind.GITLAB,
-                new ConnectionConfig.GitLabConfig("https://gitlab.lrz.de", 42L, null));
+        connect(workspace, IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.lrz.de", 42L, null));
         assertThat(actors.select(
                         workspace.getId(),
                         List.of(

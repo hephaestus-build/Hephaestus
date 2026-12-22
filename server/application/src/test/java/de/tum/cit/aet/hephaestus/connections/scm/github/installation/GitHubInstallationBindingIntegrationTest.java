@@ -14,13 +14,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.AccountType;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.RepositorySnapshot;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppTokenService;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.adoption.GitHubInstallationRequestStatus;
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.adoption.GitHubInstallationRequests;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -131,7 +131,7 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
         connect.withToken(
                 workspace.getId(),
                 "pat",
-                new ConnectionConfig.GitHubPatConfig(workspace.getAccountLogin(), null),
+                new GitHubPatConfig(workspace.getAccountLogin(), null),
                 Objects.requireNonNull(workspace.getAccountLogin()),
                 "fixture-token",
                 "create-" + accountId);

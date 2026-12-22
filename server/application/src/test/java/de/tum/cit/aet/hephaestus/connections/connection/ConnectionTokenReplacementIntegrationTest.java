@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -238,10 +239,7 @@ class ConnectionTokenReplacementIntegrationTest extends AbstractWorkspaceIntegra
         Workspace workspace = createWorkspace("pat-token-app", "App", "pat-token-app", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
         Connection app = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITHUB,
-                "200",
-                new ConnectionConfig.GitHubAppConfig(200L, "pat-token-app", null));
+                workspace.getId(), IntegrationKind.GITHUB, "200", new GitHubAppConfig(200L, "pat-token-app", null));
         app.setDisplayName("pat-token-app");
         ConnectionFixtures.reachState(app, IntegrationState.ACTIVE);
         connectionRepository.save(app);
@@ -256,7 +254,7 @@ class ConnectionTokenReplacementIntegrationTest extends AbstractWorkspaceIntegra
                 .isEqualTo("This connection gets its access from the provider. It has no token that you can replace.");
 
         Connection stored = scmConnection(workspace);
-        assertThat(stored.getConfig()).isInstanceOf(ConnectionConfig.GitHubAppConfig.class);
+        assertThat(stored.getConfig()).isInstanceOf(GitHubAppConfig.class);
         assertThat(stored.getState()).isEqualTo(IntegrationState.ACTIVE);
         assertThat(credentialReader.credentialsOf(stored)).isEmpty();
         assertThat(tokenAudits(workspace)).isEmpty();

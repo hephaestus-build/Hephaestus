@@ -16,10 +16,10 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncompl
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
 import de.tum.cit.aet.hephaestus.integration.core.connection.OutlineOriginBackfillChange;
 import de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
@@ -748,8 +748,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
 
     private Example example(
             Workspace workspace, String url, String team, String subject, long accountId, Copies copies) {
-        var connection = new Connection(
-                workspace.getId(), IntegrationKind.OUTLINE, team, new ConnectionConfig.OutlineConfig(url));
+        var connection = new Connection(workspace.getId(), IntegrationKind.OUTLINE, team, new OutlineConfig(url));
 
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection = connections.saveAndFlush(connection);

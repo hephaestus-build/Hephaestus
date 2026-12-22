@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.IntegrationAttentionServ
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiException;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineDeliveryUrl;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookClient;
@@ -43,10 +44,13 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubResourceAdapter;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookInfo;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenCheck;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthException;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackResourceAdapter;
@@ -1173,8 +1177,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
             String key = Objects.requireNonNull(previous.getInstanceKey());
             return switch (previous.getKind()) {
                 case GITLAB -> new ConnectInitiation.ReconnectSource(credential, key);
-                case OUTLINE ->
-                    new ConnectInitiation.Install(credential, key, new ConnectionConfig.OutlineConfig(origin()));
+                case OUTLINE -> new ConnectInitiation.Install(credential, key, new OutlineConfig(origin()));
                 default -> throw new IllegalArgumentException("Expected an inline connection");
             };
         }
@@ -1183,16 +1186,16 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
             long id = fresh ? freshId : oldId;
             return switch (kind) {
                 case FIGMA -> throw new IllegalArgumentException("Figma has no provider installation");
-                case GITHUB -> new ConnectionConfig.GitHubAppConfig(id, 77L, "org", origin());
-                case GITLAB -> new ConnectionConfig.GitLabConfig(origin(), 99L, null);
+                case GITHUB -> new GitHubAppConfig(id, 77L, "org", origin());
+                case GITLAB -> new GitLabConfig(origin(), 99L, null);
                 case SLACK ->
-                    new ConnectionConfig.SlackConfig(
+                    new SlackConfig(
                             team(),
                             fresh && !sameBot ? freshBot() : oldBot(),
                             SlackTokenCheck.fingerprint(fresh ? freshRemoteKey() : oldRemoteKey()),
                             "Team",
                             null);
-                case OUTLINE -> new ConnectionConfig.OutlineConfig(origin());
+                case OUTLINE -> new OutlineConfig(origin());
             };
         }
 

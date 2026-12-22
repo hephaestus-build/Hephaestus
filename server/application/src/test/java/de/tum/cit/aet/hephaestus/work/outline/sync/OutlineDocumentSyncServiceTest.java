@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.connections.api.HeldConnection;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionModeConflictException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -36,6 +35,7 @@ import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineClientModels;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineConnectionResolver;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineRateLimitedException;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineSubscriptions;
@@ -191,7 +191,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         lenient()
                 .when(grants.hold(WORKSPACE, REF.connection()))
                 .thenReturn(Optional.of(new HeldConnection(REF.connection(), 1L)));
-        lenient().when(connection.getConfig()).thenReturn(new ConnectionConfig.OutlineConfig(SERVER_URL));
+        lenient().when(connection.getConfig()).thenReturn(new OutlineConfig(SERVER_URL));
 
         lenient()
                 .when(connections.findConnected(WORKSPACE, IntegrationKind.OUTLINE))
@@ -398,7 +398,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         sync.refreshCollectionCatalog(REF, "collections.delete", COLLECTION_ID);
 
         when(connection.grant()).thenReturn(REF.connection());
-        when(connection.getConfig()).thenReturn(new ConnectionConfig.OutlineConfig("https://other.example.test"));
+        when(connection.getConfig()).thenReturn(new OutlineConfig("https://other.example.test"));
         sync.syncCollection(REF, COLLECTION_ID);
 
         when(connection.getInstanceKey()).thenReturn("team-2");

@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEven
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -30,6 +29,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackRemoval;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.webhook.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
@@ -167,8 +167,8 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 SlackThreadTestSupport.accountWithIdentity(accounts, identities, provider, 300L, "slack-erase-member");
         memberships.createMembership(workspace, memberId, Membership.WorkspaceRole.ADMIN);
         practice = SlackThreadTestSupport.newPractice(practiceVersions, workspace, "disconnect-erase");
-        Connection slack = new Connection(
-                workspace.getId(), IntegrationKind.SLACK, TEAM, new ConnectionConfig.SlackConfig(TEAM, null, null));
+        Connection slack =
+                new Connection(workspace.getId(), IntegrationKind.SLACK, TEAM, new SlackConfig(TEAM, null, null));
         ConnectionFixtures.reachState(slack, IntegrationState.ACTIVE);
         slack.setCredentials(new BearerToken("xoxb-erase", null), credentialConverter);
         connection = connectionRepository.saveAndFlush(slack);
@@ -247,10 +247,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         BoundConversation conversation = seedConversation();
         Workspace neighbour = workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("slack-neighbour"));
         var other = new Connection(
-                neighbour.getId(),
-                IntegrationKind.SLACK,
-                "TOTHER",
-                new ConnectionConfig.SlackConfig("TOTHER", null, null));
+                neighbour.getId(), IntegrationKind.SLACK, "TOTHER", new SlackConfig("TOTHER", null, null));
         ConnectionFixtures.reachState(other, IntegrationState.ACTIVE);
         other.setCredentials(new BearerToken("xoxb-other", null), credentialConverter);
         long otherId = connectionRepository.saveAndFlush(other).getId();

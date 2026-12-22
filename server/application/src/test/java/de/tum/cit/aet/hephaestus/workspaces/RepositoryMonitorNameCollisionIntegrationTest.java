@@ -5,9 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRepositoryMonitors;
@@ -44,7 +45,7 @@ class RepositoryMonitorNameCollisionIntegrationTest extends AbstractWorkspaceInt
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 Long.toString(installation),
-                new ConnectionConfig.GitHubAppConfig(installation, "old", null));
+                new GitHubAppConfig(installation, "old", null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         var original = monitor(workspace, "old/shared", 1);
@@ -73,10 +74,7 @@ class RepositoryMonitorNameCollisionIntegrationTest extends AbstractWorkspaceInt
         workspace.setRepositorySelection(RepositorySelection.ALL);
         workspaces.saveAndFlush(workspace);
         var connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITLAB,
-                "group",
-                new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, null));
+                workspace.getId(), IntegrationKind.GITLAB, "group", new GitLabConfig("https://gitlab.com", 42L, null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
         var stale = monitor(workspace, "group/shared", 100);

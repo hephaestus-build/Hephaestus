@@ -9,9 +9,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -132,7 +132,7 @@ class GitHubInstallationRepositoriesMessageHandlerIntegrationTest extends BaseIn
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 Long.toString(earlier),
-                new ConnectionConfig.GitHubAppConfig(earlier, "HephaestusTest", null));
+                new GitHubAppConfig(earlier, "HephaestusTest", null));
         ConnectionFixtures.reachState(ended, IntegrationState.UNINSTALLED);
         connectionRepository.save(ended);
         List<Long> monitored = monitorRemovedRepositories(workspace, event);

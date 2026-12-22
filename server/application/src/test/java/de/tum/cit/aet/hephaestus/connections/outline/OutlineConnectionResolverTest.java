@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.connections.api.HookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.api.HookSet.Target;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks.Holder;
@@ -80,7 +79,7 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
                 .when(connection.grant())
                 .thenReturn(new ConnectionGrant(CONNECTION_ID, IntegrationKind.OUTLINE, 2L, 4L));
         lenient().when(connection.getState()).thenReturn(IntegrationState.ACTIVE);
-        lenient().when(connection.getConfig()).thenReturn(new ConnectionConfig.OutlineConfig(serverUrl));
+        lenient().when(connection.getConfig()).thenReturn(new OutlineConfig(serverUrl));
         when(connections.findConnected(WORKSPACE_ID, IntegrationKind.OUTLINE)).thenReturn(List.of(connection));
     }
 

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.outline;
 
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineConnectionRepository.SourceRow;
 import java.util.List;
 import java.util.Optional;

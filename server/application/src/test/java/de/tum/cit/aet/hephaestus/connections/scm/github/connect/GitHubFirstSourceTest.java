@@ -9,7 +9,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -122,13 +121,7 @@ class GitHubFirstSourceTest extends BaseUnitTest {
                         "ghp-test");
 
         verify(connect)
-                .withToken(
-                        12L,
-                        "pat",
-                        new ConnectionConfig.GitHubPatConfig("octo", null),
-                        "octo",
-                        "ghp-test",
-                        "create-workspace-12");
+                .withToken(12L, "pat", new GitHubPatConfig("octo", null), "octo", "ghp-test", "create-workspace-12");
     }
 
     private static void assertRefused(GitHubFirstSource source, Request request, int status, String reason) {

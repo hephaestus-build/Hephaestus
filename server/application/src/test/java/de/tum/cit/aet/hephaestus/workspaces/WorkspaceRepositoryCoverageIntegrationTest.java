@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerTok
 import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -27,6 +26,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.InstallationRepositoryEnumerator;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppTokenService;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryEnumerator;
@@ -924,8 +925,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                             var current = connectionRepository
                                     .findById(connection.getId())
                                     .orElseThrow();
-                            current.setConfig(new ConnectionConfig.GitHubAppConfig(
-                                    INSTALLATION_ID, workspace.getAccountLogin(), null));
+                            current.setConfig(new GitHubAppConfig(INSTALLATION_ID, workspace.getAccountLogin(), null));
                             connectionRepository.saveAndFlush(current);
                         },
                         List.of(() -> {
@@ -1042,10 +1042,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     private Workspace persistGitHubTokenWorkspace() {
         Workspace saved = workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("ws-github-token"));
         Connection connection = new Connection(
-                saved.getId(),
-                IntegrationKind.GITHUB,
-                null,
-                new ConnectionConfig.GitHubPatConfig(saved.getAccountLogin(), null));
+                saved.getId(), IntegrationKind.GITHUB, null, new GitHubPatConfig(saved.getAccountLogin(), null));
         connection.setCredentials(new BearerToken(PAT, null), credentialConverter);
         connection.setDisplayName(saved.getAccountLogin());
         ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);

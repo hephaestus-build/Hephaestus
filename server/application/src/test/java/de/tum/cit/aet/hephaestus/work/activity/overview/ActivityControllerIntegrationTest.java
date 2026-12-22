@@ -26,6 +26,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
@@ -1689,7 +1691,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     workspace.getId(),
                     IntegrationKind.GITHUB,
                     "public-second",
-                    new ConnectionConfig.GitHubAppConfig(9303L, workspace.getAccountLogin(), null)));
+                    new GitHubAppConfig(9303L, workspace.getAccountLogin(), null)));
             ConnectionFixtures.connect(connectionLifecycle, connection);
             var sharedMonitor = new RepositoryToMonitor();
             sharedMonitor.setWorkspace(workspace);
@@ -2022,8 +2024,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             boolean gitlab = provider.getType() == IdentityProviderType.GITLAB;
             IntegrationKind kind = gitlab ? IntegrationKind.GITLAB : IntegrationKind.GITHUB;
             ConnectionConfig config = gitlab
-                    ? new ConnectionConfig.GitLabConfig(provider.getServerUrl(), 42L, null)
-                    : new ConnectionConfig.GitHubAppConfig(9302L, workspace.getAccountLogin(), provider.getServerUrl());
+                    ? new GitLabConfig(provider.getServerUrl(), 42L, null)
+                    : new GitHubAppConfig(9302L, workspace.getAccountLogin(), provider.getServerUrl());
             retireScmSources();
             var connection = connections.saveAndFlush(
                     new Connection(workspace.getId(), kind, "public-" + provider.getType(), config));
@@ -4196,7 +4198,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                             workspace.getId(),
                             IntegrationKind.GITLAB,
                             "activity-gitlab",
-                            new ConnectionConfig.GitLabConfig(provider.getServerUrl(), 42L, null)));
+                            new GitLabConfig(provider.getServerUrl(), 42L, null)));
                     ConnectionFixtures.connect(connectionLifecycle, connection);
                 }
                 return work;
@@ -4608,7 +4610,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 "activity-open-work",
-                new ConnectionConfig.GitHubAppConfig(9301L, workspace.getAccountLogin(), null)));
+                new GitHubAppConfig(9301L, workspace.getAccountLogin(), null)));
         ConnectionFixtures.connect(connectionLifecycle, connection);
     }
 

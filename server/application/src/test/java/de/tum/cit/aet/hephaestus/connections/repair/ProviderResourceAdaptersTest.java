@@ -17,9 +17,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.HookSet;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiException;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineHeldResources;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookClient;
@@ -31,13 +31,17 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Re
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubResourceAdapter;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubHeldResources;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabHeldResources;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookInfo;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackHeldResources;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenCheck;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthException;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackResourceAdapter;
@@ -96,7 +100,7 @@ class ProviderResourceAdaptersTest {
         when(app.appId()).thenReturn(77L);
         when(app.isAppConfigured()).thenReturn(true);
         var adapter = new GitHubResourceAdapter(app);
-        var config = new ConnectionConfig.GitHubAppConfig(42L, 77L, "org", "https://github.com");
+        var config = new GitHubAppConfig(42L, 77L, "org", "https://github.com");
         Resource target = new GitHubHeldResources().of("42", config, null).getFirst();
         assertThat(adapter.remove(target, null, () -> true)).isEqualTo(Removal.AWAITING_CONFIRMATION);
         verify(app).installation(42L);
@@ -104,7 +108,7 @@ class ProviderResourceAdaptersTest {
         when(app.appId()).thenReturn(88L);
         assertThat(adapter.remove(target, null, () -> true)).isEqualTo(Removal.NEEDS_AUTHORIZATION);
         assertThat(target.parentId()).isEqualTo("77");
-        assertThat(new GitHubHeldResources().of("instance", new ConnectionConfig.GitHubPatConfig("org", null), TOKEN))
+        assertThat(new GitHubHeldResources().of("instance", new GitHubPatConfig("org", null), TOKEN))
                 .isEmpty();
     }
 
@@ -168,7 +172,7 @@ class ProviderResourceAdaptersTest {
         var adapter = new GitLabResourceAdapter(beans.getBeanProvider(GitLabWebhookClient.class), URLS);
         String url = "https://receiver.example.test/webhooks/gitlab/connections/5/k/r";
         String hash = ProviderResourceAdapter.fingerprint(url);
-        var config = new ConnectionConfig.GitLabConfig("https://gitlab.example.test", 99L, null);
+        var config = new GitLabConfig("https://gitlab.example.test", 99L, null);
         HookSet set = ConnectionHookFixtures.projectHooks(hash, new long[] {7L, 8L}, new long[] {40L, 41L});
 
         List<Resource> resources = set.hooks().stream()
@@ -322,7 +326,7 @@ class ProviderResourceAdaptersTest {
                 : stored;
         Resource target = new OutlineHeldResources(URLS)
                 .hook(
-                        new ConnectionConfig.OutlineConfig("https://outline.example.test"),
+                        new OutlineConfig("https://outline.example.test"),
                         set,
                         set.hooks().getFirst());
         when(client.listWebhookSubscriptions(target.origin(), TOKEN.token()))
@@ -341,7 +345,7 @@ class ProviderResourceAdaptersTest {
         HookSet set = ConnectionHookFixtures.subscription("old", "key/route");
         Resource resource = new OutlineHeldResources(URLS)
                 .hook(
-                        new ConnectionConfig.OutlineConfig("https://outline.example.test"),
+                        new OutlineConfig("https://outline.example.test"),
                         set,
                         set.hooks().getFirst());
 
@@ -394,7 +398,7 @@ class ProviderResourceAdaptersTest {
         var adapter = new SlackResourceAdapter(
                 new StaticListableBeanFactory(Map.of("slack", client)).getBeanProvider(SlackOAuthClient.class));
         String fingerprint = SlackTokenCheck.fingerprint(TOKEN.token());
-        var config = new ConnectionConfig.SlackConfig("T1", "U1", fingerprint, "Team", null);
+        var config = new SlackConfig("T1", "U1", fingerprint, "Team", null);
         List<Resource> identities = new SlackHeldResources().of("instance", config, TOKEN);
         assertThat(identities)
                 .extracting(Resource::type)
@@ -415,8 +419,7 @@ class ProviderResourceAdaptersTest {
                     assertThat(context).hasNotFailed().hasSingleBean(SlackResourceAdapter.class);
                     assertThat(context).doesNotHaveBean(SlackOAuthClient.class);
                     var adapter = context.getBean(SlackResourceAdapter.class);
-                    var config = new ConnectionConfig.SlackConfig(
-                            "T1", "U1", SlackTokenCheck.fingerprint(TOKEN.token()), "Team", null);
+                    var config = new SlackConfig("T1", "U1", SlackTokenCheck.fingerprint(TOKEN.token()), "Team", null);
                     var identities = new SlackHeldResources().of("instance", config, null);
                     assertThat(identities).hasSize(2);
                     assertThat(adapter.remove(identities.get(1), TOKEN, () -> true))

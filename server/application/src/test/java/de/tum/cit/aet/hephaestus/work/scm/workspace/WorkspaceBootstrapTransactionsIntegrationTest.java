@@ -21,8 +21,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
 import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -102,7 +103,9 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
         var workspace = workspaces.findAllByAccountLoginIgnoreCase(group).stream()
                 .findFirst()
                 .orElseThrow();
-        var config = connections.findActiveGitLabConfig(workspace.getId()).orElseThrow();
+        var config = (GitLabConfig) connections
+                .findActiveConfig(workspace.getId(), IntegrationKind.GITLAB)
+                .orElseThrow();
         assertThat(config.gitlabGroupId()).isEqualTo(42L);
         assertThat(connections
                         .findActiveBearerToken(workspace.getId(), IntegrationKind.GITLAB)
@@ -442,7 +445,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                 connect.withToken(
                         workspaceId,
                         "pat",
-                        new ConnectionConfig.GitHubPatConfig(source.account(), null),
+                        new GitHubPatConfig(source.account(), null),
                         source.account(),
                         token,
                         correlation);
@@ -450,7 +453,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                 connect.withToken(
                         workspaceId,
                         serverUrl,
-                        new ConnectionConfig.GitLabConfig(serverUrl, source.accountId(), null),
+                        new GitLabConfig(serverUrl, source.accountId(), null),
                         source.account(),
                         token,
                         correlation);

@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.connections.api.HookSet;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
@@ -55,7 +54,7 @@ public class OutlineConnectionResolver implements OutlineAccess {
     }
 
     private Install install(long workspaceId, Connection row) {
-        var config = (ConnectionConfig.OutlineConfig) row.getConfig();
+        var config = (OutlineConfig) row.getConfig();
         return new Install(
                 new Grant(
                         workspaceId,
@@ -145,7 +144,7 @@ public class OutlineConnectionResolver implements OutlineAccess {
         if (row.getState() != IntegrationState.ACTIVE
                 || row.getInstanceKey() == null
                 || row.getInstanceKey().isBlank()
-                || !(row.getConfig() instanceof ConnectionConfig.OutlineConfig config)
+                || !(row.getConfig() instanceof OutlineConfig config)
                 || config.serverUrl() == null
                 || config.serverUrl().isBlank()
                 || workspaceStates

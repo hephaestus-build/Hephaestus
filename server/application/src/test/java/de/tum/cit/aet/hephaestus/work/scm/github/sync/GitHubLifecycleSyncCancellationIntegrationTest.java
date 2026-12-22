@@ -17,6 +17,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
@@ -302,8 +304,8 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
 
     private Run connect(boolean app) {
         ConnectionConfig config = app
-                ? new ConnectionConfig.GitHubAppConfig(123L, workspace.getAccountLogin(), null)
-                : new ConnectionConfig.GitHubPatConfig(workspace.getAccountLogin(), null);
+                ? new GitHubAppConfig(123L, workspace.getAccountLogin(), null)
+                : new GitHubPatConfig(workspace.getAccountLogin(), null);
         Connection connection = new Connection(workspace.getId(), IntegrationKind.GITHUB, "initial-group", config);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection = connectionRepository.saveAndFlush(connection);

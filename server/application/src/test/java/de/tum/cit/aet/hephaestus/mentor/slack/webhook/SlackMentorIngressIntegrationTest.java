@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.connections.api.DeliveryRoute;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetadataQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -30,6 +29,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.EventTraceContext;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventSubscriptions;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackDeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.webhook.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
@@ -181,7 +181,7 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
                 workspace.getId(),
                 IntegrationKind.SLACK,
                 TEAM,
-                new ConnectionConfig.SlackConfig(TEAM, "UHEPHAESTUS", null, "Slack", null));
+                new SlackConfig(TEAM, "UHEPHAESTUS", null, "Slack", null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connectionId =
                 Objects.requireNonNull(connections.saveAndFlush(connection).getId());

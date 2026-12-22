@@ -12,9 +12,9 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiClient.OutlineIdentity;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookRegistrar;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.InitiateRequest;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
@@ -72,7 +72,7 @@ class OutlineConnectionStrategyTest extends BaseUnitTest {
 
         var inline = strategy.initiate(request("https://app.getoutline.com"));
 
-        assertThat(inline.config()).isEqualTo(new ConnectionConfig.OutlineConfig("https://app.getoutline.com"));
+        assertThat(inline.config()).isEqualTo(new OutlineConfig("https://app.getoutline.com"));
         assertThat(inline.instanceKey()).isEqualTo("team-9");
         assertThat(inline.credentials()).isInstanceOf(BearerToken.class);
         assertThat(((BearerToken) inline.credentials()).token()).isEqualTo("tok-123");

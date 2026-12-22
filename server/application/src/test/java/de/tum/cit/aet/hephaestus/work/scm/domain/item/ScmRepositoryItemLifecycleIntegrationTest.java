@@ -9,9 +9,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -629,7 +630,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                 .findActive(workspace.getId(), IntegrationKind.GITHUB)
                 .orElseThrow()
                 .getConfig();
-        if (config instanceof ConnectionConfig.GitHubAppConfig app) return Objects.requireNonNull(app.installationId());
+        if (config instanceof GitHubAppConfig app) return Objects.requireNonNull(app.installationId());
         throw new IllegalStateException("Test workspace has no GitHub App connection");
     }
 
@@ -638,12 +639,12 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                 .getId());
     }
 
-    private ConnectionConfig.GitLabConfig gitLabConfig(Workspace workspace) {
+    private GitLabConfig gitLabConfig(Workspace workspace) {
         var config = connections
                 .findActive(workspace.getId(), IntegrationKind.GITLAB)
                 .orElseThrow()
                 .getConfig();
-        if (config instanceof ConnectionConfig.GitLabConfig gitLab) return gitLab;
+        if (config instanceof GitLabConfig gitLab) return gitLab;
         throw new IllegalStateException("Test workspace has no GitLab connection");
     }
 

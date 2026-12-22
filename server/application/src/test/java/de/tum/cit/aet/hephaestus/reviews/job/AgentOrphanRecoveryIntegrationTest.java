@@ -60,9 +60,9 @@ import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPermitsTestFixtures;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.mentor.handler.FeedbackCompositionService;
@@ -922,10 +922,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     private ItemRef privateRecoveryWork() {
         var now = Instant.now();
         var connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITHUB,
-                "17",
-                new ConnectionConfig.GitHubAppConfig(17L, "private-recovery", null));
+                workspace.getId(), IntegrationKind.GITHUB, "17", new GitHubAppConfig(17L, "private-recovery", null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         privateConnections.saveAndFlush(connection);
         var repository = new Repository();

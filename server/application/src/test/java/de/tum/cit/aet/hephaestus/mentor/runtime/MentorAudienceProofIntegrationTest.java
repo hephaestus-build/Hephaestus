@@ -11,10 +11,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.spi.Admission;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
@@ -302,11 +302,8 @@ class MentorAudienceProofIntegrationTest extends BaseIntegrationTest {
     }
 
     private long slackConnection(String team) {
-        var created = connections.saveAndFlush(new Connection(
-                home.getId(),
-                IntegrationKind.SLACK,
-                team,
-                new ConnectionConfig.SlackConfig(team, "Engineering", null)));
+        var created = connections.saveAndFlush(
+                new Connection(home.getId(), IntegrationKind.SLACK, team, new SlackConfig(team, "Engineering", null)));
         ConnectionFixtures.connect(connectionLifecycle, created);
         return Objects.requireNonNull(created.getId());
     }

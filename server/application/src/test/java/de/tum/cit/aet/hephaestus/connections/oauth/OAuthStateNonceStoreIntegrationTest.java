@@ -11,6 +11,9 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -145,8 +148,8 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
 
     private long activeConnection(IntegrationKind kind) {
         ConnectionConfig config = kind == IntegrationKind.GITHUB
-                ? new ConnectionConfig.GitHubAppConfig(null, null, null)
-                : new ConnectionConfig.SlackConfig(null, null, null);
+                ? new GitHubAppConfig(null, null, null)
+                : new SlackConfig(null, null, null);
         var connection = new Connection(fixtureWorkspaceId, kind, "instance-" + fixtureWorkspaceId, config);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         return Objects.requireNonNull(connections.saveAndFlush(connection).getId());
@@ -168,7 +171,7 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
                 workspace.getId(),
                 IntegrationKind.GITLAB,
                 "https://gitlab.com",
-                new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, null)));
+                new GitLabConfig("https://gitlab.com", 42L, null)));
         String nonce = "kind-" + Long.toHexString(System.nanoTime());
 
         assertThatThrownBy(

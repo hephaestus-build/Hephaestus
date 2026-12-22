@@ -25,10 +25,10 @@ import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
 import de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
@@ -144,8 +144,7 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
         var developer = persistUser("outline-ctx-" + suffix);
         workspace = createWorkspace("outline-ctx-" + suffix, "Outline", "outline-org", AccountType.ORG, developer);
         conversation = conversations.findOrCreateMain(workspace.getId(), accountId(developer));
-        var outline = new Connection(
-                workspace.getId(), IntegrationKind.OUTLINE, TEAM, new ConnectionConfig.OutlineConfig(SERVER));
+        var outline = new Connection(workspace.getId(), IntegrationKind.OUTLINE, TEAM, new OutlineConfig(SERVER));
 
         ConnectionFixtures.reachState(outline, IntegrationState.ACTIVE);
         connection = connections.saveAndFlush(outline);

@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import java.time.Instant;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Tag;
@@ -18,7 +20,7 @@ class ConnectionDetailDTOTest {
 
     @Test
     void shouldKeepTheStoredConfigurationOutOfTheAnswer() {
-        Connection connection = outlineConnection(new ConnectionConfig.OutlineConfig("https://o.test"));
+        Connection connection = outlineConnection(new OutlineConfig("https://o.test"));
 
         assertThat(mapper.writeValueAsString(ConnectionDetailDTO.from(connection)))
                 .contains("\"kind\":\"OUTLINE\"")
@@ -33,8 +35,7 @@ class ConnectionDetailDTOTest {
                 7L,
                 IntegrationKind.GITLAB,
                 "group",
-                new ConnectionConfig.GitLabConfig(
-                                "https://gitlab.com", 42L, new ConnectionConfig.GitLabTokenMetadata(expiry, checked))
+                new GitLabConfig("https://gitlab.com", 42L, new ConnectionConfig.TokenMetadata(expiry, checked))
                         .withWebhookFailure(ConnectionConfig.WebhookFailure.CONNECTION_ERROR));
         stampPersistenceFields(connection);
         ConnectionDetailDTO dto = ConnectionDetailDTO.from(connection);

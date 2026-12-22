@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -143,10 +144,7 @@ class IntegrationAttentionIntegrationTest extends AbstractWorkspaceIntegrationTe
         var alert = refuse(ended);
         String team = "T" + UUID.randomUUID();
         Connection replacement = connections.save(new Connection(
-                ended.getWorkspaceId(),
-                IntegrationKind.SLACK,
-                team,
-                new ConnectionConfig.SlackConfig(team, "Replacement", null)));
+                ended.getWorkspaceId(), IntegrationKind.SLACK, team, new SlackConfig(team, "Replacement", null)));
         assertThat(attention.isCurrent(alert)).isTrue();
 
         move(replacement, IntegrationState.ACTIVE);
@@ -192,6 +190,6 @@ class IntegrationAttentionIntegrationTest extends AbstractWorkspaceIntegrationTe
                 workspace.getId(),
                 IntegrationKind.SLACK,
                 "T" + suffix,
-                new ConnectionConfig.SlackConfig("T" + suffix, "Attention test", null)));
+                new SlackConfig("T" + suffix, "Attention test", null)));
     }
 }

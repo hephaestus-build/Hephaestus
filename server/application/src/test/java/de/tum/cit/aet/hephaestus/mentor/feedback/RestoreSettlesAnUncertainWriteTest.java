@@ -21,6 +21,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
@@ -279,9 +281,8 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
                                 gitProviderRepository.save(new IdentityProvider(IdentityProviderType.GITLAB, origin)))
                 : ensureGitHubProvider();
         String owner = workspace.getAccountLogin();
-        ConnectionConfig config = isGitLab
-                ? new ConnectionConfig.GitLabConfig(origin, (long) number, null)
-                : new ConnectionConfig.GitHubPatConfig(owner, origin);
+        ConnectionConfig config =
+                isGitLab ? new GitLabConfig(origin, (long) number, null) : new GitHubPatConfig(owner, origin);
         var connection = new Connection(workspace.getId(), kind, null, config);
         connection.setCredentials(new BearerToken("restore-test-token", null), credentials);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);

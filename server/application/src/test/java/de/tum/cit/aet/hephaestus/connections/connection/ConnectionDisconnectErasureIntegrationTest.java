@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairDispat
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairRepository;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs;
 import de.tum.cit.aet.hephaestus.connections.repair.ReleaseProviderResourceRepairRequestDTO;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.InstallationConnector;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
@@ -283,7 +284,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     @Test
     void shouldRefuseTheSameInstallationWhileRemovalIsUnresolved() {
         disconnect();
-        ConnectionConfig.GitHubAppConfig old = (ConnectionConfig.GitHubAppConfig) connection.getConfig();
+        GitHubAppConfig old = (GitHubAppConfig) connection.getConfig();
         assertThatThrownBy(() -> connect.toInstallation(
                         workspace.getId(),
                         1L,
@@ -322,8 +323,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                         workspace.getId(), IntegrationKind.GITHUB, Long.toString(freshInstallation))
                 .orElseThrow();
         assertThat(fresh.getState()).isEqualTo(IntegrationState.ACTIVE);
-        assertThat(((ConnectionConfig.GitHubAppConfig) fresh.getConfig()).installationId())
-                .isEqualTo(freshInstallation);
+        assertThat(((GitHubAppConfig) fresh.getConfig()).installationId()).isEqualTo(freshInstallation);
         assertThat(repairRows.findByIdentityHash(old.identity()).orElseThrow().resource())
                 .isEqualTo(old);
     }
@@ -587,7 +587,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                 owner.getId(),
                 IntegrationKind.GITHUB,
                 Long.toString(installationId),
-                new ConnectionConfig.GitHubAppConfig(installationId, owner.getAccountLogin(), null));
+                new GitHubAppConfig(installationId, owner.getAccountLogin(), null));
         github.setCredentials(new InstallationCredential(installationId, "app"), credentialConverter);
         ConnectionFixtures.reachState(github, IntegrationState.ACTIVE);
         return connectionRepository.save(github);

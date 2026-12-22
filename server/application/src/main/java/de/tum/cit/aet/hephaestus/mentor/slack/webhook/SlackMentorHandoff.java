@@ -2,12 +2,12 @@ package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetadataQuery;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake.Arrival;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedWebhookHandoff;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackDeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.spi.Admission;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
@@ -67,7 +67,7 @@ class SlackMentorHandoff implements VerifiedWebhookHandoff {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public int store(LockedBinding connection, Arrival arrival) {
-        var event = connection.config() instanceof ConnectionConfig.SlackConfig config
+        var event = connection.config() instanceof SlackConfig config
                 ? SlackMentorEvent.from(mapper.readTree(arrival.payload()), config)
                         .orElse(null)
                 : null;

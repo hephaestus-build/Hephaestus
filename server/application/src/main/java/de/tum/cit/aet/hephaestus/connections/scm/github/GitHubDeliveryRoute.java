@@ -7,6 +7,8 @@ import de.tum.cit.aet.hephaestus.connections.api.DeliveryRoute;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventSubject;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope.Admitted;
 import java.util.HashSet;
@@ -93,13 +95,11 @@ public class GitHubDeliveryRoute implements DeliveryRoute {
         boolean onGitHub = config.sourceOrigin(kind())
                 .filter(PersonSourceNamespace.GITHUB_DEFAULT_URL::equals)
                 .isPresent();
-        return onGitHub
-                && (config instanceof ConnectionConfig.GitHubPatConfig
-                        || isInstallation(config, headers.get(INSTALLATION_ID)));
+        return onGitHub && (config instanceof GitHubPatConfig || isInstallation(config, headers.get(INSTALLATION_ID)));
     }
 
     private static boolean isInstallation(ConnectionConfig config, @Nullable String installation) {
-        return config instanceof ConnectionConfig.GitHubAppConfig app
+        return config instanceof GitHubAppConfig app
                 && app.installationId() != null
                 && app.installationId().toString().equals(installation);
     }

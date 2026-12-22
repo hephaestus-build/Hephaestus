@@ -6,11 +6,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.RateLimitObservationSink;
@@ -90,10 +90,7 @@ class GitHubCredentialRefusalIntegrationTest extends AbstractWorkspaceIntegratio
     private long workspaceWithToken(String token) {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("github-pat-" + UUID.randomUUID()));
         var connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITHUB,
-                "https://github.com",
-                new ConnectionConfig.GitHubPatConfig("acme", null));
+                workspace.getId(), IntegrationKind.GITHUB, "https://github.com", new GitHubPatConfig("acme", null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         repository.save(connection);
         ConnectionFixtures.storeToken(tokenReplacement, repository, workspace.getId(), IntegrationKind.GITHUB, token);

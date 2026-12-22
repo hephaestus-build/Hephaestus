@@ -18,8 +18,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderUninstalls;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.OrganizationWorkspace;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
@@ -307,7 +307,7 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
                 1L,
                 IntegrationKind.GITHUB,
                 IntegrationState.ACTIVE,
-                new ConnectionConfig.GitHubAppConfig(INSTALLATION_ID, 1L, null, null),
+                new GitHubAppConfig(INSTALLATION_ID, 1L, null, null),
                 Long.toString(INSTALLATION_ID),
                 null);
         lenient()

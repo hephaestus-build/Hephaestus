@@ -45,6 +45,7 @@ import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.Deli
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.HookParent;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookInfo;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookPropertiesFixture;
 import de.tum.cit.aet.hephaestus.platform.logging.ShippedLogEncoder;
@@ -131,7 +132,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
     private LockProvider locks;
 
     /** The connection at one time. Any change of it supersedes an open registration. */
-    private record State(ConnectionConfig.GitLabConfig config, HookSet hooks) {}
+    private record State(GitLabConfig config, HookSet hooks) {}
 
     /** Each open registration, with the state that it started from. */
     private final Map<UUID, State> registrations = new HashMap<>();
@@ -149,7 +150,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
     private Connection connection;
 
     private SourceAccount workspace;
-    private Map<Long, ConnectionConfig.GitLabConfig> gitLabConfigs;
+    private Map<Long, GitLabConfig> gitLabConfigs;
     private Map<Long, BearerToken> gitLabBearerTokens;
 
     private static final String API_ORIGIN = "https://app.example.com";
@@ -331,15 +332,17 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
 
         // Default: workspace is a GitLab workspace with a token. Tests that need
         // to flip this out (non-GitLab, missing token) override per-test.
-        bindGitLabConfig(1L, new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, null));
+        bindGitLabConfig(1L, new GitLabConfig("https://gitlab.com", 42L, null));
         gitLabBearerTokens.put(1L, new BearerToken("glpat-test-token", null));
 
         // lenient() — each Nested test exercises a different code path, so a shared setUp stub may go
         // unused per test, which strict-stub mode would otherwise reject.
-        lenient().when(connectionService.findActiveGitLabConfig(anyLong())).thenAnswer(inv -> {
-            long id = inv.getArgument(0);
-            return Optional.ofNullable(gitLabConfigs.get(id));
-        });
+        lenient()
+                .when(connectionService.findActiveConfig(anyLong(), eq(IntegrationKind.GITLAB)))
+                .thenAnswer(inv -> {
+                    long id = inv.getArgument(0);
+                    return Optional.ofNullable(gitLabConfigs.get(id));
+                });
         lenient()
                 .when(connectionService.findActiveBearerToken(anyLong(), eq(IntegrationKind.GITLAB)))
                 .thenAnswer(inv -> {
@@ -403,7 +406,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
         assertThat(service(credential(null, null)).isRegistrationEnabled()).isFalse();
     }
 
-    private void bindGitLabConfig(long workspaceId, ConnectionConfig.GitLabConfig cfg) {
+    private void bindGitLabConfig(long workspaceId, GitLabConfig cfg) {
         gitLabConfigs.put(workspaceId, cfg);
     }
 
@@ -411,15 +414,15 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
     private Optional<Object> applyUpdateConfig(InvocationOnMock inv) {
         long id = inv.getArgument(0);
         UnaryOperator<ConnectionConfig> mutator = inv.getArgument(2);
-        ConnectionConfig.GitLabConfig current = gitLabConfigs.get(id);
+        GitLabConfig current = gitLabConfigs.get(id);
         if (current == null) return Optional.empty();
-        ConnectionConfig.GitLabConfig next = (ConnectionConfig.GitLabConfig) mutator.apply(current);
+        GitLabConfig next = (GitLabConfig) mutator.apply(current);
         gitLabConfigs.put(id, next);
         return Optional.empty();
     }
 
-    private ConnectionConfig.GitLabConfig currentConfig(long workspaceId) {
-        ConnectionConfig.GitLabConfig config = gitLabConfigs.get(workspaceId);
+    private GitLabConfig currentConfig(long workspaceId) {
+        GitLabConfig config = gitLabConfigs.get(workspaceId);
         assertNotNull(config);
         return config;
     }

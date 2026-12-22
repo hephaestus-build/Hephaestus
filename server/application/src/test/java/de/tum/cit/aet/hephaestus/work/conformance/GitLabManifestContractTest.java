@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabSubjectParser;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.ScriptedGitLabNotes;
@@ -49,7 +50,7 @@ class GitLabManifestContractTest extends ScmManifestContractTest {
 
     @Override
     ConnectionConfig config() {
-        return new ConnectionConfig.GitLabConfig(origin(), 42L, null);
+        return new GitLabConfig(origin(), 42L, null);
     }
 
     @Override

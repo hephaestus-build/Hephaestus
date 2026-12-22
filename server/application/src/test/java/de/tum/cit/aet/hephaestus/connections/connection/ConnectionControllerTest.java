@@ -18,14 +18,19 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.SignedState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.figma.FigmaConfig;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthBrowserBinding;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateProperties;
 import de.tum.cit.aet.hephaestus.connections.outline.ConnectOutlineRequestDTO;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
 import de.tum.cit.aet.hephaestus.connections.scm.github.connect.ConnectGitHubRequestDTO;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.ReconnectGitLabRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.slack.connect.ConnectSlackRequestDTO;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -160,9 +165,7 @@ class ConnectionControllerTest extends BaseUnitTest {
     void shouldAnswerCreatedWithTheAddressOfANewConnection() {
         var outline = new FakeStrategy(IntegrationKind.OUTLINE);
         var install = new ConnectInitiation.Install(
-                new BearerToken("ol-fake", null),
-                "team-1",
-                new ConnectionConfig.OutlineConfig("https://wiki.example.com"));
+                new BearerToken("ol-fake", null), "team-1", new OutlineConfig("https://wiki.example.com"));
         outline.nextInitiation = install;
         Connection saved = newConnection(99L, 17L, IntegrationKind.OUTLINE, "team-1", IntegrationState.ACTIVE);
         when(admin.createInlineConnection(17L, IntegrationKind.OUTLINE, install, 42L))
@@ -249,11 +252,11 @@ class ConnectionControllerTest extends BaseUnitTest {
     private Connection newConnection(
             long id, long workspaceId, IntegrationKind kind, String instanceKey, IntegrationState state) {
         ConnectionConfig cfg = switch (kind) {
-            case GITHUB -> new ConnectionConfig.GitHubAppConfig(100L, "acme", null);
-            case GITLAB -> new ConnectionConfig.GitLabConfig("https://gitlab.com", 200L, null);
-            case SLACK -> new ConnectionConfig.SlackConfig(null, null, null);
-            case FIGMA -> new ConnectionConfig.FigmaConfig();
-            case OUTLINE -> new ConnectionConfig.OutlineConfig("https://app.getoutline.com");
+            case GITHUB -> new GitHubAppConfig(100L, "acme", null);
+            case GITLAB -> new GitLabConfig("https://gitlab.com", 200L, null);
+            case SLACK -> new SlackConfig(null, null, null);
+            case FIGMA -> new FigmaConfig();
+            case OUTLINE -> new OutlineConfig("https://app.getoutline.com");
         };
         Connection c = new Connection(workspaceId, kind, instanceKey, cfg);
         ConnectionFixtures.reachState(c, state);

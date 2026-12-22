@@ -12,10 +12,10 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.IntegrationCatalogEntryDTO;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
@@ -104,10 +104,7 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         workspace = createWorkspace(
                 "sync-ws-" + System.nanoTime(), "Sync Observability Test", "sync-org", AccountType.ORG, owner);
         connection = connectionRepository.save(new Connection(
-                workspace.getId(),
-                IntegrationKind.GITHUB,
-                "100",
-                new ConnectionConfig.GitHubAppConfig(100L, "sync-org", null)));
+                workspace.getId(), IntegrationKind.GITHUB, "100", new GitHubAppConfig(100L, "sync-org", null)));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection = connectionRepository.save(connection);
 
@@ -120,10 +117,7 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         otherWorkspace = createWorkspace(
                 "sync-other-ws-" + System.nanoTime(), "Other Tenant", "other-org", AccountType.ORG, otherOwner);
         otherConnection = connectionRepository.save(new Connection(
-                otherWorkspace.getId(),
-                IntegrationKind.GITHUB,
-                "200",
-                new ConnectionConfig.GitHubAppConfig(200L, "other-org", null)));
+                otherWorkspace.getId(), IntegrationKind.GITHUB, "200", new GitHubAppConfig(200L, "other-org", null)));
         ConnectionFixtures.reachState(otherConnection, IntegrationState.ACTIVE);
         otherConnection = connectionRepository.save(otherConnection);
         otherJob = syncJobRepository.save(new SyncJob(

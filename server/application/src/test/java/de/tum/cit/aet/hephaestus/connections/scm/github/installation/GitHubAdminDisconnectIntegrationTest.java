@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
@@ -20,6 +19,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.AccountType;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppTokenService;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.github.connect.GitHubConnectionStrategy;
@@ -441,7 +442,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
                     workspace.getId(),
                     IntegrationKind.GITHUB,
                     Long.toString(installation.id()),
-                    new ConnectionConfig.GitHubAppConfig(installation.id(), 1L, installation.login(), null)));
+                    new GitHubAppConfig(installation.id(), 1L, installation.login(), null)));
             return ConnectionFixtures.connect(connectionLifecycle, pending);
         }));
     }
@@ -452,7 +453,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
                 workspace.getId(),
                 IntegrationKind.GITLAB,
                 Long.toString(groupId),
-                new ConnectionConfig.GitLabConfig("https://gitlab.example.com", groupId, null));
+                new GitLabConfig("https://gitlab.example.com", groupId, null));
         ConnectionFixtures.reachState(gitLab, IntegrationState.ACTIVE);
         return connections.saveAndFlush(gitLab);
     }

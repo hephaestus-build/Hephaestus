@@ -11,11 +11,11 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.Credentia
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.CredentialReaders;
 import java.util.Optional;
@@ -43,8 +43,8 @@ class SlackCredentialProviderTest extends BaseUnitTest {
     @Test
     void activeConnection_decryptsBotToken() {
         long workspaceId = 17L;
-        Connection connection = new Connection(
-                workspaceId, IntegrationKind.SLACK, "T12345", new ConnectionConfig.SlackConfig("T12345", "Acme", null));
+        Connection connection =
+                new Connection(workspaceId, IntegrationKind.SLACK, "T12345", new SlackConfig("T12345", "Acme", null));
         connection.setCredentials(new BearerToken("xoxb-secret-bot-token", null), converter);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         IntegrationRef ref = new IntegrationRef(IntegrationKind.SLACK, workspaceId, "T12345", 1L);
@@ -58,8 +58,8 @@ class SlackCredentialProviderTest extends BaseUnitTest {
     @Test
     void shouldReadTheTokenOfTheConnectionThatIsActiveNow() {
         long workspaceId = 17L;
-        Connection connection = new Connection(
-                workspaceId, IntegrationKind.SLACK, "T12345", new ConnectionConfig.SlackConfig("T12345", "Acme", null));
+        Connection connection =
+                new Connection(workspaceId, IntegrationKind.SLACK, "T12345", new SlackConfig("T12345", "Acme", null));
         connection.setCredentials(new BearerToken("xoxb-secret-bot-token", null), converter);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         when(connectionService.findActive(workspaceId, IntegrationKind.SLACK))

@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerTok
 import de.tum.cit.aet.hephaestus.connections.api.HookSet;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
@@ -172,7 +171,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 .map(BearerToken::token)
                 .contains("outline-new-token");
         Connection stored = connectionRepository.findById(connection.getId()).orElseThrow();
-        assertThat(stored.getConfig()).isEqualTo(new ConnectionConfig.OutlineConfig(SERVER_URL));
+        assertThat(stored.getConfig()).isEqualTo(new OutlineConfig(SERVER_URL));
         assertThat(connectionHooks.find(workspace.getId(), connection.getId())).isEqualTo(held);
         assertThat(jdbc.queryForList(
                         "SELECT new_value::json ->> 'providerKind' FROM config_audit_event"
@@ -319,8 +318,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     // --- helpers ---
 
     private long formerTeam(String team) {
-        var former = new Connection(
-                workspace.getId(), IntegrationKind.OUTLINE, team, new ConnectionConfig.OutlineConfig(SERVER_URL));
+        var former = new Connection(workspace.getId(), IntegrationKind.OUTLINE, team, new OutlineConfig(SERVER_URL));
         ConnectionFixtures.reachState(former, IntegrationState.ACTIVE);
         ConnectionFixtures.reachState(former, IntegrationState.UNINSTALLED);
         return connectionRepository.saveAndFlush(former).getId();
@@ -382,8 +380,8 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     }
 
     private Connection seedActiveOutlineConnection(Workspace ws) {
-        Connection seeded = new Connection(
-                ws.getId(), IntegrationKind.OUTLINE, "team-1", new ConnectionConfig.OutlineConfig(SERVER_URL));
+        Connection seeded =
+                new Connection(ws.getId(), IntegrationKind.OUTLINE, "team-1", new OutlineConfig(SERVER_URL));
 
         seeded.setCredentials(new BearerToken("outline-token", null), credentialConverter);
         ConnectionFixtures.reachState(seeded, IntegrationState.ACTIVE);

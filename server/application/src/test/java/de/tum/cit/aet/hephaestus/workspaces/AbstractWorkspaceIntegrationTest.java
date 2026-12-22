@@ -17,8 +17,10 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.GitHubInstallationBinding;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWorkspaceInstance;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -111,10 +113,8 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
 
     protected void connectActivitySource(Workspace workspace, IdentityProvider provider) {
         ConnectionConfig config = switch (provider.getType()) {
-            case GITHUB ->
-                new ConnectionConfig.GitHubAppConfig(
-                        workspace.getId(), workspace.getAccountLogin(), provider.getServerUrl());
-            case GITLAB -> new ConnectionConfig.GitLabConfig(provider.getServerUrl(), 42L, null);
+            case GITHUB -> new GitHubAppConfig(workspace.getId(), workspace.getAccountLogin(), provider.getServerUrl());
+            case GITLAB -> new GitLabConfig(provider.getServerUrl(), 42L, null);
             default -> throw new IllegalArgumentException("Activity source must be GitHub or GitLab");
         };
         IntegrationKind kind =

@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventSubject;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope.Admitted;
 import java.util.Map;
@@ -36,7 +37,7 @@ public class GitLabDeliveryRoute implements DeliveryRoute {
 
     @Override
     public boolean matches(ConnectionConfig config, IntegrationRef connection, Map<String, String> headers) {
-        return config instanceof ConnectionConfig.GitLabConfig gitlab
+        return config instanceof GitLabConfig gitlab
                 && Long.toString(connection.workspaceId()).equals(headers.get(ProviderEvent.ROUTE_WORKSPACE))
                 && ScmOrigin.of(gitlab.serverUrl())
                         .map(origin -> origin.equals(headers.get(ProviderEvent.ROUTE_ORIGIN)))

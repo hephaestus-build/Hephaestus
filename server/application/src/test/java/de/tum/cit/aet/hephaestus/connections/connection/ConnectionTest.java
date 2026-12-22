@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
@@ -45,11 +47,9 @@ class ConnectionTest extends BaseUnitTest {
     @Test
     void shouldReportTheMarkOnlyForAConnectionThatRunsOnItsStoredCredential() {
         Instant failedAt = Instant.parse("2026-09-05T08:00:00Z");
-        Connection pat =
-                new Connection(1L, IntegrationKind.GITHUB, "acme", new ConnectionConfig.GitHubPatConfig("x", null));
+        Connection pat = new Connection(1L, IntegrationKind.GITHUB, "acme", new GitHubPatConfig("x", null));
         pat.markCredentialRotationFailed(failedAt);
-        Connection app = new Connection(
-                1L, IntegrationKind.GITHUB, "acme", new ConnectionConfig.GitHubAppConfig(100L, null, null));
+        Connection app = new Connection(1L, IntegrationKind.GITHUB, "acme", new GitHubAppConfig(100L, null, null));
         app.markCredentialRotationFailed(failedAt);
 
         assertThat(pat.credentialsUnreadableSince()).isEqualTo(failedAt);
@@ -59,7 +59,6 @@ class ConnectionTest extends BaseUnitTest {
     }
 
     private static Connection connection() {
-        return new Connection(
-                7L, IntegrationKind.GITHUB, "100", new ConnectionConfig.GitHubAppConfig(100L, null, null));
+        return new Connection(7L, IntegrationKind.GITHUB, "100", new GitHubAppConfig(100L, null, null));
     }
 }

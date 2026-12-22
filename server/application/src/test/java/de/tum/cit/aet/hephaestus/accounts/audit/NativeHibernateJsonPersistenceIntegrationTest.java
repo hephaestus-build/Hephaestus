@@ -11,6 +11,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAudit;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.practices.GroupDefinition;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeGroup;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
@@ -50,10 +52,7 @@ class NativeHibernateJsonPersistenceIntegrationTest extends BaseIntegrationTest 
         var workspace = WorkspaceTestFixtures.activeWorkspace("native-json-text");
         currentEntityManager.persist(workspace);
         var connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITHUB,
-                "text-fixture",
-                new ConnectionConfig.GitHubPatConfig("acme", null));
+                workspace.getId(), IntegrationKind.GITHUB, "text-fixture", new GitHubPatConfig("acme", null));
         currentEntityManager.persist(connection);
         var auth = AuthEvent.create(
                 new AuthEventData(
@@ -108,9 +107,9 @@ class NativeHibernateJsonPersistenceIntegrationTest extends BaseIntegrationTest 
         var currentEntityManager = Objects.requireNonNull(entityManager);
         var workspace = WorkspaceTestFixtures.activeWorkspace("native-json-typed");
         currentEntityManager.persist(workspace);
-        var metadata = new ConnectionConfig.GitLabTokenMetadata(
-                LocalDate.of(2027, 1, 1), Instant.parse("2026-10-01T12:00:00Z"));
-        var config = new ConnectionConfig.GitLabConfig("https://typed.example", 42L, metadata);
+        var metadata =
+                new ConnectionConfig.TokenMetadata(LocalDate.of(2027, 1, 1), Instant.parse("2026-10-01T12:00:00Z"));
+        var config = new GitLabConfig("https://typed.example", 42L, metadata);
         var connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, "typed-fixture", config);
 
         currentEntityManager.persist(connection);

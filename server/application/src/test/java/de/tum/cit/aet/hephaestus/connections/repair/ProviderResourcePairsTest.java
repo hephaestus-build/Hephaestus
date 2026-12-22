@@ -15,18 +15,20 @@ import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.HookSet;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.OutlineConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
+import de.tum.cit.aet.hephaestus.connections.figma.FigmaConfig;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenCheck;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
@@ -179,7 +181,7 @@ class ProviderResourcePairsTest extends BaseUnitTest {
                 Arguments.of(
                         IntegrationKind.GITHUB,
                         null,
-                        new ConnectionConfig.GitHubPatConfig("acme", null),
+                        new GitHubPatConfig("acme", null),
                         new BearerToken(TOKEN, null),
                         List.of()),
                 Arguments.of(
@@ -220,7 +222,7 @@ class ProviderResourcePairsTest extends BaseUnitTest {
                         new OutlineConfig("https://outline.example.test"),
                         null,
                         List.of()),
-                Arguments.of(IntegrationKind.FIGMA, null, new ConnectionConfig.FigmaConfig(), null, List.of()));
+                Arguments.of(IntegrationKind.FIGMA, null, new FigmaConfig(), null, List.of()));
     }
 
     @ParameterizedTest
@@ -288,7 +290,7 @@ class ProviderResourcePairsTest extends BaseUnitTest {
         return List.of(
                 // The App itself removes an installation, so no stored credential belongs to it.
                 Arguments.of("github 77 1", new GitHubAppConfig(1L, 77L, "acme", null), TOKEN, false),
-                Arguments.of("github 77 1", new ConnectionConfig.GitHubPatConfig("acme", null), TOKEN, false),
+                Arguments.of("github 77 1", new GitHubPatConfig("acme", null), TOKEN, false),
                 Arguments.of("gitlab group 9 5", gitlab(9L), TOKEN, true),
                 Arguments.of("gitlab project 9/7 5", gitlab(9L), TOKEN, true),
                 Arguments.of("gitlab group 9 5", gitlab(99L), TOKEN, false),

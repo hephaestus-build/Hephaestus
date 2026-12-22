@@ -25,10 +25,10 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabSyncSetup;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -181,7 +181,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     private final List<Long> processedRepositories = new ArrayList<>();
     private Workspace workspace;
     private Connection connection;
-    private ConnectionConfig.GitLabConfig gitLabConfig;
+    private GitLabConfig gitLabConfig;
     private Repository first;
     private Repository second;
     private GitLabWorkspaceDataSyncTrigger trigger;
@@ -195,7 +195,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 "initial-group",
                 AccountType.ORG,
                 persistUser("initial-owner"));
-        gitLabConfig = new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, null);
+        gitLabConfig = new GitLabConfig("https://gitlab.com", 42L, null);
         connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, "initial-group", gitLabConfig);
 
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);

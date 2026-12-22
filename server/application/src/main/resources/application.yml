@@ -108,6 +108,9 @@ spring:
                 # `show-sql: true` is the trigger; `format_sql` only matters then. Default off avoids
                 # the formatter pass on every statement.
                 format_sql: "false"
+                # Spring creates the user types, so ConnectionConfigType gets the settings of each tool.
+                cdi:
+                    extensions: true
                 jdbc:
                     # Batching also lets a transaction commit when a trigger skips an erased person's row (#6185,
                     # #6188): Hibernate drops the 0 row count of a batched insert, and an unbatched one fails the flush.

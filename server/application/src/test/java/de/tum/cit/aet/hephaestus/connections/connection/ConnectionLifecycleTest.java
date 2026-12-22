@@ -7,6 +7,11 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.figma.FigmaConfig;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
@@ -70,11 +75,11 @@ class ConnectionLifecycleTest extends BaseUnitTest {
 
     private static Connection connection(IntegrationKind kind) {
         ConnectionConfig config = switch (kind) {
-            case GITHUB -> new ConnectionConfig.GitHubAppConfig(100L, "course", null);
-            case GITLAB -> new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, null);
-            case SLACK -> new ConnectionConfig.SlackConfig("T1", "Course", null);
-            case FIGMA -> new ConnectionConfig.FigmaConfig();
-            case OUTLINE -> new ConnectionConfig.OutlineConfig("https://outline.example.test");
+            case GITHUB -> new GitHubAppConfig(100L, "course", null);
+            case GITLAB -> new GitLabConfig("https://gitlab.com", 42L, null);
+            case SLACK -> new SlackConfig("T1", "Course", null);
+            case FIGMA -> new FigmaConfig();
+            case OUTLINE -> new OutlineConfig("https://outline.example.test");
         };
         return new Connection(1L, kind, "identity", config);
     }

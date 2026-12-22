@@ -28,11 +28,16 @@ import de.tum.cit.aet.hephaestus.connections.inbox.EventTraceContext;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventSubscriptions;
 import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineDeliveryRoute;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedWebhookHandoff;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubDeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabDeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackDeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -224,15 +229,13 @@ class ProviderEventReceiverTest extends BaseUnitTest {
         return Stream.of(
                 Arguments.of(
                         IntegrationKind.GITHUB,
-                        new ConnectionConfig.GitHubPatConfig("org", "https://other.example.test"),
+                        new GitHubPatConfig("org", "https://other.example.test"),
                         headers(IntegrationKind.GITHUB)),
                 Arguments.of(
-                        IntegrationKind.GITHUB,
-                        new ConnectionConfig.GitHubAppConfig(99L, "org", null),
-                        headers(IntegrationKind.GITHUB)),
+                        IntegrationKind.GITHUB, new GitHubAppConfig(99L, "org", null), headers(IntegrationKind.GITHUB)),
                 Arguments.of(
                         IntegrationKind.GITHUB,
-                        new ConnectionConfig.GitHubAppConfig(null, "org", null),
+                        new GitHubAppConfig(null, "org", null),
                         headers(IntegrationKind.GITHUB)),
                 Arguments.of(IntegrationKind.GITHUB, config(IntegrationKind.OUTLINE), headers(IntegrationKind.GITHUB)),
                 Arguments.of(IntegrationKind.GITLAB, config(IntegrationKind.SLACK), gitlab),
@@ -314,7 +317,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
 
     @Test
     void shouldRequireAnActiveSourceInstallationEvenForPatFanout() {
-        candidate(IntegrationKind.GITHUB, new ConnectionConfig.GitHubPatConfig("org", null), IntegrationState.ACTIVE);
+        candidate(IntegrationKind.GITHUB, new GitHubPatConfig("org", null), IntegrationState.ACTIVE);
         assertThat(receiver()
                         .receive(
                                 IntegrationKind.GITHUB,
@@ -329,7 +332,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
 
     @Test
     void shouldStorePatFanoutWhenTheSignedSourceInstallationIsActive() {
-        candidate(IntegrationKind.GITHUB, new ConnectionConfig.GitHubPatConfig("org", null), IntegrationState.ACTIVE);
+        candidate(IntegrationKind.GITHUB, new GitHubPatConfig("org", null), IntegrationState.ACTIVE);
         source(IntegrationKind.GITHUB, activeSource());
         when(store.store(anyList())).thenReturn(1);
         assertThat(receiver()
@@ -479,10 +482,10 @@ class ProviderEventReceiverTest extends BaseUnitTest {
     private void source(IntegrationKind kind, Connection connection) {
         if (kind != IntegrationKind.GITHUB) return;
         // A distinct source row permits PAT fan-out while each destination route is checked separately.
-        Connection source = connection.getConfig() instanceof ConnectionConfig.GitHubAppConfig app
-                        && Objects.equals(app.installationId(), 17L)
-                ? connection
-                : activeSource();
+        Connection source =
+                connection.getConfig() instanceof GitHubAppConfig app && Objects.equals(app.installationId(), 17L)
+                        ? connection
+                        : activeSource();
         when(connections.findAllByKindAndInstanceKeyAndStateIn(eq(kind), eq("17"), anyList()))
                 .thenReturn(List.of(source));
         if (!Objects.equals(source.getId(), CONNECTION)) {
@@ -521,20 +524,20 @@ class ProviderEventReceiverTest extends BaseUnitTest {
     private static ConnectionConfig config(IntegrationKind kind) {
         return switch (kind) {
             case FIGMA -> throw new IllegalArgumentException("Figma has no provider installation");
-            case GITHUB -> new ConnectionConfig.GitHubAppConfig(17L, "org", null);
-            case GITLAB -> new ConnectionConfig.GitLabConfig("https://gitlab.example.test", 31L, null);
-            case SLACK -> new ConnectionConfig.SlackConfig("team", null, null);
-            case OUTLINE -> new ConnectionConfig.OutlineConfig("https://outline.example.test");
+            case GITHUB -> new GitHubAppConfig(17L, "org", null);
+            case GITLAB -> new GitLabConfig("https://gitlab.example.test", 31L, null);
+            case SLACK -> new SlackConfig("team", null, null);
+            case OUTLINE -> new OutlineConfig("https://outline.example.test");
         };
     }
 
     private static ConnectionConfig changedConfig(IntegrationKind kind) {
         return switch (kind) {
             case FIGMA -> throw new IllegalArgumentException("Figma has no provider installation");
-            case GITHUB -> new ConnectionConfig.GitHubAppConfig(17L, "new-org", null);
-            case GITLAB -> new ConnectionConfig.GitLabConfig("https://gitlab.example.test", 32L, null);
-            case SLACK -> new ConnectionConfig.SlackConfig("new-team", null, null);
-            case OUTLINE -> new ConnectionConfig.OutlineConfig("https://moved.example.test");
+            case GITHUB -> new GitHubAppConfig(17L, "new-org", null);
+            case GITLAB -> new GitLabConfig("https://gitlab.example.test", 32L, null);
+            case SLACK -> new SlackConfig("new-team", null, null);
+            case OUTLINE -> new OutlineConfig("https://moved.example.test");
         };
     }
 

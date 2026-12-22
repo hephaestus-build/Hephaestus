@@ -12,9 +12,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionCredentialsReplacedEvent;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitLabTokenMetadata;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.TokenMetadata;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -69,7 +69,7 @@ class StoreCredentialTest extends BaseUnitTest {
     void shouldForgetWhenTheOldTokenExpires() {
         var connection = connection(IntegrationState.ACTIVE);
         connection.setConfig(((GitLabConfig) connection.getConfig())
-                .withTokenMetadata(new GitLabTokenMetadata(LocalDate.EPOCH, Instant.EPOCH)));
+                .withTokenMetadata(new TokenMetadata(LocalDate.EPOCH, Instant.EPOCH)));
 
         credentials.store(connection, TOKEN, BY_AN_ADMIN);
 

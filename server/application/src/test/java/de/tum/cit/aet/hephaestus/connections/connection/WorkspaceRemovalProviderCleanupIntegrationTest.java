@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookInfo;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -224,7 +225,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
 
     private Connection gitLabConnection(Workspace workspace, Map<Long, Long> projectHooks, IntegrationState state) {
         long groupId = projectId();
-        var config = new ConnectionConfig.GitLabConfig(ORIGIN, groupId, null);
+        var config = new GitLabConfig(ORIGIN, groupId, null);
         List<Hook> stored = new ArrayList<>();
         for (var hook : projectHooks.entrySet()) {
             stored.add(new Hook(UUID.randomUUID(), hook.getKey(), Long.toString(hook.getValue()), HASH));

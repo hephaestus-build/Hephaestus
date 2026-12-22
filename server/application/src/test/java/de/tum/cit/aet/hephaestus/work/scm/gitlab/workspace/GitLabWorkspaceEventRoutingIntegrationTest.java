@@ -35,7 +35,6 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAuditRows;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
@@ -57,6 +56,7 @@ import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredential;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabTokenRotationClient;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookIngestPipeline;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -1839,7 +1839,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         connectionSettings.update(
                 elsewhere.getId(),
                 IntegrationKind.GITLAB,
-                config -> ((ConnectionConfig.GitLabConfig) config).withGitlabGroupId(GROUP_ID));
+                config -> ((GitLabConfig) config).withGitlabGroupId(GROUP_ID));
         discoveredRepository();
         repositoryToMonitorRepository.save(
                 WorkspaceTestFixtures.repositoryMonitor(elsewhere, REPOSITORY, REPOSITORY_NATIVE_ID));
@@ -2368,7 +2368,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         connect.withToken(
                 saved.getId(),
                 SERVER_URL,
-                new ConnectionConfig.GitLabConfig(SERVER_URL, GROUP_ID, null),
+                new GitLabConfig(SERVER_URL, GROUP_ID, null),
                 GROUP,
                 "glpat-test",
                 "event-routing-" + saved.getId());
@@ -2395,9 +2395,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         ConnectionFixtures.storeToken(
                 tokenReplacement, connectionRepository, saved.getId(), IntegrationKind.GITLAB, "glpat-test");
         connectionSettings.update(
-                saved.getId(),
-                IntegrationKind.GITLAB,
-                config -> ((ConnectionConfig.GitLabConfig) config).withGitlabGroupId(GROUP_ID));
+                saved.getId(), IntegrationKind.GITLAB, config -> ((GitLabConfig) config).withGitlabGroupId(GROUP_ID));
         return saved;
     }
 

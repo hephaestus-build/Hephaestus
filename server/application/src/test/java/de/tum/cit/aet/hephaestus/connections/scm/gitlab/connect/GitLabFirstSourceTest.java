@@ -12,7 +12,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.RepositoryIdentityLookup.RepositoryIdentity;
 import de.tum.cit.aet.hephaestus.connections.provider.SelectedRepositoryVerifier;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabInstance;
@@ -115,7 +114,7 @@ class GitLabFirstSourceTest extends BaseUnitTest {
                 .withToken(
                         11L,
                         SERVER,
-                        new ConnectionConfig.GitLabConfig(SERVER, 42L, null),
+                        new GitLabConfig(SERVER, 42L, null),
                         "my-group",
                         "glpat-test",
                         "create-workspace-11");

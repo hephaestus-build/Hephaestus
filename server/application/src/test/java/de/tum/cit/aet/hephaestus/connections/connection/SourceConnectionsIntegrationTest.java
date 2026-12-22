@@ -11,6 +11,8 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEven
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -177,7 +179,7 @@ class SourceConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 workspace.getId(),
                 IntegrationKind.OUTLINE,
                 "team-" + workspace.getId(),
-                new ConnectionConfig.OutlineConfig("https://docs.example.test"));
+                new OutlineConfig("https://docs.example.test"));
         ConnectionFixtures.reachState(outline, IntegrationState.ACTIVE);
         long id = connections.saveAndFlush(outline).getId();
 
@@ -190,7 +192,7 @@ class SourceConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 workspace.getId(),
                 IntegrationKind.GITLAB,
                 "gitlab-" + workspace.getId(),
-                new ConnectionConfig.GitLabConfig(GITLAB, 7L, null));
+                new GitLabConfig(GITLAB, 7L, null));
         gitlab.setCredentials(new BearerToken("glpat-stored-token", null), converter);
         ConnectionFixtures.reachState(gitlab, IntegrationState.ACTIVE);
         return connections.saveAndFlush(gitlab);

@@ -6,11 +6,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubDeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
@@ -367,7 +367,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
 
     private Workspace patWorkspace(String slug, long nativeId, String serverUrl) {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(slug));
-        var config = new ConnectionConfig.GitHubPatConfig(LOGIN, serverUrl);
+        var config = new GitHubPatConfig(LOGIN, serverUrl);
         var connection = new de.tum.cit.aet.hephaestus.connections.connection.Connection(
                 workspace.getId(), IntegrationKind.GITHUB, "pat", config);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);

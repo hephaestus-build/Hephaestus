@@ -25,6 +25,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.ScriptedGitLabNotes;
@@ -187,8 +189,8 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         identities.saveAndFlush(identity);
 
         ConnectionConfig config = isGitHub
-                ? new ConnectionConfig.GitHubPatConfig(workspace.getAccountLogin(), null)
-                : new ConnectionConfig.GitLabConfig(origin, author, null);
+                ? new GitHubPatConfig(workspace.getAccountLogin(), null)
+                : new GitLabConfig(origin, author, null);
         var connection = new Connection(workspace.getId(), kind, null, config);
 
         connection.setCredentials(new BearerToken("test-review-command", null), credentials);

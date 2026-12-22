@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -304,7 +305,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         assertThatThrownBy(() -> connect.withToken(
                         workspaceId,
                         "pat",
-                        new ConnectionConfig.GitHubPatConfig("course", null),
+                        new GitHubPatConfig("course", null),
                         "course",
                         "second",
                         "second-connection"))
@@ -323,12 +324,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
                 workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("lifecycle-" + UUID.randomUUID()));
 
         assertThatThrownBy(() -> connect.withToken(
-                        workspace.getId(),
-                        "pat",
-                        new ConnectionConfig.GitHubPatConfig("course", null),
-                        "course",
-                        " ",
-                        "blank-token"))
+                        workspace.getId(), "pat", new GitHubPatConfig("course", null), "course", " ", "blank-token"))
                 .isInstanceOf(IllegalArgumentException.class);
 
         assertThat(connections.findActive(workspace.getId(), IntegrationKind.GITHUB))
@@ -376,8 +372,8 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
     private Connection connection() {
         var workspace =
                 workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("lifecycle-" + UUID.randomUUID()));
-        var connection = new Connection(
-                workspace.getId(), IntegrationKind.GITHUB, "pat", new ConnectionConfig.GitHubPatConfig("course", null));
+        var connection =
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, "pat", new GitHubPatConfig("course", null));
         connection.setCredentials(new BearerToken("old-generation", null), credentials);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         return connections.saveAndFlush(connection);

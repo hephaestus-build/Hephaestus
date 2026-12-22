@@ -17,10 +17,10 @@ import de.tum.cit.aet.hephaestus.aimodels.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.PostedText;
@@ -427,8 +427,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
                 workspace.getId(),
                 IntegrationKind.GITLAB,
                 null,
-                new ConnectionConfig.GitLabConfig(
-                        ScriptedGitLabNotes.SERVER, random.nextLong(1, Long.MAX_VALUE), null));
+                new GitLabConfig(ScriptedGitLabNotes.SERVER, random.nextLong(1, Long.MAX_VALUE), null));
         connection.setCredentials(new BearerToken("contract-token-" + authorNativeId, null), credentials);
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);

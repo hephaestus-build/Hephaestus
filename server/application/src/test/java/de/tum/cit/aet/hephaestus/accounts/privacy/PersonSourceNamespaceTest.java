@@ -6,7 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import org.junit.jupiter.api.Test;
 
@@ -14,14 +15,14 @@ class PersonSourceNamespaceTest extends BaseUnitTest {
     @Test
     void shouldRejectAGitLabPathBeforeBindingOrReplacingAConnection() {
         String url = "https://gitlab.example";
-        var original = new ConnectionConfig.GitLabConfig(url, 42L, null);
+        var original = new GitLabConfig(url, 42L, null);
         var connection = new Connection(1L, IntegrationKind.GITLAB, url, original);
-        var equivalent = new ConnectionConfig.GitLabConfig("HTTPS://GitLab.example:443/", 42L, null);
+        var equivalent = new GitLabConfig("HTTPS://GitLab.example:443/", 42L, null);
         connection.setConfig(equivalent);
 
         assertThatThrownBy(() -> new PersonSourceNamespace("GITLAB", url + "/other"))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> connection.setConfig(new ConnectionConfig.GitLabConfig(url + "/other", 42L, null)))
+        assertThatThrownBy(() -> connection.setConfig(new GitLabConfig(url + "/other", 42L, null)))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(connection.getConfig()).isEqualTo(equivalent);
     }
@@ -43,10 +44,10 @@ class PersonSourceNamespaceTest extends BaseUnitTest {
 
     @Test
     void shouldAllowEquivalentSourceSpellingButRejectRebindingABoundConnection() {
-        var connection = new Connection(
-                1L, IntegrationKind.OUTLINE, "bound", new ConnectionConfig.OutlineConfig("https://docs.example"));
-        connection.setConfig(new ConnectionConfig.OutlineConfig("HTTPS://DOCS.EXAMPLE:443/"));
-        assertThatThrownBy(() -> connection.setConfig(new ConnectionConfig.OutlineConfig("https://another.example")))
+        var connection =
+                new Connection(1L, IntegrationKind.OUTLINE, "bound", new OutlineConfig("https://docs.example"));
+        connection.setConfig(new OutlineConfig("HTTPS://DOCS.EXAMPLE:443/"));
+        assertThatThrownBy(() -> connection.setConfig(new OutlineConfig("https://another.example")))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("cannot change its provider instance");
     }

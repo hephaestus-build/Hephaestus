@@ -14,12 +14,12 @@ import de.tum.cit.aet.hephaestus.connections.api.HookSet;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookRegistrar;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineWebhookSubscription;
@@ -79,8 +79,7 @@ class OutlineWebhookAddressIntegrationTest extends BaseIntegrationTest {
                 "outline-address-" + UUID.randomUUID().toString().substring(0, 8)));
         workspaceId = workspace.getId();
         connection = Objects.requireNonNull(transactions.execute(status -> {
-            var starting = new Connection(
-                    workspaceId, IntegrationKind.OUTLINE, OUTLINE, new ConnectionConfig.OutlineConfig(OUTLINE));
+            var starting = new Connection(workspaceId, IntegrationKind.OUTLINE, OUTLINE, new OutlineConfig(OUTLINE));
             starting.setCredentials(new BearerToken("outline-token", null), converter);
             ConnectionFixtures.reachState(starting, IntegrationState.ACTIVE);
             return connections.saveAndFlush(starting);

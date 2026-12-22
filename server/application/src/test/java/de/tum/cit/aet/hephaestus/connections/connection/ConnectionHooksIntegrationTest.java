@@ -14,6 +14,8 @@ import de.tum.cit.aet.hephaestus.connections.api.HookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.api.HookSet.Target;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks.Holder;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -188,19 +190,11 @@ class ConnectionHooksIntegrationTest extends BaseIntegrationTest {
     }
 
     private Connection gitlab(Workspace owner, IntegrationState state) {
-        return save(
-                owner,
-                IntegrationKind.GITLAB,
-                new ConnectionConfig.GitLabConfig("https://hooks.example.test", 42L, null),
-                state);
+        return save(owner, IntegrationKind.GITLAB, new GitLabConfig("https://hooks.example.test", 42L, null), state);
     }
 
     private Connection outline(Workspace owner, IntegrationState state) {
-        return save(
-                owner,
-                IntegrationKind.OUTLINE,
-                new ConnectionConfig.OutlineConfig("https://hooks.example.test"),
-                state);
+        return save(owner, IntegrationKind.OUTLINE, new OutlineConfig("https://hooks.example.test"), state);
     }
 
     private Connection save(Workspace owner, IntegrationKind kind, ConnectionConfig config, IntegrationState state) {

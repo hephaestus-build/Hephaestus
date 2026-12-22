@@ -8,7 +8,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAudience;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -25,7 +25,7 @@ class SlackTurnGrantAdapterTest extends BaseUnitTest {
 
     @BeforeEach
     void connect() {
-        var config = new ConnectionConfig.SlackConfig("T1", "UBOT", null, "Slack", null);
+        var config = new SlackConfig("T1", "UBOT", null, "Slack", null);
         when(connections.findActive(1L, IntegrationKind.SLACK))
                 .thenReturn(Optional.of(new ConnectionQueries.ConnectionSnapshot(3L, 1L, config)));
     }

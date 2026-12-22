@@ -13,9 +13,10 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.api.SyncConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.runtime.ServerSchedulingConfig;
 import de.tum.cit.aet.hephaestus.platform.runtime.ShedLockConfig;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -610,12 +611,12 @@ class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrati
                         workspace.getId(),
                         IntegrationKind.GITHUB,
                         workspace.getAccountLogin(),
-                        new ConnectionConfig.GitHubPatConfig(workspace.getAccountLogin(), null))
+                        new GitHubPatConfig(workspace.getAccountLogin(), null))
                 : new Connection(
                         workspace.getId(),
                         IntegrationKind.GITLAB,
                         workspace.getAccountLogin(),
-                        new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, null));
+                        new GitLabConfig("https://gitlab.com", 42L, null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         return connection;
     }

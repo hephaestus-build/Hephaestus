@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -83,9 +84,6 @@ class ConnectionAuditRepositoryIntegrationTest extends AbstractWorkspaceIntegrat
 
     private Connection connection(Workspace workspace, String teamId) {
         return connections.saveAndFlush(new Connection(
-                workspace.getId(),
-                IntegrationKind.SLACK,
-                teamId,
-                new ConnectionConfig.SlackConfig(teamId, teamId, null)));
+                workspace.getId(), IntegrationKind.SLACK, teamId, new SlackConfig(teamId, teamId, null)));
     }
 }

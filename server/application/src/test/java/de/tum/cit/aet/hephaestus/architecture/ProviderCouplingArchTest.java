@@ -17,7 +17,6 @@ import com.sun.source.tree.PackageTree;
 import com.sun.source.tree.VariableTree;
 import com.sun.source.util.TreeScanner;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -28,6 +27,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -110,9 +110,12 @@ class ProviderCouplingArchTest {
     /** The rule finds a settings type by its tool's name. The type of a tool also stays out of all other shared code. */
     @Test
     void shouldReadTheSettingsOfOneToolOnlyInItsFolder() throws IOException {
-        Set<String> settings = Arrays.stream(ConnectionConfig.class.getPermittedSubclasses())
-                .map(Class::getSimpleName)
-                .collect(Collectors.toUnmodifiableSet());
+        var settings = new TreeSet<String>();
+        for (Path source : sources(SOURCES, path -> path.startsWith(ROOT.resolve(CONNECTIONS)))) {
+            if (Files.readString(source).contains("implements ConnectionConfig")) {
+                settings.add(source.getFileName().toString().replace(".java", ""));
+            }
+        }
         assertThat(settings).isNotEmpty().allMatch(name -> INSIDE.matcher(name).find());
         assertThat(counted(
                         path -> !inFamily(path) && !path.startsWith(ROOT.resolve(CONNECTIONS)),
@@ -150,7 +153,7 @@ class ProviderCouplingArchTest {
                 /** Only a comment names Figma. */
                 class Fixture {
                     boolean settings(Object config) {
-                        return config instanceof ConnectionConfig.GitLabConfig;
+                        return config instanceof GitLabConfig;
                     }
                     Object findActiveGitLabConfig(Fixture reader) {
                         return reader.findActiveGitLabConfig(null);

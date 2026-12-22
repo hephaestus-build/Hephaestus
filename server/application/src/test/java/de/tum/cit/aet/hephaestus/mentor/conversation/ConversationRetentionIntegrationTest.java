@@ -10,10 +10,10 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PrivacyJobMetrics;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.FeedbackRetentionProperties;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackRetentionSweeper;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -139,7 +139,7 @@ class ConversationRetentionIntegrationTest extends AbstractWorkspaceIntegrationT
                 connected.getId(),
                 IntegrationKind.SLACK,
                 "T-" + connected.getId(),
-                new ConnectionConfig.SlackConfig("T-" + connected.getId(), null, null)));
+                new SlackConfig("T-" + connected.getId(), null, null)));
         ConnectionFixtures.connect(connectionLifecycle, connection);
     }
 

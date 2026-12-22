@@ -7,6 +7,13 @@ import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.AccountLink;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.CredentialUse;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.figma.FigmaConfig;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabProjectExclusions;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -20,7 +27,7 @@ class ConnectionConfigSourceTest {
     @Test
     void keepsTheRecordedUrlWhenComparingOrigins() {
         String recorded = "https://GIT.example.test:443/";
-        var config = new ConnectionConfig.GitHubPatConfig(null, recorded);
+        var config = new GitHubPatConfig(null, recorded);
 
         assertThat(config.sourceNamespace(IntegrationKind.GITHUB).orElseThrow().serverUrl())
                 .isEqualTo(recorded);
@@ -29,37 +36,32 @@ class ConnectionConfigSourceTest {
 
     @Test
     void distinguishesATeamOnASharedOriginFromAMemberOnlyIntegration() {
-        var slack = new ConnectionConfig.SlackConfig("T1", null, null);
+        var slack = new SlackConfig("T1", null, null);
 
         assertThat(slack.sourceOrigin(IntegrationKind.SLACK)).contains("https://slack.com");
-        assertThat(new ConnectionConfig.FigmaConfig().sourceNamespace(IntegrationKind.FIGMA))
-                .isEmpty();
+        assertThat(new FigmaConfig().sourceNamespace(IntegrationKind.FIGMA)).isEmpty();
     }
 
     @Test
     void shouldKeepTheScopeButNotTheTokenHistoryWhenGitLabReconnects() {
-        var stopped = new ConnectionConfig.GitLabProjectExclusions(Set.of(21L), Map.of());
+        var stopped = new GitLabProjectExclusions(Set.of(21L), Map.of());
         String origin = "https://gitlab.example.test";
-        var config = new ConnectionConfig.GitLabConfig(
-                        origin, 42L, new ConnectionConfig.GitLabTokenMetadata(null, Instant.EPOCH))
+        var config = new GitLabConfig(origin, 42L, new ConnectionConfig.TokenMetadata(null, Instant.EPOCH))
                 .withProjectExclusions(stopped);
 
-        var expected = new ConnectionConfig.GitLabConfig(origin, 42L, null, stopped);
+        var expected = new GitLabConfig(origin, 42L, null, stopped);
         assertThat(config.reconnected()).isEqualTo(expected);
     }
 
-    /** One settings type for each way to connect. A new type must be added here with its answers. */
     @Test
     void shouldAnswerForItsToolWhatSharedCodeAsks() {
-        var app = new ConnectionConfig.GitHubAppConfig(7L, "org", null);
-        var pat = new ConnectionConfig.GitHubPatConfig("org", null);
-        var gitlab = new ConnectionConfig.GitLabConfig(
-                "https://gitlab.example.test", 42L, new ConnectionConfig.GitLabTokenMetadata(null, Instant.EPOCH));
-        var slack = new ConnectionConfig.SlackConfig("T1", "Team", null);
-        var outline = new ConnectionConfig.OutlineConfig("https://outline.example.test");
-        var figma = new ConnectionConfig.FigmaConfig();
-        assertThat(List.of(app, pat, gitlab, slack, outline, figma))
-                .hasSameSizeAs(ConnectionConfig.class.getPermittedSubclasses());
+        var app = new GitHubAppConfig(7L, "org", null);
+        var pat = new GitHubPatConfig("org", null);
+        var gitlab = new GitLabConfig(
+                "https://gitlab.example.test", 42L, new ConnectionConfig.TokenMetadata(null, Instant.EPOCH));
+        var slack = new SlackConfig("T1", "Team", null);
+        var outline = new OutlineConfig("https://outline.example.test");
+        var figma = new FigmaConfig();
 
         assertThat(app.credentialUse()).isEqualTo(CredentialUse.IDENTITY);
         assertThat(slack.credentialUse()).isEqualTo(CredentialUse.ISSUED);

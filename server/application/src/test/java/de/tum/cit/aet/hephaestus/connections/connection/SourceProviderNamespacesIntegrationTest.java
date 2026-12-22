@@ -18,6 +18,10 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.figma.FigmaConfig;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -95,8 +99,8 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         var original = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, "https://" + host));
         String aliasUrl = "HTTPS://" + host.toUpperCase(Locale.ROOT) + ":443/";
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("namespace-fence"));
-        var source = connections.saveAndFlush(new Connection(
-                workspace.getId(), IntegrationKind.OUTLINE, "bound", new ConnectionConfig.OutlineConfig(aliasUrl)));
+        var source = connections.saveAndFlush(
+                new Connection(workspace.getId(), IntegrationKind.OUTLINE, "bound", new OutlineConfig(aliasUrl)));
 
         var writerPid = new AtomicInteger();
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
@@ -152,10 +156,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         String host = UUID.randomUUID() + ".example.test";
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("activation-fence"));
         var source = connections.saveAndFlush(new Connection(
-                workspace.getId(),
-                IntegrationKind.OUTLINE,
-                "outline-team",
-                new ConnectionConfig.OutlineConfig("https://" + host)));
+                workspace.getId(), IntegrationKind.OUTLINE, "outline-team", new OutlineConfig("https://" + host)));
         long connectionId = Objects.requireNonNull(source.getId());
         assertNoConnectionRowWhileTheWriterWaits(connectionId, () -> activate(source));
         assertThat(connections.findById(connectionId).orElseThrow().getState()).isEqualTo(IntegrationState.ACTIVE);
@@ -166,19 +167,14 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
     void shouldHoldNoConnectionRowWhileAServerMoveWaitsForTheCopyFence() throws Exception {
         databaseTestUtils.cleanDatabase();
         String host = UUID.randomUUID() + ".example.test";
-        var source = activate(
-                IntegrationKind.OUTLINE,
-                new ConnectionConfig.OutlineConfig("HTTPS://" + host.toUpperCase(Locale.ROOT)));
+        var source = activate(IntegrationKind.OUTLINE, new OutlineConfig("HTTPS://" + host.toUpperCase(Locale.ROOT)));
         long workspaceId = source.getWorkspaceId();
 
         String moved = "https://" + host;
         assertNoConnectionRowWhileTheWriterWaits(
                 Objects.requireNonNull(source.getId()),
                 () -> connectionSettings
-                        .update(
-                                workspaceId,
-                                IntegrationKind.OUTLINE,
-                                config -> new ConnectionConfig.OutlineConfig(moved))
+                        .update(workspaceId, IntegrationKind.OUTLINE, config -> new OutlineConfig(moved))
                         .orElseThrow());
         assertThat(providers.findByTypeAndServerUrl(IdentityProviderType.OUTLINE, moved))
                 .isPresent();
@@ -221,9 +217,8 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         var target = users.saveAndFlush(TestUserFactory.createUser(42L, "not-an-identity", provider));
         var first = activate(
                 IntegrationKind.GITLAB,
-                new ConnectionConfig.GitLabConfig("HTTPS://" + host.toUpperCase(Locale.ROOT) + ":443/", 42L, null));
-        var second = activate(
-                IntegrationKind.GITLAB, new ConnectionConfig.GitLabConfig("https://" + host + ":8443", 42L, null));
+                new GitLabConfig("HTTPS://" + host.toUpperCase(Locale.ROOT) + ":443/", 42L, null));
+        var second = activate(IntegrationKind.GITLAB, new GitLabConfig("https://" + host + ":8443", 42L, null));
         var seed = new SchemaRowSeeder(jdbc);
         seed.insert(
                 "repository",
@@ -283,7 +278,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         String sourceUrl = "HTTPS://" + host.toUpperCase(Locale.ROOT) + ":443/";
         assertThat(providers.findByTypeAndServerUrl(IdentityProviderType.OUTLINE, sourceUrl))
                 .isEmpty();
-        var first = activate(IntegrationKind.OUTLINE, new ConnectionConfig.OutlineConfig(sourceUrl));
+        var first = activate(IntegrationKind.OUTLINE, new OutlineConfig(sourceUrl));
         var provider = providers
                 .findByTypeAndServerUrl(IdentityProviderType.OUTLINE, sourceUrl)
                 .orElseThrow();
@@ -315,7 +310,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
             assertThat(document.getBodyMarkdown()).isEqualTo("Source-private-canary");
         });
 
-        var second = activate(IntegrationKind.OUTLINE, new ConnectionConfig.OutlineConfig("https://" + host));
+        var second = activate(IntegrationKind.OUTLINE, new OutlineConfig("https://" + host));
         var mirrored = document(second, "native-42", "needle needle needle");
         var other = document(second, "native-84", "needle");
         long workspaceId = second.getWorkspaceId();
@@ -333,7 +328,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRegisterSlackWithoutAnyFederatedAccountAndKeepAnotherTeamSeparate() {
         databaseTestUtils.cleanDatabase();
-        var first = activate(IntegrationKind.SLACK, new ConnectionConfig.SlackConfig("T1", "not-an-identity", null));
+        var first = activate(IntegrationKind.SLACK, new SlackConfig("T1", "not-an-identity", null));
         var provider = providers
                 .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
                 .orElseThrow();
@@ -358,7 +353,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
     void storedFigmaConnectionCannotBecomeAnActiveSource() {
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("source-" + UUID.randomUUID()));
         var row = connections.saveAndFlush(
-                new Connection(workspace.getId(), IntegrationKind.FIGMA, "figma", new ConnectionConfig.FigmaConfig()));
+                new Connection(workspace.getId(), IntegrationKind.FIGMA, "figma", new FigmaConfig()));
         assertThatThrownBy(() -> activate(row))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("exact provider instance");
@@ -372,8 +367,8 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
     private Connection activate(IntegrationKind kind, ConnectionConfig config) {
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("source-" + UUID.randomUUID()));
         String instanceKey = switch (config) {
-            case ConnectionConfig.OutlineConfig ignored -> "outline-team";
-            case ConnectionConfig.SlackConfig slack -> Objects.requireNonNull(slack.teamId());
+            case OutlineConfig ignored -> "outline-team";
+            case SlackConfig slack -> Objects.requireNonNull(slack.teamId());
             default -> UUID.randomUUID().toString();
         };
         var connection = connections.saveAndFlush(new Connection(workspace.getId(), kind, instanceKey, config));

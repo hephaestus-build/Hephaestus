@@ -13,6 +13,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -156,7 +158,7 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
             connectSource(
                     gitLab.scope(),
                     IntegrationKind.GITLAB,
-                    new ConnectionConfig.GitLabConfig(
+                    new GitLabConfig(
                             gitProviderRepository
                                     .findById(user.getProviderId())
                                     .orElseThrow()
@@ -167,8 +169,7 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
             connectSource(
                     gitHub.scope(),
                     IntegrationKind.GITHUB,
-                    new ConnectionConfig.GitHubAppConfig(
-                            880_000L, workspace.getAccountLogin(), gitHubProvider.getServerUrl()));
+                    new GitHubAppConfig(880_000L, workspace.getAccountLogin(), gitHubProvider.getServerUrl()));
             listReader(gitLab);
             listReader(gitHub);
         }

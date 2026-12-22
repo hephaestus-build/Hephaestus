@@ -7,6 +7,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabProjectStops;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabProjectStops.Stop;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabProjectStops.StoppedProjects;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabProjectExclusions;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -66,7 +68,7 @@ class GitLabProjectExclusionsSyncIntegrationTest extends AbstractWorkspaceIntegr
                 .findActive(workspace.getId(), IntegrationKind.GITLAB)
                 .orElseThrow();
         UUID firstReceipt = UUID.randomUUID();
-        var config = (ConnectionConfig.GitLabConfig) connection.getConfig();
+        var config = (GitLabConfig) connection.getConfig();
         connection.setConfig(
                 config.withProjectExclusions(config.projectExclusions().stop(PROJECT_ID, firstReceipt)));
         connections.saveAndFlush(connection);
@@ -120,8 +122,8 @@ class GitLabProjectExclusionsSyncIntegrationTest extends AbstractWorkspaceIntegr
         }
     }
 
-    private ConnectionConfig.GitLabProjectExclusions exclusions(Workspace workspace) {
-        var config = (ConnectionConfig.GitLabConfig) connections
+    private GitLabProjectExclusions exclusions(Workspace workspace) {
+        var config = (GitLabConfig) connections
                 .findActive(workspace.getId(), IntegrationKind.GITLAB)
                 .orElseThrow()
                 .getConfig();

@@ -12,10 +12,12 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEven
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAuditRows;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -489,10 +491,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     private void seedGitHubAppConnection(Workspace workspace) {
         Connection connection = new Connection(
-                workspace.getId(),
-                IntegrationKind.GITHUB,
-                "100",
-                new ConnectionConfig.GitHubAppConfig(100L, "app-token", null));
+                workspace.getId(), IntegrationKind.GITHUB, "100", new GitHubAppConfig(100L, "app-token", null));
         connection.setDisplayName("app-token");
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connectionRepository.save(connection);
@@ -620,7 +619,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         connect.withToken(
                 workspace.getId(),
                 "pat",
-                new ConnectionConfig.GitHubPatConfig("repo-conflict", null),
+                new GitHubPatConfig("repo-conflict", null),
                 "repo-conflict",
                 "ghp_dummy_token_for_test",
                 "repo-conflict-" + workspace.getId());
@@ -779,10 +778,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         connectActivitySource(
                 joined, source == IdentityProviderType.GITHUB ? ensureGitHubProvider() : ensureGitLabProvider());
         Connection slack = new Connection(
-                joined.getId(),
-                IntegrationKind.SLACK,
-                "T-answer",
-                new ConnectionConfig.SlackConfig("T-answer", "Engineering", null));
+                joined.getId(), IntegrationKind.SLACK, "T-answer", new SlackConfig("T-answer", "Engineering", null));
         ConnectionFixtures.reachState(slack, IntegrationState.ACTIVE);
         connectionRepository.save(slack);
 
@@ -1445,7 +1441,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 workspace.getId(),
                 IntegrationKind.GITHUB,
                 "7001",
-                new ConnectionConfig.GitHubAppConfig(7001L, "github-suspended", null));
+                new GitHubAppConfig(7001L, "github-suspended", null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection = connectionRepository.save(connection);
         attention.report(
