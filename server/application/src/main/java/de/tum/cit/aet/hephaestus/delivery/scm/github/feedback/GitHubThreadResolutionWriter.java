@@ -82,12 +82,9 @@ public class GitHubThreadResolutionWriter implements ThreadResolutionWriter {
                         copy.copyId(), ThreadChange.Outcome.GONE, "The provider thread no longer exists");
             if (!(node instanceof Map<?, ?> found)
                     || !thread.equals(found.get("id"))
-                    || !(found.get("isResolved") instanceof Boolean current)
-                    || !(startsWithOwn(found, note) instanceof Boolean own))
-                return ThreadChange.of(
-                        copy.copyId(),
-                        ThreadChange.Outcome.NOT_OWNED,
-                        "The thread no longer starts with the owned note");
+                    || !(found.get("isResolved") instanceof Boolean current)) return notOwned(copy);
+            Boolean own = startsWithOwn(found, note);
+            if (own == null) return notOwned(copy);
             if (!own)
                 return ThreadChange.of(
                         copy.copyId(),
@@ -179,18 +176,22 @@ public class GitHubThreadResolutionWriter implements ThreadResolutionWriter {
         return false;
     }
 
+    private static ThreadChange notOwned(CopyReceipt copy) {
+        return ThreadChange.of(
+                copy.copyId(), ThreadChange.Outcome.NOT_OWNED, "The thread no longer starts with the owned note");
+    }
+
     /**
      * Whether the token's account wrote the recorded note that starts the thread. Null when the thread starts with
      * another note, or when GitHub does not say who wrote it.
      */
     private static @Nullable Boolean startsWithOwn(Map<?, ?> thread, String note) {
-        return thread.get("comments") instanceof Map<?, ?> comments
-                        && comments.get("nodes") instanceof List<?> nodes
-                        && !nodes.isEmpty()
-                        && nodes.getFirst() instanceof Map<?, ?> first
-                        && note.equals(first.get("id"))
-                        && first.get("viewerDidAuthor") instanceof Boolean own
-                ? own
-                : null;
+        if (thread.get("comments") instanceof Map<?, ?> comments
+                && comments.get("nodes") instanceof List<?> nodes
+                && !nodes.isEmpty()
+                && nodes.getFirst() instanceof Map<?, ?> first
+                && note.equals(first.get("id"))
+                && first.get("viewerDidAuthor") instanceof Boolean own) return own;
+        return null;
     }
 }
