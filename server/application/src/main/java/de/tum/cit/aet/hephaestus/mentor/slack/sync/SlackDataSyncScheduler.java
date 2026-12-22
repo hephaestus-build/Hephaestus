@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.sync;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.sync.status.SlackIntegrationSyncRunner;
@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import jakarta.annotation.PreDestroy;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
@@ -55,7 +56,7 @@ public class SlackDataSyncScheduler {
     private final SlackMonitoredChannelRepository monitoredChannelRepository;
     private final SlackChannelMetadataRefresher metadataRefresher;
     private final SlackChannelHistorySyncService historySyncService;
-    private final ConnectionService connectionService;
+    private final SlackBindings connections;
     private final SyncJobService syncJobService;
     private final SlackSyncProperties properties;
     private final Executor activationSyncs;
@@ -69,14 +70,14 @@ public class SlackDataSyncScheduler {
             SlackMonitoredChannelRepository monitoredChannelRepository,
             SlackChannelMetadataRefresher metadataRefresher,
             SlackChannelHistorySyncService historySyncService,
-            ConnectionService connectionService,
+            SlackBindings connections,
             SyncJobService syncJobService,
             SlackSyncProperties properties) {
         this(
                 monitoredChannelRepository,
                 metadataRefresher,
                 historySyncService,
-                connectionService,
+                connections,
                 syncJobService,
                 properties,
                 Executors.newSingleThreadExecutor(Thread.ofPlatform()
@@ -89,14 +90,14 @@ public class SlackDataSyncScheduler {
             SlackMonitoredChannelRepository monitoredChannelRepository,
             SlackChannelMetadataRefresher metadataRefresher,
             SlackChannelHistorySyncService historySyncService,
-            ConnectionService connectionService,
+            SlackBindings connections,
             SyncJobService syncJobService,
             SlackSyncProperties properties,
             Executor activationSyncs) {
         this.monitoredChannelRepository = monitoredChannelRepository;
         this.metadataRefresher = metadataRefresher;
         this.historySyncService = historySyncService;
-        this.connectionService = connectionService;
+        this.connections = connections;
         this.syncJobService = syncJobService;
         this.properties = properties;
         this.activationSyncs = activationSyncs;
@@ -137,13 +138,13 @@ public class SlackDataSyncScheduler {
     /**
      * Wraps one workspace's nightly reconciliation in the shared {@link SyncJobService} template
      * so it shows up in job history — but only when the workspace has an ACTIVE Slack
-     * {@link Connection} to record it against. A workspace whose channels are still {@code ACTIVE} in the
+     * connection to record it against. A workspace whose channels are still {@code ACTIVE} in the
      * allow-list table but whose Connection already left ACTIVE (uninstall race — the normal window
      * {@link #syncWorkspaceNow}'s own guard covers) is skipped here without ever touching Slack,
      * unrecorded, since there is no Connection row to attach a {@code SyncJob} to.
      */
     private void syncWorkspaceRecordingJob(long workspaceId) {
-        Optional<Connection> connection = connectionService.findActive(workspaceId, IntegrationKind.SLACK);
+        var connection = activeBinding(workspaceId);
         if (connection.isEmpty()) {
             log.debug(
                     "slack.sync: workspaceId={} has no ACTIVE Slack connection — skipping tick (unrecorded)",
@@ -153,13 +154,14 @@ public class SlackDataSyncScheduler {
         syncJobService.run(
                 new SyncJobRequest(
                         workspaceId,
-                        connection.get().getId(),
+                        Objects.requireNonNull(connection.get().connectionId()),
                         IntegrationKind.SLACK,
                         SyncJobType.RECONCILIATION,
                         SyncJobTrigger.SCHEDULED,
                         null),
                 handle -> {
-                    SlackChannelHistorySyncService.WorkspaceSyncSummary summary = syncWorkspaceNow(workspaceId, handle);
+                    SlackChannelHistorySyncService.WorkspaceSyncSummary summary =
+                            syncWorkspaceNow(connection.get(), handle);
                     // Same reporting as the manual runner — a scheduled reconcile and a hand-triggered one
                     // are the same work, so they must not tell the admin different stories about it.
                     handle.progress(
@@ -194,7 +196,7 @@ public class SlackDataSyncScheduler {
     public void onChannelConsentActivated(SlackChannelConsentService.SlackChannelActivatedEvent event) {
         activationSyncs.execute(() -> {
             try {
-                syncChannelNow(event.workspaceId(), event.slackChannelId());
+                syncChannelNow(event.workspaceId(), event.slackChannelId(), event.channelRowId());
             } catch (RuntimeException e) {
                 log.warn(
                         "slack.sync: initial history sync kick failed for workspaceId={} channelId={}: {}",
@@ -214,15 +216,17 @@ public class SlackDataSyncScheduler {
      * {@link #syncWorkspaceNow} documents: every call would fail on token resolution and spend the pacing
      * budget doing it.
      */
-    public SlackChannelHistorySyncService.WorkspaceSyncSummary syncChannelNow(long workspaceId, String channelId) {
-        if (connectionService.findActive(workspaceId, IntegrationKind.SLACK).isEmpty()) {
+    public SlackChannelHistorySyncService.WorkspaceSyncSummary syncChannelNow(
+            long workspaceId, String channelId, long channelRowId) {
+        var binding = activeBinding(workspaceId);
+        if (binding.isEmpty()) {
             log.debug(
                     "slack.sync: workspaceId={} has no ACTIVE Slack connection — skipping initial channel sync",
                     workspaceId);
             return SlackChannelHistorySyncService.WorkspaceSyncSummary.notConnected();
         }
-        SlackChannelHistorySyncService.WorkspaceSyncSummary summary =
-                historySyncService.syncChannel(workspaceId, channelId);
+        SlackChannelHistorySyncService.WorkspaceSyncSummary summary = historySyncService.syncChannel(
+                workspaceId, channelRowId, () -> !binding.equals(activeBinding(workspaceId)));
         log.info(
                 "slack.sync: initial channel sync workspaceId={} channelId={} synced={} ingested={} requests={}",
                 workspaceId,
@@ -242,22 +246,36 @@ public class SlackDataSyncScheduler {
      * channels normally disappear with the connection on uninstall; this covers the window in between.
      */
     public SlackChannelHistorySyncService.WorkspaceSyncSummary syncWorkspaceNow(long workspaceId) {
-        return syncWorkspaceNow(workspaceId, null);
+        return activeBinding(workspaceId)
+                .map(binding -> syncWorkspaceNow(binding, null))
+                .orElseGet(SlackChannelHistorySyncService.WorkspaceSyncSummary::notConnected);
     }
 
+    private Optional<IntegrationRef> activeBinding(long workspaceId) {
+        var refs = connections.findActiveRefs(workspaceId);
+        if (refs.size() != 1) return Optional.empty();
+        var ref = refs.getFirst();
+        return ref.connectionId() != null
+                        && ref.instanceKey() != null
+                        && !ref.instanceKey().isBlank()
+                ? Optional.of(ref)
+                : Optional.empty();
+    }
+
+    /** The job belongs to the admitted team and connection, even if a replacement is now active. */
     public SlackChannelHistorySyncService.WorkspaceSyncSummary syncWorkspaceNow(
-            long workspaceId, @Nullable SyncExecutionHandle handle) {
-        if (connectionService.findActive(workspaceId, IntegrationKind.SLACK).isEmpty()) {
-            log.debug(
-                    "slack.sync: workspaceId={} has no ACTIVE Slack connection — skipping reconciliation", workspaceId);
-            return SlackChannelHistorySyncService.WorkspaceSyncSummary.notConnected();
-        }
-        // One BooleanSupplier for both halves of the pass: the metadata refresh runs first and is itself
-        // one Slack round trip per channel, so a handle that only reached the history sync left Cancel
-        // looking inert for the whole first half.
-        BooleanSupplier cancelled = handle == null ? () -> false : handle::isCancellationRequested;
+            IntegrationRef binding, @Nullable SyncExecutionHandle handle) {
+        long workspaceId = binding.workspaceId();
+        BooleanSupplier cancelled = () -> {
+            if (handle != null && handle.isCancellationRequested()) return true;
+            if (activeBinding(workspaceId).filter(binding::equals).isPresent()) return false;
+            if (handle != null) handle.reportWarnings();
+            return true;
+        };
+        if (cancelled.getAsBoolean()) return SlackChannelHistorySyncService.WorkspaceSyncSummary.notConnected();
         if (properties.metadataEnabled()) {
-            metadataRefresher.refreshWorkspace(workspaceId, cancelled);
+            metadataRefresher.refreshWorkspace(workspaceId, Objects.requireNonNull(binding.instanceKey()), cancelled);
+            if (cancelled.getAsBoolean()) return SlackChannelHistorySyncService.WorkspaceSyncSummary.notConnected();
         }
         SlackChannelHistorySyncService.WorkspaceSyncSummary summary =
                 historySyncService.syncWorkspace(workspaceId, cancelled);

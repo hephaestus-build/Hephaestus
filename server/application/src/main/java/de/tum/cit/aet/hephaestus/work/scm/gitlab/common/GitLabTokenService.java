@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.common;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.spi.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.time.Duration;
@@ -63,7 +64,7 @@ public class GitLabTokenService {
      * @throws IllegalStateException if scope is not active or has no token
      */
     public String getAccessToken(Long scopeId) {
-        var access = tokenProvider.access(scopeId);
+        var access = tokenProvider.access(scopeId, IntegrationKind.GITLAB);
         if (!access.active()) {
             throw new IllegalStateException(
                     "Scope " + scopeId + " is not active (suspended or purged). Refusing to provide token.");
@@ -87,7 +88,8 @@ public class GitLabTokenService {
      * @return the server URL (never null, never blank)
      */
     public String resolveServerUrl(Long scopeId) {
-        String configured = tokenProvider.connection(scopeId).serverUrl();
+        String configured =
+                tokenProvider.connection(scopeId, IntegrationKind.GITLAB).serverUrl();
         return configured == null ? properties.defaultServerUrl() : serverUrlOf(configured);
     }
 
