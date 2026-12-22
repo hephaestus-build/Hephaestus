@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ActivityScmFacts;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -61,7 +62,7 @@ class ActivityPersonWriteAdmissionTest extends BaseUnitTest {
         var actor = new User();
         actor.setId(id);
         actor.setNativeId(nativeId);
-        actor.setProvider(provider);
+        actor.setProviderId(Objects.requireNonNull(provider.getId()));
         return actor;
     }
 }

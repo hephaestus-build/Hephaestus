@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.github.feedback;
 
-import de.tum.cit.aet.hephaestus.connections.spi.FeedbackDeliveryException;
+import de.tum.cit.aet.hephaestus.connections.api.FeedbackDeliveryException;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import java.time.Duration;
 import java.util.List;

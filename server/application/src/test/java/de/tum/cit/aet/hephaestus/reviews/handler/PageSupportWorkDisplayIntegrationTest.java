@@ -85,7 +85,7 @@ class PageSupportWorkDisplayIntegrationTest extends BaseIntegrationTest {
                 issues.findById(Objects.requireNonNull(current.sourceId())).orElseThrow();
         var repository = Objects.requireNonNull(original.getRepository());
         var earlier = new PullRequest();
-        earlier.setProvider(original.getProvider());
+        earlier.setProviderId(original.getProviderId());
         earlier.setRepository(repository);
         earlier.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         earlier.setNumber(900);

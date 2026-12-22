@@ -4,13 +4,13 @@ import type { UseMutationOptions } from "@tanstack/react-query";
 
 import type { Options } from "../../sdk.gen.js";
 import { callbackPost } from "../../sdk/callbackPost.gen.js";
-import type { CallbackPostData, CallbackPostError, CallbackPostResponse } from "../../types.gen.js";
+import type { CallbackPostData, CallbackPostError } from "../../types.gen.js";
 
 export const callbackPostMutation = (
 	options?: Partial<Options<CallbackPostData>>,
-): UseMutationOptions<CallbackPostResponse, CallbackPostError, Options<CallbackPostData>> => {
+): UseMutationOptions<unknown, CallbackPostError, Options<CallbackPostData>> => {
 	const mutationOptions: UseMutationOptions<
-		CallbackPostResponse,
+		unknown,
 		CallbackPostError,
 		Options<CallbackPostData>
 	> = {

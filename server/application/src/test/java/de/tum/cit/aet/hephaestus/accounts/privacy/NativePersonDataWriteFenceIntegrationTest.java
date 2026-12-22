@@ -369,9 +369,7 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
         TestUserFactory.ensureAccountForUser(accounts, identityRows, user);
         return Objects.requireNonNull(identityRows
                 .findActiveByProviderSubject(
-                        Objects.requireNonNull(user.getProvider().getId()),
-                        user.getNativeId().toString(),
-                        null)
+                        user.getProviderId(), user.getNativeId().toString(), null)
                 .orElseThrow()
                 .getAccount()
                 .getId());

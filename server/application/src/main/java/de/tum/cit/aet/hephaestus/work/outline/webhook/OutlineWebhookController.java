@@ -2,9 +2,10 @@ package de.tum.cit.aet.hephaestus.work.outline.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.handler.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.spi.WebhookSignatureVerifier.VerificationResult;
-import de.tum.cit.aet.hephaestus.connections.spi.WebhookSignatureVerifier.WebhookRequest;
+import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.VerificationResult;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.WebhookRequest;
+import de.tum.cit.aet.hephaestus.connections.webhook.OutlineDeliveryUrl;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookIngestPipeline;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Hidden;
@@ -33,8 +34,6 @@ import org.springframework.web.bind.annotation.RestController;
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
 public class OutlineWebhookController {
 
-    public static final String PATH_PREFIX = "/webhooks/outline/";
-
     private static final Logger log = LoggerFactory.getLogger(OutlineWebhookController.class);
 
     private final WebhookIngestPipeline pipeline;
@@ -56,7 +55,7 @@ public class OutlineWebhookController {
     @RateLimitExempt(
             reason = "a signature or route credential is checked before any work, and a refused provider event can be"
                     + " lost")
-    @PostMapping(PATH_PREFIX + "{keyId}/{routeId}")
+    @PostMapping(OutlineDeliveryUrl.PATH)
     @PreAuthorize("permitAll()")
     public ResponseEntity<?> ingest(@PathVariable String keyId, @PathVariable String routeId, HttpServletRequest req)
             throws IOException {

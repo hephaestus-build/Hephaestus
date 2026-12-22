@@ -10,11 +10,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.DuePublications;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -153,7 +153,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
         testUser.setType(User.Type.USER);
         testUser.setCreatedAt(Instant.now());
         testUser.setUpdatedAt(Instant.now());
-        testUser.setProvider(gitProvider);
+        testUser.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         testUser = userRepository.save(testUser);
 
         // Create repository
@@ -167,7 +167,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
         testRepository.setPushedAt(Instant.now());
         testRepository.setCreatedAt(Instant.now());
         testRepository.setUpdatedAt(Instant.now());
-        testRepository.setProvider(gitProvider);
+        testRepository.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         testRepository = repositoryRepository.save(testRepository);
         var connection = new Connection(
                 testWorkspace,
@@ -333,7 +333,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
             issue.setState(Issue.State.OPEN);
             issue.setAuthor(testUser);
             issue.setRepository(testRepository);
-            issue.setProvider(gitProvider);
+            issue.setProviderId(Objects.requireNonNull(gitProvider.getId()));
             issue.setCreatedAt(at);
             issue.setUpdatedAt(at);
             issue.setHtmlUrl("https://github.com/test-org/test-repo/issues/32");
@@ -360,7 +360,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
             pull.setState(Issue.State.OPEN);
             pull.setAuthor(testUser);
             pull.setRepository(testRepository);
-            pull.setProvider(gitProvider);
+            pull.setProviderId(Objects.requireNonNull(gitProvider.getId()));
             pull.setBaseRefName("main");
             pull.setHeadRefName("work");
             pull.setHtmlUrl("https://github.com/test-org/test-repo/pull/31");
@@ -371,7 +371,8 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
             pull = pullRequests.saveAndFlush(pull);
             return new ScmDomainEvent.PullRequestCreated(
                     ScmEventPayload.PullRequestData.from(pull),
-                    EventContext.from(ProcessingContext.forWebhook(testWorkspace.getId(), testRepository, "opened")));
+                    EventContext.from(ProcessingContext.forWebhook(
+                            testWorkspace.getId(), testRepository, "opened", IdentityProviderType.GITHUB)));
         }
 
         private void publish(ScmDomainEvent.PullRequestCreated event) {

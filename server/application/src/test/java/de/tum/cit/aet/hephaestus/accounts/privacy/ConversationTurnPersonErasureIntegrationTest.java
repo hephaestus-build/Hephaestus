@@ -732,15 +732,13 @@ class ConversationTurnPersonErasureIntegrationTest extends BaseIntegrationTest {
     /** The account linked to the user's provider identity, so an erasure by that identity resolves it. */
     private long accountFor(User user) {
         var existing = links.findActiveByProviderSubject(
-                Objects.requireNonNull(user.getProvider().getId()),
-                user.getNativeId().toString(),
-                null);
+                user.getProviderId(), user.getNativeId().toString(), null);
         if (existing.isPresent())
             return Objects.requireNonNull(existing.get().getAccount().getId());
         var account = accounts.saveAndFlush(new Account(user.getLogin()));
         Identity link = new Identity();
         link.setAccount(account);
-        link.setProviderId(Objects.requireNonNull(user.getProvider().getId()));
+        link.setProviderId(user.getProviderId());
         link.setProviderUserKey(user.getNativeId().toString());
         link.setTeamKey("");
         links.saveAndFlush(link);

@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCapturedOccasion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCapturedWork;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -56,8 +56,7 @@ public record ScmOccasionEvidence(
      * so it still finds a person whose mirror row is gone; capture checks consent and records the copy by them.
      */
     public record Participant(long userId, PersonIdentity identity, PersonCopyIdentity copy) {
-        static Participant of(User user) {
-            var contributor = ScmCaptureConsent.Contributor.of(user);
+        static Participant of(User user, ScmCaptureConsent.Contributor contributor) {
             return new Participant(user.getId(), contributor.identity(), contributor.copy());
         }
 

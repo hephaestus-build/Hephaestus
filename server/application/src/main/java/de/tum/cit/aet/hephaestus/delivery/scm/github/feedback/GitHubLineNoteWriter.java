@@ -3,11 +3,11 @@ package de.tum.cit.aet.hephaestus.delivery.scm.github.feedback;
 import static de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubPrNodeIdResolver.GRAPHQL_TIMEOUT;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGateway;
+import de.tum.cit.aet.hephaestus.connections.api.CopyNotSentReason;
+import de.tum.cit.aet.hephaestus.connections.api.FeedbackDeliveryException;
+import de.tum.cit.aet.hephaestus.connections.api.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressSuppressedException;
-import de.tum.cit.aet.hephaestus.connections.spi.CopyNotSentReason;
-import de.tum.cit.aet.hephaestus.connections.spi.FeedbackDeliveryException;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.PostedText;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;

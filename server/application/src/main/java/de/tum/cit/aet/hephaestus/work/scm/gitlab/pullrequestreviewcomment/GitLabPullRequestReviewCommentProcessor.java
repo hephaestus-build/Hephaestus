@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.PostgresStringUtils;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -102,7 +101,7 @@ public class GitLabPullRequestReviewCommentProcessor {
             PullRequestReviewThread thread,
             PullRequest pr,
             @Nullable User author,
-            IdentityProvider provider,
+            Long providerId,
             @Nullable PullRequestReviewComment inReplyTo,
             @Nullable PullRequestReview review,
             Long scopeId,
@@ -113,7 +112,7 @@ public class GitLabPullRequestReviewCommentProcessor {
      * Finds or creates a review comment from a GitLab diff note.
      *
      * @param data the diff note data
-     * @param context the contextual parameters (thread, PR, author, provider, inReplyTo, scopeId)
+     * @param context the contextual parameters (thread, PR, author, providerId, inReplyTo, scopeId)
      * @return the persisted comment entity, or null if noteGlobalId is invalid
      */
     @Transactional
@@ -127,8 +126,7 @@ public class GitLabPullRequestReviewCommentProcessor {
             return null;
         }
 
-        Long providerId = Objects.requireNonNull(
-                Objects.requireNonNull(context.provider()).getId());
+        Long providerId = context.providerId();
 
         // The row lock comes first, so the check below sees an erasure that blanked the row before this write. A later
         // erasure waits for this write and blanks the row if it still names the person. A new note, or one stored under
@@ -218,7 +216,7 @@ public class GitLabPullRequestReviewCommentProcessor {
                 context.thread(),
                 parent,
                 context.author(),
-                context.provider(),
+                context.providerId(),
                 context.inReplyTo(),
                 review,
                 context.scopeId(),
@@ -304,7 +302,7 @@ public class GitLabPullRequestReviewCommentProcessor {
     private PullRequestReviewComment createComment(long nativeId, DiffNoteData data, CommentContext context) {
         PullRequestReviewComment comment = new PullRequestReviewComment();
         comment.setNativeId(nativeId);
-        comment.setProvider(Objects.requireNonNull(context.provider()));
+        comment.setProviderId(Objects.requireNonNull(context.providerId()));
         comment.setPullRequest(context.pr());
         comment.setThread(context.thread());
 

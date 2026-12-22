@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
-import java.util.Map;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
@@ -40,8 +39,8 @@ public record SyncJobDTO(
         @Schema(description = "Coarse progress: total items, if known") @Nullable
         Integer itemsTotal,
 
-        @Schema(description = "Per-phase progress detail, integration-specific shape") @Nullable
-        Map<String, Object> progress,
+        @Schema(description = "What the job does now, or did last") @Nullable
+        SyncJobProgressDTO progress,
 
         @Schema(description = "Truncated error summary, set on FAILED") @Nullable
         String errorSummary,
@@ -60,7 +59,7 @@ public record SyncJobDTO(
                 job.getCreatedAt(),
                 job.getItemsProcessed(),
                 job.getItemsTotal(),
-                job.getProgress(),
+                SyncJobProgressDTO.from(job.getProgress()),
                 job.getErrorSummary(),
                 job.getTriggeredByAccountId());
     }

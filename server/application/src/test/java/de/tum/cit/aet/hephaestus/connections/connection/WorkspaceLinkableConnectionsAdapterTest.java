@@ -4,9 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries.ConnectionView;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries.ConnectionView;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLinkableConnections.LinkableConnection;
 import java.util.List;
@@ -33,7 +33,7 @@ class WorkspaceLinkableConnectionsAdapterTest extends BaseUnitTest {
                         new ConnectionView(
                                 8L,
                                 IntegrationKind.SLACK,
-                                IntegrationState.SUSPENDED,
+                                IntegrationState.UNINSTALLED,
                                 new ConnectionConfig.SlackConfig("T123", "Engineering", null, Set.of()),
                                 "ignored",
                                 "Team chat"),

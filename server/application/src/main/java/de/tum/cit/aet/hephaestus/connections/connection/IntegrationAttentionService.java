@@ -1,17 +1,16 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.events.ConnectionCredentialsReplacedEvent;
-import de.tum.cit.aet.hephaestus.connections.events.ConnectionLifecycleEvent;
-import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationAttention;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionCredentialsReplacedEvent;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
 import java.util.Objects;
-import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -159,14 +158,11 @@ public class IntegrationAttentionService implements IntegrationAttention {
     private boolean offersRepair(Connection connection, long workspaceId) {
         return switch (connection.getState()) {
             case PENDING, ACTIVE -> true;
-            case SUSPENDED -> false;
             // Slack reports a removed app after its connection ended. A connection to another team answers that alert.
             case UNINSTALLED ->
                 connection.getAttentionProblem() == IntegrationAttentionChangedEvent.Problem.CREDENTIAL_REVOKED
-                        && !connections.existsByWorkspaceIdAndKindAndStateIn(
-                                workspaceId,
-                                connection.getKind(),
-                                Set.of(IntegrationState.ACTIVE, IntegrationState.SUSPENDED));
+                        && !connections.existsByWorkspaceIdAndKindAndState(
+                                workspaceId, connection.getKind(), IntegrationState.ACTIVE);
         };
     }
 }

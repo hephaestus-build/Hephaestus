@@ -1,0 +1,2 @@
+# The callback never answered 200. The specification now names the redirect that a browser gets.
+in API GET /oauth/callback/{kind} removed the success response with the status `200`

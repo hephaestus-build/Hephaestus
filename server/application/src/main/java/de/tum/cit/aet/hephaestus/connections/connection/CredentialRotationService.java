@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import static de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks.afterCommit;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;

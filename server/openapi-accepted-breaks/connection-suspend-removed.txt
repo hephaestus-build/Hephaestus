@@ -1,0 +1,2 @@
+# A connection has no pause any more: a pause belongs to the workspace. No client of ours sends this value. The web app only disconnects.
+in API PATCH /workspaces/{workspaceSlug}/connections/{id}/status removed the enum value `SUSPENDED` of the request property `state`

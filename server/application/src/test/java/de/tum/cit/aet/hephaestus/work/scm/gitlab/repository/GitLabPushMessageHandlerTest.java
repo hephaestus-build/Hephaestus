@@ -17,10 +17,10 @@ import static org.mockito.Mockito.when;
 import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.consumer.DeliveryInbox;
-import de.tum.cit.aet.hephaestus.connections.consumer.RejectedInboxWrite;
-import de.tum.cit.aet.hephaestus.connections.handler.EventPayloadDeserializer;
-import de.tum.cit.aet.hephaestus.connections.handler.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.RejectedInboxWrite;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
@@ -361,7 +361,7 @@ class GitLabPushMessageHandlerTest extends BaseUnitTest {
         String path = Objects.requireNonNull(projectInfo.pathWithNamespace());
         repository.setNameWithOwner(path);
         repository.setNativeId(Objects.requireNonNull(projectInfo.id()));
-        repository.setProvider(gitLabProvider);
+        repository.setProviderId(Objects.requireNonNull(gitLabProvider.getId()));
         lenient()
                 .when(repositoryRepository.findByNameWithOwnerAndProviderId(path, PROVIDER_ID))
                 .thenReturn(Optional.of(repository));

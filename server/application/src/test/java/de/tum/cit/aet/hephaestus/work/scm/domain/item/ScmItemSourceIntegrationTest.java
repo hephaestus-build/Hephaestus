@@ -66,9 +66,9 @@ import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
-import de.tum.cit.aet.hephaestus.work.framework.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.GeneralReviewCommentContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
@@ -345,7 +345,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var otherProvider = providers.saveAndFlush(
                 new IdentityProvider(type, "https://other-" + UUID.randomUUID() + ".example.test"));
         var other = new Repository();
-        other.setProvider(otherProvider);
+        other.setProviderId(Objects.requireNonNull(otherProvider.getId()));
         other.setNativeId(fixture.repository().getNativeId());
         other.setName("source");
         other.setNameWithOwner(fixture.repository().getNameWithOwner());
@@ -385,7 +385,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var fixture = fixture(type);
         var issue = new Issue();
         issue.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        issue.setProvider(fixture.provider());
+        issue.setProviderId(Objects.requireNonNull(fixture.provider().getId()));
         issue.setRepository(fixture.repository());
         issue.setNumber(7);
         issue.setTitle("An issue");
@@ -415,7 +415,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 fixture.author().getId());
         var pull = new PullRequest();
         pull.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        pull.setProvider(fixture.provider());
+        pull.setProviderId(Objects.requireNonNull(fixture.provider().getId()));
         pull.setRepository(fixture.repository());
         pull.setNumber(7);
         pull.setTitle("A pull request");
@@ -535,7 +535,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                         ItemCaptureException.class, e -> assertThat(e.code()).isEqualTo(ItemCaptureCode.ITEM_REMOVED));
         var review = new PullRequestReview();
         review.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        review.setProvider(fixture.provider());
+        review.setProviderId(Objects.requireNonNull(fixture.provider().getId()));
         review.setPullRequest(pull);
         review.setAuthor(fixture.author());
         review.setBody("Review words");
@@ -752,7 +752,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var fixture = fixture(type);
         var issue = new Issue();
         issue.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        issue.setProvider(fixture.provider());
+        issue.setProviderId(Objects.requireNonNull(fixture.provider().getId()));
         issue.setRepository(fixture.repository());
         issue.setNumber(8);
         issue.setTitle("A titled issue");
@@ -765,7 +765,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         long issueId = issues.saveAndFlush(issue).getId();
         var pull = new PullRequest();
         pull.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        pull.setProvider(fixture.provider());
+        pull.setProviderId(Objects.requireNonNull(fixture.provider().getId()));
         pull.setRepository(fixture.repository());
         pull.setNumber(9);
         pull.setTitle("A titled pull request");
@@ -823,7 +823,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var fixture = fixture(type);
         var pull = new PullRequest();
         pull.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        pull.setProvider(fixture.provider());
+        pull.setProviderId(Objects.requireNonNull(fixture.provider().getId()));
         pull.setRepository(fixture.repository());
         pull.setNumber(7);
         pull.setTitle("A pull request");
@@ -1802,7 +1802,8 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
             var parent =
                     issues.findById(Objects.requireNonNull(item.sourceId())).orElseThrow();
             var label = new Label();
-            label.setProvider(setup.fixture().provider());
+            label.setProviderId(
+                    Objects.requireNonNull(setup.fixture().provider().getId()));
             label.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
             label.setRepository(setup.fixture().repository());
             label.setName("triaged");
@@ -1839,7 +1840,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var fixture = fixture(type);
         var pull = new PullRequest();
         pull.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        pull.setProvider(fixture.provider());
+        pull.setProviderId(Objects.requireNonNull(fixture.provider().getId()));
         pull.setRepository(fixture.repository());
         pull.setNumber(21);
         pull.setTitle("A bounded change");
@@ -1995,7 +1996,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     private Issue progressIssue(Fixture fixture, int number, @Nullable Issue parent) {
         var issue = new Issue();
         issue.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        issue.setProvider(fixture.provider());
+        issue.setProviderId(Objects.requireNonNull(fixture.provider().getId()));
         issue.setRepository(fixture.repository());
         issue.setNumber(number);
         issue.setTitle("Tracked work " + number);
@@ -2021,7 +2022,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var elsewhere = fixture(type);
         var pull = new PullRequest();
         pull.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        pull.setProvider(fixture.provider());
+        pull.setProviderId(Objects.requireNonNull(fixture.provider().getId()));
         pull.setRepository(fixture.repository());
         pull.setNumber(21);
         pull.setTitle("Explain the change");
@@ -2113,7 +2114,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var fixture = fixture(type);
         var issue = new Issue();
         issue.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        issue.setProvider(fixture.provider());
+        issue.setProviderId(Objects.requireNonNull(fixture.provider().getId()));
         issue.setRepository(fixture.repository());
         issue.setNumber(31);
         issue.setTitle("A linked issue");
@@ -2126,7 +2127,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         issue = issues.saveAndFlush(issue);
         var pull = new PullRequest();
         pull.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        pull.setProvider(fixture.provider());
+        pull.setProviderId(Objects.requireNonNull(fixture.provider().getId()));
         pull.setRepository(fixture.repository());
         pull.setNumber(32);
         pull.setTitle("A quiet change");
@@ -2403,7 +2404,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 "thread-approver-" + UUID.randomUUID(),
                 fixture.provider()));
         var approval = new PullRequestReview();
-        approval.setProvider(fixture.provider());
+        approval.setProviderId(Objects.requireNonNull(fixture.provider().getId()));
         approval.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         approval.setPullRequest(pull);
         approval.setAuthor(approver);
@@ -2561,7 +2562,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
     private ItemRef recordedReview(Fixture reviewer, ItemRef pull) {
         var review = new PullRequestReview();
-        review.setProvider(reviewer.provider());
+        review.setProviderId(Objects.requireNonNull(reviewer.provider().getId()));
         review.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         review.setPullRequest(
                 pulls.findById(Objects.requireNonNull(pull.sourceId())).orElseThrow());
@@ -2679,7 +2680,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     private ItemRef recordedPullRequest(Fixture fixture, int number) {
         var pull = new PullRequest();
         pull.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        pull.setProvider(fixture.provider());
+        pull.setProviderId(Objects.requireNonNull(fixture.provider().getId()));
         pull.setRepository(fixture.repository());
         pull.setNumber(number);
         pull.setTitle("A change read for its sources");
@@ -2724,7 +2725,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                         url);
         var repository = new Repository();
         repository.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName("source");
         repository.setNameWithOwner(slug + "/source");
         repository.setHtmlUrl(url + "/" + slug + "/source");

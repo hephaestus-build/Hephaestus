@@ -148,9 +148,7 @@ public class ScmWorkspaceContentEraser {
             return 0;
         }
 
-        Long providerId = organization.getProvider() == null
-                ? null
-                : organization.getProvider().getId();
+        Long providerId = organization.getProviderId();
         if (providerId == null) {
             return 0;
         }

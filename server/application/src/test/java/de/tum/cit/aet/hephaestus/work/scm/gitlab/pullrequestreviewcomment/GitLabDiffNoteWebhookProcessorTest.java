@@ -10,7 +10,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
@@ -82,7 +81,6 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
     private GitLabReviewReconciler reviewReconciler;
 
     private GitLabDiffNoteWebhookProcessor processor;
-    private IdentityProvider provider;
     private ProcessingContext context;
 
     @BeforeEach
@@ -95,22 +93,18 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
                         "https://gitlab.lrz.de",
                         Duration.ofSeconds(30),
                         Duration.ofSeconds(60),
-                        Duration.ofMillis(200),
-                        Duration.ofMinutes(5)),
+                        Duration.ofMillis(200)),
                 pullRequestRepository,
                 threadProcessor,
                 reviewCommentProcessor,
                 reviewCommentRepository,
                 reviewReconciler);
 
-        provider = new IdentityProvider();
-        provider.setId(PROVIDER_ID);
-        provider.setType(IdentityProviderType.GITLAB);
         Repository repository = new Repository();
         repository.setId(REPO_ID);
         repository.setNameWithOwner("hephaestustest/demo-repository");
-        repository.setProvider(provider);
-        context = ProcessingContext.forWebhook(SCOPE_ID, repository, "update");
+        repository.setProviderId(PROVIDER_ID);
+        context = ProcessingContext.forWebhook(SCOPE_ID, repository, "update", IdentityProviderType.GITLAB);
     }
 
     @Test
@@ -118,7 +112,7 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
         PullRequest pullRequest = new PullRequest();
         pullRequest.setId(101L);
         pullRequest.setNativeId(334_047L);
-        pullRequest.setProvider(provider);
+        pullRequest.setProviderId(PROVIDER_ID);
         when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
                 .thenReturn(Optional.of(pullRequest));
         threadExists();
@@ -135,7 +129,7 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
                         eq(author),
                         eq("gid://gitlab/Discussion/" + DISCUSSION_ID),
                         any(),
-                        eq(provider),
+                        eq(PROVIDER_ID),
                         eq(context));
         verify(gitLabUserService, never()).findOrCreateUser(any(GitLabWebhookUser.class), anyLong());
     }
@@ -144,7 +138,7 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
     void shouldRefuseADiffNoteForAnotherMergeRequestAtTheSameNumber() {
         PullRequest other = new PullRequest();
         other.setNativeId(334_048L);
-        other.setProvider(provider);
+        other.setProviderId(PROVIDER_ID);
         when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
                 .thenReturn(Optional.of(other));
 
@@ -159,7 +153,7 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
         PullRequest pullRequest = new PullRequest();
         pullRequest.setId(101L);
         pullRequest.setNativeId(334_047L);
-        pullRequest.setProvider(provider);
+        pullRequest.setProviderId(PROVIDER_ID);
         when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
                 .thenReturn(Optional.of(pullRequest));
         when(reviewCommentRepository.findForUpdateByNativeIdAndProviderId(NOTE_ID, PROVIDER_ID))
@@ -176,7 +170,7 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
         PullRequest pullRequest = new PullRequest();
         pullRequest.setId(101L);
         pullRequest.setNativeId(334_047L);
-        pullRequest.setProvider(provider);
+        pullRequest.setProviderId(PROVIDER_ID);
         when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
                 .thenReturn(Optional.of(pullRequest));
         threadExists();
@@ -197,7 +191,7 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
         PullRequest pullRequest = new PullRequest();
         pullRequest.setId(101L);
         pullRequest.setNativeId(334_047L);
-        pullRequest.setProvider(provider);
+        pullRequest.setProviderId(PROVIDER_ID);
         when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
                 .thenReturn(Optional.of(pullRequest));
         threadExists();
@@ -227,7 +221,7 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
         PullRequest pullRequest = new PullRequest();
         pullRequest.setId(101L);
         pullRequest.setNativeId(334_047L);
-        pullRequest.setProvider(provider);
+        pullRequest.setProviderId(PROVIDER_ID);
         when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
                 .thenReturn(mergeRequestStored ? Optional.of(pullRequest) : Optional.empty());
 
@@ -248,7 +242,7 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
         PullRequest pullRequest = new PullRequest();
         pullRequest.setId(101L);
         pullRequest.setNativeId(334_047L);
-        pullRequest.setProvider(provider);
+        pullRequest.setProviderId(PROVIDER_ID);
         when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
                 .thenReturn(Optional.of(pullRequest));
         threadExists();
@@ -264,7 +258,7 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
     private void threadExists() {
         PullRequestReviewThread thread = new PullRequestReviewThread();
         thread.setId(THREAD_ID);
-        when(threadProcessor.findOrCreateWebhookThread(any(), any(), eq(provider)))
+        when(threadProcessor.findOrCreateWebhookThread(any(), any(), eq(PROVIDER_ID)))
                 .thenReturn(thread);
         when(reviewCommentRepository.findFirstByThreadIdOrderByCreatedAtAsc(THREAD_ID))
                 .thenReturn(Optional.empty());

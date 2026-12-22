@@ -15,22 +15,23 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.handler.EventPayloadDeserializer;
-import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineWebhookClient;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineWebhookSubscription;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.spi.ProvisioningListener;
+import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
+import de.tum.cit.aet.hephaestus.connections.webhook.OutlineDeliveryUrl;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.work.outline.webhook.OutlineWebhookController;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
@@ -100,7 +101,10 @@ class GitHubUninstallProviderRemovalIntegrationTest extends BaseIntegrationTest 
     private ConnectionRepository connections;
 
     @Autowired
-    private ConnectionService connectionService;
+    private ConnectWorkspace connect;
+
+    @Autowired
+    private ConnectionLifecycle connectionLifecycle;
 
     @Autowired
     private WorkspaceLifecycleService lifecycle;
@@ -248,7 +252,7 @@ class GitHubUninstallProviderRemovalIntegrationTest extends BaseIntegrationTest 
     }
 
     @Test
-    void shouldEndOnlyTheSuspendedConnectionWhenTheWorkspaceReadsItsWorkFromGitLab() throws Exception {
+    void shouldKeepTheWorkspaceWhenItReadsItsWorkFromGitLabNow() throws Exception {
         long installationId = newInstallationId();
         Workspace workspace = installedWorkspace(installationId);
         transactionTemplate.executeWithoutResult(status -> {
@@ -256,7 +260,7 @@ class GitHubUninstallProviderRemovalIntegrationTest extends BaseIntegrationTest 
                     .findByWorkspaceIdAndKindAndInstanceKey(
                             workspace.getId(), IntegrationKind.GITHUB, Long.toString(installationId))
                     .orElseThrow();
-            ConnectionFixtures.reachState(github, IntegrationState.SUSPENDED);
+            ConnectionFixtures.reachState(github, IntegrationState.UNINSTALLED);
             connections.saveAndFlush(github);
         });
         Connection gitlab = gitLabConnection(workspace);
@@ -273,9 +277,9 @@ class GitHubUninstallProviderRemovalIntegrationTest extends BaseIntegrationTest 
                 .as("the erasure of the mirror would unlink the organization")
                 .isTrue();
 
-        connectionService.transition(
+        connectionLifecycle.transition(
                 gitlab,
-                new ConnectionService.TransitionRequest(
+                new ConnectionLifecycle.TransitionRequest(
                         IntegrationState.UNINSTALLED, "DISCONNECT", "SYSTEM", null, "end-gitlab", null));
         installations.handleEvent(installationEvent("installation.deleted", installationId));
 
@@ -442,12 +446,8 @@ class GitHubUninstallProviderRemovalIntegrationTest extends BaseIntegrationTest 
     }
 
     private void bindInstallation(Workspace workspace, long currentId) {
-        transactionTemplate.executeWithoutResult(status -> connectionService.upsertGitHubAppConnection(
-                workspaceRepository.findById(workspace.getId()).orElseThrow(),
-                1L,
-                currentId,
-                workspace.getAccountLogin(),
-                "install-bind-" + currentId));
+        transactionTemplate.executeWithoutResult(status -> connect.toInstallation(
+                workspace.getId(), 1L, currentId, workspace.getAccountLogin(), "install-bind-" + currentId));
     }
 
     private static long newInstallationId() {
@@ -466,9 +466,9 @@ class GitHubUninstallProviderRemovalIntegrationTest extends BaseIntegrationTest 
                 .findByWorkspaceIdAndKindAndInstanceKey(
                         workspace.getId(), IntegrationKind.GITHUB, Long.toString(installationId))
                 .orElseThrow();
-        connectionService.disconnect(
+        connectionLifecycle.disconnect(
                 github,
-                ConnectionService.TransitionRequest.byAccount(
+                ConnectionLifecycle.TransitionRequest.byAccount(
                         IntegrationState.UNINSTALLED,
                         "DISCONNECT",
                         "ADMIN",
@@ -518,10 +518,7 @@ class GitHubUninstallProviderRemovalIntegrationTest extends BaseIntegrationTest 
     private Connection outlineConnection(Workspace workspace, String subscription) {
         String key = "key-" + UUID.randomUUID().toString().substring(0, 8);
         String route = "route-" + UUID.randomUUID().toString().substring(0, 8);
-        outline.put(
-                subscription,
-                urls.originUri(OutlineWebhookController.PATH_PREFIX + "{keyId}/{routeId}", key, route)
-                        .toString());
+        outline.put(subscription, OutlineDeliveryUrl.of(urls, key + "/" + route).value());
         var config = new ConnectionConfig.OutlineConfig(OUTLINE, subscription, key + "/" + route, Set.of());
         return Objects.requireNonNull(transactionTemplate.execute(status -> {
             Connection connection = new Connection(workspace, IntegrationKind.OUTLINE, OUTLINE, config);

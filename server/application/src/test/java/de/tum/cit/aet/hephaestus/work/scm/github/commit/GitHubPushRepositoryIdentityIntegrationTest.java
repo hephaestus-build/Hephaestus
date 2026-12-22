@@ -77,7 +77,7 @@ class GitHubPushRepositoryIdentityIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldPersistPushWhenGitHubNativeIdDiffersFromGeneratedRepositoryId() {
         var organization = new Organization();
-        organization.setProvider(github);
+        organization.setProviderId(Objects.requireNonNull(github.getId()));
         organization.setNativeId(nativeId);
         organization.setLogin(path.substring(0, path.indexOf('/')));
         organization.setName("Synthetic organization");
@@ -127,7 +127,7 @@ class GitHubPushRepositoryIdentityIntegrationTest extends BaseIntegrationTest {
 
     private Repository repository(IdentityProvider provider, long providerNativeId) {
         var repository = new Repository();
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setNativeId(providerNativeId);
         repository.setName("target");
         repository.setNameWithOwner(path);

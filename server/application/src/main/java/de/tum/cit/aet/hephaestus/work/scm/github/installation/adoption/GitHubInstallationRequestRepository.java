@@ -5,6 +5,7 @@ import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -13,6 +14,61 @@ import org.springframework.data.repository.query.Param;
 
 @WorkspaceAgnostic("Instance-level GitHub App installations that an instance admin decides before a workspace exists")
 public interface GitHubInstallationRequestRepository extends JpaRepository<GitHubInstallationRequest, Long> {
+
+    /**
+     * Holds the installation until the transaction ends, also before it has a record. An installation ID is unique on
+     * GitHub, so it needs no App ID.
+     */
+    @Query(
+            value =
+                    "SELECT count(pg_advisory_xact_lock(hashtextextended('github-installation:' || CAST(:installationId AS text), 0)))",
+            nativeQuery = true)
+    long lock(@Param("installationId") long installationId);
+
+    /**
+     * Records that the workspace uses the installation. An admin's earlier adoption stays as it was. An undecided or
+     * declined installation has nothing left to decide.
+     */
+    @Modifying
+    @Query(value = """
+            INSERT INTO github_installation_request AS r
+                (installation_id, account_id, account_kind, status, received_at, workspace_id)
+            VALUES (:installationId, :accountId, :accountKind, 'ADOPTED', now(), :workspaceId)
+            ON CONFLICT (installation_id) DO UPDATE
+            SET status = 'ADOPTED',
+                account_id = EXCLUDED.account_id,
+                workspace_id = EXCLUDED.workspace_id,
+                decided_at = CASE WHEN r.status = 'ADOPTED' THEN r.decided_at END,
+                decided_by_account_id = CASE WHEN r.status = 'ADOPTED' THEN r.decided_by_account_id END
+            """, nativeQuery = true)
+    int recordBound(
+            @Param("installationId") long installationId,
+            @Param("accountId") long accountId,
+            @Param("accountKind") String accountKind,
+            @Param("workspaceId") long workspaceId);
+
+    /** {@link #recordBound} for a caller that does not know the account. It adds no record. */
+    @Modifying
+    @Query(value = """
+            UPDATE github_installation_request
+            SET status = 'ADOPTED',
+                workspace_id = :workspaceId,
+                decided_at = CASE WHEN status = 'ADOPTED' THEN decided_at END,
+                decided_by_account_id = CASE WHEN status = 'ADOPTED' THEN decided_by_account_id END
+            WHERE installation_id = :installationId
+            """, nativeQuery = true)
+    int bindRecorded(@Param("installationId") long installationId, @Param("workspaceId") long workspaceId);
+
+    /** The account's installations that a workspace uses or used, latest first. */
+    @Query("""
+            SELECT r FROM GitHubInstallationRequest r
+            WHERE r.accountId = :accountId AND r.accountKind = :accountKind AND r.workspaceId IS NOT NULL
+            ORDER BY r.receivedAt DESC, r.installationId DESC
+            """)
+    List<GitHubInstallationRequest> findBoundByAccount(
+            @Param("accountId") long accountId,
+            @Param("accountKind") GitHubInstallationAccountKind accountKind,
+            Limit limit);
 
     /** Records an installation once. A redelivered or replayed installation event changes nothing. */
     @Modifying
@@ -35,7 +91,10 @@ public interface GitHubInstallationRequestRepository extends JpaRepository<GitHu
     @Query("SELECT r.status FROM GitHubInstallationRequest r WHERE r.installationId = :installationId")
     Optional<GitHubInstallationRequestStatus> findStatus(@Param("installationId") long installationId);
 
-    /** An adopted installation keeps its record: it is what stops a replayed event from creating a workspace. */
+    /**
+     * An installation that got a workspace keeps its record. It stops a replayed event from creating a workspace, and
+     * it names the account of a workspace that an admin disconnected.
+     */
     @Modifying
     @Query("""
             DELETE FROM GitHubInstallationRequest r
@@ -44,11 +103,14 @@ public interface GitHubInstallationRequestRepository extends JpaRepository<GitHu
             """)
     int deleteUnadopted(@Param("installationId") long installationId);
 
+    /** The installations that wait for an admin or that an admin decided, not those that a workspace got otherwise. */
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationRequestDTO(
                 r.installationId, r.accountLogin, r.accountKind, r.status, r.receivedAt, r.decidedAt, w.workspaceSlug)
             FROM GitHubInstallationRequest r
             LEFT JOIN Workspace w ON w.id = r.workspaceId
+            WHERE r.decidedAt IS NOT NULL
+               OR r.status <> de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationRequestStatus.ADOPTED
             ORDER BY r.receivedAt DESC, r.installationId DESC
             """)
     List<GitHubInstallationRequestDTO> findAllViews();

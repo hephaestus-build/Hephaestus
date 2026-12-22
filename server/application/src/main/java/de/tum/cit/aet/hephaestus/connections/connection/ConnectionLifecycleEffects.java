@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.connections.events.ConnectionLifecycleEvent;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.workspaces.event.AgentContextChangedEvent;
 import org.springframework.context.ApplicationEventPublisher;
 
@@ -25,9 +25,6 @@ final class ConnectionLifecycleEffects {
             eventPublisher.publishEvent(
                     new ConnectionLifecycleEvent.Deactivated(connection.getId(), workspaceId, connection.getKind()));
             // GitHub, GitLab, Slack or Outline: a running Hephaestus turn may hold what the connection made readable.
-            eventPublisher.publishEvent(new AgentContextChangedEvent(workspaceId));
-        } else if (previous == IntegrationState.SUSPENDED) {
-            // A suspended connection keeps its stored content, which a turn can read. Its disconnect erases it.
             eventPublisher.publishEvent(new AgentContextChangedEvent(workspaceId));
         }
     }

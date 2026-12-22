@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ActivityScmFacts;
 import java.util.List;
-import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -37,9 +36,6 @@ public class ActivityPersonWriteAdmission {
     }
 
     private static PersonIdentity identity(User actor) {
-        return new PersonIdentity(
-                Objects.requireNonNull(actor.getProvider().getId()),
-                actor.getNativeId().toString(),
-                null);
+        return new PersonIdentity(actor.getProviderId(), actor.getNativeId().toString(), null);
     }
 }

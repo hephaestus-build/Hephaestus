@@ -64,7 +64,6 @@ ConfigAuditEntryViewDTO.actingAccountId  # identifier
 ConfigAuditEntryViewDTO.actorAccountId  # identifier
 ConfigAuditEntryViewDTO.id  # identifier
 ConfigAuditEntryViewDTO.workspaceId  # identifier
-ConnectionDetailDTO.config  # opaque: a connection configuration
 ConnectionDetailDTO.id  # identifier
 ConnectionSummaryDTO.id  # identifier
 ConnectionSyncStatusDTO.connectionId  # identifier
@@ -145,7 +144,6 @@ HostTeamItemDTO.itemId  # identifier
 HostTeamItemDTO.newestSequence  # version number
 IdentityDTO.providerId  # identifier
 IdentityViewDTO.id  # identifier
-InitiateConnectionResponseDTO.connectionId  # identifier
 InstallationUsageDTO.confirmedCostUsd
 InstallationUsageDTO.monthlyBudgetUsd
 InstanceSettingsDTO.silentModeChangedByAccountId  # identifier
@@ -454,8 +452,9 @@ SupportShareTurnDTO.failedCallStatus  # an HTTP status
 SyncJobDTO.id  # identifier
 SyncJobDTO.itemsProcessed
 SyncJobDTO.itemsTotal
-SyncJobDTO.progress  # opaque: progress of a sync job in work items
 SyncJobDTO.triggeredByAccountId  # identifier
+SyncJobProgressDTO.unitsCompleted
+SyncJobProgressDTO.unitsTotal
 SyncResourceCountDTO.count  # mirrored work items
 SyncResourceStateDTO.backfillPercent
 SyncResourceStateDTO.id  # identifier

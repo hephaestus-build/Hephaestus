@@ -13,27 +13,33 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardFooter, CardHeader } from "@/components/ui/card";
 
+import type { DisconnectTarget } from "@/areas/connections/lib/disconnect-target";
 import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import { WorkspaceIntegrationCardHeading } from "./WorkspaceIntegrationCardHeading";
 import { SCM_TOKEN_HEADING_ID } from "./WorkspaceScmTokenSettings";
 
 interface WorkspaceGitLabDisconnectProps {
+	target: DisconnectTarget;
 	/** Rejects when the disconnect fails; the caller says why. */
-	onDisconnect: () => Promise<void>;
+	onDisconnect: (target: DisconnectTarget) => Promise<void>;
 	isDisconnecting: boolean;
 }
 
 export function WorkspaceGitLabDisconnect({
+	target,
 	onDisconnect,
 	isDisconnecting,
 }: WorkspaceGitLabDisconnectProps) {
-	const [open, setOpen] = useState(false);
+	const [confirming, setConfirming] = useState<DisconnectTarget>();
 	const keepFocusOnPage = useFocusOnLeave(SCM_TOKEN_HEADING_ID);
 
 	const confirm = async () => {
+		if (!confirming) {
+			return;
+		}
 		try {
-			await onDisconnect();
-			setOpen(false);
+			await onDisconnect(confirming);
+			setConfirming(undefined);
 		} catch {
 			// The dialog stays open to try again; the caller has already said why it failed.
 		}
@@ -51,14 +57,21 @@ export function WorkspaceGitLabDisconnect({
 			<CardFooter className="justify-end">
 				<Button
 					variant="destructive-outline"
-					onClick={() => setOpen(true)}
+					onClick={() => setConfirming(target)}
 					pending={isDisconnecting}
 				>
 					{isDisconnecting ? "Disconnecting…" : "Disconnect GitLab…"}
 				</Button>
 			</CardFooter>
 
-			<AlertDialog open={open} onOpenChange={setOpen}>
+			<AlertDialog
+				open={confirming !== undefined}
+				onOpenChange={(open) => {
+					if (!open) {
+						setConfirming(undefined);
+					}
+				}}
+			>
 				<AlertDialogContent>
 					<AlertDialogHeader>
 						<AlertDialogTitle>Disconnect GitLab?</AlertDialogTitle>

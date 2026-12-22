@@ -24,4 +24,12 @@ public class RepositoryMonitorQueryAdapter implements RepositoryMonitorQuery {
                         Objects.requireNonNull(monitor.getWorkspace()).getId(), monitor.getId()))
                 .toList();
     }
+
+    @Override
+    public List<MonitoredRepository> available(long workspaceId) {
+        return monitors.findByWorkspaceId(workspaceId).stream()
+                .filter(monitor -> monitor.getUnavailableSince() == null)
+                .map(monitor -> new MonitoredRepository(monitor.getNameWithOwner(), monitor.getNativeId()))
+                .toList();
+    }
 }

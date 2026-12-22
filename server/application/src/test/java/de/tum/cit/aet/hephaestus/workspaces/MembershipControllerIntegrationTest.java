@@ -249,7 +249,8 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         var owner = persistUser("member-search-owner");
         var workspace = createWorkspace("member-search", "Members", "member-search-org", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
-        connectActivitySource(workspace, owner.getProvider());
+        connectActivitySource(
+                workspace, providers.findById(owner.getProviderId()).orElseThrow());
         var alpha = persistUser("zulu-login");
         alpha.setName("Searchable Alpha");
         userRepository.saveAndFlush(alpha);
@@ -258,8 +259,16 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         userRepository.saveAndFlush(beta);
         ensureMembership(workspace, alpha, WorkspaceRole.MEMBER);
         ensureMembership(workspace, beta, WorkspaceRole.MEMBER);
-        var team = memberTeam("own", workspace.getAccountLogin(), owner.getProvider(), 900_001);
-        var foreignTeam = memberTeam("foreign", "another-organization", owner.getProvider(), 900_002);
+        var team = memberTeam(
+                "own",
+                workspace.getAccountLogin(),
+                providers.findById(owner.getProviderId()).orElseThrow(),
+                900_001);
+        var foreignTeam = memberTeam(
+                "foreign",
+                "another-organization",
+                providers.findById(owner.getProviderId()).orElseThrow(),
+                900_002);
         for (var actor : List.of(alpha, beta)) {
             teamMemberships.saveAndFlush(new TeamMembership(team, actor, TeamMembership.Role.MEMBER));
             teamMemberships.saveAndFlush(new TeamMembership(foreignTeam, actor, TeamMembership.Role.MEMBER));
@@ -314,7 +323,8 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         var owner = persistUser("display-order-owner");
         var workspace = createWorkspace("display-order", "Members", "display-order", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
-        connectActivitySource(workspace, owner.getProvider());
+        connectActivitySource(
+                workspace, providers.findById(owner.getProviderId()).orElseThrow());
         var fallback = persistUser("alpha-fallback");
         fallback.setName(null);
         userRepository.saveAndFlush(fallback);
@@ -326,7 +336,11 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
             account.setDisplayName(entry.getValue());
             accounts.saveAndFlush(account);
         }
-        var team = memberTeam("display-order", workspace.getAccountLogin(), owner.getProvider(), 900_003);
+        var team = memberTeam(
+                "display-order",
+                workspace.getAccountLogin(),
+                providers.findById(owner.getProviderId()).orElseThrow(),
+                900_003);
         for (var actor : List.of(fallback, first, last))
             teamMemberships.saveAndFlush(new TeamMembership(team, actor, TeamMembership.Role.MEMBER));
         webTestClient
@@ -356,7 +370,8 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         var owner = persistUser("member-erasure-owner");
         var workspace = createWorkspace("member-erasure", "Members", "member-erasure", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
-        connectActivitySource(workspace, owner.getProvider());
+        connectActivitySource(
+                workspace, providers.findById(owner.getProviderId()).orElseThrow());
         var active = persistUser("member-erasure-active");
         var deleting = persistUser("member-erasure-deleting");
         ensureMembership(workspace, active, WorkspaceRole.MEMBER);
@@ -428,7 +443,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     private Team memberTeam(String slug, String organization, IdentityProvider provider, long nativeId) {
         var team = new Team();
-        team.setProvider(provider);
+        team.setProviderId(Objects.requireNonNull(provider.getId()));
         team.setNativeId(nativeId);
         team.setSlug(slug);
         team.setName(slug);
@@ -443,7 +458,8 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         var owner = persistUser("profile-batch-owner");
         var workspace = createWorkspace("profile-batch", "Profiles", "profiles", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
-        connectActivitySource(workspace, owner.getProvider());
+        connectActivitySource(
+                workspace, providers.findById(owner.getProviderId()).orElseThrow());
         var gitlab = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.com"));
         for (int index = 0; index < 50; index++) {
             var member = persistUser("profile-batch-" + index);
@@ -884,9 +900,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 TestUserFactory.ensureAccountForUser(accounts, identities, owner);
                 var accountId = identities
                         .findActiveByProviderSubject(
-                                Objects.requireNonNull(owner.getProvider().getId()),
-                                owner.getNativeId().toString(),
-                                null)
+                                owner.getProviderId(), owner.getNativeId().toString(), null)
                         .orElseThrow()
                         .getAccount()
                         .getId();

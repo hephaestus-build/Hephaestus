@@ -2,7 +2,8 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderReply;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -678,7 +679,8 @@ public class GitLabMergeRequestSyncService {
                         read,
                         () -> mergeRequestProcessor.processFromSync(
                                 syncData,
-                                ProcessingContext.forSync(scopeId, repository).withObservedAt(fetchedAt))))
+                                ProcessingContext.forSync(scopeId, repository, IdentityProviderType.GITLAB)
+                                        .withObservedAt(fetchedAt))))
                 .orElse(null);
         // A refused merge request is not synced and has no discussions to read: its number holds another one.
         PullRequest pr = write instanceof GitLabItemWrite.Stored<PullRequest> stored ? stored.item() : null;

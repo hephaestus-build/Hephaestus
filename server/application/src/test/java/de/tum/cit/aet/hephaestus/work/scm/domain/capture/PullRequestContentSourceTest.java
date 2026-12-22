@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
 import de.tum.cit.aet.hephaestus.reviews.context.ItemEvidenceCapture;
 import de.tum.cit.aet.hephaestus.reviews.context.JobFolderIndexBuilder;
@@ -181,7 +181,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
         var pr = new PullRequest();
         pr.setId(456L);
         pr.setDiscussionReadWhole(true);
-        pr.setProvider(provider);
+        pr.setProviderId(Objects.requireNonNull(provider.getId()));
         return pr;
     }
 
@@ -190,7 +190,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
         user.setLogin(login);
         var provider = new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com");
         provider.setId(1L);
-        user.setProvider(provider);
+        user.setProviderId(Objects.requireNonNull(provider.getId()));
         user.setNativeId(1L);
         return user;
     }
@@ -361,10 +361,10 @@ class PullRequestContentSourceTest extends BaseUnitTest {
             provider9.setId(9L);
             var pinned = new Repository();
             pinned.setId(123L);
-            pinned.setProvider(provider9);
+            pinned.setProviderId(Objects.requireNonNull(provider9.getId()));
             var moved = new Repository();
             moved.setId(124L);
-            moved.setProvider(provider9);
+            moved.setProviderId(Objects.requireNonNull(provider9.getId()));
 
             for (var repository : List.of(pinned, moved)) {
                 PullRequest pr = pullRequest();
@@ -846,16 +846,17 @@ class PullRequestContentSourceTest extends BaseUnitTest {
                 @Nullable String expected)
                 throws Exception {
             var comment = new PullRequestReviewComment();
-            comment.setProvider(new IdentityProvider(type, "https://scm.example"));
+            comment.setProviderId(1L);
             comment.setOriginalCommitId(original);
             comment.setCommitId(current);
             comment.setPath("src/Main.java");
             comment.setBody("Use the shared helper here.");
             mirroredComments = List.of(comment);
+            var context = ScmCaptureFixtures.context(
+                    sampleMetadata(), WORKSPACE_ID, false, Objects.requireNonNull(type.kind()));
 
-            JsonNode captured = objectMapper.readTree(provider.capture(request(sampleMetadata()), Set.of(COMMENTS))
-                    .files()
-                    .get("context/comments.json"));
+            JsonNode captured = objectMapper.readTree(
+                    provider.capture(context, Set.of(COMMENTS)).files().get("context/comments.json"));
             if (expected == null) {
                 assertThat(captured.get(0).has("commit_id")).isFalse();
             } else {

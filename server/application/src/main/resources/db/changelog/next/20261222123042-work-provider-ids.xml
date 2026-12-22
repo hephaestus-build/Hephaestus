@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!-- Work stores the provider ID. Each rename keeps the key and releases its table lock before the next rename. -->
+    <changeSet id="20261222084500-1" author="hephaestus">
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE issue_comment RENAME CONSTRAINT fk_issue_comment_provider TO sfk_issue_comment_provider;</sql>
+        <rollback><sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE issue_comment RENAME CONSTRAINT sfk_issue_comment_provider TO fk_issue_comment_provider;</sql></rollback>
+    </changeSet>
+    <changeSet id="20261222084500-2" author="hephaestus">
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE issue RENAME CONSTRAINT fk_issue_provider TO sfk_issue_provider;</sql>
+        <rollback><sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE issue RENAME CONSTRAINT sfk_issue_provider TO fk_issue_provider;</sql></rollback>
+    </changeSet>
+    <changeSet id="20261222084500-3" author="hephaestus">
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE label RENAME CONSTRAINT fk_label_provider TO sfk_label_provider;</sql>
+        <rollback><sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE label RENAME CONSTRAINT sfk_label_provider TO fk_label_provider;</sql></rollback>
+    </changeSet>
+    <changeSet id="20261222084500-4" author="hephaestus">
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE milestone RENAME CONSTRAINT fk_milestone_provider TO sfk_milestone_provider;</sql>
+        <rollback><sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE milestone RENAME CONSTRAINT sfk_milestone_provider TO fk_milestone_provider;</sql></rollback>
+    </changeSet>
+    <changeSet id="20261222084500-5" author="hephaestus">
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE organization RENAME CONSTRAINT fk_organization_provider TO sfk_organization_provider;</sql>
+        <rollback><sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE organization RENAME CONSTRAINT sfk_organization_provider TO fk_organization_provider;</sql></rollback>
+    </changeSet>
+    <changeSet id="20261222084500-6" author="hephaestus">
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE pull_request_review_comment RENAME CONSTRAINT fk_pr_review_comment_provider TO sfk_pr_review_comment_provider;</sql>
+        <rollback><sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE pull_request_review_comment RENAME CONSTRAINT sfk_pr_review_comment_provider TO fk_pr_review_comment_provider;</sql></rollback>
+    </changeSet>
+    <changeSet id="20261222084500-7" author="hephaestus">
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE pull_request_review RENAME CONSTRAINT fk_pr_review_provider TO sfk_pr_review_provider;</sql>
+        <rollback><sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE pull_request_review RENAME CONSTRAINT sfk_pr_review_provider TO fk_pr_review_provider;</sql></rollback>
+    </changeSet>
+    <changeSet id="20261222084500-8" author="hephaestus">
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE pull_request_review_thread RENAME CONSTRAINT fk_pr_review_thread_provider TO sfk_pr_review_thread_provider;</sql>
+        <rollback><sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE pull_request_review_thread RENAME CONSTRAINT sfk_pr_review_thread_provider TO fk_pr_review_thread_provider;</sql></rollback>
+    </changeSet>
+    <changeSet id="20261222084500-9" author="hephaestus">
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE repository RENAME CONSTRAINT fk_repository_provider TO sfk_repository_provider;</sql>
+        <rollback><sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE repository RENAME CONSTRAINT sfk_repository_provider TO fk_repository_provider;</sql></rollback>
+    </changeSet>
+    <changeSet id="20261222084500-10" author="hephaestus">
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE team RENAME CONSTRAINT fk_team_provider TO sfk_team_provider;</sql>
+        <rollback><sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE team RENAME CONSTRAINT sfk_team_provider TO fk_team_provider;</sql></rollback>
+    </changeSet>
+    <changeSet id="20261222084500-11" author="hephaestus">
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE "user" RENAME CONSTRAINT fk_user_provider TO sfk_user_provider;</sql>
+        <rollback><sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE "user" RENAME CONSTRAINT sfk_user_provider TO fk_user_provider;</sql></rollback>
+    </changeSet>
+</databaseChangeLog>

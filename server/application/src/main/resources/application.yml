@@ -795,8 +795,7 @@ hephaestus:
     # WEBHOOK CONFIGURATION
     # ═══════════════════════════════════════════════════════════════════════════
     # Single `hephaestus.webhook` block consumed by both webhook sides (ADR 0008):
-    #   - workspace.GitLabWebhookService reads routing.* and token-rotation.* to
-    #     register each connection's group hook.
+    #   - GitLab uses routing.* to sign the route for each connection's hooks.
     #   - connections.webhook.* reads secret (GitHub HMAC verification), routing.* (GitLab and
     #     Outline route credentials) and the nested publish/stream/http blocks for the receiver.
     # The server receives provider deliveries.
@@ -885,8 +884,6 @@ hephaestus:
             extended-graphql-timeout: ${GITLAB_EXTENDED_GRAPHQL_TIMEOUT:60s}
             # Delay between pagination requests (default: 200ms)
             pagination-throttle: ${GITLAB_PAGINATION_THROTTLE:200ms}
-            # Cache duration for token validation results (default: 5m)
-            token-validation-cache-duration: ${GITLAB_TOKEN_CACHE_DURATION:5m}
         slack:
             enabled: ${HEPHAESTUS_INTEGRATION_SLACK_ENABLED:false}
             # OAuth client-id/client-secret drive the per-workspace install flow. Slack also

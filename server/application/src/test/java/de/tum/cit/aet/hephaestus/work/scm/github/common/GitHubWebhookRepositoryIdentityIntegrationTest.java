@@ -136,7 +136,7 @@ class GitHubWebhookRepositoryIdentityIntegrationTest extends BaseIntegrationTest
 
     private Repository repository(IdentityProvider provider, long providerNativeId, String path) {
         var repository = new Repository();
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setNativeId(providerNativeId);
         repository.setName(path.substring(path.lastIndexOf('/') + 1));
         repository.setNameWithOwner(path);

@@ -14,6 +14,7 @@
             "platform::errors",
             "platform::evaluation",
             "platform::http",
+            "platform::locks",
             "platform::logging",
             "platform::metrics",
             "platform::persistence",
@@ -29,7 +30,7 @@
             "workspaces::dto",
             "workspaces::event",
             "workspaces::events",
-            "workspaces::handler",
+            "workspaces::resource",
             "workspaces::spi",
         })
 @org.jspecify.annotations.NullMarked

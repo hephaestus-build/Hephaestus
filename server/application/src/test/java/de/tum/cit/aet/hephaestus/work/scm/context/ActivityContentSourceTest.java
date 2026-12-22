@@ -9,6 +9,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
@@ -44,7 +45,9 @@ class ActivityContentSourceTest extends BaseUnitTest {
 
     @Test
     void shouldSayTheActivityIsUnknownAndListNothingWhenTheAccountIsNotLinked() {
-        when(work.actors(1L, 2L)).thenReturn(Optional.of(new ScmConversationWorkQuery.Actors(5L, List.of(), Set.of())));
+        when(work.actors(1L, 2L))
+                .thenReturn(Optional.of(
+                        new ScmConversationWorkQuery.Actors(5L, IntegrationKind.GITHUB, List.of(), Set.of())));
 
         JsonNode payload = source.buildPayload(1L, 2L);
 
@@ -58,7 +61,8 @@ class ActivityContentSourceTest extends BaseUnitTest {
     @Test
     void shouldDropWordsThenTheOldestRowsOfTheLongestListAndNameWhatItLeftOut() {
         when(work.actors(1L, 2L))
-                .thenReturn(Optional.of(new ScmConversationWorkQuery.Actors(5L, List.of(200L), Set.of())));
+                .thenReturn(Optional.of(
+                        new ScmConversationWorkQuery.Actors(5L, IntegrationKind.GITHUB, List.of(200L), Set.of())));
         Repository repository = new Repository();
         repository.setNameWithOwner("course/intro");
         List<PullRequestReview> reviews = IntStream.range(0, 30)

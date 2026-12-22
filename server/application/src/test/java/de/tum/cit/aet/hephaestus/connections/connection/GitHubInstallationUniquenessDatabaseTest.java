@@ -23,7 +23,7 @@ class GitHubInstallationUniquenessDatabaseTest {
     private static final TestDatabase DATABASE =
             PostgreSQLTestContainer.createDatabase("github_installation_uniqueness");
 
-    /** 994001 holds installation 500, 994002 holds 600 and 994003 suspended 700. 994004 once held 800 and left it. */
+    /** 994001 holds installation 500, 994002 holds 600 and 994003 pending 700. 994004 once held 800 and left it. */
     private static final String SEED = """
             INSERT INTO workspace (id, account_login, account_type, display_name, slug, status)
             VALUES (994001, 'owner-org', 'ORG', 'Owner', 'owner-org', 'ACTIVE'),
@@ -33,7 +33,7 @@ class GitHubInstallationUniquenessDatabaseTest {
             INSERT INTO connection (id, workspace_id, kind, instance_key, state, config)
             VALUES (994101, 994001, 'GITHUB', '500', 'ACTIVE', '{"type":"GITHUB_APP","installationId":500,"enabledStreams":[]}'),
                    (994102, 994002, 'GITHUB', '600', 'ACTIVE', '{"type":"GITHUB_APP","installationId":600,"enabledStreams":[]}'),
-                   (994103, 994003, 'GITHUB', '700', 'SUSPENDED', '{"type":"GITHUB_APP","installationId":700,"enabledStreams":[]}'),
+                   (994103, 994003, 'GITHUB', '700', 'PENDING', '{"type":"GITHUB_APP","installationId":700,"enabledStreams":[]}'),
                    (994104, 994004, 'GITHUB', '800', 'UNINSTALLED', '{"type":"GITHUB_APP","installationId":800,"enabledStreams":[]}');
             """;
 
@@ -53,7 +53,7 @@ class GitHubInstallationUniquenessDatabaseTest {
     }
 
     @Test
-    void shouldRefuseASecondWorkspaceForAnInstallationWhoseHolderSuspendedIt() {
+    void shouldRefuseASecondWorkspaceForAnInstallationWhoseHolderIsNotConnectedYet() {
         assertThatThrownBy(() -> inRolledBackTransaction(workspace(994201) + gitHubApp(994201, "700", "PENDING")))
                 .hasMessageContaining(INDEX);
     }

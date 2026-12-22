@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
-import de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts.ProviderAccount;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryExclusion;
 import jakarta.annotation.PostConstruct;
 import java.util.Collections;
@@ -140,8 +141,24 @@ public class WorkspaceScopeFilter {
         return isGroupRepositoryAllowed(workspace.getAccountLogin(), nameWithOwner);
     }
 
-    /** {@link #isRepositoryAllowed(Workspace, String)} for a caller that holds the workspace's group, not the entity. */
-    public boolean isGroupRepositoryAllowed(String group, String nameWithOwner) {
+    /** What reported a repository that the workspace does not monitor yet. */
+    public enum Discovery {
+        /** The setup of the workspace, which monitors the whole group. */
+        SETUP,
+        /** A later sync or event, which the filters limit. */
+        LATER,
+    }
+
+    /**
+     * Whether a workspace starts to monitor {@code nameWithOwner}, a repository its caller has already placed inside the
+     * group of {@code account}. A workspace that selected its repositories monitors only those it already monitors.
+     */
+    public boolean startsMonitoring(ProviderAccount account, String nameWithOwner, Discovery discovery) {
+        return account.repositorySelection() != RepositorySelection.SELECTED
+                && (discovery == Discovery.SETUP || isGroupRepositoryAllowed(account.accountLogin(), nameWithOwner));
+    }
+
+    private boolean isGroupRepositoryAllowed(String group, String nameWithOwner) {
         return isOrganizationAllowed(group)
                 && (allowedRepositories.isEmpty() || allowedRepositories.contains(normalize(nameWithOwner)));
     }

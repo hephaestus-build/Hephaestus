@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
+import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -91,7 +92,7 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
         org.setName("Hephaestus Test");
         org.setAvatarUrl("https://avatars.githubusercontent.com/u/" + FIXTURE_ORG_ID);
         org.setHtmlUrl("https://github.com/" + FIXTURE_ORG_LOGIN);
-        org.setProvider(githubProvider);
+        org.setProviderId(Objects.requireNonNull(githubProvider.getId()));
         org = organizationRepository.save(org);
 
         // Create repository matching fixture data
@@ -106,7 +107,7 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
         testRepository.setUpdatedAt(Instant.now());
         testRepository.setPushedAt(Instant.now());
         testRepository.setOrganization(org);
-        testRepository.setProvider(githubProvider);
+        testRepository.setProviderId(Objects.requireNonNull(githubProvider.getId()));
         testRepository = repositoryRepository.save(testRepository);
 
         // Create workspace
@@ -122,7 +123,7 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
     }
 
     private ProcessingContext createContext() {
-        return ProcessingContext.forSync(testWorkspace.getId(), testRepository);
+        return ProcessingContext.forSync(testWorkspace.getId(), testRepository, IdentityProviderType.GITHUB);
     }
 
     private GitHubUserDTO createCreatorDto() {
@@ -193,7 +194,7 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
             Long milestoneId = 14028854L;
             Milestone existing = new Milestone();
             existing.setNativeId(milestoneId);
-            existing.setProvider(githubProvider);
+            existing.setProviderId(Objects.requireNonNull(githubProvider.getId()));
             existing.setNumber(3);
             existing.setTitle("Old Title");
             existing.setDescription("Old description");
@@ -282,7 +283,7 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
             Long existingId = 999888777L;
             Milestone existingMilestone = new Milestone();
             existingMilestone.setNativeId(existingId);
-            existingMilestone.setProvider(githubProvider);
+            existingMilestone.setProviderId(Objects.requireNonNull(githubProvider.getId()));
             existingMilestone.setNumber(42);
             existingMilestone.setTitle("Existing Milestone");
             existingMilestone.setState(Milestone.State.OPEN);
@@ -565,7 +566,8 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
         }
 
         private ProcessingContext webhook() {
-            return ProcessingContext.forWebhook(testWorkspace.getId(), testRepository, "edited");
+            return ProcessingContext.forWebhook(
+                    testWorkspace.getId(), testRepository, "edited", IdentityProviderType.GITHUB);
         }
 
         private Milestone stored() {
@@ -697,7 +699,7 @@ class GitHubMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
             Long milestoneId = 14028854L;
             Milestone milestone = new Milestone();
             milestone.setNativeId(milestoneId);
-            milestone.setProvider(githubProvider);
+            milestone.setProviderId(Objects.requireNonNull(githubProvider.getId()));
             milestone.setNumber(3);
             milestone.setTitle("To Delete Milestone");
             milestone.setState(Milestone.State.OPEN);

@@ -12,6 +12,7 @@ import type {
 	Workspace,
 	WorkspaceOnboarding,
 } from "@/api/types.gen";
+import type { Wire } from "@/lib/dates";
 import { currentUser } from "@/mocks/fixtures/auth";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
@@ -185,7 +186,15 @@ function serveRepositoryLedger(kind: "GITHUB" | "GITLAB", label: string) {
 		),
 		http.get("*/workspaces/acme/connections/catalog", () => HttpResponse.json([entry])),
 		http.get("*/workspaces/acme/connections/7", () =>
-			HttpResponse.json({ id: 7, kind, state: "ACTIVE" } satisfies ConnectionDetail),
+			HttpResponse.json({
+				id: 7,
+				kind,
+				family: "SCM",
+				state: "ACTIVE",
+				createdAt: listed.createdAt.toISOString(),
+				updatedAt: listed.createdAt.toISOString(),
+				etag: '"1"',
+			} satisfies Wire<ConnectionDetail>),
 		),
 		http.get("*/workspaces/acme/connections/7/sync", () =>
 			HttpResponse.json({

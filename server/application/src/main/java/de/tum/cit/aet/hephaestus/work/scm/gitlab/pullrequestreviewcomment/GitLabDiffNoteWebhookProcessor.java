@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -102,7 +101,7 @@ public class GitLabDiffNoteWebhookProcessor extends BaseGitLabProcessor {
         if (pr == null
                 || pr.getDeletedAt() != null
                 || !pr.getNativeId().equals(embeddedMr.id())
-                || !Objects.equals(context.provider(), pr.getProvider())) {
+                || !Objects.equals(context.providerId(), pr.getProviderId())) {
             log.warn("Skipped diff note: reason=unverifiedParent, noteId={}", attrs.id());
             return null;
         }
@@ -119,8 +118,6 @@ public class GitLabDiffNoteWebhookProcessor extends BaseGitLabProcessor {
                 .isPresent()) {
             return null;
         }
-
-        IdentityProvider provider = Objects.requireNonNull(context.provider());
 
         // Extract position data from the webhook payload
         @SuppressWarnings("unchecked")
@@ -169,7 +166,7 @@ public class GitLabDiffNoteWebhookProcessor extends BaseGitLabProcessor {
         }
         var webhookThreadData = new GitLabPullRequestReviewThreadProcessor.WebhookThreadData(
                 threadNativeId, threadPath, threadLine, createdAt, updatedAt, discussionGid);
-        PullRequestReviewThread thread = threadProcessor.findOrCreateWebhookThread(webhookThreadData, pr, provider);
+        PullRequestReviewThread thread = threadProcessor.findOrCreateWebhookThread(webhookThreadData, pr, providerId);
         if (thread == null) {
             return null;
         }
@@ -205,13 +202,14 @@ public class GitLabDiffNoteWebhookProcessor extends BaseGitLabProcessor {
                 : null;
 
         var review = inReplyTo == null && discussionGid != null && author != null
-                ? reviewReconciler.findOrCreateCommentedReview(pr, author, discussionGid, createdAt, provider, context)
+                ? reviewReconciler.findOrCreateCommentedReview(
+                        pr, author, discussionGid, createdAt, providerId, context)
                 : null;
         var commentContext = new GitLabPullRequestReviewCommentProcessor.CommentContext(
                 thread,
                 pr,
                 author,
-                provider,
+                providerId,
                 inReplyTo,
                 review,
                 Objects.requireNonNull(context.scopeId()),

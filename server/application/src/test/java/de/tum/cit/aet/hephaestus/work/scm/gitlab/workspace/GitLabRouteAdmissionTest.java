@@ -20,12 +20,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.handler.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.webhook.GitLabRouteCredential;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
+import de.tum.cit.aet.hephaestus.connections.api.HeldConnection;
+import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.connection.GitLabSource;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredential;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -49,6 +50,7 @@ import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.Credential;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReadersRead;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.RepositoryReads;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryMonitors;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -88,7 +90,9 @@ class GitLabRouteAdmissionTest {
     private static final long PROJECT_A = 100L;
     private static final long PROJECT_B = 200L;
 
-    private final ConnectionCommands connectionCommands = mock(ConnectionCommands.class);
+    private final ConnectionGrants grants = mock(ConnectionGrants.class);
+    private final ConnectionSources sources = mock(ConnectionSources.class);
+    private final WorkspaceLookup workspaces = mock(WorkspaceLookup.class);
     private final IdentityProviderLookup identityProviders = mock(IdentityProviderLookup.class);
     private final RepositoryRepository repositoryRepository = mock(RepositoryRepository.class);
     private final WorkspaceRepositoryMonitors monitors = mock(WorkspaceRepositoryMonitors.class);
@@ -99,7 +103,6 @@ class GitLabRouteAdmissionTest {
     private final GitLabTeamSyncService teamSync = mock(GitLabTeamSyncService.class);
     private final GitLabUserService userService = mock(GitLabUserService.class);
     private final SyncTargetProvider syncTargets = mock(SyncTargetProvider.class);
-    private final Connection connection = mock(Connection.class);
     private final Workspace workspace = new Workspace();
     private final IdentityProvider provider = new IdentityProvider();
     private final GitLabRouteAdmission.AdmittedRoute route =
@@ -110,8 +113,8 @@ class GitLabRouteAdmissionTest {
     private final List<RepositoryToMonitor> originalMonitors = new ArrayList<>();
     private GitLabRouteAdmission admission;
     private GitLabRouteWrites routeWrites;
-    private GitLabProjectAdmission.ConnectionRead originalConnection =
-            new GitLabProjectAdmission.ConnectionRead(CONNECTION_ID, WORKSPACE_ID, PROVIDER_ID, GROUP, Map.of());
+    private GitLabProjectAdmission.ConnectionRead originalConnection = new GitLabProjectAdmission.ConnectionRead(
+            CONNECTION_ID, WORKSPACE_ID, PROVIDER_ID, ORIGIN + "/", GROUP, Map.of());
 
     @BeforeEach
     void setUp() {
@@ -123,8 +126,9 @@ class GitLabRouteAdmissionTest {
         GitLabProperties properties = mock(GitLabProperties.class);
         when(properties.defaultServerUrl()).thenReturn(ORIGIN + "/");
         PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
+        var routeHold = new GitLabRouteHold(grants, sources, workspaces, scopeFilter, properties);
         routeWrites = new GitLabRouteWrites(
-                connectionCommands,
+                routeHold,
                 repositoryRepository,
                 monitors,
                 scopeFilter,
@@ -136,7 +140,7 @@ class GitLabRouteAdmissionTest {
                 projectAdmission,
                 observations);
         admission = new GitLabRouteAdmission(
-                connectionCommands,
+                routeHold,
                 identityProviders,
                 repositoryRepository,
                 teamSync,
@@ -155,13 +159,23 @@ class GitLabRouteAdmissionTest {
         ReflectionTestUtils.setField(workspace, "id", WORKSPACE_ID);
         workspace.setAccountLogin(GROUP);
         when(scopeFilter.isWorkspaceAllowed(workspace)).thenReturn(true);
-        when(connection.getKind()).thenReturn(IntegrationKind.GITLAB);
-        when(connection.getState()).thenReturn(IntegrationState.ACTIVE);
-        when(connection.getWorkspace()).thenReturn(workspace);
-        when(connection.getConfig()).thenReturn(config(ORIGIN, GROUP_ID));
-        when(connectionCommands.configurationInState(WORKSPACE_ID, CONNECTION_ID, IntegrationState.ACTIVE))
-                .thenReturn(Optional.of(config(ORIGIN, GROUP_ID)));
-        when(connectionCommands.findHeldConnection(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(connection));
+        when(workspaces.find(WORKSPACE_ID)).thenReturn(Optional.of(workspace));
+        when(projectAdmission.followed(eq(WORKSPACE_ID), eq(CONNECTION_ID), anyLong()))
+                .thenReturn(true);
+        activeConnection(CONNECTION_ID, ORIGIN);
+    }
+
+    /** The workspace's active GitLab connection, as the lock and the read under it find it. */
+    private void activeConnection(long connectionId, String serverUrl) {
+        when(grants.holdActive(WORKSPACE_ID, IntegrationKind.GITLAB))
+                .thenReturn(Optional.of(
+                        new HeldConnection(new ConnectionGrant(connectionId, IntegrationKind.GITLAB, 0, 0), 0)));
+        when(sources.findActiveGitLab(WORKSPACE_ID))
+                .thenReturn(Optional.of(new GitLabSource(connectionId, GROUP_ID, serverUrl, true, false, false)));
+    }
+
+    private void noActiveConnection() {
+        when(grants.holdActive(WORKSPACE_ID, IntegrationKind.GITLAB)).thenReturn(Optional.empty());
     }
 
     @Nested
@@ -179,7 +193,7 @@ class GitLabRouteAdmissionTest {
             assertThat(admitted).isTrue();
             assertThat(seen.get()).isEqualTo(route);
             assertThat(GitLabRouteAdmission.current()).isEmpty();
-            verify(connectionCommands).holdLifecycleLock(WORKSPACE_ID, CONNECTION_ID);
+            verify(grants).holdActive(WORKSPACE_ID, IntegrationKind.GITLAB);
         }
 
         @Test
@@ -190,16 +204,15 @@ class GitLabRouteAdmissionTest {
             assertNotAdmitted(4L, h -> {});
             assertNotAdmitted(WORKSPACE_ID, h -> h.remove(ProviderEvent.ROUTE_ORIGIN));
 
-            when(connection.getState()).thenReturn(IntegrationState.SUSPENDED);
+            noActiveConnection();
             assertNotAdmitted(WORKSPACE_ID, h -> {});
-            when(connectionCommands.findHeldConnection(WORKSPACE_ID, CONNECTION_ID))
-                    .thenReturn(Optional.empty());
+            activeConnection(CONNECTION_ID + 1, ORIGIN);
             assertNotAdmitted(WORKSPACE_ID, h -> {});
         }
 
         @Test
         void shouldNotAdmitTheSameGroupPathOnAnotherInstance() {
-            when(connection.getConfig()).thenReturn(config("https://gitlab.example.com", GROUP_ID));
+            activeConnection(CONNECTION_ID, "https://gitlab.example.com");
             assertNotAdmitted(WORKSPACE_ID, h -> h.put(ProviderEvent.ROUTE_ORIGIN, "https://gitlab.example.com"));
             assertNotAdmitted(WORKSPACE_ID, h -> {});
         }
@@ -207,8 +220,8 @@ class GitLabRouteAdmissionTest {
         @Test
         void shouldLetAFailedLookupPropagateSoTheDeliveryIsRedelivered() {
             doThrow(new IllegalStateException("database unavailable"))
-                    .when(connectionCommands)
-                    .holdLifecycleLock(WORKSPACE_ID, CONNECTION_ID);
+                    .when(grants)
+                    .holdActive(WORKSPACE_ID, IntegrationKind.GITLAB);
             Runnable handling = mock(Runnable.class);
 
             assertThatThrownBy(() -> admission.admit(WORKSPACE_ID, message(NEUTRAL_EVENT, h -> {}), handling))
@@ -424,7 +437,11 @@ class GitLabRouteAdmissionTest {
             GitLabProjectResponse current = reported(PROJECT_A, GROUP + "/a");
             when(projectSync.fetchProjectById(WORKSPACE_ID, PROJECT_A)).thenReturn(Optional.of(current));
             // Active when the route is resolved, disconnected by the time the reported project would be stored.
-            when(connection.getState()).thenReturn(IntegrationState.ACTIVE, IntegrationState.SUSPENDED);
+            var held = Optional.of(
+                    new HeldConnection(new ConnectionGrant(CONNECTION_ID, IntegrationKind.GITLAB, 0, 0), 0));
+            when(grants.holdActive(WORKSPACE_ID, IntegrationKind.GITLAB))
+                    .thenReturn(held)
+                    .thenReturn(Optional.empty());
 
             assertProjectNotAdmitted(projectEvent("project_create", PROJECT_A, GROUP + "/a"));
             verify(projectSync, never()).persistProject(any(), any());
@@ -543,7 +560,7 @@ class GitLabRouteAdmissionTest {
             Repository elsewhere = repository(PROJECT_A, GROUP + "/sub/unmonitored");
             IdentityProvider github = new IdentityProvider();
             github.setId(PROVIDER_ID + 1);
-            elsewhere.setProvider(github);
+            elsewhere.setProviderId(Objects.requireNonNull(github.getId()));
             assertThat(routeWrites.admitRepository(route, elsewhere)).isFalse();
             // Monitoring starts only where GitLab has just reported the project, never at the handler.
             assertThat(routeWrites.admitRepository(route, repository(PROJECT_A, GROUP + "/sub/unmonitored")))
@@ -574,11 +591,11 @@ class GitLabRouteAdmissionTest {
 
         @Test
         void shouldWriteNothingOnceTheConnectionLeftActive() {
-            when(connection.getState()).thenReturn(IntegrationState.SUSPENDED);
+            noActiveConnection();
 
             assertThat(routeWrites.admitRepository(route, repository(PROJECT_A, GROUP + "/a")))
                     .isFalse();
-            verify(connectionCommands).holdLifecycleLock(WORKSPACE_ID, CONNECTION_ID);
+            verify(grants).holdActive(WORKSPACE_ID, IntegrationKind.GITLAB);
             verify(repositoryMonitors, never()).monitorAllowed(any(), any());
         }
     }
@@ -621,7 +638,7 @@ class GitLabRouteAdmissionTest {
                                 : "path:" + monitor.getNameWithOwner().toLowerCase(Locale.ROOT),
                         Collectors.mapping(RepositoryToMonitor::getId, Collectors.toUnmodifiableSet())));
         originalConnection = new GitLabProjectAdmission.ConnectionRead(
-                CONNECTION_ID, WORKSPACE_ID, PROVIDER_ID, GROUP, Map.copyOf(originalIds));
+                CONNECTION_ID, WORKSPACE_ID, PROVIDER_ID, ORIGIN + "/", GROUP, Map.copyOf(originalIds));
         for (GitLabProjectResponse project : reportedProjects) {
             GitLabAdmissionTestFixtures.discovery(
                     projectAdmission,
@@ -669,16 +686,12 @@ class GitLabRouteAdmissionTest {
                 "gitlab.?connection." + CONNECTION_ID + ".issue", body.getBytes(StandardCharsets.UTF_8), headers);
     }
 
-    private static ConnectionConfig.GitLabConfig config(String serverUrl, long groupId) {
-        return new ConnectionConfig.GitLabConfig(serverUrl, groupId, 99L, Set.of(), null);
-    }
-
     private Repository repository(long nativeId, String nameWithOwner) {
         Repository repository = new Repository();
         repository.setId(nativeId);
         repository.setNativeId(nativeId);
         repository.setNameWithOwner(nameWithOwner);
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         if (route.contains(nameWithOwner)) permittedRepositories.add(repository);
         return repository;
     }

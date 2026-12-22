@@ -1,12 +1,21 @@
 import { describe, expect, it } from "vitest";
 
+import { IntegrationStateSchema } from "@/api/schemas.gen";
+
 import {
+	CONNECTION_STATE_LABEL,
 	freshnessTone,
 	jobStatusLabel,
 	jobTriggerLabel,
 	jobTypeLabel,
 	returnedJobMessage,
 } from "./sync-format";
+
+it("has a label for each connection state that the API names", () => {
+	expect(Object.keys(CONNECTION_STATE_LABEL).sort()).toStrictEqual(
+		[...IntegrationStateSchema.examples].sort(),
+	);
+});
 
 describe("freshnessTone", () => {
 	const now = new Date("2026-08-07T12:00:00.000Z");

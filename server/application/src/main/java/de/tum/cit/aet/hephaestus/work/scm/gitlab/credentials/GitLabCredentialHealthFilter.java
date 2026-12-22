@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials;
 
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebClients;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -17,7 +19,7 @@ import reactor.core.scheduler.Schedulers;
 @RequiredArgsConstructor
 @Slf4j
 public class GitLabCredentialHealthFilter implements WebClientCustomizer {
-    private final ObjectProvider<GitLabCredentialHealth> health;
+    private final ObjectProvider<IntegrationAttention> attention;
 
     @Override
     public void customize(WebClient.Builder builder) {
@@ -26,7 +28,7 @@ public class GitLabCredentialHealthFilter implements WebClientCustomizer {
 
     public ExchangeFilterFunction filter() {
         return (request, next) -> next.exchange(request).flatMap(response -> {
-            Object scope = request.attributes().get(GitLabGraphQlClientProvider.SCOPE_ID_ATTRIBUTE);
+            Object scope = request.attributes().get(GitLabWebClients.SCOPE_ID_ATTRIBUTE);
             String authorization = request.headers().getFirst(HttpHeaders.AUTHORIZATION);
             int status = response.statusCode().value();
             if (!(scope instanceof Long workspaceId)
@@ -43,7 +45,8 @@ public class GitLabCredentialHealthFilter implements WebClientCustomizer {
     }
 
     public Mono<Void> observe(long workspaceId, String token, boolean refused) {
-        return Mono.<Void>fromRunnable(() -> health.getObject().observe(workspaceId, token, refused))
+        return Mono.<Void>fromRunnable(() ->
+                        attention.getObject().observeCredential(IntegrationKind.GITLAB, workspaceId, token, refused))
                 .subscribeOn(Schedulers.boundedElastic())
                 .onErrorResume(error -> {
                     log.warn("Could not record GitLab credential health: workspaceId={}", workspaceId);

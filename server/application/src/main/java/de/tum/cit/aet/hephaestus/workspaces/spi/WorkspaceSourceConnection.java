@@ -28,8 +28,8 @@ public interface WorkspaceSourceConnection {
     Optional<Long> activeIdentityProviderId(long workspaceId);
 
     /**
-     * Whether a source connection of the workspace syncs now, or syncs again once its setup ends or it is resumed: a
-     * pending, active or suspended GitHub or GitLab connection.
+     * Whether a source connection of the workspace syncs now, or syncs once its setup ends: a pending or
+     * active GitHub or GitLab connection.
      */
     boolean syncsMembers(long workspaceId);
 

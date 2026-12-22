@@ -27,7 +27,7 @@ public interface RepositoryCollaboratorRepository
     @Query("""
             SELECT c.repository.id FROM RepositoryCollaborator c
             WHERE c.repository.id IN :repositoryIds
-            AND c.user.provider.id = :providerId
+            AND c.user.providerId = :providerId
             AND c.user.nativeId IN :nativeIds
             AND c.permission IN :permissions
             GROUP BY c.repository.id
@@ -51,11 +51,11 @@ public interface RepositoryCollaboratorRepository
             JOIN c.user u
             WHERE c.repository.organization.login = :orgLogin
             AND c.repository.organization.nativeId = :orgNativeId
-            AND c.repository.organization.provider.id = :providerId
-            AND c.repository.provider.id = :providerId
-            AND u.provider.id = :providerId
+            AND c.repository.organization.providerId = :providerId
+            AND c.repository.providerId = :providerId
+            AND u.providerId = :providerId
             AND c.permission IN :permissions
-            AND FUNCTION('person_identity_erased', u.provider.id, CAST(u.nativeId AS String), '') = FALSE
+            AND FUNCTION('person_identity_erased', u.providerId, CAST(u.nativeId AS String), '') = FALSE
         """)
     List<User> findCollaboratingUsersByOrganizationAndPermissions(
             @Param("orgLogin") String orgLogin,

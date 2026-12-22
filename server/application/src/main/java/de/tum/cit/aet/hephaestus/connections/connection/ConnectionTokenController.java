@@ -1,0 +1,81 @@
+package de.tum.cit.aet.hephaestus.connections.connection;
+
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
+import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
+import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
+import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+
+/** Replaces the token of one connection, for each integration that connects with a token. */
+@ConditionalOnServerRole
+@WorkspaceScopedController
+@TeamOnly
+@RequestMapping("/connections")
+@RequireAtLeastWorkspaceAdmin
+@RequiredArgsConstructor
+@Tag(name = "Connections", description = "Workspace integration connection management")
+@ApiResponse(
+        responseCode = "403",
+        description = "The account is not an admin of this workspace",
+        content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+public class ConnectionTokenController {
+
+    private final ConnectionTokenReplacement tokens;
+
+    @RateLimited(RateLimit.PROVIDER_CALL)
+    @PutMapping("/{connectionId}/token")
+    @Operation(
+            operationId = "replaceConnectionToken",
+            summary = "Replace the token of a connection",
+            description =
+                    "Hephaestus asks the provider about the new token first. If the provider does not confirm it, "
+                            + "the stored token stays. The connection and the work that Hephaestus copied stay in each case.")
+    @ApiResponse(responseCode = "204", description = "The new token is stored")
+    @ApiResponse(
+            responseCode = "400",
+            description = "The token is missing or too long",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "404",
+            description = "The workspace has no connection with this ID",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description =
+                    "The connection takes no token or is not active, the integration is off on this server, or the connection "
+                            + "or its token changed during the request",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "422",
+            description = "The provider refused the token, or the token does not reach the work of this connection",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "502",
+            description = "The provider gave no answer that confirms or refuses the token",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_TOKEN")
+    public ResponseEntity<Void> replaceConnectionToken(
+            WorkspaceContext workspace,
+            @PathVariable long connectionId,
+            @Valid @RequestBody ReplaceConnectionTokenRequestDTO request) {
+        tokens.replace(workspace.id(), connectionId, request.token());
+        return ResponseEntity.noContent().build();
+    }
+}

@@ -114,7 +114,7 @@ public interface IssueCommentRepository extends JpaRepository<IssueComment, Long
 
     /** Locks the comment, so a compare with its stored {@code updated_at} and the write after it are atomic. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT c FROM IssueComment c WHERE c.nativeId = :nativeId AND c.provider.id = :providerId")
+    @Query("SELECT c FROM IssueComment c WHERE c.nativeId = :nativeId AND c.providerId = :providerId")
     Optional<IssueComment> findForUpdateByNativeIdAndProviderId(
             @Param("nativeId") Long nativeId, @Param("providerId") Long providerId);
 

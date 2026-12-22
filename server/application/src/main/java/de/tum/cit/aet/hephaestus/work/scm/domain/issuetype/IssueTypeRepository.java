@@ -55,7 +55,7 @@ public interface IssueTypeRepository extends JpaRepository<IssueType, Long> {
         WHERE o.id = :organizationId
         AND lower(it.name) = lower(:name)
         AND it.isEnabled = true
-        AND it.organization.provider.id = o.provider.id
+        AND it.organization.providerId = o.providerId
         AND SUBSTRING(o.login, 1, LENGTH(it.organization.login) + 1) = CONCAT(it.organization.login, '/')
         ORDER BY LENGTH(it.organization.login) DESC
         """)

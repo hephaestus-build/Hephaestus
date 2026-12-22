@@ -185,7 +185,7 @@ class PullRequestRevisionPairIntegrationTest extends BaseIntegrationTest {
         var author = users.save(TestUserFactory.createUser(1001L, "developer", provider));
         Repository repository = new Repository();
         repository.setNativeId(2001L);
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName("repo");
         repository.setNameWithOwner("owner/repo");
         repository.setHtmlUrl("https://scm.example/owner/repo");
