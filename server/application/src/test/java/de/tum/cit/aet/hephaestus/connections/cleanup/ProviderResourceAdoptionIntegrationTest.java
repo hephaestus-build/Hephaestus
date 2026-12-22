@@ -60,6 +60,7 @@ import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture;
+import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
@@ -157,6 +158,9 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private PublicApiUrls publicApiUrls;
 
     @PersistenceContext
     private @Nullable EntityManager entities;
@@ -684,6 +688,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
             value = IntegrationKind.class,
             names = {"GITLAB", "OUTLINE"})
     void shouldWakeRemovalThroughAnActualInlineReconnect(IntegrationKind kind) {
+        PublicAddressRows.belongTo(jdbc, publicApiUrls);
         Wire provider = new Wire(kind);
         Context context = context(provider.adapter);
         Connection old = Objects.requireNonNull(context.transactions().execute(status -> {
