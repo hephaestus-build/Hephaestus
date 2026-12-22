@@ -449,6 +449,49 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(connectionRepository.findByWorkspaceId(workspace.getId())).isEmpty();
     }
 
+    /** The other transaction keeps the workspace for longer than the pool lets a statement wait for a lock. */
+    @Test
+    void shouldSendThePersonBackWhenTheWorkspaceStaysBusy() throws Exception {
+        User admin = accountHolder("busy");
+        Workspace workspace = workspaceOwnedBy(admin, "Intro Course");
+        String issued = state(workspace, admin);
+        try (java.sql.Connection holder = dataSource.getConnection()) {
+            holder.setAutoCommit(false);
+            when(slackOAuthClient.exchangeCode(any(), any())).thenAnswer(call -> {
+                try (var statement = holder.createStatement()) {
+                    statement.execute(
+                            "SELECT id FROM workspace WHERE id = " + workspace.getId() + " FOR NO KEY UPDATE");
+                }
+                return access();
+            });
+
+            URI location = webTestClient
+                    .get()
+                    .uri(uri -> uri.path("/oauth/callback/slack")
+                            .queryParam("state", issued)
+                            .queryParam("code", "code")
+                            .build())
+                    .cookie(OAuthBrowserBinding.cookieName(issued), OAuthBrowserBinding.cookieValue(issued))
+                    .accept(MediaType.TEXT_HTML)
+                    .exchange()
+                    .expectStatus()
+                    .isFound()
+                    .expectBody(Void.class)
+                    .returnResult()
+                    .getResponseHeaders()
+                    .getLocation();
+
+            assertThat(UriComponentsBuilder.fromUri(Objects.requireNonNull(location))
+                            .build()
+                            .getQueryParams()
+                            .toSingleValueMap())
+                    .containsEntry("reason", "busy")
+                    .containsEntry("workspaceSlug", workspace.getWorkspaceSlug());
+            holder.rollback();
+        }
+        assertThat(connectionRepository.findByWorkspaceId(workspace.getId())).isEmpty();
+    }
+
     @Test
     void shouldConnectForAnInstanceAdminWhoIsNoMember() {
         Workspace workspace = workspaceOwnedBy(accountHolder("team-owner"), "Intro Course");

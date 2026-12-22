@@ -28,6 +28,7 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -85,7 +86,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 @ApiResponse(
         responseCode = "409",
         description =
-                "The caller accepts only JSON, and the connection changed in the meantime or belongs to another workspace",
+                "The caller accepts only JSON, and the workspace was busy, or the connection changed in the meantime or belongs to another workspace",
         content =
                 @Content(
                         mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
@@ -279,6 +280,8 @@ public class OAuthCallbackController {
                     wantsJson);
         } catch (OAuthCallbackService.NotAllowedException e) {
             return notAllowed(binding, wantsJson);
+        } catch (ConcurrencyFailureException e) {
+            return busy(binding, e, wantsJson);
         } catch (IllegalStateException superseded) {
             return failure(
                     kind.name(),
@@ -355,6 +358,8 @@ public class OAuthCallbackController {
                     binding);
         } catch (OAuthCallbackService.NotAllowedException e) {
             return notAllowed(binding, wantsJson);
+        } catch (ConcurrencyFailureException e) {
+            return busy(binding, e, wantsJson);
         }
     }
 
@@ -401,6 +406,23 @@ public class OAuthCallbackController {
                 "You can no longer connect integrations in this workspace. Ask a workspace admin to connect it.",
                 HttpStatus.FORBIDDEN,
                 wantsJson);
+    }
+
+    /** Another change held the workspace, the account or the connection too long, so the completion rolled back. */
+    private ResponseEntity<?> busy(StateBinding binding, ConcurrencyFailureException failure, boolean wantsJson) {
+        log.warn(
+                "OAuth callback rejected: reason=busy, workspace={}, kind={}, error={}",
+                binding.workspaceId(),
+                binding.kind(),
+                failure.getClass().getSimpleName());
+        return workspaceRedirect(
+                failure(
+                        binding.kind().name(),
+                        "busy",
+                        "The workspace was busy, so nothing was connected. Start the connection again.",
+                        HttpStatus.CONFLICT,
+                        wantsJson),
+                binding);
     }
 
     private ResponseEntity<?> handleFailed(

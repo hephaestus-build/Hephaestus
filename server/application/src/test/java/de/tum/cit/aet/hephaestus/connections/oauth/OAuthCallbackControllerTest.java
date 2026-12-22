@@ -42,6 +42,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -521,6 +522,34 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
         assertThat(String.valueOf(redirect.getHeaders().getLocation()))
                 .contains("reason=not_allowed")
                 .doesNotContain("workspaceSlug");
+    }
+
+    @Test
+    void shouldSendThePersonBackWhenTheWorkspaceStaysBusy() {
+        StateBinding binding = new StateBinding(42L, IntegrationKind.SLACK, Instant.now(), 5L);
+        when(oauthStateService.consume("s")).thenReturn(binding);
+        when(callbackService.workspaceSlug(42L)).thenReturn("intro-course");
+        slackStrategy.nextFinalization = new ConnectFinalization.Completed("T1", new BearerToken("t", null), null);
+        var busy = new CannotAcquireLockException("canceling statement due to lock timeout");
+        doThrow(busy).doNothing().when(callbackService).requireAdmin(binding);
+        when(callbackService.completeFirstConnection(any(), any())).thenThrow(busy);
+
+        assertBusy(slackCallback(htmlRequest()));
+        assertThat(slackStrategy.finalizeCalls).isEqualTo(0);
+        assertBusy(slackCallback(htmlRequest()));
+        assertThat(slackStrategy.finalizeCalls).isEqualTo(1);
+        assertThat(slackCallback(jsonRequest()).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+    }
+
+    private ResponseEntity<?> slackCallback(HttpServletRequest request) {
+        return controller.handleCallback(
+                "slack", "s", null, Map.of("code", "c", "state", "s"), request, servletResponse);
+    }
+
+    private static void assertBusy(ResponseEntity<?> response) {
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FOUND);
+        assertThat(String.valueOf(response.getHeaders().getLocation()))
+                .contains("reason=busy", "nothing+was+connected", "workspaceSlug=intro-course");
     }
 
     private static void assertNotAllowed(ResponseEntity<?> response) {
