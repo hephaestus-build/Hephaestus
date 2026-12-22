@@ -25,6 +25,15 @@ public interface ConnectionAuditRepository extends JpaRepository<ConnectionAudit
     Optional<Instant> latestActivation(
             @Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
 
+    /** When an admin last connected the tool by a new authorization, which stores a new credential. */
+    @Query("""
+            SELECT MAX(a.occurredAt) FROM ConnectionAudit a
+            WHERE a.workspaceId = :workspaceId AND a.connection.id = :connectionId
+              AND a.eventType = 'OAUTH_COMPLETE' AND a.toState = 'ACTIVE'
+            """)
+    Optional<Instant> latestAuthorization(
+            @Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
+
     /** A later activation cancels a pending purge, even if the new connection has since been disconnected. */
     @Query("""
             SELECT COUNT(a) > 0 FROM ConnectionAudit a

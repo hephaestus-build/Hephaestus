@@ -298,7 +298,7 @@ class SlackUninstallServiceTest extends BaseUnitTest {
     void shouldOnlyWarnAboutAnEndedTokenFromBeforeARestore(long connectedAfterTheHold) {
         when(connectionService.findActive(WORKSPACE, IntegrationKind.SLACK)).thenReturn(Optional.of(connection));
         when(restore.lastHeldSince()).thenReturn(Optional.of(NOW));
-        when(metadata.latestActivation(WORKSPACE, 7L))
+        when(metadata.latestAuthorization(WORKSPACE, 7L))
                 .thenReturn(Optional.of(NOW.plusSeconds(connectedAfterTheHold)))
                 .thenReturn(Optional.empty());
 
@@ -317,7 +317,7 @@ class SlackUninstallServiceTest extends BaseUnitTest {
         when(connectionService.findActive(WORKSPACE, IntegrationKind.SLACK)).thenReturn(Optional.of(connection));
         when(connection.getInstanceKey()).thenReturn(TEAM);
         when(restore.lastHeldSince()).thenReturn(Optional.of(NOW));
-        when(metadata.latestActivation(WORKSPACE, 7L)).thenReturn(Optional.of(NOW.plusSeconds(1)));
+        when(metadata.latestAuthorization(WORKSPACE, 7L)).thenReturn(Optional.of(NOW.plusSeconds(1)));
         when(tokens.isRevoked(TEAM, TOKEN)).thenReturn(true);
         when(connectionService.uninstallFromProvider(eq(connection), any(), eq(CHECKED)))
                 .thenReturn(Optional.of(connection));

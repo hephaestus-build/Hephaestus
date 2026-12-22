@@ -694,10 +694,12 @@ If Hephaestus cannot finish this check, the connection counts as refused, and th
 
 After a restore, Hephaestus does not start this check for a connection from before the restore, because the restored token can be an old one.
 The connection then counts as refused, also after the restore [hold on sends](./reconcile-after-restore) ends.
+If an admin holds sends again later, the same applies to each connection from before that hold.
 To start the check again for later refusals, disconnect Slack and connect it again.
 
 The count goes down when an admin replaces the credential.
-For GitLab, Slack and Outline, it also goes down when the provider accepts the credential again.
+For Slack, it goes down when Slack accepts the first call with the new token.
+For GitLab, Slack and Outline, it also goes down when the provider accepts the old credential again.
 
 `HephaestusConnectionCredentialRefused` reads `credential_revoked`.
 The [alert response](./production-operations-runbook#alert-response) states the action.

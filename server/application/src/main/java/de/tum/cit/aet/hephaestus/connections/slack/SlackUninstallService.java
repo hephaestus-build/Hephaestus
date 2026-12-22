@@ -155,12 +155,12 @@ class SlackUninstallService implements SlackRemoval {
 
     /**
      * A restore can bring back a token that a later connect had replaced. Slack refuses it, but the app is still
-     * installed, so its end must not erase what the restore brought back. Slack connects only through a new
-     * authorization, so an activation after the restore proves a new token.
+     * installed, so its end must not erase what the restore brought back. Only a new authorization
+     * after the restore proves a new token: an admin can also suspend and resume the connection with the restored one.
      */
     private boolean mayPredateARestore(Connection connection, long workspaceId) {
         return restore.lastHeldSince()
-                .filter(held -> metadata.latestActivation(workspaceId, connection.getId())
+                .filter(held -> metadata.latestAuthorization(workspaceId, connection.getId())
                         .filter(connected -> connected.isAfter(held))
                         .isEmpty())
                 .isPresent();

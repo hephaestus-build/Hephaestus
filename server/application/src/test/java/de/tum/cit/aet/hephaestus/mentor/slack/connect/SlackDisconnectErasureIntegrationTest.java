@@ -413,12 +413,16 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(stored().getAttentionProblem()).isEqualTo(Problem.CREDENTIAL_REVOKED);
         verifyNoInteractions(slackOAuthClient);
 
-        jdbcTemplate.update(
-                "INSERT INTO connection_audit (connection_id, workspace_id, event_type, from_state, to_state, actor_kind, occurred_at)"
-                        + " VALUES (?, ?, 'OAUTH_COMPLETE', 'UNINSTALLED', 'ACTIVE', 'USER', clock_timestamp())",
-                connection.getId(),
-                workspaceId);
+        // An admin who suspends and resumes the connection stores no new token.
+        changeState(IntegrationState.SUSPENDED, "SUSPEND");
+        changeState(IntegrationState.ACTIVE, "REACTIVATE");
+        uninstallService.onEndedToken(workspaceId, new BearerToken("xoxb-erase", null));
 
+        assertKept(conversation);
+        verifyNoInteractions(slackOAuthClient);
+
+        changeState(IntegrationState.SUSPENDED, "SUSPEND");
+        changeState(IntegrationState.ACTIVE, "OAUTH_COMPLETE");
         uninstallService.onEndedToken(workspaceId, new BearerToken("xoxb-erase", null));
 
         assertErased(conversation);
@@ -575,6 +579,13 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
             uninstallService.onUninstall(team, eventType, eventId);
             return null;
         });
+    }
+
+    private void changeState(IntegrationState next, String event) {
+        connectionService.transition(
+                stored(),
+                ConnectionService.TransitionRequest.byAccount(
+                        next, event, "ADMIN", memberId, UUID.randomUUID().toString(), null));
     }
 
     private Connection stored() {

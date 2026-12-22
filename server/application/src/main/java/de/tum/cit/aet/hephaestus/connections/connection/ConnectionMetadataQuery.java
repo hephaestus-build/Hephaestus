@@ -18,4 +18,9 @@ public class ConnectionMetadataQuery {
     public Optional<Instant> latestActivation(long workspaceId, long connectionId) {
         return connectionAuditRepository.latestActivation(workspaceId, connectionId);
     }
+
+    /** When a new authorization last made the connection active. An admin who resumes a connection stores no credential. */
+    public Optional<Instant> latestAuthorization(long workspaceId, long connectionId) {
+        return connectionAuditRepository.latestAuthorization(workspaceId, connectionId);
+    }
 }
