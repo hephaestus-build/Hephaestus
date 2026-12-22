@@ -114,8 +114,12 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     private static Arrival arrival(String subject, String delivery) {
+        return arrival(null, subject, delivery);
+    }
+
+    private static Arrival arrival(@Nullable Long workspaceId, String subject, String delivery) {
         return new Arrival(
-                null,
+                workspaceId,
                 IntegrationKind.GITHUB,
                 subject,
                 delivery,
@@ -410,10 +414,14 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepTheOrderOfAScopeAndRunOtherScopesBesideIt() {
+        // Only an installation event has no workspace, and all of those share one scope.
+        Long workspaceId = workspaces
+                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("scope-test"))
+                .getId();
         store.store(List.of(
                 arrival("github.?.?.installation", "a-1"),
                 arrival("github.?.?.installation_repositories", "a-2"),
-                arrival("github.org.?.organization", "a-3")));
+                arrival(workspaceId, "github.org.?.organization", "a-3")));
 
         Claimed first = claim().orElseThrow();
         Claimed other = claim().orElseThrow();
@@ -428,9 +436,13 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldLeaseOnlyTheHeadOfEachScopeWhenClaimersRace() throws Exception {
+        // Only an installation event has no workspace, and all of those share one scope.
+        Long workspaceId = workspaces
+                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("scope-test"))
+                .getId();
         for (int index = 0; index < 4; index++) {
             store.store(List.of(arrival("github.?.?.installation", "x-" + index)));
-            store.store(List.of(arrival("github.org.?.organization", "y-" + index)));
+            store.store(List.of(arrival(workspaceId, "github.org.?.organization", "y-" + index)));
         }
 
         int claimers = 8;
