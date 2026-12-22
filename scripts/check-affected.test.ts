@@ -357,12 +357,31 @@ await test("a change to the personal-data map selects the server tests that veri
 await test("selects documentation changes", () => {
 	assert.deepEqual(scopesFor(["docs/contributor/example.mdx"]), ["docs"]);
 	assert.deepEqual(scopesFor(["docs/images/readme/example.png"]), ["docs", "webapp"]);
-	for (const file of ["CONTRIBUTING.md", "FOUNDATIONS.md", "README.md", "webapp/README.md"]) {
+	for (const file of [
+		"CODE_OF_CONDUCT.md",
+		"CONTRIBUTING.md",
+		"FOUNDATIONS.md",
+		"README.md",
+		"SECURITY.md",
+		"webapp/README.md",
+	]) {
 		assert.deepEqual(scopesFor([file]), ["docs"], file);
 	}
 	// The release and upgrade checks read these.
 	assert.deepEqual(scopesFor(["CHANGELOG.md"]), ["full"]);
 	assert.deepEqual(scopesFor(["MIGRATION.md"]), ["full"]);
+});
+
+await test("a change to what the public contract test reads runs it before the push", () => {
+	for (const file of [
+		"docs/admin/ai-providers.mdx",
+		"docs/user/overview.mdx",
+		"extension/src/entrypoints/background.ts",
+		"server/openapi.yaml",
+		"server/public-api-operations.json",
+	]) {
+		assert.ok(pushTasks([file]).includes("test:public-contract"), file);
+	}
 });
 
 await test("a prose list selects the scopes that read it, without the server", () => {

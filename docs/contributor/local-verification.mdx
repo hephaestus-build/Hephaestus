@@ -94,10 +94,11 @@ The command compares committed, staged, unstaged, untracked, and deleted paths w
 
 | Changed path                                                                                                                                                                                         | Task                                  |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
-| `webapp/**`                                                                                                                                                                                          | `affected:webapp`                     |
+| `webapp/**` except `README.md`                                                                                                                                                                                          | `affected:webapp`                     |
 | `server/**` outside the agent and practice script resources                                                                                                                                          | `affected:server`                     |
 | `server/**/resources/{agent,practices/scripts}/**`, `docker/agents/**`, `figma-plugin/**`, `evals/**` | `affected:agents`                     |
-| `docs/**`                                                                                                                                                                                            | `affected:docs`                       |
+| `docs/**`, `webapp/README.md`, and the root text files `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md`, `FOUNDATIONS.md`, `README.md` and `SECURITY.md` | `affected:docs` |
+| `.vale/**`, `.vale.ini` | `affected:docs` and `affected:agents`. `.vale/words.json` also `affected:webapp` and `affected:extension` |
 | `docs/images/readme/**`                                                                                                                                                                              | `affected:docs` and `affected:webapp` |
 | `.changeset/*.md` except `README.md` | `affected:changesets`: release-note validation, Markdown lint and prose |
 | `.github/**`, `.claude/**`, `.agents/**`, other `.changeset/**` files, `scripts/**`, `webapp/tools/oxlint/**`, root package and tsconfig files, generated artifacts, `AGENTS.md`, `CLAUDE.md`, or any other path | `quality` and `test:evals` |

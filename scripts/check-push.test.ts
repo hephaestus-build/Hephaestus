@@ -49,7 +49,7 @@ void test("workflow and docs edits run their static checks without complete suit
 		"gate:adr-confirmation",
 		"gate:no-legacy",
 		"gate:docs-addresses",
-		"gate:public-contract",
+		"test:public-contract",
 	]) {
 		assert.ok(selected.includes(owner));
 	}

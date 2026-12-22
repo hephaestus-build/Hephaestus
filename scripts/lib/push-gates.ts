@@ -60,14 +60,14 @@ export const pushStaticTasks = {
 		"gate:instructions",
 		"gate:no-legacy",
 		"gate:docs-addresses",
-		"gate:public-contract",
+		"test:public-contract",
 	],
 	extension: [
 		...extensionGates,
 		"gate:adr-confirmation",
 		"gate:no-legacy",
 		"gate:docs-addresses",
-		"gate:public-contract",
+		"test:public-contract",
 	],
 	// One Gradle invocation: formatting, PMD, test compilation and the architecture tier. Then the
 	// dry-run inventories, which reject a test that is in no tier.
@@ -80,7 +80,7 @@ export const pushStaticTasks = {
 		"gate:architecture-debt",
 		"gate:no-legacy",
 		"gate:docs-addresses",
-		"gate:public-contract",
+		"test:public-contract",
 	],
 	// The build enforces the bundle budget; it takes seconds, and the browser suites build the same bundle.
 	webapp: [

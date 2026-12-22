@@ -338,6 +338,9 @@ export default defineConfig({
 			"gate:client-generators": run(
 				"node --test scripts/check-client-generators.test.ts && node scripts/check-client-generators.ts",
 			),
+			// The half of the gate that needs no release tag: the documented calls and the extension's imports
+			// against the public operations of `server/openapi.yaml`.
+			"test:public-contract": run("node --test scripts/check-public-contract.test.ts"),
 			"gate:public-contract": run(
 				"node --test scripts/check-public-contract.test.ts && node scripts/check-public-contract.ts",
 			),
@@ -565,7 +568,7 @@ export default defineConfig({
 				"gate:prose",
 				"gate:no-legacy",
 				"gate:docs-addresses",
-				"gate:public-contract",
+				"test:public-contract",
 			]),
 			// The pagination policy reads only server/openapi.yaml, which selects this scope.
 			"affected:server": group([
@@ -575,7 +578,7 @@ export default defineConfig({
 				"gate:architecture-debt",
 				"gate:no-legacy",
 				"gate:docs-addresses",
-				"gate:public-contract",
+				"test:public-contract",
 			]),
 			"affected:webapp": group([
 				...webappGates,
@@ -589,7 +592,7 @@ export default defineConfig({
 				"gate:adr-confirmation",
 				"gate:no-legacy",
 				"gate:docs-addresses",
-				"gate:public-contract",
+				"test:public-contract",
 			]),
 
 			// The credential-free builds and suites that verification adds to quality

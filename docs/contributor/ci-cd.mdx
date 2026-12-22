@@ -247,6 +247,8 @@ To check one story, build Storybook and run `node scripts/ci-browser.ts node scr
 `vp run gate:public-contract` protects what the [compatibility policy](/admin/compatibility-policy#the-public-contract) promises outside the REST API.
 The `Verify changesets` job runs it for each pull request.
 It compares the checkout with the highest stable `vX.Y.Z` tag on `origin`, as [API compatibility](#api-compatibility) does.
+The pre-push hook runs only the tests of the gate, for a change to the docs, the extension or the server.
+They need no release tag.
 
 Below `v1.0.0` the gate refuses nothing.
 It only warns about a file that it can no longer find.
