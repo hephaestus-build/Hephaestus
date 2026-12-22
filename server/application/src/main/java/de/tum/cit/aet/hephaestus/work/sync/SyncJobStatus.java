@@ -15,8 +15,8 @@ public enum SyncJobStatus {
     /** The runner body threw, or the job was reaped as abandoned (no heartbeat). */
     FAILED,
     /**
-     * The runner observed {@code cancelRequested} and exited early, or the connection ended. An end closes the job at
-     * once, so its runner can still be stopping.
+     * The runner observed {@code cancelRequested} and exited early, the connection ended, or the job never started.
+     * An end closes the job at once, so its runner can still be stopping.
      */
     CANCELLED;
 

@@ -273,6 +273,8 @@ class GitHubMemberMessageHandlerIntegrationTest extends BaseIntegrationTest {
         handler(SourceWritesFixture.endedDuringTheRead(transactionTemplate)).dispatchEvent(loadPayload("member.added"));
 
         assertThat(storedCollaborator()).isEmpty();
+        assertThat(userRepository.findByNativeIdAndProviderId(231_938_035L, gitProviderId()))
+                .isEmpty();
     }
 
     @Test

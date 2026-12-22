@@ -177,13 +177,6 @@ public class GitHubMembershipMessageHandler extends AbstractIntegrationMessageHa
                 .orElseThrow(() -> new IllegalStateException("IdentityProvider not found for GitHub"));
         long teamId = Objects.requireNonNull(teamDto.id());
 
-        // Ensure user exists via processor
-        User user = userProcessor.ensureExists(memberDto, providerId);
-        if (user == null) {
-            log.warn("Skipped membership event: reason=userNotFound, userNativeId={}", memberDto.getDatabaseId());
-            return;
-        }
-
         var role = current.role();
         var grant = current.grant();
         boolean removal = event.actionType() == GitHubEventAction.Membership.REMOVED;
@@ -192,8 +185,16 @@ public class GitHubMembershipMessageHandler extends AbstractIntegrationMessageHa
             var stored =
                     teamRepository.findByNativeIdAndProviderIdAndSlugIgnoreCase(teamId, providerId, teamDto.slug());
             if (stored.isPresent() && role != null && grant != null) {
+                // The person's row commits in a transaction of its own, so the connection is held before it.
                 sourceWrites.write(grant, () -> {
-                    storeMembership(stored.get(), user, role);
+                    User user = userProcessor.ensureExists(memberDto, providerId);
+                    if (user == null) {
+                        log.warn(
+                                "Skipped membership event: reason=userNotFound, userNativeId={}",
+                                memberDto.getDatabaseId());
+                    } else {
+                        storeMembership(stored.get(), user, role);
+                    }
                     return null;
                 });
                 return;
@@ -210,7 +211,8 @@ public class GitHubMembershipMessageHandler extends AbstractIntegrationMessageHa
                 providerId, memberDto.getDatabaseId(), event.organization().login());
         teamRepository
                 .findByNativeIdAndProviderId(teamId, providerId)
-                .ifPresent(team -> handleMemberRemoved(team, user));
+                .ifPresent(team ->
+                        userProcessor.stored(memberDto, providerId).ifPresent(user -> handleMemberRemoved(team, user)));
     }
 
     private void storeMembership(Team team, User user, TeamMembership.Role role) {

@@ -165,14 +165,7 @@ public class GitHubMemberMessageHandler extends AbstractIntegrationMessageHandle
             return;
         }
 
-        // Ensure user exists via processor
         long providerId = Objects.requireNonNull(context.providerId());
-        User user = userProcessor.ensureExists(memberDto, providerId);
-        if (user == null) {
-            log.warn("Skipped member event: reason=userNotFound, userNativeId={}", memberDto.getDatabaseId());
-            return;
-        }
-
         Repository repository = Objects.requireNonNull(context.repository());
 
         // An erased person gets no relation; a stored one is removed (#6185).
@@ -181,8 +174,14 @@ public class GitHubMemberMessageHandler extends AbstractIntegrationMessageHandle
         if (role != null
                 && grant != null
                 && !erased.erased(providerId, Objects.requireNonNull(memberDto.getDatabaseId()))) {
+            // The person's row commits in a transaction of its own, so the connection is held before it.
             sourceWrites.write(grant, () -> {
-                handleCollaboratorAdded(repository, user, role);
+                User user = userProcessor.ensureExists(memberDto, providerId);
+                if (user == null) {
+                    log.warn("Skipped member event: reason=userNotFound, userNativeId={}", memberDto.getDatabaseId());
+                } else {
+                    handleCollaboratorAdded(repository, user, role);
+                }
                 return null;
             });
         } else {
@@ -191,7 +190,7 @@ public class GitHubMemberMessageHandler extends AbstractIntegrationMessageHandle
                     Objects.requireNonNull(context.providerId()),
                     memberDto.getDatabaseId(),
                     event.repository() == null ? null : event.repository().id());
-            handleCollaboratorRemoved(repository, user);
+            userProcessor.stored(memberDto, providerId).ifPresent(user -> handleCollaboratorRemoved(repository, user));
         }
     }
 

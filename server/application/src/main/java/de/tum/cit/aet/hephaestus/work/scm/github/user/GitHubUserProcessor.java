@@ -126,6 +126,11 @@ public class GitHubUserProcessor {
         return nativeId != null && erased.erased(providerId, nativeId);
     }
 
+    /** The stored person of {@code dto}, for a removal: it must not store someone only to remove them. */
+    public Optional<User> stored(GitHubUserDTO dto, long providerId) {
+        return userRepository.findByNativeIdAndProviderId(Objects.requireNonNull(dto.getDatabaseId()), providerId);
+    }
+
     public @Nullable User ensureExists(GitHubUserDTO dto, Long providerId) {
         return findOrCreate(dto, providerId);
     }

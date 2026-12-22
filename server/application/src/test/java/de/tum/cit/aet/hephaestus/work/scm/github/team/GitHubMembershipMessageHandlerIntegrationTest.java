@@ -244,9 +244,7 @@ class GitHubMembershipMessageHandlerIntegrationTest extends BaseIntegrationTest 
 
         handler(SourceWritesFixture.endedDuringTheRead(transactionTemplate)).dispatchEvent(added);
 
-        assertThat(teamMembershipRepository.findDistinctUserIdsOfTeams(
-                        required(testTeam.getOrganization()), required(gitProvider.getId())))
-                .isEmpty();
+        assertNoMemberIsStored(added);
     }
 
     @Test
@@ -318,19 +316,11 @@ class GitHubMembershipMessageHandlerIntegrationTest extends BaseIntegrationTest 
     void shouldNotGiveTheOldTeamAMembershipConfirmedForItsFormerSlug() throws Exception {
         var added = loadPayload("membership.added");
         createTestTeam(required(added.team().id()), "moved-team");
-        Team previous = testTeam;
         createTestTeam(777L, added.team().slug());
 
         handle(added);
 
-        long userId = required(userRepository
-                .findByNativeIdAndProviderId(required(added.member().id()), required(gitProvider.getId()))
-                .orElseThrow()
-                .getId());
-        assertThat(teamMembershipRepository.existsByTeam_IdAndUser_Id(previous.getId(), userId))
-                .isFalse();
-        assertThat(teamMembershipRepository.existsByTeam_IdAndUser_Id(testTeam.getId(), userId))
-                .isFalse();
+        assertNoMemberIsStored(added);
     }
 
     @Test
@@ -427,6 +417,17 @@ class GitHubMembershipMessageHandlerIntegrationTest extends BaseIntegrationTest 
 
     private void handle(GitHubMembershipEventDTO event) {
         handler.dispatchEvent(event);
+    }
+
+    /** Neither a membership in a team of the organization nor the person. */
+    private void assertNoMemberIsStored(GitHubMembershipEventDTO event) {
+        long providerId = required(gitProvider.getId());
+        assertThat(teamMembershipRepository.findDistinctUserIdsOfTeams(
+                        required(testTeam.getOrganization()), providerId))
+                .isEmpty();
+        assertThat(userRepository.findByNativeIdAndProviderId(
+                        required(event.member().id()), providerId))
+                .isEmpty();
     }
 
     private boolean memberIsStored(GitHubMembershipEventDTO event) {
