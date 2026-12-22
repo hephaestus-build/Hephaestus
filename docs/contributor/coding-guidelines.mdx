@@ -87,14 +87,17 @@ An operation that is open to anyone or that is costly declares its limit on the 
 The test takes an operation as costly in each of these cases:
 
 - It answers 202.
+- It answers with a plain number and documents no success code. The test cannot read the number.
 - It builds a file.
 - Its code can reach a call to a remote system, start a run of the agent, or request a review.
 - It creates, changes or starts a batch or a schedule of reviews.
 
 The test does not follow the services of Work that answer from the stored copy of a repository. `NOT_FOLLOWED` in the test lists them.
+These services ask the provider for what the copy does not hold. The test does not report an operation that reaches a provider only through them.
 If a new operation stores work that a scheduled job does later, add its service method to `isCostly` in the test. The test cannot see that work by itself.
 
 Use the budget that fits the cost.
+An operation that stops work is exempt, so that a person can stop work after they spent the budget for starts.
 Operations with the same budget spend it together, so a person cannot start the same work twice as often from a second screen.
 
 Add a budget only when no existing one fits. A new budget needs its record component in `AuthRateLimitProperties` and its values in `application.yml`.

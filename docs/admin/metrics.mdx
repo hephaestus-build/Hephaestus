@@ -1015,10 +1015,12 @@ A request above the limit gets status 429 and a `Retry-After` header.
 The operations of one `bucket` share its limit.
 Two of them can meet normal use of a large instance:
 
-- `open-request` counts requests that need no sign-in, such as the list of sign-in options. A sign-in spends three of them. Before the sign-in, everyone behind one address shares the limit, such as a lecture hall. The default is 1200 requests a minute (`HEPHAESTUS_RATE_LIMIT_OPEN_REQUEST_*`).
-- `provider-call` counts the requests of one account that ask GitHub, GitLab, Slack, Outline, an identity provider or the mail server. The default is 300 in 10 minutes (`HEPHAESTUS_RATE_LIMIT_PROVIDER_CALL_*`).
+- `open-request` counts requests that need no sign-in. A sign-in in the web app spends four of them. Before the sign-in, everyone behind one address shares the limit, such as a lecture hall. The limit is 1200 requests a minute, enough for 300 sign-ins from one address.
+- `provider-call` counts the requests of one account that ask GitHub, GitLab, Slack, Outline, an identity provider or the mail server. The limit is 300 in 10 minutes.
 
-If one of them rises while people work normally, raise its capacity.
+These limits are fixed, and the chart has no value that changes them.
+If `open-request` rises while a large group signs in from one address, spread the sign-ins over several minutes.
+If a bucket rises while people work normally, [open an issue](https://github.com/hephaestus-build/Hephaestus/issues) that names the bucket.
 
 ## Editor session metrics
 

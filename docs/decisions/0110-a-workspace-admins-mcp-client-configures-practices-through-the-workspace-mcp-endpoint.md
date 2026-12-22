@@ -624,3 +624,17 @@ It uses `practices:write` and is admin-only. **Dismiss** in **Practice setup** d
 **Confirmation.** `PracticeDraftControllerIntegrationTest` fails when a dismissed proposal stays in the list, becomes current, or does not come back with the same definition, and when a refusal above is missing.
 `McpWriteToolsIntegrationTest` fails when the tool does not do the same.
 `McpToolHandlerParityArchTest` fails when the tool lacks the admin role.
+
+## Update — 2026-12-22: client approval has its own rate limit, and replicas share each budget
+
+**What happened.** Decision 18 says that the authorization endpoint and the consent decisions share the sign-in budget, and that the `mcp-call` budget belongs to each replica.
+The start of a web sign-in now spends the budget for requests that need no sign-in, which is wide enough for a lecture hall behind one address.
+The budgets are stored in PostgreSQL, so every replica counts in the same one.
+
+**The change.** The `oauth-authz` budget covers only the authorization endpoint and the consent decisions: 20 requests a minute for each address.
+It stays that small because each authorization can make the server fetch a metadata document.
+An instance with more replicas gets no more budget.
+A budget is now an annotation on the operation, `@RateLimited`. The rest of decision 18 stays: the budgets are fixed by design, and the chart does not set them.
+
+**Confirmation.** `AuthRateLimitFilterTest` fails when one of these operations spends another budget.
+`AuthRateLimitStoreIntegrationTest` fails when two servers do not share one budget.

@@ -130,7 +130,8 @@ An extension session ends with the web sessions of the account, at the same abso
 [Session deadlines](./configuration-readiness#session-deadlines) gives the limits.
 The chart has no value that changes them.
 
-Sign-in starts share a limit of 20 requests a minute for each network address.
+Everyone behind one network address shares a limit of 1200 requests a minute for requests that need no sign-in.
+Each sign-in spends up to four of them.
 Code redemption, session renewal and sign-out share a limit of 30 requests a minute for each address.
 The chart has no value that changes these limits.
 If many users behind one address get HTTP `429`, spread their sign-ins over several minutes.
