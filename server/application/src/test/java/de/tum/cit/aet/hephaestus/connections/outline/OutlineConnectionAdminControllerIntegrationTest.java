@@ -270,6 +270,56 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                         tuple("team-1", IntegrationState.UNINSTALLED), tuple("team-2", IntegrationState.ACTIVE));
     }
 
+    /** Without its subscription ID, nothing could remove the webhook that Outline still holds. */
+    @Test
+    @WithAdminUser
+    void shouldKeepTheSubscriptionWhenTheConnectedTeamConnectsAgainAtTheSameAddress() {
+        ensureAdminMembership(workspace);
+        acceptTeam("team-1");
+        HookSet held = ConnectionHookFixtures.subscription("subscription-1", "key/route-1");
+        ConnectionHookFixtures.store(
+                transactions, connectionRepository, connectionHooks, workspace.getId(), connection.getId(), held);
+
+        connectRequest("team-1").expectStatus().isOk().expectBody(Void.class);
+
+        assertThat(connectionHooks.find(workspace.getId(), connection.getId())).isEqualTo(held);
+        assertThat(connectionService.findActiveBearerToken(workspace.getId(), IntegrationKind.OUTLINE))
+                .map(BearerToken::token)
+                .contains("team-1-key");
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldStoreNoKeyForAnotherAddressWhileTheTeamIsConnected() {
+        ensureAdminMembership(workspace);
+        HookSet held = ConnectionHookFixtures.subscription("subscription-1", "key/route-1");
+        ConnectionHookFixtures.store(
+                transactions, connectionRepository, connectionHooks, workspace.getId(), connection.getId(), held);
+        String otherServer = "https://other.example.com";
+        lenient()
+                .when(outlineApiClient.validateToken(otherServer, "other-key"))
+                .thenReturn(new OutlineIdentity("team-1", "Acme", "user-1"));
+
+        webTestClient
+                .post()
+                .uri("/workspaces/{slug}/connections", workspace.getWorkspaceSlug())
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("kind", "OUTLINE", "serverUrl", otherServer, "token", "other-key"))
+                .exchange()
+                .expectBody(Void.class);
+
+        assertThat(connectionRepository
+                        .findById(connection.getId())
+                        .orElseThrow()
+                        .getConfig())
+                .isEqualTo(new OutlineConfig(SERVER_URL));
+        assertThat(connectionHooks.find(workspace.getId(), connection.getId())).isEqualTo(held);
+        assertThat(connectionService.findActiveBearerToken(workspace.getId(), IntegrationKind.OUTLINE))
+                .map(BearerToken::token)
+                .contains("outline-token");
+    }
+
     /** Both requests are past the key check before either one writes, so only the database can choose. */
     @Test
     @WithAdminUser
