@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.delivery.notification.RegistryProbeConfiguration.ProbeEvent;
 import de.tum.cit.aet.hephaestus.delivery.notification.RegistryProbeConfiguration.ProbeListener;
-import de.tum.cit.aet.hephaestus.observability.LogCapture;
+import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.sql.Timestamp;
 import java.time.Duration;
