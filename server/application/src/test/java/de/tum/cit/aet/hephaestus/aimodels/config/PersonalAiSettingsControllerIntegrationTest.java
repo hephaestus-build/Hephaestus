@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.aimodels.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.PersonalAiScope;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalReadiness;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.DataHandlingFacts;
@@ -102,7 +103,8 @@ class PersonalAiSettingsControllerIntegrationTest extends AbstractWorkspaceInteg
         account = accountId(persistUser("testuser"));
         jdbc.update(
                 "UPDATE account SET status = 'ACTIVE', ai_choice = 'CLOUD', ai_choice_at = now(),"
-                        + " ai_personal_scope_at = now() WHERE id = ?",
+                        + " ai_personal_scope_at = now(), ai_personal_scope_version = "
+                        + PersonalAiScope.TEXT_VERSION + " WHERE id = ?",
                 account);
     }
 
