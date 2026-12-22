@@ -38,6 +38,7 @@ erDiagram
         VARCHAR(64) slack_team_id
         TIMESTAMPTZ activated_at
         BIGINT binding_generation "NOT NULL"
+        TIMESTAMPTZ erase_after
     }
 
     ConnectionAudit {

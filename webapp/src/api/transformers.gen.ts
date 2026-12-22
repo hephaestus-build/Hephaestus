@@ -1742,6 +1742,9 @@ const connectionSummarySchemaResponseTransformer = (data: any) => {
 	if (data.credentialsUnreadableSince) {
 		data.credentialsUnreadableSince = new Date(data.credentialsUnreadableSince);
 	}
+	if (data.eraseAfter) {
+		data.eraseAfter = new Date(data.eraseAfter);
+	}
 	data.updatedAt = new Date(data.updatedAt);
 	return data;
 };
@@ -1776,6 +1779,9 @@ export const createConnectionResponseTransformer = async (
 const integrationCatalogEntrySchemaResponseTransformer = (data: any) => {
 	if (data.credentialsUnreadableSince) {
 		data.credentialsUnreadableSince = new Date(data.credentialsUnreadableSince);
+	}
+	if (data.eraseAfter) {
+		data.eraseAfter = new Date(data.eraseAfter);
 	}
 	return data;
 };

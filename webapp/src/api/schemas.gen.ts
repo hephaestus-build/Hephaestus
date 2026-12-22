@@ -2405,6 +2405,12 @@ export const ConnectionSummarySchema = {
 		displayName: {
 			type: "string",
 		},
+		eraseAfter: {
+			type: "string",
+			format: "date-time",
+			description:
+				"When Hephaestus erases the stored data of a connection that ended. In the past while an erasure must be tried again. Absent for a live connection and after the erasure",
+		},
 		etag: {
 			type: "string",
 			description:
@@ -6188,6 +6194,9 @@ export const GrantSlackPersonalContextRequestSchema = {
 	type: "object",
 	description: "The retention and export terms that the person read before they granted.",
 	properties: {
+		bindingRevision: {
+			type: "string",
+		},
 		termsVersion: {
 			type: "integer",
 			format: "int32",
@@ -7260,6 +7269,12 @@ export const IntegrationCatalogEntrySchema = {
 		displayName: {
 			type: "string",
 			description: "Human-readable display name",
+		},
+		eraseAfter: {
+			type: "string",
+			format: "date-time",
+			description:
+				"When Hephaestus erases the stored data of a connection that ended. In the past while an erasure must be tried again. Absent for a live connection and after the erasure",
 		},
 		kind: {
 			$ref: "#/components/schemas/IntegrationKind",
@@ -13234,7 +13249,6 @@ export const ProviderResourceAdapterResourceTypeSchema = {
 		"BOT_USER",
 		"SUBSCRIPTION",
 		"REGISTRATION",
-		"OAUTH_EXCHANGE",
 	],
 } as const;
 
@@ -20158,11 +20172,21 @@ export const SlackUserWorkspacePreferencesSchema = {
 			type: "integer",
 			format: "int64",
 		},
+		bindingRevision: {
+			type: "string",
+			description:
+				"Send this value when you allow channel messages or grant personal context. Reload if it changes.",
+		},
 		channelMessagesAllowed: {
 			type: "boolean",
 		},
 		personalContext: {
 			$ref: "#/components/schemas/SlackPersonalContext",
+		},
+		removed: {
+			type: "boolean",
+			description:
+				"whether the Slack connection ended and its data is not erased yet; the person can still turn off the\n     use of their channel messages, which erases them now, but cannot allow it",
 		},
 		slackAccountConnected: {
 			type: "boolean",
@@ -20184,6 +20208,7 @@ export const SlackUserWorkspacePreferencesSchema = {
 	},
 	required: [
 		"personalContext",
+		"removed",
 		"slackAccountConnected",
 		"slackTeamId",
 		"workspaceName",
@@ -22878,6 +22903,9 @@ export const UpdateSlackChannelConsentRequestSchema = {
 export const UpdateSlackUserPreferencesRequestSchema = {
 	type: "object",
 	properties: {
+		bindingRevision: {
+			type: "string",
+		},
 		channelMessagesAllowed: {
 			type: "boolean",
 		},

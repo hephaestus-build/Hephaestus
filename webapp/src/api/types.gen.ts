@@ -1136,6 +1136,10 @@ export type ConnectionSummary = {
 	credentialsUnreadableSince?: Date;
 	displayName?: string;
 	/**
+	 * When Hephaestus erases the stored data of a connection that ended. In the past while an erasure must be tried again. Absent for a live connection and after the erasure
+	 */
+	eraseAfter?: Date;
+	/**
 	 * Names the state of the connection. Send it in `If-Match` to disconnect the connection
 	 */
 	etag: string;
@@ -3224,6 +3228,7 @@ export type GitLabStoppedProject = {
  * The retention and export terms that the person read before they granted.
  */
 export type GrantSlackPersonalContextRequest = {
+	bindingRevision?: string;
 	termsVersion: number;
 };
 
@@ -3775,6 +3780,10 @@ export type IntegrationCatalogEntry = {
 	 * Human-readable display name
 	 */
 	displayName: string;
+	/**
+	 * When Hephaestus erases the stored data of a connection that ended. In the past while an erasure must be tried again. Absent for a live connection and after the erasure
+	 */
+	eraseAfter?: Date;
 	/**
 	 * Integration kind
 	 */
@@ -6583,8 +6592,7 @@ export type ProviderResourceAdapterResourceType =
 	| "BOT_TOKEN"
 	| "BOT_USER"
 	| "SUBSCRIPTION"
-	| "REGISTRATION"
-	| "OAUTH_EXCHANGE";
+	| "REGISTRATION";
 
 /**
  * A repair's provider identity is pseudonymous security data, never an authorization credential.
@@ -9073,8 +9081,17 @@ export type SlackUserPreferences = {
  */
 export type SlackUserWorkspacePreferences = {
 	activeMonitoredChannelCount?: number;
+	/**
+	 * Send this value when you allow channel messages or grant personal context. Reload if it changes.
+	 */
+	bindingRevision?: string;
 	channelMessagesAllowed?: boolean;
 	personalContext: SlackPersonalContext;
+	/**
+	 * whether the Slack connection ended and its data is not erased yet; the person can still turn off the
+	 * use of their channel messages, which erases them now, but cannot allow it
+	 */
+	removed: boolean;
 	/**
 	 * whether the person's Slack account is connected to their account now; after a
 	 * disconnect they can still turn off the use of their channel messages, and must connect Slack again to allow them
@@ -10626,6 +10643,7 @@ export type UpdateSlackChannelConsentRequest = {
 };
 
 export type UpdateSlackUserPreferencesRequest = {
+	bindingRevision?: string;
 	channelMessagesAllowed: boolean;
 };
 
@@ -20826,7 +20844,7 @@ export type CreateConnectionErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * An earlier connection to the same place is not cleaned up yet, or the workspace already has a connection of this kind
+	 * This workspace already has a connection of this kind, or an earlier connection is not cleaned up yet
 	 */
 	409: ProblemDetail;
 	/**
@@ -21404,10 +21422,6 @@ export type DisconnectConnectionErrors = {
 	 * If-Match is required
 	 */
 	428: ProblemDetail;
-	/**
-	 * The copied work could not be erased. The connection did not change.
-	 */
-	500: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -29489,7 +29503,7 @@ export type GrantSlackPersonalContextErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * The terms changed, or the account or workspace is changing
+	 * Reload if the terms, Slack connection or account changed
 	 */
 	409: ProblemDetail;
 	/**

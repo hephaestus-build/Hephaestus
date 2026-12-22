@@ -1626,6 +1626,7 @@ export const zGitLabStoppedProject = z.object({
  * The retention and export terms that the person read before they granted.
  */
 export const zGrantSlackPersonalContextRequest = z.object({
+	bindingRevision: z.string().optional(),
 	termsVersion: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
@@ -2116,6 +2117,7 @@ export const zConnectionSummary = z.object({
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	credentialsUnreadableSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	displayName: z.string().optional(),
+	eraseAfter: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	etag: z.string(),
 	family: zIntegrationFamily,
 	id: z.int(),
@@ -2146,6 +2148,7 @@ export const zIntegrationCatalogEntry = z.object({
 	credentialsStored: z.boolean(),
 	credentialsUnreadableSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	displayName: z.string(),
+	eraseAfter: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	kind: zIntegrationKind,
 });
 
@@ -3865,7 +3868,6 @@ export const zProviderResourceAdapterResourceType = z.enum([
 	"BOT_USER",
 	"SUBSCRIPTION",
 	"REGISTRATION",
-	"OAUTH_EXCHANGE",
 ]);
 
 export const zProviderResourceRepairState = z.enum([
@@ -6428,8 +6430,10 @@ export const zSlackScopes = z.object({
  */
 export const zSlackUserWorkspacePreferences = z.object({
 	activeMonitoredChannelCount: z.int().optional(),
+	bindingRevision: z.string().optional(),
 	channelMessagesAllowed: z.boolean().optional(),
 	personalContext: zSlackPersonalContext,
+	removed: z.boolean(),
 	slackAccountConnected: z.boolean(),
 	slackTeamId: z.string(),
 	slackTeamName: z.string().optional(),
@@ -8107,6 +8111,7 @@ export const zUpdateSlackChannelConsentRequest = z.object({
 });
 
 export const zUpdateSlackUserPreferencesRequest = z.object({
+	bindingRevision: z.string().optional(),
 	channelMessagesAllowed: z.boolean(),
 });
 

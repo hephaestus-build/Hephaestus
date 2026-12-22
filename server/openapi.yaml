@@ -10471,8 +10471,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "An earlier connection to the same place is not cleaned up\
-            \ yet, or the workspace already has a connection of this kind"
+          description: "This workspace already has a connection of this kind, or an\
+            \ earlier connection is not cleaned up yet"
         "422":
           content:
             application/problem+json:
@@ -11164,11 +11164,12 @@ paths:
       - Connections
   /workspaces/{workspaceSlug}/connections/{id}:
     delete:
-      description: "Erases the work that Hephaestus copied from the integration. If\
-        \ the erasure fails, the connection does not change. Hephaestus then asks\
-        \ the provider to remove what it installed there, and tries again later if\
-        \ the provider does not confirm. A later read shows the connection in the\
-        \ state `UNINSTALLED`."
+      description: "Ends the access of the integration first. Hephaestus then erases\
+        \ what it copied from the integration and asks the provider to remove what\
+        \ it installed there. It tries each of the two again later if it fails. A\
+        \ later read shows the connection in the state `UNINSTALLED`, with `eraseAfter`\
+        \ for as long as its data is stored. If the app was removed at the provider,\
+        \ this erases the data now."
       operationId: disconnectConnection
       parameters:
       - description: Workspace slug
@@ -11238,13 +11239,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-        "500":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The copied work could not be erased. The connection did not
-            change.
         "5XX":
           content:
             application/problem+json:
@@ -21602,7 +21596,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "The terms changed, or the account or workspace is changing"
+          description: "Reload if the terms, Slack connection or account changed"
         "4XX":
           content:
             application/problem+json:
@@ -25055,6 +25049,12 @@ components:
           format: date-time
         displayName:
           type: string
+        eraseAfter:
+          type: string
+          format: date-time
+          description: When Hephaestus erases the stored data of a connection that
+            ended. In the past while an erasure must be tried again. Absent for a
+            live connection and after the erasure
         etag:
           type: string
           description: Names the state of the connection. Send it in `If-Match` to
@@ -28303,6 +28303,8 @@ components:
       description: The retention and export terms that the person read before they
         granted.
       properties:
+        bindingRevision:
+          type: string
         termsVersion:
           type: integer
           format: int32
@@ -29227,6 +29229,12 @@ components:
         displayName:
           type: string
           description: Human-readable display name
+        eraseAfter:
+          type: string
+          format: date-time
+          description: When Hephaestus erases the stored data of a connection that
+            ended. In the past while an erasure must be tried again. Absent for a
+            live connection and after the erasure
         kind:
           $ref: "#/components/schemas/IntegrationKind"
           description: Integration kind
@@ -34135,7 +34143,6 @@ components:
       - BOT_USER
       - SUBSCRIPTION
       - REGISTRATION
-      - OAUTH_EXCHANGE
     ProviderResourceRepair:
       type: object
       description: "A repair's provider identity is pseudonymous security data, never\
@@ -39806,10 +39813,19 @@ components:
         activeMonitoredChannelCount:
           type: integer
           format: int64
+        bindingRevision:
+          type: string
+          description: Send this value when you allow channel messages or grant personal
+            context. Reload if it changes.
         channelMessagesAllowed:
           type: boolean
         personalContext:
           $ref: "#/components/schemas/SlackPersonalContext"
+        removed:
+          type: boolean
+          description: |-
+            whether the Slack connection ended and its data is not erased yet; the person can still turn off the
+                 use of their channel messages, which erases them now, but cannot allow it
         slackAccountConnected:
           type: boolean
           description: |-
@@ -39825,6 +39841,7 @@ components:
           type: string
       required:
       - personalContext
+      - removed
       - slackAccountConnected
       - slackTeamId
       - workspaceName
@@ -42159,6 +42176,8 @@ components:
     UpdateSlackUserPreferencesRequest:
       type: object
       properties:
+        bindingRevision:
+          type: string
         channelMessagesAllowed:
           type: boolean
       required:
