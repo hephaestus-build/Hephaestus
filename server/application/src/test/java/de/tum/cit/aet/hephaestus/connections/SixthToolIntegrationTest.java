@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataSweeper;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
@@ -85,6 +86,9 @@ class SixthToolIntegrationTest extends BaseIntegrationTest {
     private ConnectionLifecycle lifecycle;
 
     @Autowired
+    private ConnectionDataSweeper sweeper;
+
+    @Autowired
     private ConnectionStrategies strategies;
 
     @Autowired
@@ -146,6 +150,8 @@ class SixthToolIntegrationTest extends BaseIntegrationTest {
                 .get()
                 .extracting(Connection::getState)
                 .isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(received.erased()).as("the end commits before the erasure").isEmpty();
+        sweeper.sweepNow();
         assertThat(received.erased())
                 .extracting(IntegrationRef::workspaceId)
                 .containsExactly(connected.getWorkspaceId());
