@@ -21,11 +21,6 @@ public class GitHubManifest implements IntegrationManifest {
     }
 
     @Override
-    public String displayName() {
-        return "GitHub";
-    }
-
-    @Override
     public String reviewCommitFor(@Nullable String recordedCommit, @Nullable String currentHead) {
         if (recordedCommit == null || recordedCommit.isBlank() || currentHead == null || currentHead.isBlank()) {
             return "UNKNOWN";
@@ -37,7 +32,6 @@ public class GitHubManifest implements IntegrationManifest {
     public Capabilities capabilities() {
         return new Capabilities(
                 Set.of(
-                        Capability.CONNECT,
                         Capability.WEBHOOK_INGEST,
                         Capability.TOKEN_REFRESH,
                         Capability.FEEDBACK_DELIVERY,

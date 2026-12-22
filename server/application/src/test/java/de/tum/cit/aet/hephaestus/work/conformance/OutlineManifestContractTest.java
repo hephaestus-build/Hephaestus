@@ -44,7 +44,7 @@ class OutlineManifestContractTest extends ReadOnlyManifestContractTest implement
 
     @Override
     public IntegrationManifest manifest() {
-        return new OutlineManifest(true);
+        return new OutlineManifest();
     }
 
     @Override

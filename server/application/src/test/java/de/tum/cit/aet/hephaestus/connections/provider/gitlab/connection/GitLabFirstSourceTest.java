@@ -12,8 +12,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
-import de.tum.cit.aet.hephaestus.connections.provider.RepositoryIdentityLookup.RepositoryIdentity;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.SelectedRepositoryVerifier.Account;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.SelectedRepositoryVerifier.SelectedRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.CurrentAccountUsers;
@@ -69,7 +69,7 @@ class GitLabFirstSourceTest extends BaseUnitTest {
     void shouldFollowTheChosenProjectsAsGitLabReportsThem() {
         when(instance.require(SERVER)).thenReturn(SERVER);
         when(groups.verify("glpat-test", SERVER, "my-group", Set.of(5L)))
-                .thenReturn(List.of(new RepositoryIdentity(5L, "my-group/five")));
+                .thenReturn(List.of(new SelectedRepository(5L, "my-group/five")));
         when(groups.account("glpat-test", SERVER, "my-group")).thenReturn(new Account(42L, "my-group"));
 
         assertThat(source.confirm(new Request("my-group", null, SERVER, "glpat-test", Set.of(5L))))
@@ -87,7 +87,7 @@ class GitLabFirstSourceTest extends BaseUnitTest {
         when(instance.require(SERVER)).thenReturn(SERVER);
         when(groups.account("glpat-test", SERVER, 42L)).thenReturn(new Account(42L, "renamed-group"));
         when(groups.verify("glpat-test", SERVER, "renamed-group", Set.of(5L)))
-                .thenReturn(List.of(new RepositoryIdentity(5L, "renamed-group/five")));
+                .thenReturn(List.of(new SelectedRepository(5L, "renamed-group/five")));
 
         assertThat(source.findsAccountById()).isTrue();
         assertThat(source.confirm(new Request("my-group", 42L, SERVER, "glpat-test", Set.of(5L))))

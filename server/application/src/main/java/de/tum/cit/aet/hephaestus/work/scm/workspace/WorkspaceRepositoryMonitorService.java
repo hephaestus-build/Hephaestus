@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.provider.InstallationRepositoryEnumerator;
 import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -19,6 +18,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Observation;
+import de.tum.cit.aet.hephaestus.work.scm.github.installation.InstallationRepositoryListing;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.ActiveGitLabStops;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -83,7 +83,7 @@ public class WorkspaceRepositoryMonitorService {
      */
     private final Map<IntegrationKind, InstallationSuspensionTracker> suspensionTrackers;
 
-    private final Map<IntegrationKind, InstallationRepositoryEnumerator> installationEnumerators;
+    private final InstallationRepositoryListing installationRepositories;
     private final Map<IntegrationKind, WorkspaceDataSyncTrigger> dataSyncTriggers;
     private final ApplicationEventPublisher eventPublisher;
 
@@ -109,7 +109,7 @@ public class WorkspaceRepositoryMonitorService {
             ActiveGitLabStops stops,
             InstallationConnections installations,
             List<InstallationSuspensionTracker> suspensionTrackerList,
-            List<InstallationRepositoryEnumerator> installationEnumeratorList,
+            InstallationRepositoryListing installationRepositories,
             List<WorkspaceDataSyncTrigger> dataSyncTriggerList,
             ApplicationEventPublisher eventPublisher,
             TransactionTemplate transactionTemplate,
@@ -131,6 +131,7 @@ public class WorkspaceRepositoryMonitorService {
         this.locks = locks;
         this.stops = stops;
         this.installations = installations;
+        this.installationRepositories = installationRepositories;
         this.eventPublisher = eventPublisher;
         this.transactionTemplate = transactionTemplate;
         this.readTransactionTemplate = new TransactionTemplate(
@@ -142,12 +143,6 @@ public class WorkspaceRepositoryMonitorService {
             suspensionMap.put(t.kind(), t);
         }
         this.suspensionTrackers = suspensionMap;
-
-        Map<IntegrationKind, InstallationRepositoryEnumerator> enumeratorMap = new EnumMap<>(IntegrationKind.class);
-        for (InstallationRepositoryEnumerator e : installationEnumeratorList) {
-            enumeratorMap.put(e.kind(), e);
-        }
-        this.installationEnumerators = enumeratorMap;
 
         Map<IntegrationKind, WorkspaceDataSyncTrigger> triggerMap = new EnumMap<>(IntegrationKind.class);
         for (WorkspaceDataSyncTrigger t : dataSyncTriggerList) {
@@ -429,14 +424,6 @@ public class WorkspaceRepositoryMonitorService {
             log.info("Skipped repository enumeration: reason=installationSuspended, installationId={}", installationId);
             return false;
         }
-        InstallationRepositoryEnumerator enumerator = installationEnumerators.get(IntegrationKind.GITHUB);
-        if (enumerator == null) {
-            log.debug(
-                    "Skipped repository enumeration: reason=noEnumeratorForKind, installationId={}, kind={}",
-                    installationId,
-                    IntegrationKind.GITHUB);
-            return false;
-        }
         var captured =
                 readTransactionTemplate.execute(status -> installations.findActiveInstallationSnapshot(installationId));
         if (captured == null || captured.isEmpty()) return false;
@@ -445,7 +432,7 @@ public class WorkspaceRepositoryMonitorService {
                 .findId(IdentityProviderType.GITHUB, GITHUB_SERVER_URL)
                 .orElseThrow();
         var reads = observations.capture(authority.workspaceId(), providerId, null);
-        var snapshots = enumerator.enumerate(installationId);
+        var snapshots = installationRepositories.enumerate(installationId);
         if (snapshots.isEmpty()) {
             log.warn(
                     "Skipped repository enumeration: reason=noDataReturned, installationId={}, workspaceId={}",
@@ -490,13 +477,13 @@ public class WorkspaceRepositoryMonitorService {
             Workspace workspace,
             long installationId,
             RepositoryReads reads,
-            List<InstallationRepositoryEnumerator.InstallationRepository> snapshots,
+            List<InstallationRepositoryListing.InstallationRepository> snapshots,
             @Nullable Collection<String> protectedRepositories,
             boolean deferSync) {
         // Filter before processing so excluded repositories do not acquire mirror rows.
-        List<InstallationRepositoryEnumerator.InstallationRepository> allowedSnapshots = snapshots.stream()
+        List<InstallationRepositoryListing.InstallationRepository> allowedSnapshots = snapshots.stream()
                 .filter(s -> workspaceScopeFilter.isGitHubRepositoryAllowed(s.nameWithOwner()))
-                .sorted(Comparator.comparingLong(InstallationRepositoryEnumerator.InstallationRepository::id))
+                .sorted(Comparator.comparingLong(InstallationRepositoryListing.InstallationRepository::id))
                 .toList();
 
         if (allowedSnapshots.size() < snapshots.size()) {
@@ -508,11 +495,11 @@ public class WorkspaceRepositoryMonitorService {
         }
 
         Set<Long> desiredIds = allowedSnapshots.stream()
-                .map(InstallationRepositoryEnumerator.InstallationRepository::id)
+                .map(InstallationRepositoryListing.InstallationRepository::id)
                 .collect(Collectors.toSet());
         Set<Long> excludedIds = snapshots.stream()
                 .filter(snapshot -> workspaceScopeFilter.isExcluded(snapshot.nameWithOwner()))
-                .map(InstallationRepositoryEnumerator.InstallationRepository::id)
+                .map(InstallationRepositoryListing.InstallationRepository::id)
                 .collect(Collectors.toSet());
         Set<String> protectedNames = protectedRepositories == null
                 ? Set.of()

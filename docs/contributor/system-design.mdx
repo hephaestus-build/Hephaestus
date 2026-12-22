@@ -425,6 +425,9 @@ The adapter checks the request and selects the connection flow.
 The manifest declares each `Capability` that the adapter supports, and gives a reason for each one that it lacks.
 It grants no access to a workspace or a resource.
 
+A tool that a workspace can connect registers a `ConnectableTool`, which also says whether this instance turns it on.
+`ConnectionStrategyCheck` stops the start of the server if a tool that is on lacks its `ConnectionStrategy`, or if a strategy has no `ConnectableTool`.
+
 A bean that carries out a capability implements `CapabilityImplementation`.
 `DeclaredCapabilitiesTest` compares the declarations of all adapters with these classes, and with the table in the user guide.
 `IntegrationFrameworkBootstrap` repeats the comparison for the beans of the instance, and stops the start of the server if they differ.

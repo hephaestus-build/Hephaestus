@@ -49,13 +49,13 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.inbox.UnprovenDeliveryException;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.RepositoryIdentityLookup.RepositoryIdentity;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabTokenValidationService;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.SelectedRepositoryVerifier;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.SelectedRepositoryVerifier.SelectedRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient;
@@ -1405,8 +1405,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     void shouldCommitTheSelectionWithTheActiveConnectionBeforeInitializationDiscoversProjects() throws Exception {
         Consumer<HttpHeaders> caller = gitLabCaller("selecting-owner");
         doReturn(List.of(
-                        new RepositoryIdentity(NESTED_PROJECT_ID, NESTED_PROJECT),
-                        new RepositoryIdentity(REPOSITORY_NATIVE_ID, REPOSITORY)))
+                        new SelectedRepository(NESTED_PROJECT_ID, NESTED_PROJECT),
+                        new SelectedRepository(REPOSITORY_NATIVE_ID, REPOSITORY)))
                 .when(tokenValidationService)
                 .verify(anyString(), any(), anyString(), anyCollection());
         Repository sibling = foreignRepository(GROUP + "/unselected-at-creation", 2_216_006L);

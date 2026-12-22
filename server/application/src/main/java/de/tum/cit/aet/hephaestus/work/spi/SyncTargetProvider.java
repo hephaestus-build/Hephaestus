@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.provider.RepositoryAccessNarrowing;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncContextProvider;
 import java.time.Instant;
@@ -28,8 +27,7 @@ public interface SyncTargetProvider
                 BackfillStateProvider,
                 RepositoryAvailabilityProvider,
                 BackfillRestartProvider,
-                RepositoryReadersProvider,
-                RepositoryAccessNarrowing {
+                RepositoryReadersProvider {
     /**
      * @return list of sync targets for the scope, never null (may be empty if scope not found)
      */

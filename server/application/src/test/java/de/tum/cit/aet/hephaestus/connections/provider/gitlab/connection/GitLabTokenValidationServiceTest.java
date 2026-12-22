@@ -16,8 +16,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.RepositoryIdentityLookup.RepositoryIdentity;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.SelectedRepositoryVerifier.Account;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.SelectedRepositoryVerifier.SelectedRepository;
 import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
@@ -611,13 +611,13 @@ class GitLabTokenValidationServiceTest extends BaseUnitTest {
                     11L, Mono.just(project(11L, "My-Group/direct")),
                     12L, Mono.just(project(12L, "my-group/sub/nested"))));
 
-            List<RepositoryIdentity> verified =
+            List<SelectedRepository> verified =
                     tokenValidationService.verify("glpat-test", null, "my-group", List.of(12L, 11L));
 
             assertThat(verified)
                     .containsExactly(
-                            new RepositoryIdentity(12L, "my-group/sub/nested"),
-                            new RepositoryIdentity(11L, "My-Group/direct"));
+                            new SelectedRepository(12L, "my-group/sub/nested"),
+                            new SelectedRepository(11L, "My-Group/direct"));
             verify(endpoints).clientFor("https://gitlab.lrz.de");
         }
 

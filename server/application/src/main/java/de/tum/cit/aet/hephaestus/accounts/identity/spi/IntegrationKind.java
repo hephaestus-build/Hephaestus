@@ -18,20 +18,22 @@ import java.util.Locale;
  */
 public enum IntegrationKind {
     /** GitHub.com or GitHub Enterprise Server (host disambiguates). */
-    GITHUB(IntegrationFamily.SCM),
+    GITHUB(IntegrationFamily.SCM, "GitHub"),
     /** GitLab.com or self-hosted GitLab (host disambiguates). */
-    GITLAB(IntegrationFamily.SCM),
+    GITLAB(IntegrationFamily.SCM, "GitLab"),
     /** Slack workspace. */
-    SLACK(IntegrationFamily.MESSAGING),
+    SLACK(IntegrationFamily.MESSAGING, "Slack"),
     /** Outline knowledge base (getoutline.com cloud or a self-hosted host). */
-    OUTLINE(IntegrationFamily.DOCUMENTATION),
+    OUTLINE(IntegrationFamily.DOCUMENTATION, "Outline"),
     /** Figma files linked to a team project. */
-    FIGMA(IntegrationFamily.SUBMISSION);
+    FIGMA(IntegrationFamily.SUBMISSION, "Figma");
 
     private final IntegrationFamily family;
+    private final String displayName;
 
-    IntegrationKind(IntegrationFamily family) {
+    IntegrationKind(IntegrationFamily family, String displayName) {
         this.family = family;
+        this.displayName = displayName;
     }
 
     /**
@@ -44,5 +46,10 @@ public enum IntegrationKind {
 
     public IntegrationFamily family() {
         return family;
+    }
+
+    /** The name that a message to a person gives the tool. */
+    public String displayName() {
+        return displayName;
     }
 }

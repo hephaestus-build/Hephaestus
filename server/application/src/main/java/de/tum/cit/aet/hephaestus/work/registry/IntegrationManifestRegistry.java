@@ -1,9 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.registry;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.Capability;
-import de.tum.cit.aet.hephaestus.connections.provider.IntegrationCatalog;
-import de.tum.cit.aet.hephaestus.platform.web.UnknownVocabulary;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import java.util.List;
 import java.util.Map;
@@ -19,7 +16,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @NamedInterface(name = "registry", propagate = false)
-public class IntegrationManifestRegistry implements IntegrationCatalog.Registered {
+public class IntegrationManifestRegistry {
 
     private final Map<IntegrationKind, IntegrationManifest> byKind;
 
@@ -38,30 +35,7 @@ public class IntegrationManifestRegistry implements IntegrationCatalog.Registere
         return byKind.keySet();
     }
 
-    @Override
-    public Set<IntegrationKind> connectableKinds() {
-        return byKind.values().stream()
-                .filter(manifest -> manifest.capabilities().declared().contains(Capability.CONNECT))
-                .map(IntegrationManifest::kind)
-                .collect(Collectors.toUnmodifiableSet());
-    }
-
-    @Override
-    public Set<IntegrationKind> enabledKinds() {
-        return byKind.values().stream()
-                .filter(IntegrationManifest::enabled)
-                .map(IntegrationManifest::kind)
-                .collect(Collectors.toUnmodifiableSet());
-    }
-
     public Optional<IntegrationManifest> manifestFor(IntegrationKind kind) {
         return Optional.ofNullable(byKind.get(kind));
-    }
-
-    @Override
-    public String displayName(IntegrationKind kind) {
-        return manifestFor(kind)
-                .map(IntegrationManifest::displayName)
-                .orElseGet(() -> UnknownVocabulary.label("integration", kind.name(), "another integration"));
     }
 }

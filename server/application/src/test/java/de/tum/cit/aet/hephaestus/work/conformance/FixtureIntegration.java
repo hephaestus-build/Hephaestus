@@ -164,11 +164,6 @@ final class FixtureIntegration {
             }
 
             @Override
-            public String displayName() {
-                return "Fixture widget factory";
-            }
-
-            @Override
             public Capabilities capabilities() {
                 return CapabilitiesFixture.declaring(capabilities);
             }

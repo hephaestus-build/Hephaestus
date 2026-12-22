@@ -2,8 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.webhook;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries.ConnectionView;
@@ -12,8 +10,8 @@ import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.inbox.SubjectParser;
 import de.tum.cit.aet.hephaestus.connections.provider.Capability;
 import de.tum.cit.aet.hephaestus.connections.provider.CapabilityImplementation;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.IntegrationCatalog;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope.Admitted;
@@ -51,9 +49,8 @@ class ToolAdapterCheckTest extends BaseUnitTest {
 
     @Test
     void shouldAskAToolWithoutDeliveriesForNothing() {
-        assertThatCode(() -> check(
-                                Set.of(TOOL), List.of(implementation(TOOL, Capability.CONNECT)), List.of(), List.of())
-                        .validate())
+        assertThatCode(() ->
+                        check(Set.of(TOOL), List.of(), List.of(), List.of()).validate())
                 .doesNotThrowAnyException();
     }
 
@@ -73,9 +70,11 @@ class ToolAdapterCheckTest extends BaseUnitTest {
             List<CapabilityImplementation> implementations,
             List<SubjectParser> subjectParsers,
             List<DeliveryRoute> deliveryRoutes) {
-        var tools = mock(IntegrationCatalog.Registered.class);
-        when(tools.enabledKinds()).thenReturn(enabled);
-        return new ToolAdapterCheck(tools, implementations, subjectParsers, deliveryRoutes);
+        return new ToolAdapterCheck(
+                List.of(new ConnectableTool(TOOL, enabled.contains(TOOL))),
+                implementations,
+                subjectParsers,
+                deliveryRoutes);
     }
 
     private static DeliveryRoute deliveryRoute(IntegrationKind kind) {

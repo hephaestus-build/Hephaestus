@@ -29,17 +29,9 @@ class GitLabManifestContractTest extends ScmManifestContractTest {
         assertThat(manifest().reviewCommitFor("b".repeat(40), head)).isEqualTo("UNKNOWN");
     }
 
-    @Test
-    void shouldDeclareTheSameWhenTheInstanceDisablesIt() {
-        var disabled = new GitLabManifest(false);
-        assertThat(disabled.enabled()).isFalse();
-        assertThat(disabled.reviewContribution()).isEqualTo(manifest().reviewContribution());
-        assertThat(disabled.capabilities()).isEqualTo(manifest().capabilities());
-    }
-
     @Override
     public IntegrationManifest manifest() {
-        return new GitLabManifest(true);
+        return new GitLabManifest();
     }
 
     @Override

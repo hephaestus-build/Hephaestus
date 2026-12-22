@@ -30,7 +30,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.IntegrationCatalog;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
@@ -95,7 +94,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
     private final ConnectionErasures erasures = mock(ConnectionErasures.class);
     private CredentialBundleConverter credentialConverter;
     private ConnectionLifecycle connectionLifecycle;
-    private final IntegrationCatalog.Registered tools = mock(IntegrationCatalog.Registered.class);
+    private final IntegrationCatalog tools = mock(IntegrationCatalog.class);
     private Workspace workspace;
 
     @BeforeEach

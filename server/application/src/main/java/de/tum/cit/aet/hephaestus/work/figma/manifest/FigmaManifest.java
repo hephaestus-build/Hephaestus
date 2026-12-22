@@ -17,23 +17,10 @@ public class FigmaManifest implements IntegrationManifest {
     }
 
     @Override
-    public String displayName() {
-        return "Figma";
-    }
-
-    @Override
-    public boolean enabled() {
-        // A server read requires a member grant. No workspace credential can enable it.
-        return false;
-    }
-
-    @Override
     public Capabilities capabilities() {
         return new Capabilities(
                 Set.of(),
                 Map.of(
-                        Capability.CONNECT,
-                        "A person pairs the plugin with their account. No workspace connects to Figma.",
                         Capability.WEBHOOK_INGEST,
                         "A person submits each selection, so Figma reports no changes.",
                         Capability.TOKEN_REFRESH,

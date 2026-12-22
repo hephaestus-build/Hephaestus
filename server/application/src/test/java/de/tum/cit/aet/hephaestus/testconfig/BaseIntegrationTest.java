@@ -33,7 +33,7 @@ import org.springframework.test.context.TestPropertySource;
     TestSecurityConfig.class,
     TestAsyncConfiguration.class,
     SharedEventRecorder.class,
-    StubInstallationRepositoryEnumerator.class,
+    StubInstallationRepositoryListing.class,
     SharedTestDoubles.class,
     AgentHandlerTestDoubles.class,
     WorkspaceEchoControllers.ScopedEchoController.class,

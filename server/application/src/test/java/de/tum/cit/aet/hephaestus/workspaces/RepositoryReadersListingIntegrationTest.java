@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspacePersonDataCatalog;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReaderListing;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReadersRead;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RepositorySyncScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
 import java.time.Duration;
 import java.time.Instant;
@@ -68,6 +69,9 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Autowired
     private RepositorySyncTargets provider;
+
+    @Autowired
+    private RepositorySyncScope syncScope;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -181,7 +185,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
             listed(target, reader);
             assertThat(jdbc.queryForObject("SELECT public.current_owner_workspace()", Long.class))
                     .isEqualTo(workspace);
-            provider.recordReaderRemoved(gitHub, reader, List.of(repositoryNativeId));
+            syncScope.recordReaderRemoved(gitHub, reader, List.of(repositoryNativeId));
             assertThat(jdbc.queryForObject("SELECT public.current_owner_workspace()", Long.class))
                     .isEqualTo(workspace);
             provider.recordRepositoryLoss(read(target));
@@ -571,7 +575,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         long stays = readerNativeId();
         ReadersRead slow = read(monitor);
 
-        provider.recordReaderRemoved(gitHub, removed, List.of(repositoryNativeId));
+        syncScope.recordReaderRemoved(gitHub, removed, List.of(repositoryNativeId));
         provider.recordRepositoryReaders(slow, new ReaderListing.Listed(Set.of(removed, stays)));
 
         assertThat(readers(monitor)).isEmpty();
@@ -596,7 +600,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         try {
             int holder = holderPid.get(30, TimeUnit.SECONDS);
             removal = CompletableFuture.runAsync(
-                    () -> provider.recordReaderRemoved(gitHub, removed, List.of(repositoryNativeId)));
+                    () -> syncScope.recordReaderRemoved(gitHub, removed, List.of(repositoryNativeId)));
             awaitBlockedBy(holder, "the removal waits for the listing's monitor lock");
         } finally {
             release.countDown();
@@ -791,7 +795,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
                     lower.getId());
             holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
             awaitLatch(release);
-            provider.recordReaderRemoved(gitHub, reader, List.of(repositoryNativeId, lowerNative));
+            syncScope.recordReaderRemoved(gitHub, reader, List.of(repositoryNativeId, lowerNative));
         }));
         CompletableFuture<Integer> suspension;
         try {
@@ -1073,8 +1077,8 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         CompletableFuture<Void> removal;
         try {
             int holder = holderPid.get(30, TimeUnit.SECONDS);
-            removal =
-                    CompletableFuture.runAsync(() -> provider.recordRepositoryReadersStale(gitHub, repositoryNativeId));
+            removal = CompletableFuture.runAsync(
+                    () -> syncScope.recordRepositoryReadersStale(gitHub, repositoryNativeId));
             awaitBlockedBy(holder, "the team removal waits for the listing's monitor lock");
         } finally {
             release.countDown();

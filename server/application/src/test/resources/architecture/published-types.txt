@@ -368,8 +368,8 @@ de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlPaginationHelper is a Sp
 de.tum.cit.aet.hephaestus.work.scm.github.common.ProcessingContextFactory is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.common.ScopedRateLimitTracker is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationRepositoriesEventHandler is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationRepositoryEnumerationService is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationTargetEventHandler is a Spring bean
+de.tum.cit.aet.hephaestus.work.scm.github.installation.InstallationRepositoryListing is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubClosedWorkspaceErasure is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationProvisioning is a Spring bean

@@ -33,9 +33,6 @@ abstract class IntegrationManifestContractTest extends BaseUnitTest {
         assertThat(manifest.kind())
                 .as("every manifest names the integration it describes")
                 .isNotNull();
-        assertThat(manifest.displayName())
-                .as("display name is shown to operators")
-                .isNotBlank();
         assertThat(manifest.reviewContribution())
                 .as("a contribution of none() is a declaration; null is an omission")
                 .isNotNull();

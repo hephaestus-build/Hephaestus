@@ -28,7 +28,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService.
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.IntegrationCatalog;
 import de.tum.cit.aet.hephaestus.connections.provider.RedirectConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
@@ -96,9 +95,6 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
     @Mock
     private RedirectConnectionStrategy figma;
 
-    @Mock
-    private IntegrationCatalog catalog;
-
     private OAuthCallbackService service;
 
     @BeforeEach
@@ -117,7 +113,6 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
         when(figma.kind()).thenReturn(IntegrationKind.FIGMA);
         lenient().when(figma.complete(anyLong(), any(), any())).thenCallRealMethod();
         lenient().when(figma.instanceNoun()).thenReturn("Figma team");
-        lenient().when(catalog.displayName(IntegrationKind.FIGMA)).thenReturn("Figma");
         service = new OAuthCallbackService(
                 connectionRepository,
                 connectionLifecycle,
@@ -125,7 +120,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
                 workspaceRoots,
                 workspaceAdmins,
                 ConnectionFixtures.storeCredential(connectionRepository, credentialBundleConverter),
-                new ConnectedElsewhere(connectionRepository, catalog),
+                new ConnectedElsewhere(connectionRepository),
                 transactionManager,
                 registrations,
                 namespaces,

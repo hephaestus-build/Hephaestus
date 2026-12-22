@@ -63,7 +63,6 @@ class DeclaredCapabilitiesTest extends HephaestusArchitectureTest {
      */
     @Test
     void shouldReportTheCapabilityOfEachInterfaceThatAClassImplements() {
-        assertThat(reported(ConnectionStrategy.class)).containsOnly(Capability.CONNECT);
         assertThat(reported(WebhookSignatureVerifier.class)).containsOnly(Capability.WEBHOOK_INGEST);
         assertThat(reported(SummaryWriter.class)).containsOnly(Capability.FEEDBACK_DELIVERY);
         assertThat(reported(LineNoteWriter.class)).containsOnly(Capability.INLINE_FEEDBACK);
@@ -116,12 +115,24 @@ class DeclaredCapabilitiesTest extends HephaestusArchitectureTest {
                 .contains(table());
     }
 
+    /** {@code RegisteredRolesIntegrationTest} ties the same tools to the {@code ConnectableTool} beans. */
+    @Test
+    void shouldShipOneConnectionStrategyForEachToolThatTheUserGuideNames() throws IOException {
+        assertThat(shipped(ConnectionStrategy.class).stream()
+                        .map(ConnectionStrategy::kind)
+                        .sorted())
+                .containsExactly(
+                        IntegrationKind.GITHUB, IntegrationKind.GITLAB, IntegrationKind.SLACK, IntegrationKind.OUTLINE);
+        assertThat(Files.readString(Path.of("../../docs/user/integrations.mdx")))
+                .contains("A workspace can connect GitHub, GitLab, Slack, and Outline.");
+    }
+
     private static String table() {
         var manifests = manifests();
         var table = new StringBuilder("| What Hephaestus can do |");
         manifests
                 .values()
-                .forEach(m -> table.append(' ').append(m.displayName()).append(" |"));
+                .forEach(m -> table.append(' ').append(m.kind().displayName()).append(" |"));
         table.append("\n| ---").append(" | ---".repeat(manifests.size())).append(" |\n");
         for (var capability : Capability.values()) {
             table.append("| ").append(label(capability)).append(" |");
@@ -138,7 +149,6 @@ class DeclaredCapabilitiesTest extends HephaestusArchitectureTest {
 
     private static String label(Capability capability) {
         return switch (capability) {
-            case CONNECT -> "Connect it to a workspace";
             case WEBHOOK_INGEST -> "Hear about changes as they happen";
             case TOKEN_REFRESH -> "Renew its own access";
             case FEEDBACK_DELIVERY -> "Post feedback on the work";

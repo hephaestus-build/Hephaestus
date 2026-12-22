@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRep
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.IntegrationCatalog;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -65,7 +64,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
     private final ConnectionErasures erasures = mock(ConnectionErasures.class);
     private CredentialBundleConverter credentialConverter;
     private ConnectionLifecycle connectionLifecycle;
-    private final IntegrationCatalog.Registered tools = mock(IntegrationCatalog.Registered.class);
+    private final IntegrationCatalog tools = mock(IntegrationCatalog.class);
     private final StaticListableBeanFactory teardowns = new StaticListableBeanFactory();
     private final ProviderResourceOperations resourceOperations = mock(ProviderResourceOperations.class);
     private final ProviderResourceRegistrations resourceRegistrations = mock(ProviderResourceRegistrations.class);
@@ -160,7 +159,6 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
     @Test
     void shouldAskToTryAgainWhenTheDatabaseFailsDuringAPendingRemoval() throws Exception {
         pendingRemoval(new CannotAcquireLockException("lock timeout"));
-        when(tools.displayName(IntegrationKind.GITHUB)).thenReturn("GitHub");
 
         assertThatThrownBy(() -> contributor(List.of(connectionStrategy)).deleteWorkspaceData(WORKSPACE_ID))
                 .isInstanceOf(WorkspacePurgeBlockedException.class)
@@ -234,8 +232,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
                 connectionLifecycle,
                 erasures,
                 teardowns.getBeanProvider(ConnectionProviderResourceCleanup.class),
-                new ConnectionStrategies(strategies),
-                tools);
+                new ConnectionStrategies(strategies));
     }
 
     private static WorkspaceConnectionRef erasureRef(Connection connection) {

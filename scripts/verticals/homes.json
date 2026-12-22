@@ -1516,6 +1516,7 @@
 		"work.scm.github.check.GitHubStatusMessageHandler": "GitHubStatusEventHandler",
 		"work.scm.github.commit.GitHubPushMessageHandler": "GitHubPushEventHandler",
 		"work.scm.github.installation.GitHubInstallationRepositoriesMessageHandler": "GitHubInstallationRepositoriesEventHandler",
+		"work.scm.github.installation.GitHubInstallationRepositoryEnumerationService": "InstallationRepositoryListing",
 		"work.scm.github.installation.GitHubInstallationTargetMessageHandler": "GitHubInstallationTargetEventHandler",
 		"work.scm.github.issue.GitHubIssueMessageHandler": "GitHubIssueEventHandler",
 		"work.scm.github.issuedependency.GitHubIssueDependenciesMessageHandler": "GitHubIssueDependenciesEventHandler",

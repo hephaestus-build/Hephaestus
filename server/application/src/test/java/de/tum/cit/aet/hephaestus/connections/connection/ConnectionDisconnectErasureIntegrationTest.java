@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRep
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.AppInstallationCredential;
-import de.tum.cit.aet.hephaestus.connections.provider.IntegrationCatalog;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.InstallationConnector;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -75,9 +74,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegrationTest {
-
-    @Autowired
-    private IntegrationCatalog.Registered providerNames;
 
     @Autowired
     private ProviderResourceCleanupAdminService removalAdmin;
@@ -425,13 +421,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     @Test
     void shouldEraseLocallyAndRetainTheFenceWhenTheProviderCannotConfirmRemoval() {
         var purge = new ConnectionPurgeContributor(
-                connectionRepository,
-                connectionAuditRepository,
-                connectionLifecycle,
-                erasures,
-                removals,
-                strategies,
-                providerNames);
+                connectionRepository, connectionAuditRepository, connectionLifecycle, erasures, removals, strategies);
         new TransactionTemplate(transactionManager)
                 .executeWithoutResult(status -> purge.deleteWorkspaceData(workspace.getId()));
         Connection erased = connectionRepository.findById(connection.getId()).orElseThrow();

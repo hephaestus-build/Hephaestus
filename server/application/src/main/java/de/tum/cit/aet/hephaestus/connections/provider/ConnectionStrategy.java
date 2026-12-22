@@ -13,11 +13,8 @@ import org.jspecify.annotations.Nullable;
  * (GitHub App install click vs GitLab PAT paste vs Slack OAuth)
  * live in per-kind implementations; the orchestrator stays vendor-neutral.
  */
-public interface ConnectionStrategy extends CapabilityImplementation {
-    @Override
-    default Capability capability() {
-        return Capability.CONNECT;
-    }
+public interface ConnectionStrategy {
+    IntegrationKind kind();
 
     /**
      * Validate the request and return a redirect or the result of an inline credential check.

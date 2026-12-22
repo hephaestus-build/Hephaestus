@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.handler.AgentHandlerTestDoubles;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles;
-import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryEnumerator;
+import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryListing;
 import de.tum.cit.aet.hephaestus.testconfig.TestAsyncConfiguration;
 import de.tum.cit.aet.hephaestus.testconfig.TestSecurityConfig;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -80,7 +80,7 @@ class ScheduledWorkAcrossReplicasIntegrationTest extends BaseIntegrationTest {
                 TestSecurityConfig.class,
                 TestAsyncConfiguration.class,
                 SharedEventRecorder.class,
-                StubInstallationRepositoryEnumerator.class,
+                StubInstallationRepositoryListing.class,
                 SharedTestDoubles.class,
                 AgentHandlerTestDoubles.class);
         application.setAdditionalProfiles("test");
