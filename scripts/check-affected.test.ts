@@ -15,6 +15,7 @@ import {
 	commandsFor,
 	parseBase,
 	scopesFor,
+	serverDocs,
 	touchesCluster,
 } from "./check-affected.ts";
 import { pushTasks } from "./check-push.ts";
@@ -345,13 +346,24 @@ await test("selects the server and its image for the feedback writing guide that
 	}
 });
 
-await test("a change to the personal-data map selects the server tests that verify it", () => {
-	const map = "docs/admin/dsms/personal-data-map.mdx";
-	assert.deepEqual(
-		scopesFor([map]),
-		["docs", "server"],
-		"Keep the personal-data map in serverDocs (docs/contributor/database-migration.mdx, Personal-data map).",
-	);
+await test("a docs page that a server test reads selects the server checks locally and in CI", async () => {
+	const globs = await filterGlobs("server");
+	for (const page of [
+		"docs/admin/dsms/personal-data-map.mdx",
+		"docs/contributor/api-error-handling.mdx",
+		"docs/contributor/system-design.mdx",
+		"docs/user/integrations.mdx",
+	]) {
+		assert.ok(serverDocs.has(page), page);
+	}
+	for (const page of serverDocs) {
+		assert.deepEqual(scopesFor([page]), ["docs", "server"], page);
+		// CI is the only place that runs the architecture tier, so a page outside this filter goes unchecked.
+		assert.ok(
+			globs.some((glob) => asPattern(glob).test(page)),
+			`the server filter in cicd.yml must select ${page}`,
+		);
+	}
 });
 
 await test("selects documentation changes", () => {

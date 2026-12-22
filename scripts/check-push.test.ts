@@ -85,20 +85,22 @@ void test("a server change runs Spotless and PMD and compiles main and test code
 	const commands = selected
 		.flatMap((name) => commandsOf(tasks[name]))
 		.filter((command) => command.includes("gradlew"));
-	assert.equal(commands.length, 1, commands.join("\n"));
-	for (const task of [
-		":spotlessCheck",
-		":application:spotlessCheck",
-		":application:pmdMain",
-		":application:pmdTest",
-		":application:testClasses",
-	]) {
-		assert.ok(commands[0]?.includes(task) === true, task);
-	}
-	// PR CI owns the test tiers. One of them takes longer than all other steps of a server push together.
-	assert.doesNotMatch(
-		commands.join("\n"),
-		/architectureTest|integrationTest|databaseTest|:test\b/u,
+	// The exact list: CI owns every Java test tier, and a lifecycle task such as `:application:check` runs them too.
+	assert.deepEqual(
+		commands.map((command) => command.split(" ").filter((word) => word.startsWith(":"))),
+		[
+			[
+				":spotlessCheck",
+				":application:spotlessCheck",
+				":application:pmdMain",
+				":application:pmdTest",
+				":application:testClasses",
+			],
+		],
+	);
+	assert.deepEqual(
+		selected.filter((name) => name.startsWith("test:server")),
+		[],
 	);
 });
 
@@ -680,10 +682,7 @@ void test("a missing base falls back without fetching and reports omitted full s
 		const result = f.run(f.directory, "missing-reference");
 		assert.equal(result.status, 0, result.stderr);
 		assert.match(result.stdout, /No usable merge base/u);
-		assert.match(
-			result.stdout,
-			/Complete frontend unit projects and Node suites, Java unit and integration tests/u,
-		);
+		assert.match(result.stdout, /Complete frontend unit projects and Node suites, all Java tests/u);
 		const calls = await readFile(f.calls, "utf8");
 		assert.match(
 			calls,

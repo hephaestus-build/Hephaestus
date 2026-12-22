@@ -190,10 +190,18 @@ This selection does not cover every fixture or resource input.
 The complete Node suites remain in `check` and CI.
 
 A server change runs one Gradle invocation: Spotless, PMD, and the compilation of main and test code.
-The Java test tiers remain in CI, also the architecture tier.
-A pull request run executes that tier for a server change, and the merge group executes it again before the merge.
-For a stacked layer or a change of only migrations, the merge group is the first run of the tier.
-After a change to a module boundary, run the affected architecture test class before you push.
+CI runs every Java test tier, including the architecture tier.
+A pull request run executes the architecture tier for a server change, and the merge group executes it again before the merge.
+For a stacked layer, a change of only migrations and a [rename-only head](./ci-cd.mdx#rename-only-heads), the merge group is the first run of the tier.
+A failure shows in the check `Server tests / Architecture`.
+
+After a change to a module boundary, run the affected architecture test class before you push:
+
+```bash
+(cd server && ./gradlew :application:architectureTest --tests '*ClassName')
+```
+
+`vp run test:server:architecture` runs the complete tier.
 
 A docs or instruction change also runs the instruction gate.
 The workflow parser and CI linters remain outside the hook.
@@ -301,7 +309,7 @@ commands `format:java:check` and `lint:java` use the same native tasks. Test exe
 
 `gate:server` and the Java check of the pre-push hook run Gradle with `--continue`.
 Thus, one run reports each failure that another failure does not block.
-`gate:server` checks formatting and PMD, and the hook also compiles main and test code.
+PMD needs the compiled main and test code, so both runs compile it.
 
 Gradle reports individual deprecations through `org.gradle.warning.mode=all`. The pinned
 [GraphQL code-generation plugin](https://github.com/kobylynskyi/graphql-java-codegen/blob/v5.10.0/plugins/gradle/graphql-java-codegen-gradle-plugin/src/main/java/io/github/kobylynskyi/graphql/codegen/gradle/GraphQLCodegenGradleTask.java#L1022)

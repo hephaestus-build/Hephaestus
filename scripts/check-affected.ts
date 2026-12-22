@@ -87,9 +87,12 @@ const serverInputsOfTheWebapp = [
 // The docs page the server packages into its jar (`processResources` in `server/application/build.gradle.kts`):
 // the composers and Hephaestus read its feedback writing guide. Keep in step with the server filters in `cicd.yml`.
 export const FEEDBACK_WRITING_GUIDE = "docs/contributor/practice-feedback-language.mdx";
-const serverDocs = new Set([
+/** The guide, and the pages that the server's architecture tests read. */
+export const serverDocs: ReadonlySet<string> = new Set([
 	FEEDBACK_WRITING_GUIDE,
 	"docs/admin/dsms/personal-data-map.mdx",
+	"docs/contributor/api-error-handling.mdx",
+	"docs/contributor/system-design.mdx",
 	"docs/user/integrations.mdx",
 ]);
 

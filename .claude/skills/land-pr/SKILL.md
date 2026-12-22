@@ -113,8 +113,9 @@ vp run docs:build                                                  # documentati
 ```
 
 The push in step 8 runs the static checks and compiles a server change.
-The draft run in CI runs the Java test tiers.
-Do not run them here first.
+The hook runs no Java test: CI runs the tiers on the PR and in the merge group.
+Do not run a complete tier here. Run the classes that cover the change.
+After a change to a module boundary, run the affected architecture test class too.
 
 ## 7. Format
 
