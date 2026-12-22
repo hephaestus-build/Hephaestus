@@ -1,0 +1,2 @@
+# POST /workspaces/gitlab/token-validation replaces this path and says what the call does. A browser tab of the previous release cannot check a GitLab token until it reloads. The API is internal, and the extension and the plugins do not call it. .changeset/connections-final-names.md tells API clients.
+in API POST /workspaces/gitlab/preflight api path removed without deprecation

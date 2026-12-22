@@ -1,0 +1,2 @@
+# Outline calls it an API key, so GET /workspaces/{workspaceSlug}/connections/outline/api-key replaces this path. A browser tab of the previous release cannot show the state of the key until it reloads. The API is internal, and the extension and the plugins do not call it. .changeset/connections-final-names.md tells API clients.
+in API GET /workspaces/{workspaceSlug}/connections/outline/token api path removed without deprecation

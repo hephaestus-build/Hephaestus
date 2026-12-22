@@ -1,0 +1,2 @@
+# GitLab calls it an access token, so the field has that name. A browser tab of the previous release cannot list the projects for a new GitLab workspace until it reloads. The API is internal, and the extension and the plugins do not call it. .changeset/connections-final-names.md tells API clients.
+in API POST /workspaces/gitlab/projects added the new required request property `accessToken`
