@@ -141,7 +141,9 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
     @CsvSource({"true, true, true", "true, false, false", "false, true, false"})
     void shouldAnswerOnlyThroughTheQueuedConnectionOnWorkThatIsStillRead(
             boolean connected, boolean monitored, boolean current) {
-        when(connections.findActiveId(2L, IntegrationKind.GITHUB)).thenReturn(Optional.of(8L), Optional.of(9L));
+        when(connections.findActiveId(2L, IntegrationKind.GITHUB))
+                .thenReturn(Optional.of(8L))
+                .thenReturn(Optional.of(9L));
         var request = queue();
         when(connections.holdForActivity(2L, 8L)).thenReturn(connected);
         // A new connection of the same kind does not stand in for the one that brought the command.
