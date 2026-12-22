@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewListSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import java.sql.Timestamp;
 import java.sql.Types;
@@ -33,14 +34,13 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
-import java.util.stream.Collectors;
-import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.env.Environment;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -48,7 +48,6 @@ import org.springframework.jdbc.core.SqlParameterValue;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
-@Slf4j
 class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
     private static final String PINS = "SELECT DISTINCT r.practice_version_id";
     private static final ProblemQueryFilter OPEN =
@@ -73,6 +72,7 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
     @Autowired
     JdbcTemplate jdbc;
 
+    QueryPlans plans;
     ScanReportTestData.Scenario scenario;
     Review scan;
     Result file;
@@ -81,7 +81,8 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
     String slug;
 
     @BeforeEach
-    void seedScan() {
+    void seedScan(@Autowired Environment environment) {
+        plans = new QueryPlans(environment);
         scenario = data.scenario();
         scan = data.scan(scenario, ReviewStatus.COMPLETE, Instant.now().minusSeconds(60));
         ws = scan.getWorkspaceId();
@@ -200,7 +201,7 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
         var history =
                 statements.measure(() -> results.forDevelopersSince(ws, List.of(account), Instant.EPOCH, true, false));
         assertThat(history.value()).extracting(ResultFacts::id).containsExactly(file.getId());
-        candidates("developer history", history, 1, List.of(ws, account, Timestamp.from(Instant.EPOCH)));
+        candidates(history, 1, List.of(ws, account, Timestamp.from(Instant.EPOCH)));
         var all =
                 statements.measure(() -> results.forDevelopersSince(ws, List.of(account), Instant.EPOCH, false, false));
         assertThat(all.value()).extracting(ResultFacts::id).containsExactly(file.getId());
@@ -219,10 +220,10 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
         assertThat(problems.value().getTotalElements()).isEqualTo(count + 1);
         assertThat(scanProblems.value()).hasSize(count + 1);
         assertThat(proofs.value()).hasSize(count).contains(file.getId());
-        candidates("results", rows, count, List.of(ws, "{}", "{}"));
-        candidates("problems", problems, count, List.of(ws, "{}", "{}"));
-        candidates("scan problems", scanProblems, count, List.of(ws, scan.getId(), ws, scan.getId(), ws, ws));
-        candidates("scan proof", proofs, count, List.of(ws, scan.getId()));
+        candidates(rows, count, List.of(ws, "{}", "{}"));
+        candidates(problems, count, List.of(ws, "{}", "{}"));
+        candidates(scanProblems, count, List.of(ws, scan.getId(), ws, scan.getId(), ws, ws));
+        candidates(proofs, count, List.of(ws, scan.getId()));
         return List.of(rows.statements(), problems.statements(), scanProblems.statements(), proofs.statements());
     }
 
@@ -243,22 +244,20 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
         assertThat(params).doesNotContainKey("currentPins");
     }
 
-    /** Replay the SQL sent to JDBC with this fixture's parameters, so a change to the query also changes the plan. */
+    /** Plans the SQL that went to JDBC, so a change to a query is checked too. */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldExplainCandidateAndPageQueriesWithAndWithoutAPracticeFilter(boolean filtered) {
+    void shouldReadCandidatesAndPagesThroughAnIndexWithAndWithoutAPracticeFilter(boolean filtered) {
         data.repositoryPractice(scenario, scan, true);
         var practice = filtered ? slug : null;
         int expected = filtered ? 1 : 2;
-        String label = filtered ? "filtered " : "unfiltered ";
         String selected = "{" + file.getPracticeId() + "}";
-        explainSlugPages(label, practice, selected);
+        checkSlugPages(practice);
         var rows = statements.measure(() -> results.list(ws, current(practice), ResultSort.NEWEST, false, PAGE));
         var problems = statements.measure(() -> results.problems(ws, current(practice), OPEN, PAGE));
         var members = statements.measure(() -> scans.problems(scan, null, 20, open(practice)));
         var proofs = statements.measure(() ->
                 scans.proofIds(ws, List.of(scan.getId()), null, 20, filtered ? file.getPracticeId() : null, true));
-        var sourceIds = rows.value().stream().map(r -> r.getId().toString()).collect(Collectors.joining(",", "{", "}"));
         var resultArgs = new ArrayList<Object>(List.of(ws, "{}", "{}"));
         var memberArgs = new ArrayList<Object>(List.of(ws, scan.getId(), ws, scan.getId(), ws, ws));
         var proofArgs = new ArrayList<Object>(List.of(ws, scan.getId()));
@@ -267,28 +266,26 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
             memberArgs.add(selected);
             proofArgs.add(file.getPracticeId());
         }
-        explain(label + "results", rows, expected, resultArgs, "SELECT r.* FROM result", List.of(sourceIds, 20, 0L));
-        explain(label + "problems", problems, expected, resultArgs, "SELECT child.*", List.of(sourceIds, 20, 0L));
-        explain(label + "scan problems", members, expected, memberArgs, "SELECT x.*", List.of(20));
-        explain(label + "scan proof", proofs, expected, proofArgs, "SELECT DISTINCT r.id,r.id::text", List.of(20));
+        assertIndexed(rows, expected, resultArgs, "SELECT r.* FROM result");
+        assertIndexed(problems, expected, resultArgs, "SELECT child.*");
+        assertIndexed(members, expected, memberArgs, "SELECT x.*");
+        assertIndexed(proofs, expected, proofArgs, "SELECT DISTINCT r.id,r.id::text");
         if (!filtered) {
             var history = statements.measure(
                     () -> results.forDevelopersSince(ws, List.of(account), Instant.EPOCH, true, false));
-            explain(
-                    "developer history",
+            assertIndexed(
                     history,
                     1,
                     List.of(ws, account, Timestamp.from(Instant.EPOCH)),
-                    "SELECT r.id,r.workspace_id,r.review_id",
-                    List.of("{" + file.getId() + "}"));
+                    "SELECT r.id,r.workspace_id,r.review_id");
             var staff = ResultQueryFilter.ALL.forStaff(TeamContent.NONE);
             var all = statements.measure(() -> results.list(ws, staff, ResultSort.NEWEST, false, PAGE));
             assertThat(all.sql()).noneMatch(sql -> sql.contains(PINS) || sql.contains("FROM practice "));
-            plan("plain history page", sql(all, "SELECT r.* FROM result"), List.of(ws, "{}", "{}", 20, 0L));
+            assertIndexed(sql(all, "SELECT r.* FROM result"));
         }
     }
 
-    private void explainSlugPages(String label, @Nullable String practice, String selected) {
+    private void checkSlugPages(@Nullable String practice) {
         var filter = new ReviewFilterParams(null, null, null, null, practice, null, null, null, null, null);
         var reviewsPage = statements.measure(() -> scans.search(ws, filter, null, account, TeamContent.NONE, PAGE));
         var items =
@@ -301,34 +298,22 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
             assertThat(sql(items, lookup)).isEqualTo(query);
             var matches = jdbc.queryForList(query, Long.class, args.toArray());
             assertThat(matches).containsExactly(file.getPracticeId());
-            log.info("Review filter candidates practice slug size={}", matches.size());
-            plan("practice slug", query, args);
+            assertIndexed(query);
         } else {
             assertThat(reviewsPage.sql()).noneMatch(query -> query.contains(lookup));
             assertThat(items.sql()).noneMatch(query -> query.contains(lookup));
         }
-        plan(
-                label + "reviews page",
-                sql(reviewsPage, "SELECT q.* FROM review q"),
-                practice == null
-                        ? List.of(ws, account, "{}", 20, 0L)
-                        : List.of(ws, account, "{}", "{}", selected, "{}", 20, 0L));
-        plan(
-                label + "scan items page",
-                sql(items, "AS problem_count FROM review_item"),
-                practice == null ? List.of(ws, scan.getId(), 20) : List.of(ws, scan.getId(), selected, 20));
+        assertIndexed(sql(reviewsPage, "SELECT q.* FROM review q"));
+        assertIndexed(sql(items, "AS problem_count FROM review_item"));
     }
 
-    private List<Long> candidates(String label, SqlStatementCounter.Measurement<?> read, int expected, List<?> args) {
+    private void candidates(SqlStatementCounter.Measurement<?> read, int expected, List<?> args) {
         assertThat(sql(read, PINS)).contains("LIMIT " + (MAX_CANDIDATE_PINS + 1));
-        var pins = pins(read, args);
-        log.info("Review filter candidates {} size={} cap={}", label, pins.size(), MAX_CANDIDATE_PINS);
-        assertThat(pins)
+        assertThat(pins(read, args))
                 .hasSize(expected)
                 .hasSizeLessThanOrEqualTo(MAX_CANDIDATE_PINS)
                 .doesNotHaveDuplicates()
                 .contains(Objects.requireNonNull(file.getPracticeVersionId()));
-        return pins;
     }
 
     private List<Long> pins(SqlStatementCounter.Measurement<?> read, List<?> args) {
@@ -337,19 +322,15 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
                 .toList();
     }
 
-    private void explain(
-            String label,
-            SqlStatementCounter.Measurement<?> read,
-            int expected,
-            List<?> args,
-            String page,
-            List<?> tail) {
-        var pins = candidates(label, read, expected, args);
-        plan(label + " candidates", sql(read, PINS), args);
-        var pageArgs = new ArrayList<Object>(args);
-        pageArgs.add(pins.stream().map(Object::toString).collect(Collectors.joining(",", "{", "}")));
-        pageArgs.addAll(tail);
-        plan(label + " page", sql(read, page), pageArgs);
+    private void assertIndexed(SqlStatementCounter.Measurement<?> read, int expected, List<?> args, String page) {
+        candidates(read, expected, args);
+        assertIndexed(sql(read, PINS));
+        assertIndexed(sql(read, page));
+    }
+
+    /** No table is read in full because no index serves its filter. */
+    private void assertIndexed(String query) {
+        assertThat(plans.fullScans(List.of(query))).isEmpty();
     }
 
     private static String sql(SqlStatementCounter.Measurement<?> read, String fragment) {
@@ -357,13 +338,5 @@ class ReviewPracticeFiltersIntegrationTest extends BaseIntegrationTest {
                 read.sql().stream().filter(query -> query.contains(fragment)).toList();
         assertThat(matches).as(fragment).hasSize(1);
         return matches.getFirst();
-    }
-
-    private void plan(String label, String query, List<?> args) {
-        var lines = jdbc.queryForList("EXPLAIN (FORMAT TEXT) " + query, String.class, args.toArray()).stream()
-                .map(Objects::requireNonNull)
-                .toList();
-        assertThat(lines).isNotEmpty();
-        log.info("Review filter plan {}\n{}\n{}", label, query, String.join("\n", lines));
     }
 }
