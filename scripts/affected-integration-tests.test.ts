@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { BUDGET_SECONDS, affected, estimate } from "./affected-integration-tests.ts";
+import { BUDGET_SECONDS, affected, annotation, estimate } from "./affected-integration-tests.ts";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
 import type { Durations } from "./lib/integration-durations.ts";
 
@@ -40,6 +40,7 @@ void test("a changed main class selects the integration classes of its package, 
 		affected([main("reviews/review/ReviewCommandListener.java")], testFiles, new Map(), durations),
 		{
 			classes: ["de.tum.reviews.review.ReviewCommandSettlementIntegrationTest"],
+			leftOut: [],
 			repository: false,
 			seconds: 52,
 		},
@@ -83,7 +84,7 @@ void test("files outside the server application's Java sources select nothing", 
 			new Map(),
 			durations,
 		),
-		{ classes: [], repository: false, seconds: 0 },
+		{ classes: [], leftOut: [], repository: false, seconds: 0 },
 	);
 });
 
@@ -197,16 +198,34 @@ void test("the checkout selects tagged tests and Spring Data interfaces regardle
 	assert.match(select(), /^repository=false$/mu);
 });
 
-void test("classes above the time budget are left to the merge group", () => {
+void test("above the time budget only the classes that the change touches run, and the rest is named", () => {
 	const wide = Array.from({ length: BUDGET_SECONDS / 30 + 1 }, (_, index) =>
 		tests(`wide/Wide${index}IntegrationTest.java`),
 	);
-	const result = affected([main("wide/Moved.java")], wide, new Map(), durations);
-	assert.deepEqual(result.classes, []);
-	assert.ok(result.seconds > BUDGET_SECONDS);
-	assert.equal(
-		affected([main("wide/Moved.java")], wide.slice(1), new Map(), durations).classes.length,
-		BUDGET_SECONDS / 30,
-		"exactly the budget still runs",
-	);
+	const select = (changed: string[], files = wide) =>
+		affected(changed, files, new Map(), durations);
+
+	const moved = select([main("wide/Moved.java")]);
+	assert.deepEqual(moved.classes, []);
+	assert.equal(moved.leftOut.length, wide.length);
+	assert.match(annotation(moved) ?? "", /^::warning .*runs none of them.*de\.tum\.wide\.Wide0Int/u);
+
+	// A deleted class is in the change and not in the checkout.
+	const own = select([
+		main("wide/Moved.java"),
+		tests("wide/Wide3IntegrationTest.java"),
+		tests("wide/DeletedIntegrationTest.java"),
+	]);
+	assert.deepEqual(own.classes, ["de.tum.wide.Wide3IntegrationTest"]);
+	assert.equal(own.leftOut.length, wide.length - 1);
+	assert.ok(!own.leftOut.includes("de.tum.wide.Wide3IntegrationTest"));
+	assert.match(annotation(own) ?? "", /^::warning .*adds or changes \(1\)/u);
+
+	const all = select(wide);
+	assert.deepEqual(all.classes, [], "the changed classes alone are above the budget");
+	assert.equal(all.leftOut.length, wide.length);
+
+	const exact = select([main("wide/Moved.java")], wide.slice(1));
+	assert.equal(exact.classes.length, BUDGET_SECONDS / 30, "exactly the budget still runs");
+	assert.equal(annotation(exact), undefined);
 });

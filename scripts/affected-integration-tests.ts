@@ -8,8 +8,10 @@
  *
  * - `classes`: the integration classes in the package of each changed Java file of the server
  *   application, main or test, comma-separated. The `Integration (affected)` job runs them
- *   (`HEPHAESTUS_INTEGRATION_AFFECTED`). It is empty when their recorded time is above
- *   `BUDGET_SECONDS`: a change that wide is usually a move, and the merge group runs every shard on it.
+ *   (`HEPHAESTUS_INTEGRATION_AFFECTED`). When their recorded time is above `BUDGET_SECONDS`, only
+ *   the classes that the pull request itself adds or changes stay. When these are above it too, none
+ *   does. The merge group runs every class, and an annotation on the pull request names what waits
+ *   for it: a green pull request must not hide a skipped class.
  * - `repository`: whether a Spring Data repository or a fragment that one extends changed. The
  *   database tests then run on the pull request, as they do for a migration.
  *
@@ -34,9 +36,15 @@ const UNRECORDED_SECONDS = 30;
 
 export interface Affected {
 	readonly classes: readonly string[];
+	/** The classes beside the change that the time budget leaves to the merge group. */
+	readonly leftOut: readonly string[];
 	readonly repository: boolean;
-	/** The recorded seconds of the classes, with one boot of each test context they share. */
+	/** The recorded seconds of `classes` and `leftOut`, with one boot of each test context they share. */
 	readonly seconds: number;
+}
+
+function className(file: string): string {
+	return file.slice(TEST.length, -".java".length).replaceAll("/", ".");
 }
 
 /** The seconds that the classes take in one JVM, from the committed durations. */
@@ -78,13 +86,17 @@ export function affected(
 				path.posix.dirname(file.slice(file.startsWith(MAIN) ? MAIN.length : TEST.length)),
 			),
 	);
-	const classes = testFiles
+	const beside = testFiles
 		.filter((file) => file.startsWith(TEST) && file.endsWith(".java"))
 		.filter((file) => file.endsWith("IntegrationTest.java") || integrationTests.has(file))
 		.filter((file) => !excludedTests.has(file))
 		.filter((file) => packages.has(path.posix.dirname(file.slice(TEST.length))))
-		.map((file) => file.slice(TEST.length, -".java".length).replaceAll("/", "."))
+		.map(className)
 		.toSorted();
+	const own = new Set(changed.filter((file) => file.startsWith(TEST)).map(className));
+	const fits = (names: readonly string[]) => estimate(names, durations) <= BUDGET_SECONDS;
+	const classes =
+		[beside, beside.filter((name) => own.has(name))].find((names) => fits(names)) ?? [];
 	const repository = changed.some((file) => {
 		if (!file.startsWith(MAIN)) {
 			return false;
@@ -105,8 +117,26 @@ export function affected(
 		);
 		return [...repositorySources.values()].some((source) => extendsFragment.test(source));
 	});
-	const seconds = estimate(classes, durations);
-	return { classes: seconds > BUDGET_SECONDS ? [] : classes, repository, seconds };
+	return {
+		classes,
+		leftOut: beside.filter((name) => !classes.includes(name)),
+		repository,
+		seconds: estimate(beside, durations),
+	};
+}
+
+/** The workflow command that shows on the pull request what the budget left out, or none. */
+export function annotation({ classes, leftOut, seconds }: Affected): string | undefined {
+	if (leftOut.length === 0) {
+		return undefined;
+	}
+	const minutes = (seconds / 60).toFixed(1);
+	const reason = `The integration classes beside this change take about ${minutes} min, more than ${BUDGET_SECONDS / 60}.`;
+	const runs =
+		classes.length === 0
+			? "The job Integration (affected) runs none of them"
+			: `The job Integration (affected) runs only those that this pull request adds or changes (${classes.length})`;
+	return `::warning title=Integration classes not run::${reason} ${runs}. The merge group runs the rest (${leftOut.length}): ${leftOut.join(", ")}. The label ci:full runs them before the queue.`;
 }
 
 function git(...args: string[]): string[] {
@@ -189,16 +219,13 @@ function main(): void {
 		new Set(excluded),
 		new Set(integration),
 	);
-	const minutes = (result.seconds / 60).toFixed(1);
-	if (result.classes.length === 0 && result.seconds > 0) {
-		console.log(
-			`The integration classes of the changed packages take about ${minutes} min, more than ${BUDGET_SECONDS / 60}. The merge group runs them.`,
-		);
-	} else {
-		console.log(`Affected integration classes: ${result.classes.length}, about ${minutes} min`);
-		for (const name of result.classes) {
-			console.log(`  ${name}`);
-		}
+	console.log(`Affected integration classes: ${result.classes.length}`);
+	for (const name of result.classes) {
+		console.log(`  ${name}`);
+	}
+	const warning = annotation(result);
+	if (warning !== undefined) {
+		console.log(warning);
 	}
 	console.log(`A repository changed: ${result.repository}`);
 	const lines = `classes=${result.classes.join(",")}\nrepository=${result.repository}\n`;
