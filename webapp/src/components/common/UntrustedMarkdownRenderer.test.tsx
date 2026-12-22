@@ -83,6 +83,18 @@ describe("UntrustedMarkdownRenderer", () => {
 		expect(container.querySelector("img")).toBeNull();
 	});
 
+	it("shows raw HTML as its own text, so feedback cannot bring its own markup", () => {
+		const { container } = render(
+			<UntrustedMarkdownRenderer>
+				{'Before <b>bold</b> after.\n\n<form action="https://example.com"><input></form>\n\nEnd.'}
+			</UntrustedMarkdownRenderer>,
+		);
+
+		expect(container.textContent).toContain("Before <b>bold</b> after.");
+		expect(container.textContent).toContain('<form action="https://example.com"><input></form>');
+		expect(container.querySelector("b, form, input")).toBeNull();
+	});
+
 	it("fades text in only when it is new, while the answer grows or is read again", () => {
 		const shown = "First.\n\nSecond.\n\nThird";
 		const { container, rerender } = render(
