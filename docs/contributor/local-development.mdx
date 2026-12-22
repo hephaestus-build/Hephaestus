@@ -33,7 +33,7 @@ Install and configure the following tools before you attempt a local build:
 
    After `vp install`, `vp --version` prints the pinned `vite-plus`.
 
-4. **Helm CLI** – Required by `vp run check` and the pre-push hook: the tooling tests render the
+4. **Helm CLI** – Required by `vp run check`: the tooling tests render the
    chart with the real `helm` on your PATH. Install the version that
    [`.github/actions/setup-helm/action.yml`](https://github.com/hephaestus-build/Hephaestus/blob/main/.github/actions/setup-helm/action.yml)
    pins. That file is the one home of the version and its checksums. CI installs the same version.
@@ -79,9 +79,9 @@ vp run format:java:check
 ```
 
 If `vp run format` cannot find the merge base of your change with `origin/main`, it runs `format:java`.
-Otherwise, it runs `format:java` only when your change touches one of these files:
+Otherwise, it formats the changed Java sources directly, without Gradle.
+It runs `format:java` when the formatter is not in the Gradle cache, or when your change touches one of these files:
 
-- a Java source
 - a Gradle build script (`*.gradle.kts`)
 - `server/gradle/libs.versions.toml`
 - `server/buildscript-gradle.lockfile`
