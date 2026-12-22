@@ -84,7 +84,7 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
     }
 
     private void monitored(Row... rows) {
-        when(repositories.findMonitoredReaders(WORKSPACE))
+        when(repositories.findMonitoredRepositories(WORKSPACE))
                 .thenReturn(Arrays.stream(rows)
                         .map(RepositoryReadAccessAdapterTest::stored)
                         .toList());
@@ -98,6 +98,8 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
             long getId,
             long getNativeId,
             long getProviderId,
+            String getNameWithOwner,
+            @Nullable String getDefaultBranch,
             boolean getPublicOnProvider,
             boolean getPrivateOnProvider,
             @Nullable Instant getReadersListedAt)
@@ -108,6 +110,8 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
                 row.id(),
                 row.id() * 100,
                 row.providerId(),
+                "owner/repo-" + row.id(),
+                null,
                 row.isPublic(),
                 row.visibility() == Visibility.PRIVATE,
                 row.readersListedAt());

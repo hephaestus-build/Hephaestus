@@ -27,6 +27,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
 
@@ -34,6 +35,9 @@ class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
     private static final Long TEST_REPO_ID = 998279771L;
     private static final String TEST_ORG_LOGIN = "HephaestusTest";
     private static final String TEST_REPO_FULL_NAME = "HephaestusTest/TestRepository";
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     @Autowired
     private GitHubLabelProcessor processor;
@@ -115,6 +119,30 @@ class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
 
     private ProcessingContext createContext() {
         return ProcessingContext.forSync(testWorkspace.getId(), testRepository);
+    }
+
+    @Test
+    void shouldCommitTheLabelWithItsOwnProviderReferenceWhenTheOuterWriterRollsBack() {
+        var dto = new GitHubLabelDTO(123L, "LA_123", "triage", "Needs triage", "00ff00", null, null);
+        transactions.executeWithoutResult(status -> {
+            var outer = repositoryRepository.findById(testRepository.getId()).orElseThrow();
+            var context = ProcessingContext.forSync(testWorkspace.getId(), outer);
+
+            Label created = processor.process(dto, outer, context);
+
+            assertNotNull(created);
+            assertThat(created.getProvider()).isNotSameAs(outer.getProvider());
+            assertThat(created.getProvider().getId()).isEqualTo(gitProviderId());
+            status.setRollbackOnly();
+        });
+
+        var stored = labelRepository
+                .findByNativeIdAndProviderId(123L, gitProviderId())
+                .orElseThrow();
+        assertThat(stored.getRepository().getId()).isEqualTo(testRepository.getId());
+        assertThat(stored.getDescription()).isEqualTo("Needs triage");
+        assertThat(eventListener.inRepository(ScmDomainEvent.LabelCreated.class, testRepository.getId()))
+                .hasSize(1);
     }
 
     // Process (Create/Update) Tests

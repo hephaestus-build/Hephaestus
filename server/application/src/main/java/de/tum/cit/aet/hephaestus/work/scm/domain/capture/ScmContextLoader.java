@@ -4,9 +4,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.context.ConversationContextQueryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.context.ScmConversationWorkQuery;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewRepositoryPreparer.CheckoutRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamRepositorySettingsRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ContextLoadException;
@@ -21,7 +21,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
@@ -94,16 +93,18 @@ public class ScmContextLoader implements ContextLoader {
 
     @Override
     public String index(long workspaceId, long accountId) {
-        Optional<String> host = host(workspaceId);
-        List<Repository> permitted = permitted(workspaceId);
+        var projects = preparer.permittedRepositories(workspaceId).orElse(null);
+        if (projects == null) return "";
+        var host = hostOf(projects.serverUrl());
+        var permitted = permitted(workspaceId, projects);
         if (host.isEmpty() || permitted.isEmpty() || !checkouts.enabled()) {
             return "";
         }
-        List<Repository> visible = readable(workspaceId, accountId, permitted);
+        List<CheckoutRepository> visible = readable(workspaceId, accountId, permitted);
         if (visible.isEmpty()) {
             return "## repos/\n\n" + NONE_CONFIRMED + "\n";
         }
-        String review = review(visible.getFirst().getProvider().kind());
+        String review = review(projects.kind());
         StringBuilder section = new StringBuilder("## repos/\n\n")
                 .append("Repositories that `load_context` loads here, with their Git history. ")
                 .append(CONFIRMED_ONLY)
@@ -115,23 +116,23 @@ public class ScmContextLoader implements ContextLoader {
         section.append(" for another version. Then read and search the files, and use `git log`, `git show`,")
                 .append(" `git diff` and `git blame` in the repository's directory.\n\n");
         visible.stream()
-                .sorted(Comparator.comparing(Repository::getNameWithOwner))
+                .sorted(Comparator.comparing(CheckoutRepository::path))
                 .limit(LISTED_REPOSITORIES)
                 .forEach(repository -> {
                     section.append("- `")
                             .append(RepositoryLoadPath.PREFIX)
                             .append(host.get())
                             .append('/')
-                            .append(repository.getNameWithOwner())
+                            .append(repository.path())
                             .append('`');
-                    String defaultBranch = repository.getDefaultBranch();
+                    String defaultBranch = repository.defaultBranch();
                     if (defaultBranch != null) {
                         section.append(", default branch `")
                                 .append(defaultBranch)
                                 .append('`');
                     }
                     List<Integer> open = pullRequests.findNumbersByRepositoryIdAndState(
-                            repository.getId(), Issue.State.OPEN, Limit.of(LISTED_PULL_REQUESTS));
+                            repository.id(), Issue.State.OPEN, Limit.of(LISTED_PULL_REQUESTS));
                     if (!open.isEmpty() && review != null) {
                         section.append(", open: ")
                                 .append(open.stream()
@@ -155,16 +156,18 @@ public class ScmContextLoader implements ContextLoader {
     @Override
     @Transactional(readOnly = true)
     public String situation(long workspaceId, long accountId) {
-        Optional<String> host = host(workspaceId);
-        List<Repository> visible = readable(workspaceId, accountId, permitted(workspaceId));
+        var projects = preparer.permittedRepositories(workspaceId).orElse(null);
+        if (projects == null) return "";
+        var host = hostOf(projects.serverUrl());
+        var visible = readable(workspaceId, accountId, permitted(workspaceId, projects));
         if (host.isEmpty() || visible.isEmpty() || !checkouts.enabled()) {
             return "";
         }
-        String review = review(visible.getFirst().getProvider().kind());
-        Map<String, Repository> byName = new LinkedHashMap<>();
+        String review = review(projects.kind());
+        Map<String, CheckoutRepository> byName = new LinkedHashMap<>();
         visible.stream()
-                .sorted(Comparator.comparing(Repository::getNameWithOwner))
-                .forEach(repository -> byName.put(repository.getNameWithOwner(), repository));
+                .sorted(Comparator.comparing(CheckoutRepository::path))
+                .forEach(repository -> byName.put(repository.path(), repository));
         Map<String, List<Integer>> open = new LinkedHashMap<>();
         work.actors(workspaceId, accountId)
                 .filter(actors -> !actors.userIds().isEmpty())
@@ -172,7 +175,7 @@ public class ScmContextLoader implements ContextLoader {
                         workspaceId, actors.providerId(), actors.userIds(), PageRequest.of(0, SITUATION_AUTHORED)))
                 .orElse(List.of())
                 .forEach(pullRequest -> {
-                    Repository repository = pullRequest.getRepository();
+                    var repository = pullRequest.getRepository();
                     if (repository == null || !byName.containsKey(repository.getNameWithOwner())) return;
                     List<Integer> numbers =
                             open.computeIfAbsent(repository.getNameWithOwner(), ignored -> new ArrayList<>());
@@ -184,13 +187,13 @@ public class ScmContextLoader implements ContextLoader {
         int listed = 0;
         for (var entry : open.entrySet()) {
             if (listed == SITUATION_REPOSITORIES) break;
-            Repository repository = byName.get(entry.getKey());
+            var repository = byName.get(entry.getKey());
             StringBuilder item = new StringBuilder(" ")
                     .append(RepositoryLoadPath.PREFIX)
                     .append(host.get())
                     .append('/')
                     .append(entry.getKey());
-            String defaultBranch = repository == null ? null : repository.getDefaultBranch();
+            String defaultBranch = repository == null ? null : repository.defaultBranch();
             List<String> details = new ArrayList<>();
             if (defaultBranch != null) details.add("default " + defaultBranch);
             if (review != null && !entry.getValue().isEmpty()) {
@@ -212,15 +215,16 @@ public class ScmContextLoader implements ContextLoader {
     @Override
     public Loaded load(long workspaceId, long accountId, String path, BooleanSupplier abandoned) {
         RepositoryLoadPath parsed = RepositoryLoadPath.parse(path).orElseThrow(() -> notVisible(path));
-        if (!host(workspaceId).map(parsed.host()::equals).orElse(false)) {
+        var projects = preparer.permittedRepositories(workspaceId).orElseThrow(() -> notVisible(path));
+        if (!hostOf(projects.serverUrl()).map(parsed.host()::equals).orElse(false)) {
             throw notVisible(path);
         }
-        Repository repository = readable(workspaceId, accountId, permitted(workspaceId)).stream()
-                .filter(candidate -> candidate.getNameWithOwner().equals(parsed.repository()))
+        var repository = readable(workspaceId, accountId, permitted(workspaceId, projects)).stream()
+                .filter(candidate -> candidate.path().equals(parsed.repository()))
                 .findFirst()
                 .orElseThrow(() -> notVisible(path));
         String asked = parsed.ref();
-        String defaultBranch = repository.getDefaultBranch();
+        String defaultBranch = repository.defaultBranch();
         String ref;
         if (asked != null) {
             ref = asked;
@@ -253,7 +257,7 @@ public class ScmContextLoader implements ContextLoader {
         String sha = checkout.head();
         String cite = "@" + sha.substring(0, 7);
         String folderPath = parsed.folderPath();
-        long repositoryId = Objects.requireNonNull(repository.getId(), "A mirrored repository has an id");
+        long repositoryId = repository.id();
         return new Loaded() {
             @Override
             public String path() {
@@ -304,27 +308,21 @@ public class ScmContextLoader implements ContextLoader {
     }
 
     /** The repositories the workspace may read: monitored on an active connection, and hidden by no team. */
-    private List<Repository> permitted(long workspaceId) {
+    private List<CheckoutRepository> permitted(
+            long workspaceId, ReviewRepositoryPreparer.PermittedRepositories projects) {
         Set<Long> hidden = Set.copyOf(teamRepositorySettings.findHiddenRepositoryIdsByWorkspace(workspaceId));
-        return preparer.permittedRepositories(workspaceId).stream()
-                .filter(repository -> !hidden.contains(repository.getId()))
+        return projects.repositories().stream()
+                .filter(repository -> !hidden.contains(repository.id()))
                 .toList();
     }
 
     /** Those of {@code permitted} that the developer is confirmed to read: a load brings everyone's work with it. */
-    private List<Repository> readable(long workspaceId, long accountId, List<Repository> permitted) {
+    private List<CheckoutRepository> readable(long workspaceId, long accountId, List<CheckoutRepository> permitted) {
         Set<Long> confirmed = access.confirmedForAll(
-                workspaceId, permitted.stream().map(Repository::getId).toList(), () -> List.of(accountId));
+                workspaceId, permitted.stream().map(CheckoutRepository::id).toList(), () -> List.of(accountId));
         return permitted.stream()
-                .filter(repository -> confirmed.contains(repository.getId()))
+                .filter(repository -> confirmed.contains(repository.id()))
                 .toList();
-    }
-
-    /** The host of the workspace's provider server, as the folder names it. */
-    private Optional<String> host(long workspaceId) {
-        return preparer.activeTokenSource(workspaceId)
-                .flatMap(source -> source.serverUrl(workspaceId))
-                .flatMap(ScmContextLoader::hostOf);
     }
 
     static Optional<String> hostOf(String serverUrl) {
