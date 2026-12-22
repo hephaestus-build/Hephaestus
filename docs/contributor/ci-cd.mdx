@@ -949,7 +949,7 @@ credential is still `GITHUB_TOKEN`, so these commits start no further workflow r
 | `setup-caches`                 | Sets up the JDK from `.java-version`, validates the wrapper and uses the official Gradle action for dependency and build caches. The trusted package job publishes caches. Consumers are read-only                                                                                                                                                                                                                                                     |
 | `restore-server-build`         | Downloads and validates the packaged JARs, compiled tests and resources. Outputs the executable JAR path without recompiling or installing local artifacts                                                                                                                                                                                                                                                                                             |
 | `download-artifact-retry` | Downloads one artifact by name or ID in up to three attempts, with a minimum speed and a time limit for each. Checks the digest that GitHub recorded |
-| `postgres-image` | Makes the database image available under a local tag. It pulls the image published for the base commit, or builds `docker/postgres` when the run changed it or no image is published. `start` runs right after checkout, in the background, so the pull overlaps the setup steps. `wait` runs before the first database step and fails if the resolution failed |
+| `postgres-image` | Makes the database image available under a local tag. It pulls the image published for the base commit. In a merge group, that is the commit where the group leaves `main`. It builds `docker/postgres` when the run changed it or no image is published. The PostgreSQL drills job also builds it when the run changed this action or another input of the drills. `start` runs right after checkout, in the background, so the pull overlaps the setup steps. `wait` runs before the first database step and fails if the resolution failed |
 | `setup-browsers`               | Pulls the digest-pinned Playwright image that matches the package version                                                                                                                                                                                                                                                                                                                                                                |
 | `setup-release-security-tools` | Installs Cosign, Trivy, and optionally Syft and Grype with its newest database or the one in the [advisory snapshot](./vulnerability-remediation.mdx#advisory-snapshot)                                                                                                                                                                                                                                                                                                                                                                                  |
 | `download-trivy-db`            | Downloads the newest database with retries and mirror fallback, or the committed [advisory snapshot](./vulnerability-remediation.mdx#advisory-snapshot), or restores the CI run's immutable advisory artifact. Checks freshness at consumption and records metadata as requested — [database identity](./vulnerability-remediation.mdx#advisory-database-identity) owns the rerun contract                                                                                                                                                                          |
@@ -1599,7 +1599,7 @@ A pull request from a fork has no secret, so a login of our own cannot fix this 
 CI therefore reads Docker Hub anonymously, and asks it as little as possible.
 `setup-toolchain` and the image build run the `docker-hub-mirror` action first, which runs `docker logout`.
 Only that bare form removes the runner's `https://index.docker.io/v1/` entry.
-CI then reads Docker Hub images in three ways:
+CI then reads Docker Hub images in these ways:
 
 1. The `pinned-images` action loads the digest-pinned images that a job runs from the Actions cache.
    Only a run on `main` writes that cache.
@@ -1617,6 +1617,9 @@ CI then reads Docker Hub images in three ways:
 4. Each CI `k3d cluster create` passes the action's `k3s-registries.yaml` with `--registry-config`.
    The cluster's containerd then reads Docker Hub images through `mirror.gcr.io` first and Docker Hub second.
    This covers the k3s system images and the images that the legs run in the cluster.
+5. A database job pulls the PostgreSQL image that a commit on `main` published, from GHCR.
+   Only when there is none, or when the run changed the image, does the `postgres-image` action build it.
+   It then pulls the base image from `mirror.gcr.io` and gives the build that copy. Without that copy, the build reads Docker Hub.
 
 | Image | Job | Path |
 | --- | --- | --- |
@@ -1630,6 +1633,7 @@ CI then reads Docker Hub images in three ways:
 | `rancher/k3s` | The k3d legs and the chart upgrade | Cache. An arm64 leg pulls with backoff: the warm job runs on amd64 |
 | Images in a k3d cluster | The k3d legs and the chart upgrade | containerd: mirror, then Docker Hub |
 | The Dockerfiles' base images | Images | BuildKit: mirror, then Docker Hub |
+| The PostgreSQL image's base | The database jobs, when no published image fits | Mirror, then Docker Hub |
 | Any other Docker Hub image that dockerd pulls | Every job after `setup-toolchain` | Docker Hub |
 
 The integration jobs set `TESTCONTAINERS_RYUK_DISABLED`, so Testcontainers starts no Ryuk and pulls no `testcontainers/ryuk` image.

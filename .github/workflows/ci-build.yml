@@ -302,7 +302,9 @@ jobs:
         with:
           phase: start
           base-sha: ${{ inputs.postgres_base_sha }}
-          image-changed: ${{ inputs.postgres_image_changed }}
+          # A change to what the drills read includes the action itself. This job then builds the image, so the
+          # action's build runs before a merge group needs it.
+          image-changed: ${{ inputs.drill_inputs_changed == 'true' && 'true' || inputs.postgres_image_changed }}
           tag: hephaestus-postgres:ci
       - uses: ./.github/actions/setup-toolchain
         with:

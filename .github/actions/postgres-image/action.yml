@@ -52,7 +52,15 @@ runs:
           if [ "$IMAGE_CHANGED" != "true" ] && timeout 2m docker pull "$source"; then
             docker tag "$source" "$TAG" || status=$?
           else
-            docker build -t "$TAG" docker/postgres || status=$?
+            # dockerd has no registry mirror, so this names the mirror's copy of the base image, of the same
+            # digest. Without that copy, the build reads Docker Hub.
+            base="$(sed -n 's/^FROM \(postgres:[^ ]*\) .*/\1/p' docker/postgres/Dockerfile)"
+            mirrored="mirror.gcr.io/library/$base"
+            context=()
+            if timeout 2m docker pull "$mirrored"; then
+              context=(--build-context "$base=docker-image://$mirrored")
+            fi
+            docker build "${context[@]}" -t "$TAG" docker/postgres || status=$?
           fi
           echo "$status" >"$dir/status"
         ) </dev/null >"$dir/log" 2>&1 &

@@ -658,6 +658,98 @@ function dockerHub(image: string): boolean {
 	return head === "" || head === "docker.io" || (!/[.:]/u.test(head) && head !== "localhost");
 }
 
+await test(
+	"a database job pulls the published PostgreSQL image, or builds it on the mirror's base",
+	runnerStepsOnly,
+	async () => {
+		const action = parseDocument(
+			await readFile(".github/actions/postgres-image/action.yml", "utf8"),
+		);
+		const start = action.getIn(["runs", "steps", 0, "run"]);
+		const wait = action.getIn(["runs", "steps", 1, "run"]);
+		assert.ok(typeof start === "string" && typeof wait === "string");
+		const dockerfile = await readFile("docker/postgres/Dockerfile", "utf8");
+		const base = /^FROM (?<base>\S+@sha256:[a-f0-9]{64}) AS /mu.exec(dockerfile)?.groups?.base;
+		assert.ok(base !== undefined);
+		const published = "pull ghcr.io/hephaestus-build/postgres:base";
+		const mirrored = `mirror.gcr.io/library/${base}`;
+		const build = "-t postgres:ci docker/postgres";
+		// `served` is what the stub registry answers a pull for.
+		for (const [served, changed, expected] of [
+			["ghcr.io", "false", [published, "tag ghcr.io/hephaestus-build/postgres:base postgres:ci"]],
+			[
+				"mirror.gcr.io",
+				"false",
+				[
+					published,
+					`pull ${mirrored}`,
+					`build --build-context ${base}=docker-image://${mirrored} ${build}`,
+				],
+			],
+			[
+				"ghcr.io mirror.gcr.io",
+				"true",
+				[`pull ${mirrored}`, `build --build-context ${base}=docker-image://${mirrored} ${build}`],
+			],
+			["none", "false", [published, `pull ${mirrored}`, `build ${build}`]],
+		] as const) {
+			const directory = await mkdtemp(path.join(tmpdir(), "postgres-image-"));
+			const calls = path.join(directory, "calls");
+			for (const [tool, body] of [
+				[
+					"docker",
+					`echo "$*" >> "$CALLS"\n[ "$1" != pull ] && exit 0\ncase " $SERVED " in *" \${2%%/*} "*) exit 0;; esac\nexit 1`,
+				],
+				["timeout", 'shift\nexec "$@"'],
+				// macOS has no flock. The wait step then runs after the status is there.
+				[
+					"flock",
+					`[ "$1" = 9 ] || until [ -e "$RUNNER_TEMP/postgres-image/status" ]; do sleep 0.05; done`,
+				],
+			] as const) {
+				await writeFile(path.join(directory, tool), `#!/bin/sh\n${body}\n`);
+				await chmod(path.join(directory, tool), 0o755);
+			}
+			const environment = {
+				BASE_SHA: "base",
+				CALLS: calls,
+				IMAGE_CHANGED: changed,
+				PATH: `${directory}${path.delimiter}${process.env.PATH ?? ""}`,
+				RUNNER_TEMP: directory,
+				SERVED: served,
+				TAG: "postgres:ci",
+			};
+			const started = await runStep(start, environment);
+			assert.equal(started.failed, false, started.diagnosis);
+			const waited = await runStep(wait, environment);
+			assert.equal(waited.failed, false, waited.diagnosis);
+			const recorded = await readFile(calls, "utf8");
+			assert.deepEqual(recorded.trim().split("\n"), expected, served);
+		}
+		// A group behind another one has a parent that is not on main and has no published image.
+		const caller = await readFile(".github/workflows/cicd.yml", "utf8");
+		const bases = [...caller.matchAll(/^ +postgres_base_sha: (?<base>.+)$/gmu)];
+		assert.equal(bases.length, 3);
+		for (const match of bases) {
+			assert.match(
+				String(match.groups?.base),
+				/needs\.detect-changes\.outputs\.merge-group-base \|\| github\.sha/u,
+			);
+		}
+		// The other database jobs pull, so only this one runs the build when the action changes.
+		const drills = parseDocument(await readFile(".github/workflows/ci-build.yml", "utf8"));
+		assert.match(
+			String(
+				step(drills, ["jobs", "postgres-drill"], "./.github/actions/postgres-image").get(
+					"image-changed",
+				),
+			),
+			/inputs\.drill_inputs_changed == 'true' && 'true' \|\| inputs\.postgres_image_changed/u,
+		);
+		assert.match(pathFilter(caller, "postgres-drill"), /\.github\/actions\/postgres-image\/\*\*/u);
+	},
+);
+
 // docs/contributor/ci-cd.mdx § Docker Hub images: Docker Hub refuses anonymous reads in bursts.
 await test("CI reads Docker Hub images from the cache or through the mirror", async () => {
 	const toolchain = parseDocument(
