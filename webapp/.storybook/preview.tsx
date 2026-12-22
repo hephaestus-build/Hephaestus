@@ -22,6 +22,7 @@ import { clearAllMocks, configure, type MockInstance, sb, spyOn } from "storyboo
 import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
 import { ToastHost } from "@/components/ui/ToastHost";
 import { ROUTER_SEARCH } from "@/lib/router-search";
+import { toast } from "@/lib/toast";
 import { handlers } from "@/mocks/handlers";
 import { ThemeProvider } from "@/runtime/theme/ThemeContext";
 import { ANIMATION_TIME_ATTRIBUTE } from "@/stories/animation-time";
@@ -227,6 +228,11 @@ const beforeEachStory = () => {
 	for (const region of document.querySelectorAll("[data-ui-sdk-announcer]")) {
 		region.remove();
 	}
+	// An error stays until the reader closes it, and every story shares the toast queue. Left open, it adds
+	// its button and its list item to the stories that follow.
+	return () => {
+		toast.dismiss();
+	};
 };
 
 const afterEachStory = () => {

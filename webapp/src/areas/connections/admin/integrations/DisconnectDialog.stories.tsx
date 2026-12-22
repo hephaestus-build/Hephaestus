@@ -24,9 +24,6 @@ const meta = preview.meta({
 	component: DisconnectDialog,
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
-	beforeEach: () => () => {
-		toast.dismiss();
-	},
 	args: {
 		target,
 		tool: "GITLAB",
