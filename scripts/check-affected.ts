@@ -342,13 +342,13 @@ function main(): void {
 		console.log("Complete local quality gate passed.");
 	} else {
 		console.log(
-			"Affected checks passed. The complete local gate has not run; the pre-push hook and CI check the change next.",
+			"Affected checks passed. The complete local gate has not run; CI checks the change next.",
 		);
 	}
 }
 
 if (import.meta.main) {
-	// The pre-push hook repeats these checks; say so when Git would skip it.
+	// Say so when Git would skip the pre-push hook.
 	const warning = missingHooksWarning();
 	if (warning !== undefined) {
 		process.stderr.write(warning);
