@@ -40,7 +40,7 @@ await test("a paragraph or segment break in the text becomes a space, as the iso
 	}
 });
 
-await test("a break after an isolate that the text leaves open does not close that isolate", () => {
+await test("a break inside an isolate of the text does not close that isolate", () => {
 	assert.equal(isolated(`x${FSI}\n${RLO}y`), `${FSI}x${FSI} ${RLO}y${PDI}${PDI}`);
 	assert.equal(isolated(`x${FSI}\ty${PDI}z`), `${FSI}x${FSI} y${PDI}z${PDI}`);
 });

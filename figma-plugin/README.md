@@ -63,12 +63,13 @@ If Hephaestus asks you to review a notice, open it in your browser. After you fi
    When a table has headers, the panel shows your choices above **Review selection and headers**. Open it to change them.
 2. Under **Team**, choose your team. The list shows your teams across workspaces.
    With one team, it is already chosen. With several, **Get feedback** stays off until you choose one.
-   The plugin never picks a team from the file.
-3. If the team has earlier work, **Save the selection as** starts at **Choose where the work goes**.
+   When the **Review with Hephaestus** button opens feedback, the panel chooses the team of that feedback.
+   Nothing else in the file picks a team.
+3. If the panel finds earlier work of the team, **Save the selection as** starts at **Choose where the work goes**.
    **Get feedback** then stays off until you choose **New work** or a new version of earlier work.
-   If the team has no earlier work, the field does not show, and the plugin saves the selection as new work.
+   If the panel finds none, the field is hidden at first. The plugin then saves the selection as new work.
    After the plugin stores new work, the panel chooses that work, so the next submission is its next version.
-   When the **Review with Hephaestus** button opens feedback, the panel chooses the work that the feedback is about.
+   When the **Review with Hephaestus** button opens feedback, the panel also chooses the work of that feedback.
    The plugin chooses no other work for you.
 4. Choose **Get feedback**. The plugin sends exactly the previewed selection, then asks Hephaestus to review it.
    The button is off while the preview is missing or too large. After a change of the selection or of a choice, it stays off until the new preview shows.
