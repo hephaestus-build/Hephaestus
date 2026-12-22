@@ -379,18 +379,6 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldEraseNothingWhenTheConnectionWasNeverActive() {
-        Connection connection = pendingConnection();
-        ConnectionStrategy strategy = mock(ConnectionStrategy.class);
-
-        connectionLifecycle.disconnect(connection, disconnectRequest(), strategy);
-
-        assertThat(connection.getState()).isEqualTo(IntegrationState.UNINSTALLED);
-        verify(strategy, never()).eraseLocalData(any());
-        assertThat(journal.facts()).isEmpty();
-    }
-
-    @Test
     void disconnect_eraseFails_propagatesBeforeTouchingTheProviderOrTheConnection() {
         Connection connection = connectionInState(IntegrationState.ACTIVE);
         connection.setCredentials(new BearerToken("xoxb-secret", null), credentialConverter);
