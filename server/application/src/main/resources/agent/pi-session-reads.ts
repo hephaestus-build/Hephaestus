@@ -1087,6 +1087,23 @@ export interface UnreadCheckoutClaim {
 }
 
 /**
+ * What to ask a scan whose result says that the repository lacks something beyond its cited lines. A scan reads files
+ * and cannot search them, so no evidence can back the claim. `ReviewOutputService.java` decides the same at admission.
+ */
+export function scanAbsenceClaim(submission: AbsenceCheckInput): string | undefined {
+	// A could-not-determine result says nothing about the work.
+	if (submission.outcome === "COULD_NOT_DETERMINE") {
+		return undefined;
+	}
+	const claim = textsOf(submission)
+		.flatMap((text) => text.split(CLAUSE_END))
+		.find(claimed);
+	return claim === undefined
+		? undefined
+		: `this result says the repository lacks something beyond the cited lines: "${claim}", but a scan cannot search the repository, so nothing can show that. Remove that claim and keep only what the cited lines show, then submit again.`;
+}
+
+/**
  * A submission whose search for something missing, or whose ruling-out of a prerequisite, names the repository tree
  * needs a search of the whole checkout in this session: a complete read of one file is a complete source of that file,
  * not of the tree (ADR 0064 § Absence). A submission of a review that reads a checkout, whose words say the repository

@@ -65,6 +65,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EmptySource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -337,6 +338,30 @@ class ScanAdmissionTest extends BaseUnitTest {
             assertThat(result.outcome()).isEqualTo(ResultOutcome.MET);
         });
         assertThat(Objects.requireNonNull(job.getCapture()).path("withheld")).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "MET, No other file handles this failure., CONSULTED_SOURCE_UNREAD",
+        "MET, The repository defines no such helper., CONSULTED_SOURCE_UNREAD",
+        "MET, The file handles no other failure.,",
+        "COULD_NOT_DETERMINE, No other file handles this failure.,"
+    })
+    void shouldWithholdAScanResultThatSaysWhatTheRepositoryLacks(
+            ResultOutcome outcome, String explanation, @Nullable CandidateRefusal refusal) {
+        var receipts = List.of(receipt(ASSIGNED, COMMIT, ReadReceiptStatus.COMPLETE, DIGEST));
+        var candidate = candidate(receipts);
+        candidate.put("outcome", outcome.name()).put("explanation", explanation);
+        if (outcome == ResultOutcome.COULD_NOT_DETERMINE)
+            candidate
+                    .withObject("evidence")
+                    .putArray("openQuestions")
+                    .addObject()
+                    .put("openQuestion", "Does the caller handle the failure?")
+                    .put("wouldSettleIt", "The caller");
+        admit(candidate, receipts);
+        if (refusal == null) assertThat(admitted()).singleElement();
+        else assertWithheld(refusal);
     }
 
     @Test

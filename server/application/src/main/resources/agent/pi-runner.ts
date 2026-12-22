@@ -170,6 +170,7 @@ import {
 	REPAIR_LIMIT,
 	type SessionReads,
 	insideRoot,
+	scanAbsenceClaim,
 	unreadCheckoutClaim,
 } from "./pi-session-reads.ts";
 import { openRunSession } from "./pi-session.ts";
@@ -1496,6 +1497,12 @@ async function runReview(): Promise<void> {
 			reads.proveSearches(async (root, claims) => proveSearches(root, claims, { signal })),
 		);
 		const coverage = measureCoverage(citations);
+		const beyondTheFile =
+			scan && !askedAboutCheckout.has(slug) ? scanAbsenceClaim(submission) : undefined;
+		if (beyondTheFile !== undefined) {
+			askedAboutCheckout.add(slug);
+			throw new UnreadEvidenceError(beyondTheFile);
+		}
 		// A scan's search covers its assigned file, which it must read whole.
 		const unread = scan
 			? undefined

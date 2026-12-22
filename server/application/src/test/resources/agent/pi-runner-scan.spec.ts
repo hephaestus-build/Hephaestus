@@ -296,6 +296,51 @@ for (const [readContext, collision] of [
 	});
 }
 
+for (const corrected of [true, false]) {
+	void test(`a scan is asked once to drop a claim about what the repository lacks (corrected=${corrected})`, async (t) => {
+		const cwd = realpathSync(mkdtempSync(path.join(tmpdir(), "pi-scan-absence-")));
+		t.after(() => rmSync(cwd, { recursive: true, force: true }));
+		const commit = stageScan(cwd);
+		const claim = {
+			outcome: "MET",
+			summary: "The file is clear",
+			explanation: "No other file handles this failure.",
+			citations: [
+				{
+					sourceKind: "scm.repository.tree",
+					sourcePath: SOURCE_PATH,
+					path: FILE,
+					commit,
+					startLine: 1,
+					endLine: 1,
+					quote: "insecure();",
+				},
+			],
+			evidence: {},
+		};
+		const next = corrected ? { ...claim, explanation: "The file holds one call." } : claim;
+		const exit = await runRunner(
+			cwd,
+			{},
+			{
+				PI_HOST_SCAN_PATH: FILE,
+				PI_HOST_SESSION_CANDIDATE: JSON.stringify(claim),
+				PI_HOST_SESSION_CORRECTION: JSON.stringify(next),
+			},
+		);
+		assert.equal(exit.status, 0, exit.stderr);
+		assert.equal(
+			toldTheModel(cwd).split("a scan cannot search the repository").length - 1,
+			1,
+			exit.stderr,
+		);
+		const results = field(field(capturedLines(cwd, "staging")[0], "body"), "results");
+		assert.ok(Array.isArray(results));
+		// Admission decides on a claim that the session keeps.
+		assert.equal(field(field(results[0], "candidate"), "explanation"), next.explanation);
+	});
+}
+
 for (const [fieldName, value] of [
 	["path", "Other.ts"],
 	["blobId", "d".repeat(40)],
