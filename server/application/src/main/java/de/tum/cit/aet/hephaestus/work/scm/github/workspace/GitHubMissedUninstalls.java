@@ -1,0 +1,149 @@
+package de.tum.cit.aet.hephaestus.work.scm.github.workspace;
+
+import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries.ConnectedInstallation;
+import de.tum.cit.aet.hephaestus.connections.spi.ProvisioningListener;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService.AppInstallation;
+import de.tum.cit.aet.hephaestus.work.scm.github.metrics.GitHubMetrics;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+/**
+ * Finds the uninstalls whose event never arrived: GitHub reports an uninstall once, and a workspace without its app
+ * would look active for ever. Each day, every connected installation is compared with the list that GitHub gives this
+ * app. A missing one is treated like the lost event, once GitHub also answers a direct lookup with “not found”.
+ *
+ * <p>A connection of another or an unknown app is left out, because GitHub answers “not found” for an installation
+ * that is not of this app. One run closes at most a tenth of the compared installations, and at least one, so a wrong
+ * answer of GitHub cannot close all workspaces.
+ */
+@Component
+@ConditionalOnServerRole
+@WorkspaceAgnostic("Compares the GitHub installations of all workspaces with those of the app")
+class GitHubMissedUninstalls {
+    private static final Logger log = LoggerFactory.getLogger(GitHubMissedUninstalls.class);
+    private static final int LARGEST_SHARE = 10;
+
+    private final GitHubAppTokenService tokens;
+    private final ConnectionQueries connections;
+    private final ProvisioningListener provisioning;
+    private final Map<Result, Counter> results = new EnumMap<>(Result.class);
+
+    enum Result {
+        COMPLETED,
+        /** More installations are missing than one run closes. */
+        LIMITED,
+        FAILED
+    }
+
+    GitHubMissedUninstalls(
+            GitHubAppTokenService tokens,
+            ConnectionQueries connections,
+            ProvisioningListener provisioning,
+            MeterRegistry meters) {
+        this.tokens = tokens;
+        this.connections = connections;
+        this.provisioning = provisioning;
+        for (Result result : Result.values()) {
+            results.put(
+                    result,
+                    Counter.builder(GitHubMetrics.GITHUB_UNINSTALL_CHECKS_TOTAL)
+                            .description("Daily comparisons of the connected installations with GitHub")
+                            .tag("result", result.name().toLowerCase(Locale.ROOT))
+                            .register(meters));
+        }
+    }
+
+    // Before the daily erasure of closed workspaces, which reads GitHub in the same way.
+    @Scheduled(cron = "0 45 3 * * *")
+    @SchedulerLock(name = "github-missed-uninstalls", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
+    public void closeMissed() {
+        if (!tokens.isConfigured()) return;
+        try {
+            compare().forEach(this::count);
+        } catch (RuntimeException e) {
+            log.warn(
+                    "GitHub uninstall check failed, the next run tries again: errorType={}",
+                    e.getClass().getName());
+            count(Result.FAILED);
+        }
+    }
+
+    /** @return completed, or everything that kept the run from completing */
+    private Set<Result> compare() {
+        // Read before GitHub's list, so an installation that is connected meanwhile is not compared with an older list.
+        Set<Long> connected = connections.findConnectedInstallations().stream()
+                .filter(installation -> Objects.equals(installation.appId(), tokens.getConfiguredAppId()))
+                .map(ConnectedInstallation::installationId)
+                .collect(Collectors.toSet());
+        Set<Long> present =
+                tokens.installations().stream().map(AppInstallation::id).collect(Collectors.toSet());
+        List<Long> missing = connected.stream()
+                .filter(installationId -> !present.contains(installationId))
+                .filter(this::deleted)
+                .sorted()
+                .toList();
+        int limit = Math.max(1, connected.size() / LARGEST_SHARE);
+        int closed = 0;
+        Set<Result> incomplete = EnumSet.noneOf(Result.class);
+        for (long installationId : missing) {
+            if (closed == limit) {
+                log.warn(
+                        "GitHub uninstall check reached its limit: missing={}, compared={}, limit={}",
+                        missing.size(),
+                        connected.size(),
+                        limit);
+                incomplete.add(Result.LIMITED);
+                break;
+            }
+            // One that cannot close does not count, or it would hold back the others each day.
+            if (close(installationId)) closed++;
+            else incomplete.add(Result.FAILED);
+        }
+        return incomplete.isEmpty() ? Set.of(Result.COMPLETED) : incomplete;
+    }
+
+    private boolean close(long installationId) {
+        try {
+            log.warn("Closing the workspace of a missed GitHub uninstall: installationId={}", installationId);
+            provisioning.onInstallationDeleted(installationId);
+            return true;
+        } catch (RuntimeException e) {
+            log.warn(
+                    "Could not close the workspace of a missed GitHub uninstall: installationId={}, errorType={}",
+                    installationId,
+                    e.getClass().getName());
+            return false;
+        }
+    }
+
+    private void count(Result result) {
+        Objects.requireNonNull(results.get(result)).increment();
+    }
+
+    private boolean deleted(long installationId) {
+        try {
+            tokens.installation(installationId);
+            return false;
+        } catch (InstallationNotFoundException e) {
+            return true;
+        }
+    }
+}

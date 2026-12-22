@@ -61,6 +61,21 @@ public class ConnectionQuery
     }
 
     @Override
+    @WorkspaceAgnostic("Compares the installations of all workspaces with GitHub; reads no workspace content")
+    public List<ConnectedInstallation> findConnectedInstallations() {
+        return connections
+                .findAllByKindAndStateIn(
+                        IntegrationKind.GITHUB, List.of(IntegrationState.ACTIVE, IntegrationState.SUSPENDED))
+                .stream()
+                .map(Connection::getConfig)
+                .filter(ConnectionConfig.GitHubAppConfig.class::isInstance)
+                .map(ConnectionConfig.GitHubAppConfig.class::cast)
+                .filter(app -> app.installationId() != null)
+                .map(app -> new ConnectedInstallation(Objects.requireNonNull(app.installationId()), app.appId()))
+                .toList();
+    }
+
+    @Override
     @WorkspaceAgnostic("Enumerates subscribed workspaces; each subscriber check binds its workspace")
     public List<Long> findWorkspaceIdsByKindAndState(IntegrationKind kind, IntegrationState state) {
         return connections.findWorkspaceIdsByKindAndState(kind, state);

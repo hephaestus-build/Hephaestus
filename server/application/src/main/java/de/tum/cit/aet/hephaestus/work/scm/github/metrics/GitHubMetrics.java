@@ -16,6 +16,9 @@ public final class GitHubMetrics {
     public static final String GITHUB_APP_SUBSCRIPTION_DRIFT = "github.app.subscription.drift";
     public static final String GITHUB_WEBHOOK_UNRECOVERED = "github.webhook.unrecovered";
     public static final String GITHUB_WEBHOOK_REDELIVERY_POSITION_AGE = "github.webhook.redelivery.position.age";
+    /** Daily comparisons of the connected installations with GitHub, by result. */
+    public static final String GITHUB_UNINSTALL_CHECKS_TOTAL = "github.uninstall.checks.total";
+
     public static final String GITHUB_MISFILED_WORK = "github.misfiled.work";
 
     private GitHubMetrics() {}

@@ -449,15 +449,20 @@ public class ConnectionService {
                     return connectionRepository.save(fresh);
                 });
 
-        // Refresh accountLogin/orgLogin if renamed since first bind.
-        if (accountLogin != null
-                && !accountLogin.isBlank()
-                && connection.getConfig() instanceof ConnectionConfig.GitHubAppConfig current
-                && !accountLogin.equals(current.orgLogin())) {
-            connection.setConfig(new ConnectionConfig.GitHubAppConfig(
-                    installationId, appId, accountLogin, current.serverUrl(), current.enabledStreams()));
-            connection.setDisplayName(accountLogin);
-            connection = connectionRepository.save(connection);
+        // Refresh the login after a rename, and record the app on a connection from before the config had it.
+        if (connection.getConfig() instanceof ConnectionConfig.GitHubAppConfig current) {
+            boolean renamed =
+                    accountLogin != null && !accountLogin.isBlank() && !accountLogin.equals(current.orgLogin());
+            if (renamed || current.appId() == null) {
+                connection.setConfig(new ConnectionConfig.GitHubAppConfig(
+                        installationId,
+                        appId,
+                        renamed ? accountLogin : current.orgLogin(),
+                        current.serverUrl(),
+                        current.enabledStreams()));
+                if (renamed) connection.setDisplayName(accountLogin);
+                connection = connectionRepository.save(connection);
+            }
         }
         if (suspended) return false;
 

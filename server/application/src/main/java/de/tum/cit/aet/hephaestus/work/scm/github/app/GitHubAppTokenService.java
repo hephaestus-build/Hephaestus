@@ -31,6 +31,7 @@ import java.security.interfaces.RSAPrivateKey;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Date;
 import java.util.List;
@@ -443,17 +444,17 @@ public class GitHubAppTokenService implements CapabilityImplementation {
     }
 
     /**
-     * Whether this App has an installation on the GitHub account with this id, read with the App JWT. The account id
-     * stays when an organization or a person changes the login.
+     * Every installation of this App, suspended ones too, read with the App JWT.
      *
-     * @throws UncheckedIOException if GitHub gives no answer
+     * @throws UncheckedIOException if GitHub does not answer for every page
      */
-    public boolean installedOnAccount(long accountId) {
+    public List<AppInstallation> installations() {
         if (!isConfigured()) {
             throw new IllegalStateException("GitHub App credentials not configured.");
         }
         try {
             String appJwt = generateAppJWT();
+            List<AppInstallation> all = new ArrayList<>();
             for (int page = 1; ; page++) {
                 List<AppInstallation> installations = webClient
                         .get()
@@ -463,12 +464,9 @@ public class GitHubAppTokenService implements CapabilityImplementation {
                         .bodyToFlux(AppInstallation.class)
                         .collectList()
                         .block();
-                if (installations == null || installations.isEmpty()) return false;
-                for (AppInstallation installation : installations) {
-                    AppInstallation.Account account = installation.account();
-                    if (account != null && account.id() == accountId) return true;
-                }
-                if (installations.size() < INSTALLATIONS_PAGE_SIZE) return false;
+                if (installations == null) return all;
+                all.addAll(installations);
+                if (installations.size() < INSTALLATIONS_PAGE_SIZE) return all;
             }
         } catch (WebClientResponseException e) {
             throw new UncheckedIOException(
@@ -476,6 +474,18 @@ public class GitHubAppTokenService implements CapabilityImplementation {
         } catch (RuntimeException e) {
             throw new UncheckedIOException(new IOException("GitHub error listing the installations of this App", e));
         }
+    }
+
+    /**
+     * Whether this App has an installation on the GitHub account with this id. The account id stays when an
+     * organization or a person changes the login.
+     *
+     * @throws UncheckedIOException if GitHub does not answer for every page
+     */
+    public boolean installedOnAccount(long accountId) {
+        return installations().stream()
+                .map(AppInstallation::account)
+                .anyMatch(account -> account != null && account.id() == accountId);
     }
 
     /** Deletes an installation with the App JWT. A missing installation is already deleted. */

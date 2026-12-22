@@ -172,6 +172,14 @@ If a delivery fails, read [GitHub deliveries return `401`](./troubleshooting#git
 
 Uninstall the App on GitHub to remove its access.
 Hephaestus then closes the workspace that uses that installation.
+Sometimes the message of GitHub about it does not arrive.
+Then the daily check at 03:45 server time finds the missing installation and closes the workspace.
+The check asks GitHub again for each missing installation.
+One run closes at most a tenth of the workspaces that it compares, but at least one.
+
+The check skips a connection that does not record its App.
+A server start records the App for each installation that GitHub still lists.
+
 A closed workspace is suspended and keeps all its data.
 To remove the data, a workspace owner deletes the workspace, or sets it to be erased in 30 days.
 

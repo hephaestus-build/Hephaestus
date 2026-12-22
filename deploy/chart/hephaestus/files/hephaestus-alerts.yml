@@ -126,6 +126,17 @@ groups:
         annotations:
           summary: A closed workspace has waited more than two days past its erasure date
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # The check runs once a day. A limited run alerts at once, because the next run closes more workspaces. One failure
+      # can be a short interruption of GitHub; 50 hours hold two runs, and 1.5 allows for the extrapolation of increase.
+      - alert: HephaestusGitHubUninstallCheckIncomplete
+        expr: >-
+          sum(increase(github_uninstall_checks_total{job="hephaestus",result="limited"}[1d])) > 0
+          or sum(increase(github_uninstall_checks_total{job="hephaestus",result="failed"}[50h])) > 1.5
+        labels:
+          severity: warning
+        annotations:
+          summary: The daily check for missed uninstalls of the GitHub App did not finish
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # The inbox row gives the time, so a restart, a scrape gap or a second server does not change the answer. The short
       # range covers a new process, whose gauge is 0 until its first pass. The 6 hours keep a dead letter from just before
       # an outage visible after it.

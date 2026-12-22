@@ -15,6 +15,9 @@ public interface ConnectionQueries {
     /** All recorded installation keys, including removed installations. Closing a workspace keeps this history. */
     List<String> findAppInstallationKeys(long workspaceId, IntegrationKind kind);
 
+    /** The GitHub App installations of the active and suspended connections of all workspaces. */
+    List<ConnectedInstallation> findConnectedInstallations();
+
     List<Long> findWorkspaceIdsByKindAndState(IntegrationKind kind, IntegrationState state);
 
     Optional<ConnectionSnapshot> findActive(long workspaceId, IntegrationKind kind);
@@ -47,6 +50,10 @@ public interface ConnectionQueries {
             ConnectionConfig config,
             @Nullable String instanceKey,
             @Nullable String displayName) {}
+
+    /** @param appId the app of the installation, or {@code null} if the connection does not record it */
+    record ConnectedInstallation(
+            long installationId, @Nullable Long appId) {}
 
     record WebhookRoute(long workspaceId, @Nullable String route) {}
 

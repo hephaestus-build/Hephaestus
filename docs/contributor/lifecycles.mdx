@@ -178,6 +178,11 @@ Three pauses hold a workspace `SUSPENDED`, and each pause has its own time colum
 
 A workspace becomes `ACTIVE` again only when all three times are empty.
 
+GitHub reports an uninstall once, and `GitHubWebhookRedelivery` asks for a failed delivery again for at most 71 hours.
+`GitHubMissedUninstalls` therefore compares the connected installations with GitHub each day.
+It gives an uninstall that it finds to the same `onInstallationDeleted` as the event.
+It skips a connection of another or an unknown App, because GitHub answers “not found” for that one too.
+
 A closed workspace can also carry an erasure date (`erase_after`).
 Only an owner sets it (`scheduleErasure`), 30 days ahead, and cancels it (`cancelErasure`).
 `reopen` and `markPurged` clear it, and a CHECK constraint permits it only while `closing_at` is set.

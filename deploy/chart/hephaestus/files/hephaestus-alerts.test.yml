@@ -5925,6 +5925,37 @@ tests:
         alertname: HephaestusClosedWorkspaceErasureOverdue
         exp_alerts: []
 
+  - name: a limited uninstall check fires at once, and a failed one only after the second failure
+    interval: 10m
+    input_series:
+      - series: 'github_uninstall_checks_total{job="hephaestus",instance="server-a:9090",result="limited"}'
+        values: "0x20 1x400"
+      - series: 'github_uninstall_checks_total{job="hephaestus",instance="server-a:9090",result="failed"}'
+        values: "0x200 1x143 2x100"
+    alert_rule_test:
+      - eval_time: 3h
+        alertname: HephaestusGitHubUninstallCheckIncomplete
+        exp_alerts: []
+      - eval_time: 4h
+        alertname: HephaestusGitHubUninstallCheckIncomplete
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: The daily check for missed uninstalls of the GitHub App did not finish
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 40h
+        alertname: HephaestusGitHubUninstallCheckIncomplete
+        exp_alerts: []
+      - eval_time: 58h
+        alertname: HephaestusGitHubUninstallCheckIncomplete
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: The daily check for missed uninstalls of the GitHub App did not finish
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
   - name: a repository proof that keeps waiting past a missed daily sync fires, and clears once proven
     interval: 1m
     input_series:

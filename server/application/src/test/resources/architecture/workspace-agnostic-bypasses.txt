@@ -306,6 +306,7 @@ de.tum.cit.aet.hephaestus.connections.connection.ConnectionAuditRetentionJob.swe
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionMaintenanceQueries.findActiveInstallationSnapshot(long)
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionMaintenanceQueries.findSuspendedGitLabWebhookCandidates()
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionQuery.findActiveOutlineRoutes()
+de.tum.cit.aet.hephaestus.connections.connection.ConnectionQuery.findConnectedInstallations()
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionQuery.findWorkspaceIdsByKindAndState(de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind, de.tum.cit.aet.hephaestus.connections.spi.IntegrationState)
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findActiveInstallationSnapshot(java.lang.String)
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.findAllByKindAndInstanceKeyAndStateIn(de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind, java.lang.String, java.util.Collection)
@@ -518,6 +519,7 @@ de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationReposit
 de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationAdoptionService
 de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationRequestRepository
 de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubClosedWorkspaceErasure
+de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubMissedUninstalls
 de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabPreflightService
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabSuspendedWebhookCleanup.reconcile()

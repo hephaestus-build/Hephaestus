@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.spi.ProvisioningListener;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService.AppInstallation;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationRequests;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.dto.GitHubInstallationEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.dto.GitHubInstallationRepositoriesEventDTO;
@@ -27,6 +28,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceService;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -278,14 +280,18 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
         when(tokens.isInstallationMarkedSuspended(anyLong())).thenReturn(false);
         String app = """
                 {"id": 1, "name": "Hephaestus", "slug": "hephaestus", "owner": {"login": "HephaestusTest"}}""";
-        String installation = """
-                [{"id": %d, "repository_selection": "all", "suspended_at": %s,
-                  "account": {"id": 215361191, "login": "HephaestusTest", "type": "Organization",
-                              "avatar_url": "https://avatars.githubusercontent.com/u/215361191?v=4"}}]""".formatted(installationId, suspended ? "\"2026-11-01T00:00:00Z\"" : "null");
+        when(tokens.installations())
+                .thenReturn(List.of(new AppInstallation(
+                        installationId,
+                        "Organization",
+                        new AppInstallation.Account(
+                                215361191, "HephaestusTest", "https://avatars.githubusercontent.com/u/215361191?v=4"),
+                        "all",
+                        suspended ? Instant.parse("2026-11-01T00:00:00Z") : null)));
         var github = WebClient.builder()
-                .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.OK)
+                .exchangeFunction(_ -> Mono.just(ClientResponse.create(HttpStatus.OK)
                         .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                        .body(request.url().getPath().endsWith("/installations") ? installation : app)
+                        .body(app)
                         .build()));
         return new GitHubInstallationReconciler(
                 tokens,

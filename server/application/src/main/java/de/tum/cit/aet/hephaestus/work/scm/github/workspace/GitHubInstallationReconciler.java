@@ -2,11 +2,11 @@ package de.tum.cit.aet.hephaestus.work.scm.github.workspace;
 
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.GITHUB_API_BASE_URL;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService.AppInstallation;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationAccountKind;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationRequests;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle;
@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceService;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProvisioningHook;
-import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import org.jspecify.annotations.Nullable;
@@ -124,16 +123,9 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
                     appInfo.slug(),
                     appInfo.id());
 
-            List<InstallationDto> installations = webClient
-                    .get()
-                    .uri("/app/installations")
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + appJwt)
-                    .retrieve()
-                    .bodyToFlux(InstallationDto.class)
-                    .collectList()
-                    .block(WebClientConnectors.READ_TIMEOUT);
+            List<AppInstallation> installations = gitHubAppTokenService.installations();
 
-            if (installations == null || installations.isEmpty()) {
+            if (installations.isEmpty()) {
                 log.warn(
                         "Skipped GitHub App processing: reason=noInstallations, appSlug={}, appId={}",
                         appInfo.slug(),
@@ -145,7 +137,7 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
                     "Ensured GitHub App installations reflected as workspaces: installationCount={}",
                     installations.size());
 
-            for (InstallationDto installation : installations) {
+            for (AppInstallation installation : installations) {
                 log.info(
                         "Processed GitHub App installation: installationId={}, selection={}",
                         installation.id(),
@@ -161,7 +153,7 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
         }
     }
 
-    private void synchronizeInstallation(InstallationDto installation) {
+    private void synchronizeInstallation(AppInstallation installation) {
         if (installation.account() == null) {
             log.warn("Skipped installation sync: reason=noAccountInfo, installationId={}", installation.id());
             return;
@@ -177,8 +169,11 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
         gitHubAppTokenService.markInstallationActive(installation.id());
 
         String login = installation.account().login();
-        String accountType = installation.account().type();
-        GitHubInstallationAccountKind wsAccountKind = "Organization".equalsIgnoreCase(accountType)
+        if (login == null) {
+            log.warn("Skipped installation sync: reason=noAccountLogin, installationId={}", installation.id());
+            return;
+        }
+        GitHubInstallationAccountKind wsAccountKind = "Organization".equalsIgnoreCase(installation.targetType())
                 ? GitHubInstallationAccountKind.ORGANIZATION
                 : GitHubInstallationAccountKind.USER;
 
@@ -230,16 +225,4 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
     private record AppInfoResponse(long id, String name, String slug, OwnerDto owner) {}
 
     private record OwnerDto(String login) {}
-
-    private record InstallationDto(
-            long id,
-            AccountDto account,
-            @JsonProperty("repository_selection") String repositorySelection,
-            @JsonProperty("suspended_at") Instant suspendedAt) {}
-
-    private record AccountDto(
-            Long id,
-            String login,
-            String type,
-            @JsonProperty("avatar_url") String avatarUrl) {}
 }

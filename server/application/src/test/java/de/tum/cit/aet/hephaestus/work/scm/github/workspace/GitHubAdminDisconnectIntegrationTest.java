@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService.AppInstallation;
 import de.tum.cit.aet.hephaestus.work.scm.github.connect.GitHubConnectionStrategy;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationAccountKind;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationRequests;
@@ -39,7 +40,6 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -465,21 +465,21 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
     }
 
     private void restart(GitHubAppTokenService appTokens, Installation... listed) {
-        String installations = Stream.of(listed)
-                .map(installation -> """
-                        {"id":%d,"repository_selection":"selected",
-                         "account":{"id":%d,"login":"%s","type":"Organization"}}
-                        """.formatted(installation.id(), installation.accountId(), installation.login()))
-                .collect(Collectors.joining(",", "[", "]"));
+        when(appTokens.installations())
+                .thenReturn(Stream.of(listed)
+                        .map(installation -> new AppInstallation(
+                                installation.id(),
+                                "Organization",
+                                new AppInstallation.Account(installation.accountId(), installation.login(), null),
+                                "selected",
+                                null))
+                        .toList());
         when(appTokens.isConfigured()).thenReturn(true);
         when(appTokens.generateAppJWT()).thenReturn("app-jwt");
         var github = WebClient.builder()
-                .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.OK)
+                .exchangeFunction(_ -> Mono.just(ClientResponse.create(HttpStatus.OK)
                         .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                        .body(
-                                request.url().getPath().endsWith("/installations")
-                                        ? installations
-                                        : "{\"id\":1,\"name\":\"Hephaestus\",\"slug\":\"hephaestus\"}")
+                        .body("{\"id\":1,\"name\":\"Hephaestus\",\"slug\":\"hephaestus\"}")
                         .build()));
         new GitHubInstallationReconciler(
                         appTokens, lifecycle, provisioning, workspaceService, scopeFilter, requests, github)
