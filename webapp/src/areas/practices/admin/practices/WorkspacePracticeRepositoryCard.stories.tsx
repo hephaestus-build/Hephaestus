@@ -1,8 +1,10 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import type { PracticeRepositorySync } from "@/api/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
 import { expectNoOverflowingElement } from "@/stories/reflow";
+import { hoursBefore } from "@/stories/story-clock";
 import { expectGenuinelyDisabled } from "@/test/controls";
 
 import { WorkspacePracticeRepositoryCard } from "./WorkspacePracticeRepositoryCard";
@@ -28,11 +30,75 @@ const setting = {
 	onUnset: fn(),
 };
 
+const sync = {
+	onSync: fn(),
+	practiceSlugs: new Set([
+		"explain-the-change",
+		"small-commits",
+		"name-the-risk",
+		"link-the-issue",
+		"review-the-tests",
+		"keep-a-changelog",
+		"split-large-changes",
+	]),
+};
+
+const COMMIT = "4f2a9c1e8b7d6a5f4e3d2c1b0a9f8e7d6c5b4a39";
+
+/** One folder of each status, so the report shows every one, and one status from a newer server. */
+const mixedReport: PracticeRepositorySync = {
+	commit: COMMIT,
+	syncedAt: hoursBefore(2),
+	problems: [],
+	practices: [
+		{ slug: "explain-the-change", status: "CREATED", problems: [], untried: true },
+		{ slug: "small-commits", status: "TAKEN_OVER", problems: [], untried: false },
+		{ slug: "name-the-risk", status: "UPDATED", problems: [], untried: true },
+		{ slug: "link-the-issue", status: "UNCHANGED", problems: [], untried: false },
+		{ slug: "review-the-tests", status: "EDITED_IN_HEPHAESTUS", problems: [], untried: false },
+		{
+			slug: "describe-the-ui",
+			status: "INVALID",
+			problems: [
+				{
+					file: "practice.md",
+					line: 3,
+					column: 7,
+					code: "KEY_MISSING",
+					message: "Name a kind of work.",
+				},
+				{ file: "notes.txt", code: "UNKNOWN_FILE", message: "Remove this file." },
+			],
+			untried: false,
+		},
+		{ slug: "keep-a-changelog", status: "RETIRED", problems: [], untried: false },
+		{
+			slug: "split-large-changes",
+			status: "RETIRE_REFUSED",
+			problems: [
+				{
+					file: "practice.md",
+					code: "DEFINITION_INVALID",
+					message:
+						"The folder is gone, but the current version cannot be retired: it reads a source that no longer exists. Restore the folder, or choose Edit in Hephaestus.",
+				},
+			],
+			untried: false,
+		},
+		{ slug: "pair-on-hard-parts", status: "CHANGED_DURING_SYNC", problems: [], untried: false },
+		{ slug: "future-practice", status: "MERGED_LATER", problems: [], untried: false },
+	],
+};
+
 const meta = preview.meta({
 	component: WorkspacePracticeRepositoryCard,
 	tags: ["autodocs"],
-	args: { workspaceSlug: "acme", state: { status: "set", repository }, setting },
-	argTypes: { state: { control: false }, setting: { control: false } },
+	args: { workspaceSlug: "acme", state: { status: "set", repository }, setting, sync },
+	argTypes: {
+		state: { control: false },
+		setting: { control: false },
+		sync: { control: false },
+	},
 });
 
 /** Anyone who can merge into the default branch changes what reviews judge, so the card says so. */
@@ -49,6 +115,192 @@ export const RepositorySet = meta.story({
 		await expect(args.setting.onOpen).toHaveBeenCalledWith("change");
 		await userEvent.click(canvas.getByRole("button", { name: "Unset" }));
 		await expect(args.setting.onOpen).toHaveBeenCalledWith("unset");
+	},
+});
+
+/** A repository that nothing has synced yet says so, and Sync now reads it. */
+export const NeverSynced = meta.story({
+	play: async ({ args, canvas }) => {
+		const card = canvas.getByRole("region", { name: "Practice repository" });
+		await expect(card).toHaveTextContent(/Last sync\s*Not synced yet/u);
+		await expect(canvas.queryByRole("button", { name: "Report by folder" })).toBeNull();
+		const syncNow = canvas.getByRole("button", { name: "Sync now" });
+		await expect(syncNow).toHaveAttribute(
+			"data-agent-confirm",
+			"Applies the practice folders on the default branch to this workspace's practices.",
+		);
+		await userEvent.click(syncNow);
+		await expect(args.sync.onSync).toHaveBeenCalledTimes(1);
+	},
+});
+
+/**
+ * The summary counts each status in the registry's words. The report lists each folder under its
+ * status, which it explains once, with each problem of a folder that changed nothing.
+ */
+export const Synced = meta.story({
+	args: { state: { status: "set", repository: { ...repository, lastSync: mixedReport } } },
+	play: async ({ canvas }) => {
+		const card = canvas.getByRole("region", { name: "Practice repository" });
+		// The tooltip's exact local time is in the text between the two.
+		await expect(card).toHaveTextContent(/Last sync\s*about 2 hours ago.*, at commit 4f2a9c1/u);
+		await expect(
+			canvas.getByText(
+				"1 created, 1 taken over, 1 updated, 1 unchanged, 1 edited in Hephaestus, 1 invalid, 1 retired, 1 not retired, 1 changed during sync and 1 with another status. 2 in use without a trial.",
+			),
+		).toBeVisible();
+		const toggle = canvas.getByRole("button", { name: "Report by folder" });
+		await expect(toggle).toHaveAttribute("aria-expanded", "false");
+		await userEvent.click(toggle);
+		await expect(toggle).toHaveAttribute("aria-expanded", "true");
+
+		const statuses = canvas
+			.getAllByRole("heading", { level: 3 })
+			.map((heading) => heading.textContent);
+		await expect(statuses).toStrictEqual([
+			"Created 1",
+			"Taken over 1",
+			"Updated 1",
+			"Unchanged 1",
+			"Edited in Hephaestus 1",
+			"Invalid 1",
+			"Retired 1",
+			"Not retired 1",
+			"Changed during sync 1",
+			"Unknown 1",
+		]);
+		// Each status explains itself once, under its heading.
+		await expect(canvas.getByText(/starts with feedback mode Off/u)).toBeVisible();
+		// Only the created and the updated practice have a version that no trial ran.
+		const untried = canvas
+			.getAllByText("In use without a trial")
+			.map((badge) => badge.closest("li")?.querySelector("code")?.textContent);
+		await expect(untried).toStrictEqual(["explain-the-change", "name-the-risk"]);
+		// A practice of the workspace opens its level; a folder that became none is plain text.
+		await expect(canvas.getByRole("link", { name: "explain-the-change" })).toHaveAttribute(
+			"href",
+			expect.stringContaining("detail=practice:explain-the-change"),
+		);
+		await expect(canvas.queryByRole("link", { name: "describe-the-ui" })).toBeNull();
+		const problems = within(
+			canvas.getByRole("list", { name: "Problems in describe-the-ui" }),
+		).getAllByRole("listitem");
+		await expect(problems.map((problem) => problem.textContent)).toStrictEqual([
+			"practice.md, line 3, column 7: Name a kind of work.",
+			"notes.txt: Remove this file.",
+		]);
+		await expect(
+			canvas.getByRole("list", { name: "Problems in split-large-changes" }),
+		).toHaveTextContent(/cannot be retired/u);
+		// A status from a newer server is listed with no meaning claimed for it.
+		await expect(canvas.getByRole("heading", { name: "Unknown 1" })).toBeVisible();
+		await expect(canvas.getByText(/does not recognize this value/u)).toBeVisible();
+		await expect(canvas.getByText("future-practice")).toBeVisible();
+	},
+});
+
+/** A directory with no practice folder, such as one that holds only a README, says so. */
+export const SyncFoundNoFolders = meta.story({
+	args: {
+		state: {
+			status: "set",
+			repository: {
+				...repository,
+				lastSync: { commit: COMMIT, syncedAt: hoursBefore(2), practices: [], problems: [] },
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("The directory held no practice folders at that commit."),
+		).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: "Report by folder" })).toBeNull();
+		await expect(canvas.queryByRole("note")).toBeNull();
+	},
+});
+
+/** A directory that cannot be read means that nothing changed, so that problem stands out alone. */
+export const SyncChangedNothing = meta.story({
+	args: {
+		state: {
+			status: "set",
+			repository: {
+				...repository,
+				lastSync: {
+					commit: COMMIT,
+					syncedAt: hoursBefore(2),
+					practices: [],
+					problems: [
+						{
+							file: ".hephaestus/practices",
+							code: "DIRECTORY_MISSING",
+							message:
+								"The default branch has no directory .hephaestus/practices. Commit the practice folders there, or change the directory.",
+						},
+					],
+				},
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		const note = canvas.getByRole("note");
+		await expect(note).toHaveTextContent("The last sync changed nothing");
+		await expect(
+			within(note).getByRole("list", { name: "Problems in the directory" }),
+		).toHaveTextContent(
+			".hephaestus/practices: The default branch has no directory .hephaestus/practices.",
+		);
+		await expect(canvas.queryByRole("button", { name: "Report by folder" })).toBeNull();
+	},
+});
+
+/** The sync runs on the card, which stays usable meanwhile. */
+export const Syncing = meta.story({
+	args: { sync: { ...sync, request: { phase: "pending" } } },
+	play: async ({ args, canvas }) => {
+		const syncing = canvas.getByRole("button", { name: "Syncing…" });
+		await expect(syncing).toHaveAttribute("aria-disabled", "true");
+		await userEvent.click(syncing);
+		await expect(args.sync.onSync).not.toHaveBeenCalled();
+		await expect(canvas.getByRole("button", { name: "Change" })).toBeEnabled();
+		await expect(canvas.getByRole("button", { name: "Unset" })).toBeEnabled();
+	},
+});
+
+/** A refusal stays on the card in the server's words until the next sync. */
+export const SyncRefused = meta.story({
+	args: {
+		state: { status: "set", repository: { ...repository, lastSync: mixedReport } },
+		sync: {
+			...sync,
+			request: {
+				phase: "refused",
+				reason: "Another sync finished while the folders were read. Sync again.",
+			},
+		},
+	},
+	play: async ({ args, canvas }) => {
+		const alert = canvas.getByRole("alert");
+		await expect(alert).toHaveTextContent("We could not sync the practice repository");
+		await expect(alert).toHaveTextContent(
+			"Another sync finished while the folders were read. Sync again.",
+		);
+		// The last report stays, since the refused sync changed nothing.
+		await expect(canvas.getByRole("button", { name: "Report by folder" })).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Sync now" }));
+		await expect(args.sync.onSync).toHaveBeenCalledTimes(1);
+	},
+});
+
+/** Without a usable answer, the sync can have run, so the card does not call it refused. */
+export const SyncOutcomeUnknown = meta.story({
+	args: { sync: { ...sync, request: { phase: "unknown" } } },
+	play: async ({ args, canvas }) => {
+		const alert = canvas.getByRole("alert");
+		await expect(alert).toHaveTextContent("We do not know if the sync ran");
+		await expect(alert).toHaveTextContent("Check Last sync, or sync again");
+		await userEvent.click(canvas.getByRole("button", { name: "Sync now" }));
+		await expect(args.sync.onSync).toHaveBeenCalledTimes(1);
 	},
 });
 
@@ -403,9 +655,12 @@ export const UnsetRefused = meta.story({
 });
 
 export const NarrowViewport = meta.story({
+	args: Synced.input.args,
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
-	play: async ({ canvasElement }) => {
+	play: async ({ canvas, canvasElement }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Report by folder" }));
+		await expect(canvas.getByRole("heading", { name: "Not retired 1" })).toBeVisible();
 		await expectNoOverflowingElement(canvasElement);
 	},
 });
