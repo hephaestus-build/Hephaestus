@@ -71,7 +71,7 @@ How far a run reads back:
 
 - A run reads back 2 hours from the start of the previous run.
   It reads further back for an event that it still redelivers.
-- A run that cannot read the deliveries changes nothing, so the next run reads the whole gap.
+- A run that cannot read a page of the list changes nothing, so the next run reads the whole gap.
   This also covers a database outage: the run then does not start, because its lock is in the database.
 - The database stores how far the next run reads back.
   A server that starts reads from that point, so a restart or an upgrade does not read old deliveries again.
@@ -82,11 +82,14 @@ How far a run reads back:
   GitHub keeps deliveries for 3 days, and a redelivery requested an hour before that limit is still accepted.
 - A run never reads back more than 71 hours.
   Thus, a server that stops on a Friday evening recovers the deliveries of the weekend when it starts on Monday.
-- A run reads at most 10,000 deliveries. Older ones are not redelivered, and the run counts `outcome=truncated`.
+- A run reads the newest deliveries first, at most 30,000.
+  It starts no page of the list after 5 minutes.
+  If older ones remain unread at one of these limits, the run counts `outcome=truncated`.
+  Their failed events can then stay without a redelivery.
 
 How a run redelivers:
 
-- One run at a time works across all server replicas. A run sends requests for at most 5 minutes, and at most 5 each second.
+- One run at a time works across all server replicas. A run first reads the list. Then it requests redeliveries for at most about 5 minutes, and at most 5 each second.
 - A run stops after GitHub refuses 5 requests in a row, or after GitHub answers `403` or `429`. The other events wait for the next run, the oldest first.
 - If the newest 10 redeliveries all failed, a run sends only 3 redeliveries as probes and counts `outcome=paused`.
 - An event whose latest answer was a `4xx` is not redelivered. The receiver refused it on purpose, for example for a bad signature.
@@ -138,6 +141,7 @@ The server exports these meters on its private management listener.
 | `github.webhook.unrecovered` | gauge | GitHub events that failed all six attempts, the last one in the past two hours. | `HephaestusWebhookEventsUnrecovered` |
 
 The events of a suspended workspace are not claimed, but they count in `integration.consumer.oldest.due.seconds`.
+A notice that the Slack app was removed is the exception. Hephaestus handles it also while the workspace is suspended.
 An `erased-during-processing` drop is the expected result of an erasure while a handler runs. Do not replay it.
 
 ## How long the inbox keeps an event
@@ -146,7 +150,7 @@ An `erased-during-processing` drop is the expected result of an erasure while a 
 | --- | --- |
 | Handled | 3 days after its handling |
 | Dead letter | 30 days after its failure |
-| Queued or leased | Until it is handled or becomes a dead letter |
+| Queued or leased | Until it is handled or becomes a dead letter. An erasure of the workspace's Slack data also deletes the queued Slack events. |
 
 The chart does not change these periods.
 The handled events cover the three days in which GitHub can redeliver, so a late redelivery is not handled twice.

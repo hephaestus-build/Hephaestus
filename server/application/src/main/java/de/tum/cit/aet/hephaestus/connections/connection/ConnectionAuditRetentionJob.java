@@ -13,8 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Ages out who changed a connection and why: a connection audit row keeps its admin and free text no longer than the
  * configuration audit keeps its rows. The row itself stays until workspace purge, because the replay guard
- * {@link ConnectionAuditRepository#containsEvent} reads it. A GitHub installation binds under one key for its whole
- * life, so a deleted bind row would let the next startup reconcile resume a connection that an admin suspended.
+ * {@link ConnectionAuditRepository#containsEvent} reads it.
  */
 @ConditionalOnServerRole
 @Component

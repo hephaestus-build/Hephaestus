@@ -203,12 +203,17 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                 .orElseThrow()
                 .resource();
         long freshInstallation = System.nanoTime();
-        Connection fresh = connectionService.upsertGitHubAppConnection(
-                workspace,
-                1L,
-                freshInstallation,
-                workspace.getAccountLogin(),
-                UUID.randomUUID().toString());
+        assertThat(connectionService.upsertGitHubAppConnection(
+                        workspace,
+                        1L,
+                        freshInstallation,
+                        workspace.getAccountLogin(),
+                        UUID.randomUUID().toString()))
+                .isTrue();
+        Connection fresh = connectionRepository
+                .findByWorkspaceIdAndKindAndInstanceKey(
+                        workspace.getId(), IntegrationKind.GITHUB, Long.toString(freshInstallation))
+                .orElseThrow();
         assertThat(fresh.getState()).isEqualTo(IntegrationState.ACTIVE);
         assertThat(((ConnectionConfig.GitHubAppConfig) fresh.getConfig()).installationId())
                 .isEqualTo(freshInstallation);

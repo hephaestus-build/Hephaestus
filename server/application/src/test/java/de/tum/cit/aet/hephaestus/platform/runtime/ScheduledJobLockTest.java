@@ -36,7 +36,7 @@ import org.springframework.util.ClassUtils;
  * Two server replicas share one database. Every {@code @Scheduled} method either takes a ShedLock, so that only one
  * replica runs it at a time, or is listed below with the reason it is safe on every replica. Every lock holds for a
  * floor below its ceiling, on a method that Spring can proxy. The rules read only the compiled classes and the lock
- * configuration, so they run with the architecture tests, in pull request CI and before a push.
+ * configuration, so they run with the architecture tests in pull request CI.
  * {@link ScheduledWorkAcrossReplicasIntegrationTest} proves the locks between two contexts.
  */
 @Tag("architecture")

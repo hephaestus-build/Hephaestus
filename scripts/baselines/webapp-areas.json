@@ -192,18 +192,6 @@
 		"removeWhen": "open-enum-registries.test no longer renders or reads AdminWorkspacesTable."
 	},
 	{
-		"id": "mentor>reviews:WeeklyDigestCard>compose-overview",
-		"owner": "mentor",
-		"reason": "A product module of mentor uses compose-overview from reviews.",
-		"removeWhen": "A route passes the part of reviews in, or compose-overview moves to the shared base."
-	},
-	{
-		"id": "mentor>reviews:WeeklyDigestCard>practice-profile-search",
-		"owner": "mentor",
-		"reason": "A product module of mentor uses practice-profile-search from reviews.",
-		"removeWhen": "practiceLevel moves to the shared base."
-	},
-	{
 		"id": "operations:admin/product-feedback<>product-feedback",
 		"owner": "operations",
 		"reason": "The two folders import each other.",
