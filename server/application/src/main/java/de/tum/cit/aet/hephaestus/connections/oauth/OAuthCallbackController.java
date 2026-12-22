@@ -281,7 +281,7 @@ public class OAuthCallbackController {
         } catch (OAuthCallbackService.NotAllowedException e) {
             return notAllowed(binding, wantsJson);
         } catch (ConcurrencyFailureException e) {
-            return busy(binding, e, wantsJson);
+            return busy(strategy, binding, e, wantsJson);
         } catch (IllegalStateException superseded) {
             return failure(
                     kind.name(),
@@ -359,7 +359,7 @@ public class OAuthCallbackController {
         } catch (OAuthCallbackService.NotAllowedException e) {
             return notAllowed(binding, wantsJson);
         } catch (ConcurrencyFailureException e) {
-            return busy(binding, e, wantsJson);
+            return busy(strategy, binding, e, wantsJson);
         }
     }
 
@@ -409,13 +409,18 @@ public class OAuthCallbackController {
     }
 
     /** Another change held the workspace, the account or the connection too long, so the completion rolled back. */
-    private ResponseEntity<?> busy(StateBinding binding, ConcurrencyFailureException failure, boolean wantsJson) {
+    private ResponseEntity<?> busy(
+            RedirectConnectionStrategy strategy,
+            StateBinding binding,
+            ConcurrencyFailureException failure,
+            boolean wantsJson) {
         log.warn(
                 "OAuth callback rejected: reason=busy, workspace={}, kind={}, error={}",
                 binding.workspaceId(),
                 binding.kind(),
                 failure.getClass().getSimpleName());
         return workspaceRedirect(
+                strategy,
                 failure(
                         binding.kind().name(),
                         "busy",
