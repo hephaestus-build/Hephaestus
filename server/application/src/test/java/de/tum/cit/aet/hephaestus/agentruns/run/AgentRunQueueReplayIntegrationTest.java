@@ -30,8 +30,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Two hours of one busy installation, a minute at a time, against the real claim queries: 5,000 scheduled reviews wait,
- * and event reviews and questions keep arriving. The capacity is small: five reviews and three questions at once. Time
+ * Two hours of one busy installation, a minute at a time: 5,000 scheduled reviews wait, and event reviews and questions
+ * keep arriving. The reviews start in the claim order of the product. The capacity is small: five reviews and three questions at once. Time
  * passes because each step moves every waiting run one minute into the past, so only the queue is measured: no sandbox
  * starts and no model pool holds a review. Questions have a capacity of their own, as in the product, so their waits
  * show that the backlog takes none of it. Only the reviews compete in one order.
@@ -47,7 +47,7 @@ class AgentRunQueueReplayIntegrationTest extends BaseIntegrationTest {
     /** One event review in this many minutes takes 87 % of the review capacity. */
     private static final int EVENT_EVERY_MINUTES = 3;
 
-    /** The last event leaves two review lengths to start in, so a late start is never only the end of the replay. */
+    /** The last event leaves two review lengths to start in, so an event does not count as late only because the replay ends soon after it. */
     private static final int LAST_EVENT_MINUTE = MINUTES - 2 * REVIEW_MINUTES;
 
     private static final int QUESTIONS_PER_MINUTE = 2;
