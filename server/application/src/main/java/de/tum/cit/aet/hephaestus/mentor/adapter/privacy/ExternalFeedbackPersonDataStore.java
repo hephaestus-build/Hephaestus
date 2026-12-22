@@ -204,6 +204,7 @@ final class ExternalFeedbackPersonDataStore extends FeedbackPersonDataStore
     @Override
     public List<ExternalDelivery> externalDeliveries(PersonDataSelection selection) {
         var deliveries = new ArrayList<ExternalDelivery>();
+        var withoutAnswer = new ArrayList<ExternalDelivery>();
         @Nullable PersonDataCopyUnresolved refusal = null;
         var settled = settledConversationCopies(selection);
         var slack = slackReplies(settled);
@@ -227,10 +228,12 @@ final class ExternalFeedbackPersonDataStore extends FeedbackPersonDataStore
                 var unresolvedCopy = unresolved(row);
                 if (refusal == null) refusal = unresolvedCopy;
                 deliveries.addAll(unresolvedCopy.copies());
+                withoutAnswer.addAll(unresolvedCopy.withoutAnswer());
             }
         }
         var listed = deliveries.stream().distinct().toList();
-        if (refusal != null) throw new PersonDataCopyUnresolved(Objects.requireNonNull(refusal.getReason()), listed);
+        if (refusal != null)
+            throw new PersonDataCopyUnresolved(Objects.requireNonNull(refusal.getReason()), listed, withoutAnswer);
         return listed;
     }
 
@@ -267,11 +270,17 @@ final class ExternalFeedbackPersonDataStore extends FeedbackPersonDataStore
                 Map.of("copy", copy, "workspace", workspaceId));
         @Nullable Object reviewId = found.isEmpty() ? null : found.getFirst().get("review_id");
         @Nullable Object kind = found.isEmpty() ? null : found.getFirst().get("kind");
-        return FeedbackCopyCleanupCustody.unresolvedCopy(
+        var refusal = FeedbackCopyCleanupCustody.unresolvedCopy(
                 workspaceId,
                 reviewId == null ? null : reviewId.toString(),
                 feedback,
                 copy,
                 kind == null ? null : FeedbackCopyKind.valueOf(kind.toString()));
+        // A settled conversation copy gets here only without its turn: settledConversationCopies holds the others.
+        return FeedbackCopyKind.CHAT_TURN.name().equals(kind)
+                        && row.path("lastError").isString()
+                ? new PersonDataCopyUnresolved(
+                        Objects.requireNonNull(refusal.getReason()), refusal.copies(), refusal.copies())
+                : refusal;
     }
 }

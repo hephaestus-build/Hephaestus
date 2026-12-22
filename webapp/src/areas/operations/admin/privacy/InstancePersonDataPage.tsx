@@ -355,7 +355,7 @@ function RequestCard({
 						</>
 					)}
 					{waitingForWrites &&
-						"Some changes that started before this erasure are still being saved. Hephaestus waits for them, so that it can erase them too. "}
+						"Some changes that started before this erasure are still being saved. Hephaestus waits for them, because they can include data about this person. "}
 					{waitingForSlack &&
 						"Hephaestus is deleting its own Slack replies. Slack can take up to 24 hours to answer every delete. "}
 					{request.state === "ERASING" && "This page refreshes until the job finishes."}

@@ -223,7 +223,7 @@ public class PersonDataService implements AccountErasure {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The request scope changed. Create a new preview.");
         if (r.getState() == PersonDataRequest.State.FAILED) {
             try {
-                var found = rebuildStopped(r, false);
+                var found = rebuildStopped(r);
                 if (!found.isEmpty()) {
                     requests.saveAndFlush(r);
                     throw new ExternalCopiesFoundOnResume(found);
@@ -233,6 +233,10 @@ public class PersonDataService implements AccountErasure {
                 // whose removal ends only now was not shown, so the next pass lists it, also in a recovery that
                 // replays a resolution.
                 requireExternalRemoval(selections(r), id, scope(r), resolved);
+                // The confirmation of this Resume covers what it lists now, for a selection that has not run again yet.
+                if (r.getSelectedAgainAt() == null)
+                    r.setListedCopiesJson(
+                            ListedCopies.record(mapper, registry, replies, selections(r), id, scope(r)));
             } catch (PersonDataCopyUnresolved unresolved) {
                 // The erasure keeps waiting with its hold. Resume rebuilds the selection and names the copy again.
                 r.setFailureCode(WAITING_FOR_ADMINISTRATOR);
@@ -286,6 +290,7 @@ public class PersonDataService implements AccountErasure {
                 throw new ResponseStatusException(
                         HttpStatus.CONFLICT, "An erasure request already owns this account. Resume that request.");
         }
+        r.setListedCopiesJson(ListedCopies.record(mapper, registry, replies, selected, null, null));
         hold.suppress(person, id, externalCopiesRemoved, externalCopiesUnconfirmed);
         if (person.accountId() != null) accounts.startErasure(person.accountId());
         r.startErasure(administratorId);
@@ -348,6 +353,7 @@ public class PersonDataService implements AccountErasure {
         var selected = registry.select(person);
         request.setSelectionsJson(mapper.writeValueAsString(selected));
         request.setCountsJson(mapper.writeValueAsString(registry.counts(selected)));
+        request.setListedCopiesJson(ListedCopies.record(mapper, registry, replies, selected, null, null));
         request.startErasure(null);
         requests.saveAndFlush(request);
         hold.suppress(person, request.getId(), false, false);
@@ -383,10 +389,12 @@ public class PersonDataService implements AccountErasure {
         });
         if (request == null) return;
         var id = request.getId();
-        runSteps(id, null);
+        boolean waited = runSteps(id, null);
         var current = Objects.requireNonNull(tx.execute(status -> require(id)));
-        // A request that waits, for example for Slack to delete its replies, continues on the erasure runner's passes.
-        if (current.getState() == PersonDataRequest.State.ERASING && current.getWaitingFor() != null) return;
+        // A request that waits, for example for Slack to delete its replies, continues on the erasure runner's passes. One
+        // of them can already have ended this pass's wait for open writes, and work on the request now.
+        if (current.getState() == PersonDataRequest.State.ERASING && (waited || current.getWaitingFor() != null))
+            return;
         if (current.getState() != PersonDataRequest.State.COMPLETE) {
             throw new IllegalStateException("Account erasure has not completed");
         }
@@ -421,8 +429,12 @@ public class PersonDataService implements AccountErasure {
         else if (shipping.erasurePending(id)) throw new JournalPendingException();
     }
 
-    /** {@code recovery} is null outside a recovery run. */
-    private void runSteps(UUID id, PersonDataReplyDeletions.@Nullable Evidence recovery) {
+    /**
+     * {@code recovery} is null outside a recovery run.
+     *
+     * @return whether the pass ended at the wait for open writes, before it took the copy fence
+     */
+    private boolean runSteps(UUID id, PersonDataReplyDeletions.@Nullable Evidence recovery) {
         requireJournalProof(id, recovery != null);
         TransactionTemplate tx = new TransactionTemplate(transactions);
         // The store whose call runs, so an event names a store only when the failure came from it.
@@ -430,7 +442,7 @@ public class PersonDataService implements AccountErasure {
         var failures = meters.counter(CoreMetrics.PERSON_DATA_ERASURE_FAILURES);
         try {
             // A recovery runs with no other writer, so it only selects again.
-            if (recovery == null && PersonDataOpenWrites.holdUp(id, requests, tx, jdbc, failures)) return;
+            if (recovery == null && PersonDataOpenWrites.holdUp(id, requests, tx, jdbc, failures)) return true;
             var admission = hold.erase();
             try (admission) {
                 // Another pass can commit a store receipt and a new fact while this pass waits for the lease.
@@ -457,9 +469,10 @@ public class PersonDataService implements AccountErasure {
                                 "A store registered after the admission has no selection");
                     }
                     if (r.getSelectedAgainAt() == null) {
-                        // The rows that matched the person after the admission selected them (#6793). The preparation
-                        // of the steps refuses an unresolved copy, as it does without this rebuild.
-                        var found = rebuildStopped(r, true);
+                        // The rows that matched the person after the admission selected them (#6793).
+                        var rebuilt = PersonDataSelectionRebuild.rebuild(
+                                scopes, registry, mapper, r, scope(r), selections(r));
+                        var found = ListedCopies.unrecorded(mapper, registry, replies, rebuilt, r, scope(r));
                         // A resolution that recovery replays covers a new copy.
                         boolean covered = recovery != null && recovery.resolution();
                         boolean starts =
@@ -469,7 +482,7 @@ public class PersonDataService implements AccountErasure {
                     }
                     return new FrozenErasure(selections(r), scope(r), stores);
                 });
-                if (admitted == null) return;
+                if (admitted == null) return false;
                 Map<String, PersonDataSelection> frozen = admitted.selections();
                 Set<String> inventory = admitted.inventory();
                 for (var store : registry.stores()) {
@@ -661,7 +674,7 @@ public class PersonDataService implements AccountErasure {
                         }
                         return true;
                     });
-                    if (!Boolean.TRUE.equals(proceed)) return;
+                    if (!Boolean.TRUE.equals(proceed)) return false;
                     requireJournalProof(id, recovery != null);
                 }
                 tx.executeWithoutResult(status -> {
@@ -695,7 +708,7 @@ public class PersonDataService implements AccountErasure {
                     deferred.addKeyValue("person_data.store", store)
                             .log("Person data erasure left for a later pass: another transaction holds a lock that the"
                                     + " store needs");
-                return;
+                return false;
             }
             boolean temporary = isTemporaryFailure(exception);
             PersonDataRequest.@Nullable State failureState = null;
@@ -750,6 +763,7 @@ public class PersonDataService implements AccountErasure {
                                                                 + " state");
             }
         }
+        return false;
     }
 
     /** A store whose frozen selection lacks data stops with its own code: Resume rebuilds the selection. */
@@ -796,21 +810,17 @@ public class PersonDataService implements AccountErasure {
 
     /**
      * Rebuilds the scope and the selection of a stopped erasure, so data that matched the person after the admission is
-     * erased too (#5258). A Resume, erasure recovery and the first pass after the open writes ended call it, in the
-     * transaction that locked the request.
+     * erased too (#5258). A Resume and erasure recovery call it, in the transaction that locked the request.
      *
-     * @param listUnresolved whether a copy whose provider write is unresolved is compared as a listed copy instead of
-     *     refusing the rebuild
      * @return the copies outside Hephaestus that the rebuild found and the request did not list. No confirmation covers
      *     them, so the erasure must wait for an administrator. The request keeps the rebuilt selection, which lists them.
      *     A reply that the rebuilt selection freezes for deletion is not among them: Hephaestus deletes it.
      */
-    List<PersonDataContributor.ExternalDelivery> rebuildStopped(PersonDataRequest r, boolean listUnresolved) {
-        var shown = Snapshot.deliveries(
-                ListedCopies.listed(registry, replies, selections(r), r.getId(), scope(r), listUnresolved));
+    List<PersonDataContributor.ExternalDelivery> rebuildStopped(PersonDataRequest r) {
+        var shown =
+                Snapshot.deliveries(ListedCopies.listed(registry, replies, selections(r), r.getId(), scope(r)));
         var rebuilt = PersonDataSelectionRebuild.rebuild(scopes, registry, mapper, r, scope(r), selections(r));
-        return Snapshot.deliveries(ListedCopies.listed(registry, replies, rebuilt, r.getId(), scope(r), listUnresolved))
-                .stream()
+        return Snapshot.deliveries(ListedCopies.listed(registry, replies, rebuilt, r.getId(), scope(r))).stream()
                 .filter(delivery -> !shown.contains(delivery))
                 .toList();
     }

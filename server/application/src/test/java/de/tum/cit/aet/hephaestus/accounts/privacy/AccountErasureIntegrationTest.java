@@ -1592,6 +1592,92 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
     }
 
+    /**
+     * #6793: the request froze the copy before its post, so the copy's row was selected but no page listed a comment.
+     * The confirmation does not cover the comment.
+     */
+    @Test
+    void shouldStopBeforeTheFirstStepForAFrozenCopyThatWasPostedAfterTheAdmission() {
+        var fixture = externalInspectionFixture(null);
+        UUID request = admitWithAPlannedCopy(fixture);
+        post(fixture);
+
+        personData.run(request);
+
+        assertStoppedForThePostedCopy(fixture, request);
+        personData.requestErasure(request, fixture.administratorId(), true, false);
+        personData.run(request);
+        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+    }
+
+    /** A Resume before the second selection lists the posted copy, so its confirmation covers it: no second stop. */
+    @Test
+    void shouldFinishWhenAResumeListedTheFrozenCopyThatWasPostedAfterTheAdmission() {
+        var fixture = externalInspectionFixture(null);
+        UUID request = admitWithAPlannedCopy(fixture);
+        jdbc.update(
+                "UPDATE person_data_request SET state='FAILED',failure_code='OPEN_WRITES_NOT_ENDED' WHERE id=?",
+                request);
+        post(fixture);
+
+        personData.requestErasure(request, fixture.administratorId(), true, false);
+        personData.run(request);
+
+        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+    }
+
+    /** An earlier release recorded no confirmed copies, so the administrator confirms a listed copy once more. */
+    @Test
+    void shouldAskOnceMoreForTheCopiesOfARequestThatAnEarlierReleaseAdmitted() {
+        var fixture = externalInspectionFixture(null);
+        post(fixture);
+        var preview = personData.preview(
+                fixture.administratorId(), null, List.of(new PersonIdentity(fixture.providerId(), "42", null)));
+        UUID request = preview.request().getId();
+        personData.requestErasure(request, fixture.administratorId(), true, false);
+        jdbc.update("UPDATE person_data_request SET listed_copies_json=NULL WHERE id=?", request);
+
+        personData.run(request);
+
+        assertStoppedForThePostedCopy(fixture, request);
+        personData.requestErasure(request, fixture.administratorId(), true, false);
+        personData.run(request);
+        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+    }
+
+    private UUID admitWithAPlannedCopy(ExternalInspectionFixture fixture) {
+        jdbc.update(
+                "UPDATE feedback_copy SET state='PLANNED',write_started_at=NULL WHERE feedback_id=?",
+                fixture.feedbackId());
+        var preview = personData.preview(
+                fixture.administratorId(), null, List.of(new PersonIdentity(fixture.providerId(), "42", null)));
+        assertThat(preview.copies()).isEmpty();
+        UUID request = preview.request().getId();
+        personData.requestErasure(request, fixture.administratorId(), false, false);
+        return request;
+    }
+
+    private void post(ExternalInspectionFixture fixture) {
+        jdbc.update(
+                "UPDATE feedback_copy SET state='POSTED',write_started_at=CURRENT_TIMESTAMP,"
+                        + "posted_at=CURRENT_TIMESTAMP,external_ref='note-19' WHERE feedback_id=?",
+                fixture.feedbackId());
+    }
+
+    private void assertStoppedForThePostedCopy(ExternalInspectionFixture fixture, UUID request) {
+        var stopped = personData.get(request);
+        assertThat(stopped.request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        assertThat(stopped.request().getFailureCode()).isEqualTo(PersonDataService.WAITING_FOR_ADMINISTRATOR);
+        assertThat(stopped.request().getCompletedJson())
+                .as("no store has a receipt")
+                .isEqualTo("{}");
+        assertThat(stopped.request().getListedCopiesJson())
+                .as("the record ends with the selection that reads it")
+                .isNull();
+        assertThat(stopped.externalDeliveries())
+                .containsExactly(new PersonDataContributor.ExternalDelivery(fixture.workspaceId(), "note-19"));
+    }
+
     /** A posted copy of the fixture's feedback, whose record committed after the preview and the admission. */
     private void lateCopy(ExternalInspectionFixture fixture) {
         var late = FeedbackIds.copy(fixture.feedbackId(), FeedbackCopyKind.SUMMARY, 1);

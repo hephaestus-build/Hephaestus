@@ -17,12 +17,31 @@ public final class PersonDataCopyUnresolved extends ResponseStatusException {
     /** The store's copies outside Hephaestus. The locator of an unresolved copy names the copy and its check. */
     private final transient List<PersonDataContributor.ExternalDelivery> copies;
 
+    private final transient List<PersonDataContributor.ExternalDelivery> withoutAnswer;
+
     public PersonDataCopyUnresolved(String reason, List<PersonDataContributor.ExternalDelivery> copies) {
+        this(reason, copies, List.of());
+    }
+
+    /** @param withoutAnswer the {@code copies} that {@link #withoutAnswer()} gives */
+    public PersonDataCopyUnresolved(
+            String reason,
+            List<PersonDataContributor.ExternalDelivery> copies,
+            List<PersonDataContributor.ExternalDelivery> withoutAnswer) {
         super(HttpStatus.CONFLICT, reason);
         this.copies = List.copyOf(copies);
+        this.withoutAnswer = List.copyOf(withoutAnswer);
     }
 
     public List<PersonDataContributor.ExternalDelivery> copies() {
         return copies;
+    }
+
+    /**
+     * Those of {@link #copies()} in an answer that a receipt settled and that was deleted since, for example by another
+     * person's erasure. Nothing writes such a copy any more, and nothing can name its Slack reply again.
+     */
+    public List<PersonDataContributor.ExternalDelivery> withoutAnswer() {
+        return withoutAnswer;
     }
 }

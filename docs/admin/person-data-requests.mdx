@@ -201,10 +201,20 @@ If a refresh stores that move before the erasure reaches the item, the text of t
 The receipt of the erasure can then count fewer items than the preview.
 
 A sync can begin before the admission and finish after it.
-The erasure waits for such a sync, erases what it stored, and counts it in its receipt.
-The restricted-identity sweep removes a write that this wait does not cover, normally within seconds.
-At the latest, the next scheduled pass removes it, 15 minutes later.
-This also holds while the erasure is still running or stopped.
+The erasure waits for the database transactions that were writing at its start.
+Then it erases what they stored, and counts it in its receipt.
+
+During this wait, the restricted-identity sweep removes at once a profile that such a transaction stored.
+It leaves the memberships, item links and item text to the erasure, so that the receipt counts them.
+If the erasure stops because the wait took 24 hours, the next pass of the sweep removes them.
+
+The wait does not cover every transaction that began before the erasure and wrote its first row after it.
+Such a transaction can store more than one row if it uses the isolation level `REPEATABLE READ`.
+The sweep removes the profile, memberships, item links and item text that it stored, normally within seconds.
+
+At the latest, the next scheduled pass removes them, 15 minutes later.
+After the wait, this also holds while the erasure is still running or stopped.
+The sweep does not remove commit text or commit links.
 If the sweep removes such a write first, the receipt does not count it.
 
 An earlier release can have linked an erased person to an issue or pull request again.
@@ -287,12 +297,17 @@ An upgrade that adds a store with a fixed selection stops an erasure that starte
 The server log names the store in `person_data.store`.
 
 A request stops with `OPEN_WRITES_NOT_ENDED` if a database transaction that was writing at its start is still open 24 hours later.
-No store is erased then, and the person stays restricted.
+The erasure did not start its stores then, and the person stays restricted.
 An open transaction in another database of the same PostgreSQL server also counts, and so does a prepared transaction.
 A transaction that only reads, such as a dump, does not count.
 
 A request stops with `EXTERNAL_COPIES_REQUIRE_REMOVAL` before its first store if a new copy outside Hephaestus appeared after you confirmed the erasure.
+Examples are feedback that was posted since, and an answer that Slack did not confirm since.
 The request lists that copy.
+
+An erasure that an earlier release started can have erased some stores before it stops with one of these two codes.
+It keeps their receipts.
+It also stops once for the copies that it lists for you to remove, even if you confirmed them before the upgrade.
 
 **Fix:**
 

@@ -35,4 +35,10 @@
         <!-- Validation adds nothing that the rollback of the change set before it does not undo. -->
         <rollback><sql>SELECT 1;</sql></rollback>
     </changeSet>
+    <changeSet id="1797891480000-5" author="hephaestus">
+        <comment>The copies outside Hephaestus that the administrator confirmed. Empty for a request of an earlier release, whose second selection then asks about each copy once more.</comment>
+        <addColumn tableName="person_data_request">
+            <column name="listed_copies_json" type="TEXT"/>
+        </addColumn>
+    </changeSet>
 </databaseChangeLog>

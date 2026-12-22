@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
@@ -10,18 +11,24 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.scm.privacy.ScmRestrictedIdentitySweep;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Duration;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,8 +39,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * An erasure waits for the transactions that were writing at its admission, and then selects the person's data again
- * (#6793). A row that such a writer commits late is erased and counted by the request itself. The restricted-identity
- * sweep never runs here.
+ * (#6793). A row that such a writer commits late is erased and counted by the request itself, also when the
+ * restricted-identity sweep runs between the commit and the next pass.
  */
 class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
     @Autowired
@@ -53,6 +60,12 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private UserRepository users;
+
+    @Autowired
+    private ErasedScmPeople erasedPeople;
+
+    @Autowired
+    private ScmRestrictedIdentitySweep sweep;
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -106,11 +119,101 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
         personData.run(request);
 
         assertComplete(request, "milestone", 1);
-        assertThat(jdbc.queryForObject(
-                        "SELECT creator_id IS NULL AND title='Erased work' FROM milestone WHERE id=?",
-                        Boolean.class,
-                        milestone))
-                .isTrue();
+        assertThat(erasedMilestone(milestone)).isTrue();
+    }
+
+    /** A sync asks {@link ErasedScmPeople} before it writes, so its commit wakes the sweep, as in production. */
+    @Test
+    void shouldCountTheRowsOfAnOpenSyncThatTheSweepSeesBeforeTheNextPass() throws Exception {
+        transactions.executeWithoutResult(status -> writeProfile());
+        long repository = repository();
+        long milestone = nativeId();
+        var sync = HeldTransaction.holdIn(transactions, jdbc, () -> sync(milestone, repository));
+        UUID request = admit();
+        personData.run(request);
+        assertThat(request(request).getWaitingFor()).isEqualTo(PersonDataRequest.WaitingFor.OPEN_WRITES);
+        commit(sync);
+
+        // A left row fails no pass: a failed one would throw here and keep the age that the stale alert reads.
+        sweep.repairAll();
+        assertThat(profiles()).as("the sweep removes the profile at once").isZero();
+        assertThat(erasedMilestone(milestone)).isFalse();
+        assertThat(collaborations(repository)).isEqualTo(1);
+
+        personData.run(request);
+
+        assertComplete(request, "milestone", 1);
+        assertThat(count(request, "repository_collaborator")).isEqualTo("1");
+        assertThat(count(request, "user")).isEqualTo("1");
+        assertThat(erasedMilestone(milestone)).isTrue();
+        assertThat(collaborations(repository)).isZero();
+    }
+
+    @Test
+    void shouldLetTheSweepRemoveTheRowsOfAnOpenSyncAfterTheRequestStoppedAtTheLimit() throws Exception {
+        transactions.executeWithoutResult(status -> writeProfile());
+        long repository = repository();
+        long milestone = nativeId();
+        var sync = HeldTransaction.holdIn(transactions, jdbc, () -> sync(milestone, repository));
+        UUID request = admit();
+        personData.run(request);
+        passTheLimit(request);
+        personData.run(request);
+        assertThat(request(request).getFailureCode()).isEqualTo(PersonDataOpenWrites.NOT_ENDED);
+        commit(sync);
+
+        sweep.repairAll();
+
+        assertThat(erasedMilestone(milestone)).isTrue();
+        assertThat(collaborations(repository)).isZero();
+    }
+
+    /** As after a logical restore into a new cluster, whose transaction ids are far below the recorded one. */
+    @Test
+    void shouldRecordANewBoundWhenTheRecordedOneIsOfAnotherCluster() {
+        UUID request = admit();
+        jdbc.update("""
+                UPDATE person_data_request SET open_writes_bound='9000000000000000000'::xid8,waiting_for='OPEN_WRITES',
+                  waiting_since=clock_timestamp()-interval '2 days',next_check_at=clock_timestamp() WHERE id=?
+                """, request);
+
+        personData.run(request);
+
+        assertThat(request(request).getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+    }
+
+    @Test
+    void shouldReturnFromAnAccountDeletionThatWaitsForAWriter() throws Exception {
+        var writer = HeldTransaction.holdIn(transactions, jdbc, this::writeProfile);
+        UUID request = admit();
+
+        personData.eraseForAccount(account);
+
+        assertThat(request(request).getWaitingFor()).isEqualTo(PersonDataRequest.WaitingFor.OPEN_WRITES);
+        commit(writer);
+        personData.run(request);
+        assertComplete(request, "user", 1);
+    }
+
+    /** The other pass selects the data again while the account deletion still looks for the end of the open writer. */
+    @Test
+    void shouldReturnFromAnAccountDeletionWhoseRequestAnotherPassMovedOn() throws Exception {
+        var writer = HeldTransaction.holdIn(
+                transactions, jdbc, () -> jdbc.queryForObject("SELECT pg_current_xact_id()::text", String.class));
+        try {
+            UUID request = admit();
+            var deleting = CompletableFuture.runAsync(() -> personData.eraseForAccount(account));
+            await().atMost(Duration.ofSeconds(10))
+                    .pollInterval(Duration.ofMillis(20))
+                    .until(() -> request(request).getOpenWritesBound() != null);
+            ErasureFixtures.pastTheOpenWrites(jdbc, request);
+
+            deleting.get(30, TimeUnit.SECONDS);
+
+            assertThat(request(request).getState()).isNotEqualTo(PersonDataRequest.State.FAILED);
+        } finally {
+            commit(writer);
+        }
     }
 
     /** The second pass reads the recorded bound, as a pass of another server or after a restart does. */
@@ -186,10 +289,7 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
         var writer = HeldTransaction.holdIn(transactions, jdbc, this::writeProfile);
         UUID request = admit();
         personData.run(request);
-        jdbc.update(
-                "UPDATE person_data_request SET waiting_since=waiting_since-make_interval(secs=>?) WHERE id=?",
-                PersonDataOpenWrites.LIMIT.toSeconds(),
-                request);
+        passTheLimit(request);
         double failures =
                 meters.counter(CoreMetrics.PERSON_DATA_ERASURE_FAILURES).count();
 
@@ -247,6 +347,35 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
         return request;
     }
 
+    /** The writes of a provider sync that read no restriction. */
+    private void sync(long milestone, long repository) {
+        assertThat(erasedPeople.erased(provider, nativeId)).isFalse();
+        writeMilestone(milestone, repository);
+        jdbc.update(
+                "INSERT INTO repository_collaborator(repository_id,user_id,permission) VALUES (?,?,'WRITE')",
+                repository,
+                userId());
+    }
+
+    private boolean erasedMilestone(long milestone) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT creator_id IS NULL AND title='Erased work' FROM milestone WHERE id=?",
+                Boolean.class,
+                milestone));
+    }
+
+    private long collaborations(long repository) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM repository_collaborator WHERE repository_id=?", Long.class, repository));
+    }
+
+    private void passTheLimit(UUID request) {
+        jdbc.update(
+                "UPDATE person_data_request SET waiting_since=waiting_since-make_interval(secs=>?) WHERE id=?",
+                PersonDataOpenWrites.LIMIT.toSeconds(),
+                request);
+    }
+
     private static void commit(HeldTransaction held) throws Exception {
         held.commitAfter(CompletableFuture.completedFuture(null));
     }
@@ -263,13 +392,17 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
 
     private void assertComplete(UUID request, String store, int count) {
         assertThat(request(request).getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertThat(jdbc.queryForObject(
-                        "SELECT (completed_json::jsonb)->?->>'count' FROM person_data_request WHERE id=?",
-                        String.class,
-                        store,
-                        request))
+        assertThat(count(request, store))
                 .as("the request's own receipt counts the late row")
                 .isEqualTo(Integer.toString(count));
+    }
+
+    private @Nullable String count(UUID request, String store) {
+        return jdbc.queryForObject(
+                "SELECT (completed_json::jsonb)->?->>'count' FROM person_data_request WHERE id=?",
+                String.class,
+                store,
+                request);
     }
 
     private void writeProfile() {
@@ -302,11 +435,12 @@ class ErasureWaitsForOpenWritesIntegrationTest extends BaseIntegrationTest {
                                 "title",
                                 "Words of the person",
                                 "creator_id",
-                                Objects.requireNonNull(jdbc.queryForObject(
-                                        "SELECT id FROM \"user\" WHERE provider_id=? AND native_id=?",
-                                        Long.class,
-                                        provider,
-                                        nativeId))));
+                                userId()));
+    }
+
+    private long userId() {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM \"user\" WHERE provider_id=? AND native_id=?", Long.class, provider, nativeId));
     }
 
     private long profiles() {

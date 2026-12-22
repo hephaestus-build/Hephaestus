@@ -16,9 +16,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 /** The copies outside Hephaestus that an erasure lists. */
 final class ListedCopies {
@@ -38,7 +41,9 @@ final class ListedCopies {
             Map<String, PersonDataSelection> selected,
             @Nullable UUID request,
             @Nullable PersonScope scope) {
-        return listed(registry, replies, selected, request, scope, false);
+        return listed(registry, replies, selected, request, scope, refusal -> {
+            throw refusal;
+        });
     }
 
     /**
@@ -51,19 +56,64 @@ final class ListedCopies {
             Map<String, PersonDataSelection> selected,
             @Nullable UUID request,
             @Nullable PersonScope scope) {
-        return listed(registry, replies, selected, request, scope, true);
+        return listed(registry, replies, selected, request, scope, PersonDataCopyUnresolved::copies);
     }
 
-    /** @param listUnresolved whether an unresolved copy is listed, as in {@link #shown}, instead of refusing */
-    static List<ListedCopy> listed(
+    /**
+     * The copies that an admission or a Resume lists for the administrator, as the request records them. Each later
+     * listing reads what the rows say then, so only this record tells what the administrator confirmed (#6793).
+     */
+    static String record(
+            ObjectMapper mapper,
+            PersonDataRegistry registry,
+            PersonDataReplyDeletions replies,
+            Map<String, PersonDataSelection> selected,
+            @Nullable UUID request,
+            @Nullable PersonScope scope) {
+        return mapper.writeValueAsString(
+                PersonDataService.Snapshot.deliveries(shown(registry, replies, selected, request, scope)));
+    }
+
+    /**
+     * The copies for the administrator that the second selection lists and the record lacks. No confirmation covers
+     * them: a new copy, a selected copy that was posted since, and a line of unconfirmed answers that is new or counts
+     * more answers. A copy whose provider write is unresolved is one of them.
+     *
+     * <p>A reply that Hephaestus deletes itself is not. Neither is a copy whose settled answer was deleted, for example by
+     * another person's erasure. While the answer was there, the listing named its Slack reply. Now nothing can name the
+     * reply, so a stop would give the administrator nothing to remove.
+     *
+     * <p>A request that an earlier release admitted has no record. It then stops once for every copy listed now, also
+     * for one that was confirmed: the administrator confirms again, and no copy is passed over.
+     */
+    static List<PersonDataContributor.ExternalDelivery> unrecorded(
+            ObjectMapper mapper,
+            PersonDataRegistry registry,
+            PersonDataReplyDeletions replies,
+            Map<String, PersonDataSelection> selected,
+            PersonDataRequest request,
+            PersonScope scope) {
+        String json = request.getListedCopiesJson();
+        List<PersonDataContributor.ExternalDelivery> recorded =
+                json == null ? List.of() : mapper.readValue(json, new TypeReference<>() {});
+        var now = listed(registry, replies, selected, request.getId(), scope, refusal -> refusal.copies().stream()
+                .filter(copy -> !refusal.withoutAnswer().contains(copy))
+                .toList());
+        return PersonDataService.Snapshot.deliveries(now).stream()
+                .filter(copy -> !recorded.contains(copy))
+                .toList();
+    }
+
+    /** @param unresolved the copies of a store that refuses because the provider write of one is unresolved */
+    private static List<ListedCopy> listed(
             PersonDataRegistry registry,
             PersonDataReplyDeletions replies,
             Map<String, PersonDataSelection> selected,
             @Nullable UUID request,
             @Nullable PersonScope scope,
-            boolean listUnresolved) {
+            Function<PersonDataCopyUnresolved, List<PersonDataContributor.ExternalDelivery>> unresolved) {
         var copies = new ArrayList<>(replies.listed(
-                deliveries(registry, selected, listUnresolved), selected.get(SlackReplyDeletion.STORE), request));
+                deliveries(registry, selected, unresolved), selected.get(SlackReplyDeletion.STORE), request));
         // The copies that a store removes itself exist only on a request's record; a preview has none.
         if (request != null) copies.addAll(replies.listedRemovals(request, live(registry, selected, scope)));
         return copies;
@@ -82,23 +132,26 @@ final class ListedCopies {
     }
 
     private static List<PersonDataContributor.ExternalDelivery> deliveries(
-            PersonDataRegistry registry, Map<String, PersonDataSelection> selected, boolean listUnresolved) {
+            PersonDataRegistry registry,
+            Map<String, PersonDataSelection> selected,
+            Function<PersonDataCopyUnresolved, List<PersonDataContributor.ExternalDelivery>> unresolved) {
         // A preview that an earlier release made has no selection for a store added since. It still opens, and its
         // erasure is refused because its stores differ from the inventory.
         return registry.stores().stream()
                 .filter(s -> selected.containsKey(s.store()))
-                .flatMap(s -> deliveries(s, Objects.requireNonNull(selected.get(s.store())), listUnresolved).stream())
+                .flatMap(s -> deliveries(s, Objects.requireNonNull(selected.get(s.store())), unresolved).stream())
                 .distinct()
                 .toList();
     }
 
     private static List<PersonDataContributor.ExternalDelivery> deliveries(
-            PersonDataContributor store, PersonDataSelection selection, boolean listUnresolved) {
+            PersonDataContributor store,
+            PersonDataSelection selection,
+            Function<PersonDataCopyUnresolved, List<PersonDataContributor.ExternalDelivery>> unresolved) {
         try {
             return store.externalDeliveries(selection);
-        } catch (PersonDataCopyUnresolved unresolved) {
-            if (!listUnresolved) throw unresolved;
-            return unresolved.copies();
+        } catch (PersonDataCopyUnresolved refusal) {
+            return unresolved.apply(refusal);
         }
     }
 

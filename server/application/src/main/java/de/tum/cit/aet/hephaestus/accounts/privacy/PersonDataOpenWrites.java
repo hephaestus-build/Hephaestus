@@ -24,8 +24,10 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>Every open transaction with an id holds the wait, whatever it writes: also one in another database of the cluster,
  * and a prepared transaction. A transaction that only reads has no id and holds nothing, so a dump does not.
  *
- * <p>A statement that read no restriction and gets its id only after the bound is not covered. Its rows stay for the
- * restricted-identity sweep.
+ * <p>A statement that read no restriction and whose transaction gets its id only after the bound is not covered. In a
+ * {@code REPEATABLE READ} transaction that is every later statement too, because each of them reads the old snapshot.
+ * The restricted-identity sweep removes the profile, the memberships, the item links and the item text that such a
+ * transaction stores. It does not repair commit text or commit links, so those stay.
  */
 final class PersonDataOpenWrites {
     private static final Logger log = LoggerFactory.getLogger(PersonDataOpenWrites.class);
@@ -36,8 +38,9 @@ final class PersonDataOpenWrites {
     /**
      * The wait's cap, the same as that of the erasure's other waits. The server ends its own idle transactions within a
      * minute, so normally only a long job outside it or an abandoned prepared transaction gets here. The request then
-     * stops for an administrator instead of going on: nothing is erased yet, the restriction stays, and no receipt
-     * claims rows that the open transaction can still commit. Resume records a new bound.
+     * stops for an administrator instead of going on: no step has run, the restriction stays, and no receipt claims rows
+     * that the open transaction can still commit. Only a request that an earlier release admitted can have run steps
+     * before the wait. Resume records a new bound.
      */
     static final Duration LIMIT = PersonDataReplyDeletions.LIMIT;
 
@@ -52,8 +55,9 @@ final class PersonDataOpenWrites {
 
     /**
      * Whether the pass must end because a transaction that wrote at the admission is still open. The request then waits
-     * for its next check, or it stopped at the limit. Call it outside a transaction and before the copy fence, so that
-     * a wait holds up no capture.
+     * for its next check, or it stopped at the limit. When another pass or a Resume moved the request on meanwhile, this
+     * pass goes on to the copy fence, which lets one pass work at a time. Call it outside a transaction and before that
+     * fence, so that a wait holds up no capture.
      */
     static boolean holdUp(
             UUID id,
@@ -65,7 +69,7 @@ final class PersonDataOpenWrites {
             var r = requests.lock(id).orElseThrow();
             if (needsNoWait(r)) return null;
             String recorded = r.getOpenWritesBound();
-            if (recorded != null) return new Bound(recorded, false);
+            if (recorded != null && !ofAnotherCluster(recorded, jdbc)) return new Bound(recorded, false);
             String current =
                     Objects.requireNonNull(jdbc.queryForObject("SELECT pg_current_xact_id()::text", String.class));
             // A request that an earlier release admitted can carry the start of another wait.
@@ -77,7 +81,7 @@ final class PersonDataOpenWrites {
         if (bound == null || ended(bound, jdbc)) return false;
         Boolean stopped = tx.execute(status -> {
             var r = requests.lock(id).orElseThrow();
-            if (needsNoWait(r)) return false;
+            if (needsNoWait(r)) return null;
             Instant now = databaseTime(jdbc);
             r.waitFor(PersonDataRequest.WaitingFor.OPEN_WRITES, now, now.plus(PersonDataReplyDeletions.CHECK_AGAIN));
             boolean limit =
@@ -86,7 +90,8 @@ final class PersonDataOpenWrites {
             requests.saveAndFlush(r);
             return limit;
         });
-        if (Boolean.TRUE.equals(stopped)) {
+        if (stopped == null) return false;
+        if (stopped) {
             failure(id, NOT_ENDED, failures)
                     .log("Person data erasure stopped: a transaction that was open at its start did not end; end it,"
                             + " and an instance admin must resume the erasure");
@@ -103,6 +108,7 @@ final class PersonDataOpenWrites {
      */
     static boolean selectedAgain(PersonDataRequest r, boolean confirmed, JdbcTemplate jdbc, Counter failures) {
         r.setSelectedAgainAt(databaseTime(jdbc));
+        r.setListedCopiesJson(null);
         r.stopWaiting();
         if (confirmed) return true;
         r.fail(PersonDataService.WAITING_FOR_ADMINISTRATOR);
@@ -130,6 +136,15 @@ final class PersonDataOpenWrites {
     /** Whether the request needs no wait: another pass or a resume moved it on. */
     private static boolean needsNoWait(PersonDataRequest r) {
         return r.getState() != PersonDataRequest.State.ERASING || r.getSelectedAgainAt() != null;
+    }
+
+    /**
+     * Whether the bound cannot come from this cluster, as after a logical restore into a new one. The transaction that
+     * recorded a bound here has ended, so the snapshot's upper limit is above it. No wait would end at such a bound.
+     */
+    private static boolean ofAnotherCluster(String recorded, JdbcTemplate jdbc) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT ?::xid8>=pg_snapshot_xmax(pg_current_snapshot())", Boolean.class, recorded));
     }
 
     private static boolean ended(Bound bound, JdbcTemplate jdbc) {

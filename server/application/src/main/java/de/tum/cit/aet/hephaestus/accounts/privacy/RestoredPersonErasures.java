@@ -133,7 +133,7 @@ class RestoredPersonErasures {
         if (request.getState() != PersonDataRequest.State.FAILED || stop == null || !RESUMABLE.contains(stop)) return;
         boolean found;
         try {
-            found = !service.rebuildStopped(request, false).isEmpty();
+            found = !service.rebuildStopped(request).isEmpty();
         } catch (PersonDataCopyUnresolved unresolved) {
             found = true;
         }

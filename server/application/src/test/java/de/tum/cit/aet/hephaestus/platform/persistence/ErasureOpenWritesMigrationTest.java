@@ -32,7 +32,8 @@ class ErasureOpenWritesMigrationTest {
 
         assertThat(PracticeMigrationFixture.column(
                         database,
-                        "SELECT waiting_for || ',' || (open_writes_bound IS NULL AND selected_again_at IS NULL)"
+                        "SELECT waiting_for || ',' || (open_writes_bound IS NULL AND selected_again_at IS NULL"
+                                + " AND listed_copies_json IS NULL)"
                                 + " FROM person_data_request WHERE id='" + EARLIER + "'"))
                 .containsExactly("MENTOR_RETRACT,true");
         insert(database, WAITING, "OPEN_WRITES");
