@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionGuard;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -25,10 +26,15 @@ class SlackWorkspaceResolver implements SlackBindings {
     private final ConnectionRepository connections;
     private final ConnectionQueries queries;
     private final ActiveConnectionGuard activeConnections;
+    private final WorkspaceSummaryQuery workspaces;
 
     @Override
     public List<IntegrationRef> findActiveRefs(long workspaceId) {
-        return connections.findActiveRefs(workspaceId, IntegrationKind.SLACK);
+        return workspaces
+                .findState(workspaceId)
+                .filter(WorkspaceSummaryQuery.WorkspaceState::active)
+                .map(_ -> connections.findActiveRefs(workspaceId, IntegrationKind.SLACK))
+                .orElseGet(List::of);
     }
 
     @Override

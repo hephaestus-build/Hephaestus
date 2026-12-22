@@ -176,14 +176,17 @@ class CredentialReaderTest extends BaseUnitTest {
                 .thenReturn(Optional.of(connection));
 
         assertThat(reader.findActiveBearerToken(7L, IntegrationKind.SLACK, TEAM_ID))
-                .isEmpty();
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
-
-        assertThat(reader.findActiveBearerToken(7L, IntegrationKind.SLACK, TEAM_ID))
                 .contains(TOKEN);
         assertThat(reader.findActiveBearerToken(7L, IntegrationKind.SLACK, "TNEW"))
                 .isEmpty();
         assertThat(reader.findActiveBearerToken(8L, IntegrationKind.SLACK, TEAM_ID))
+                .isEmpty();
+
+        var neverConnected = new Connection(7L, IntegrationKind.SLACK, TEAM_ID, connection.getConfig());
+        neverConnected.setCredentials(TOKEN, converter);
+        when(connectionRepository.findByWorkspaceIdAndKindAndInstanceKey(7L, IntegrationKind.SLACK, TEAM_ID))
+                .thenReturn(Optional.of(neverConnected));
+        assertThat(reader.findActiveBearerToken(7L, IntegrationKind.SLACK, TEAM_ID))
                 .isEmpty();
     }
 

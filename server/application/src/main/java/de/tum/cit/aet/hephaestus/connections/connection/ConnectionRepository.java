@@ -173,7 +173,6 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
         """)
     List<Connection> findConnected(@Param("workspaceId") long workspaceId, @Param("kind") IntegrationKind kind);
 
-    /** Unlike {@link #findConnected}, this also answers for a suspended workspace. */
     boolean existsByWorkspaceIdAndKindAndState(long workspaceId, IntegrationKind kind, IntegrationState state);
 
     /** Lookup for kinds where there is at most one row per (workspace, kind). */
@@ -182,10 +181,9 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.connections.api.IntegrationRef(c.kind, c.workspaceId, c.instanceKey, c.id)
-        FROM Connection c JOIN Workspace w ON w.id = c.workspaceId
+        FROM Connection c
         WHERE c.workspaceId = :workspaceId AND c.kind = :kind
           AND c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.ACTIVE
-          AND w.status = de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.ACTIVE
         """)
     List<IntegrationRef> findActiveRefs(@Param("workspaceId") long workspaceId, @Param("kind") IntegrationKind kind);
 

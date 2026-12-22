@@ -104,6 +104,12 @@ de.tum.cit.aet.hephaestus.mentor.review.DeliveredWorkFeedbackService -> de.tum.c
 de.tum.cit.aet.hephaestus.mentor.review.DeliveredWorkFeedbackRepository -> de.tum.cit.aet.hephaestus.delivery.review.dto.DeliveredWorkFeedbackItemDTO x2
 de.tum.cit.aet.hephaestus.mentor.review.DeliveredWorkFeedbackService -> de.tum.cit.aet.hephaestus.delivery.review.dto.DeliveredWorkFeedbackItemDTO x6
 
+# Delivery has no interface with delivery.scm.github.feedback.GitHubCommentReplySink yet.
+de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentMessageHandler -> de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubCommentReplySink x1
+
+# Delivery has no interface with delivery.scm.gitlab.workspace.GitLabCommentReplySink yet.
+de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteMessageHandler -> de.tum.cit.aet.hephaestus.delivery.scm.gitlab.workspace.GitLabCommentReplySink x1
+
 # Practices has no interface with practices.review.feedbackmode.FeedbackModeResolver yet.
 de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageWords -> de.tum.cit.aet.hephaestus.practices.review.feedbackmode.FeedbackModeResolver x1
 

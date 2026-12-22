@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -244,7 +245,10 @@ public final class ScriptedGitLabNotes {
             ScmFeedbackTargetResolver targets,
             ScriptedGitLabRest rest) {
         var tokens = mock(GitLabTokenService.class);
-        when(tokens.access(anyLong())).thenReturn(new ServerAccess("https://gitlab.example.test", "fixture-token"));
+        // Only a refused edit reads it.
+        lenient()
+                .when(tokens.access(anyLong()))
+                .thenReturn(new ServerAccess("https://gitlab.example.test", "fixture-token"));
         return new GitLabSummaryWriter(
                 provider,
                 new GitLabNotesApi(provider, () -> rest.builder(), egressGuard),

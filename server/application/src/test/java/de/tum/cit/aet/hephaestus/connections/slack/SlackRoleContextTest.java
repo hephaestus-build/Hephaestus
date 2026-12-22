@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackAppUninstalledMessage
 import de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackChannelMessagePublishGate;
 import de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackTokensRevokedMessageHandler;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -26,6 +27,7 @@ class SlackRoleContextTest {
                 .withBean(ConnectionRepository.class, () -> mock(ConnectionRepository.class))
                 .withBean(ConnectionQueries.class, () -> mock(ConnectionQueries.class))
                 .withBean(ActiveConnectionGuard.class, () -> mock(ActiveConnectionGuard.class))
+                .withBean(WorkspaceSummaryQuery.class, () -> mock(WorkspaceSummaryQuery.class))
                 .withUserConfiguration(
                         SlackChannelMessagePublishGate.class,
                         SlackWorkspaceResolver.class,
