@@ -29,8 +29,26 @@ final class ProviderEventConsumerPropertiesFixture {
         return build(handlerTimeout, defaults().poison());
     }
 
+    /** The shipped defaults of a server that handles {@code claimers} events at once. */
+    static ProviderEventConsumerProperties withClaimers(int claimers) {
+        return build(SHIPPED_HANDLER_TIMEOUT, claimers, defaults().poison());
+    }
+
+    /** The fast backoff with a window for transient failures that a test can outlast. */
+    static ProviderEventConsumerProperties withTransientWindow(Duration window) {
+        return build(
+                SHIPPED_HANDLER_TIMEOUT,
+                new ProviderEventConsumerProperties.Poison(10, Duration.ofMillis(1), Duration.ofSeconds(1), window));
+    }
+
     private static ProviderEventConsumerProperties build(
             Duration handlerTimeout, ProviderEventConsumerProperties.Poison poison) {
-        return new ProviderEventConsumerProperties(handlerTimeout, 2, Duration.ofDays(3), Duration.ofDays(30), poison);
+        return build(handlerTimeout, 2, poison);
+    }
+
+    private static ProviderEventConsumerProperties build(
+            Duration handlerTimeout, int claimers, ProviderEventConsumerProperties.Poison poison) {
+        return new ProviderEventConsumerProperties(
+                handlerTimeout, claimers, Duration.ofDays(3), Duration.ofDays(30), poison);
     }
 }

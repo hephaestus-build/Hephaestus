@@ -246,7 +246,7 @@ Disconnect and purge call the same eraser for mirrored content.
 The connection purge contributor uses order `-300`.
 A connection ends in one transaction and loses its data in the next one ([lifecycle](./lifecycles.mdx)).
 In that second transaction, `ConnectionErasures` calls every `ConnectionDataErasure` that covers its kind.
-The [lock order](./transactions.mdx#lock-in-one-order) gives the order of these calls.
+The [lock order](./transactions.mdx#6-concurrent-writers) gives the order of these calls.
 The server does not start if a tool that it can connect has no owner for its derived rows or its source rows.
 
 ### Sync history after a disconnect
