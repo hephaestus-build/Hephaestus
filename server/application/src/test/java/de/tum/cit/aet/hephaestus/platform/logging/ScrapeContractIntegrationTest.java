@@ -106,7 +106,6 @@ class ScrapeContractIntegrationTest extends BaseIntegrationTest {
             Map.entry("event_publications_overdue", "the first overdue publication creates it, with its listener"),
             Map.entry("event_publications_exhausted", "the first exhausted publication creates it, with its listener"),
             Map.entry("integration_consumer_retry_total", "the first retry creates it, with its kind"),
-            Map.entry("integration_consumer_poison_total", "the first dead letter creates it"),
             Map.entry("integration_message_lag_seconds_bucket", "the first event creates it, with its kind"),
             Map.entry("integration_message_lag_seconds_count", "the first event creates it, with its kind"),
             Map.entry("practice_review_refused_total", "the first refused review creates it, with its reason"),
