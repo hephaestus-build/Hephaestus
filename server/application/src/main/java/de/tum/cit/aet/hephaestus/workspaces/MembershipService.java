@@ -308,22 +308,14 @@ public class MembershipService {
         return memberships.save(member);
     }
 
+    /** Gives a current member another role, or brings a former member back with this role. */
     public Membership assignRole(Long workspaceId, Long accountId, Membership.WorkspaceRole role) {
         var workspace = lockForMembershipChange(workspaceId);
-        var existing = memberships.findByWorkspace_IdAndId_AccountId(workspaceId, accountId);
-        authorizeRoleChange(workspace, accountId, existing.orElse(null), role);
-        if (existing.isEmpty()) {
-            var member = createMembership(workspace, accountId, role);
-            member.setRoleSource(Membership.RoleSource.PERSON);
-            audit.roleChanged(
-                    ConfigAuditEntry.created(
-                            ConfigAuditEntityType.WORKSPACE_ROLE, accountId, workspaceId, snapshot(member)),
-                    member,
-                    null,
-                    CurrentAccount.idOrNull());
-            return member;
-        }
-        var member = existing.get();
+        // Before every other check, so the answer for an account that was never a member is always the same.
+        var member = memberships
+                .findByWorkspace_IdAndId_AccountId(workspaceId, accountId)
+                .orElseThrow(() -> new EntityNotFoundException("Account", accountId));
+        authorizeRoleChange(workspace, accountId, member, role);
         var before = snapshot(member);
         var previousRole = member.getLeftAt() == null ? member.getRole() : null;
         member.setRole(role);
@@ -505,16 +497,11 @@ public class MembershipService {
      * except when the caller lowers their own role.
      */
     public void authorizeRoleChange(
-            Workspace workspace,
-            long accountId,
-            @Nullable Membership member,
-            Membership.@Nullable WorkspaceRole target) {
+            Workspace workspace, long accountId, Membership member, Membership.@Nullable WorkspaceRole target) {
         if (target != null) requireCanManageRole(workspace, target);
-        if (member != null) {
-            requireCanManageRole(workspace, member.getRole());
-            if (target != Membership.WorkspaceRole.OWNER) requireNotLastOwner(workspace, member);
-        }
-        var current = member == null || member.getLeftAt() != null ? null : member.getRole();
+        requireCanManageRole(workspace, member.getRole());
+        if (target != Membership.WorkspaceRole.OWNER) requireNotLastOwner(workspace, member);
+        var current = member.getLeftAt() != null ? null : member.getRole();
         boolean grantsOwner = target == Membership.WorkspaceRole.OWNER && current != Membership.WorkspaceRole.OWNER;
         boolean takesOwner = current == Membership.WorkspaceRole.OWNER && target != Membership.WorkspaceRole.OWNER;
         boolean lowersOwnRole = takesOwner && Long.valueOf(accountId).equals(CurrentAccount.idOrNull());
