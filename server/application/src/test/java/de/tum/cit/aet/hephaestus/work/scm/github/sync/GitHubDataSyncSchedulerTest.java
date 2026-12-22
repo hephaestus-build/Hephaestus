@@ -212,8 +212,8 @@ class GitHubDataSyncSchedulerTest extends BaseUnitTest {
             when(syncTargetProvider.getSyncSessions(IntegrationKind.GITHUB)).thenReturn(List.of(session()));
 
             SyncJob activeJob = new SyncJob(
-                    new Workspace(),
-                    activeGithubConnection(),
+                    WORKSPACE_ID,
+                    CONNECTION_ID,
                     IntegrationKind.GITHUB,
                     SyncJobType.RECONCILIATION,
                     SyncJobTrigger.MANUAL,

@@ -479,9 +479,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         assertThat(job.getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED_WITH_WARNINGS);
         assertThat(job.getErrorSummary()).isNull();
         assertThat(syncStatusService
-                        .getStatus(
-                                connected.getId(),
-                                Objects.requireNonNull(job.getConnection().getId()))
+                        .getStatus(connected.getId(), job.getConnectionId())
                         .health())
                 .isEqualTo(ConnectionHealth.DEGRADED);
         assertThat(SyncJobDTO.from(job).progress()).containsEntry("phase", "repositories");
@@ -523,8 +521,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                         target.getId(), IntegrationKind.GITLAB, IntegrationState.ACTIVE)
                 .orElseThrow();
         SyncJob job = syncJobRepository
-                .findFirstByConnection_IdAndStatusInOrderByFinishedAtDesc(
-                        Objects.requireNonNull(connection.getId()), SyncJobStatus.TERMINAL)
+                .findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByFinishedAtDesc(
+                        target.getId(), Objects.requireNonNull(connection.getId()), SyncJobStatus.TERMINAL)
                 .orElseThrow();
         assertThat(job.getType()).isEqualTo(SyncJobType.INITIAL);
         assertThat(job.getTrigger()).isEqualTo(SyncJobTrigger.LIFECYCLE);
@@ -694,6 +692,35 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         assertThat(repositoryToMonitorRepository.existsByWorkspaceIdAndNameWithOwner(
                         connected.getId(), otherRepository.getNameWithOwner()))
                 .isFalse();
+    }
+
+    @Test
+    void shouldStoreTheSubgroupReportedOnTheAdmittedConnection() throws Exception {
+        Workspace connected = connectGroup();
+        awaitMonitoringIdle();
+        String path = GROUP + "/confirmed";
+        doReturn(Optional.of(new GitLabDescendantGroupResponse(
+                        "gid://gitlab/Group/" + SUBGROUP_ID,
+                        path,
+                        "Confirmed",
+                        null,
+                        SERVER_URL + "/" + path,
+                        "private",
+                        null)))
+                .when(teamSyncService)
+                .fetchGroup(connected.getId(), SUBGROUP_ID);
+        deliver(connected, fixture("gitlab/subgroup.create.json"), "subgroup-created");
+        awaitAcknowledged();
+
+        var provider = identityProviderRepository
+                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, SERVER_URL)
+                .orElseThrow();
+        var stored = teamRepository
+                .findByNativeIdAndProviderId(SUBGROUP_ID, Objects.requireNonNull(provider.getId()))
+                .orElseThrow();
+        assertThat(stored.getName()).isEqualTo("Confirmed");
+        assertThat(stored.getSlug()).isEqualTo("confirmed");
+        assertThat(stored.getOrganization()).isEqualTo(GROUP);
     }
 
     @Test
@@ -2122,7 +2149,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 handle -> scopeSyncWithoutRepositoryServices()
                         .syncWorkspaceNow(target.getId(), handle, SyncJobType.RECONCILIATION));
         return syncJobRepository
-                .findFirstByConnection_IdAndStatusInOrderByFinishedAtDesc(connectionId, SyncJobStatus.TERMINAL)
+                .findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByFinishedAtDesc(
+                        target.getId(), connectionId, SyncJobStatus.TERMINAL)
                 .orElseThrow()
                 .getStatus();
     }

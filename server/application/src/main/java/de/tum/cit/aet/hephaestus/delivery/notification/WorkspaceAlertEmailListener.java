@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.delivery.notification;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountContactQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery.Role;
-import de.tum.cit.aet.hephaestus.connections.connection.IntegrationAttentionService;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailKind;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailMessage;
@@ -27,7 +27,16 @@ import org.springframework.stereotype.Component;
 public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEmailRequested> {
     static final Duration EXPIRES_AFTER = Duration.ofHours(24);
 
-    private final IntegrationAttentionService attention;
+    private static final String RECONNECT =
+            "The provider revoked this integration’s credentials. Reconnect it in workspace settings.";
+
+    // Slack reports it only after the connection ended, and its data is erased with it.
+    private static final String REMOVED_AND_ERASED =
+            "Someone removed the Hephaestus app in Slack, or Slack revoked its access. Hephaestus deleted the messages, channels and conversations that it stored from Slack for this workspace, and the practice results and feedback that came from them. To use Slack again, connect it under Administration → Integrations.";
+
+    private record Tool(String name, String credentialRevoked) {}
+
+    private final IntegrationAttention attention;
     private final AccountMembershipQuery memberships;
     private final AccountContactQuery contacts;
     private final NotificationSubscriptionService subscriptions;
@@ -82,13 +91,19 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
         if (recipient.isEmpty() || workspace.isEmpty()) {
             return Prepared.withhold(Outcome.NO_RECIPIENT);
         }
+        Tool tool = switch (change.kind()) {
+            case GITHUB -> new Tool("GitHub", RECONNECT);
+            case GITLAB -> new Tool("GitLab", RECONNECT);
+            case SLACK -> new Tool("Slack", REMOVED_AND_ERASED);
+            case OUTLINE -> new Tool("Outline", RECONNECT);
+            case FIGMA -> new Tool("Figma", RECONNECT);
+        };
         String description = change.recovered()
                 ? "The integration is connected again."
                 : switch (change.problem()) {
                     case CREDENTIAL_EXPIRING ->
                         "The GitLab token expires soon and Hephaestus could not rotate it. Replace it in workspace settings before it expires.";
-                    case CREDENTIAL_REVOKED ->
-                        "The provider revoked this integration’s credentials. Reconnect it in workspace settings.";
+                    case CREDENTIAL_REVOKED -> tool.credentialRevoked();
                     case PROVIDER_SUSPENDED ->
                         "The provider suspended this integration. Restore it at the provider to start the sync again.";
                     case WEBHOOK_UNAVAILABLE ->
@@ -101,13 +116,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
                 EmailKind.WORKSPACE_ALERT,
                 Map.of(
                         "integration",
-                        switch (change.kind()) {
-                            case GITHUB -> "GitHub";
-                            case GITLAB -> "GitLab";
-                            case SLACK -> "Slack";
-                            case OUTLINE -> "Outline";
-                            case FIGMA -> "Figma";
-                        },
+                        tool.name(),
                         "description",
                         description,
                         "workspaceSlug",

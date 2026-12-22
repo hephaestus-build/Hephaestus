@@ -56,8 +56,12 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
     }
 
     private GitHubConnectionStrategy strategy(@Nullable String installationUrl) {
+        return strategy(installationUrl, "configured");
+    }
+
+    private GitHubConnectionStrategy strategy(@Nullable String installationUrl, @Nullable String privateKey) {
         return new GitHubConnectionStrategy(
-                new GitHubProperties(new GitHubProperties.App(123, null, null, installationUrl, null, null)),
+                new GitHubProperties(new GitHubProperties.App(123, null, privateKey, installationUrl, null, null)),
                 oauthStateService,
                 userAuthorization,
                 contentEraser);
@@ -93,6 +97,15 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
                         .initiate(new ConnectionStrategy.InitiateRequest(7L, IntegrationKind.GITHUB, Map.of(), 7L)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("We could not start the GitHub App installation");
+    }
+
+    @Test
+    void shouldRefuseToInitiateWhenTheAppHasNoSigningKey() {
+        assertThatThrownBy(() -> strategy(INSTALL_URL, null)
+                        .initiate(new ConnectionStrategy.InitiateRequest(7L, IntegrationKind.GITHUB, Map.of(), 7L)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("We could not start the GitHub App installation");
+        verifyNoInteractions(oauthStateService);
     }
 
     @Test

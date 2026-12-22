@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.sync.api;
+package de.tum.cit.aet.hephaestus.connections.connection.api;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent.Problem;
@@ -29,10 +29,13 @@ public record IntegrationCatalogEntryDTO(
                         "Whether this deployment can connect this kind. False when the operator has not enabled it, so a connect request cannot succeed")
         Boolean connectable,
 
-        @Schema(description = "Connection id, if connected") @Nullable
+        @Schema(
+                description =
+                        "ID of the selected connection, including a disconnected one when it is the last on record")
+        @Nullable
         Long connectionId,
 
-        @Schema(description = "Connection state, if connected") @Nullable
+        @Schema(description = "State of the selected connection, including UNINSTALLED after disconnect") @Nullable
         IntegrationState connectionState,
 
         @NonNull

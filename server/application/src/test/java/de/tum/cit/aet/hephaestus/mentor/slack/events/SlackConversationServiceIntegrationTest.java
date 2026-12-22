@@ -9,18 +9,17 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionGuard;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.consumer.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.consumer.IntegrationPoisonHandler;
 import de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventConsumerProperties;
 import de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.handler.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.connections.slack.credentials.SlackCredentialProvider;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
@@ -114,7 +113,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     private ConversationService conversations;
 
     @Autowired
-    private ActiveConnectionGuard activeConnections;
+    private SlackBindings bindings;
 
     @Autowired
     private ConversationRepository conversationRepository;
@@ -142,9 +141,6 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Autowired
     private ConnectionRepository connectionRepository;
-
-    @Autowired
-    private ConnectionService connectionService;
 
     @Autowired
     private SlackWorkspaceContentEraser eraser;
@@ -251,7 +247,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
             when(admission.refusal(each.getId(), developerId)).thenReturn(Optional.empty());
         }
         service = new SlackConversationService(
-                new SlackWorkspaceResolver(connectionService, activeConnections),
+                new SlackWorkspaceResolver(bindings),
                 slack,
                 new SlackInteractiveReplyAdapter(slack),
                 new SlackNoticeActions(actions, mapper, registry),

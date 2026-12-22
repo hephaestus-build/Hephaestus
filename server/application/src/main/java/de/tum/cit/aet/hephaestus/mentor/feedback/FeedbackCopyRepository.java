@@ -53,6 +53,39 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
     record CopyCount(UUID feedbackId, FeedbackCopyState state, long count, long bodyCount) {}
 
     /**
+     * Locks the copies of these feedback without waiting, and returns the feedback with a copy that another transaction
+     * holds. Until the caller commits, no other transaction can add a thread to a locked copy.
+     */
+    @Query(value = """
+        WITH locked AS (
+          SELECT c.id FROM feedback_copy c
+          WHERE c.workspace_id = :workspaceId AND c.feedback_id = ANY(CAST(:feedbackIds AS uuid[]))
+          FOR UPDATE SKIP LOCKED)
+        SELECT DISTINCT c.feedback_id FROM feedback_copy c
+        WHERE c.workspace_id = :workspaceId AND c.feedback_id = ANY(CAST(:feedbackIds AS uuid[]))
+          AND c.id NOT IN (SELECT id FROM locked)
+        """, nativeQuery = true)
+    List<UUID> lockCopiesAndFindHeld(@Param("workspaceId") long workspaceId, @Param("feedbackIds") UUID[] feedbackIds);
+
+    /**
+     * Locks the threads that the copies of these feedback start, without waiting, and returns the feedback with a thread
+     * that another transaction holds. Call it after {@link #lockCopiesAndFindHeld}, as a statement of its own: only then
+     * does it see every thread that was added before the copies were locked.
+     */
+    @Query(value = """
+        WITH locked AS (
+          SELECT t.id FROM feedback_thread_resolution t
+          JOIN feedback_copy c ON c.id = t.copy_id AND c.workspace_id = t.workspace_id
+          WHERE c.workspace_id = :workspaceId AND c.feedback_id = ANY(CAST(:feedbackIds AS uuid[]))
+          FOR UPDATE OF t SKIP LOCKED)
+        SELECT DISTINCT c.feedback_id FROM feedback_copy c
+        JOIN feedback_thread_resolution t ON t.copy_id = c.id AND t.workspace_id = c.workspace_id
+        WHERE c.workspace_id = :workspaceId AND c.feedback_id = ANY(CAST(:feedbackIds AS uuid[]))
+          AND t.id NOT IN (SELECT id FROM locked)
+        """, nativeQuery = true)
+    List<UUID> lockThreadsAndFindHeld(@Param("workspaceId") long workspaceId, @Param("feedbackIds") UUID[] feedbackIds);
+
+    /**
      * Whether copy {@code c} may still be written: {@link FeedbackCopyCleanupCustody#requireAcknowledged} in SQL. A
      * settled conversation copy is resolved, as a posted one is (#5449). So is an edit that names its comment.
      */

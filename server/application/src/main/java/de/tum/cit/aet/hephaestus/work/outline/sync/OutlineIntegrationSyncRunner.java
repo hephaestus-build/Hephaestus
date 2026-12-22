@@ -34,7 +34,7 @@ public class OutlineIntegrationSyncRunner implements IntegrationSyncRunner {
      */
     @Override
     public void reconcile(IntegrationRef ref, SyncExecutionHandle handle, SyncJobType type) {
-        syncScheduler.syncWorkspaceNow(ref.workspaceId(), handle, type);
+        syncScheduler.syncWorkspaceNow(ref, handle, type);
         if (handle.isCancellationRequested()) {
             handle.reportCancelled();
         }

@@ -113,11 +113,14 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
     @Query("UPDATE Repository r SET r.lastSyncAt = :lastSyncAt WHERE r.id = :id")
     void updateLastSyncAt(@Param("id") Long id, @Param("lastSyncAt") Instant lastSyncAt);
 
-    /**
-     * Finds all repositories belonging to a specific organization (by login) and provider.
-     * Used by GitLab team sync to find repos owned by a subgroup.
-     */
-    List<Repository> findAllByOrganization_LoginIgnoreCaseAndProviderId(String login, Long providerId);
+    /** A GitLab subgroup can take another group's path before the organization mirror catches up. */
+    @Query("""
+            SELECT r FROM Repository r
+            WHERE r.provider.id = :providerId AND r.organization.provider.id = :providerId
+            AND r.organization.nativeId = :orgNativeId AND LOWER(r.organization.login) = LOWER(:login)
+        """)
+    List<Repository> findAllByOrganizationAndProvider(
+            @Param("login") String login, @Param("orgNativeId") long orgNativeId, @Param("providerId") long providerId);
 
     /** The repository path also names the owner before sync links the organization row. */
     @Query(value = """

@@ -718,7 +718,7 @@ void describe("ci-contract: merge-queue", () => {
 		assert.equal((source.match(/run: vp run test:server:integration/gu) ?? []).length, 1);
 		assert.equal(
 			namedStep(workflow, jobPath, "Upload test results").getIn(["with", "name"]),
-			`Test Results - Integration (\${{ env.INTEGRATION_SHARD == 'review' && 'review' || format('{0} of {1}', env.INTEGRATION_SHARD, env.INTEGRATION_COUNT) }})`,
+			`Test Results - Integration (\${{ (env.INTEGRATION_SHARD == 'review' || env.INTEGRATION_SHARD == 'affected') && env.INTEGRATION_SHARD || format('{0} of {1}', env.INTEGRATION_SHARD, env.INTEGRATION_COUNT) }})`,
 		);
 		const tasks = await readFile("vite.config.ts", "utf8");
 		assert.match(

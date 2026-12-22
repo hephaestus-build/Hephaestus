@@ -13,7 +13,7 @@ import org.springframework.data.repository.query.Param;
  * Repository for repository collaborator records.
  *
  * <p>Collaborators are shared mirror rows of a repository. Reads key on the repository, except
- * {@code findCollaboratingUsersByOrgLoginAndPermissions}, which names its own reason.
+ * {@code findCollaboratingUsersByOrganizationAndPermissions}, which names its own reason.
  */
 public interface RepositoryCollaboratorRepository
         extends JpaRepository<RepositoryCollaborator, RepositoryCollaborator.Id> {
@@ -50,12 +50,16 @@ public interface RepositoryCollaboratorRepository
             SELECT DISTINCT u FROM RepositoryCollaborator c
             JOIN c.user u
             WHERE c.repository.organization.login = :orgLogin
+            AND c.repository.organization.nativeId = :orgNativeId
+            AND c.repository.organization.provider.id = :providerId
             AND c.repository.provider.id = :providerId
+            AND u.provider.id = :providerId
             AND c.permission IN :permissions
             AND FUNCTION('person_identity_erased', u.provider.id, CAST(u.nativeId AS String), '') = FALSE
         """)
-    List<User> findCollaboratingUsersByOrgLoginAndPermissions(
+    List<User> findCollaboratingUsersByOrganizationAndPermissions(
             @Param("orgLogin") String orgLogin,
-            @Param("providerId") Long providerId,
+            @Param("orgNativeId") long orgNativeId,
+            @Param("providerId") long providerId,
             @Param("permissions") List<RepositoryCollaborator.Permission> permissions);
 }
