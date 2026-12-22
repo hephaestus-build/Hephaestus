@@ -22,9 +22,10 @@ import org.junit.jupiter.api.Test;
 class OutlineApiDtoIsolationTest extends HephaestusArchitectureTest {
 
     /** The client and registrar classes with their tests, by name: the connection flow of Outline shares their package. */
-    private static final String CLIENT = ".*\\.connections\\.outline\\."
+    private static final String CLIENT = ".*\\.(connections\\.outline|work\\.outline\\.lifecycle)\\."
             + "(OutlineApiClient|OutlineContentClient|OutlineWebhookClient|OutlineEnvelope"
             + "|OutlineWebhookRegistrar|OutlineResourceAdapter|OutlineWebhookRegistrarTest|OutlineClientModels"
+            + "|OutlineWebhookAddressIntegrationTest"
             + "|OutlineApiFixtureDeserializationTest|OutlineDeserializationToleranceTest)(\\$.*)?";
 
     @Test

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountRoleHold;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAdmins;
@@ -10,6 +11,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
+@ConditionalOnServerRole
 @RequiredArgsConstructor
 class WorkspaceAdminsAdapter implements WorkspaceAdmins {
     private final AccountRoleHold accounts;

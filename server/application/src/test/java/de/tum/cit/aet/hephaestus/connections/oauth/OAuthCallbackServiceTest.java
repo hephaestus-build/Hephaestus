@@ -126,12 +126,11 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
                 workspaceRoots,
                 workspaceAdmins,
                 ConnectionFixtures.storeCredential(connectionRepository, credentialBundleConverter),
-                membershipQuery,
+                new ConnectedElsewhere(connectionRepository, workspaces, membershipQuery, names),
                 transactionManager,
                 registrations,
                 mock(OAuthExchangeRepair.class),
                 namespaces,
-                names,
                 List.of(slack, figma));
     }
 

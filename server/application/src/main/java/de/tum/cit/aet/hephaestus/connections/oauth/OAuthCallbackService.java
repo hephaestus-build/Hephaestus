@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.oauth;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.OAuthExchangeRepair;
@@ -15,9 +14,9 @@ import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces
 import de.tum.cit.aet.hephaestus.connections.connection.StoreCredential;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService.StateBinding;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.platform.errors.DataIntegrityViolationConstraints;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAdmins;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
@@ -27,7 +26,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -54,6 +52,7 @@ import org.springframework.web.server.ResponseStatusException;
  * instance, stamp its instance_key + display_name, store its credential, and activate it.
  */
 @Service
+@ConditionalOnServerRole
 public class OAuthCallbackService {
 
     private static final Logger log = LoggerFactory.getLogger(OAuthCallbackService.class);
@@ -67,9 +66,8 @@ public class OAuthCallbackService {
     private final WorkspaceRoots workspaceRoots;
     private final WorkspaceAdmins workspaceAdmins;
     private final StoreCredential storedCredentials;
-    private final AccountMembershipQuery membershipQuery;
+    private final ConnectedElsewhere connectedElsewhere;
     private final TransactionTemplate transactionTemplate;
-    private final ProviderNames names;
     private final Map<IntegrationKind, RedirectConnectionStrategy> strategies;
 
     public String workspaceSlug(long workspaceId) {
@@ -86,14 +84,12 @@ public class OAuthCallbackService {
             WorkspaceRoots workspaceRoots,
             WorkspaceAdmins workspaceAdmins,
             StoreCredential storedCredentials,
-            AccountMembershipQuery membershipQuery,
+            ConnectedElsewhere connectedElsewhere,
             PlatformTransactionManager transactionManager,
             ProviderResourceRegistrations registrations,
             OAuthExchangeRepair exchangeRepairs,
             SourceProviderNamespaces sourceNamespaces,
-            ProviderNames names,
             List<RedirectConnectionStrategy> strategies) {
-        this.names = names;
         this.strategies = strategies.stream()
                 .collect(Collectors.toUnmodifiableMap(RedirectConnectionStrategy::kind, Function.identity()));
         this.registrations = registrations;
@@ -105,7 +101,7 @@ public class OAuthCallbackService {
         this.workspaceRoots = workspaceRoots;
         this.workspaceAdmins = workspaceAdmins;
         this.storedCredentials = storedCredentials;
-        this.membershipQuery = membershipQuery;
+        this.connectedElsewhere = connectedElsewhere;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
@@ -192,7 +188,8 @@ public class OAuthCallbackService {
                 .findFirst();
         if (known.isEmpty() || known.get().getState() != IntegrationState.ACTIVE) requireUnchanged(attempt, sameKind);
         return known.orElseGet(() -> {
-            connectedElsewhere(strategy, attempt.workspaceId(), instanceKey, attempt.actorAccountId())
+            connectedElsewhere
+                    .refusal(strategy, attempt.workspaceId(), instanceKey, attempt.actorAccountId())
                     .ifPresent(conflict -> {
                         throw new InstanceConnectedElsewhereException(conflict, null);
                     });
@@ -248,7 +245,8 @@ public class OAuthCallbackService {
                 || !DataIntegrityViolationConstraints.isDuplicateIn(taken, "connection")) return rejected;
         // Two connections at once: the one that commits first decides, and the evidence of the other's token stays.
         try {
-            return connectedElsewhere(strategy, workspaceId, completed.instanceKey(), actorAccountId)
+            return connectedElsewhere
+                    .refusal(strategy, workspaceId, completed.instanceKey(), actorAccountId)
                     .<RuntimeException>map(conflict -> new InstanceConnectedElsewhereException(conflict, taken))
                     .orElseGet(() -> new IllegalStateException("The workspace was connected in the meantime.", taken));
         } catch (RuntimeException unavailable) {
@@ -313,7 +311,7 @@ public class OAuthCallbackService {
         validateLocalTarget(connection, instanceKey);
         if (instanceKey.isBlank()) return;
         Optional<String> conflict =
-                connectedElsewhere(strategy, connection.getWorkspaceId(), instanceKey, actorAccountId);
+                connectedElsewhere.refusal(strategy, connection.getWorkspaceId(), instanceKey, actorAccountId);
         if (conflict.isPresent()) throw new InstanceConnectedElsewhereException(conflict.get(), null);
     }
 
@@ -349,46 +347,6 @@ public class OAuthCallbackService {
                 connection.getKind(),
                 instanceKey,
                 completed.config() == null ? connection.getConfig() : completed.config()));
-    }
-
-    /**
-     * Why {@code instanceKey} cannot be connected to {@code workspaceId}, if another workspace holds it. The holder is
-     * named only to an administrator of it; the log names it for the operator.
-     */
-    private Optional<String> connectedElsewhere(
-            RedirectConnectionStrategy strategy, long workspaceId, String instanceKey, long actorAccountId) {
-        IntegrationKind kind = strategy.kind();
-        String provider = names.displayName(kind);
-        return connectionRepository
-                .findAllByKindAndInstanceKeyAndStateIn(kind, instanceKey, Set.of(IntegrationState.ACTIVE))
-                .stream()
-                .map(Connection::getWorkspaceId)
-                .filter(owner -> owner != workspaceId)
-                .findFirst()
-                .flatMap(workspaces::findById)
-                .map(owner -> {
-                    log.warn(
-                            "Rejected {} connect: instanceKey={} is held by workspace={}, target workspace={}",
-                            kind,
-                            sanitizeForLog(instanceKey),
-                            owner.id(),
-                            workspaceId);
-                    return membershipQuery.isAdministrator(owner.id(), actorAccountId)
-                            ? "This "
-                                    + strategy.instanceNoun()
-                                    + " is already connected to the Hephaestus workspace \""
-                                    + owner.displayName()
-                                    + "\" ("
-                                    + owner.slug()
-                                    + "). Disconnect "
-                                    + provider
-                                    + " there before you connect it here."
-                            : "This "
-                                    + strategy.instanceNoun()
-                                    + " is already connected to another Hephaestus workspace. A workspace admin there must disconnect "
-                                    + provider
-                                    + " first.";
-                });
     }
 
     private static void applyVendorMetadata(
