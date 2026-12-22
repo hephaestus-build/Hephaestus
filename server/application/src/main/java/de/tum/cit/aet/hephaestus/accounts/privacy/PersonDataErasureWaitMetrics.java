@@ -14,9 +14,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * How long erasures wait for Slack to answer their reply deletes (#5447 C1), what keeps a delete waiting, and how long
- * the oldest request has waited for the copy fence. One aggregate read per scrape window; no request, workspace or
- * reply enters a label.
+ * How long erasures wait for the writes that were open at their admission (#6793) or for Slack to answer their reply
+ * deletes (#5447 C1), what keeps a delete waiting, and how long the oldest request has waited for the copy fence. One
+ * aggregate read per scrape window; no request, workspace or reply enters a label.
  */
 @Component
 @ConditionalOnServerRole
@@ -35,7 +35,8 @@ class PersonDataErasureWaitMetrics {
         this.jdbc = jdbc;
         Gauge.builder(CoreMetrics.PERSON_DATA_ERASURE_WAITING, this, owner -> owner.sample("waiting"))
                 .description(
-                        "Erasing requests that wait for Slack to answer their reply deletes or for the mentor's post removals")
+                        "Erasing requests that wait for open writes to end, for Slack to answer their reply deletes or for the"
+                                + " mentor's post removals")
                 .register(meters);
         Gauge.builder(CoreMetrics.PERSON_DATA_ERASURE_WAITING_OLDEST, this, owner -> owner.sample("oldest"))
                 .description("Seconds since the oldest waiting erasure started to wait; 0 when none waits")

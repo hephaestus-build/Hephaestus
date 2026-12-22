@@ -540,6 +540,14 @@ export const zComparison = z.enum([
 	"NOT_COMPARABLE",
 ]);
 
+/**
+ * Supply at least one missing cache rate in USD per million tokens. A saved rate cannot change.
+ */
+export const zCompleteLlmModelPriceRequest = z.object({
+	per1mCacheReadUsd: z.number().gte(0).optional(),
+	per1mCacheWriteUsd: z.number().gte(0).optional(),
+});
+
 export const zConfigAuditAction = z.enum(["CREATED", "UPDATED", "DELETED"]);
 
 export const zConfigAuditActorKind = z.enum(["USER", "SYSTEM", "IMPERSONATED"]);
@@ -3072,7 +3080,11 @@ export const zPersonDataScope = z.object({
 	identities: z.array(zIdentity),
 });
 
-export const zPersonDataWaitingFor = z.enum(["SLACK_REPLY_DELETION", "MENTOR_RETRACT"]);
+export const zPersonDataWaitingFor = z.enum([
+	"SLACK_REPLY_DELETION",
+	"MENTOR_RETRACT",
+	"OPEN_WRITES",
+]);
 
 export const zPersonDataRequest = z.object({
 	completed: z.record(z.string(), z.int()),
@@ -3497,6 +3509,26 @@ export const zLlmModelPrice = z.object({
 	per1mInputUsd: z.number().optional(),
 	per1mOutputUsd: z.number().optional(),
 	pricingMode: zPricingMode,
+});
+
+/**
+ * One numbered page of a list
+ */
+export const zOffsetPageDtoLlmModelPrice = z.object({
+	content: z.array(zLlmModelPrice),
+	page: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	size: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	totalElements: z.int(),
+	totalPages: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
 /**

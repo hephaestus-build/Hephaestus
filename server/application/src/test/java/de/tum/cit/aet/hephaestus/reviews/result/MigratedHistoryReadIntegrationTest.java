@@ -20,7 +20,9 @@ import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultSort;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
@@ -577,6 +579,50 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                 scenario.account().getId());
         assertThat(authorization.permitsHumanStanding(workspaceId, facts(List.of(row))))
                 .isEmpty();
+    }
+
+    @Test
+    void shouldClassifyMigratedEvidenceBeforeEndedResultsAndMissingProof() {
+        var at = Instant.now().minusSeconds(60);
+        var legacy = data.result(scenario, ResultOutcome.NOT_MET, at);
+        long ws = legacy.getWorkspaceId();
+        historical(
+                "UPDATE result SET evidence_version=0,practice_version_id=NULL,ended_at=recorded_at,end_reason='REPLACED' WHERE workspace_id=? AND id=?",
+                ws,
+                legacy.getId());
+        var ended = data.result(scenario, ResultOutcome.NOT_MET, at.plusSeconds(1));
+        historical(
+                "UPDATE result SET coverage=NULL,ended_at=recorded_at,end_reason='REPLACED' WHERE workspace_id=? AND id=?",
+                ws,
+                ended.getId());
+        var missing = data.result(scenario, ResultOutcome.NOT_MET, at.plusSeconds(2));
+        historical("UPDATE result SET coverage=NULL WHERE workspace_id=? AND id=?", ws, missing.getId());
+        for (var state : Currentness.values()) {
+            var filter = new ResultQueryFilter(
+                    null,
+                    legacy.getItemId(),
+                    null,
+                    scenario.practice().getSlug(),
+                    null,
+                    null,
+                    null,
+                    null,
+                    state,
+                    null,
+                    null,
+                    null,
+                    null);
+            List<UUID> expected = switch (state) {
+                case CURRENT -> List.of();
+                case STALE -> List.of(ended.getId());
+                case UNVERIFIABLE -> List.of(missing.getId(), legacy.getId());
+            };
+            assertThat(results.list(ws, filter, ResultSort.NEWEST, false, PageRequest.ofSize(3))
+                            .getContent())
+                    .extracting(Result::getId)
+                    .containsExactlyElementsOf(expected);
+            assertThat(results.countMatching(ws, filter, false)).isEqualTo(expected.size());
+        }
     }
 
     @Test

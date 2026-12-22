@@ -232,6 +232,25 @@ export const HephaestusDeletesReplies = meta.story({
 	},
 });
 
+/** The erasure waits for changes that were being saved when it started. */
+export const WaitingForEarlierChanges = meta.story({
+	args: {
+		state: {
+			...ready,
+			request: { ...request, state: "ERASING", waitingFor: "OPEN_WRITES" },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("Waiting for earlier changes to finish", {
+				selector: "[data-slot=card-title]",
+			}),
+		).toBeVisible();
+		await expect(canvas.queryByText(/Slack can take/u)).toBeNull();
+		await expect(canvas.queryByRole("button", { name: /erasure/u })).toBeNull();
+	},
+});
+
 /** The erasure waits for Slack to answer its deletes. */
 export const WaitingForSlack = meta.story({
 	args: {

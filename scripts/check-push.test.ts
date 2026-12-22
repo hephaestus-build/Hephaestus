@@ -79,21 +79,29 @@ void test("a tooling change runs what pull request CI runs for it, not every fro
 	);
 });
 
-void test("a server change compiles the tests and runs Spotless, PMD and the architecture tier in one Gradle call", async () => {
+void test("a server change runs Spotless and PMD and compiles main and test code in one Gradle call, without a test tier", async () => {
 	const selected = pushTasks(["server/application/src/test/java/Example.java"]);
 	const tasks = await loadTasks();
 	const commands = selected
 		.flatMap((name) => commandsOf(tasks[name]))
 		.filter((command) => command.includes("gradlew"));
-	assert.equal(commands.length, 1, commands.join("\n"));
-	for (const task of [
-		":spotlessCheck",
-		":application:spotlessCheck",
-		":application:pmdMain",
-		":application:architectureTest",
-	]) {
-		assert.ok(commands[0]?.includes(task) === true, task);
-	}
+	// The exact list: CI owns every Java test tier, and a lifecycle task such as `:application:check` runs them too.
+	assert.deepEqual(
+		commands.map((command) => command.split(" ").filter((word) => word.startsWith(":"))),
+		[
+			[
+				":spotlessCheck",
+				":application:spotlessCheck",
+				":application:pmdMain",
+				":application:pmdTest",
+				":application:testClasses",
+			],
+		],
+	);
+	assert.deepEqual(
+		selected.filter((name) => name.startsWith("test:server")),
+		[],
+	);
 });
 
 void test("a controller, the spec or the registry runs the API operation classification before the push", async () => {
@@ -442,7 +450,7 @@ void test("the hook skips Java tasks for a staged Unicode webapp path", async ()
 		assert.equal(result.status, 0, result.stdout + result.stderr);
 		const calls = await readFile(f.calls, "utf8");
 		assert.ok(calls.includes(JSON.stringify(["run", "gate:webapp"])));
-		const javaTasks = ["check:push:server", "test:server:selection"];
+		const javaTasks = ["check:push:server"];
 		assert.deepEqual(
 			javaTasks.filter((task) => calls.includes(JSON.stringify(["run", task]))),
 			[],
@@ -674,10 +682,7 @@ void test("a missing base falls back without fetching and reports omitted full s
 		const result = f.run(f.directory, "missing-reference");
 		assert.equal(result.status, 0, result.stderr);
 		assert.match(result.stdout, /No usable merge base/u);
-		assert.match(
-			result.stdout,
-			/Complete frontend unit projects and Node suites, Java unit and integration tests/u,
-		);
+		assert.match(result.stdout, /Complete frontend unit projects and Node suites, all Java tests/u);
 		const calls = await readFile(f.calls, "utf8");
 		assert.match(
 			calls,
