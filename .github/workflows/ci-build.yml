@@ -86,35 +86,16 @@ jobs:
           vp run generate:api
           status=0
           if ! node scripts/assert-generated-clean.ts server/openapi.yaml webapp/src/api extension/src/api figma-plugin/src/api; then
-            echo "drift=true" >> "$GITHUB_OUTPUT"
-            echo "::error::OpenAPI out of sync. Apply the patch from the openapi-generated artifact (docs/contributor/ci-cd.mdx § Generated API drift), or run: vp run generate:api"
+            echo "drift=server/openapi.yaml webapp/src/api extension/src/api figma-plugin/src/api" >> "$GITHUB_OUTPUT"
+            echo "::error::OpenAPI out of sync. Apply the patch from the generated-files artifact (docs/contributor/ci-cd.mdx § Generated file drift), or run: vp run generate:api"
             echo "### OpenAPI Validation" >> $GITHUB_STEP_SUMMARY
             echo "| Check | Status | Fix |" >> $GITHUB_STEP_SUMMARY
             echo "|-------|--------|-----|" >> $GITHUB_STEP_SUMMARY
-            echo "| API specs sync | :x: Out of sync | Apply the patch from the \`openapi-generated\` artifact, or run \`vp run generate:api\` |" >> $GITHUB_STEP_SUMMARY
+            echo "| API specs sync | :x: Out of sync | Apply the patch from the \`generated-files\` artifact, or run \`vp run generate:api\` |" >> $GITHUB_STEP_SUMMARY
             status=1
           fi
           node scripts/check-api-operation-classification.ts || status=1
           exit "$status"
-      - name: Create the generated API patch
-        id: openapi-patch
-        if: steps.openapi.outputs.drift == 'true'
-        run: |
-          set -- server/openapi.yaml webapp/src/api extension/src/api figma-plugin/src/api
-          git add -A -- "$@"
-          git diff --cached --binary --full-index HEAD -- "$@" > "$RUNNER_TEMP/openapi.patch"
-          git restore --staged -- "$@"
-          git ls-tree HEAD -- "$@" > "$RUNNER_TEMP/openapi-base.txt"
-      - name: Keep the generated API patch
-        if: steps.openapi.outputs.drift == 'true'
-        uses: ./.github/actions/upload-artifact-retry
-        with:
-          name: openapi-generated
-          path: |
-            ${{ runner.temp }}/openapi.patch
-            ${{ runner.temp }}/openapi-base.txt
-          required: "false"
-          retention-days: "7"
       # Judges the spec generated above against the latest published release, which it fetches from
       # origin. docs/contributor/ci-cd.mdx § API compatibility.
       - uses: ./.github/actions/setup-ci-tool
@@ -143,7 +124,8 @@ jobs:
         run: |
           vp run generate:configuration-reference
           if ! node scripts/assert-generated-clean.ts docs/admin/configuration-reference.mdx docs/admin/_configuration-reference; then
-            echo "::error::Configuration reference out of sync. Run: vp run generate:configuration-reference"
+            echo "drift=docs/admin/configuration-reference.mdx docs/admin/_configuration-reference" >> "$GITHUB_OUTPUT"
+            echo "::error::Configuration reference out of sync. Apply the patch from the generated-files artifact (docs/contributor/ci-cd.mdx § Generated file drift), or run: vp run generate:configuration-reference"
             exit 1
           fi
       - name: Migration chain, schema drift and ERD
@@ -172,9 +154,11 @@ jobs:
           # so this step is also the migration-chain replay gate.
           vp run db:check-drift || ISSUES_FOUND+=("Schema drift or migration-chain apply failed. Run: vp run db:draft-changelog")
 
-          vp run db:generate-erd-docs || ISSUES_FOUND+=("ERD generation failed. Run: vp run db:generate-erd-docs")
-          if ! node scripts/assert-generated-clean.ts docs/contributor/erd; then
-            echo "::error::ERD outdated. Run: vp run db:generate-erd-docs"
+          if ! vp run db:generate-erd-docs; then
+            ISSUES_FOUND+=("ERD generation failed. Run: vp run db:generate-erd-docs")
+          elif ! node scripts/assert-generated-clean.ts docs/contributor/erd; then
+            echo "drift=docs/contributor/erd" >> "$GITHUB_OUTPUT"
+            echo "::error::ERD outdated. Apply the patch from the generated-files artifact (docs/contributor/ci-cd.mdx § Generated file drift), or run: vp run db:generate-erd-docs"
             ISSUES_FOUND+=("ERD outdated")
           fi
 
@@ -192,6 +176,30 @@ jobs:
             done
             exit 1
           fi
+      # One patch for each generator that ran to its end and changed its files.
+      - name: Create the patch of the generated files
+        id: generated-patch
+        if: always() && (steps.openapi.outputs.drift || steps.configuration-reference.outputs.drift || steps.schema.outputs.drift)
+        env:
+          DRIFT: ${{ steps.openapi.outputs.drift }} ${{ steps.configuration-reference.outputs.drift }} ${{ steps.schema.outputs.drift }}
+        run: |
+          read -ra paths <<< "$DRIFT"
+          echo "${paths[*]}" > "$RUNNER_TEMP/paths.txt"
+          git add -A -- "${paths[@]}"
+          git diff --cached --binary --full-index HEAD -- "${paths[@]}" > "$RUNNER_TEMP/generated.patch"
+          git restore --staged -- "${paths[@]}"
+          git ls-tree HEAD -- "${paths[@]}" > "$RUNNER_TEMP/base.txt"
+      - name: Keep the patch of the generated files
+        if: always() && steps.generated-patch.outcome == 'success'
+        uses: ./.github/actions/upload-artifact-retry
+        with:
+          name: generated-files
+          path: |
+            ${{ runner.temp }}/generated.patch
+            ${{ runner.temp }}/paths.txt
+            ${{ runner.temp }}/base.txt
+          required: "false"
+          retention-days: "7"
       - name: Evaluate generated artifacts
         if: always()
         env:

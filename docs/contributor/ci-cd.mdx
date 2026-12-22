@@ -111,7 +111,7 @@ The job's own limit cancels the run and can lose its log, so the list is the evi
 | Quality → Swift format and iOS | Swift format on Linux and the app build and Swift Testing on the iOS simulator on macOS | [iOS app commands](https://github.com/hephaestus-build/Hephaestus/blob/main/ios/AGENTS.md) |
 | Quality → Clean install                                                 | `vp install --frozen-lockfile` on a runner with Node and the launcher and nothing else, then `gate:toolchain` and the hooks path                                                                          | `vp install`                                                             |
 | Build → Server package                                             | `./gradlew :application:bootJar :application:testClasses`. Uploads the classes and JARs once                                                                                                              | —                                                                        |
-| Build → Generated API                                 | `generate:api` diff against the packaged JAR ([Generated API drift](#generated-api-drift)). [API compatibility](#api-compatibility) with the previous stable release. The [OpenAPI lint](#openapi-lint). `db:check-drift`, which replays `master.xml` and diffs the JPA model. ERD diff | `vp run generate:api`, `gate:api-compatibility`, `gate:openapi-lint`, `db:check-drift`, `db:generate-erd-docs` |
+| Build → Generated API                                 | `generate:api` diff against the packaged JAR ([Generated file drift](#generated-file-drift)). [API compatibility](#api-compatibility) with the previous stable release. The [OpenAPI lint](#openapi-lint). `db:check-drift`, which replays `master.xml` and diffs the JPA model. ERD diff | `vp run generate:api`, `gate:api-compatibility`, `gate:openapi-lint`, `db:check-drift`, `db:generate-erd-docs` |
 | Build → Database migrations                                            | Gradle `databaseTest` task against PostgreSQL                                                                                                                                                             | —                                                                        |
 | Build → PostgreSQL drills                                   | `test:postgres-restore`, then `test:postgres-pitr` and `test:postgres-init`, in one job beside `databaseTest`. **Re-run failed jobs** repeats all three drills                                         | `vp run test:postgres-restore`, `test:postgres-pitr`, `test:postgres-init` |
 | Browser tests → Webapp                                                     | Playwright against the packaged JAR. A [server watch](#a-server-that-stops-answering) stops a hung run                                                                                                    | `vp run --filter webapp test:e2e`                                        |
@@ -272,9 +272,10 @@ To widen a pattern, keep the old pattern in an `anyOf` branch beside the new one
 A change that moves one of these files updates the list in `scripts/check-public-contract.ts`.
 Otherwise, the gate warns below `v1.0.0` and fails from `v1.0.0`.
 
-### Generated API drift
+### Generated file drift
 
 `Build → Generated API` regenerates `server/openapi.yaml`, `webapp/src/api/`, `extension/src/api/` and `figma-plugin/src/api/` from the packaged JAR.
+It also regenerates the configuration reference in `docs/admin/` and the diagrams in `docs/contributor/erd/`.
 If they differ from the commit, the job fails.
 
 The diff shows that the clients match the spec, not that they compile.
@@ -282,14 +283,15 @@ The lint configurations ignore the generated clients, so `gate:webapp-api-typech
 These gates run in the Webapp and Extension legs.
 The Figma plugin's `tsc` gate already includes its client.
 
-The job keeps a Git patch and a record of the original generated paths in the `openapi-generated` artifact for seven days.
+The job keeps one Git patch for all these files in the `generated-files` artifact for seven days.
+The artifact also names the changed paths and records their original state.
 
 1. From the repository root, download the artifact from the failed run to an empty scratch directory.
    `gh run download` does not replace a file that exists, so remove the files of an earlier download first.
 
    ```sh
-   rm -rf .context/openapi-generated
-   gh run download <run-id> --name openapi-generated --dir .context/openapi-generated
+   rm -rf .context/generated-files
+   gh run download <run-id> --name generated-files --dir .context/generated-files
    ```
 
 2. After the download succeeds, check the generated paths and apply the patch.
@@ -298,11 +300,11 @@ The job keeps a Git patch and a record of the original generated paths in the `o
    The third check verifies that Git can apply the patch.
 
    ```sh
-   node scripts/assert-generated-clean.ts server/openapi.yaml webapp/src/api extension/src/api figma-plugin/src/api &&
-     git ls-tree HEAD -- server/openapi.yaml webapp/src/api extension/src/api figma-plugin/src/api |
-       diff -u .context/openapi-generated/openapi-base.txt - &&
-     git apply --check .context/openapi-generated/openapi.patch &&
-     git apply .context/openapi-generated/openapi.patch
+   node scripts/assert-generated-clean.ts $(cat .context/generated-files/paths.txt) &&
+     git ls-tree HEAD -- $(cat .context/generated-files/paths.txt) |
+       diff -u .context/generated-files/base.txt - &&
+     git apply --check .context/generated-files/generated.patch &&
+     git apply .context/generated-files/generated.patch
    ```
 
 3. If the patch applies, review the diff. Commit the changes. Push the commit.
@@ -310,7 +312,7 @@ The job keeps a Git patch and a record of the original generated paths in the `o
 If the checks find local changes in the generated paths, save them before you retry.
 For a pull request, CI builds the merge of the branch with `main`.
 If the generated paths differ from the CI commit, rebase onto `main` and use the artifact from the next run if drift remains.
-You can also run `vp run generate:api` where you can build the server.
+You can also run the generator where you can build the server: `vp run generate:api`, `generate:configuration-reference` or `db:generate-erd-docs`.
 
 ### API compatibility
 
@@ -2444,7 +2446,7 @@ vp run typecheck:agents      # Agent + practice script TypeScript
 | Formatting errors                                         | Run `vp run format`, or `vp run format:java` for Java outside your change |
 | Lint errors (agent runtime, practice scripts, `scripts/`) | Run `vp run fix:agents`, then fix what remains |
 | TypeScript errors                                         | Run `vp run typecheck` to see details          |
-| OpenAPI out of sync                                       | See [Generated API drift](#generated-api-drift) |
+| OpenAPI, configuration reference or ERD out of sync       | See [Generated file drift](#generated-file-drift) |
 | Breaking API change                                       | See [API compatibility](#api-compatibility)    |
 | Database schema drift                                     | Run `vp run db:draft-changelog`                |
 
