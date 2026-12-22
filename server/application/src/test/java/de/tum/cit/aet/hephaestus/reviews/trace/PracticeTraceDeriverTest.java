@@ -87,7 +87,7 @@ class PracticeTraceDeriverTest {
                 DefinitionTestFixtures.definition().reviewOn(),
                 DefinitionTestFixtures.definition().about(),
                 true,
-                FeedbackMode.APPROVE_FIRST,
+                FeedbackMode.AUTOMATIC,
                 null,
                 null,
                 List.of()));

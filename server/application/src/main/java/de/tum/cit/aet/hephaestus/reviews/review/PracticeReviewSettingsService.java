@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeReviewVolumeQuery;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.practices.FeedbackModeChoice;
 import de.tum.cit.aet.hephaestus.workspaces.review.PracticeReviewPreconditionRequiredException;
 import de.tum.cit.aet.hephaestus.workspaces.review.PracticeReviewSettingsDTO;
 import de.tum.cit.aet.hephaestus.workspaces.review.PracticeReviewSnapshot;
@@ -63,7 +62,6 @@ public class PracticeReviewSettingsService {
             WorkspaceContext workspaceContext,
             UpdatePracticeReviewSettingsRequestDTO req,
             @Nullable EntityTagPrecondition precondition) {
-        FeedbackModeChoice.requireOffered(req.defaultFeedbackMode());
         ReviewWorkspace workspace = requireWorkspaceForUpdate(workspaceContext);
         PracticeReviewPolicy settings = workspace.reviewSettings();
         if (precondition == null) {

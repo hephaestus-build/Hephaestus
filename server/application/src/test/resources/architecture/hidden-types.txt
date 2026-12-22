@@ -296,11 +296,6 @@ de.tum.cit.aet.hephaestus.delivery.notification.email.EmailRenderer -> de.tum.ci
 de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter -> de.tum.cit.aet.hephaestus.workspaces.addresses.WorkspaceAddresses x1
 de.tum.cit.aet.hephaestus.mentor.slack.SlackHephaestusUiLinks -> de.tum.cit.aet.hephaestus.workspaces.addresses.WorkspaceAddresses x2
 
-# Workspaces has no interface with workspaces.practices.FeedbackModeChoice yet.
-de.tum.cit.aet.hephaestus.practices.PracticeGroupService -> de.tum.cit.aet.hephaestus.workspaces.practices.FeedbackModeChoice x1
-de.tum.cit.aet.hephaestus.practices.PracticeService -> de.tum.cit.aet.hephaestus.workspaces.practices.FeedbackModeChoice x1
-de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewSettingsService -> de.tum.cit.aet.hephaestus.workspaces.practices.FeedbackModeChoice x1
-
 # Workspaces has no interface with workspaces.project.HostSessionPrincipal yet.
 de.tum.cit.aet.hephaestus.reviews.project.HostReviewController -> de.tum.cit.aet.hephaestus.workspaces.project.HostSessionPrincipal x7
 de.tum.cit.aet.hephaestus.work.project.HostSubmissionController -> de.tum.cit.aet.hephaestus.workspaces.project.HostSessionPrincipal x7

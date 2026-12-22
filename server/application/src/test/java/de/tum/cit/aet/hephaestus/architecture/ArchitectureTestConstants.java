@@ -125,7 +125,6 @@ public final class ArchitectureTestConstants {
                     BASE_PACKAGE + ".practices..",
                     BASE_PACKAGE + ".reviews..",
                     BASE_PACKAGE + ".workspaces.mcp..",
-                    BASE_PACKAGE + ".workspaces.practices..",
                     BASE_PACKAGE + ".workspaces.review..")
             .or(belongToAnyOf(
                     FeedbackDestination.class,

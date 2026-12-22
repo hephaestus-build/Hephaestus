@@ -305,3 +305,12 @@ Item 4 of the amendment of 2026-12-06 took effect in one migration, with no comp
 - A copy with a started write keeps its receipt, readback and correction. Past approval decisions stay as history.
 - The delivery gate records `WORK_COPY_OFF` when the work copy is off.
 - The value `APPROVE_FIRST` stays in the stored enums until the clean-up (D1).
+
+## Update — 2026-12-22: the stored modes no longer hold Approve first
+
+The clean-up that the update of 2026-12-09 names is done.
+No feedback mode is `APPROVE_FIRST` any more, in the server, in the API or in the database.
+
+- A review practice that sealed under Approve first now stores `AUTOMATIC`. Approve first and Automatic count the same toward a standing, so no standing changes.
+- The database refuses the old value in the workspace default, the practice group, the practice and the sealed mode.
+- Past approval decisions, the stop reasons of closed drafts and the audit entries keep their old words as history.

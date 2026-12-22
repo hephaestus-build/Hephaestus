@@ -2726,7 +2726,7 @@ export type FeedbackLocation =
 	| "CONVERSATION"
 	| "PRACTICE_PAGES";
 
-export type FeedbackMode = "OFF" | "ON_REQUEST" | "APPROVE_FIRST" | "AUTOMATIC";
+export type FeedbackMode = "OFF" | "ON_REQUEST" | "AUTOMATIC";
 
 export type FeedbackModeAssignment = {
 	effective: FeedbackMode;

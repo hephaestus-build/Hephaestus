@@ -7,30 +7,21 @@ export type FeedbackMode = FeedbackModeAssignment["effective"];
 /** The level that set a feedback mode. A practice inherits from its group, then the workspace. */
 export type FeedbackModeLevel = FeedbackModeAssignment["source"];
 
-/**
- * A mode that a count holds. Approve first ended, so a stored practice in it counts as Automatic,
- * as the server does.
- */
-export type CountedFeedbackMode = Exclude<FeedbackMode, "APPROVE_FIRST">;
-
 /** Every mode a practice can be in, in the order that counts list them. */
 export const FEEDBACK_MODES = [
 	"OFF",
 	"ON_REQUEST",
 	"AUTOMATIC",
-] as const satisfies readonly CountedFeedbackMode[];
+] as const satisfies readonly FeedbackMode[];
 
 /**
  * The modes the admin consoles offer. On request joins them with its destination settings.
- * Approve first ended at the cutover, so no picker offers it. The server still reports it for
- * history.
  */
 export const FEEDBACK_MODE_ORDER = ["OFF", "AUTOMATIC"] as const satisfies readonly FeedbackMode[];
 
 export const FEEDBACK_MODE_LABELS: Record<FeedbackMode, string> = {
 	OFF: "Off",
 	ON_REQUEST: "On request",
-	APPROVE_FIRST: "Approve first",
 	AUTOMATIC: "Automatic",
 };
 
@@ -38,8 +29,6 @@ export const FEEDBACK_MODE_DESCRIPTIONS: Record<FeedbackMode, string> = {
 	OFF: "Off keeps observations and stops feedback on the work, on practice pages, and in conversation.",
 	ON_REQUEST:
 		"Reviews continue, but no feedback appears on the work, on practice pages, or in messages that Hephaestus starts.",
-	APPROVE_FIRST:
-		"Approve first has ended. No new feedback waits for approval, and no draft is posted.",
 	AUTOMATIC:
 		"Feedback reaches practice pages and conversations. A copy appears on the work only while Post on the work is on.",
 };
@@ -88,7 +77,7 @@ export function feedbackModeSourceSentence(source: FeedbackModeSource): string {
 
 export function feedbackModeCounts(
 	rollup: Pick<FeedbackModeRollup, "off" | "onRequest" | "automatic" | "automaticWorkCopyOff">,
-): Record<CountedFeedbackMode, number> {
+): Record<FeedbackMode, number> {
 	return {
 		OFF: rollup.off,
 		ON_REQUEST: rollup.onRequest,
@@ -108,12 +97,12 @@ export function workCopyOffSentence(automaticWorkCopyOff: number): string {
 }
 
 export interface FeedbackModeCount {
-	feedbackMode: CountedFeedbackMode;
+	feedbackMode: FeedbackMode;
 	count: number;
 }
 
 export function feedbackModeDistribution(
-	counts: Record<CountedFeedbackMode, number>,
+	counts: Record<FeedbackMode, number>,
 ): FeedbackModeCount[] {
 	return FEEDBACK_MODES.map((feedbackMode) => ({
 		feedbackMode,
@@ -121,13 +110,11 @@ export function feedbackModeDistribution(
 	})).filter(({ count }) => count > 0);
 }
 
-export function feedbackModeTotal(counts: Record<CountedFeedbackMode, number>): number {
+export function feedbackModeTotal(counts: Record<FeedbackMode, number>): number {
 	return FEEDBACK_MODES.reduce((total, feedbackMode) => total + counts[feedbackMode], 0);
 }
 
-export function feedbackModeDistributionSentence(
-	counts: Record<CountedFeedbackMode, number>,
-): string {
+export function feedbackModeDistributionSentence(counts: Record<FeedbackMode, number>): string {
 	const parts = feedbackModeDistribution(counts).map(
 		({ feedbackMode, count }) =>
 			`${count} set to ${FEEDBACK_MODE_LABELS[feedbackMode].toLowerCase()}`,

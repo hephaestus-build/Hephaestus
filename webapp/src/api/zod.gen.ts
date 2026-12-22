@@ -1242,7 +1242,7 @@ export const zFeedbackLocation = z.enum([
 	"PRACTICE_PAGES",
 ]);
 
-export const zFeedbackMode = z.enum(["OFF", "ON_REQUEST", "APPROVE_FIRST", "AUTOMATIC"]);
+export const zFeedbackMode = z.enum(["OFF", "ON_REQUEST", "AUTOMATIC"]);
 
 export const zFeedbackModeEvidence = z.object({
 	practicesInUse: z.int(),

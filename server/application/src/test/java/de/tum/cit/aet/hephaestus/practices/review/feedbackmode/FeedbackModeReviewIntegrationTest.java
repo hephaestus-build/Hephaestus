@@ -1,12 +1,10 @@
 package de.tum.cit.aet.hephaestus.practices.review.feedbackmode;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.practices.CatalogOriginPresenter;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.GroupAttributes;
@@ -135,9 +133,6 @@ class FeedbackModeReviewIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(FeedbackModeResolver.resolvePractice(reloaded, FeedbackMode.AUTOMATIC)
                         .mode())
                 .isEqualTo(FeedbackMode.OFF);
-        // Approve first ended at the cutover: no admin can choose it again.
-        assertThatThrownBy(() -> service.setFeedbackMode(ctx, practice.getSlug(), FeedbackMode.APPROVE_FIRST, null))
-                .isInstanceOf(InvalidInputException.class);
         service.setFeedbackMode(ctx, practice.getSlug(), FeedbackMode.ON_REQUEST, null);
         reloaded = service.getPractice(ctx, practice.getSlug());
         assertThat(FeedbackModeResolver.resolvePractice(reloaded, FeedbackMode.AUTOMATIC)

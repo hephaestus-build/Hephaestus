@@ -7,7 +7,7 @@ import type { WorkspaceSetupStatus } from "@/areas/workspaces/vocabulary/workspa
 import {
 	FEEDBACK_MODE_DESCRIPTIONS,
 	FEEDBACK_MODE_LABELS,
-	type CountedFeedbackMode,
+	type FeedbackMode,
 } from "@/lib/practice-feedback-mode";
 import { andList } from "@/lib/text";
 
@@ -222,7 +222,7 @@ function feedbackModeRow(fact: FeedbackModeFact): WorkspaceSetupRow {
 			"No default mode is chosen yet, so nothing is posted on the work.",
 		);
 	}
-	const counts: [CountedFeedbackMode, number][] = [
+	const counts: [FeedbackMode, number][] = [
 		["AUTOMATIC", fact.automatic + fact.automaticWorkCopyOff],
 		["OFF", fact.off],
 		["ON_REQUEST", fact.onRequest],

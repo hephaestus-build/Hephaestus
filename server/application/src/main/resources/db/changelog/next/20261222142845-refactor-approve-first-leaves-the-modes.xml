@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797927353348-1" author="hephaestus">
+        <preConditions onFail="HALT" onError="HALT">
+            <columnExists tableName="review_practice" columnName="sealed_feedback_mode"/>
+        </preConditions>
+        <comment>Rows to correct: a review practice whose first observation was admitted under Approve first, before that mode ended (ADR 0121, update of 2026-12-09), still stores APPROVE_FIRST as its sealed mode, and nothing writes the row's mode again. The server reads the sealed mode only to decide whether an observation counts toward standing, and there Approve first and Automatic give the same answer. So the row becomes AUTOMATIC, and the server can drop the old value. The workspace default, the group override and the practice override hold no such value: the change sets of 20261212100259-feat-approve-first-ends.xml rewrote them, and every release since then refuses it.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            UPDATE review_practice SET sealed_feedback_mode = 'AUTOMATIC' WHERE sealed_feedback_mode = 'APPROVE_FIRST';
+        </sql>
+        <rollback>
+            <stop>A corrected sealed mode cannot be told apart from one that was sealed as Automatic. Restore the verified pre-upgrade database backup to bring back the Approve first values.</stop>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797927353348-2" author="hephaestus">
+        <comment>review_practice.sealed_feedback_mode no longer accepts APPROVE_FIRST. NOT VALID adds the check without a table scan, so the table is locked only for a moment; the next change set validates it.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE review_practice DROP CONSTRAINT ck_review_practice_sealed_feedback_mode, ADD CONSTRAINT ck_review_practice_sealed_feedback_mode CHECK (sealed_feedback_mode IS NULL OR sealed_feedback_mode IN ('OFF','ON_REQUEST','AUTOMATIC')) NOT VALID;
+        </sql>
+        <rollback>
+            <sql>
+                SET LOCAL lock_timeout = '5s';
+                ALTER TABLE review_practice DROP CONSTRAINT ck_review_practice_sealed_feedback_mode, ADD CONSTRAINT ck_review_practice_sealed_feedback_mode CHECK (sealed_feedback_mode IS NULL OR sealed_feedback_mode IN ('OFF','ON_REQUEST','APPROVE_FIRST','AUTOMATIC')) NOT VALID;
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797927353348-3" author="hephaestus">
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE review_practice VALIDATE CONSTRAINT ck_review_practice_sealed_feedback_mode;
+        </sql>
+        <rollback>
+            <sql>SELECT 1;</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797927353348-4" author="hephaestus">
+        <comment>practice.feedback_mode no longer accepts APPROVE_FIRST. NOT VALID adds the check without a table scan, so the table is locked only for a moment; the next change set validates it.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE practice DROP CONSTRAINT ck_practice_feedback_mode, ADD CONSTRAINT ck_practice_feedback_mode CHECK (feedback_mode IS NULL OR feedback_mode IN ('OFF','ON_REQUEST','AUTOMATIC')) NOT VALID;
+        </sql>
+        <rollback>
+            <sql>
+                SET LOCAL lock_timeout = '5s';
+                ALTER TABLE practice DROP CONSTRAINT ck_practice_feedback_mode, ADD CONSTRAINT ck_practice_feedback_mode CHECK (feedback_mode IS NULL OR feedback_mode IN ('OFF','ON_REQUEST','APPROVE_FIRST','AUTOMATIC')) NOT VALID;
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797927353348-5" author="hephaestus">
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE practice VALIDATE CONSTRAINT ck_practice_feedback_mode;
+        </sql>
+        <rollback>
+            <sql>SELECT 1;</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797927353348-6" author="hephaestus">
+        <comment>practice_group.feedback_mode no longer accepts APPROVE_FIRST. NOT VALID adds the check without a table scan, so the table is locked only for a moment; the next change set validates it.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE practice_group DROP CONSTRAINT ck_practice_group_feedback_mode, ADD CONSTRAINT ck_practice_group_feedback_mode CHECK (feedback_mode IS NULL OR feedback_mode IN ('OFF','ON_REQUEST','AUTOMATIC')) NOT VALID;
+        </sql>
+        <rollback>
+            <sql>
+                SET LOCAL lock_timeout = '5s';
+                ALTER TABLE practice_group DROP CONSTRAINT ck_practice_group_feedback_mode, ADD CONSTRAINT ck_practice_group_feedback_mode CHECK (feedback_mode IS NULL OR feedback_mode IN ('OFF','ON_REQUEST','APPROVE_FIRST','AUTOMATIC')) NOT VALID;
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797927353348-7" author="hephaestus">
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE practice_group VALIDATE CONSTRAINT ck_practice_group_feedback_mode;
+        </sql>
+        <rollback>
+            <sql>SELECT 1;</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797927353348-8" author="hephaestus">
+        <comment>workspace.practice_default_feedback_mode no longer accepts APPROVE_FIRST. NOT VALID adds the check without a table scan, so the table is locked only for a moment; the next change set validates it.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE workspace DROP CONSTRAINT ck_workspace_feedback_mode, ADD CONSTRAINT ck_workspace_feedback_mode CHECK (practice_default_feedback_mode IS NULL OR practice_default_feedback_mode IN ('OFF','ON_REQUEST','AUTOMATIC')) NOT VALID;
+        </sql>
+        <rollback>
+            <sql>
+                SET LOCAL lock_timeout = '5s';
+                ALTER TABLE workspace DROP CONSTRAINT ck_workspace_feedback_mode, ADD CONSTRAINT ck_workspace_feedback_mode CHECK (practice_default_feedback_mode IS NULL OR practice_default_feedback_mode IN ('OFF','ON_REQUEST','APPROVE_FIRST','AUTOMATIC')) NOT VALID;
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797927353348-9" author="hephaestus">
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE workspace VALIDATE CONSTRAINT ck_workspace_feedback_mode;
+        </sql>
+        <rollback>
+            <sql>SELECT 1;</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -106,21 +106,21 @@ class PublicReviewEligibilityTest {
                 pinned(11, 5, AboutRole.AUTHOR),
                 pinned(12, 6, AboutRole.AUTHOR),
                 pinned(13, 7, AboutRole.AUTHOR));
-        var approveFirst = admitted(10, 4, 2, 6L);
+        var onRequest = admitted(10, 4, 2, 6L);
         var automatic = admitted(11, 5, 2, 6L);
         var off = admitted(12, 6, 2, 6L);
         var unresolved = admitted(13, 7, 2, 6L);
         when(modes.effectivePlaces(1, List.of(10L, 11L, 12L, 13L)))
                 .thenReturn(Map.of(
                         10L,
-                        FeedbackPlaces.of(FeedbackMode.APPROVE_FIRST),
+                        FeedbackPlaces.of(FeedbackMode.ON_REQUEST),
                         11L,
                         FeedbackPlaces.of(FeedbackMode.AUTOMATIC),
                         12L,
                         FeedbackPlaces.of(FeedbackMode.OFF)));
 
-        assertThat(eligibility.publicResultIds(job(), List.of(approveFirst, automatic, off, unresolved)))
-                .containsExactlyInAnyOrder(approveFirst.id(), automatic.id());
+        assertThat(eligibility.publicResultIds(job(), List.of(onRequest, automatic, off, unresolved)))
+                .containsExactly(automatic.id());
     }
 
     // A work copy turned off for the scope keeps the result recorded and in private feedback, never on the work.

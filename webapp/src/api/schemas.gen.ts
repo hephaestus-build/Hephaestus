@@ -5357,7 +5357,7 @@ export const FeedbackLocationSchema = {
 
 export const FeedbackModeSchema = {
 	type: "string",
-	enum: ["OFF", "ON_REQUEST", "APPROVE_FIRST", "AUTOMATIC"],
+	enum: ["OFF", "ON_REQUEST", "AUTOMATIC"],
 } as const;
 
 export const FeedbackModeAssignmentSchema = {

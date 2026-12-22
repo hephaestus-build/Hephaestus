@@ -96,26 +96,26 @@ class PublicReviewEligibilityIntegrationTest extends AbstractFeedbackIntegration
     @Test
     void shouldComposePublicFeedbackOnlyFromPracticesWhoseFeedbackIsOn() {
         var off = negativeResult();
-        var approveFirst = negativeResult();
+        var automatic = negativeResult();
         practiceMode(off, "OFF");
-        practiceMode(approveFirst, "APPROVE_FIRST");
+        practiceMode(automatic, "AUTOMATIC");
 
         // Both practices were reviewed and both results are recorded.
-        assertThat(results.findAllById(List.of(off.getId(), approveFirst.getId())))
+        assertThat(results.findAllById(List.of(off.getId(), automatic.getId())))
                 .extracting(Result::getOutcome)
                 .containsOnly(ResultOutcome.NOT_MET)
                 .hasSize(2);
-        assertThat(publicResultIds(off, approveFirst)).containsExactly(approveFirst.getId());
-        var allowed = onWork(approveFirst);
+        assertThat(publicResultIds(off, automatic)).containsExactly(automatic.getId());
+        var allowed = onWork(automatic);
         assertThat(gate.evaluate(allowed, FeedbackCheckStage.COMPOSITION).allowed())
                 .isTrue();
-        assertThat(gate.evaluate(onWork(off, approveFirst), FeedbackCheckStage.COMPOSITION)
+        assertThat(gate.evaluate(onWork(off, automatic), FeedbackCheckStage.COMPOSITION)
                         .reason())
                 .isEqualTo(FeedbackStopReason.FEEDBACK_OFF);
 
         // A mode turned off while the model composes is still refused by the gate.
-        practiceMode(approveFirst, "OFF");
-        assertThat(publicResultIds(off, approveFirst)).isEmpty();
+        practiceMode(automatic, "OFF");
+        assertThat(publicResultIds(off, automatic)).isEmpty();
         assertThat(gate.evaluate(allowed, FeedbackCheckStage.COMPOSITION).reason())
                 .isEqualTo(FeedbackStopReason.FEEDBACK_OFF);
     }
@@ -204,7 +204,7 @@ class PublicReviewEligibilityIntegrationTest extends AbstractFeedbackIntegration
         var groupOn = negativeResult();
         var inheriting = negativeResult();
         long off = group("testing-your-changes", "OFF");
-        long on = group("reviewing", "APPROVE_FIRST");
+        long on = group("reviewing", "AUTOMATIC");
         inGroup(overridden, off, "AUTOMATIC");
         inGroup(groupOff, off, null);
         inGroup(groupOn, on, null);

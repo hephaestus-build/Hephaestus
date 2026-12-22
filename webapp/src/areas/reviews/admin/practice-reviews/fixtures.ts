@@ -354,7 +354,7 @@ const PRACTICE_SPECS: PracticeSpec[] = [
 			"Logic that lives in a controller can only be tested through HTTP, so it tends not to be tested at all.",
 		whatGoodLooksLike:
 			"The controller method reads as a list of three steps and names a service that does the work.",
-		feedbackMode: "APPROVE_FIRST",
+		feedbackMode: "AUTOMATIC",
 	},
 	{
 		id: "2",
@@ -393,7 +393,7 @@ const PRACTICE_SPECS: PracticeSpec[] = [
 		whyItMatters:
 			"A red build should say what broke before anyone opens the file; a name like testCache2 makes the reader run the test to find out.",
 		whatGoodLooksLike: "The failure line of a broken build reads as a sentence about the system.",
-		feedbackMode: "APPROVE_FIRST",
+		feedbackMode: "AUTOMATIC",
 	},
 	{
 		id: "5",
@@ -406,7 +406,7 @@ const PRACTICE_SPECS: PracticeSpec[] = [
 			"Six months later the diff still says what changed. Nothing else records why, so the next person reverses the decision without knowing there was one.",
 		whatGoodLooksLike:
 			"A reviewer who was not in the room can tell what problem the change is answering.",
-		feedbackMode: "APPROVE_FIRST",
+		feedbackMode: "AUTOMATIC",
 	},
 	{
 		id: "6",

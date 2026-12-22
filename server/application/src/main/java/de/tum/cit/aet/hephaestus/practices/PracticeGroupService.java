@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.practices.model.PracticeGroup;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeEditedIn;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.practices.FeedbackModeChoice;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import jakarta.persistence.EntityManager;
@@ -112,7 +111,6 @@ public class PracticeGroupService {
     @Transactional
     public PracticeGroup setFeedbackMode(
             WorkspaceContext ctx, String slug, @Nullable FeedbackMode mode, @Nullable Boolean workCopyEnabled) {
-        FeedbackModeChoice.requireOffered(mode);
         lock(ctx);
         PracticeGroup group = getGroup(ctx, slug);
         var before = PracticeGroupSnapshot.of(group);

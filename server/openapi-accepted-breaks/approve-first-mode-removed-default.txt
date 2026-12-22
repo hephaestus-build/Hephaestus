@@ -1,0 +1,2 @@
+# ADR 0121, update of 2026-12-22: the server already refused Approve first as the default mode.
+in API PATCH /workspaces/{workspaceSlug}/practices/review-settings removed the enum value `APPROVE_FIRST` of the request property `defaultFeedbackMode`

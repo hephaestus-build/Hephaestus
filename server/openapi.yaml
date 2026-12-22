@@ -27076,7 +27076,6 @@ components:
       enum:
       - "OFF"
       - ON_REQUEST
-      - APPROVE_FIRST
       - AUTOMATIC
     FeedbackModeAssignment:
       type: object

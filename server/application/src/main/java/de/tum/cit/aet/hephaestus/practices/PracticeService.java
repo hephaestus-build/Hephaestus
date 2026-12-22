@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.practices.spi.PracticeEditedIn;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.practices.FeedbackModeChoice;
 import de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock;
 import de.tum.cit.aet.hephaestus.workspaces.review.WorkspaceReviewDefaultsProvider;
 import de.tum.cit.aet.hephaestus.workspaces.review.setup.TeamReviewSetupService;
@@ -205,7 +204,6 @@ public class PracticeService {
     @Transactional
     public Practice setFeedbackMode(
             WorkspaceContext ctx, String slug, @Nullable FeedbackMode mode, @Nullable Boolean workCopyEnabled) {
-        FeedbackModeChoice.requireOffered(mode);
         lock(ctx);
         Practice practice = getPractice(ctx, slug);
         var before = new PracticeUsageSnapshot(practice.getFeedbackMode(), practice.isWorkCopyEnabled());

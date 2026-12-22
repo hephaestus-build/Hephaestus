@@ -49,19 +49,6 @@ class FeedbackModeRollupServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldCountAStoredApproveFirstPracticeAsAutomaticBecauseTheModeHasEnded() {
-        workspace(FeedbackMode.AUTOMATIC, true);
-        when(practices.findByWorkspaceId(WORKSPACE))
-                .thenReturn(List.of(practice(FeedbackMode.APPROVE_FIRST, true, null, true)));
-
-        var rollup = service.rollup(WORKSPACE);
-
-        assertThat(rollup.automatic()).isEqualTo(1);
-        assertThat(rollup.off()).isZero();
-        assertThat(rollup.onRequest()).isZero();
-    }
-
-    @Test
     void shouldCountEveryAutomaticPracticeAsOffWhenTheWorkspaceTurnedTheCopyOff() {
         workspace(FeedbackMode.AUTOMATIC, false);
         when(practices.findByWorkspaceId(WORKSPACE))

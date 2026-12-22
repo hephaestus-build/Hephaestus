@@ -1,0 +1,2 @@
+# ADR 0121, update of 2026-12-22: no practice holds Approve first, so the practice list no longer filters by it.
+in API GET /workspaces/{workspaceSlug}/practices removed the enum value `APPROVE_FIRST` from the `query` request parameter `feedbackMode`

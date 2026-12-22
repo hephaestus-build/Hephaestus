@@ -27,7 +27,7 @@ public class FeedbackModeRollupService {
             switch (FeedbackModeResolver.effectiveModeOf(practice, workspace)) {
                 case OFF -> off++;
                 case ON_REQUEST -> onRequest++;
-                case AUTOMATIC, APPROVE_FIRST -> {
+                case AUTOMATIC -> {
                     if (FeedbackModeResolver.workCopyOn(practice, workspace, workspaceWorkCopy)) {
                         automatic++;
                     } else {
