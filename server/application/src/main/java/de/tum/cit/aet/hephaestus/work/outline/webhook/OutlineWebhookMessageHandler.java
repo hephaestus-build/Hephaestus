@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.outline.webhook;
 
 import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.connection.OutlineSource;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineDocumentModel;

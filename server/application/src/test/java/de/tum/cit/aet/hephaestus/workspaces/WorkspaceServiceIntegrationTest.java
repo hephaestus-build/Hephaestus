@@ -240,14 +240,18 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // A catalog practice is missing now. A later event of the installation does not bring it back.
         List<Long> before = practices(created);
         jdbc.update("UPDATE practice SET slug = 'our-own' WHERE id = ?", before.getFirst());
-        event.get();
+        assertThat(event.get().getId()).isEqualTo(created.getId());
         assertThat(practices(created)).isEqualTo(before);
         assertThat(workspaceRepository.findAllByAccountLoginIgnoreCase(login)).hasSize(1);
     }
 
     private List<Long> practices(Workspace workspace) {
-        return jdbc.queryForList(
-                "SELECT id FROM practice WHERE workspace_id = ? ORDER BY id", Long.class, workspace.getId());
+        return jdbc
+                .queryForList(
+                        "SELECT id FROM practice WHERE workspace_id = ? ORDER BY id", Long.class, workspace.getId())
+                .stream()
+                .map(Objects::requireNonNull)
+                .toList();
     }
 
     /** An optional caller catches a refused identity and still commits its own work (#6185). */

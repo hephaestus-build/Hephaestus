@@ -2174,7 +2174,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 nonceWorkspace.getId(),
                 IntegrationKind.GITHUB,
                 Instant.now().truncatedTo(ChronoUnit.SECONDS),
-                targetAccount.getId());
+                Objects.requireNonNull(targetAccount.getId()));
         oauthNonces.issue(
                 "nonce-credential-canary",
                 nonceWorkspace.getId(),

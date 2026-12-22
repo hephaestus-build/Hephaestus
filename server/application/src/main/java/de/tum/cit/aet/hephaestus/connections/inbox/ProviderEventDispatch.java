@@ -55,7 +55,7 @@ public class ProviderEventDispatch {
         @Override
         @SuppressWarnings(
                 "ReferenceEquality") // A record equals another one with the same values, but this asks for this
-                                     // delivery.
+        // delivery.
         public boolean isDispatching() {
             return DeliveryInbox.current() == this;
         }

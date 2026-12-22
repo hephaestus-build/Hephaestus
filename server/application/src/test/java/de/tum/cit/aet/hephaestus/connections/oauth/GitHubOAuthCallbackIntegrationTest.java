@@ -350,10 +350,14 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     private List<Long> recordedWorkspace() {
-        return jdbc.queryForList(
-                "SELECT workspace_id FROM github_installation_request WHERE installation_id = ?",
-                Long.class,
-                installationId);
+        return jdbc
+                .queryForList(
+                        "SELECT workspace_id FROM github_installation_request WHERE installation_id = ?",
+                        Long.class,
+                        installationId)
+                .stream()
+                .map(Objects::requireNonNull)
+                .toList();
     }
 
     /** A callback in the browser that started the flow of {@code state}. */

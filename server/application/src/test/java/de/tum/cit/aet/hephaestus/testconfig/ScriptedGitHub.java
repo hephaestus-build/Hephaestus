@@ -146,8 +146,8 @@ public final class ScriptedGitHub implements ExchangeFunction {
             String path = request.url().getPath();
             if (path.equals("/rate_limit"))
                 return ok(Map.of("resources", Map.of("graphql", Map.of("limit", 5000, "remaining", 5000, "reset", 0))));
-            if (path.startsWith("/users/")
-                    && request.headers().getFirst(HttpHeaders.AUTHORIZATION) instanceof String authorization) {
+            String authorization = request.headers().getFirst(HttpHeaders.AUTHORIZATION);
+            if (path.startsWith("/users/") && authorization != null) {
                 String login = path.substring("/users/".length());
                 if (refusedTokens.contains(authorization)) return empty(HttpStatus.UNAUTHORIZED);
                 if (unknownAccounts.contains(login)) return empty(HttpStatus.NOT_FOUND);

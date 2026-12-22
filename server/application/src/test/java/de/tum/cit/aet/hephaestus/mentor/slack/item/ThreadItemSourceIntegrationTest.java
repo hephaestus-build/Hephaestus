@@ -295,8 +295,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         var pinned = source.pin(fixture.item(), null);
         var workspace = workspaces.findById(fixture.item().workspaceId()).orElseThrow();
         var original = connections
-                .findById(Objects.requireNonNull(
-                        Objects.requireNonNull(pinned.integration()).connectionId()))
+                .findById(Objects.requireNonNull(pinned.integration()).connectionId())
                 .orElseThrow();
         ConnectionFixtures.reachState(original, IntegrationState.UNINSTALLED);
         connections.saveAndFlush(original);

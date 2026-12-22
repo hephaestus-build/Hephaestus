@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.springframework.graphql.client.GraphQlClientInterceptor;
+import org.springframework.graphql.client.GraphQlTransportException;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -178,8 +179,7 @@ class GitLabGraphQlClientProviderTest extends BaseUnitTest {
             for (int i = 0; i < 5; i++) {
                 var request = clients.withToken("offline", "https://offline.example.test")
                         .documentName("Probe");
-                assertThatThrownBy(() -> request.execute().block())
-                        .isInstanceOf(org.springframework.graphql.client.GraphQlTransportException.class);
+                assertThatThrownBy(() -> request.execute().block()).isInstanceOf(GraphQlTransportException.class);
             }
             assertThat(clients.withToken("online", "https://online.example.test")
                             .documentName("Probe")

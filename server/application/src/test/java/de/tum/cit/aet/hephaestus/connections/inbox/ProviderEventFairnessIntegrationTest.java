@@ -336,7 +336,7 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
                     "UPDATE provider_event SET provider = 'gitlab', subject = 'gitlab.?connection.1.push' WHERE workspace_id = ?",
                     other);
             for (int slot = 0; slot < 7; slot++)
-                servers.get(i).claim(store, LEASE).orElseThrow();
+                assertThat(servers.get(i).claim(store, LEASE)).isPresent();
         }
         // Each server has one slot left. The quiet workspace has already had a turn on both.
         long quiet = enqueue("returning", 3);
