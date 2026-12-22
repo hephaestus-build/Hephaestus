@@ -83,8 +83,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     void shouldClaimOnlyARemovalNoticeOfAPausedWorkspace() {
         Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("paused-claim"));
         // The rename has the subject scope of the notice, and is older.
-        long rename =
-                StoredEventHandling.stored(store, jdbc, workspace.getId(), "slack.T1.workspace.channel_rename");
+        long rename = StoredEventHandling.stored(store, jdbc, workspace.getId(), "slack.T1.workspace.channel_rename");
         long notice = StoredEventHandling.stored(store, jdbc, workspace.getId(), "slack.T1.workspace.app_uninstalled");
         workspace.suspend();
         workspace = workspaces.save(workspace);

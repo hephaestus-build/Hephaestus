@@ -291,16 +291,13 @@ public class ProviderEventStore {
         return erased.size();
     }
 
-    /** Erases the events of one provider that no handler has taken yet. A suspended workspace never hands them out. */
+    /**
+     * Erases one provider's events that no handler has taken yet, and one producer's terminal copies. A suspended
+     * workspace never hands out the first ones.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
-    public int deleteQueued(long workspaceId, String provider) {
-        return events.deleteQueued(workspaceId, provider);
-    }
-
-    /** Erases one provider producer's terminal copies in the workspace. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public int deleteHandledByHeader(long workspaceId, String provider, String key, String value) {
-        return events.deleteHandledByHeader(workspaceId, provider, key, value);
+    public int deleteQueuedAndHandledByHeader(long workspaceId, String provider, String key, String value) {
+        return events.deleteQueuedAndHandledByHeader(workspaceId, provider, key, value);
     }
 
     /** The dead letters of one workspace, or of the installation when {@code workspaceId} is null, after {@code idAfter}. */
