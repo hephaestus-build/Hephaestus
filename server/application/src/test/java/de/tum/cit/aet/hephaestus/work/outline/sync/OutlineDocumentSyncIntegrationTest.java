@@ -1259,6 +1259,21 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(Workspace.WorkspaceStatus.PURGED);
     }
 
+    /** Recovery replays the disconnects first, so none of them may stop the purge that follows. */
+    @Test
+    void shouldPurgeARestoredWorkspaceAfterItsOutlineWasDisconnectedAgain() {
+        saveBody(connectionId, COLLECTION_ID, "restored body");
+
+        assertThat(restoredDisconnects.disconnectAgain(workspaceId, connectionId))
+                .isTrue();
+        assertThat(lifecycle.purgeAgain(workspaceId)).isTrue();
+
+        assertThat(mirroredRows()).isEmpty();
+        assertThat(storedConnection(connectionId).getState()).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(workspaceRepository.findById(workspaceId).orElseThrow().getStatus())
+                .isEqualTo(Workspace.WorkspaceStatus.PURGED);
+    }
+
     @Test
     void shouldRejectAnOlderWriteAfterTheMirrorAdvancedDuringProviderPreparation() {
         stubCollection(List.of(DOC_ONE), T2, T2);

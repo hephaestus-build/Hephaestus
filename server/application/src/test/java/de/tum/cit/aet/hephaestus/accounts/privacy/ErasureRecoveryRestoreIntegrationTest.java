@@ -314,25 +314,6 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 .isEqualTo(IntegrationState.UNINSTALLED);
     }
 
-    /** The disconnects are replayed first, so none of them may stop the purge that follows. */
-    @Test
-    void shouldPurgeAgainAWorkspaceWhoseOutlineWasDisconnectedBefore() throws Exception {
-        long outlineId = outlineConnection();
-        String collectionId = UUID.randomUUID().toString();
-        mirror(outlineId, collectionId, "decision-record");
-        String manifest = """
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
-                 {"kind":"CONNECTION_ERASED","refs":{"workspaceId":%1$d,"connectionId":%2$d}},
-                 {"kind":"WORKSPACE_PURGED","refs":{"workspaceId":%1$d}}]}
-                """.formatted(workspace.getId(), outlineId);
-
-        recover(manifest);
-
-        assertThat(status()).isEqualTo("PURGED");
-        assertThat(connections.findById(outlineId).orElseThrow().getState()).isEqualTo(IntegrationState.UNINSTALLED);
-        assertThat(mirrored(collectionId)).isZero();
-    }
-
     @Test
     void shouldPurgeAgainAWorkspaceThatARestoreBroughtBack() throws Exception {
         var backup = Backup.of(jdbc, workspace.getId());
