@@ -238,6 +238,27 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                         new DisconnectEffectsDTO(List.of(Erased.PRACTICE_RESULTS), List.of(Kept.WORKSPACE), List.of()));
     }
 
+    /** A team that connects again keeps its row, so a row that was created later can be the older removal. */
+    @Test
+    void catalogShowsTheRemovedConnectionWhoseDataIsStillStored() {
+        var eraseAfter = Instant.EPOCH.plusSeconds(7);
+        when(providerNames.connectableKinds()).thenReturn(Set.of(IntegrationKind.SLACK));
+        when(providerNames.displayName(IntegrationKind.SLACK)).thenReturn("Slack");
+        var waiting = removed(8, IntegrationKind.SLACK, eraseAfter);
+        var erased = removed(9, IntegrationKind.SLACK, null);
+        when(connectionRepository.findSummaryRows(1L))
+                .thenReturn(List.of(waiting, erased))
+                .thenReturn(List.of(erased, waiting));
+        offer(IntegrationKind.SLACK);
+
+        for (int order = 0; order < 2; order++) {
+            assertThat(service.catalog(1L))
+                    .singleElement()
+                    .extracting(IntegrationCatalogEntryDTO::connectionId, IntegrationCatalogEntryDTO::eraseAfter)
+                    .containsExactly(8L, eraseAfter);
+        }
+    }
+
     /** The owners erase the data of a whole family, so the other tool of the family waits too. */
     @Test
     void catalogOffersNothingInAFamilyWhileADueErasureIsNotDone() {
@@ -249,7 +270,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
         when(connectionRepository.findSummaryRows(1L))
                 .thenReturn(List.of(
                         removed(8, IntegrationKind.GITLAB, due),
-                        // The page shows this later row of the same tool. Its data is gone.
+                        // This later row of the same tool has no data any more.
                         removed(9, IntegrationKind.GITLAB, null)));
 
         offer(IntegrationKind.GITLAB, IntegrationKind.OUTLINE);
