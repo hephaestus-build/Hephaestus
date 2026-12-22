@@ -248,6 +248,19 @@ class GitHubMembershipMessageHandlerIntegrationTest extends BaseIntegrationTest 
     }
 
     @Test
+    void shouldStoreNobodyWhenAnUnknownPersonLeavesTheTeam() throws Exception {
+        GitHubMembershipEventDTO removed = loadPayload("membership.removed");
+        createTestTeam(
+                required(required(removed.team()).id()),
+                required(removed.team()).name());
+        githubReportsTeamMember(false);
+
+        handle(removed);
+
+        assertNoMemberIsStored(removed);
+    }
+
+    @Test
     void shouldAddAndRemoveTheMemberOfTheTeamWithGitHubsTeamId() throws Exception {
         GitHubMembershipEventDTO added = loadPayload("membership.added");
         long nativeTeamId = required(required(added.team()).id());

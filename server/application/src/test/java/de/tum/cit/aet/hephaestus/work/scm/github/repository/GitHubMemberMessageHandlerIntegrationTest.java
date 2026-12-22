@@ -278,6 +278,16 @@ class GitHubMemberMessageHandlerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldStoreNobodyWhenAnUnknownPersonLosesAccess() throws Exception {
+        githubReportsCollaborator(null);
+
+        handler.dispatchEvent(loadPayload("member.removed"));
+
+        assertThat(userRepository.findByNativeIdAndProviderId(231_938_035L, gitProviderId()))
+                .isEmpty();
+    }
+
+    @Test
     void shouldStoreThePermissionGitHubReportsRatherThanTheOneInTheDelivery() throws Exception {
         githubReportsCollaborator("admin");
 
