@@ -503,7 +503,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @ParameterizedTest
     @CsvSource({"OWNER,MEMBER", "OWNER,ADMIN", "OWNER,OWNER", "ADMIN,MEMBER", "ADMIN,ADMIN", "ADMIN,OWNER"})
-    void shouldGiveOneAnswerForEveryAccountThatWasNeverAMember(WorkspaceRole callerRole, WorkspaceRole role) {
+    void shouldGiveOneAnswerForEveryAccountWithoutAMembershipRecord(WorkspaceRole callerRole, WorkspaceRole role) {
         User caller = persistUser("role-scope-caller");
         TestUserFactory.ensureAccountForUser(accounts, identities, caller);
         Workspace workspace = createWorkspace(

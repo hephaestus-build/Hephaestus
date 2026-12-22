@@ -558,7 +558,7 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void aStaleOwnerIsNotAskedToConfirmAccessForAnAccountThatWasNeverAMember() {
+    void aStaleOwnerIsNotAskedToConfirmAccessForAnAccountWithoutAMembershipRecord() {
         Workspace workspace = workspace("stale-owner-no-member");
         Account owner = persistUser("Stale Owner Oda");
         Account elsewhere = persistUser("Elsewhere Eli");
