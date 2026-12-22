@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
  * The count reads the state, so no path that ends an ownership has to report it. Every replica measures.
  *
  * <p>A closed workspace is not in the count. It takes no new members, so it can have nobody to appoint, and then no action
- * would clear the alert. The admin list marks it.
+ * in Hephaestus would clear the alert. The admin list marks it.
  */
 @Component
 @ConditionalOnServerRole

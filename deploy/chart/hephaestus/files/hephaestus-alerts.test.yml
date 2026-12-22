@@ -6077,9 +6077,9 @@ tests:
     interval: 1m
     input_series:
       - series: 'workspace_ownerless{job="hephaestus",instance="server-a:9090"}'
-        values: "0x10 1x54 0x30"
+        values: "0x10 1x58 0x30"
     alert_rule_test:
-      - eval_time: 74m
+      - eval_time: 78m
         alertname: HephaestusWorkspaceWithoutOwner
         exp_alerts: []
 
