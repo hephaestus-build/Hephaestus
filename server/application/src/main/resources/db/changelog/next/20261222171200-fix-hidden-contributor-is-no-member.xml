@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797937131458-1" author="hephaestus">
+        <comment>A membership row can hold only whether an admin hid a contributor. The column says that this person never was a member. The previous release does not know it and writes the default.</comment>
+        <addColumn tableName="membership">
+            <column name="never_joined" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="membership" columnName="never_joined"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797937131458-2" author="hephaestus">
+        <preConditions onFail="HALT" onError="HALT">
+            <columnExists tableName="membership" columnName="left_at"/>
+            <columnExists tableName="membership" columnName="joined_at"/>
+            <columnExists tableName="membership" columnName="role"/>
+            <columnExists tableName="membership" columnName="role_source"/>
+            <columnExists tableName="config_audit_event" columnName="changed_keys"/>
+            <columnExists tableName="config_audit_event" columnName="occurred_at"/>
+        </preConditions>
+        <comment>These rows hold only the choice to hide a contributor, but they look like a membership that ended. The server wrote each one already ended, with a MEMBER role that no person decided, and recorded the choice in the same transaction. A row is marked only with both proofs: that record in its workspace from that moment, and no record of a role of the account. Every end of a membership by a removal, a leave or a sync has a role record, so these memberships stay. A row without the proofs stays as it is. The rollback clears every mark, which the previous release does not read.</comment>
+        <sql>
+            UPDATE membership m SET never_joined = true
+            WHERE m.left_at IS NOT NULL AND m.left_at &lt; m.joined_at + interval '1 second'
+              AND m.role = 'MEMBER' AND m.role_source = 'PROVIDER' AND NOT m.never_joined
+              AND EXISTS (
+                  SELECT 1 FROM config_audit_event h
+                  WHERE h.workspace_id = m.workspace_id AND h.entity_type = 'WORKSPACE_VISIBILITY'
+                    AND h.changed_keys = ARRAY['contributorHidden']
+                    AND h.occurred_at BETWEEN m.left_at - interval '1 second' AND m.left_at + interval '1 second')
+              AND NOT EXISTS (
+                  SELECT 1 FROM config_audit_event e
+                  WHERE e.workspace_id = m.workspace_id AND e.entity_type = 'WORKSPACE_ROLE'
+                    AND e.entity_id = m.account_id::text
+                    AND (e.action != 'UPDATED' OR e.changed_keys != ARRAY['hidden']));
+        </sql>
+        <rollback>
+            <sql>UPDATE membership SET never_joined = false WHERE never_joined;</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryReposi
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
-import java.time.Clock;
 import java.util.Optional;
 
 /** Existing workspace fixtures pass through the real record and command boundary. */
@@ -39,7 +38,6 @@ public final class WorkspacePortFixtures {
                 mock(WorkspaceRepository.class),
                 mock(MembershipService.class),
                 mock(MembershipByLink.class),
-                Clock.systemUTC(),
                 mock(ConfigAuditPort.class));
     }
 

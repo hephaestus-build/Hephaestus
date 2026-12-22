@@ -56,13 +56,11 @@ public class MembershipRosterService implements MembershipRoster, MembershipPage
     /** Whether the account is a current member after it joins: a departed member stays departed. */
     private boolean member(long workspaceId, long accountId) {
         var existing = memberships.findByWorkspace_IdAndId_AccountId(workspaceId, accountId);
-        if (existing.isPresent()) return existing.get().getLeftAt() == null;
+        if (existing.isPresent() && !existing.get().isNeverJoined())
+            return existing.get().getLeftAt() == null;
         var account = accounts.find(accountId).orElseThrow(() -> new EntityNotFoundException("Account", accountId));
         if (account.status() != Account.Status.UNCLAIMED && account.status() != Account.Status.ACTIVE) return false;
         memberships.insertIfAbsent(workspaceId, accountId, Membership.WorkspaceRole.MEMBER.name(), false);
-        return memberships
-                .findByWorkspace_IdAndId_AccountId(workspaceId, accountId)
-                .map(member -> member.getLeftAt() == null)
-                .orElse(false);
+        return memberships.isCurrentMember(workspaceId, accountId);
     }
 }

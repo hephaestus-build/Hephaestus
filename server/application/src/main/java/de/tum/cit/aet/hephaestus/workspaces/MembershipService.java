@@ -311,9 +311,10 @@ public class MembershipService {
     /** Gives a current member another role, or brings an ended membership back with this role. */
     public Membership assignRole(Long workspaceId, Long accountId, Membership.WorkspaceRole role) {
         var workspace = lockForMembershipChange(workspaceId);
-        // Before every other check, so the answer for an account without a membership row is always the same.
+        // Before every other check, so the answer for an account that never was a member is always the same.
         var member = memberships
                 .findByWorkspace_IdAndId_AccountId(workspaceId, accountId)
+                .filter(row -> !row.isNeverJoined())
                 .orElseThrow(() -> new EntityNotFoundException("Account", accountId));
         authorizeRoleChange(workspace, accountId, member, role);
         var before = snapshot(member);
@@ -419,6 +420,7 @@ public class MembershipService {
     private Membership requireMembership(Long workspaceId, Long accountId) {
         return memberships
                 .findByWorkspace_IdAndId_AccountId(workspaceId, accountId)
+                .filter(row -> !row.isNeverJoined())
                 .orElseThrow(() -> new EntityNotFoundException("Membership", accountId));
     }
 

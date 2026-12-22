@@ -13,7 +13,10 @@ interface ResearchDatasetRepository extends Repository<ResearchDisclosure, UUID>
     @Query(value = "SELECT now()", nativeQuery = true)
     Instant cutoff();
 
-    @Query(value = "SELECT account_id FROM membership WHERE workspace_id = :workspaceId", nativeQuery = true)
+    @Query(
+            value = "SELECT account_id FROM membership WHERE workspace_id = :workspaceId"
+                    + " AND (NOT never_joined OR left_at IS NULL)",
+            nativeQuery = true)
     List<Long> members(long workspaceId);
 
     /** The kind of each item that a result or a piece of feedback is about. */

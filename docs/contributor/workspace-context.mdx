@@ -198,7 +198,13 @@ A source mirror upsert does not itself grant a workspace role.
 Membership joins workspace and account, with role, hidden preference and review selection.
 Logical removal sets leftAt rather than deleting the row.
 A former member loses authorization while historical identity remains recorded.
-A role change applies only to an account that has a membership row in the workspace.
+
+An admin can hide a contributor who never was a member.
+The choice needs a row, so this row has `never_joined` set.
+It grants nothing, and the member list and a role change do not see it.
+A query that reads ended memberships must exclude this row: `NOT never_joined OR left_at IS NULL`.
+
+A role change applies only to a current or former member.
 If that membership ended, the change reactivates it after the normal admin and last-owner checks.
 The hidden preference remains on that membership.
 

@@ -26,7 +26,7 @@ public interface ScmMemberRepository extends Repository<User, Long>, MembershipS
         LEFT JOIN User u ON u.provider.id=:providerId AND u.type='USER' AND EXISTS (
           SELECT i.id FROM Identity i WHERE i.account.id=m.id.accountId AND i.disabledAt IS NULL
             AND i.teamKey='' AND i.providerId=u.provider.id AND i.providerUserKey=CAST(u.nativeId AS string))
-        WHERE m.workspace.id=:workspaceId
+        WHERE m.workspace.id=:workspaceId AND (m.neverJoined = false OR m.leftAt IS NULL)
           AND (:activeOnly = false OR (m.leftAt IS NULL
             AND a.status = de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.ACTIVE))
           AND (CAST(:query AS string) IS NULL OR (a.status NOT IN (

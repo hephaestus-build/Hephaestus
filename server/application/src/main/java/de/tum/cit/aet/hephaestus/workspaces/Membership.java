@@ -16,6 +16,7 @@ import jakarta.persistence.Table;
 import java.io.Serial;
 import java.io.Serializable;
 import java.time.Instant;
+import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -74,11 +75,43 @@ public class Membership {
     @Column(name = "public_activity_seen", nullable = false)
     private boolean publicActivitySeen;
 
-    @Column(name = "joined_at", nullable = false, updatable = false)
+    @Column(name = "joined_at", nullable = false)
     private Instant joinedAt = Instant.now();
 
     @Column(name = "left_at")
     private @Nullable Instant leftAt;
+
+    @ColumnDefault("false")
+    @Column(name = "never_joined", nullable = false)
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private boolean neverJoined;
+
+    /** The row of a contributor who never was a member, to keep whether an admin hid them. */
+    public static Membership ofContributor(Workspace workspace, long accountId) {
+        var row = new Membership();
+        row.workspace = workspace;
+        row.id = new Id(workspace.getId(), accountId);
+        row.leftAt = row.joinedAt;
+        row.neverJoined = true;
+        return row;
+    }
+
+    /**
+     * The row holds only {@link #hidden} for a contributor who never was a member. It grants nothing and is nobody's
+     * former membership. A server of the previous release clears {@code left_at} alone when the person joins, so a
+     * current member is one whatever {@code never_joined} says.
+     */
+    public boolean isNeverJoined() {
+        return neverJoined && leftAt != null;
+    }
+
+    /** Ends the membership, or makes it current with {@code null}. A first join starts it now. */
+    public void setLeftAt(@Nullable Instant leftAt) {
+        if (leftAt == null && isNeverJoined()) joinedAt = Instant.now();
+        this.leftAt = leftAt;
+        this.neverJoined = false;
+    }
 
     /** An owner role is always a person's decision, so setting it marks the role {@link RoleSource#PERSON}. */
     public void setRole(WorkspaceRole role) {
@@ -125,7 +158,7 @@ public class Membership {
      * the provider lists them again: a role set in Hephaestus does not outlive the membership.
      */
     public void departByProvider(Instant at) {
-        this.leftAt = at;
+        setLeftAt(at);
         this.roleSource = RoleSource.PROVIDER;
     }
 
