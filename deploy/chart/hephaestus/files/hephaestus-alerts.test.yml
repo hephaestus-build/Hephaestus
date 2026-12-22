@@ -619,7 +619,16 @@ tests:
             exp_annotations:
               summary: An integration event became a dead letter for administrator replay
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      - eval_time: 9m
+      - eval_time: 7m
+        alertname: HephaestusConsumerPoison
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              provider: github
+            exp_annotations:
+              summary: An integration event became a dead letter for administrator replay
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 8m
         alertname: HephaestusConsumerPoison
         exp_alerts: []
 
