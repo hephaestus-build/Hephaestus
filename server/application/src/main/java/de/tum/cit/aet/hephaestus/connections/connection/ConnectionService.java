@@ -423,12 +423,13 @@ public class ConnectionService {
      * any non-matching SCM-side row first (clearing its credentials via the
      * {@link IntegrationState#UNINSTALLED} transition), then activates the
      * {@code (workspace, GITHUB, installationId)} row. An active binding keeps its state and
-     * generation.
+     * generation. A row that an admin suspended follows the account's name, but it stays suspended and retires nothing.
      *
+     * @return whether the row is active
      * @throws IllegalStateException if the row does not {@linkplain IntegrationState#admitsAutomaticBind() admit} the bind
      */
     @Transactional
-    public Connection upsertGitHubAppConnection(
+    public boolean upsertGitHubAppConnection(
             Workspace workspace, long appId, long installationId, @Nullable String accountLogin, String correlationId) {
         String instanceKey = Long.toString(installationId);
         // It may retire one connection and then activate this one, which registers its namespace.
@@ -437,6 +438,14 @@ public class ConnectionService {
                 new IntegrationRef(IntegrationKind.GITHUB, workspace.getId(), instanceKey),
                 new ConnectionConfig.GitHubAppConfig(installationId, appId, accountLogin, null, Set.of()),
                 null);
+
+        var suspended = connectionRepository
+                .findByWorkspaceIdAndKindAndInstanceKey(workspace.getId(), IntegrationKind.GITHUB, instanceKey)
+                .filter(row -> row.getState() == IntegrationState.SUSPENDED);
+        if (suspended.isPresent()) {
+            followAccountName(suspended.get(), appId, installationId, accountLogin);
+            return false;
+        }
 
         // Invariant: one ACTIVE GitHub Connection per workspace.
         for (Connection existing : connectionRepository.findByWorkspaceIdAndStateAndKindIn(
@@ -468,16 +477,7 @@ public class ConnectionService {
                     return connectionRepository.save(fresh);
                 });
 
-        // Refresh accountLogin/orgLogin if renamed since first bind.
-        if (accountLogin != null
-                && !accountLogin.isBlank()
-                && connection.getConfig() instanceof ConnectionConfig.GitHubAppConfig current
-                && !accountLogin.equals(current.orgLogin())) {
-            connection.setConfig(new ConnectionConfig.GitHubAppConfig(
-                    installationId, appId, accountLogin, current.serverUrl(), current.enabledStreams()));
-            connection.setDisplayName(accountLogin);
-            connection = connectionRepository.save(connection);
-        }
+        connection = followAccountName(connection, appId, installationId, accountLogin);
 
         if (connection.getState() != IntegrationState.ACTIVE) {
             connection = applyTransition(
@@ -498,7 +498,22 @@ public class ConnectionService {
                 throw new IllegalStateException("Only a person can connect installation " + installationId + " again");
         }
 
-        return connection;
+        return true;
+    }
+
+    /** Refreshes the account's name in the row if GitHub renamed the account since the first bind. */
+    private Connection followAccountName(
+            Connection connection, long appId, long installationId, @Nullable String accountLogin) {
+        if (accountLogin == null
+                || accountLogin.isBlank()
+                || !(connection.getConfig() instanceof ConnectionConfig.GitHubAppConfig current)
+                || accountLogin.equals(current.orgLogin())) {
+            return connection;
+        }
+        connection.setConfig(new ConnectionConfig.GitHubAppConfig(
+                installationId, appId, accountLogin, current.serverUrl(), current.enabledStreams()));
+        connection.setDisplayName(accountLogin);
+        return connectionRepository.save(connection);
     }
 
     /**

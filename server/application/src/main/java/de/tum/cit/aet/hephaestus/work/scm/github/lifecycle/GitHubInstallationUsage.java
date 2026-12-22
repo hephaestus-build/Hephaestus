@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class GitHubInstallationUsage {
+public class GitHubInstallationUsage {
     static final String PROVIDER_UNINSTALLED = "PROVIDER_UNINSTALLED";
 
     private final ConnectionQueries connections;
@@ -35,7 +35,7 @@ class GitHubInstallationUsage {
      * Whether GitHub's reports on the installation change the workspace. An admin's suspension keeps the installation
      * with the workspace. A disconnect, or another active connection, ends that.
      */
-    boolean appliesTo(long workspaceId, long installationId) {
+    public boolean appliesTo(long workspaceId, long installationId) {
         return speaksForWorkspace(workspaceId, installationId, false);
     }
 

@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationUsage;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.util.List;
@@ -40,6 +41,7 @@ public class GitHubInstallationRequests {
     private final PersonDataCopyFence copies;
     private final WorkspaceSummaryQuery workspaces;
     private final ConnectionQueries connections;
+    private final GitHubInstallationUsage usage;
 
     public GitHubInstallationRequests(
             GitHubInstallationRequestRepository requests,
@@ -48,7 +50,8 @@ public class GitHubInstallationRequests {
             PersonDataWriteFence fence,
             PersonDataCopyFence copies,
             WorkspaceSummaryQuery workspaces,
-            ConnectionQueries connections) {
+            ConnectionQueries connections,
+            GitHubInstallationUsage usage) {
         this.requests = requests;
         this.workspaceProperties = workspaceProperties;
         this.providers = providers;
@@ -56,6 +59,7 @@ public class GitHubInstallationRequests {
         this.copies = copies;
         this.workspaces = workspaces;
         this.connections = connections;
+        this.usage = usage;
     }
 
     /** Whether a new installation waits for an instance admin instead of creating its workspace. */
@@ -70,6 +74,12 @@ public class GitHubInstallationRequests {
                 .findReferenced(new IntegrationRef(IntegrationKind.GITHUB, workspaceId, Long.toString(installationId)))
                 .filter(connection -> !connection.state().admitsAutomaticBind())
                 .isPresent();
+    }
+
+    /** Whether GitHub's reports on the installation change the workspace, also while its connection waits for a person. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean appliesTo(long workspaceId, long installationId) {
+        return usage.appliesTo(workspaceId, installationId);
     }
 
     /** An adopted installation got its one workspace from the admin; an event never creates another. */

@@ -152,6 +152,27 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
                 .as("the workspace still follows the account")
                 .extracting(Workspace::getRepositorySelection, Workspace::getAccountLogin)
                 .containsExactly(RepositorySelection.SELECTED, renamed);
+        assertThat(jdbc.queryForObject(
+                        "SELECT o.login FROM workspace w JOIN organization o ON o.id = w.organization_id WHERE w.id = ?",
+                        String.class,
+                        connection.getWorkspace().getId()))
+                .isEqualTo(renamed);
+        assertThat(reload(connection).getDisplayName()).isEqualTo(renamed);
+    }
+
+    @Test
+    void shouldKeepTheCurrentInstallationWhenTheServerRestartsWithASuspendedOneBesideIt() {
+        var earlier = installation();
+        var suspended = connectedByAPerson(earlier);
+        end(suspended, IntegrationState.SUSPENDED);
+        var connected = connect(suspended.getWorkspace(), installation());
+        var before = workspace(suspended);
+
+        restart(new Installation(earlier.id(), earlier.accountId(), "renamed-" + earlier.accountId()));
+
+        assertThat(state(connected)).isEqualTo(IntegrationState.ACTIVE);
+        assertThat(state(suspended)).isEqualTo(IntegrationState.SUSPENDED);
+        assertThat(workspace(suspended).getAccountLogin()).isEqualTo(before.getAccountLogin());
     }
 
     @Test
@@ -287,11 +308,12 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
     /** {@code boundBefore}: the history then already holds the bind, so the transition alone would report success. */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldRefuseABindWhenAnAdminSuspendsTheConnectionAfterTheCheck(boolean boundBefore) {
+    void shouldRefuseABindWhenAnAdminDisconnectsAfterTheCheck(boolean boundBefore) {
         var installation = installation();
         if (boundBefore) restart(installation);
         var connection = boundBefore ? connection(installation) : connectedByAPerson(installation);
-        end(connection, IntegrationState.SUSPENDED);
+        disconnect(connection);
+        releaseRemoval(connection);
 
         assertThatThrownBy(() -> service.upsertGitHubAppConnection(
                         workspace(connection),
@@ -301,7 +323,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
                         "install-bind-" + installation.id()))
                 .isInstanceOf(IllegalStateException.class);
 
-        assertThat(state(connection)).isEqualTo(IntegrationState.SUSPENDED);
+        assertThat(state(connection)).isEqualTo(IntegrationState.UNINSTALLED);
     }
 
     @Test

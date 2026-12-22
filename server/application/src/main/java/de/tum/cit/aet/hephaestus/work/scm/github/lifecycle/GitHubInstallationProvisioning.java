@@ -96,7 +96,7 @@ public class GitHubInstallationProvisioning {
      * @param avatarUrl           the account's avatar URL
      * @param repositorySelection the repository selection mode (ALL or SELECTED)
      * @return the created or updated workspace, or null if the installation binds no workspace, such as one that an
-     *     admin disconnected
+     *     admin disconnected or suspended
      */
     @Transactional
     public @Nullable Workspace createOrUpdateFromInstallation(
@@ -163,7 +163,10 @@ public class GitHubInstallationProvisioning {
             log.info("Skipped installation event for purged workspace: installationId={}", installationId);
             return null;
         }
-        if (workspace != null && installationRequests.awaitsPerson(workspace.getId(), installationId)) {
+        // An installation that an admin suspended stays with its workspace: only the activation below is left out.
+        if (workspace != null
+                && installationRequests.awaitsPerson(workspace.getId(), installationId)
+                && !installationRequests.appliesTo(workspace.getId(), installationId)) {
             log.info("Skipped installation event: reason=awaitsPerson, installationId={}", installationId);
             return null;
         }
@@ -286,14 +289,14 @@ public class GitHubInstallationProvisioning {
 
         // upsertGitHubAppConnection retires any non-matching GITHUB connection on this workspace
         // (PAT or stale App) and reuses or creates the App row.
-        connectionService.upsertGitHubAppConnection(
+        boolean active = connectionService.upsertGitHubAppConnection(
                 workspace,
                 gitHubAppTokenService.getConfiguredAppId(),
                 installationId,
                 accountLogin,
                 "install-bind-" + installationId);
 
-        return workspace;
+        return active ? workspace : null;
     }
 
     private Workspace createWorkspace(
