@@ -97,16 +97,18 @@ class SlackWorkspaceContentEraserTest extends BaseUnitTest {
 
     /**
      * A channel erasure locks its channel row and then the context fence. The workspace erasure locks all channel rows
-     * before the fence too, and the fence before the first conversation row, so the two take these locks in one order.
+     * before the fence too, and the fence before the inbox events and the first conversation row, so the two take these
+     * locks in one order.
      */
     @Test
     void eraseWorkspace_locksTheChannelsBeforeTheContextFenceAndTheFenceBeforeTheConversations() {
         eraser.eraseWorkspace(42L);
 
-        var order = inOrder(actions, slackMonitoredChannelRepository, contextFence, conversationFeedbackErasure);
+        var order = inOrder(actions, slackMonitoredChannelRepository, contextFence, events, conversationFeedbackErasure);
         order.verify(actions).eraseKinds(eq(42L), anyList());
         order.verify(slackMonitoredChannelRepository).lockByWorkspaceId(42L);
         order.verify(contextFence).exclude(List.of(42L));
+        order.verify(events).deleteQueuedAndHandledByHeader(42L, "slack", ProviderEvent.PRODUCER, "MENTOR");
         order.verify(conversationFeedbackErasure).eraseAllConversationForWorkspace(42L);
     }
 }

@@ -292,8 +292,8 @@ public class ProviderEventStore {
     }
 
     /**
-     * Erases one provider's events that no handler has taken yet, and one producer's terminal copies. A suspended
-     * workspace never hands out the first ones.
+     * Erases one provider's events that wait for a handler, and one producer's terminal copies. In a suspended workspace
+     * the first ones would wait until its resume.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public int deleteQueuedAndHandledByHeader(long workspaceId, String provider, String key, String value) {

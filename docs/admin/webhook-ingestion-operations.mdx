@@ -145,7 +145,7 @@ An `erased-during-processing` drop is the expected result of an erasure while a 
 | --- | --- |
 | Handled | 3 days after its handling |
 | Dead letter | 30 days after its failure |
-| Queued or leased | Until it is handled or becomes a dead letter |
+| Queued or leased | Until it is handled or becomes a dead letter. An erasure of the workspace's Slack data also deletes the queued Slack events. |
 
 The chart does not change these periods.
 The handled events cover the three days in which GitHub can redeliver, so a late redelivery is not handled twice.
