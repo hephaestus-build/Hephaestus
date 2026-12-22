@@ -61,7 +61,7 @@ final class UnconfirmedProblems {
     /** The clause of the summary that states the part, if the explanation says the review did not read it; or null. */
     static @Nullable String clause(String summary, String explanation) {
         if (UNREAD.stream().noneMatch(pattern -> pattern.matcher(explanation).find())) return null;
-        for (var clause : CLAUSES.split(summary)) {
+        for (var clause : CLAUSES.split(summary, -1)) {
             if (SUMMARY.stream().anyMatch(pattern -> pattern.matcher(clause).find())) return clause.strip();
         }
         return null;
