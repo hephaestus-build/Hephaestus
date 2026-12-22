@@ -8,17 +8,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
-import de.tum.cit.aet.hephaestus.connections.provider.ProcessedEvents;
 import de.tum.cit.aet.hephaestus.connections.provider.RouteAdmission;
-import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubSubjectParser;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -27,34 +22,17 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
-import tools.jackson.databind.ObjectMapper;
 
 class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ProviderEventRepository events;
 
     @Autowired
-    private ObjectMapper mapper;
-
-    @Autowired
-    private PersonDataCopyFence copyFence;
-
-    @Autowired
     private ApplicationContext context;
 
     @Autowired
-    private ProviderEventDispatch inbox;
-
-    @Autowired
-    private EventTraceContext traceContext;
-
-    @Autowired
     private JdbcTemplate jdbc;
-
-    @Autowired
-    private Clock clock;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -71,67 +49,30 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
         return handler;
     }
 
-    private final class Server implements AutoCloseable {
-        private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
-        private final IntegrationMessageDispatcher dispatcher;
-        private final ProviderEventStore store;
-        private final ProviderEventConsumer consumer;
+    private InboxServer server(IntegrationMessageHandler... handlers) {
+        return server(List.of(), handlers);
+    }
 
-        Server(IntegrationMessageHandler... handlers) {
-            this(List.of(), handlers);
-        }
+    private InboxServer server(List<RouteAdmission> admissions, IntegrationMessageHandler... handlers) {
+        return new InboxServer(context, ProviderEventConsumerPropertiesFixture.defaults(), admissions, handlers);
+    }
 
-        Server(List<RouteAdmission> admissions, IntegrationMessageHandler... handlers) {
-            var subjects = new ProviderEventSubjects(List.of(new GitHubSubjectParser()));
-            dispatcher = new IntegrationMessageDispatcher(
-                    new IntegrationMessageHandlerRegistry(List.of(handlers)), subjects);
-            var notifications = new ProviderEventNotifications(null);
-            var target = new ProviderEventStore(events, mapper, notifications, copyFence, subjects, List.of());
-            store = (ProviderEventStore) context.getAutowireCapableBeanFactory()
-                    .initializeBean(target, "routeStore" + System.identityHashCode(target));
-            var properties = ProviderEventConsumerPropertiesFixture.defaults();
-            consumer = new ProviderEventConsumer(
-                    store,
-                    dispatcher,
-                    admissions,
-                    inbox,
-                    new IntegrationPoisonHandler(properties, meters, store, clock),
-                    traceContext,
-                    new IntegrationMessageMeters(meters, clock),
-                    mock(ProcessedEvents.class),
-                    notifications,
-                    properties,
-                    mock(ApplicationEventPublisher.class),
-                    clock);
-        }
+    private long accept(InboxServer server, String subject) {
+        return accept(server, null, subject);
+    }
 
-        long accept(String subject) {
-            return accept(null, subject);
-        }
-
-        long accept(@Nullable Long workspace, String subject) {
-            assertThat(dispatcher.dispatch(subject)).isPresent();
-            return StoredEventHandling.stored(store, jdbc, workspace, subject);
-        }
-
-        boolean runOnce() {
-            return consumer.claimAndHandle();
-        }
-
-        @Override
-        public void close() {
-            consumer.close();
-            meters.close();
-        }
+    private long accept(InboxServer server, @Nullable Long workspace, String subject) {
+        assertThat(server.dispatcher.dispatch(subject)).isPresent();
+        return StoredEventHandling.stored(server.store, jdbc, workspace, subject);
     }
 
     @Test
     void leavesAnAcceptedRouteForTheServerThatKnowsIt() {
         var existing = handler("installation");
         var added = handler("installation_repositories");
-        try (var writer = new Server(existing, added);
-                var older = new Server(existing)) {
-            long id = writer.accept("github.?.?.installation_repositories");
+        try (var writer = server(existing, added);
+                var older = server(existing)) {
+            long id = accept(writer, "github.?.?.installation_repositories");
             boolean claimed = older.runOnce();
             assertThat(jdbc.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, id))
                     .isEqualTo("QUEUED");
@@ -152,10 +93,10 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
         var added = handler("installation_repositories");
         var first = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("first"));
         var second = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("second"));
-        try (var writer = new Server(existing, added);
-                var older = new Server(existing)) {
-            long id = writer.accept(first.getId(), "github.?.?.installation_repositories");
-            long other = writer.accept(second.getId(), "github.?.?.installation");
+        try (var writer = server(existing, added);
+                var older = server(existing)) {
+            long id = accept(writer, first.getId(), "github.?.?.installation_repositories");
+            long other = accept(writer, second.getId(), "github.?.?.installation");
             jdbc.update("""
                     UPDATE provider_event SET handler_key = NULL, received_at = now() - interval '20 minutes',
                         available_at = now() - interval '10 minutes',
@@ -190,10 +131,10 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
         var existing = handler("installation");
         var first = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("first"));
         var second = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("second"));
-        try (var server = new Server(existing)) {
-            long unknown = server.accept(first.getId(), "github.?.?.installation");
+        try (var server = server(existing)) {
+            long unknown = accept(server, first.getId(), "github.?.?.installation");
             jdbc.update("UPDATE provider_event SET subject = 'github.next' WHERE id = ?", unknown);
-            long ready = server.accept(second.getId(), "github.?.?.installation");
+            long ready = accept(server, second.getId(), "github.?.?.installation");
             assertThat(server.runOnce()).isTrue();
             assertThat(jdbc.queryForObject(
                             "SELECT state FROM provider_event WHERE id = ? AND attempt = 0", String.class, unknown))
@@ -205,7 +146,7 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void resumesBeyondABatchOfNewerSubjectsWithTheSameDueTime() {
-        try (var server = new Server(handler("installation"))) {
+        try (var server = server(handler("installation"))) {
             jdbc.update("""
                     INSERT INTO provider_event
                       (provider, subject, handler_key, scope_key, delivery_key, payload, state, attempt, failures, lease_epoch, available_at)
@@ -213,7 +154,7 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
                            'next-' || n, '{}'::bytea, 'QUEUED', 0, 0, 0, TIMESTAMPTZ '2020-01-01 00:00:00Z'
                     FROM generate_series(1, 17) n
                     """);
-            long ready = server.accept("github.?.?.installation");
+            long ready = accept(server, "github.?.?.installation");
             assertThat(server.runOnce()).isFalse();
             assertThat(jdbc.queryForObject("SELECT count(*) FROM provider_event WHERE lease_epoch = 1", Integer.class))
                     .isEqualTo(16);
@@ -229,8 +170,8 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void capturesAnOldSubjectThatNoLongerParsesForReplay() {
-        try (var server = new Server(handler("installation"))) {
-            long id = server.accept("github.?.?.installation");
+        try (var server = server(handler("installation"))) {
+            long id = accept(server, "github.?.?.installation");
             jdbc.update("UPDATE provider_event SET handler_key = NULL, subject = 'github.invalid' WHERE id = ?", id);
             assertThat(server.runOnce()).isTrue();
             assertThat(jdbc.queryForObject(
@@ -249,8 +190,8 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
     @Test
     void givesBackAnEventIfTheHandlerIsDisabledAfterTheClaim() {
         var existing = handler("installation");
-        try (var server = new Server(existing)) {
-            long id = server.accept("github.?.?.installation");
+        try (var server = server(existing)) {
+            long id = accept(server, "github.?.?.installation");
             when(existing.isEnabled()).thenReturn(true, false);
             assertThat(server.runOnce()).isTrue();
             assertThat(jdbc.queryForObject(
@@ -266,8 +207,8 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
         var existing = handler("installation");
         var admission = mock(RouteAdmission.class);
         when(admission.owns("github.?.?.installation")).thenReturn(true);
-        try (var server = new Server(List.of(admission), existing)) {
-            long id = server.accept("github.?.?.installation");
+        try (var server = server(List.of(admission), existing)) {
+            long id = accept(server, "github.?.?.installation");
             assertThat(server.runOnce()).isTrue();
             assertThat(jdbc.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, id))
                     .isEqualTo("DONE");
@@ -290,14 +231,14 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
     @Test
     void findsTheNextSupportedScopeBehindAnUnknownRoute() {
         var existing = handler("installation");
-        try (var server = new Server(existing)) {
+        try (var server = server(existing)) {
             jdbc.update("""
                     INSERT INTO provider_event
                       (provider, subject, handler_key, scope_key, delivery_key, payload, state, attempt, failures, lease_epoch)
                     SELECT 'github', 'github.fixture.repo' || n || '.future', 'GITHUB/repository.future',
                            'scope-' || n, 'event-' || n, '{}'::bytea, 'QUEUED', 0, 0, 0 FROM generate_series(1, 3000) n
                     """);
-            long id = server.accept("github.?.?.installation");
+            long id = accept(server, "github.?.?.installation");
             jdbc.execute("ANALYZE provider_event");
             var plan = StoredEventHandling.explainClaim(
                     jdbc, List.of("github"), List.of(existing.key().handlerKey()), Duration.ofMinutes(2), false);
