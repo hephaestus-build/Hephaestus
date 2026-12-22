@@ -1,15 +1,15 @@
-package de.tum.cit.aet.hephaestus.operations.browserfaults;
+package de.tum.cit.aet.hephaestus.platform.telemetry;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import de.tum.cit.aet.hephaestus.operations.browserfaults.BrowserFaultsDTOs.BrowserFaultDTO;
-import de.tum.cit.aet.hephaestus.operations.browserfaults.BrowserFaultsDTOs.ErrorType;
-import de.tum.cit.aet.hephaestus.operations.browserfaults.BrowserFaultsDTOs.FrameDTO;
-import de.tum.cit.aet.hephaestus.operations.browserfaults.BrowserFaultsDTOs.Kind;
-import de.tum.cit.aet.hephaestus.operations.webvitals.WebVitalsDTOs.Page;
+import de.tum.cit.aet.hephaestus.platform.telemetry.BrowserFaultsDTOs.BrowserFaultDTO;
+import de.tum.cit.aet.hephaestus.platform.telemetry.BrowserFaultsDTOs.ErrorType;
+import de.tum.cit.aet.hephaestus.platform.telemetry.BrowserFaultsDTOs.FrameDTO;
+import de.tum.cit.aet.hephaestus.platform.telemetry.BrowserFaultsDTOs.Kind;
+import de.tum.cit.aet.hephaestus.platform.telemetry.WebVitalsDTOs.Page;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.Arrays;

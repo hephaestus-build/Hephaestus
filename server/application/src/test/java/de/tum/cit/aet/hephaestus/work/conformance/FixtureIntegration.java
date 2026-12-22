@@ -4,6 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.handler.IntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.connections.handler.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider;
+import de.tum.cit.aet.hephaestus.connections.spi.Capabilities;
+import de.tum.cit.aet.hephaestus.connections.spi.CapabilitiesFixture;
 import de.tum.cit.aet.hephaestus.connections.spi.Capability;
 import de.tum.cit.aet.hephaestus.connections.spi.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
@@ -170,8 +172,8 @@ final class FixtureIntegration {
             }
 
             @Override
-            public Set<Capability> declaredCapabilities() {
-                return capabilities;
+            public Capabilities capabilities() {
+                return CapabilitiesFixture.declaring(capabilities);
             }
 
             @Override

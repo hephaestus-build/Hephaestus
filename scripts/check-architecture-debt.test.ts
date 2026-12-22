@@ -21,6 +21,7 @@ import { rewrite } from "./verticals/rewrite.ts";
 for (const name of [
 	"private-scm-review-members.txt",
 	"hidden-types.txt",
+	"published-types.txt",
 	"moved-entity-uses.txt",
 	"moved-cycle-modules.txt",
 	"open-modules.txt",
