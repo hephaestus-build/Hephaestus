@@ -10,13 +10,10 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import java.sql.Timestamp;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -32,7 +29,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
@@ -230,31 +226,8 @@ class ProviderEventFairnessIntegrationTest extends BaseIntegrationTest {
     }
 
     private void explain(int count, String step, boolean relax) {
-        var plan = new NamedParameterJdbcTemplate(jdbc)
-                .queryForList(
-                        "EXPLAIN (ANALYZE, BUFFERS) " + StoredEventHandling.claimSql(),
-                        Map.of(
-                                "providers",
-                                List.of("github", "gitlab"),
-                                "leaseSeconds",
-                                LEASE.toSeconds(),
-                                "keys",
-                                List.of("GITHUB/repository.issues"),
-                                "skipped",
-                                "{}",
-                                "afterTime",
-                                Timestamp.from(Instant.EPOCH),
-                                "afterId",
-                                0L,
-                                "served",
-                                "{}",
-                                "allowance",
-                                2,
-                                "relax",
-                                relax,
-                                "fullProvider",
-                                ""),
-                        String.class);
+        var plan = StoredEventHandling.explainClaim(
+                jdbc, List.of("github", "gitlab"), List.of("GITHUB/repository.issues"), LEASE, relax);
         LoggerFactory.getLogger(getClass())
                 .info("Claim plan workspaces={} step={}\n{}", count, step, String.join("\n", plan));
     }

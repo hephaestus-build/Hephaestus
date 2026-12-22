@@ -18,11 +18,9 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import java.sql.Timestamp;
 import java.time.Clock;
-import java.time.Instant;
+import java.time.Duration;
 import java.util.List;
-import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,7 +29,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
@@ -302,31 +299,8 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
                     """);
             long id = server.accept("github.?.?.installation");
             jdbc.execute("ANALYZE provider_event");
-            var plan = new NamedParameterJdbcTemplate(jdbc)
-                    .queryForList(
-                            "EXPLAIN (ANALYZE, BUFFERS) " + StoredEventHandling.claimSql(),
-                            Map.of(
-                                    "providers",
-                                    List.of("github"),
-                                    "leaseSeconds",
-                                    120,
-                                    "keys",
-                                    List.of(existing.key().handlerKey()),
-                                    "skipped",
-                                    "{}",
-                                    "afterTime",
-                                    Timestamp.from(Instant.EPOCH),
-                                    "afterId",
-                                    0L,
-                                    "served",
-                                    "{}",
-                                    "allowance",
-                                    2,
-                                    "relax",
-                                    false,
-                                    "fullProvider",
-                                    ""),
-                            String.class);
+            var plan = StoredEventHandling.explainClaim(
+                    jdbc, List.of("github"), List.of(existing.key().handlerKey()), Duration.ofMinutes(2), false);
             LoggerFactory.getLogger(getClass()).info("Claim behind unsupported events\n{}", String.join("\n", plan));
             assertThat(jdbc.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, id))
                     .isEqualTo("LEASED");

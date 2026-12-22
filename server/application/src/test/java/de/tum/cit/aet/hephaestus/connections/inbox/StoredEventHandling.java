@@ -2,7 +2,10 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.SubjectParser;
+import java.sql.Timestamp;
+import java.sql.Types;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -13,6 +16,8 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
 /** Stores one event for a workspace and claims until the consumer has handled it, as the claimers would. */
 public final class StoredEventHandling {
@@ -24,12 +29,30 @@ public final class StoredEventHandling {
         return new IntegrationMessageDispatcher(registry, new ProviderEventSubjects(parsers));
     }
 
-    static String claimSql() {
+    /** Runs the claim query with a share of two leases for each workspace, and returns its measured plan. */
+    static List<String> explainClaim(
+            JdbcTemplate jdbc, List<String> providers, List<String> keys, Duration lease, boolean relax) {
         var claim = Arrays.stream(ProviderEventRepository.class.getDeclaredMethods())
                 .filter(method -> method.getName().equals("claim"))
                 .findFirst()
                 .orElseThrow();
-        return Objects.requireNonNull(claim.getAnnotation(Query.class)).value();
+        String sql = Objects.requireNonNull(claim.getAnnotation(Query.class)).value();
+        return new NamedParameterJdbcTemplate(jdbc)
+                .queryForList(
+                        "EXPLAIN (ANALYZE, BUFFERS) " + sql.replaceAll(":#\\{#search\\.(\\w+)\\(\\)}", ":$1"),
+                        new MapSqlParameterSource()
+                                .addValue("leaseSeconds", lease.toSeconds())
+                                .addValue("providers", providers)
+                                .addValue("fullProvider", "")
+                                .addValue("allowance", 2)
+                                .addValue("relax", relax)
+                                .addValue("served", "{}")
+                                .addValue("keys", keys)
+                                .addValue("skipped", "{}")
+                                .addValue("afterTime", Timestamp.from(Instant.EPOCH))
+                                .addValue("afterId", 0L)
+                                .addValue("removalNotices", null, Types.VARCHAR),
+                        String.class);
     }
 
     /** Claims once on a fresh server. The caller controls the lifetime of the lease. */

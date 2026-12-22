@@ -49,7 +49,12 @@ class ProviderEventClaimersTest extends BaseUnitTest {
         var event = new ProviderEventStore.Claimed(
                 12L, null, new ProviderEvent(subject, Map.of(), new byte[0], Instant.EPOCH), 1, 0, 3, null);
         var failure = new DataAccessResourceFailureException("database unavailable");
-        when(store.claim(any(), eq(keys), any(), any()))
+        when(store.claim(
+                        any(),
+                        eq(keys),
+                        argThat(turn ->
+                                turn.allowance() == 1 && turn.fullProvider().isEmpty()),
+                        any()))
                 .thenThrow(failure)
                 .thenReturn(Optional.of(new ProviderEventStore.Assignment("github", event, true)))
                 .thenReturn(Optional.empty());
@@ -81,7 +86,8 @@ class ProviderEventClaimersTest extends BaseUnitTest {
                     .claim(
                             any(),
                             eq(keys),
-                            argThat(share -> share.fullProvider().isEmpty()),
+                            argThat(turn ->
+                                    turn.allowance() == 1 && turn.fullProvider().isEmpty()),
                             any());
         } finally {
             worker.close();

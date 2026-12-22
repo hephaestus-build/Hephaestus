@@ -127,6 +127,14 @@ public class ProviderEventStore implements StoredEvents {
         events.boundStatements(timeout.toMillis() + "ms");
     }
 
+    /**
+     * What the slots of one server allow next. {@code allowance} is the share of one workspace. {@code fullProvider}
+     * holds every slot but the reserved one, or is empty. {@code previous} is the last provider of a server with a
+     * single slot. {@code served} names the workspaces that had their turn in this round, by provider.
+     */
+    public record Turn(
+            int allowance, String fullProvider, Optional<String> previous, Map<String, Set<String>> served) {}
+
     public record Assignment(String provider, Claimed event, boolean newRound) {}
 
     /**
@@ -155,16 +163,6 @@ public class ProviderEventStore implements StoredEvents {
     }
 
     /**
-     * What the running handlers of this server leave for the next claim.
-     *
-     * @param allowance how many events of one workspace may run while others wait
-     * @param fullProvider the provider that already holds all slots but one, or an empty string
-     * @param previous the provider of the last claim, only if this server has a single slot
-     * @param served the workspaces of each provider that had their turn in this round
-     */
-    record Share(int allowance, String fullProvider, Optional<String> previous, Map<String, Set<String>> served) {}
-
-    /**
      * The caller supplies the routes it can handle. Handlers can write to this store without loading the dispatcher.
      * The claim lock covers selection and the lease write. The handler keeps its slot after the lock is released.
      * Each scope waits for its oldest open event. Only removal notices can run in a suspended workspace.
@@ -172,7 +170,7 @@ public class ProviderEventStore implements StoredEvents {
     @Transactional(timeout = 5)
     @WorkspaceAgnostic(
             "One due event and its lease epoch for an active workspace, a suspended workspace's removal notice or the installation. The reservation checks only whether another provider is connected.")
-    public Optional<Assignment> claim(Duration lease, List<EventTypeKey> handlers, Share share, Scan scan) {
+    public Optional<Assignment> claim(Duration lease, List<EventTypeKey> handlers, Turn turn, Scan scan) {
         var providers = handlers.stream()
                 .map(EventTypeKey::kind)
                 .distinct()
@@ -181,15 +179,15 @@ public class ProviderEventStore implements StoredEvents {
         if (providers.isEmpty()) return Optional.empty();
         var keys = handlers.stream().map(EventTypeKey::handlerKey).toList();
         var selection = new Selection(
-                events, mapper, lease.toSeconds(), share.allowance(), subjects, keys, removalNotices, scan);
-        var served = share.served();
-        if (share.previous().isEmpty()) {
+                events, mapper, lease.toSeconds(), turn.allowance(), subjects, keys, removalNotices, scan);
+        var served = turn.served();
+        if (turn.previous().isEmpty()) {
             var turns = served.values().stream().flatMap(Set::stream).toArray(String[]::new);
-            return selection.pick(providers, share.fullProvider(), turns);
+            return selection.pick(providers, turn.fullProvider(), turns);
         }
         // A single slot rotates providers and gives each ready workspace a turn within its provider.
         var ordered = providers.stream().sorted().toList();
-        int last = ordered.indexOf(share.previous().orElseThrow());
+        int last = ordered.indexOf(turn.previous().orElseThrow());
         for (int i = 1; i <= ordered.size(); i++) {
             String provider = ordered.get((last + i) % ordered.size());
             var next = selection.pick(
@@ -224,7 +222,7 @@ public class ProviderEventStore implements StoredEvents {
         private Optional<ProviderEventRepository.ClaimedRow> eligible(
                 List<String> providers, String fullProvider, boolean relax, String[] served) {
             while (scan.skipped.size() < Scan.LIMIT) {
-                var next = events.claim(
+                var next = events.claim(new ProviderEventRepository.ClaimSearch(
                         leaseSeconds,
                         providers,
                         fullProvider,
@@ -235,7 +233,7 @@ public class ProviderEventStore implements StoredEvents {
                         scan.skipped.toArray(Long[]::new),
                         scan.afterTime,
                         scan.afterId,
-                        removalNotices);
+                        removalNotices));
                 if (next.isEmpty()) return Optional.empty();
                 var row = next.orElseThrow();
                 if (!resolveHandler(row)) {

@@ -21,10 +21,10 @@ import org.springframework.data.repository.query.Param;
 interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
 
     /**
-     * True for an event {@code e} that ends a connection, which a paused workspace still handles. Null {@code
-     * :removalNotices} means that no tool sends one.
+     * True for an event {@code e} that ends a connection, which a paused workspace still handles. A null pattern
+     * means that no tool sends one.
      */
-    String IS_REMOVAL_NOTICE = "e.subject ~ CAST(:removalNotices AS text)";
+    String IS_REMOVAL_NOTICE = "e.subject ~ CAST(:#{#search.removalNotices()} AS text)";
 
     /** A claimed event as the claim returns it. */
     interface ClaimedRow {
@@ -192,6 +192,25 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
     @Query(value = "SELECT set_config('statement_timeout', :timeout, true)", nativeQuery = true)
     String boundStatements(@Param("timeout") String timeout);
 
+    /**
+     * Which event a server can take now. {@code fullProvider} holds every slot but the reserved one, or is empty.
+     * {@code served} names the workspaces that had their turn in this round, each as {@code provider:workspaceId}.
+     * {@code relax} lifts the rules of the round and of the share. The search starts after {@code afterId} unless it is 0.
+     */
+    @SuppressWarnings("ArrayRecordComponent") // PostgreSQL binds the arrays; the record is only a parameter.
+    record ClaimSearch(
+            long leaseSeconds,
+            List<String> providers,
+            String fullProvider,
+            int allowance,
+            boolean relax,
+            String[] served,
+            List<String> keys,
+            Long[] skipped,
+            Instant afterTime,
+            long afterId,
+            @Nullable String removalNotices) {}
+
     @WorkspaceAgnostic(
             "One due event and its lease epoch for an active workspace, a suspended workspace's removal notice or the installation. Only supported routes or rows without a key qualify. The reservation checks only whether another provider is connected.")
     @Query(value = """
@@ -200,19 +219,19 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
             ), picked AS (
               SELECT e.id FROM provider_event e
               WHERE e.state = 'QUEUED' AND e.available_at <= (SELECT clock_timestamp())
-                AND (:relax OR ((e.provider || ':' || COALESCE(e.workspace_id, 0)) NOT IN (
-                       SELECT unnest(CAST(:served AS text[])))
+                AND (:#{#search.relax()} OR ((e.provider || ':' || COALESCE(e.workspace_id, 0)) NOT IN (
+                       SELECT unnest(CAST(:#{#search.served()} AS text[])))
                      AND (e.workspace_id IS NULL OR e.workspace_id NOT IN (
                        SELECT workspace_id FROM provider_event WHERE state = 'LEASED' AND workspace_id IS NOT NULL
-                       GROUP BY workspace_id HAVING count(*) >= :allowance))))
-                AND e.provider IN (:providers)
-                AND (e.handler_key IS NULL OR e.handler_key IN (:keys))
-                AND e.id <> ALL(CAST(:skipped AS bigint[]))
-                AND (:afterId = 0 OR (e.available_at, e.id) > (:afterTime, :afterId))
-                AND (e.provider <> :fullProvider OR NOT EXISTS (
+                       GROUP BY workspace_id HAVING count(*) >= :#{#search.allowance()}))))
+                AND e.provider IN (:#{#search.providers()})
+                AND (e.handler_key IS NULL OR e.handler_key IN (:#{#search.keys()}))
+                AND e.id <> ALL(CAST(:#{#search.skipped()} AS bigint[]))
+                AND (:#{#search.afterId()} = 0 OR (e.available_at, e.id) > (:#{#search.afterTime()}, :#{#search.afterId()}))
+                AND (e.provider <> :#{#search.fullProvider()} OR NOT EXISTS (
                      SELECT 1 FROM connection c JOIN workspace_status w ON w.id = c.workspace_id
                      WHERE c.state = 'ACTIVE' AND w.status = 'ACTIVE'
-                       AND lower(c.kind) IN (:providers) AND lower(c.kind) <> :fullProvider))
+                       AND lower(c.kind) IN (:#{#search.providers()}) AND lower(c.kind) <> :#{#search.fullProvider()}))
                 AND\s""" + MaintenanceBarrier.LIFTED + """
                 AND (e.workspace_id IS NULL OR EXISTS (SELECT 1 FROM workspace_status w
                                                        WHERE w.id = e.workspace_id AND (w.status = 'ACTIVE'
@@ -224,25 +243,14 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
               ORDER BY e.available_at, e.id
               LIMIT 1 FOR UPDATE OF e SKIP LOCKED)
             UPDATE provider_event e SET state = 'LEASED', attempt = e.attempt + 1, lease_epoch = e.lease_epoch + 1,
-                   leased_until = clock_timestamp() + make_interval(secs => :leaseSeconds)
+                   leased_until = clock_timestamp() + make_interval(secs => :#{#search.leaseSeconds()})
               FROM picked WHERE e.id = picked.id
             RETURNING e.id AS id, e.workspace_id AS "workspaceId", e.provider AS provider, e.handler_key AS "handlerKey", e.subject AS subject,
                       e.available_at AS "availableAt",
                       CAST(e.headers AS text) AS headers, e.payload AS payload, e.received_at AS "receivedAt",
                       e.transient_since AS "transientSince", e.attempt AS attempt, e.failures AS failures, e.lease_epoch AS "leaseEpoch"
             """, nativeQuery = true)
-    Optional<ClaimedRow> claim(
-            @Param("leaseSeconds") long leaseSeconds,
-            @Param("providers") List<String> providers,
-            @Param("fullProvider") String fullProvider,
-            @Param("allowance") int allowance,
-            @Param("relax") boolean relax,
-            @Param("served") String[] served,
-            @Param("keys") List<String> keys,
-            @Param("skipped") Long[] skipped,
-            @Param("afterTime") Instant afterTime,
-            @Param("afterId") long afterId,
-            @Param("removalNotices") @Nullable String removalNotices);
+    Optional<ClaimedRow> claim(@Param("search") ClaimSearch search);
 
     @WorkspaceAgnostic("Only the event locked by this claim, at its lease epoch and without a handler key")
     @Modifying
