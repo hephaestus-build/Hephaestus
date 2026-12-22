@@ -8,8 +8,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Resume found copies outside Hephaestus that the request did not list (#5258). An earlier confirmation does not cover
- * them. The Resume transaction still commits the rebuilt selection, so the request lists them for the next confirmation.
+ * Resume found copies outside Hephaestus that no confirmation of the request covers (#5258): the request did not list
+ * them then. The Resume transaction still commits the rebuilt selection, so the request lists them for the next
+ * confirmation.
  */
 final class ExternalCopiesFoundOnResume extends ResponseStatusException {
     @Serial
@@ -18,7 +19,7 @@ final class ExternalCopiesFoundOnResume extends ResponseStatusException {
     ExternalCopiesFoundOnResume(List<PersonDataContributor.ExternalDelivery> found) {
         super(
                 HttpStatus.CONFLICT,
-                "Resume found feedback outside Hephaestus that this request did not list: "
+                "Resume found feedback outside Hephaestus that no confirmation covers yet: "
                         + found.stream()
                                 .map(PersonDataContributor.ExternalDelivery::locator)
                                 .collect(Collectors.joining(", "))

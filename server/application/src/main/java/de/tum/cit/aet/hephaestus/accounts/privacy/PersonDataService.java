@@ -31,8 +31,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -166,19 +166,25 @@ public class PersonDataService implements AccountErasure {
     @Transactional(noRollbackFor = {ExternalCopiesFoundOnResume.class, PersonDataCopyUnresolved.class})
     public void requestErasure(
             UUID id, long administratorId, boolean externalCopiesRemoved, boolean externalCopiesUnconfirmed) {
-        startErasure(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed, replies::resolve);
+        startErasure(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed, Caller.ADMINISTRATOR);
     }
 
     /**
      * Erasure recovery's {@link #requestErasure(UUID, long, boolean, boolean)}, with the administrator's replayed
-     * resolution. The resolution covered the copies that the page showed then. A removed copy's record may have ended
-     * only in this recovery, so the replay resolves only replies. A removed copy resolves only by a replayed fact that
-     * names it.
+     * resolution. The resolution also covers a copy that the rebuild finds, although no page may have shown it. A
+     * removed copy's record may have ended only in this recovery, so the replay resolves only replies. A removed copy
+     * resolves only by a replayed fact that names it.
      */
     @Transactional(noRollbackFor = {ExternalCopiesFoundOnResume.class, PersonDataCopyUnresolved.class})
     public void requestErasureInRecovery(
             UUID id, long administratorId, boolean externalCopiesRemoved, boolean externalCopiesUnconfirmed) {
-        startErasure(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed, replies::resolveReplies);
+        startErasure(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed, Caller.RECOVERY);
+    }
+
+    /** Who starts or resumes an erasure. */
+    private enum Caller {
+        ADMINISTRATOR,
+        RECOVERY
     }
 
     private void startErasure(
@@ -186,7 +192,7 @@ public class PersonDataService implements AccountErasure {
             long administratorId,
             boolean externalCopiesRemoved,
             boolean externalCopiesUnconfirmed,
-            Consumer<UUID> resolve) {
+            Caller caller) {
         if (externalCopiesRemoved && externalCopiesUnconfirmed)
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
@@ -223,8 +229,9 @@ public class PersonDataService implements AccountErasure {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The request scope changed. Create a new preview.");
         if (r.getState() == PersonDataRequest.State.FAILED) {
             try {
-                var found = rebuildStopped(r);
-                if (!found.isEmpty()) {
+                var found = rebuildStopped(r, true);
+                // A resolution that recovery replays covers a copy that the rebuild found.
+                if (!found.isEmpty() && !(caller == Caller.RECOVERY && resolved)) {
                     requests.saveAndFlush(r);
                     throw new ExternalCopiesFoundOnResume(found);
                 }
@@ -240,7 +247,10 @@ public class PersonDataService implements AccountErasure {
                 ListedCopies.stopped(meters, id, unresolved);
                 throw unresolved;
             }
-            if (resolved) resolve.accept(id);
+            if (resolved) {
+                if (caller == Caller.RECOVERY) replies.resolveReplies(id);
+                else replies.resolve(id);
+            }
             // A removal that ended at the wait bound may have removed its copy since: the resume reads its outcome now.
             for (var store : registry.stores())
                 if (store instanceof ExternalRemovals source && selections(r).containsKey(store.store()))
@@ -264,6 +274,8 @@ public class PersonDataService implements AccountErasure {
             return;
         }
         var selected = selections(r);
+        // Before the check: a copy that is posted after the preview then fails it, or is not in the record.
+        r.setListedCopiesJson(ListedCopies.record(mapper, registry, replies, selected));
         requireUnchanged(r, selected);
         if (!addReplies(r, selected, person, true).isEmpty())
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The preview scope changed. Create a new preview.");
@@ -295,7 +307,8 @@ public class PersonDataService implements AccountErasure {
         }
     }
 
-    private record FrozenErasure(Map<String, PersonDataSelection> selections, PersonScope scope) {}
+    private record FrozenErasure(
+            Map<String, PersonDataSelection> selections, PersonScope scope, Set<String> inventory) {}
 
     private record ErasureAdmission(String state, @Nullable String scopeJson) {}
 
@@ -347,6 +360,7 @@ public class PersonDataService implements AccountErasure {
         var selected = registry.select(person);
         request.setSelectionsJson(mapper.writeValueAsString(selected));
         request.setCountsJson(mapper.writeValueAsString(registry.counts(selected)));
+        request.setListedCopiesJson(ListedCopies.record(mapper, registry, replies, selected));
         request.startErasure(null);
         requests.saveAndFlush(request);
         hold.suppress(person, request.getId(), false, false);
@@ -382,10 +396,12 @@ public class PersonDataService implements AccountErasure {
         });
         if (request == null) return;
         var id = request.getId();
-        runSteps(id, null);
+        boolean waited = runSteps(id, null);
         var current = Objects.requireNonNull(tx.execute(status -> require(id)));
-        // A request that waits for Slack to delete its replies continues on the erasure runner's passes.
-        if (current.getState() == PersonDataRequest.State.ERASING && current.getWaitingFor() != null) return;
+        // A request that waits, for example for Slack to delete its replies, continues on the erasure runner's passes.
+        // One of them can already have ended this pass's wait for open writes, and work on the request now.
+        if (current.getState() == PersonDataRequest.State.ERASING && (waited || current.getWaitingFor() != null))
+            return;
         if (current.getState() != PersonDataRequest.State.COMPLETE) {
             throw new IllegalStateException("Account erasure has not completed");
         }
@@ -420,38 +436,68 @@ public class PersonDataService implements AccountErasure {
         else if (shipping.erasurePending(id)) throw new JournalPendingException();
     }
 
-    /** {@code recovery} is null outside a recovery run. */
-    private void runSteps(UUID id, PersonDataReplyDeletions.@Nullable Evidence recovery) {
+    /**
+     * {@code recovery} is null outside a recovery run.
+     *
+     * @return whether the pass ended at the wait for open writes, before it selected the person's data again
+     */
+    private boolean runSteps(UUID id, PersonDataReplyDeletions.@Nullable Evidence recovery) {
         requireJournalProof(id, recovery != null);
         TransactionTemplate tx = new TransactionTemplate(transactions);
+        var waitsAgain = new AtomicBoolean();
         // The store whose call runs, so an event names a store only when the failure came from it.
         var activeStore = new AtomicReference<@Nullable String>();
+        var failures = meters.counter(CoreMetrics.PERSON_DATA_ERASURE_FAILURES);
         try {
+            // A recovery runs with no other writer, so it only selects again.
+            if (recovery == null && PersonDataOpenWrites.holdUp(id, requests, tx, jdbc, failures)) return true;
             var admission = hold.erase();
             try (admission) {
                 // Another pass can commit a store receipt and a new fact while this pass waits for the lease.
                 requireJournalProof(id, recovery != null);
                 var admitted = tx.execute(status -> {
                     PersonDataRequest r = lockAdmittedErasure(id);
-                    return r == null ? null : new FrozenErasure(selections(r), scope(r));
+                    if (r == null) return null;
+                    var selected = selections(r).keySet();
+                    Set<String> stores = registry.stores().stream()
+                            .map(PersonDataContributor::store)
+                            .collect(Collectors.toUnmodifiableSet());
+                    // A store that this release does not register can be erased only by a release that does.
+                    if (selected.isEmpty() || !stores.containsAll(selected))
+                        throw new IllegalStateException("Erasure contributor inventory changed");
+                    var unselected = stores.stream()
+                            .filter(store -> !selected.contains(store))
+                            .sorted()
+                            .toList();
+                    if (!unselected.isEmpty()) {
+                        // A store registered after the admission. The failure event names it, and Resume selects its
+                        // rows.
+                        activeStore.set(String.join(",", unselected));
+                        throw new PersonDataSelectionIncomplete(
+                                "A store registered after the admission has no selection");
+                    }
+                    if (r.getSelectedAgainAt() == null) {
+                        // A Resume while this pass waited for the lease starts a new wait, which the next pass begins.
+                        if (recovery == null && PersonDataOpenWrites.waits(r, jdbc)) {
+                            waitsAgain.set(true);
+                            return null;
+                        }
+                        // The rows that matched the person after the admission selected them (#6793).
+                        var rebuilt = PersonDataSelectionRebuild.rebuild(
+                                scopes, registry, mapper, r, scope(r), selections(r));
+                        var found = ListedCopies.unrecorded(mapper, registry, replies, rebuilt, r, scope(r));
+                        // A resolution that recovery replays covers a new copy.
+                        boolean covered = recovery != null && recovery.resolution();
+                        boolean starts =
+                                PersonDataOpenWrites.selectedAgain(r, found.isEmpty() || covered, jdbc, failures);
+                        requests.saveAndFlush(r);
+                        if (!starts) return null;
+                    }
+                    return new FrozenErasure(selections(r), scope(r), stores);
                 });
-                if (admitted == null) return;
+                if (admitted == null) return waitsAgain.get();
                 Map<String, PersonDataSelection> frozen = admitted.selections();
-                Set<String> inventory = registry.stores().stream()
-                        .map(PersonDataContributor::store)
-                        .collect(Collectors.toUnmodifiableSet());
-                // A store that this release does not register can be erased only by a release that does.
-                if (frozen.isEmpty() || !inventory.containsAll(frozen.keySet()))
-                    throw new IllegalStateException("Erasure contributor inventory changed");
-                var unselected = inventory.stream()
-                        .filter(store -> !frozen.containsKey(store))
-                        .sorted()
-                        .toList();
-                if (!unselected.isEmpty()) {
-                    // A store registered after the admission. The failure event names it, and Resume selects its rows.
-                    activeStore.set(String.join(",", unselected));
-                    throw new PersonDataSelectionIncomplete("A store registered after the admission has no selection");
-                }
+                Set<String> inventory = admitted.inventory();
                 for (var store : registry.stores()) {
                     activeStore.set(store.store());
                     var selection = Objects.requireNonNull(frozen.get(store.store()));
@@ -641,7 +687,7 @@ public class PersonDataService implements AccountErasure {
                         }
                         return true;
                     });
-                    if (!Boolean.TRUE.equals(proceed)) return;
+                    if (!Boolean.TRUE.equals(proceed)) return false;
                     requireJournalProof(id, recovery != null);
                 }
                 tx.executeWithoutResult(status -> {
@@ -675,7 +721,7 @@ public class PersonDataService implements AccountErasure {
                     deferred.addKeyValue("person_data.store", store)
                             .log("Person data erasure left for a later pass: another transaction holds a lock that the"
                                     + " store needs");
-                return;
+                return false;
             }
             boolean temporary = isTemporaryFailure(exception);
             PersonDataRequest.@Nullable State failureState = null;
@@ -730,6 +776,7 @@ public class PersonDataService implements AccountErasure {
                                                                 + " state");
             }
         }
+        return false;
     }
 
     /** A store whose frozen selection lacks data stops with its own code: Resume rebuilds the selection. */
@@ -776,18 +823,31 @@ public class PersonDataService implements AccountErasure {
 
     /**
      * Rebuilds the scope and the selection of a stopped erasure, so data that matched the person after the admission is
-     * erased too (#5258). Resume and erasure recovery both call it, in the transaction that locked the request.
+     * erased too (#5258). A Resume and erasure recovery call it, in the transaction that locked the request.
      *
+     * <p>Before the second selection, it compares with the record of the last confirmation, not with what the frozen
+     * rows say now: a selected copy that was posted since is new too, because an open page can lack it (#6793). When it
+     * finds one, the record takes the copies that the rebuilt selection lists, so the next Resume can confirm them.
+     * After the second selection there is no record, and it compares with what the frozen rows say now.
+     *
+     * @param confirming whether a Resume calls it, by an administrator or by recovery. The record then takes that list
+     *     also when nothing is new, for a request that an earlier release admitted without a record
      * @return the copies outside Hephaestus that the rebuild found and the request did not list. No confirmation covers
      *     them, so the erasure must wait for an administrator. The request keeps the rebuilt selection, which lists them.
      *     A reply that the rebuilt selection freezes for deletion is not among them: Hephaestus deletes it.
      */
-    List<PersonDataContributor.ExternalDelivery> rebuildStopped(PersonDataRequest r) {
+    List<PersonDataContributor.ExternalDelivery> rebuildStopped(PersonDataRequest r, boolean confirming) {
         var shown = Snapshot.deliveries(ListedCopies.listed(registry, replies, selections(r), r.getId(), scope(r)));
+        // A request that selected again, or that an earlier release admitted, has no record.
+        var confirmed = Objects.requireNonNullElse(ListedCopies.recorded(mapper, r), shown);
         var rebuilt = PersonDataSelectionRebuild.rebuild(scopes, registry, mapper, r, scope(r), selections(r));
-        return Snapshot.deliveries(ListedCopies.listed(registry, replies, rebuilt, r.getId(), scope(r))).stream()
-                .filter(delivery -> !shown.contains(delivery))
+        var listed = Snapshot.deliveries(ListedCopies.listed(registry, replies, rebuilt, r.getId(), scope(r)));
+        var found = listed.stream()
+                .filter(delivery -> !confirmed.contains(delivery))
                 .toList();
+        if (r.getSelectedAgainAt() == null && (confirming || !found.isEmpty()))
+            r.setListedCopiesJson(mapper.writeValueAsString(listed));
+        return found;
     }
 
     /**
