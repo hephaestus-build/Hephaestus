@@ -29,6 +29,7 @@ const meta = preview.meta({
 	decorators: [withStandardPage],
 	tags: ["autodocs"],
 	args: {
+		headingId: "workspace-activity-heading",
 		view: "people",
 		onViewChange: fn(),
 		providerType: "GITHUB",
