@@ -191,6 +191,9 @@ tasks.withType<JavaCompile>().configureEach {
         // Crashes on a literal after a text block once the formatter joins the line:
         // google/error-prone#6103.
         disable("StringConcatToTextBlock")
+        // Since 2.54.0 it reports the usual guard here: an empty Map.of() for no input, then a method
+        // that fills and returns its own map.
+        disable("MixedMutabilityReturnType")
         error(
             "NullAway",
             "RequireExplicitNullMarking",
