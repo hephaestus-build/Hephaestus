@@ -48,7 +48,8 @@ const STATUS_DEFS = {
 		label: "Replayed",
 		icon: RotateCcwIcon,
 		badgeVariant: "secondary",
-		description: "Hephaestus handles this event again. It has not failed again so far.",
+		description:
+			"Hephaestus handles this event again. The status changes if the event fails again.",
 	},
 } satisfies StatusDefs<string>;
 
@@ -192,8 +193,8 @@ function FailedEventRow({
 				<StatusBadge def={definitionFor(STATUS_DEFS, status)} />
 				{status !== "failed" && (
 					<div className="mt-1 text-xs text-muted-foreground">
-						Replayed <RelativeTime value={event.replayedAt} />
-						{status === "replayed" && ". It has not failed again."}
+						{status === "failedAgain" && "Replayed "}
+						<RelativeTime value={event.replayedAt} />
 					</div>
 				)}
 			</TableCell>
@@ -214,7 +215,7 @@ function FailedEventRow({
 	);
 }
 
-/** The class without its package, as the server log and the runbook name it. */
+/** The class without its package. The server log writes the full name. */
 function errorTypeOf(errorClass: string): string {
 	return errorClass.slice(errorClass.lastIndexOf(".") + 1);
 }

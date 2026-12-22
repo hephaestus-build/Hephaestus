@@ -27,22 +27,26 @@ import {
 	type InfiniteQueryLike,
 	usePausedNextPage,
 } from "@/runtime/tanstack-query/infinite-list";
+import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 const PAGE_SIZE = 50;
 const REPLAY_MUTATION_KEY = ["replayFailedEvent"];
+/** The list, and the read that decides whether the integrations overview warns. */
+const READS_OF_FAILED_EVENTS: ReadonlySet<string> = new Set(["listConsumerDeadLetters"]);
 
 /** Nothing tells the client that a replayed event failed again, so the list is read again after a replay. */
 const AFTER_REPLAY_POLL_MS = 15_000;
 
 export function useWorkspaceFailedEvents(workspaceSlug: string): FailedEventsProps {
+	const queryClient = useQueryClient();
 	const workspace = { workspaceSlug };
 	const options = listConsumerDeadLettersInfiniteOptions({
 		path: workspace,
 		query: { size: PAGE_SIZE },
 	});
-	const replays = useReplays(options.queryKey);
+	const replays = useReplays();
 	const query = useInfiniteQuery({
 		...options,
 		initialPageParam: { path: workspace, query: { cursor: undefined } },
@@ -53,7 +57,8 @@ export function useWorkspaceFailedEvents(workspaceSlug: string): FailedEventsPro
 		...filedUnder(REPLAY_MUTATION_KEY, replayConsumerDeadLetterMutation()),
 		onSuccess: replays.onSuccess,
 		onError: (error, { path }) => replays.onError(error, path.id),
-		onSettled: replays.onSettled,
+		onSettled: async () =>
+			invalidateWorkspaceReads(queryClient, workspaceSlug, READS_OF_FAILED_EVENTS),
 	});
 	return {
 		...useFailedEvents(query, options.queryKey, replays.replayed),
@@ -63,9 +68,10 @@ export function useWorkspaceFailedEvents(workspaceSlug: string): FailedEventsPro
 
 /** The installation events that no workspace owns. A replay can ask for a fresh sign-in first. */
 export function useInstallationFailedEvents() {
+	const queryClient = useQueryClient();
 	const [challenge, setChallenge] = useState<StepUpChallenge | undefined>(undefined);
 	const options = listInstallationDeadLettersInfiniteOptions({ query: { size: PAGE_SIZE } });
-	const replays = useReplays(options.queryKey);
+	const replays = useReplays();
 	const query = useInfiniteQuery({
 		...options,
 		initialPageParam: { query: { cursor: undefined } },
@@ -83,7 +89,7 @@ export function useInstallationFailedEvents() {
 				setChallenge(stepUp);
 			}
 		},
-		onSettled: replays.onSettled,
+		onSettled: async () => queryClient.invalidateQueries({ queryKey: options.queryKey }),
 	});
 	const failedEvents: FailedEventsProps = {
 		...useFailedEvents(query, options.queryKey, replays.replayed),
@@ -92,8 +98,7 @@ export function useInstallationFailedEvents() {
 	return { failedEvents, challenge, closeChallenge: () => setChallenge(undefined) };
 }
 
-function useReplays(queryKey: QueryKey) {
-	const queryClient = useQueryClient();
+function useReplays() {
 	const [replayed, setReplayed] = useState<readonly ConsumerDeadLetter[]>([]);
 	return {
 		replayed,
@@ -113,7 +118,6 @@ function useReplays(queryKey: QueryKey) {
 			}
 			toast.error(`We could not replay event ${id}`, { description: problemDetailOf(error) });
 		},
-		onSettled: async () => queryClient.invalidateQueries({ queryKey }),
 	};
 }
 

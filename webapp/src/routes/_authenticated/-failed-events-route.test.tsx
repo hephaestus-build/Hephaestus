@@ -1,7 +1,7 @@
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type { ConsumerDeadLetter, CursorPageDtoConsumerDeadLetter } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
@@ -9,8 +9,14 @@ import { problemType } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
 import { ObserverStub } from "@/test/observers";
-import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
+import {
+	loadRouteCode,
+	ROUTE_RENDER_WAIT,
+	renderRouteAt,
+	testQueryClient,
+} from "@/test/router-harness";
 
 const WORKSPACE_PAGE = "/w/acme/admin/integrations/failed-events";
 const INSTANCE_PAGE = "/admin/failed-events";
@@ -38,7 +44,12 @@ const REPLAYED_AT = "2026-11-02T09:00:00Z";
 
 /** Serves one console's dead letters by cursor, and records what the page sends to it. */
 function serveEvents(path: string, pages: Record<string, Wire<CursorPageDtoConsumerDeadLetter>>) {
-	const served = { pages, reads: [] as string[], replays: [] as string[] };
+	const served = {
+		pages,
+		reads: [] as string[],
+		replays: [] as string[],
+		afterReplay: [] as Wire<ConsumerDeadLetter>[],
+	};
 	server.use(
 		http.get(path, ({ request }) => {
 			const { searchParams } = new URL(request.url);
@@ -47,7 +58,7 @@ function serveEvents(path: string, pages: Record<string, Wire<CursorPageDtoConsu
 		}),
 		http.post(`${path}/:id/replays`, ({ params }) => {
 			served.replays.push(String(params.id));
-			served.pages = { first: { content: [] } };
+			served.pages = { first: { content: served.afterReplay } };
 			return HttpResponse.json({ ...event, replayedAt: REPLAYED_AT, replayedBy: 7 });
 		}),
 	);
@@ -75,15 +86,16 @@ beforeEach(() => {
 describe("workspace failed events route", () => {
 	it("replays an event of this workspace and keeps its row, without claiming a success", async () => {
 		const served = serveEvents(WORKSPACE_API, { first: { content: [event] } });
+		served.afterReplay = [{ ...event, id: 4907 }];
 		renderRouteAt(WORKSPACE_PAGE);
 		const user = userEvent.setup();
 
 		await user.click(await replayButton(4821));
 
-		await screen.findByText(/It has not failed again\./u);
+		await screen.findByText("Replayed", { exact: true });
 		expect(served.replays).toStrictEqual(["4821"]);
-		await waitFor(() => expect(served.reads).toHaveLength(2));
-		// The list no longer holds the event, but the reader who replayed it still sees it.
+		// Only the read after the replay holds event 4907, and it no longer holds event 4821.
+		await screen.findByRole("row", { name: /GitHub event 4907/u });
 		const row = screen.getByRole("row", { name: /GitHub event 4821/u });
 		expect(within(row).queryByRole("button", { name: /^Replay event/u })).toBeNull();
 		expect(toast.success).toHaveBeenCalledWith("Event 4821 waits to be handled again", {
@@ -101,6 +113,27 @@ describe("workspace failed events route", () => {
 		await replayButton(4821);
 
 		screen.getByText("Failed again");
+	});
+
+	it("marks an event that fails again after its replay", async () => {
+		const served = serveEvents(WORKSPACE_API, { first: { content: [event] } });
+		renderRouteAt(WORKSPACE_PAGE);
+		const replay = await replayButton(4821);
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		onTestFinished(() => {
+			vi.useRealTimers();
+		});
+
+		await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(replay);
+		await screen.findByText("Replayed", { exact: true });
+		await waitFor(() => expect(served.reads).toHaveLength(2));
+		served.pages = {
+			first: { content: [{ ...event, failedAt: "2026-11-03T09:00:00Z", replayedAt: REPLAYED_AT }] },
+		};
+		await act(async () => vi.advanceTimersByTimeAsync(15_000));
+
+		await screen.findByText("Failed again");
+		await replayButton(4821);
 	});
 
 	it("reads the next page with the cursor of the page before", async () => {
@@ -163,7 +196,29 @@ describe("integrations overview", () => {
 		renderRouteAt(OVERVIEW_PAGE);
 		await screen.findByRole("heading", { name: "Integrations" }, ROUTE_RENDER_WAIT);
 		await waitFor(() => expect(served.reads).toHaveLength(2));
-		expect(screen.queryByRole("link", { name: "Review failed events" })).toBeNull();
+		// A late warning has this long to appear.
+		await expect(screen.findByRole("link", { name: "Review failed events" })).rejects.toThrow(
+			/Unable to find/u,
+		);
+	});
+
+	it("ends the warning on the overview after the replay", async () => {
+		serveEvents(WORKSPACE_API, { first: { content: [event] } });
+		// The app keeps a read fresh for a while, so only the replay can make the overview read again.
+		renderRouteAt(OVERVIEW_PAGE, testQueryClient({ staleTime: QUERY_STALE_TIME_MS }));
+		const user = userEvent.setup();
+		await user.click(
+			await screen.findByRole("link", { name: "Review failed events" }, ROUTE_RENDER_WAIT),
+		);
+		await user.click(await replayButton(4821));
+		await screen.findByText("Replayed", { exact: true });
+
+		await user.click(screen.getByRole("button", { name: "Back" }));
+
+		await screen.findByRole("heading", { name: "Integrations" }, ROUTE_RENDER_WAIT);
+		await waitFor(() =>
+			expect(screen.queryByRole("link", { name: "Review failed events" })).toBeNull(),
+		);
 	});
 });
 
@@ -182,7 +237,7 @@ describe("instance failed events route", () => {
 
 		await userEvent.setup().click(await replayButton(4821));
 
-		await screen.findByText(/It has not failed again\./u);
+		await screen.findByText("Replayed", { exact: true });
 		expect(served.replays).toStrictEqual(["4821"]);
 	});
 

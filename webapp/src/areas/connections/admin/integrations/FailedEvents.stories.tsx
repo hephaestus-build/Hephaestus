@@ -49,8 +49,8 @@ const meta = preview.meta({
 });
 
 /**
- * A replay is only a request to handle the event again. The row says that the event has not failed
- * again, and never that it succeeded, because the server does not report a success.
+ * A replay is only a request to handle the event again. The row never says that the event
+ * succeeded, because the server does not report a success.
  */
 export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
@@ -63,7 +63,6 @@ export const Default = meta.story({
 
 		const waiting = within(canvas.getByRole("row", { name: /GitLab event 4915/u }));
 		await expect(waiting.getByText("Replayed", { exact: true })).toBeVisible();
-		await expect(waiting.getByText(/It has not failed again\./u)).toBeVisible();
 		await expect(waiting.getByText("HandlerTimeoutException")).toBeVisible();
 		await expect(waiting.queryByRole("button", { name: /Replay event/u })).toBeNull();
 	},

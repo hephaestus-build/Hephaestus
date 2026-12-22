@@ -231,11 +231,11 @@ What the event reported can be missing in your workspace.
 
 Select **Sync now** on the integration first.
 It reads your work from the tool again, so it brings back most changes.
-It does not answer a message to Hephaestus, or remove a message that someone deleted in Slack.
+It can miss something that was deleted, such as a comment, and it does not answer a message to Hephaestus.
 For those, replay the event:
 
 1. In the warning, select **Review failed events**.
-2. Give your instance operator the number and the error type of the event. They find the cause in the server log.
+2. Give your instance operator the number and the error type of the event. They look for the cause in the server log.
 3. When the cause is fixed, select **Replay**.
 
 If the event fails again, the page marks it as **Failed again**.

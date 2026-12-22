@@ -32,7 +32,7 @@ function WorkspaceFailedEventsPage() {
 				}
 				icon={<InboxIcon />}
 				title="Failed events"
-				description="Events from your connected tools that Hephaestus could not handle. What they reported can be missing in this workspace. Your instance operator can find the cause in the server log by the event number."
+				description="Events from your connected tools that Hephaestus could not handle. What they reported can be missing in this workspace. Your instance operator can look for the cause in the server log with the event number and the time."
 			/>
 			<FailedEvents {...useWorkspaceFailedEvents(workspaceSlug)} />
 		</PageLayout>

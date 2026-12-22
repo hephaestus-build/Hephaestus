@@ -15,8 +15,8 @@ export function WorkspaceFailedEventsNotice({ workspaceSlug }: WorkspaceFailedEv
 			<AlertTitle>Hephaestus could not handle some events</AlertTitle>
 			<AlertDescription>
 				What they reported can be missing here. Sync now brings back most changes to your work. It
-				does not answer a message to Hephaestus, or remove a message that someone deleted in Slack.
-				For those, replay the event.{" "}
+				can miss a deletion, and it does not answer a message to Hephaestus. For those, replay the
+				event.{" "}
 				<Link to="/w/$workspaceSlug/admin/integrations/failed-events" params={{ workspaceSlug }}>
 					Review failed events
 				</Link>

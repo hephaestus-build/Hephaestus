@@ -52,7 +52,8 @@ The authentication audit trail records each installation replay.
 2. Check that the event does not change to **Failed again**.
 
 An unknown failure can repeat for several minutes before the event becomes a dead letter again.
-The page cannot show that the replay succeeded. It shows only that the event did not fail again.
+A temporary failure repeats for up to 6 hours first.
+The page cannot show that the replay succeeded. It shows only when the event fails again.
 An event of a suspended workspace waits until the workspace is active.
 After you reload the page, only the events that failed again are in the list.
 
