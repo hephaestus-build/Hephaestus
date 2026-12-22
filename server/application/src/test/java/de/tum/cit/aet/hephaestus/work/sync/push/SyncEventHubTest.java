@@ -22,10 +22,13 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.context.annotation.AnnotationConfigUtils;
 import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.dao.QueryTimeoutException;
@@ -47,6 +50,7 @@ class SyncEventHubTest extends BaseUnitTest {
     private final Set<Long> admitted = ConcurrentHashMap.newKeySet();
     private final AtomicInteger accessReads = new AtomicInteger();
     private volatile boolean accessUnreadable;
+    private volatile Duration accessReadTime = Duration.ZERO;
     private @Nullable SyncEventHub hub;
 
     private SyncEventHub newHub(Duration coalesceWindow) {
@@ -54,6 +58,7 @@ class SyncEventHubTest extends BaseUnitTest {
         admitted.add(OTHER_ACCOUNT_ID);
         StandingWorkspaceAccess access = (workspaceId, accountId) -> {
             accessReads.incrementAndGet();
+            LockSupport.parkNanos(accessReadTime.toNanos());
             if (accessUnreadable) {
                 throw new QueryTimeoutException("simulated outage");
             }
@@ -153,10 +158,33 @@ class SyncEventHubTest extends BaseUnitTest {
 
         live.publish(WORKSPACE_ID, new SyncEventHint("job", CONNECTION_ID));
 
-        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(createdEmitters)
-                .hasSize(6)
-                .allSatisfy(emitter -> assertThat(emitter.dataFrames()).hasSize(1)));
+        await().atMost(Duration.ofSeconds(5))
+                .untilAsserted(() -> assertThat(createdEmitters)
+                        .hasSize(6)
+                        .allSatisfy(emitter -> assertThat(emitter.dataFrames()).hasSize(1)));
         assertThat(accessReads).hasValue(2);
+    }
+
+    /** A database that answers late, or refuses late, must not get one more read for each open tab. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldReadTheAccessOncePerAccountWhenTheReadTakesLongerThanTheWindow(boolean unreadable) {
+        SyncEventHub live = newHub(Duration.ofMillis(500));
+        hub = live;
+        for (int i = 0; i < 5; i++) {
+            live.subscribe(WORKSPACE_ID, ACCOUNT_ID);
+        }
+        accessUnreadable = unreadable;
+        accessReadTime = Duration.ofMillis(800);
+
+        live.publish(WORKSPACE_ID, new SyncEventHint("job", CONNECTION_ID));
+
+        await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(() -> assertThat(createdEmitters).hasSize(5).allSatisfy(emitter -> {
+                    assertThat(emitter.dataFrames()).hasSize(unreadable ? 0 : 1);
+                    assertThat(emitter.completed()).isEqualTo(unreadable);
+                }));
+        assertThat(accessReads).hasValue(1);
     }
 
     @Test
@@ -339,7 +367,8 @@ class SyncEventHubTest extends BaseUnitTest {
             currentHub.subscribe(WORKSPACE_ID, ACCOUNT_ID);
         }
 
-        assertThatThrownBy(() -> currentHub.subscribe(WORKSPACE_ID, ACCOUNT_ID)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> currentHub.subscribe(WORKSPACE_ID, ACCOUNT_ID))
+                .isInstanceOf(ResponseStatusException.class);
         assertThat(currentHub.subscriberCount(WORKSPACE_ID)).isEqualTo(20);
         assertThat(counter("integration.sync.sse.subscriptions", "outcome", "accepted"))
                 .isEqualTo(20.0);

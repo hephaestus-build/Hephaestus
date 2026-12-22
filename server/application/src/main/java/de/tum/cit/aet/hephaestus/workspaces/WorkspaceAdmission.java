@@ -33,7 +33,10 @@ public final class WorkspaceAdmission {
         return instanceAdmin && !workspace.isPersonal() ? Set.of(WorkspaceRole.ADMIN) : Set.of();
     }
 
-    /** Whether the roles reach the required one. An instance admin who holds any role here reaches ADMIN, never OWNER. */
+    /**
+     * Whether the roles reach the required one. An instance admin who holds any role here also reaches ADMIN. Only the
+     * OWNER role itself reaches OWNER.
+     */
     public static boolean grants(Set<WorkspaceRole> roles, boolean instanceAdmin, WorkspaceRole required) {
         return roles.stream().anyMatch(role -> role.isAtLeast(required))
                 || (!roles.isEmpty() && instanceAdmin && required != WorkspaceRole.OWNER);

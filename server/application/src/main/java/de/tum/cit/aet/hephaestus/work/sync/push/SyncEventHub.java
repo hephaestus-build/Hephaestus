@@ -450,10 +450,10 @@ public class SyncEventHub implements SmartLifecycle {
         }
 
         synchronized boolean stands() {
-            long now = System.nanoTime();
-            if (!read || now - readAt > coalesceWindow.toNanos()) {
-                readAt = now;
+            if (!read || System.nanoTime() - readAt > coalesceWindow.toNanos()) {
                 stands = readNow();
+                // The window starts when the read ends, so the streams that waited for a slow read share its answer.
+                readAt = System.nanoTime();
                 read = true;
             }
             return stands;
