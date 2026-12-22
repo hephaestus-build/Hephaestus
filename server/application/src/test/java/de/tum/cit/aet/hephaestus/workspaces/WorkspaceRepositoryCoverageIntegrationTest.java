@@ -38,7 +38,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlFragments;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationRepositoryEnumerationService;
-import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubInstallationRepositoryEnumerator;
 import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubWorkspaceDataSyncTrigger;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryAlreadyMonitoredException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryManagementNotAllowedException;
@@ -475,8 +474,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
             }
             throw new AssertionError("Unexpected installation repository request " + url);
         });
-        var enumerator = new GitHubInstallationRepositoryEnumerator(
-                new GitHubInstallationRepositoryEnumerationService(tokens, webClients));
+        var enumerator = new GitHubInstallationRepositoryEnumerationService(tokens, webClients);
         repositoryEnumerator.answers(enumerator::enumerate);
         return requests;
     }

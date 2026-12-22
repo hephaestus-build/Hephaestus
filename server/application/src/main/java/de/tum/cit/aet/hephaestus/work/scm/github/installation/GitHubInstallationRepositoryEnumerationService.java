@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.installation;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
+import de.tum.cit.aet.hephaestus.connections.provider.InstallationRepositoryEnumerator;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubRestApi;
 import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -13,6 +15,7 @@ import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
@@ -34,9 +37,10 @@ import org.springframework.web.reactive.function.client.WebClient;
  * @see <a href="https://docs.github.com/en/rest/apps/installations#list-repositories-accessible-to-the-app-installation">GitHub REST API - List installation repositories</a>
  */
 @Service
+@Order(0)
 @WorkspaceAgnostic(
         "Lists what a GitHub App installation reaches on GitHub; the caller assigns each repository to its workspace")
-public class GitHubInstallationRepositoryEnumerationService {
+public class GitHubInstallationRepositoryEnumerationService implements InstallationRepositoryEnumerator {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubInstallationRepositoryEnumerationService.class);
     private static final int MAX_BUFFER_SIZE = 16 * 1024 * 1024; // 16MB for large repo lists
@@ -64,11 +68,17 @@ public class GitHubInstallationRepositoryEnumerationService {
     // Pattern to extract URLs from Link header: <url>; rel="next"
     private static final Pattern LINK_NEXT_PATTERN = Pattern.compile("<([^>]+)>;\\s*rel=\"next\"");
 
+    @Override
+    public IntegrationKind kind() {
+        return IntegrationKind.GITHUB;
+    }
+
     /**
      * Return the repository snapshot only after the listing reaches its last page and the distinct
      * repository count agrees with the total on every page. An incomplete listing returns an empty list.
      */
-    public List<InstallationRepositorySnapshot> enumerate(long installationId) {
+    @Override
+    public List<InstallationRepository> enumerate(long installationId) {
         if (!tokenProvider.isAppConfigured()) {
             log.warn("Skipped installation enumeration: reason=missingCredentials, installationId={}", installationId);
             return List.of();
@@ -76,7 +86,7 @@ public class GitHubInstallationRepositoryEnumerationService {
 
         try {
             String installationToken = tokenProvider.installationToken(installationId);
-            Map<Long, InstallationRepositorySnapshot> repositoriesById = new LinkedHashMap<>();
+            Map<Long, InstallationRepository> repositoriesById = new LinkedHashMap<>();
             String nextUrl = GitHubRestApi.BASE_URL + "/installation/repositories?per_page=100";
             int totalCount = -1;
             int pageCount = 0;
@@ -135,7 +145,7 @@ public class GitHubInstallationRepositoryEnumerationService {
                     }
                     repositoriesById.putIfAbsent(
                             repository.id(),
-                            new InstallationRepositorySnapshot(
+                            new InstallationRepository(
                                     repository.id(), repository.fullName(), repository.name(), repository.isPrivate()));
                 }
                 nextUrl = parseLinkHeaderForNext(responseEntity.getHeaders());
@@ -177,8 +187,6 @@ public class GitHubInstallationRepositoryEnumerationService {
         }
         return null;
     }
-
-    public record InstallationRepositorySnapshot(long id, String nameWithOwner, String name, boolean isPrivate) {}
 
     // DTOs for GitHub REST API response
     private record InstallationRepositoriesResponse(
