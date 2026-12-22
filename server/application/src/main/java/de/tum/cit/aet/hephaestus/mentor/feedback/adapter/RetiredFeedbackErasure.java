@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.mentor.feedback.adapter;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonFeedbackAnswerRedaction;
 import de.tum.cit.aet.hephaestus.mentor.advice.AdviceRedaction;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyCleanupCustody;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackLineages;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
@@ -30,7 +29,6 @@ class RetiredFeedbackErasure implements FeedbackErasure {
     private final FeedbackLineages lineages;
     private final FeedbackCopyCleanupCustody custody;
     private final FeedbackCopyRepository copies;
-    private final FeedbackCopyLocations locations;
     private final AdviceRedaction advice;
     private final PersonFeedbackAnswerRedaction answers;
 
@@ -88,9 +86,6 @@ class RetiredFeedbackErasure implements FeedbackErasure {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public int deleteWorkspaceFeedback(long workspaceId) {
-        int deleted = feedback.deleteOfWorkspace(workspaceId);
-        // Also the places that the cleanups before this one kept.
-        locations.deleteWorkspace(workspaceId);
-        return deleted;
+        return feedback.deleteOfWorkspace(workspaceId);
     }
 }

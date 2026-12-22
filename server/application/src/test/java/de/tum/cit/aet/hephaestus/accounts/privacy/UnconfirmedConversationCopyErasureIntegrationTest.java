@@ -383,10 +383,15 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                         + PersonDataReplyDeletions.digest(workspace.getId(), postedReply(CHANNEL, asked)) + "\"]");
     }
 
-    /** #5584: the feedback and its copy passed the retention, and the reply that showed them is still in Slack. */
+    /**
+     * #5584: the feedback and its copy passed the retention, and the reply that showed them is still in a teammate's DM.
+     * Only the kept place names it, because an erasure finds the answers in the person's own DMs without a copy.
+     */
     @Test
     void shouldDeleteASlackReplyWhoseFeedbackRetentionDeletedBefore() {
-        Asked asked = delivered(main);
+        long mate = teammate("D0RETAINED");
+        Asked asked = deliveredTo(
+                conversations.findOrCreateMain(workspace.getId(), mate), "D0RETAINED", developer);
         retention.purgeWorkspace(workspace.getId(), Instant.now().plus(Duration.ofDays(1)));
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM feedback_copy WHERE workspace_id=?", Long.class, workspace.getId()))
@@ -395,13 +400,14 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         var preview = personData.preview(administrator, developer, List.of());
         assertThat(preview.copies())
                 .containsExactly(
-                        new ListedCopy(workspace.getId(), postedReply(CHANNEL, asked), CopyHandler.HEPHAESTUS));
+                        new ListedCopy(
+                                workspace.getId(), postedReply("D0RETAINED", asked), CopyHandler.HEPHAESTUS));
         UUID request = preview.request().getId();
         personData.requestErasure(request, administrator, false, false);
         finishErasure(request);
 
         assertComplete(request);
-        assertThat(deleted).containsExactly(postedReply(CHANNEL, asked));
+        assertThat(deleted).containsExactly(postedReply("D0RETAINED", asked));
     }
 
     /**

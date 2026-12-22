@@ -74,8 +74,8 @@ final class ExternalFeedbackPersonDataStore extends FeedbackPersonDataStore
                 .map(row -> Long.parseLong(Objects.requireNonNull(row.columns().get("workspace_id"))))
                 .toList());
         copyIds(selection).forEach((workspace, copies) -> {
-            locations.keep(workspace, copies);
-            keptPlaces.forgetPerson(copies, frozenScope);
+            // Only the places kept here: another delete kept the place of a copy that is gone, and no one listed it.
+            keptPlaces.forgetPerson(locations.keep(workspace, copies), frozenScope);
         });
         var claimed = claimedAnswers(selection, null);
         if (!claimed.isEmpty()) answers.redact(claimed);

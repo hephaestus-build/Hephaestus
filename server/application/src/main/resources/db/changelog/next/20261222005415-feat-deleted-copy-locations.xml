@@ -36,43 +36,46 @@ CREATE POLICY feedback_copy_location_owner ON public.feedback_copy_location TO h
         </rollback>
     </changeSet>
     <changeSet id="1797711223867-2" author="hephaestus">
-        <comment>A person's erasure spans workspaces and keeps its account binding, so it writes, lists and deletes these places through narrow functions. Retention and a workspace purge end them by workspace and time. When a person claims their unclaimed account, the places move with it.</comment>
+        <comment>A person's erasure spans workspaces and keeps its account binding, so it writes, lists and deletes these places through narrow functions. Retention ends them by workspace and time.</comment>
         <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
 -- The people come from the stored feedback of each copy, never from the caller: its developer, and everyone whom its
--- copy record names.
+-- copy record names. It locks the feedback first, so a claim of the developer's unclaimed account, or another delete of
+-- the feedback, ends before or waits. A copy whose feedback another delete took gets no place here: that delete kept it.
+-- Returns the copies whose places it kept.
 CREATE FUNCTION public.keep_feedback_copy_locations(
-    p_workspace bigint, copy_ids uuid[], locators text[], recorded timestamp with time zone) RETURNS bigint
+    p_workspace bigint, copy_ids uuid[], locators text[], recorded timestamp with time zone) RETURNS SETOF uuid
     LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-    WITH place AS (
-        SELECT c.workspace_id, c.id, c.feedback_id, named.locator
+    WITH place AS MATERIALIZED (
+        SELECT c.workspace_id, c.id, c.feedback_id, f.person_account_id, named.locator
         FROM unnest(copy_ids, locators) AS named(id, locator)
         JOIN public.feedback_copy c ON c.id = named.id AND c.workspace_id = p_workspace
+        JOIN public.feedback f ON f.id = c.feedback_id AND f.workspace_id = c.workspace_id
+        ORDER BY f.id FOR NO KEY UPDATE OF f
     ), kept AS (
         INSERT INTO public.feedback_copy_location (workspace_id, copy_id, locator, recorded_at, person_account_id,
             provider_type, provider_origin, subject, team_id)
-        SELECT p.workspace_id, p.id, p.locator, recorded, f.person_account_id, NULL, NULL, NULL, NULL
-        FROM place p JOIN public.feedback f ON f.id = p.feedback_id AND f.workspace_id = p.workspace_id
+        SELECT p.workspace_id, p.id, p.locator, recorded, p.person_account_id, NULL, NULL, NULL, NULL FROM place p
         UNION ALL
         SELECT p.workspace_id, p.id, p.locator, recorded, NULL, i.provider_type, i.provider_origin, i.subject, i.team_id
         FROM place p JOIN public.feedback_copied_identity i
             ON i.feedback_id = p.feedback_id AND i.workspace_id = p.workspace_id
-        RETURNING 1
-    ) SELECT count(*) FROM kept
+        RETURNING copy_id
+    ) SELECT DISTINCT copy_id FROM kept
 $$;
 REVOKE ALL ON FUNCTION public.keep_feedback_copy_locations(bigint, uuid[], text[], timestamp with time zone) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.keep_feedback_copy_locations(bigint, uuid[], text[], timestamp with time zone) TO hephaestus_app;
 
 -- The places of one person: the bound account, and the provider identities of the request. The comparison is
--- CopiedIdentityMatch.PERSON; a test compares the two texts.
+-- CopiedIdentityMatch.PERSON; a test compares the two texts. own tells whether the feedback was written for the person.
 CREATE FUNCTION public.person_feedback_copy_locations(identities jsonb)
-    RETURNS TABLE(id bigint, workspace_id bigint, copy_id uuid, locator text, recorded_at timestamp with time zone)
+    RETURNS TABLE(id bigint, workspace_id bigint, copy_id uuid, locator text, recorded_at timestamp with time zone, own boolean)
     LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-    SELECT copy.id, copy.workspace_id, copy.copy_id, copy.locator, copy.recorded_at
+    SELECT copy.id, copy.workspace_id, copy.copy_id, copy.locator, copy.recorded_at, true
     FROM public.feedback_copy_location copy
     WHERE copy.person_account_id = public.current_owner_account()
     UNION
-    SELECT copy.id, copy.workspace_id, copy.copy_id, copy.locator, copy.recorded_at
+    SELECT copy.id, copy.workspace_id, copy.copy_id, copy.locator, copy.recorded_at, false
     FROM jsonb_array_elements(identities) person JOIN public.feedback_copy_location copy
       ON (copy.provider_type = person->>'providerType' AND copy.provider_origin = person->>'providerOrigin' AND copy.subject = person->>'subject' AND (copy.team_id IS NOT DISTINCT FROM person->>'teamId' OR (copy.provider_type = 'OUTLINE' AND person->>'teamId' IS NULL)))
 $$;
@@ -97,32 +100,19 @@ $$;
 REVOKE ALL ON FUNCTION public.workspaces_with_expired_copy_locations(timestamp with time zone) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.workspaces_with_expired_copy_locations(timestamp with time zone) TO hephaestus_app;
 
+-- A cutoff in the future counts as now.
 CREATE FUNCTION public.delete_feedback_copy_locations(p_workspace bigint, cutoff timestamp with time zone)
     RETURNS bigint LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
     WITH ended AS (
-        DELETE FROM public.feedback_copy_location WHERE workspace_id = p_workspace AND recorded_at <= cutoff RETURNING 1
+        DELETE FROM public.feedback_copy_location WHERE workspace_id = p_workspace
+            AND recorded_at <= LEAST(cutoff, statement_timestamp()) RETURNING 1
     ) SELECT count(*) FROM ended
 $$;
 REVOKE ALL ON FUNCTION public.delete_feedback_copy_locations(bigint, timestamp with time zone) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.delete_feedback_copy_locations(bigint, timestamp with time zone) TO hephaestus_app;
-
--- As in the ACCOUNT_ABSORB rule of person_row_sweep, only an unclaimed account is absorbed, by the account that claimed it.
-CREATE FUNCTION public.absorb_feedback_copy_locations(unclaimed bigint, claimed bigint) RETURNS bigint
-    LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-    WITH moved AS (
-        UPDATE public.feedback_copy_location SET person_account_id = claimed
-        WHERE person_account_id = unclaimed
-          AND EXISTS (SELECT FROM public.account a WHERE a.id = unclaimed AND a.status = 'UNCLAIMED')
-          AND EXISTS (SELECT FROM public.account a WHERE a.id = claimed AND a.status IN ('ACTIVE', 'BLOCKED'))
-        RETURNING 1
-    ) SELECT count(*) FROM moved
-$$;
-REVOKE ALL ON FUNCTION public.absorb_feedback_copy_locations(bigint, bigint) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.absorb_feedback_copy_locations(bigint, bigint) TO hephaestus_app;
 ]]></sql>
         <rollback>
             <sql>
-                DROP FUNCTION public.absorb_feedback_copy_locations(bigint, bigint);
                 DROP FUNCTION public.workspaces_with_expired_copy_locations(timestamp with time zone);
                 DROP FUNCTION public.delete_feedback_copy_locations(bigint, timestamp with time zone);
                 DROP FUNCTION public.erase_person_feedback_copy_locations(jsonb, bigint[]);
@@ -130,5 +120,198 @@ GRANT EXECUTE ON FUNCTION public.absorb_feedback_copy_locations(bigint, bigint) 
                 DROP FUNCTION public.keep_feedback_copy_locations(bigint, uuid[], text[], timestamp with time zone);
             </sql>
         </rollback>
+    </changeSet>
+    <changeSet id="1797711223867-3" author="hephaestus">
+        <comment>The two admitted rules of person_row_sweep take the kept places too: a workspace purge deletes them, and a claimed account takes over those of the unclaimed account.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.person_row_sweep(rule text, subject_id bigint, other_id bigint, cutoff timestamp with time zone)
+    RETURNS integer
+    LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+DECLARE
+    changed integer := 0;
+    counted integer;
+    clash record;
+    absorbed record;
+    admitted boolean;
+    bound timestamp with time zone;
+BEGIN
+    IF rule IN ('WORKSPACE_PURGE', 'ACCOUNT_ABSORB') THEN
+        -- Hash the supplied and expected MACs before comparing their bytes.
+        SELECT EXISTS (
+            SELECT FROM lifecycle_private.sweep_key k
+            WHERE sha256(convert_to(encode(sha256(k.outer_pad || sha256(k.inner_pad || convert_to(
+                concat_ws(':', 'person_row_sweep', rule, subject_id, COALESCE(other_id::text, '-'),
+                          pg_current_xact_id(), pg_backend_pid(), extract(epoch FROM transaction_timestamp())),
+                'UTF8'))), 'hex'), 'UTF8'))
+                = sha256(convert_to(current_setting('hephaestus.sweep_admission', true), 'UTF8'))
+        ) INTO admitted;
+    END IF;
+    IF rule = 'WORKSPACE_PURGE' THEN
+        -- subject_id is the purged workspace. A soft purge keeps the workspace row, so no cascade fires.
+        IF subject_id IS NULL THEN
+            RAISE EXCEPTION 'person_row_sweep: WORKSPACE_PURGE needs the workspace' USING ERRCODE = 'invalid_parameter_value';
+        END IF;
+        IF NOT admitted THEN
+            RAISE EXCEPTION 'person_row_sweep: lifecycle admission required'
+                USING ERRCODE = 'object_not_in_prerequisite_state';
+        END IF;
+        -- A personal space is purged only by its owner's erasure, which suspends it first.
+        PERFORM FROM public.workspace w
+        WHERE w.id = subject_id
+          AND ((w.kind = 'TEAM' AND w.status IN ('ACTIVE', 'SUSPENDED')) OR (w.kind = 'PERSONAL' AND w.status = 'SUSPENDED'))
+        FOR UPDATE;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'person_row_sweep: workspace is unavailable for purge'
+                USING ERRCODE = 'object_not_in_prerequisite_state';
+        END IF;
+        DELETE FROM public.conversation_entry WHERE workspace_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        DELETE FROM public.conversation_turn WHERE workspace_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        DELETE FROM public.conversation WHERE workspace_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        -- After the feedback, so no delete of feedback keeps another place.
+        DELETE FROM public.feedback_copy_location WHERE workspace_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+    ELSIF rule = 'EXPIRED_EXPORTS' THEN
+        -- cutoff is now: a ready export past its expiry loses its payload. A cutoff in the future counts as now.
+        IF cutoff IS NULL THEN
+            RAISE EXCEPTION 'person_row_sweep: EXPIRED_EXPORTS needs the cutoff' USING ERRCODE = 'invalid_parameter_value';
+        END IF;
+        -- One call expires at most 100 exports, by expiry and key. Account erasure locks the account before its
+        -- exports, so a busy account is skipped, and so is an export that another transaction holds: the job commits
+        -- each call and calls again, and its next run retries what it skipped (ExportRetentionSweeper). The bound is a
+        -- variable, so the ready-expiry index can range on it.
+        bound := LEAST(cutoff, statement_timestamp());
+        WITH due AS MATERIALIZED (
+            SELECT x.id FROM public.account_export x JOIN public.account a ON a.id = x.account_id
+            WHERE x.status = 'READY' AND x.expires_at < bound AND a.status IN ('UNCLAIMED', 'ACTIVE', 'BLOCKED')
+            ORDER BY x.expires_at, x.id
+            LIMIT 100
+            FOR UPDATE OF x SKIP LOCKED
+            FOR SHARE OF a SKIP LOCKED
+        )
+        UPDATE public.account_export x SET status = 'EXPIRED', payload = NULL
+        FROM due
+        WHERE x.id = due.id;
+        GET DIAGNOSTICS changed = ROW_COUNT;
+    ELSIF rule = 'ACCOUNT_ABSORB' THEN
+        -- subject_id is the absorbed account and other_id the account that claimed it. Where both have a main
+        -- conversation in a workspace, the absorbed main's entries follow the claiming main's entries, its turns and
+        -- threads move, and it is deleted. Every other conversation of the absorbed account changes owner.
+        IF subject_id IS NULL OR other_id IS NULL OR subject_id = other_id THEN
+            RAISE EXCEPTION 'person_row_sweep: ACCOUNT_ABSORB needs two different accounts'
+                USING ERRCODE = 'invalid_parameter_value';
+        END IF;
+        IF NOT admitted THEN
+            RAISE EXCEPTION 'person_row_sweep: lifecycle admission required'
+                USING ERRCODE = 'object_not_in_prerequisite_state';
+        END IF;
+        -- Only an unclaimed account is absorbed, by an account that its verified owner signs in to. Both rows are locked
+        -- in id order, as the account service locks them, so a concurrent claim cannot change either status.
+        PERFORM FROM public.account a WHERE a.id IN (subject_id, other_id) ORDER BY a.id FOR UPDATE;
+        IF NOT EXISTS (SELECT FROM public.account a WHERE a.id = subject_id AND a.status = 'UNCLAIMED')
+           OR NOT EXISTS (SELECT FROM public.account a WHERE a.id = other_id AND a.status IN ('ACTIVE', 'BLOCKED')) THEN
+            RAISE EXCEPTION 'person_row_sweep: only an unclaimed account is absorbed, by an active or blocked account'
+                USING ERRCODE = 'object_not_in_prerequisite_state';
+        END IF;
+        FOR clash IN
+            SELECT a.workspace_id, a.id AS absorbed_id, k.id AS kept_id FROM public.conversation a
+            JOIN public.conversation k ON k.workspace_id = a.workspace_id
+                AND k.account_id = other_id AND k.parent_conversation_id IS NULL
+            WHERE a.account_id = subject_id AND a.parent_conversation_id IS NULL
+            ORDER BY a.id
+            FOR UPDATE OF a, k
+        LOOP
+            -- The caller prepares each clash first: it returns a running turn of the absorbed main to the queue, moves
+            -- the absorbed main's queued runs to the claiming main, and erases the absorbed main's summaries, which
+            -- summarize a conversation that no longer exists alone.
+            IF EXISTS (SELECT FROM public.conversation_turn t
+                       WHERE t.conversation_id = clash.absorbed_id AND t.status = 'RUNNING')
+               OR EXISTS (SELECT FROM public.agent_run r
+                          WHERE r.workspace_id = clash.workspace_id AND r.state = 'QUEUED'
+                            AND r.concurrency_key = 'conversation:' || clash.absorbed_id)
+               OR EXISTS (SELECT FROM public.conversation_entry e
+                          WHERE e.conversation_id = clash.absorbed_id AND e.kind = 'SUMMARY' AND e.redacted_at IS NULL) THEN
+                RAISE EXCEPTION 'person_row_sweep: the absorbed conversation % is not prepared', clash.absorbed_id
+                    USING ERRCODE = 'object_not_in_prerequisite_state';
+            END IF;
+            UPDATE public.conversation_entry e SET conversation_id = clash.kept_id, account_id = other_id,
+                seq = top.seq + moved.position
+            FROM (SELECT x.id, row_number() OVER (ORDER BY x.seq) AS position
+                  FROM public.conversation_entry x WHERE x.conversation_id = clash.absorbed_id) moved,
+                 (SELECT COALESCE(max(y.seq), 0) AS seq FROM public.conversation_entry y
+                  WHERE y.conversation_id = clash.kept_id) top
+            WHERE e.id = moved.id;
+            GET DIAGNOSTICS counted = ROW_COUNT;
+            changed := changed + counted;
+            UPDATE public.conversation_turn SET conversation_id = clash.kept_id, account_id = other_id
+            WHERE conversation_id = clash.absorbed_id;
+            GET DIAGNOSTICS counted = ROW_COUNT;
+            changed := changed + counted;
+            UPDATE public.conversation SET parent_conversation_id = clash.kept_id
+            WHERE parent_conversation_id = clash.absorbed_id;
+            GET DIAGNOSTICS counted = ROW_COUNT;
+            changed := changed + counted;
+            SELECT c.slack_team_id, c.slack_user_id, c.slack_channel_id, c.last_activity_at, c.last_read_at
+            INTO absorbed FROM public.conversation c WHERE c.id = clash.absorbed_id;
+            DELETE FROM public.conversation WHERE id = clash.absorbed_id;
+            -- The Slack identity moves with the merge when the claiming main has none, so the DM keeps its conversation.
+            UPDATE public.conversation SET
+                slack_user_id = CASE WHEN slack_team_id IS NULL THEN absorbed.slack_user_id ELSE slack_user_id END,
+                slack_channel_id = CASE WHEN slack_team_id IS NULL THEN absorbed.slack_channel_id ELSE slack_channel_id END,
+                slack_team_id = COALESCE(slack_team_id, absorbed.slack_team_id),
+                last_activity_at = GREATEST(last_activity_at, absorbed.last_activity_at),
+                last_read_at = GREATEST(last_read_at, absorbed.last_read_at)
+            WHERE id = clash.kept_id;
+        END LOOP;
+        UPDATE public.conversation SET account_id = other_id WHERE account_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        UPDATE public.feedback_copy_location SET person_account_id = other_id WHERE person_account_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+    ELSIF rule = 'EXPORT_SOURCES_CHANGED' THEN
+        IF pg_catalog.pg_trigger_depth() = 0 THEN
+            RAISE EXCEPTION 'person_row_sweep: EXPORT_SOURCES_CHANGED runs only from the triggers of its sources'
+                USING ERRCODE = 'insufficient_privilege';
+        END IF;
+        IF subject_id IS NOT NULL THEN
+            -- Keep publication behind an open source change, but leave export row locks until all source writes finish.
+            PERFORM pg_catalog.pg_advisory_xact_lock_shared(
+                pg_catalog.hashtext('account-export-sources'), pg_catalog.hashtext(CAST(subject_id AS text)) & 63);
+            INSERT INTO lifecycle_private.export_expiry_queue (transaction_id, account_id)
+            VALUES (pg_current_xact_id(), subject_id) ON CONFLICT DO NOTHING;
+        ELSE
+            -- The first deferred trigger drains this transaction's owners.
+            -- See "Account export locks" in docs/contributor/transactions.mdx.
+            WITH owners AS (
+                DELETE FROM lifecycle_private.export_expiry_queue
+                WHERE transaction_id = pg_current_xact_id()
+                RETURNING account_id
+            ), due AS MATERIALIZED (
+                SELECT x.id FROM public.account_export x
+                WHERE x.status = 'READY' AND x.account_id IN (SELECT account_id FROM owners)
+                ORDER BY x.id
+                FOR UPDATE OF x
+            )
+            UPDATE public.account_export x SET status = 'EXPIRED', payload = NULL
+            FROM due WHERE x.id = due.id;
+            GET DIAGNOSTICS changed = ROW_COUNT;
+        END IF;
+    ELSE
+        RAISE EXCEPTION 'person_row_sweep: unknown rule %', rule USING ERRCODE = 'invalid_parameter_value';
+    END IF;
+    RETURN changed;
+END
+$$;
+        ]]></sql>
+        <rollback changeSetId="1795549410482-1" changeSetAuthor="hephaestus"
+                  changeSetPath="db/changelog/next/20261126135138-fix-export-erased-conversation-text.xml"/>
     </changeSet>
 </databaseChangeLog>

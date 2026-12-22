@@ -596,7 +596,6 @@ de.tum.cit.aet.hephaestus.practices.catalog.CatalogEntryRepository
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository.absorbDeveloper(long, long)
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository.deferDeveloperConstraints()
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository.validateDeveloperConstraints()
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocationRepository.absorb(long, long)
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocationRepository.workspacesWithExpired(java.time.Instant)
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackDeliveryFreshness
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackExportRepository.findPostedPieces(long, java.util.Collection)

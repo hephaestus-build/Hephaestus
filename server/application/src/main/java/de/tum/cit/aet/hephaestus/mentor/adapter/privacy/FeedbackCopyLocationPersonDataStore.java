@@ -20,8 +20,7 @@ import tools.jackson.databind.ObjectMapper;
  * Where the copies of deleted feedback still hold the person's words outside Hephaestus (#5584). An erasure lists these
  * places as it lists the copies that still exist, and deletes the rows once they are resolved. A request spans
  * workspaces and keeps its account binding, so it reaches the rows only through the functions that compare the person:
- * the bound account, and the provider identities of the request. The catalog declares both columns, because this store
- * is not registered on its own: the copy stores call it.
+ * the bound account, and the provider identities of the request.
  */
 record FeedbackCopyLocationPersonDataStore(
         NamedParameterJdbcTemplate jdbc, ObjectMapper mapper, PersonBindings bindings)
@@ -62,11 +61,18 @@ record FeedbackCopyLocationPersonDataStore(
                         "locator", Objects.requireNonNull(rs.getString(3))))));
     }
 
+    /**
+     * The place of the person's own feedback, as the export of its copy gave it. A place in a colleague's work, or of a
+     * Slack reply, which can be in a colleague's DM, is only named by its keys.
+     */
     @Override
     public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
         if (selection.rows().isEmpty()) return List.of();
         return jdbc.query(
-                "SELECT to_jsonb(p)::text FROM " + PLACES + " p WHERE p.id = ANY(:ids) ORDER BY p.id",
+                "SELECT (jsonb_build_object('id', p.id, 'workspace_id', p.workspace_id)"
+                        + " || CASE WHEN p.own AND NOT starts_with(p.locator, 'slack:') THEN jsonb_build_object("
+                        + "'copy_id', p.copy_id, 'locator', p.locator, 'recorded_at', p.recorded_at)"
+                        + " ELSE '{}'::jsonb END)::text FROM " + PLACES + " p WHERE p.id = ANY(:ids) ORDER BY p.id",
                 ofRows(frozenScope, selection),
                 (rs, row) -> mapper.readTree(Objects.requireNonNull(rs.getString(1))));
     }
@@ -105,6 +111,7 @@ record FeedbackCopyLocationPersonDataStore(
 
     /** Removes this person from the places of these copies, whose own erasure resolved them. */
     void forgetPerson(Collection<UUID> copyIds, PersonScope person) {
+        if (copyIds.isEmpty()) return;
         var parameters = new HashMap<>(bindings.of(person, mapper));
         parameters.put("copyIds", new SqlArrayValue("uuid", copyIds.toArray()));
         erase("SELECT p.id FROM " + PLACES + " p WHERE p.copy_id = ANY(:copyIds)", parameters);

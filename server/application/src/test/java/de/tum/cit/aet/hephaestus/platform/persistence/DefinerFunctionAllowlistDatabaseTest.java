@@ -35,7 +35,6 @@ class DefinerFunctionAllowlistDatabaseTest {
     private static final Set<String> ALLOWED = Set.of(
             "public.card_command_keys(feedback_ids uuid[])",
             "public.card_command_export(command_keys jsonb)",
-            "public.absorb_feedback_copy_locations(unclaimed bigint, claimed bigint)",
             "public.delete_feedback_copy_locations(p_workspace bigint, cutoff timestamp with time zone)",
             "public.erase_person_feedback_copy_locations(identities jsonb, ids bigint[])",
             "public.keep_feedback_copy_locations(p_workspace bigint, copy_ids uuid[], locators text[],"

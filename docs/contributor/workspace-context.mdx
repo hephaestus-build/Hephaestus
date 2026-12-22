@@ -74,11 +74,14 @@ For another person's feedback it returns only the keys.
 When erasure deletes either the page or the copy, the foreign key deletes the command.
 
 For `feedback_copy_location`, each writer and reader crosses the workspace policy through an owner function.
-`keep_feedback_copy_locations` takes the people from the stored feedback, never from its caller.
+`keep_feedback_copy_locations` locks the feedback and takes the people from it, never from its caller.
 `person_feedback_copy_locations` compares the bound account and the provider identities of the request.
 The erasure deletes only rows that this function returns.
 For retention, `workspaces_with_expired_copy_locations` returns only the workspace IDs with locations past the cutoff.
 The job deletes expired locations in each workspace separately.
+
+`person_row_sweep` deletes the locations of a purged workspace.
+It also moves the locations of an unclaimed account to the account that claims it.
 
 ## Person-owned tables
 

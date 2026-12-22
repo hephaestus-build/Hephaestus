@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter.privacy;
 
+import static de.tum.cit.aet.hephaestus.accounts.auth.oauth.VerifiedAccountClaimFixture.verifiedClaim;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -15,13 +17,14 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncompl
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentor.adapter.CopiedIdentityMatch;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackAccountAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.spi.AdviceStaleCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import java.sql.Timestamp;
@@ -33,13 +36,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
 
 /**
  * A comment on the work stays with its provider after Hephaestus deleted the feedback. The place of the comment stays
@@ -69,7 +77,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     private FeedbackErasure lineages;
 
     @Autowired
-    private FeedbackAccountAbsorptionContributor absorption;
+    private PeopleRegistryService people;
 
     @Autowired
     private ResultRetentionService retention;
@@ -112,21 +120,25 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
                 .noneMatch(row -> row.contains("Keep the cause."));
     }
 
-    @Test
-    void shouldKeepNoPlaceForACopyThatIsNotOutsideHephaestus() {
+    /** An edit that no read proved is in the comment that it names. A read that proved it absent left that comment. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldKeepTheCommentThatAnEditNamesUnlessTheEditIsProvedAbsent(boolean absent) {
         UUID feedback = deliveredLongAgo(QUOTED);
         jdbc.update(
-                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_started_at,readback)"
-                        + " VALUES(?,?,?,'SUMMARY',0,'FAILED',?,'ABSENT')",
+                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_started_at,readback,"
+                        + "edited_ref,edited_url) VALUES(?,?,?,'SUMMARY',0,'FAILED',?,?,'note_11',?)",
                 UUID.randomUUID(),
                 result.getWorkspaceId(),
                 feedback,
-                Timestamp.from(cutoff().minus(Duration.ofDays(1))));
+                Timestamp.from(cutoff().minus(Duration.ofDays(1))),
+                absent ? "ABSENT" : null,
+                COMMENT);
 
         retention.purgeWorkspace(result.getWorkspaceId(), cutoff());
 
         assertThat(count("SELECT count(*) FROM feedback")).isZero();
-        assertThat(places()).isZero();
+        assertThat(places()).isEqualTo(absent ? 0 : 2);
     }
 
     @Test
@@ -194,47 +206,127 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
                 .isZero();
     }
 
+    /** The selection listed the copy while the feedback existed. No list of the places shows it since. */
     @Test
-    void shouldGiveAPersonOnlyTheirOwnPlacesInAnExport() {
+    void shouldStopAnErasureWhoseSelectedCopyRetentionDeletedSince() {
+        commented(deliveredLongAgo(QUOTED), COMMENT);
+        var person = quoted(QUOTED);
+        var admitted = asPerson(person, () -> select(person));
+        retention.purgeWorkspace(result.getWorkspaceId(), cutoff());
+
+        assertThatThrownBy(() -> eraseInOrder(admitted, person)).isInstanceOf(PersonDataSelectionIncomplete.class);
+
+        assertThat(listed(person))
+                .as("the Resume lists it")
+                .extracting(ExternalDelivery::locator)
+                .containsExactly(COMMENT);
+    }
+
+    @Test
+    void shouldGiveThePlaceInAnExportOnlyToThePersonWhoGotTheFeedback() {
         commented(deliveredLongAgo(QUOTED), COMMENT);
         retention.purgeWorkspace(result.getWorkspaceId(), cutoff());
         var selected = asPerson(developer(), () -> store().select(developer()));
 
-        assertThat(asPerson(developer(), () -> store().export(selected, developer())))
+        assertThat(exported(developer()))
                 .singleElement()
                 .satisfies(row -> assertThat(row.path("locator").asString()).isEqualTo(COMMENT));
+        assertThat(exported(quoted(QUOTED)))
+                .as("the comment is on a colleague's work, so the export only names it")
+                .singleElement()
+                .satisfies(row -> assertThat(row.propertyNames()).containsExactlyInAnyOrder("id", "workspace_id"));
         assertThat(asPerson(quoted(STRANGER), () -> store().export(selected, quoted(STRANGER))))
                 .as("a frozen key gives no access")
                 .isEmpty();
     }
 
+    /** A colleague's answer can show the person's feedback, and its place names the colleague's DM. */
     @Test
-    void shouldDeleteThePlacesWithTheirWorkspaceOnly() {
-        commented(deliveredLongAgo(QUOTED), COMMENT);
-        retention.purgeWorkspace(result.getWorkspaceId(), cutoff());
-        var other = data.result(data.scenario(), ResultOutcome.NOT_MET, Instant.now());
+    void shouldNameNoSlackReplyInAnExport() {
+        owner.update(
+                "INSERT INTO feedback_copy_location(workspace_id,copy_id,locator,recorded_at,person_account_id)"
+                        + " VALUES(?,?,?,now(),?)",
+                result.getWorkspaceId(),
+                UUID.randomUUID(),
+                "slack:T1/D0COLLEAGUE/1700000000.000100?question=" + UUID.randomUUID(),
+                developer);
 
-        transactions.executeWithoutResult(status -> lineages.deleteWorkspaceFeedback(other.getWorkspaceId()));
-        assertThat(places()).isEqualTo(2);
+        assertThat(listed(developer())).hasSize(1);
+        assertThat(exported(developer()))
+                .singleElement()
+                .satisfies(row -> assertThat(row.propertyNames()).containsExactlyInAnyOrder("id", "workspace_id"));
+    }
 
-        transactions.executeWithoutResult(status -> lineages.deleteWorkspaceFeedback(result.getWorkspaceId()));
-        assertThat(places()).isZero();
+    /** A disconnect, a channel erasure and each other source withdrawal delete feedback through its results. */
+    @Test
+    void shouldKeepThePlaceWhenASourceErasureDeletesTheFeedback() {
+        UUID feedback = deliveredLongAgo(QUOTED);
+        commented(feedback, COMMENT);
+        jdbc.update(
+                "INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+                        + " VALUES(?,?,?,?,?,0)",
+                UUID.randomUUID(),
+                result.getWorkspaceId(),
+                feedback,
+                result.getId(),
+                developer);
+
+        transactions.executeWithoutResult(status -> lineages.eraseBasedOn(
+                result.getWorkspaceId(), List.of(result.getId()), AdviceStaleCause.WITHDRAWAL));
+
+        assertThat(count("SELECT count(*) FROM feedback")).isZero();
+        assertThat(listed(developer())).extracting(ExternalDelivery::locator).containsExactly(COMMENT);
+        assertThat(listed(quoted(QUOTED))).extracting(ExternalDelivery::locator).containsExactly(COMMENT);
     }
 
     @Test
     void shouldMoveThePlacesOfAnUnclaimedAccountToThePersonWhoClaimsIt() {
+        var identity = developerIsUnclaimed();
         commented(deliveredLongAgo(), COMMENT);
         retention.purgeWorkspace(result.getWorkspaceId(), cutoff());
-        long claiming = Objects.requireNonNull(data.result(data.scenario(), ResultOutcome.NOT_MET, Instant.now())
-                .getDeveloperId());
+        long claiming = anotherAccount();
 
-        transactions.executeWithoutResult(status -> absorption.absorb(claiming, developer));
+        people.absorbUnclaimed(verifiedClaim(claiming, developer, identity));
+
         assertThat(listed(account(claiming)))
-                .as("an active account is not absorbed")
-                .isEmpty();
+                .extracting(ExternalDelivery::locator)
+                .containsExactly(COMMENT);
+    }
 
-        jdbc.update("UPDATE account SET status='UNCLAIMED' WHERE id=?", developer);
-        transactions.executeWithoutResult(status -> absorption.absorb(claiming, developer));
+    /** The claim deletes the unclaimed account, so a place that it does not see would go with the account. */
+    @Test
+    void shouldGiveThePlaceToTheClaimingAccountWhenTheClaimMeetsAnotherPersonsErasure() throws Exception {
+        var identity = developerIsUnclaimed();
+        commented(deliveredLongAgo(QUOTED), COMMENT);
+        long claiming = anotherAccount();
+        var person = quoted(QUOTED);
+        var selected = asPerson(person, () -> copies().select(person));
+
+        var erasure = HeldTransaction.holdIn(transactions, jdbc, () -> copies().erase(selected, person));
+        var claim = CompletableFuture.runAsync(
+                () -> people.absorbUnclaimed(verifiedClaim(claiming, developer, identity)));
+        erasure.commitAfter(claim);
+        claim.get(30, TimeUnit.SECONDS);
+
+        assertThat(listed(account(claiming)))
+                .extracting(ExternalDelivery::locator)
+                .containsExactly(COMMENT);
+    }
+
+    @Test
+    void shouldGiveThePlaceToTheClaimingAccountWhenAnotherPersonsErasureMeetsTheClaim() throws Exception {
+        var identity = developerIsUnclaimed();
+        commented(deliveredLongAgo(QUOTED), COMMENT);
+        long claiming = anotherAccount();
+        var person = quoted(QUOTED);
+        var selected = asPerson(person, () -> copies().select(person));
+
+        var claim = HeldTransaction.holdIn(
+                transactions, jdbc, () -> people.absorbUnclaimed(verifiedClaim(claiming, developer, identity)));
+        var erasure = CompletableFuture.runAsync(() -> asPerson(person, () -> copies().erase(selected, person)));
+        claim.commitAfter(erasure);
+        erasure.get(30, TimeUnit.SECONDS);
+
         assertThat(listed(account(claiming)))
                 .extracting(ExternalDelivery::locator)
                 .containsExactly(COMMENT);
@@ -250,10 +342,38 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     }
 
     private PersonDataContributor store() {
+        return store("feedback_copy_location");
+    }
+
+    private PersonDataContributor copies() {
+        return store("feedback_copy");
+    }
+
+    private PersonDataContributor store(String name) {
         return practices.contributors().stream()
-                .filter(store -> store.store().equals("feedback_copy_location"))
+                .filter(store -> store.store().equals(name))
                 .findFirst()
                 .orElseThrow();
+    }
+
+    private List<JsonNode> exported(PersonScope person) {
+        return asPerson(person, () -> store().export(store().select(person), person));
+    }
+
+    /** From here the feedback is for a member whom only a sync knows. */
+    private PersonIdentity developerIsUnclaimed() {
+        var identity = new PersonIdentity(Objects.requireNonNull(provider.getId()), "5151", null);
+        developer = people.ensureHuman(identity, "Unclaimed developer").requireAccountId();
+        jdbc.update(
+                "INSERT INTO membership(workspace_id,account_id,role) VALUES (?,?,'MEMBER')",
+                result.getWorkspaceId(),
+                developer);
+        return identity;
+    }
+
+    private long anotherAccount() {
+        return Objects.requireNonNull(data.result(data.scenario(), ResultOutcome.NOT_MET, Instant.now())
+                .getDeveloperId());
     }
 
     private List<ExternalDelivery> listed(PersonScope person) {

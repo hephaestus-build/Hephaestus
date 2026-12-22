@@ -51,12 +51,15 @@ interface FeedbackCopyLocationRepository extends Repository<FeedbackCopyLocation
         """, nativeQuery = true)
     List<UUID> copyIds(@Param("workspaceId") long workspaceId, @Param("feedbackIds") UUID[] feedbackIds);
 
-    /** One row for each copy and each person: the developer, and everyone whom the feedback's copy record names. */
+    /**
+     * One row for each copy and each person: the developer, and everyone whom the feedback's copy record names. Locks
+     * the feedback, and returns the copies whose places it kept: none of a copy that another delete took.
+     */
     @Query(
-            value = "SELECT public.keep_feedback_copy_locations(:workspaceId, CAST(:ids AS uuid[]),"
-                    + " CAST(:locators AS text[]), CAST(:recordedAt AS timestamptz))",
+            value = "SELECT kept FROM public.keep_feedback_copy_locations(:workspaceId, CAST(:ids AS uuid[]),"
+                    + " CAST(:locators AS text[]), CAST(:recordedAt AS timestamptz)) kept",
             nativeQuery = true)
-    long keep(
+    List<UUID> keep(
             @Param("workspaceId") long workspaceId,
             @Param("ids") UUID[] ids,
             @Param("locators") String[] locators,
@@ -68,17 +71,6 @@ interface FeedbackCopyLocationRepository extends Repository<FeedbackCopyLocation
             value = "SELECT public.delete_feedback_copy_locations(:workspaceId, CAST(:cutoff AS timestamptz))",
             nativeQuery = true)
     long deleteUntil(@Param("workspaceId") long workspaceId, @Param("cutoff") Instant cutoff);
-
-    /** Every place of a workspace, for its purge. */
-    @Query(
-            value = "SELECT public.delete_feedback_copy_locations(:workspaceId, CAST('infinity' AS timestamptz))",
-            nativeQuery = true)
-    long deleteWorkspace(@Param("workspaceId") long workspaceId);
-
-    /** Moves the places of an unclaimed account to the account that claimed it. */
-    @WorkspaceAgnostic("A person's account is absorbed in every workspace at once")
-    @Query(value = "SELECT public.absorb_feedback_copy_locations(:unclaimed, :claimed)", nativeQuery = true)
-    long absorb(@Param("claimed") long claimedAccountId, @Param("unclaimed") long unclaimedAccountId);
 
     @WorkspaceAgnostic("Retention selects only the workspace ids of locations whose retention period has passed")
     @Query(

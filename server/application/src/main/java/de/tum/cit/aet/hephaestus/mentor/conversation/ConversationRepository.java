@@ -169,8 +169,8 @@ public interface ConversationRepository extends JpaRepository<Conversation, UUID
     int clearSlackIdentitiesByWorkspaceId(@Param("workspaceId") Long workspaceId);
 
     /**
-     * Deletes the conversations of a purged workspace, with their entries and turns, of every person, through the owner
-     * function {@code person_row_sweep}.
+     * Deletes the conversations of a purged workspace, with their entries and turns, of every person, and the kept places
+     * of its deleted feedback copies, through the owner function {@code person_row_sweep}.
      *
      * @return how many rows it deleted
      */

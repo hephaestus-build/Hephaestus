@@ -47,9 +47,6 @@ public interface FeedbackErasure {
     /** {@link #requireAcknowledged} for all feedback of the workspace. It refuses to run without a transaction. */
     void requireWorkspaceAcknowledged(long workspaceId);
 
-    /**
-     * Deletes all feedback of the workspace and the kept places of its deleted copies, and returns the feedback rows
-     * deleted. It refuses to run without a transaction.
-     */
+    /** Deletes all feedback of the workspace and returns the rows deleted. It refuses to run without a transaction. */
     int deleteWorkspaceFeedback(long workspaceId);
 }

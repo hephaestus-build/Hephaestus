@@ -18,8 +18,9 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Where the copies of feedback are outside Hephaestus. A delete of feedback takes its copy rows, but a comment on the
  * work or a Slack reply stays with its provider. So each delete first keeps these places for the people whose erasure
- * must ask for their removal (#5584). A place ends when the erasure of its person resolved it, with its workspace, or
- * after one more feedback retention period.
+ * must ask for their removal (#5584). A place ends when the erasure of its person resolved it, or after one more feedback
+ * retention period. {@code person_row_sweep} deletes the places of a purged workspace, and gives those of an unclaimed
+ * account to the account that claims it.
  */
 @Component
 @ConditionalOnServerRole
@@ -74,21 +75,22 @@ public class FeedbackCopyLocations {
 
     /**
      * Keeps the places of these copies, in the transaction that deletes them. Call it before that transaction redacts
-     * an answer: the rows that name a Slack reply lose its message then.
+     * an answer: the rows that name a Slack reply lose its message then. Returns the copies whose places it kept. A copy
+     * that another delete took since is not one of them, because that delete kept its place.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void keep(long workspaceId, Collection<UUID> copyIds) {
-        keepLocations(workspaceId, copyIds);
+    public List<UUID> keep(long workspaceId, Collection<UUID> copyIds) {
+        return keepLocations(workspaceId, copyIds);
     }
 
-    private void keepLocations(long workspaceId, Collection<UUID> copyIds) {
+    private List<UUID> keepLocations(long workspaceId, Collection<UUID> copyIds) {
         var outside = new LinkedHashMap<UUID, String>();
         places(workspaceId, copyIds).forEach((copy, place) -> {
             String locator = place.locator();
             if (locator != null) outside.put(copy, locator);
         });
-        if (outside.isEmpty()) return;
-        rows.keep(
+        if (outside.isEmpty()) return List.of();
+        return rows.keep(
                 workspaceId,
                 outside.keySet().toArray(UUID[]::new),
                 outside.values().toArray(String[]::new),
@@ -108,10 +110,5 @@ public class FeedbackCopyLocations {
     /** Ends the places recorded by the cutoff before this run keeps any new ones. */
     public void deleteExpired(long workspaceId, Instant cutoff) {
         rows.deleteUntil(workspaceId, cutoff);
-    }
-
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void deleteWorkspace(long workspaceId) {
-        rows.deleteWorkspace(workspaceId);
     }
 }
