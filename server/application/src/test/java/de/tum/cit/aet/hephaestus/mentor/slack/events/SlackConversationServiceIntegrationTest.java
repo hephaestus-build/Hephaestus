@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.consumer.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.consumer.IntegrationPoisonHandler;
 import de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventConsumerProperties;
 import de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventStore;
+import de.tum.cit.aet.hephaestus.connections.consumer.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.handler.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
@@ -390,7 +391,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 Map.of(),
                 payload);
         assertThat(providerEvents.store(List.of(arrival))).isOne();
-        return providerEvents.claim(Duration.ofMinutes(2)).orElseThrow();
+        return StoredEventHandling.claim(providerEvents, Duration.ofMinutes(2)).orElseThrow();
     }
 
     private void dispatchDm(ProviderEventStore.Claimed claimed) {
@@ -417,7 +418,8 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     private ProviderEventStore.Claimed claimRetry(long eventId) {
         assertThat(jdbc.update("UPDATE provider_event SET available_at = clock_timestamp() WHERE id = ?", eventId))
                 .isOne();
-        var retry = providerEvents.claim(Duration.ofMinutes(2)).orElseThrow();
+        var retry =
+                StoredEventHandling.claim(providerEvents, Duration.ofMinutes(2)).orElseThrow();
         assertThat(retry.id()).isEqualTo(eventId);
         return retry;
     }
@@ -702,7 +704,8 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(providerEvents.store(List.of(arrival))).isOne();
         assertThat(providerEvents.store(List.of(arrival))).isZero();
 
-        var claimed = providerEvents.claim(Duration.ofMinutes(2)).orElseThrow();
+        var claimed =
+                StoredEventHandling.claim(providerEvents, Duration.ofMinutes(2)).orElseThrow();
         assertThat(claimed.workspaceId()).isEqualTo(workspace.getId());
         assertThat(claimed.event().payload()).isEqualTo(payload);
         assertThat(jdbc.queryForObject("SELECT state FROM provider_event WHERE id=?", String.class, claimed.id()))

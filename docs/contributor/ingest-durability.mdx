@@ -48,7 +48,21 @@ One scope is one resource of one workspace, such as a repository or a Slack chan
 Order is serial per scope, in row id order, not provider event time.
 All installation events share one scope.
 
-`ProviderEventRepository.claim` leases the oldest due QUEUED row:
+Each server reserves a local slot before the next claimer can select an event.
+With two or more slots, the last slot stays free for another active provider if the server can handle that provider.
+The server keeps a separate round for each provider.
+It first skips workspaces that had a turn with that provider in this round.
+If all eligible workspaces had a turn, the next claim starts a new round for its provider only.
+With one slot, the server also rotates providers.
+
+Each round skips workspaces that already hold a quarter of the configured slots (at least one).
+The claim counts leases across all servers. Concurrent servers can each see the same count and exceed that share.
+If no eligible event remains in a new round, the server repeats the claim without the workspace limit.
+Each attempt uses the queue order of the `idx_provider_event_queued` index.
+Installation events have no workspace and use their own scope.
+A server from before this change can exceed the limit during a rolling update. The row lock and lease epoch still apply.
+
+Within that order, `ProviderEventRepository.claim` leases the oldest due QUEUED row:
 
 - of an ACTIVE workspace, or of the installation, or a removal notice of a SUSPENDED workspace;
 - whose scope has no LEASED row;

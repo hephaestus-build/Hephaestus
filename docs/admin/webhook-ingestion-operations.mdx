@@ -24,7 +24,10 @@ A delivery that arrives again with the same identifier adds no event:
 
 Each server claims due events from the inbox.
 A workspace handles the events of one resource, such as a repository or a Slack channel, one at a time and in arrival order.
+
 `server.inboxClaimers` sets how many events one server handles at once. The default is 8.
+With more than one active provider, the server keeps one slot for a different provider.
+With one slot, the server takes turns across providers and workspaces. With zero slots, it claims no events.
 [Replay a failed webhook event](./webhook-replay.mdx) gives the retries, the dead letters and their replay.
 
 ## Receiver answers
@@ -129,6 +132,7 @@ The server exports these meters on its private management listener.
 | `integration.consumer.poison` | counter | Events that became dead letters, by `kind`. | None |
 | `integration.consumer.newest_dead.timestamp_seconds` | gauge (s) | Unix time when the newest dead letter in the inbox ended, by `provider`. 0 when there is none. | `HephaestusConsumerPoison` |
 | `integration.message.dropped` | counter | Attempts that the write fence stopped, by `kind` and `reason`: `erased-during-processing` or `lease-lost`. | None |
+| `integration.consumer.inbox.claim.failures` | counter | Claims that failed before handling, including a database timeout. An empty queue does not count. | `HephaestusProviderEventsWaiting` alerts on the resulting delay. |
 | `integration.consumer.inbox.retention.failures` | counter | Retention passes that failed. | `HephaestusInboxRetentionFailing` |
 | `webhook.unhandled` | counter | Verified deliveries skipped because no handler reads them, by `provider` and `event_type`. Unknown event names count as `other`. | None |
 | `github.app.subscription.drift` | gauge | Count of the App's extra or missing event subscriptions, by `change`. Shows NaN until the first successful check and keeps the last result if a check fails. | `HephaestusGitHubAppSubscriptionDrift` |

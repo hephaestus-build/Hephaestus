@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.consumer;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.handler.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.metrics.InboxMetrics;
 import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.Counter;
@@ -53,10 +54,14 @@ public class IntegrationMessageMeters {
     private final MeterRegistry registry;
     private final Clock clock;
     private final Counter retentionFailures;
+    private final Counter claimFailures;
 
     public IntegrationMessageMeters(MeterRegistry registry, Clock clock) {
         this.registry = registry;
         this.clock = clock;
+        this.claimFailures = Counter.builder(InboxMetrics.CLAIM_FAILURES)
+                .description("Provider event claims that failed before handling")
+                .register(registry);
         this.retentionFailures = Counter.builder(IntegrationCoreMetrics.INBOX_RETENTION_FAILURES)
                 .description("Provider event retention passes that failed")
                 .register(registry);
@@ -64,6 +69,10 @@ public class IntegrationMessageMeters {
         for (IntegrationKind kind : IntegrationKind.values()) {
             processTimer(kind.name().toLowerCase(Locale.ROOT), Outcome.TIMED_OUT);
         }
+    }
+
+    void claimFailed() {
+        claimFailures.increment();
     }
 
     /** One failed retention pass; the next pass deletes what this one left. */

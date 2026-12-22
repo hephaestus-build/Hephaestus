@@ -2,17 +2,32 @@ package de.tum.cit.aet.hephaestus.connections.consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.handler.IntegrationMessageHandler;
+import de.tum.cit.aet.hephaestus.connections.handler.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.metrics.InboxMetrics;
+import de.tum.cit.aet.hephaestus.connections.spi.ProcessedEvents;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataAccessResourceFailureException;
 
 class ProviderEventClaimersTest extends BaseUnitTest {
 
@@ -20,6 +35,49 @@ class ProviderEventClaimersTest extends BaseUnitTest {
     private final ProviderEventNotifications notifications = new ProviderEventNotifications();
     private final ProviderEventClaimers claimers =
             new ProviderEventClaimers(consumer, notifications, ProviderEventConsumerPropertiesFixture.defaults());
+
+    @Test
+    void shouldCountOnlyFailedClaimsAndFreeTheSlotWhenRecordingTheOutcomeFails() {
+        var store = mock(ProviderEventStore.class);
+        var dispatcher = mock(IntegrationMessageDispatcher.class);
+        String subject = "github.?.?.installation";
+        when(dispatcher.dispatch(subject)).thenReturn(Optional.of(mock(IntegrationMessageHandler.class)));
+        var event = new ProviderEventStore.Claimed(
+                12L, null, new ProviderEvent(subject, Map.of(), new byte[0], Instant.EPOCH), 1, 0, 3, null);
+        var failure = new DataAccessResourceFailureException("database unavailable");
+        when(store.claim(any(), eq(1), eq(""), any(), anyMap()))
+                .thenThrow(failure)
+                .thenReturn(Optional.of(new ProviderEventStore.Assignment("github", event, true)))
+                .thenReturn(Optional.empty());
+        when(store.complete(12L, 3)).thenThrow(failure);
+        var registry = new SimpleMeterRegistry();
+        var clock = Clock.systemUTC();
+        var worker = new ProviderEventConsumer(
+                store,
+                dispatcher,
+                List.of(),
+                DeliveryInboxes.passthrough(),
+                mock(IntegrationPoisonHandler.class),
+                EventTraceContexts.none(),
+                new IntegrationMessageMeters(registry, clock),
+                mock(ProcessedEvents.class),
+                notifications,
+                ProviderEventConsumerPropertiesFixture.defaults(),
+                mock(ApplicationEventPublisher.class),
+                clock);
+        try {
+            assertThat(worker.claimAndHandle()).isFalse();
+            assertThat(worker.claimAndHandle()).isTrue();
+            assertThat(worker.claimAndHandle()).isFalse();
+            assertThat(registry.get(InboxMetrics.CLAIM_FAILURES).counter().count()).isOne();
+            verify(store).complete(12L, 3);
+            // With two slots, a leaked GitHub reservation would exclude GitHub from the third call.
+            verify(store, times(3)).claim(any(), eq(1), eq(""), any(), anyMap());
+        } finally {
+            worker.close();
+            registry.close();
+        }
+    }
 
     @Test
     void shouldClaimOnEachThreadUntilStoppedAndClaimAgainAfterARestart() throws InterruptedException {

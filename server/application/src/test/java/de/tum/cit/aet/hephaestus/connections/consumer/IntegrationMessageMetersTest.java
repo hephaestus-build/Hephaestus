@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.consumer;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.connections.handler.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.metrics.InboxMetrics;
 import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -24,6 +25,14 @@ class IntegrationMessageMetersTest extends BaseUnitTest {
 
     private static ProviderEvent stored(Duration waited) {
         return new ProviderEvent("github.acme.repo.issues", Map.of(), new byte[0], NOW.minus(waited));
+    }
+
+    @Test
+    void shouldCountTheFirstFailedClaimAfterStartup() {
+        var failures = registry.get(InboxMetrics.CLAIM_FAILURES).counter();
+        assertThat(failures.count()).isZero();
+        meters.claimFailed();
+        assertThat(failures.count()).isOne();
     }
 
     @Test
