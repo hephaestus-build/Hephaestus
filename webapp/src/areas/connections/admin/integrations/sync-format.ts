@@ -29,7 +29,7 @@ import { asDate } from "@/lib/dates";
  *   staleness without competing with the sub-second freshness the hints already provide.
  * - **Healthy stream, idle →** no per-query interval. `useSyncEvents` refreshes the section every
  *   60s while visible, including catalogs that a connection change updates. That backstop also
- *   removals a hint missed while the browser stream stays healthy.
+ *   repairs a hint missed while the browser stream stays healthy.
  * - **`livePushUnavailable` →** polling *is* the freshness channel, so pay the full 5s/60s.
  */
 export function syncPollInterval(

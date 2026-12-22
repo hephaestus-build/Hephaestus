@@ -110,7 +110,7 @@ export const CredentialRefused = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("GitLab no longer accepts this token")).toBeVisible();
-		await expect(canvas.getByText(/enter a new token under personal access token/iu)).toBeVisible();
+		await expect(canvas.getByText(/enter a new token under access token/iu)).toBeVisible();
 		await expect(canvas.getByRole("status")).toHaveTextContent(/Found 2 days ago/u);
 	},
 });
@@ -195,7 +195,7 @@ export const CredentialUnreadableForOperator = meta.story({
 	},
 });
 
-/** Slack is turned off, so the page has no Reconnect: the notice says when a removal is possible. */
+/** Slack is turned off, so the page has no Reconnect: the notice says when a repair is possible. */
 export const CredentialRefusedWhileNotEnabled = meta.story({
 	args: {
 		notEnabled: true,

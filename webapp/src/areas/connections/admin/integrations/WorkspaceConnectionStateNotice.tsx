@@ -26,7 +26,7 @@ export interface WorkspaceConnectionStateNoticeProps {
 	/** The integration as the admin knows it — "Slack", "GitHub", "Outline". */
 	displayName: string;
 	/**
-	 * This instance has turned the integration off, so no removal is possible yet. The caller shows who can
+	 * This instance has turned the integration off, so no repair is possible yet. The caller shows who can
 	 * enable it.
 	 */
 	notEnabled?: boolean;
@@ -56,7 +56,7 @@ export function WorkspaceConnectionStateNotice({
 					{definitionFor(PROBLEM_ICON, problem.type, <CircleAlertIcon />)}
 					<AlertTitle>{problemCopy.title}</AlertTitle>
 					<AlertDescription>
-						{problemCopy.happened} {problemCopy.removal} {problemCopy.afterwards}
+						{problemCopy.happened} {problemCopy.repair} {problemCopy.afterwards}
 						{problem.since && (
 							<>
 								{" "}

@@ -42,7 +42,7 @@ function isSyncEventScope(value: unknown): value is SyncEventScope {
 	return typeof value === "string" && Object.hasOwn(SYNC_EVENT_SCOPES, value);
 }
 
-/** Drops malformed hints; the section's REST backstop removals a missed invalidation. */
+/** Drops malformed hints; the section's REST backstop repairs a missed invalidation. */
 function parseHint(payload: string): SyncEventHint | undefined {
 	let decoded: unknown;
 	try {

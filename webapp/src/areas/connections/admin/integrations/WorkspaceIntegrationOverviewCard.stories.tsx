@@ -269,7 +269,7 @@ export const CredentialExpiring = meta.story({
 	},
 });
 
-/** The removal is at GitHub, so the card keeps its plain link to the page. */
+/** The repair is at GitHub, so the card keeps its plain link to the page. */
 export const ProviderSuspended = meta.story({
 	args: {
 		entry: {
