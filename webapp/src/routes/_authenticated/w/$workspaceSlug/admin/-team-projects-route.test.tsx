@@ -451,6 +451,7 @@ describe("team projects admin page", () => {
 			const address = `${window.location.origin}/join/acme#made-up-token`;
 			const link = await screen.findByRole("textbox", { name: "Join link" }, ROUTE_RENDER_WAIT);
 			expect(link.getAttribute("value")).toBe(address);
+			expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Join link" }));
 			screen.getByText(/Stops working on 31 December 2026\./u);
 
 			await user.click(screen.getByRole("button", { name: "Copy link of Team Wayfinding" }));
@@ -487,7 +488,62 @@ describe("team projects admin page", () => {
 				ROUTE_RENDER_WAIT,
 			);
 			expect(revoked).toStrictEqual([WAYFINDING.id]);
+			expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Join link" }));
 			expect(screen.queryByRole("textbox", { name: "Join link" })).toBeNull();
+		});
+
+		it("keeps focus in the section when the admin moves on while the revoke runs", async () => {
+			const user = userEvent.setup();
+			const links = new Map([[WAYFINDING.id, LINK]]);
+			serveAcme({ mentorOn: true, teams: [WAYFINDING], members: [[ADA]], links });
+			const answered = deferred();
+			server.use(
+				http.delete(`${TEAMS}/:teamId/join-link`, async () => {
+					await answered.promise;
+					links.clear();
+					return new HttpResponse(null, { status: 204 });
+				}),
+			);
+			renderRouteAt(PATH);
+			const revoke = await screen.findByRole(
+				"button",
+				{ name: "Revoke link of Team Wayfinding" },
+				ROUTE_RENDER_WAIT,
+			);
+			await user.click(revoke);
+			await user.click(await screen.findByRole("button", { name: "Revoke link" }));
+			await waitFor(() => expect(document.activeElement).toBe(revoke));
+
+			await user.tab({ shift: true });
+			expect(document.activeElement).toBe(
+				screen.getByRole("button", { name: "Copy link of Team Wayfinding" }),
+			);
+			answered.resolve();
+
+			await screen.findByRole(
+				"button",
+				{ name: "Create join link for Team Wayfinding" },
+				ROUTE_RENDER_WAIT,
+			);
+			expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Join link" }));
+		});
+
+		it("keeps focus in the section when a retry loads the link", async () => {
+			const user = userEvent.setup();
+			const links = new Map([[WAYFINDING.id, LINK]]);
+			serveAcme({ mentorOn: true, teams: [WAYFINDING], members: [[ADA]], links });
+			server.use(
+				http.get(
+					`${TEAMS}/:teamId/join-link`,
+					() => HttpResponse.json({ status: 500, title: "Internal Server Error" }, { status: 500 }),
+					{ once: true },
+				),
+			);
+			renderRouteAt(PATH);
+			await user.click(await screen.findByRole("button", { name: "Retry" }, ROUTE_RENDER_WAIT));
+
+			await screen.findByRole("textbox", { name: "Join link" }, ROUTE_RENDER_WAIT);
+			expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Join link" }));
 		});
 
 		it("keeps the link on the page when the server refuses to revoke it", async () => {
