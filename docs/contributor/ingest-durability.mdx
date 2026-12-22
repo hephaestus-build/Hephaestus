@@ -63,8 +63,8 @@ All installation events share one scope.
 Each server reserves a local slot before the next claimer can select an event.
 With two or more slots, the last slot stays free for another active provider if the server can handle that provider.
 The server first skips workspaces that already had a turn with the same provider in this round.
-When all eligible workspaces have had a turn, a new round starts for all providers that can use the slot.
-A provider excluded from a reserved slot keeps its turns.
+When all eligible workspaces have had a turn, a new round starts for the provider of the next event and for all others.
+A provider that already holds all slots but one keeps its turns, unless the next event is its own.
 With one slot, the server rotates providers and starts a new round only for the selected provider.
 
 Each round skips workspaces that already hold a quarter of the configured slots (at least one).
