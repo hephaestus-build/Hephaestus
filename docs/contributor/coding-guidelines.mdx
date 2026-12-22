@@ -79,6 +79,30 @@ These guidelines keep every service aligned. Keep changes focused. Mention any d
   `HttpDtoArchitectureTest` rejects `Optional<T>` because the generated client can treat the value as required.
 - Run `vp run gate:java-nullness` for the policy check and `cd server && ./gradlew :application:testClasses` for compiler analysis.
 
+### Request budgets
+
+An operation that is open to anyone or that is costly declares its limit on the controller method.
+`@RateLimited` names a budget from `RateLimit`. `@RateLimitExempt` gives the reason why the operation needs none.
+`RateLimitByDefaultArchTest` fails if such an operation has neither.
+The test takes an operation as costly in each of these cases:
+
+- It answers 202.
+- It builds a file.
+- Its code can reach a call to a remote system, start a run of the agent, or request a review.
+- It creates, changes or starts a batch or a schedule of reviews.
+
+The test does not follow the services of Work that answer from the stored copy of a repository. `NOT_FOLLOWED` in the test lists them.
+If a new operation stores work that a scheduled job does later, add its service method to `isCostly` in the test. The test cannot see that work by itself.
+
+Use the budget that fits the cost.
+Operations with the same budget spend it together, so a person cannot start the same work twice as often from a second screen.
+
+Add a budget only when no existing one fits. A new budget needs its record component in `AuthRateLimitProperties` and its values in `application.yml`.
+Each budget also says whom it counts, and what happens to a request while the database cannot answer.
+Refuse the request if the work costs money or reads personal data. Let it pass if a refusal keeps people from signing in or from deleting their account.
+
+Endpoints under `/internal/` are not in this rule, because the gateway of the sandboxes limits each run.
+
 ### Safe workflows
 
 - Configuration overrides stay in `application-*.yml`. Do not commit `application-local.yml`.

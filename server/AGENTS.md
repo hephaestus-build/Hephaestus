@@ -151,6 +151,8 @@ Never write cleanup that another test depends on having run.
   No staff route returns a person's private content: `StaffRoutesReturnNoPrivateContentTest` enforces it,
   and `docs/contributor/instance-admin.mdx` § Support shares has its one exception. Admin mutations declare
   `@Audited` or `@AuditExempt` — an ArchUnit rule enforces it.
+- An open or costly operation declares `@RateLimited` or `@RateLimitExempt`.
+  `docs/contributor/coding-guidelines.mdx` § Request budgets says which operations are costly.
 - Express lifecycle transitions as HTTP methods (`PATCH /workspaces/{slug}/status`), not RPC verbs.
 - Every error is an RFC-7807 `ProblemDetail` produced by a `@RestControllerAdvice` — the rules are in
   `docs/contributor/api-error-handling.mdx`.

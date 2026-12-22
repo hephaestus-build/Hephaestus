@@ -1003,6 +1003,23 @@ A failed sample keeps the last values.
 | `action_work_copy_blocked_lanes` | Gauge | none | Work targets with a due post or edit held by an uncertain write |
 | `action_work_copy_oldest_blocked_seconds` | Gauge | none | Seconds since the oldest uncertain write that holds a due post or edit. Zero when no post or edit waits for proof |
 
+## Request limit metrics
+
+Hephaestus limits how often one account or one address can use an operation that is open to anyone or that starts costly work.
+A request above the limit gets status 429 and a `Retry-After` header.
+
+| Prometheus name | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `auth_ratelimit_blocked_total` | Counter | `bucket` | Requests refused above a limit. `bucket` names the limit, for example `review-request` or `provider-call` |
+
+The operations of one `bucket` share its limit.
+Two of them can meet normal use of a large instance:
+
+- `open-request` counts requests that need no sign-in, such as the list of sign-in options. A sign-in spends three of them. Before the sign-in, everyone behind one address shares the limit, such as a lecture hall. The default is 1200 requests a minute (`HEPHAESTUS_RATE_LIMIT_OPEN_REQUEST_*`).
+- `provider-call` counts the requests of one account that ask GitHub, GitLab, Slack, Outline, an identity provider or the mail server. The default is 300 in 10 minutes (`HEPHAESTUS_RATE_LIMIT_PROVIDER_CALL_*`).
+
+If one of them rises while people work normally, raise its capacity.
+
 ## Editor session metrics
 
 | Prometheus name | Type | Labels | Meaning |
