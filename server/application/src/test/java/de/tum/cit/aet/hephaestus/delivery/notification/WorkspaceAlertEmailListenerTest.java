@@ -33,6 +33,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-09-13T12:00:00Z");
@@ -94,15 +95,8 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
 
     @Test
     void shouldSendToTheCurrentSubscribedWorkspaceOwnerWithUnsubscribeHeaders() {
-        when(attention.isCurrent(change)).thenReturn(true);
-        when(subscriptions.unsubscribeToken(42L, NotificationSubscriptionKind.WORKSPACE_ALERTS, NOW))
-                .thenReturn(Optional.of("token"));
-        when(contacts.activeVerifiedPrimaryEmail(42L)).thenReturn(Optional.of("admin@example.org"));
-        when(memberships.membershipsForAccount(42L))
-                .thenReturn(List.of(new AccountMembershipQuery.MembershipView(7L, "owned", "Owned", Role.OWNER)));
-        when(links.url("token")).thenReturn("https://example.org/unsubscribe/token");
-        when(links.confirmationUrl("token")).thenReturn("https://example.org/unsubscribe/token/confirm");
-        when(emails.configured()).thenReturn(true);
+        slackConnection(IntegrationState.UNINSTALLED);
+        readyToSend(change);
         EmailMessage message = sent(listener.prepare(new WorkspaceAlertEmailRequested(change, 42L)));
         assertThat(message.to()).isEqualTo("admin@example.org");
         assertThat(message.unsubscribeUrl()).isEqualTo("https://example.org/unsubscribe/token");
@@ -115,29 +109,35 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
                 .contains("Slack", ">Owned</span>", "href=\"https://hephaestus.example/w/owned/admin/settings\"");
     }
 
-    @Test
-    void shouldNotSayThatDataWasErasedWhileTheSlackConnectionIsActive() {
-        when(attention.isCurrent(change)).thenReturn(true);
-        when(connections.findByWorkspaceId(7L))
-                .thenReturn(List.of(new ConnectionQueries.ConnectionView(
-                        3L,
-                        IntegrationKind.SLACK,
-                        IntegrationState.ACTIVE,
-                        new ConnectionConfig.SlackConfig("T1", "Acme", null, Set.of()),
-                        "T1",
-                        "Acme")));
-        when(subscriptions.unsubscribeToken(42L, NotificationSubscriptionKind.WORKSPACE_ALERTS, NOW))
-                .thenReturn(Optional.of("token"));
-        when(contacts.activeVerifiedPrimaryEmail(42L)).thenReturn(Optional.of("admin@example.org"));
-        when(memberships.membershipsForAccount(42L))
-                .thenReturn(List.of(new AccountMembershipQuery.MembershipView(7L, "owned", "Owned", Role.OWNER)));
-        when(links.url("token")).thenReturn("https://example.org/unsubscribe/token");
-        when(links.confirmationUrl("token")).thenReturn("https://example.org/unsubscribe/token/confirm");
-        when(emails.configured()).thenReturn(true);
+    @ParameterizedTest
+    @EnumSource(
+            value = IntegrationState.class,
+            names = {"ACTIVE", "SUSPENDED"})
+    void shouldNotSayThatDataWasErasedBeforeTheSlackConnectionEnds(IntegrationState state) {
+        readyToSend(change);
+        slackConnection(state);
 
         EmailMessage message = sent(listener.prepare(new WorkspaceAlertEmailRequested(change, 42L)));
 
         assertThat(message.text()).contains("Connect Slack again").doesNotContain("deleted");
+    }
+
+    @Test
+    void shouldNameTheReasonsForWhichOutlineRefusesAKey() {
+        var event = new IntegrationAttentionChangedEvent(
+                3L,
+                7L,
+                IntegrationKind.OUTLINE,
+                IntegrationAttentionChangedEvent.Problem.CREDENTIAL_REVOKED,
+                false,
+                1L,
+                NOW);
+        readyToSend(event);
+
+        assertThat(sent(listener.prepare(new WorkspaceAlertEmailRequested(event, 42L)))
+                        .text())
+                .contains("Outline no longer accepts the API key", "suspended its owner")
+                .doesNotContain("revoked");
     }
 
     @ParameterizedTest
@@ -160,6 +160,29 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
         when(emails.configured()).thenReturn(true);
         EmailMessage message = sent(listener.prepare(new WorkspaceAlertEmailRequested(event, 42L)));
         assertThat(message.text()).contains("GitLab", description).doesNotContain("glpat-");
+    }
+
+    private void readyToSend(IntegrationAttentionChangedEvent event) {
+        when(attention.isCurrent(event)).thenReturn(true);
+        when(subscriptions.unsubscribeToken(42L, NotificationSubscriptionKind.WORKSPACE_ALERTS, NOW))
+                .thenReturn(Optional.of("token"));
+        when(contacts.activeVerifiedPrimaryEmail(42L)).thenReturn(Optional.of("admin@example.org"));
+        when(memberships.membershipsForAccount(42L))
+                .thenReturn(List.of(new AccountMembershipQuery.MembershipView(7L, "owned", "Owned", Role.OWNER)));
+        when(links.url("token")).thenReturn("https://example.org/unsubscribe/token");
+        when(links.confirmationUrl("token")).thenReturn("https://example.org/unsubscribe/token/confirm");
+        when(emails.configured()).thenReturn(true);
+    }
+
+    private void slackConnection(IntegrationState state) {
+        when(connections.findByWorkspaceId(7L))
+                .thenReturn(List.of(new ConnectionQueries.ConnectionView(
+                        3L,
+                        IntegrationKind.SLACK,
+                        state,
+                        new ConnectionConfig.SlackConfig("T1", "Acme", null, Set.of()),
+                        "T1",
+                        "Acme")));
     }
 
     private static EmailMessage sent(Prepared prepared) {

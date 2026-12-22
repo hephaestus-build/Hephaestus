@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -64,6 +66,21 @@ class ConnectionTest extends BaseUnitTest {
         // The App connection runs on its installation, not on the stored blob.
         assertThat(app.credentialsUnreadableSince()).isNull();
         assertThat(app.getCredentialsRotationFailedAt()).isEqualTo(failedAt);
+    }
+
+    @Test
+    void shouldForgetAProblemOnlyWhenTheConnectionEnds() {
+        Connection connection = connection();
+        connection.transitionTo(IntegrationState.ACTIVE, "INITIATE", null);
+        connection.changeAttention(Problem.CREDENTIAL_REVOKED);
+
+        connection.transitionTo(IntegrationState.SUSPENDED, "SUSPEND", null);
+        assertThat(connection.getAttentionProblem()).isEqualTo(Problem.CREDENTIAL_REVOKED);
+        assertThat(connection.getAttentionRevision()).isEqualTo(1);
+
+        connection.transitionTo(IntegrationState.UNINSTALLED, "DISCONNECT", null);
+        assertThat(connection.getAttentionProblem()).isNull();
+        assertThat(connection.getAttentionRevision()).isEqualTo(2);
     }
 
     private static Connection connection() {

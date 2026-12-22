@@ -690,8 +690,11 @@ The Slack errors `token_revoked` and `account_inactive` mean that the token has 
 Hephaestus then asks Slack once more, and disconnects Slack if Slack confirms it.
 A disconnected connection does not count.
 If Hephaestus cannot finish this check, the connection counts as refused, and the next refused call starts the check again.
+While a restore [holds sends](./reconcile-after-restore), Hephaestus does not start the check, because the restored token can be an old one.
+The connection then counts as refused.
 
-The count goes down when an admin replaces the credential, or when the provider accepts it again.
+The count goes down when an admin replaces the credential.
+For GitLab, Slack and Outline, it also goes down when the provider accepts the credential again.
 
 `HephaestusConnectionCredentialRefused` reads `credential_revoked`.
 The [alert response](./production-operations-runbook#alert-response) states the action.

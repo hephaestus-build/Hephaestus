@@ -1304,8 +1304,9 @@ public class SlackMessageService implements CapabilityImplementation, AutoClosea
     }
 
     /**
-     * The Web API under a stored token of the workspace. Every call reports what Slack says about the token. Only the
-     * reads of a restore use the plain client: the stored state can be older than the token that Slack accepts now.
+     * The Web API under a stored token of the workspace. Every call reports what Slack says about the token. {@link
+     * #readRestoreMessages} and the reads of a delivery key's destination use the plain client. A restore check can
+     * report here, but no answer ends the connection while the restore holds sends.
      */
     private MethodsClient methods(long workspaceId, String token) {
         return SlackSendFence.reporting(slack, answer -> tokenAnswers.answered(workspaceId, token, answer))

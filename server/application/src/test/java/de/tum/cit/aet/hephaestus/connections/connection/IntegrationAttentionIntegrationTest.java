@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService.TransitionRequest;
 import de.tum.cit.aet.hephaestus.connections.events.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
@@ -28,6 +29,9 @@ class IntegrationAttentionIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private ConnectionRepository connections;
+
+    @Autowired
+    private ConnectionService connectionService;
 
     @Autowired
     private CredentialBundleConverter converter;
@@ -134,6 +138,30 @@ class IntegrationAttentionIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(changes).hasSize(2).noneMatch(IntegrationAttentionChangedEvent::recovered);
         assertThat(attention.isCurrent(changes.getFirst())).isFalse();
         assertThat(attention.isCurrent(changes.getLast())).isTrue();
+    }
+
+    @Test
+    void shouldWithdrawAWaitingWarningWithoutARecoveryWhenAnAdminDisconnects() {
+        Connection connection = active(IntegrationKind.SLACK);
+        long workspace = connection.getWorkspace().getId();
+        long id = connection.getId();
+        attention.observeCredential(IntegrationKind.SLACK, workspace, "stored", true);
+
+        connectionService.transition(
+                connection,
+                TransitionRequest.byAccount(
+                        IntegrationState.UNINSTALLED,
+                        "DISCONNECT",
+                        "ADMIN",
+                        null,
+                        UUID.randomUUID().toString(),
+                        null));
+
+        var changes =
+                events.of(IntegrationAttentionChangedEvent.class, IntegrationAttentionChangedEvent::connectionId, id);
+        assertThat(changes).hasSize(1);
+        assertThat(attention.isCurrent(changes.getFirst())).isFalse();
+        assertThat(problem(connection)).isNull();
     }
 
     private IntegrationAttentionChangedEvent.@Nullable Problem problem(Connection connection) {

@@ -312,6 +312,8 @@ public class Connection {
         state = next;
         stateReason = reason;
         lifecycleGeneration++;
+        // Nobody can solve a problem of an ended connection, and a waiting alert would name the wrong cause.
+        if (next == IntegrationState.UNINSTALLED && attentionProblem != null) changeAttention(null);
     }
 
     public void setConfig(ConnectionConfig config) {

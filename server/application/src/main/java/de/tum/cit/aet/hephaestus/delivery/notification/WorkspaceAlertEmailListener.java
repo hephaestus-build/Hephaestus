@@ -36,6 +36,9 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
     private static final String SLACK_REFUSED =
             "Slack no longer accepts the access that Hephaestus has. Connect Slack again under Administration → Integrations.";
 
+    private static final String OUTLINE_REFUSED =
+            "Outline no longer accepts the API key that Hephaestus uses. The key was deleted or has expired, or Outline suspended its owner. Replace the key under Administration → Integrations.";
+
     // The data is erased when the connection ends.
     private static final String REMOVED_AND_ERASED =
             "Someone removed the Hephaestus app in Slack, or Slack revoked its access. Hephaestus deleted the messages, channels and conversations that it stored from Slack for this workspace, and the practice results and feedback that came from them. To use Slack again, connect it under Administration → Integrations.";
@@ -101,8 +104,8 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
         Tool tool = switch (change.kind()) {
             case GITHUB -> new Tool("GitHub", RECONNECT);
             case GITLAB -> new Tool("GitLab", RECONNECT);
-            case SLACK -> new Tool("Slack", isActive(change) ? SLACK_REFUSED : REMOVED_AND_ERASED);
-            case OUTLINE -> new Tool("Outline", RECONNECT);
+            case SLACK -> new Tool("Slack", hasEnded(change) ? REMOVED_AND_ERASED : SLACK_REFUSED);
+            case OUTLINE -> new Tool("Outline", OUTLINE_REFUSED);
             case FIGMA -> new Tool("Figma", RECONNECT);
         };
         String description = change.recovered()
@@ -141,9 +144,9 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
                 unsubscribeLinks.url(token.get())));
     }
 
-    private boolean isActive(IntegrationAttentionChangedEvent change) {
+    private boolean hasEnded(IntegrationAttentionChangedEvent change) {
         return connections.findByWorkspaceId(change.workspaceId()).stream()
                 .anyMatch(connection ->
-                        connection.id() == change.connectionId() && connection.state() == IntegrationState.ACTIVE);
+                        connection.id() == change.connectionId() && connection.state() == IntegrationState.UNINSTALLED);
     }
 }
