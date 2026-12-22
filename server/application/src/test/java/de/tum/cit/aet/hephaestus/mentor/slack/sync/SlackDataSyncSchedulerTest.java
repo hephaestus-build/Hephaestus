@@ -243,7 +243,9 @@ class SlackDataSyncSchedulerTest extends BaseUnitTest {
                 .thenReturn(new SlackChannelHistorySyncService.WorkspaceSyncSummary(2, 2, 0, 5L, 3, false, 0));
         var handle = mock(SyncJobHandle.class);
 
-        assertThat(scheduler.syncWorkspaceNow(binding(WS, CONNECTION_ID), handle).synced())
+        assertThat(scheduler
+                        .syncWorkspaceNow(binding(WS, CONNECTION_ID), handle)
+                        .synced())
                 .isEqualTo(2);
 
         verify(handle, never()).reportWarnings();

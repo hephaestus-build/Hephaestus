@@ -14,12 +14,14 @@ import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.drafting.ProductFeedbackDraftCalls;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmAdmissionService;
+import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudget;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -84,11 +86,12 @@ class ProbeCallLedgerTest extends BaseUnitTest {
         Instant databaseDeadline = Instant.parse("2026-01-01T00:00:15Z");
         when(recorder.recoveryDeadline(LlmModelProbeGateway.CALL_TIMEOUT)).thenReturn(databaseDeadline);
         UUID call = UUID.randomUUID();
-        when(recorder.open(any())).thenReturn(call);
+        when(recorder.lockInstallationBudget()).thenReturn(new LlmBudget.Choice(null, "UPGRADE"));
+        when(recorder.openInstallation(any(), any())).thenReturn(Optional.of(call));
         assertThat(ledger.open(route(), new ProxyCallLedger.Bound(80, 64L), "upstream-model", null))
                 .isEqualTo(call);
         var opened = ArgumentCaptor.forClass(LlmUsageRecorder.OpenCall.class);
-        verify(recorder).open(opened.capture());
+        verify(recorder).openInstallation(opened.capture(), any());
         assertThat(opened.getValue().settleAfter()).isEqualTo(databaseDeadline);
         assertThat(opened.getValue().appliedInstanceModelId()).isEqualTo(4L);
         assertThat(opened.getValue().workspaceId()).isNull();
@@ -102,6 +105,7 @@ class ProbeCallLedgerTest extends BaseUnitTest {
     void shouldRefuseBeforeOpeningTheCallWhenTheModelChangedAfterItsCredentialWasRead() {
         assertThatThrownBy(() -> ledger.open(route(), new ProxyCallLedger.Bound(80, 64L), "old-model", null))
                 .isInstanceOf(LlmModelUnavailableException.class);
-        verifyNoInteractions(recorder, runs, drafts);
+        verify(recorder).lockInstallationBudget();
+        verifyNoInteractions(runs, drafts);
     }
 }

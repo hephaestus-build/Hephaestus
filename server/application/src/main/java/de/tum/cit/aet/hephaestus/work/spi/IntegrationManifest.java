@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.spi.Capabilities;
 import de.tum.cit.aet.hephaestus.connections.spi.Capability;
 import java.util.Map;
 import java.util.Objects;
@@ -9,19 +10,19 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Per-kind capability declaration validated at server startup: every declared {@link Capability}
- * must have a matching SPI bean for the same {@link IntegrationKind}, or {@code IntegrationFrameworkBootstrap}
- * fails fast.
+ * What one provider's adapter can do. The build and the server's start refuse a declared {@link Capability} without an
+ * implementation, and an implementation without its declaration.
  *
- * <p>Capabilities describe plumbing — whether webhooks arrive, whether tokens refresh — and say nothing about
- * what the integration contributes to a practice review; that is the separate {@link #reviewContribution()}.
+ * <p>Capabilities say nothing about what the integration contributes to a practice review. That is the separate
+ * {@link #reviewContribution()}.
  */
 public interface IntegrationManifest {
     IntegrationKind kind();
 
     String displayName();
 
-    Set<Capability> declaredCapabilities();
+    /** The same for a disabled provider: {@link #enabled()} alone says whether this instance runs it. */
+    Capabilities capabilities();
 
     /**
      * A disabled vendor still declares its item kinds and events. Gate credential providers,

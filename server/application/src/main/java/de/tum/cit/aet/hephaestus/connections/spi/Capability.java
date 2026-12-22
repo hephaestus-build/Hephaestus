@@ -1,21 +1,20 @@
 package de.tum.cit.aet.hephaestus.connections.spi;
 
-import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
-
 /**
- * Capability set declared by per-kind {@link IntegrationManifest}. Practices declare
- * required capabilities; the UI gates on the workspace's union. Each declared
- * capability binds to a specific bean-wiring requirement enforced at startup by
- * {@code IntegrationFrameworkBootstrap}.
- *
- * <p>This enum is intentionally narrow: every value is backed by a shipped SPI.
+ * Something Hephaestus can do with a provider. An adapter declares each value as supported or missing in its
+ * {@link Capabilities}, and a {@link CapabilityImplementation} carries each supported one out.
  */
 public enum Capability {
-    /** Receives HTTP webhook events. */
+    /** A workspace connects and disconnects it through its {@link ConnectionStrategy}. */
+    CONNECT,
+    /** It reports changes through authenticated deliveries. */
     WEBHOOK_INGEST,
-    /** OAuth refresh tokens are minted via {@code TokenRefresher}. */
+    /** Hephaestus obtains or renews the workspace's token before it expires, with no action by an admin. */
     TOKEN_REFRESH,
-
+    /** Hephaestus posts feedback on the reviewed work. */
     FEEDBACK_DELIVERY,
+    /** Hephaestus anchors feedback to a line of the reviewed work. */
     INLINE_FEEDBACK,
+    /** Hephaestus writes messages in its conversations. */
+    MESSAGING,
 }

@@ -17,6 +17,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.hibernate.Session;
@@ -38,6 +39,9 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SlackBindings slack;
+
+    @Autowired
+    private ConnectionQueries.ActiveSources activeSources;
 
     @Autowired
     private SyncConnections syncConnections;
@@ -125,6 +129,11 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                 .contains(new ConnectionQueries.ConnectionSnapshot(
                         active.getId(), active.getVersion(), active.getConfig()));
         assertThat(queries.findActive(mine.getId(), IntegrationKind.OUTLINE)).isEmpty();
+        assertThat(activeSources.findActiveSource(mine.getId(), IntegrationKind.SLACK))
+                .contains(new ConnectionQueries.ActiveSource(
+                        active.getId(), active.getInstanceKey(), Optional.of("https://slack.com")));
+        assertThat(activeSources.findActiveSource(mine.getId(), IntegrationKind.OUTLINE))
+                .isEmpty();
         assertThat(queries.findActiveOrSuspendedConfig(mine.getId(), IntegrationKind.OUTLINE))
                 .contains(paused.getConfig());
         assertThat(queries.findActiveOrSuspendedConfig(other.getId(), IntegrationKind.OUTLINE))

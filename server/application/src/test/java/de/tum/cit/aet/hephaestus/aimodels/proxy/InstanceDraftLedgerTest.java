@@ -18,12 +18,14 @@ import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.drafting.ProductFeedbackDraftCalls;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.drafting.ProductFeedbackDraftCalls.Admission;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmAdmissionService;
+import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudget;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -69,11 +71,12 @@ class InstanceDraftLedgerTest extends BaseUnitTest {
         when(drafts.admitCall(report, 2, 4L)).thenReturn(Admission.ADMITTED);
         when(admission.admitInstance(4L))
                 .thenReturn(new LlmAdmissionService.InstanceCharge("draft-model", LlmPriceSnapshot.unpricedInstance()));
-        when(recorder.open(any())).thenReturn(call);
+        when(recorder.lockInstallationBudget()).thenReturn(new LlmBudget.Choice(null, "UPGRADE"));
+        when(recorder.openInstallation(any(), any())).thenReturn(Optional.of(call));
         assertThat(ledger.open(route, new ProxyCallLedger.Bound(80, 100L), "draft-model", null))
                 .isEqualTo(call);
         var opened = ArgumentCaptor.forClass(LlmUsageRecorder.OpenCall.class);
-        verify(recorder).open(opened.capture());
+        verify(recorder).openInstallation(opened.capture(), any());
         assertThat(opened.getValue().workspaceId()).isNull();
         assertThat(opened.getValue().runId()).isEqualTo(run);
         assertThat(opened.getValue().leaseEpoch()).isEqualTo(3);
@@ -93,6 +96,6 @@ class InstanceDraftLedgerTest extends BaseUnitTest {
                 .isInstanceOfSatisfying(
                         ProxyCallLedger.BudgetHeld.class,
                         held -> assertThat(held.refusal).isEqualTo(ProxyRefusal.DRAFT_QUOTA));
-        verify(recorder, times(1)).open(any());
+        verify(recorder, times(1)).openInstallation(any(), any());
     }
 }

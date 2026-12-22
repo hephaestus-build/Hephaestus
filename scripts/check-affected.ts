@@ -87,7 +87,11 @@ const serverInputsOfTheWebapp = [
 // The docs page the server packages into its jar (`processResources` in `server/application/build.gradle.kts`):
 // the composers and Hephaestus read its feedback writing guide. Keep in step with the server filters in `cicd.yml`.
 export const FEEDBACK_WRITING_GUIDE = "docs/contributor/practice-feedback-language.mdx";
-const serverDocs = new Set([FEEDBACK_WRITING_GUIDE, "docs/admin/dsms/personal-data-map.mdx"]);
+const serverDocs = new Set([
+	FEEDBACK_WRITING_GUIDE,
+	"docs/admin/dsms/personal-data-map.mdx",
+	"docs/user/integrations.mdx",
+]);
 
 // The agents scope runs the tooling checks and tests, including the chart suites.
 const treesCheckedWithTooling = ["docker/agents/", "figma-plugin/", "evals/", "deploy/chart/"];

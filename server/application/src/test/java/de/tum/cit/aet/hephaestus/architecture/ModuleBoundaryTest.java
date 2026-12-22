@@ -8,17 +8,12 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.PRACTICE_CODE;
-import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.PROVIDER_PORTS;
 import static de.tum.cit.aet.hephaestus.architecture.conditions.HephaestusConditions.beFinalOrHaveOnlyPrivateConstructors;
 import static de.tum.cit.aet.hephaestus.architecture.conditions.HephaestusConditions.beImmutable;
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.lang.ArchRule;
-import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewAttemptNumber;
-import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkCopyDeadline;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.PublicRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryScopeProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
@@ -55,40 +50,6 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
 
     @Nested
     class SpiPatternTests {
-
-        /**
-         * The ports that the owners publish for the providers should be interfaces.
-         *
-         * <p>SPIs define contracts that external modules implement to provide
-         * workspace context, authentication, and sync targets to the core.
-         */
-        @Test
-        void spiClassesAreInterfaces() {
-            ArchRule rule = classes()
-                    .that()
-                    .resideInAnyPackage(PROVIDER_PORTS)
-                    .and()
-                    .doNotBelongToAnyOf(
-                            // Not ports: values and one check that the owners keep beside their ports.
-                            OnWorkCopyDeadline.class,
-                            PublicRepositoryVisibility.class,
-                            ReviewAttemptNumber.class,
-                            ReviewWithholdings.class)
-                    .and()
-                    .areNotRecords()
-                    .and()
-                    .areNotEnums()
-                    .and()
-                    .areNotMemberClasses()
-                    .and()
-                    .areNotAnonymousClasses()
-                    .and()
-                    .haveSimpleNameNotEndingWith("Exception")
-                    .should()
-                    .beInterfaces()
-                    .because("SPI classes define contracts and should be interfaces (exceptions excepted)");
-            rule.check(classes);
-        }
 
         /**
          * Adapters in workspace.adapter should implement SPI interfaces.

@@ -9,7 +9,7 @@ import java.security.InvalidKeyException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
-import java.util.Optional;
+import java.util.List;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.jspecify.annotations.Nullable;
@@ -21,8 +21,8 @@ import org.springframework.stereotype.Component;
 /**
  * GitHub adapter for {@link WebhookSignatureVerifier}: validates
  * {@code X-Hub-Signature-256} HMAC-SHA256 against the raw body using the APP_GLOBAL
- * shared secret resolved by {@link GitHubWebhookSecretSource}. Constant-time compare
- * via {@link MessageDigest#isEqual(byte[], byte[])}; SHA-1 deliberately rejected.
+ * shared secrets resolved by {@link GitHubWebhookSecretSource}. Constant-time compare
+ * via {@link MessageDigest#isEqual(byte[], byte[])} against every secret; SHA-1 deliberately rejected.
  *
  * <p>Short-circuits the {@code ping} setup event with {@link
  * VerificationResult.RespondImmediately} — GitHub posts a ping immediately after the
@@ -71,28 +71,29 @@ public class GitHubWebhookSignatureVerifier implements WebhookSignatureVerifier 
             return new VerificationResult.Invalid("unsupported-signature-algo");
         }
 
-        Optional<byte[]> secret = secretSource.getSecret(new SecretLookup(request.headers()));
-        if (secret.isEmpty()) {
+        List<byte[]> secrets = secretSource.getSecrets(new SecretLookup(request.headers()));
+        if (secrets.isEmpty()) {
             log.warn("GitHub webhook rejected: shared secret not configured");
             return new VerificationResult.Invalid("missing-secret");
         }
 
-        byte[] computed;
+        byte[] header = signature.getBytes(StandardCharsets.UTF_8);
+        boolean verified = false;
         try {
             Mac mac = Mac.getInstance(HMAC_SHA256);
-            mac.init(new SecretKeySpec(secret.get(), HMAC_SHA256));
-            computed = mac.doFinal(request.body());
+            for (byte[] secret : secrets) {
+                mac.init(new SecretKeySpec(secret, HMAC_SHA256));
+                byte[] expected = (SHA256_PREFIX + HexFormat.of().formatHex(mac.doFinal(request.body())))
+                        .getBytes(StandardCharsets.UTF_8);
+                // No early exit: the response time must not tell which secret signed the delivery.
+                verified |= MessageDigest.isEqual(header, expected);
+            }
         } catch (NoSuchAlgorithmException | InvalidKeyException e) {
             log.warn("GitHub webhook HMAC init failed: {}", e.toString());
             return new VerificationResult.Invalid("hmac-init-failed");
         }
 
-        byte[] expected = (SHA256_PREFIX + HexFormat.of().formatHex(computed)).getBytes(StandardCharsets.UTF_8);
-        byte[] header = signature.getBytes(StandardCharsets.UTF_8);
-        if (MessageDigest.isEqual(header, expected)) {
-            return new VerificationResult.Verified();
-        }
-        return new VerificationResult.Invalid("signature-mismatch");
+        return verified ? new VerificationResult.Verified() : new VerificationResult.Invalid("signature-mismatch");
     }
 
     private static @Nullable String headerCaseInsensitive(WebhookRequest request, String name) {

@@ -55,7 +55,8 @@ public class SlackWebhookSignatureVerifier implements WebhookSignatureVerifier {
         try {
             root = objectMapper.readTree(body);
         } catch (Exception e) {
-            return new VerificationResult.Invalid("invalid-json");
+            // The signature is good. The pipeline refuses the body, so it does not count as a refused signature.
+            return new VerificationResult.Verified();
         }
         if ("url_verification".equals(root.path("type").asString(""))) {
             return new VerificationResult.RespondImmediately(

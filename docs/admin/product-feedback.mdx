@@ -36,7 +36,10 @@ A private report also leaves the instance when GitHub filing is enabled.
 
 The default daily draft limit is 50.
 Each account also has a limit of five drafts per day.
-A report's first admitted model call counts toward the draft budget, including a failed call.
+A report's first admitted model call counts toward the daily limits, including a failed call.
+
+Each call also counts toward the [installation budget](./ai-providers#installation-budget).
+If that budget blocks a draft, the draft outcome is `budget_blocked`. The refusal uses no new daily allowance.
 Choose a model with an available pool and provider connection.
 Use the [routing evaluation](/contributor/product-feedback#routing-evaluation) to assess the model before public use.
 
@@ -275,7 +278,7 @@ To resume new filing, turn off **Pause** after you correct the cause.
 | Installation missing or suspended | The app cannot reach the named repository. | Restore its installation and **Issues: read and write** permission. Select **Retry**. |
 | Private destination unavailable | The repository is public, inaccessible, or has an unknown visibility. | Turn on **Pause**. Restore private visibility and app access before **Retry**. |
 | Model unavailable | The model, pool, credentials, or provider connection is unavailable. | Restore the instance model and its pool. Reports without drafts stay private. |
-| Many `no model draft finished` routes | The daily limit is reached, model output stays invalid, or the draft calls fail. | If `product_feedback_steps_total{step="draft",outcome="deadline"}` rises, check the sandbox queue. For `outcome="quota_exhausted"`, check the instance and per-account daily draft limits. For `outcome="model_unavailable"`, `outcome="model_timeout"`, or `outcome="model_failed"`, check the model and its connection. For `outcome="attempts_exhausted"`, check lost sandbox leases. For `outcome="sandbox_unavailable"`, check sandbox and gateway logs. See [Server runtime](./runtime-roles#report-drafts). Reassess the model with the routing evaluation. |
+| Many `no model draft finished` routes | A limit blocks drafts, model output stays invalid, or the draft calls fail. | If `product_feedback_steps_total{step="draft",outcome="deadline"}` rises, check the sandbox queue. For `outcome="quota_exhausted"`, check the instance and per-account daily draft limits. For `outcome="budget_blocked"`, [check the installation budget](./ai-providers#installation-budget). For `outcome="model_unavailable"`, `outcome="model_timeout"`, or `outcome="model_failed"`, check the model and its connection, then reassess the model with the routing evaluation. For `outcome="attempts_exhausted"`, check lost sandbox leases. For `outcome="sandbox_unavailable"`, check the [sandbox and gateway](./runtime-roles#report-drafts) logs. |
 | Many private routes | Read the route split by reason. The gate can be strict or reports can contain detected personal data. | Inspect synthetic evaluation results before you change the model. Keep privacy checks in place. |
 | Public report waits longer than five minutes | The hold is a minimum. Drafts, filing pace, rate limits, or reconciliation can delay it. | Check server health, model availability, and **Needs action**. |
 | Report says that silent mode is on | [Silent mode](./instance-admin#silent-mode) holds every write to GitHub. The report waits and needs no **Retry**. | Turn off silent mode. Reports then file at the usual pace. A waiting `/publish` command or move can take up to five more minutes. |

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.organization;
 
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
@@ -34,12 +33,9 @@ public class GitLabGroupProcessor {
     private static final Logger log = LoggerFactory.getLogger(GitLabGroupProcessor.class);
 
     private final OrganizationRepository organizationRepository;
-    private final SourceProviderNamespaces providerNamespaces;
 
-    public GitLabGroupProcessor(
-            OrganizationRepository organizationRepository, SourceProviderNamespaces providerNamespaces) {
+    public GitLabGroupProcessor(OrganizationRepository organizationRepository) {
         this.organizationRepository = organizationRepository;
-        this.providerNamespaces = providerNamespaces;
     }
 
     /**
@@ -76,13 +72,14 @@ public class GitLabGroupProcessor {
         }
 
         var existing = organizationRepository.findByNativeIdAndProviderId(nativeId, providerId);
-        Organization organization = existing.orElseGet(() -> {
-            Organization org = new Organization();
-            org.setNativeId(nativeId);
-            org.setProvider(providerNamespaces.referenceForMirror(providerId));
-            org.setCreatedAt(Instant.now());
-            return org;
-        });
+        boolean isNew = existing.isEmpty()
+                && organizationRepository.insertIfAbsent(nativeId, providerId, group.fullPath()) == 1;
+        Organization organization = existing.orElseGet(() -> organizationRepository
+                .findByNativeIdAndProviderId(nativeId, providerId)
+                .orElseThrow());
+        if (isNew) {
+            organization.setCreatedAt(Instant.now());
+        }
 
         // Update mutable fields
         organization.setLogin(group.fullPath());
@@ -92,7 +89,7 @@ public class GitLabGroupProcessor {
         organization.setLastSyncAt(Instant.now());
 
         Organization saved = organizationRepository.save(organization);
-        if (existing.isEmpty()) {
+        if (isNew) {
             log.debug("Created organization from GitLab group: nativeId={}, login={}", nativeId, group.fullPath());
         } else {
             log.debug("Updated organization from GitLab group: nativeId={}, login={}", nativeId, group.fullPath());

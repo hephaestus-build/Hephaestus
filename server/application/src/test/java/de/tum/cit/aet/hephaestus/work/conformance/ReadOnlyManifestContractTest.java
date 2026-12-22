@@ -18,7 +18,8 @@ abstract class ReadOnlyManifestContractTest extends ItemReadContractTest {
         var item = descriptors().getFirst().kind();
         var extraCopy = new IntegrationManifest.ReviewContribution(
                 contribution.observes(), contribution.raises(), Map.of(item, Set.of(CopyCapability.CONVERSATION)));
-        var unsupported = FixtureIntegration.manifest(manifest.kind(), manifest.declaredCapabilities(), extraCopy);
+        var unsupported = FixtureIntegration.manifest(
+                manifest.kind(), manifest.capabilities().declared(), extraCopy);
 
         assertThat(validator().validateContribution(unsupported))
                 .containsExactly("Missing delivery capability: FEEDBACK_DELIVERY");

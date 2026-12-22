@@ -47,7 +47,7 @@ class FigmaManifestContractTest extends IntegrationManifestContractTest {
         var kind = manifest().kind();
         var stored = new ConnectionRepository.WorkspaceConfigRow(7L, kind, new ConnectionConfig.FigmaConfig());
         when(rows.findActiveWorkspaceConfigs(List.of(7L))).thenReturn(List.of(stored));
-        assertThat(new ConnectionQuery(rows, mock()).hasActiveSourceInstance(7L, kind, "https://www.figma.com"))
+        assertThat(new ConnectionQuery(rows, mock(), mock()).hasActiveSourceInstance(7L, kind, "https://www.figma.com"))
                 .isFalse();
     }
 
@@ -58,15 +58,13 @@ class FigmaManifestContractTest extends IntegrationManifestContractTest {
         assertThat(figma.kind().family()).isEqualTo(IntegrationFamily.SUBMISSION);
         assertThat(IdentityProviderType.FIGMA.kind()).isEqualTo(figma.kind());
         assertThat(figma.enabled()).isFalse();
-        assertThat(figma.declaredCapabilities()).isEmpty();
+        assertThat(figma.capabilities().declared()).isEmpty();
         assertThat(figma.reviewContribution()).isEqualTo(IntegrationManifest.ReviewContribution.none());
         var routing = new IntegrationKindRouting();
         assertThat(routing.routes(figma.kind())).isFalse();
         assertThat(ConsumerSubjectMath.streamNameFor(figma.kind())).isEmpty();
         new IntegrationFrameworkBootstrap(
                         registry,
-                        List.of(),
-                        List.of(),
                         List.of(),
                         List.of(),
                         List.of(),

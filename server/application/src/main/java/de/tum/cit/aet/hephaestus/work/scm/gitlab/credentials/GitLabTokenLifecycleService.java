@@ -10,6 +10,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService.Creden
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.events.ConnectionCredentialsReplacedEvent;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.spi.Capability;
+import de.tum.cit.aet.hephaestus.connections.spi.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
@@ -44,7 +46,7 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true")
 @Slf4j
-public class GitLabTokenLifecycleService {
+public class GitLabTokenLifecycleService implements CapabilityImplementation {
     private final ConnectionService connections;
     private final ConnectionCommands commands;
     private final GitLabTokenRotationClient rotationClient;
@@ -85,6 +87,16 @@ public class GitLabTokenLifecycleService {
         this.reads.setTimeout(30);
         this.writes = new TransactionTemplate(transactions);
         this.writes.setTimeout(30);
+    }
+
+    @Override
+    public IntegrationKind kind() {
+        return IntegrationKind.GITLAB;
+    }
+
+    @Override
+    public Capability capability() {
+        return Capability.TOKEN_REFRESH;
     }
 
     public void check(long workspaceId) {
