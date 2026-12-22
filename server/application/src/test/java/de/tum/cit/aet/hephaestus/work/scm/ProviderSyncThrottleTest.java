@@ -4,12 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
+import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.egress.ProviderGraphQlThrottle;
 import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlInterceptor;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationAttention;
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderReply;
 import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;

@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetadataQuery;
-import de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventIntake;
-import de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventStore;
-import de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventStore.Arrival;
-import de.tum.cit.aet.hephaestus.connections.handler.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.spi.VerifiedWebhookHandoff;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventIntake;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.Arrival;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedWebhookHandoff;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.spi.Admission;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;

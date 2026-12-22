@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import org.jspecify.annotations.Nullable;
 
 /** Test setup follows the same legal transitions as the aggregate. It cannot reset an existing lifecycle to PENDING. */

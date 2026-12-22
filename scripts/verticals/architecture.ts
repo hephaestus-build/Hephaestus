@@ -207,6 +207,10 @@ function exactPattern(move: Names, text: string, pkg: string, before: string) {
 		return { from: text, to: `"[${[key, ...arms].join("|")}]"` };
 	}
 	const names = arms.map((arm) => arm.slice(move.root.length + 1));
+	const [only = ""] = names;
+	if (names.length === 1) {
+		return { from: text, to: text.replace(`${short}..`, only) };
+	}
 	return { from: text, to: text.replace(`${short}..`, `[${names.join("|")}]`) };
 }
 

@@ -67,27 +67,31 @@ public final class ArchitectureTestConstants {
             PROVIDER_CODE,
             BASE_PACKAGE + ".accounts.identity..",
             BASE_PACKAGE + ".connections..",
-            BASE_PACKAGE + ".delivery.framework..",
             BASE_PACKAGE + ".reviews.events..",
             BASE_PACKAGE + ".work.api..",
             BASE_PACKAGE + ".work.fabric..",
-            BASE_PACKAGE + ".work.framework..",
             BASE_PACKAGE + ".work.item..",
             BASE_PACKAGE + ".work.itemevent..",
+            BASE_PACKAGE + ".work.registry..",
             BASE_PACKAGE + ".work.spi..",
             BASE_PACKAGE + ".work.sync..",
-            BASE_PACKAGE + ".workspaces.framework..",
-            BASE_PACKAGE + ".workspaces.handler..");
+            BASE_PACKAGE + ".workspaces.resource..");
 
     /** The ports that a provider adapter implements or calls. Each owner publishes its own. */
     static final String[] PROVIDER_PORTS = {
         BASE_PACKAGE + ".accounts.identity.spi..",
         BASE_PACKAGE + ".agentruns.spi..",
-        BASE_PACKAGE + ".connections.spi..",
+        BASE_PACKAGE + ".connections.api..",
+        BASE_PACKAGE + ".connections.provider..",
         BASE_PACKAGE + ".delivery.spi..",
         BASE_PACKAGE + ".reviews.spi..",
         BASE_PACKAGE + ".work.spi..",
         BASE_PACKAGE + ".workspaces.spi.."
+    };
+
+    /** The ports of every module. Connections names its folders by their use, so none of them is called {@code spi}. */
+    static final String[] PORTS = {
+        BASE_PACKAGE + "..spi..", BASE_PACKAGE + ".connections.api..", BASE_PACKAGE + ".connections.provider.."
     };
 
     /**

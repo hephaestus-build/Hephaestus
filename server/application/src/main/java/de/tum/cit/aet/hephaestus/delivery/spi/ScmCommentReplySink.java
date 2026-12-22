@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.SourceControlContract;
+import de.tum.cit.aet.hephaestus.connections.api.SourceControlContract;
 import org.jspecify.annotations.Nullable;
 
 /** Reads and writes command answers on one source-control provider. */
