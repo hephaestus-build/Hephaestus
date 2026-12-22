@@ -8,7 +8,7 @@ export const OUTCOME_DEFS: StatusDefs<Outcome> = {
 		label: "Met",
 		icon: CircleCheckIcon,
 		badgeVariant: "success",
-		description: "The applicable practice standard is met in the reviewed evidence.",
+		description: "This review found no problem in what it read.",
 	},
 	NOT_MET: {
 		label: "Not met",
