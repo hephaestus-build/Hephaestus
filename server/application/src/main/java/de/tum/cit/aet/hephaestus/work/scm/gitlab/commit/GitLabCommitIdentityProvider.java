@@ -81,7 +81,7 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
             var generation = CredentialGeneration.of(credential.source().grant());
             var paused = pauses.pausedUntil(scopeId, generation.connectionId(), generation.generation());
             if (paused.isPresent()) {
-                return new Batch(answers, new Pause(paused.get(), generation, Pause.Cause.ALREADY_STORED));
+                return new Batch(answers, Pause.alreadyStored(paused.get(), generation));
             }
             boolean answered = false;
             try {
@@ -154,7 +154,7 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
                 if (!answered && TransientFailures.isTransient(exception)) {
                     // One failing SHA must not prevent the next question. Stop after a second transport failure.
                     if (outage != null) return new Batch(answers, outage);
-                    outage = new Pause(Instant.now().plus(ProviderReply.UNNAMED_WAIT), generation, Pause.Cause.OUTAGE);
+                    outage = Pause.afterOutage(Instant.now().plus(ProviderReply.UNNAMED_WAIT), generation);
                 }
                 log.warn(
                         "GitLab commit identity read failed: providerId={}, cause={}",

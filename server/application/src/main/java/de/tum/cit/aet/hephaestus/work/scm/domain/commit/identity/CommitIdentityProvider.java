@@ -41,6 +41,14 @@ public interface CommitIdentityProvider {
         public Pause(Instant until, CredentialGeneration credential) {
             this(until, credential, Cause.THROTTLE);
         }
+
+        public static Pause afterOutage(Instant until, CredentialGeneration credential) {
+            return new Pause(until, credential, Cause.OUTAGE);
+        }
+
+        public static Pause alreadyStored(Instant until, CredentialGeneration credential) {
+            return new Pause(until, credential, Cause.ALREADY_STORED);
+        }
     }
 
     sealed interface Answer {

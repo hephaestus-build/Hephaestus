@@ -46,13 +46,10 @@ public class GitHubCommitIdentityProvider implements CommitIdentityProvider {
             var answer = commitActors == null ? null : answer(providerId, question.email(), commitActors);
             if (answer != null) answers.put(question, answer);
         }
-        var pause = until == null
-                ? null
-                : new Pause(
-                        until,
-                        CredentialGeneration.of(credential.source().grant()),
-                        actors.outage() ? Pause.Cause.OUTAGE : Pause.Cause.THROTTLE);
-        return new Batch(answers, pause);
+        if (until == null) return new Batch(answers, null);
+        var generation = CredentialGeneration.of(credential.source().grant());
+        return new Batch(
+                answers, actors.outage() ? Pause.afterOutage(until, generation) : new Pause(until, generation));
     }
 
     /** Actors with the same email must agree. If they do not, GitHub gave no single answer. */
