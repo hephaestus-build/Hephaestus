@@ -48,7 +48,7 @@ import org.springframework.web.server.ResponseStatusException;
  * owns the state-machine + audit invariants and has many callers (lifecycle
  * webhooks, purge contributor). This service owns the
  * OAuth-finalization-specific orchestration: find or create the Connection of the verified provider
- * instance, stamp its instance_key + display_name, persist credentials placeholder, and activate it.
+ * instance, stamp its instance_key + display_name, store its credential, and activate it.
  */
 @Service
 public class OAuthCallbackService {
@@ -203,13 +203,12 @@ public class OAuthCallbackService {
 
     /**
      * Finalize the successful OAuth flow of a connection that the attempt named: stamp instance_key + display_name,
-     * persist the credential placeholder, and activate it with an audit row attributed to {@code actorAccountId}.
+     * store the credential, and activate it with an audit row attributed to {@code actorAccountId}.
      *
      * <p>Throws {@link InstanceConnectedElsewhereException} if another workspace holds the Slack
-     * team or GitHub App installation, and {@link IllegalStateException} if the transition guard
-     * rejects the move (e.g. the Connection was UNINSTALLED between create and finalize). The
-     * controller translates both into HTTP 409. Throws {@link NotAllowedException} if the account may no longer
-     * connect tools in the workspace.
+     * team or GitHub App installation, and {@link IllegalStateException} if the workspace was connected
+     * in the meantime. The controller translates both into HTTP 409. Throws {@link NotAllowedException} if the
+     * account may no longer connect tools in the workspace.
      */
     public Connection completeConnection(
             Connection named, ConnectFinalization.Completed completed, long actorAccountId) {

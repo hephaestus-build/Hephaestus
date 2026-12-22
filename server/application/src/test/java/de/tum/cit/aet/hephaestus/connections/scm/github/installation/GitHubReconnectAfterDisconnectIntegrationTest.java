@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
@@ -19,8 +20,10 @@ import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceConnector;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthBrowserBinding;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization.VerifiedInstallation;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.AccountType;
+import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppTokenService.AppInstallation;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppUserAuthorizationClient;
@@ -35,14 +38,15 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.github.connect.GitHubConnectionStrategy;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
+import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.WorkspaceService;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -125,9 +129,6 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
 
     @Autowired
     private WorkspaceLifecycleService lifecycle;
-
-    @Autowired
-    private WorkspaceService workspaceService;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -423,26 +424,39 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
     /** Starts {@code other} while a person's connection holds the installation, and ends when both have finished. */
     private void connectWhile(Runnable other, Workspace workspace, long installation, GitHubAccount account)
             throws Exception {
+        var verified = new VerifiedInstallation(
+                new InstallationData(
+                        installation,
+                        account.id(),
+                        account.login(),
+                        AccountType.valueOf(account.type().toUpperCase(Locale.ROOT)),
+                        null,
+                        List.of()),
+                RepositorySelection.ALL);
         var thread = Executors.newSingleThreadExecutor();
         try {
             Future<?> waiting = Objects.requireNonNull(transactions.execute(status -> {
                 copies.holdForCapture();
-                installationRequests.hold(installation);
-                int backend = Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
-                Future<?> started = thread.submit(other);
-                await().atMost(Duration.ofSeconds(30)).pollInSameThread().until(() -> {
-                    assertThat(started.isDone())
-                            .as("it must wait for the person")
-                            .isFalse();
-                    return Boolean.TRUE.equals(jdbc.queryForObject(
-                            "SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid)))",
-                            Boolean.class,
-                            backend));
+                return binding.connect(verified, workspace.getId(), () -> {
+                    int backend = Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                    Future<?> started = thread.submit(other);
+                    await().atMost(Duration.ofSeconds(30)).pollInSameThread().until(() -> {
+                        assertThat(started.isDone())
+                                .as("it must wait for the person")
+                                .isFalse();
+                        return Boolean.TRUE.equals(jdbc.queryForObject(
+                                "SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid)))",
+                                Boolean.class,
+                                backend));
+                    });
+                    connect.toInstallation(
+                            workspace.getId(),
+                            1L,
+                            installation,
+                            account.login(),
+                            "connected-by-a-person-" + installation);
+                    return started;
                 });
-                connect.toInstallation(
-                        workspace.getId(), 1L, installation, account.login(), "connected-by-a-person-" + installation);
-                installationRequests.bindRecorded(installation, workspace.getId());
-                return started;
             }));
             waiting.get(30, TimeUnit.SECONDS);
         } finally {
@@ -531,7 +545,6 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
         jdbc.update("DELETE FROM connection_audit WHERE workspace_id = ?", workspace.getId());
     }
 
-    /** The server start, which reads the installations of the app from GitHub. */
     private Optional<GitHubInstallationRequestStatus> status(long installation) {
         return Objects.requireNonNull(transactions.execute(status -> installationRequests.status(installation)));
     }

@@ -145,7 +145,6 @@ public class GitHubInstallationLifecycle {
      * {@link #closeWorkspaceForInstallation(long)}.
      *
      * @return the workspace, unchanged if it is purged, or empty if no connection of the installation is active
-     *     or can become active without a person
      */
     @Transactional
     public Optional<Workspace> suspendForInstallation(long installationId) {
@@ -156,7 +155,6 @@ public class GitHubInstallationLifecycle {
      * Releases GitHub's pause of the workspace when GitHub reports the installation as active.
      *
      * @return the workspace, unchanged if it is purged, or empty if no connection of the installation is active
-     *     or can become active without a person
      */
     @Transactional
     public Optional<Workspace> resumeForInstallation(long installationId) {

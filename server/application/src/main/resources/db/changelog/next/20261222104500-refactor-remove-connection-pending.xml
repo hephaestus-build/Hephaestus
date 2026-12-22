@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="1797936300417-1" author="hephaestus">
-        <comment>A connection exists once its provider confirmed it, so it is active or uninstalled. A pending row is a request that nobody finished. It is deleted if no other record names it. Its open requests go with it, and the person starts again. A row that the history, a sync, stored documents or an unfinished token at the provider still names ends instead, so no record is lost. The new check comes first and locks the table, so no server can add a pending row meanwhile. The history in connection_audit keeps the old state and its checks.</comment>
+        <comment>A connection exists once its provider confirmed it, so it is active or uninstalled. A pending row is a request that nobody finished. It is deleted with its open requests and its other dependent rows, and the person starts again. A row that the history, a sync, stored documents or an unfinished token at the provider still names ends instead, so none of these is lost. The new check comes first and locks the table, so no server can add a pending row meanwhile. The history in connection_audit keeps the old state and its checks.</comment>
         <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
 ALTER TABLE connection

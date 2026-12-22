@@ -223,10 +223,10 @@ The database trigger `guard_person_data_request` also refuses a change to a comp
 
 ## Provider connections
 
-`IntegrationState` names each legal edge, including `RECONNECT`.
-`Connection.transitionTo` checks the edge and reconnect authority before it changes state, reason and lifecycle generation together.
-A same-state call changes none of them.
-A refused transition changes none of them.
+`Connection.connect` and `Connection.end` check the state before they change state, reason and lifecycle generation together.
+`Connection.connect` also checks the reconnect authority.
+A refused change changes none of them.
+`ConnectionLifecycle` changes nothing if the connection already has the state.
 
 ```mermaid
 stateDiagram-v2

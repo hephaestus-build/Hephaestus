@@ -17,8 +17,8 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * Starts the first sync of a GitHub connection, of a stored token and of an App installation. Every way in activates the
- * connection in one transaction with the workspace and its monitors, so one activation starts one {@code INITIAL} job.
+ * Starts the first sync of a GitHub connection, of a stored token and of an App installation. One activation starts one
+ * {@code INITIAL} job after the commit. For an App installation, the job first adds the monitors of its repositories.
  *
  * <p>A sync that does not start or fails costs freshness only: the scheduled reconciliation repairs it.
  */
