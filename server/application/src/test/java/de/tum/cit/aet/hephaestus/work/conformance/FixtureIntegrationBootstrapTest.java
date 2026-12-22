@@ -116,13 +116,11 @@ class FixtureIntegrationBootstrapTest extends BaseUnitTest {
     private IntegrationFrameworkBootstrap bootstrap() {
         return new IntegrationFrameworkBootstrap(
                 new IntegrationManifestRegistry(List.of(FixtureIntegration.manifest())),
+                List.of(FixtureIntegration.summaryWriter()),
                 List.of(),
                 List.of(),
                 List.of(),
                 List.of(FixtureIntegration.credentialProvider()),
-                List.of(),
-                List.of(FixtureIntegration.summaryWriter()),
-                List.of(),
                 validator(),
                 new IntegrationKindRouting());
     }

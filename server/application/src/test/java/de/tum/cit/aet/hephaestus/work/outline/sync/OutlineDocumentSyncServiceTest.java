@@ -15,18 +15,26 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionModeConflictException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
+import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineClientModels;
 import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineRateLimitedException;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineDocumentModel;
+import de.tum.cit.aet.hephaestus.connections.outline.connect.OutlineConnectionResolver;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.outline.OutlineProperties;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
@@ -40,7 +48,10 @@ import de.tum.cit.aet.hephaestus.work.outline.identity.OutlineRosterIdentityReso
 import de.tum.cit.aet.hephaestus.work.outline.item.OutlineDocumentEventRecorder;
 import de.tum.cit.aet.hephaestus.work.outline.lifecycle.OutlineWebhookRegistrar;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
+import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
+import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -52,6 +63,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
@@ -76,13 +89,21 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
     private static final long WORKSPACE = 42L;
     private static final long CONNECTION = 7L;
     private static final String SERVER_URL = "https://outline.example.test";
+    private static final Grant REF =
+            new Grant(new IntegrationRef(IntegrationKind.OUTLINE, WORKSPACE, "team-1", CONNECTION), SERVER_URL, 3L, 7L);
     private static final String COLLECTION_ID = "col-1";
     private static final String COLLECTION_ID_B = "col-2";
     private static final Instant T1 = Instant.parse("2026-01-01T00:00:00Z");
     private static final Instant T2 = Instant.parse("2026-02-01T00:00:00Z");
 
     @Mock
-    private ConnectionService connectionService;
+    private ConnectionRepository connections;
+
+    @Mock
+    private CredentialReader credentials;
+
+    @Mock
+    private WorkspaceLocks workspaces;
 
     @Mock
     private OutlineApiClient outlineApiClient;
@@ -117,10 +138,11 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         lenient()
                 .when(collectionRepository.shareForWrite(anyLong(), anyLong(), anyString()))
                 .thenReturn(Optional.of(1L));
+        var access = new OutlineConnectionResolver(connections, credentials, workspaces);
         OutlineMirrorWriter mirrorWriter = new OutlineMirrorWriter(new OutlineMirrorTransactions(
-                documentRepository, collectionRepository, people, mock(ApplicationEventPublisher.class)));
+                access, documentRepository, collectionRepository, people, mock(ApplicationEventPublisher.class)));
         return new OutlineDocumentSyncService(
-                connectionService,
+                access,
                 outlineApiClient,
                 documentRepository,
                 collectionRepository,
@@ -133,16 +155,23 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
+        lenient().when(connection.getState()).thenReturn(IntegrationState.ACTIVE);
+        lenient().when(connection.getInstanceKey()).thenReturn("team-1");
         lenient().when(connection.getId()).thenReturn(CONNECTION);
+        lenient().when(connection.getLifecycleGeneration()).thenReturn(3L);
+        lenient().when(connections.tryHoldGrant(WORKSPACE, CONNECTION, 3L, 7L)).thenReturn(Optional.of(CONNECTION));
+        lenient().when(connection.getCredentialsGeneration()).thenReturn(7L);
+        lenient().when(workspaces.holdActive(WORKSPACE)).thenReturn(true);
+        lenient()
+                .when(connections.findAndLockLifecycleConnection(CONNECTION, WORKSPACE))
+                .thenReturn(Optional.of(CONNECTION));
         lenient()
                 .when(connection.getConfig())
                 .thenReturn(new ConnectionConfig.OutlineConfig(SERVER_URL, "sub-1", "secret", Set.of()));
         lenient()
-                .when(connectionService.findActive(WORKSPACE, IntegrationKind.OUTLINE))
-                .thenReturn(Optional.of(connection));
-        lenient()
-                .when(connectionService.findActiveBearerToken(WORKSPACE, IntegrationKind.OUTLINE))
-                .thenReturn(Optional.of(new BearerToken("token", null)));
+                .when(connections.findConnected(WORKSPACE, IntegrationKind.OUTLINE))
+                .thenReturn(List.of(connection));
+        lenient().when(credentials.credentialsOf(connection)).thenReturn(Optional.of(new BearerToken("token", null)));
         lenient()
                 .when(documentRepository.findSnapshotsByWorkspaceIdAndConnectionId(WORKSPACE, CONNECTION))
                 .thenReturn(List.of());
@@ -227,6 +256,71 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldRejectAnotherRowForTheSameTeamThroughTheManualRunner() {
+        var scheduler = new OutlineDocumentSyncScheduler(
+                mock(ConnectionQueries.class),
+                new OutlineConnectionResolver(connections, credentials, workspaces),
+                service(10),
+                collectionRepository,
+                mock(SyncJobService.class));
+        var runner = new OutlineIntegrationSyncRunner(scheduler);
+        var handle = mock(SyncExecutionHandle.class);
+        var selected = new IntegrationRef(IntegrationKind.OUTLINE, WORKSPACE, "team-1", 99L);
+        runner.reconcile(selected, handle, SyncJobType.RECONCILIATION);
+        verify(handle).reportWarnings(any(SyncProgress.class));
+        verifyNoInteractions(credentials, outlineApiClient, webhookRegistrar, documentRepository, collectionRepository);
+        runner.reconcile(REF.ref(), handle, SyncJobType.RECONCILIATION);
+        verify(outlineApiClient).listCollections(SERVER_URL, "token");
+    }
+
+    @Test
+    void shouldStopBeforeAnyProviderOrMirrorActionWhenTheWorkspaceGainsASecondConnection() {
+        var sync = service(10);
+        var handle = mock(SyncExecutionHandle.class);
+        when(connections.findConnected(WORKSPACE, IntegrationKind.OUTLINE))
+                .thenReturn(List.of(connection, mock(Connection.class)));
+        sync.syncWorkspace(REF, handle, SyncJobType.RECONCILIATION);
+        sync.refreshDocument(REF, "documents.delete", "doc-1");
+        verifyNoInteractions(credentials, outlineApiClient, webhookRegistrar, documentRepository, collectionRepository);
+        verify(handle).reportWarnings(any(SyncProgress.class));
+    }
+
+    @Test
+    void shouldStopBeforeTheNextProviderReadWhenTheKeyChangesDuringEnumeration() {
+        when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID)).thenAnswer(call -> {
+            when(connection.getCredentialsGeneration()).thenReturn(8L);
+            return List.of(meta("doc-1", T2));
+        });
+        var sync = service(10);
+        assertThatThrownBy(() -> sync.syncWorkspace(REF)).isInstanceOf(ConnectionModeConflictException.class);
+        verify(outlineApiClient, never()).listCollectionDocuments(anyString(), anyString(), anyString());
+        verify(outlineApiClient, never()).exportDocument(anyString(), anyString(), anyString());
+        verify(documentRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void shouldRejectAnEarlierGrantBeforeReadingTheReplacementCredential() {
+        var sync = service(10);
+        when(connection.getCredentialsGeneration()).thenReturn(8L);
+        sync.refreshDocument(REF, "documents.delete", "doc-1");
+
+        when(connection.getCredentialsGeneration()).thenReturn(7L);
+        when(connection.getLifecycleGeneration()).thenReturn(5L);
+        sync.refreshCollectionCatalog(REF, "collections.delete", COLLECTION_ID);
+
+        when(connection.getLifecycleGeneration()).thenReturn(3L);
+        when(connection.getConfig())
+                .thenReturn(
+                        new ConnectionConfig.OutlineConfig("https://other.example.test", "sub-1", "secret", Set.of()));
+        sync.syncCollection(REF, COLLECTION_ID);
+
+        when(connection.getInstanceKey()).thenReturn("team-2");
+        sync.syncWorkspace(REF);
+
+        verifyNoInteractions(credentials, outlineApiClient, webhookRegistrar, documentRepository, collectionRepository);
+    }
+
+    @Test
     void shouldThrowTheSyncFailureWithTheHealFailureSuppressedWhenBothFail() {
         IllegalStateException syncFailure = new IllegalStateException("mirror unavailable");
         IllegalStateException healFailure = new IllegalStateException("subscription check failed");
@@ -234,7 +328,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
                 .thenThrow(syncFailure);
         doThrow(healFailure).when(webhookRegistrar).ensureSubscription(WORKSPACE);
 
-        assertThatThrownBy(() -> service(10).syncWorkspace(WORKSPACE))
+        assertThatThrownBy(() -> service(10).syncWorkspace(REF))
                 .isSameAs(syncFailure)
                 .satisfies(thrown -> assertThat(thrown.getSuppressed()).containsExactly(healFailure));
     }
@@ -245,7 +339,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
                 .when(webhookRegistrar)
                 .ensureSubscription(WORKSPACE);
 
-        assertThatCode(() -> service(10).syncWorkspace(WORKSPACE)).doesNotThrowAnyException();
+        assertThatCode(() -> service(10).syncWorkspace(REF)).doesNotThrowAnyException();
         verify(webhookRegistrar).ensureSubscription(WORKSPACE);
     }
 
@@ -260,7 +354,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         when(outlineApiClient.exportDocument(eq(SERVER_URL), eq("token"), anyString()))
                 .thenReturn("# body");
 
-        service(1).syncWorkspace(WORKSPACE);
+        service(1).syncWorkspace(REF);
 
         assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.PENDING);
         assertThat(collection.getDocumentsSyncedAt()).isNull();
@@ -283,7 +377,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID)).thenReturn(List.of(meta("doc-1", T2)));
         when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-1")).thenReturn("# body");
 
-        service(10).syncWorkspace(WORKSPACE);
+        service(10).syncWorkspace(REF);
 
         assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
         assertThat(collection.getDocumentsSyncedAt()).isNotNull();
@@ -319,7 +413,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
                         null)));
         when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-tree")).thenReturn("# team words");
 
-        service(10).syncWorkspace(WORKSPACE);
+        service(10).syncWorkspace(REF);
 
         verify(documentRepository).saveAndFlush(argThat(d -> {
             List<String> collaborators = d.getCollaboratorSubjects();
@@ -339,7 +433,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
                 .thenReturn(List.of(OutlineClientModels.node("doc-tree", "Tree only", "/doc/doc-tree", List.of())));
         when(outlineApiClient.getDocumentInfo(SERVER_URL, "token", "doc-tree")).thenReturn(Optional.empty());
 
-        service(10).syncWorkspace(WORKSPACE);
+        service(10).syncWorkspace(REF);
 
         verify(outlineApiClient, never()).exportDocument(any(), any(), eq("doc-tree"));
         verify(documentRepository, never()).saveAndFlush(argThat(d -> "doc-tree".equals(d.getDocumentId())));
@@ -366,7 +460,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-archived"))
                 .thenReturn("# archived words");
 
-        service(10).syncWorkspace(WORKSPACE);
+        service(10).syncWorkspace(REF);
 
         verify(documentRepository).saveAndFlush(argThat(d -> {
             List<String> collaborators = d.getCollaboratorSubjects();
@@ -392,7 +486,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID)).thenReturn(List.of(meta("doc-1", T2)));
         when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-1")).thenReturn("# body");
 
-        service(10).syncWorkspace(WORKSPACE, null, SyncJobType.INITIAL);
+        service(10).syncWorkspace(REF, null, SyncJobType.INITIAL);
 
         // Everything else about the pass is unchanged: it still upserts and still completes cleanly.
         assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
@@ -416,7 +510,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID)).thenReturn(List.of(meta("doc-1", T2)));
         when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-1")).thenReturn("# body");
 
-        service(10).syncWorkspace(WORKSPACE, null, SyncJobType.RECONCILIATION);
+        service(10).syncWorkspace(REF, null, SyncJobType.RECONCILIATION);
 
         assertThat(staleRow.isDeleted()).isTrue();
         assertThat(staleRow.getBodyMarkdown()).isNull();
@@ -435,7 +529,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         when(outlineApiClient.exportDocument(eq(SERVER_URL), eq("token"), anyString()))
                 .thenReturn("# body");
 
-        service(1).syncWorkspace(WORKSPACE, null, SyncJobType.RECONCILIATION);
+        service(1).syncWorkspace(REF, null, SyncJobType.RECONCILIATION);
 
         assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.PENDING);
         assertThat(staleRow.isDeleted()).isFalse();
@@ -457,7 +551,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         inMirror(settled);
         when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID)).thenReturn(List.of(meta("doc-1", T1)));
 
-        service(10).syncWorkspace(WORKSPACE);
+        service(10).syncWorkspace(REF);
 
         // Not exported, not loaded as an entity, not written — the whole per-document write transaction is skipped.
         verify(outlineApiClient, never()).exportDocument(anyString(), anyString(), anyString());
@@ -483,7 +577,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         inMirror(renamed);
         when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID)).thenReturn(List.of(meta("doc-1", T1)));
 
-        service(10).syncWorkspace(WORKSPACE);
+        service(10).syncWorkspace(REF);
 
         verify(outlineApiClient, never()).exportDocument(anyString(), anyString(), anyString());
         assertThat(renamed.getTitle()).isEqualTo("doc-1");
@@ -516,7 +610,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-1"))
                 .thenThrow(new OutlineRateLimitedException(Duration.ofSeconds(30), null));
 
-        service(10).syncWorkspace(WORKSPACE);
+        service(10).syncWorkspace(REF);
 
         assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.PENDING);
         assertThat(collection.getDocumentsSyncedAt()).isNull();
@@ -541,7 +635,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID))
                 .thenThrow(new OutlineApiException("Outline /api/documents.list failed (HTTP 401)"));
 
-        service(10).syncWorkspace(WORKSPACE);
+        service(10).syncWorkspace(REF);
 
         assertThat(collection.getLastSyncError()).contains("401");
         assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.PENDING);
@@ -558,7 +652,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID))
                 .thenThrow(new OutlineRateLimitedException(Duration.ofSeconds(30), null));
 
-        service(10).syncWorkspace(WORKSPACE);
+        service(10).syncWorkspace(REF);
 
         assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.PENDING);
         assertThat(collection.getDocumentsSyncedAt()).isNull();
@@ -572,7 +666,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID))
                 .thenThrow(new OutlineApiException(overLongMessage));
 
-        service(10).syncWorkspace(WORKSPACE);
+        service(10).syncWorkspace(REF);
 
         assertThat(collection.getLastSyncError()).hasSize(2048);
         assertThat(collection.getLastSyncError()).isEqualTo(overLongMessage.substring(0, 2048));
@@ -584,7 +678,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         row.setBodyMarkdown("# body");
         inMirror(row);
 
-        service(10).refreshDocument(WORKSPACE, "documents.delete", "doc-1");
+        service(10).refreshDocument(REF, "documents.delete", "doc-1");
 
         assertThat(row.isDeleted()).isTrue();
         assertThat(row.getBodyMarkdown()).isNull();
@@ -602,7 +696,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         when(deleted.getDeletedAt()).thenReturn(T2);
         when(outlineApiClient.getDocumentInfo(SERVER_URL, "token", "doc-1")).thenReturn(Optional.of(deleted));
 
-        service(10).refreshDocument(WORKSPACE, "documents.delete", "doc-1");
+        service(10).refreshDocument(REF, "documents.delete", "doc-1");
 
         assertThat(row.isDeleted()).isTrue();
         assertThat(row.getBodyMarkdown()).isNull();
@@ -621,7 +715,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         when(outlineApiClient.getDocumentInfo(SERVER_URL, "token", "doc-1"))
                 .thenReturn(Optional.of(archivedMeta("doc-1", T2, T2)));
 
-        service(10).refreshDocument(WORKSPACE, "documents.archive", "doc-1");
+        service(10).refreshDocument(REF, "documents.archive", "doc-1");
 
         assertThat(row.isDeleted()).isFalse();
         assertThat(row.getArchivedAt()).isNotNull();
@@ -638,7 +732,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         when(documentRepository.findSnapshotByDocumentId(WORKSPACE, CONNECTION, "doc-1"))
                 .thenReturn(Optional.empty());
 
-        service(10).refreshDocument(WORKSPACE, "documents.archive", "doc-1");
+        service(10).refreshDocument(REF, "documents.archive", "doc-1");
 
         verify(documentRepository, never()).saveAndFlush(any());
     }
@@ -654,7 +748,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         when(outlineApiClient.getDocumentInfo(SERVER_URL, "token", "doc-1")).thenReturn(Optional.of(meta("doc-1", T2)));
         when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-1")).thenReturn("# fresh");
 
-        service(10).refreshDocument(WORKSPACE, "documents.unarchive", "doc-1");
+        service(10).refreshDocument(REF, "documents.unarchive", "doc-1");
 
         assertThat(row.getArchivedAt()).isNull();
         assertThat(row.getBodyMarkdown()).isEqualTo("# fresh");
@@ -666,7 +760,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
                 .thenReturn(Optional.empty());
         when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-1")).thenReturn("# fresh");
 
-        service(10).refreshDocument(WORKSPACE, "documents.update", "doc-1", meta("doc-1", T2));
+        service(10).refreshDocument(REF, "documents.update", "doc-1", meta("doc-1", T2));
 
         verify(outlineApiClient, never()).getDocumentInfo(anyString(), anyString(), anyString());
         verify(outlineApiClient).exportDocument(SERVER_URL, "token", "doc-1");
@@ -683,8 +777,8 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         row.setOutlineUpdatedAt(T2);
         inMirror(row);
 
-        service(10).refreshDocument(WORKSPACE, "documents.update", "doc-1", meta("doc-1", T2));
-        service(10).refreshDocument(WORKSPACE, "documents.delete", "doc-1", meta("doc-1", T2));
+        service(10).refreshDocument(REF, "documents.update", "doc-1", meta("doc-1", T2));
+        service(10).refreshDocument(REF, "documents.delete", "doc-1", meta("doc-1", T2));
 
         assertThat(row.getTitle()).isEqualTo("Stored title");
         assertThat(row.getBodyMarkdown()).isEqualTo("# stored body");
@@ -702,8 +796,8 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         row.setOutlineUpdatedAt(T2);
         inMirror(row);
 
-        service(10).refreshDocument(WORKSPACE, "documents.update", "doc-1", meta("doc-1", T1));
-        service(10).refreshDocument(WORKSPACE, "documents.delete", "doc-1", meta("doc-1", T1));
+        service(10).refreshDocument(REF, "documents.update", "doc-1", meta("doc-1", T1));
+        service(10).refreshDocument(REF, "documents.delete", "doc-1", meta("doc-1", T1));
 
         assertThat(row.getTitle()).isEqualTo("Renamed later");
         assertThat(row.getOutlineUpdatedAt()).isEqualTo(T2);
@@ -722,7 +816,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         when(outlineApiClient.getDocumentInfo(SERVER_URL, "token", "doc-1")).thenReturn(Optional.of(meta("doc-1", T2)));
         when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-1")).thenReturn("# fresh");
 
-        service(10).refreshDocument(WORKSPACE, "documents.update", "doc-1", incomplete);
+        service(10).refreshDocument(REF, "documents.update", "doc-1", incomplete);
 
         verify(outlineApiClient).getDocumentInfo(SERVER_URL, "token", "doc-1");
     }
@@ -734,7 +828,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         when(outlineApiClient.getDocumentInfo(SERVER_URL, "token", "doc-1")).thenReturn(Optional.of(meta("doc-1", T2)));
         when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-1")).thenReturn("# fresh");
 
-        service(10).refreshDocument(WORKSPACE, "documents.update", "doc-1", null);
+        service(10).refreshDocument(REF, "documents.update", "doc-1", null);
 
         verify(outlineApiClient).getDocumentInfo(SERVER_URL, "token", "doc-1");
     }
@@ -749,7 +843,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         when(outlineApiClient.listArchivedDocuments(SERVER_URL, "token", COLLECTION_ID))
                 .thenReturn(List.of(archivedMeta("doc-archived", T1, T2)));
 
-        service(10).syncWorkspace(WORKSPACE);
+        service(10).syncWorkspace(REF);
 
         assertThat(existingArchived.isDeleted()).isFalse();
         assertThat(existingArchived.getArchivedAt()).isEqualTo(T2);
@@ -769,7 +863,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-archived"))
                 .thenReturn("# backfilled");
 
-        service(10).syncWorkspace(WORKSPACE);
+        service(10).syncWorkspace(REF);
 
         verify(outlineApiClient).exportDocument(SERVER_URL, "token", "doc-archived");
         verify(documentRepository)
@@ -787,7 +881,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-archived"))
                 .thenReturn("# backfilled");
 
-        service(10).syncWorkspace(WORKSPACE);
+        service(10).syncWorkspace(REF);
 
         assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
         assertThat(collection.getDocumentsSyncedAt()).isNotNull();
@@ -804,7 +898,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         when(collectionRepository.findByWorkspaceIdAndConnectionIdAndCollectionId(WORKSPACE, CONNECTION, "other-col"))
                 .thenReturn(Optional.empty());
 
-        service(10).refreshDocument(WORKSPACE, "documents.update", "doc-x");
+        service(10).refreshDocument(REF, "documents.update", "doc-x");
 
         verify(outlineApiClient, never()).exportDocument(anyString(), anyString(), anyString());
         verify(documentRepository, never()).saveAndFlush(any());
@@ -817,7 +911,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         when(outlineApiClient.getDocumentInfo(SERVER_URL, "token", "doc-1")).thenReturn(Optional.of(meta("doc-1", T2)));
         when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-1")).thenReturn("# fresh");
 
-        service(10).refreshDocument(WORKSPACE, "documents.update", "doc-1");
+        service(10).refreshDocument(REF, "documents.update", "doc-1");
 
         verify(documentRepository)
                 .saveAndFlush(argThat(d -> "doc-1".equals(d.getDocumentId()) && "# fresh".equals(d.getBodyMarkdown())));
@@ -834,7 +928,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
                 .thenReturn(Optional.of(metaWithUrl("doc-1", T2, "/doc/setup-guide-psUl8qCles")));
         when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-1")).thenReturn("# fresh");
 
-        service(10).refreshDocument(WORKSPACE, "documents.update", "doc-1");
+        service(10).refreshDocument(REF, "documents.update", "doc-1");
 
         verify(documentRepository).saveAndFlush(argThat(d -> "setup-guide-psUl8qCles".equals(d.getSlug())));
     }
@@ -851,7 +945,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
                         );
         when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-1")).thenReturn("# fresh");
 
-        service(10).refreshDocument(WORKSPACE, "documents.update", "doc-1");
+        service(10).refreshDocument(REF, "documents.update", "doc-1");
 
         verify(documentRepository).saveAndFlush(argThat(d -> "doc-1".equals(d.getSlug())));
     }
@@ -863,7 +957,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         inMirror(row);
         when(outlineApiClient.getDocumentInfo(SERVER_URL, "token", "doc-1")).thenReturn(Optional.empty());
 
-        service(10).refreshDocument(WORKSPACE, "documents.update", "doc-1");
+        service(10).refreshDocument(REF, "documents.update", "doc-1");
 
         assertThat(row.isDeleted()).isTrue();
         assertThat(row.getBodyMarkdown()).isNull();
@@ -877,7 +971,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         when(documentRepository.findSnapshotsByCollectionId(WORKSPACE, CONNECTION, COLLECTION_ID))
                 .thenReturn(List.of(OutlineDocumentSnapshot.of(row)));
 
-        service(10).refreshCollectionCatalog(WORKSPACE, "collections.delete", COLLECTION_ID);
+        service(10).refreshCollectionCatalog(REF, "collections.delete", COLLECTION_ID);
 
         assertThat(row.isDeleted()).isTrue();
         assertThat(collection.getLastSyncError()).contains("deleted in Outline");
@@ -906,7 +1000,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
                         null)));
         when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-1")).thenReturn("# fresh");
 
-        service(10).syncWorkspace(WORKSPACE);
+        service(10).syncWorkspace(REF);
 
         assertThat(evicted.getBodyMarkdown()).isEqualTo("# fresh");
         assertThat(evicted.getBodyEvictedAt()).isNull(); // the body is back — the marker must go
@@ -927,7 +1021,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
                         List.of(meta("doc-1", T1)) // upstream unchanged
                         );
 
-        service(10).syncWorkspace(WORKSPACE);
+        service(10).syncWorkspace(REF);
 
         // No thrash loop: the unchanged fast path holds because eviction kept the hash.
         verify(outlineApiClient, never()).exportDocument(anyString(), anyString(), anyString());
@@ -942,7 +1036,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         row.setCollaboratorSubjects(List.of("user-1", "user-3"));
         inMirror(row);
 
-        service(10).refreshDocument(WORKSPACE, "documents.delete", "doc-1");
+        service(10).refreshDocument(REF, "documents.delete", "doc-1");
 
         assertThat(row.isDeleted()).isTrue();
         assertThat(row.getBodyMarkdown()).isNull();
@@ -962,9 +1056,26 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         when(documentRepository.findEvictionCandidates(WORKSPACE, 1000))
                 .thenReturn(List.of(new Object[][] {{11L, 1_000L}}));
 
-        service(10, 0).syncPendingCollections(WORKSPACE);
+        service(10, 0).syncPendingCollections(REF, null);
 
         verify(documentRepository).evictBodies(WORKSPACE, List.of(11L));
+    }
+
+    @Test
+    void shouldStopEvictionAndPruningIfTheGrantChangesAfterSelectingCandidates() {
+        when(collectionRepository.findForSync(WORKSPACE, CONNECTION, MirrorState.ENABLED))
+                .thenReturn(List.of());
+        when(documentRepository.sumBodySizeByWorkspaceId(WORKSPACE)).thenReturn(1_000L);
+        when(documentRepository.findEvictionCandidates(WORKSPACE, 1000)).thenAnswer(invocation -> {
+            when(connection.getCredentialsGeneration()).thenReturn(8L);
+            return List.of(new Object[][] {{11L, 1_000L}});
+        });
+
+        service(10, 0).syncWorkspace(REF);
+
+        verify(documentRepository).findEvictionCandidates(WORKSPACE, 1000);
+        verify(documentRepository, never()).evictBodies(anyLong(), any());
+        verify(documentRepository, never()).deleteByWorkspaceIdAndDeletedAtBefore(anyLong(), any());
     }
 
     @Test
@@ -991,7 +1102,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
             return ids.size();
         });
 
-        service(10, 0).syncPendingCollections(WORKSPACE);
+        service(10, 0).syncPendingCollections(REF, null);
 
         verify(documentRepository, times(3)).evictBodies(eq(WORKSPACE), argThat(ids -> ids.size() <= 1000));
         assertThat(remaining).isEmpty();
@@ -1003,14 +1114,13 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
                         WORKSPACE, MirrorState.ENABLED, SyncStatus.PENDING))
                 .thenReturn(List.of());
 
-        service(10).syncPendingCollections(WORKSPACE);
+        service(10).syncPendingCollections(REF, null);
 
         verify(outlineApiClient, never()).listCollections(anyString(), anyString());
         verify(outlineApiClient, never()).listDocuments(anyString(), anyString(), anyString());
     }
 
-    @Test
-    void syncWorkspace_multiCollectionPartialFailure_collectionBStillSyncsWhileACarriesTheError() {
+    private OutlineCollection registerSecondCollection() {
         OutlineCollection collectionB = new OutlineCollection();
         collectionB.setWorkspaceId(WORKSPACE);
         collectionB.setConnectionId(CONNECTION);
@@ -1029,6 +1139,103 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
                 .thenReturn(List.of(
                         OutlineClientModels.collection(COLLECTION_ID, "Design", "col1", null, null, null),
                         OutlineClientModels.collection(COLLECTION_ID_B, "Eng", "col2", null, null, null)));
+        return collectionB;
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRemoveAVanishedDocumentWhenAnotherCollectionCannotBeRead(boolean invisible) {
+        var readable = registerSecondCollection();
+        var vanished = mirrored("vanished");
+        vanished.setCollectionId(COLLECTION_ID_B);
+        vanished.setBodyMarkdown("remove");
+        vanished.setCreatedBySubject("author");
+        inMirror(vanished);
+        if (invisible) {
+            when(outlineApiClient.listCollections(SERVER_URL, "token"))
+                    .thenReturn(
+                            List.of(OutlineClientModels.collection(COLLECTION_ID_B, "Eng", "col2", null, null, null)));
+        } else {
+            when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID))
+                    .thenThrow(new OutlineApiException("Listing unavailable"));
+        }
+        when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID_B))
+                .thenReturn(List.of());
+
+        service(10).syncWorkspace(REF);
+
+        assertThat(collection.getLastSyncError()).isNotNull();
+        assertThat(readable.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
+        assertThat(vanished.isDeleted()).isTrue();
+        assertThat(vanished.getBodyMarkdown()).isNull();
+        assertThat(vanished.getCreatedBySubject()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldPreserveTheMoveWhenEitherItsWriteOrAnEarlierWriteFails(boolean failEarlier) {
+        var former = registerSecondCollection();
+        var moved = mirrored("moved");
+        moved.setCollectionId(COLLECTION_ID_B);
+        moved.setBodyMarkdown("retain");
+        moved.setContentHash("original");
+        moved.setCreatedBySubject("author");
+        moved.setOutlineUpdatedAt(T1);
+        inMirror(moved);
+        if (!failEarlier) {
+            // The two failed transactions do not mutate the stored row.
+            when(documentRepository.findByWorkspaceIdAndConnectionIdAndDocumentId(WORKSPACE, CONNECTION, "moved"))
+                    .thenReturn(Optional.of(mirrored("moved")))
+                    .thenReturn(Optional.of(mirrored("moved")))
+                    .thenReturn(Optional.of(moved));
+        }
+        when(connections.tryHoldGrant(WORKSPACE, CONNECTION, 3L, 7L)).thenReturn(Optional.empty());
+        when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID))
+                .thenReturn(failEarlier ? List.of(meta("other", T2), meta("moved", T2)) : List.of(meta("moved", T2)));
+        when(outlineApiClient.exportDocument(SERVER_URL, "token", failEarlier ? "other" : "moved"))
+                .thenReturn("replacement");
+        when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID_B))
+                .thenReturn(List.of());
+
+        service(10).syncWorkspace(REF);
+
+        verify(connections, times(2)).tryHoldGrant(WORKSPACE, CONNECTION, 3L, 7L);
+        verify(documentRepository, never()).saveAndFlush(any());
+        assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.PENDING);
+        assertThat(former.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
+        assertThat(moved.getBodyMarkdown()).isEqualTo("retain");
+        assertThat(moved.getCreatedBySubject()).isEqualTo("author");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldPreserveTheMoveWhenAnEarlierExportFailsOrConsumesTheLastBudgetUnit(boolean exportFails) {
+        var former = registerSecondCollection();
+        var moved = mirrored("moved");
+        moved.setCollectionId(COLLECTION_ID_B);
+        moved.setBodyMarkdown("retain");
+        moved.setCreatedBySubject("author");
+        inMirror(moved);
+        when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID))
+                .thenReturn(List.of(meta("other", T2), meta("moved", T2)));
+        var export = when(outlineApiClient.exportDocument(SERVER_URL, "token", "other"));
+        if (exportFails) export.thenThrow(new OutlineApiException("Export unavailable"));
+        else export.thenReturn("other body");
+        when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID_B))
+                .thenReturn(List.of());
+
+        service(1).syncWorkspace(REF);
+
+        verify(outlineApiClient, never()).exportDocument(SERVER_URL, "token", "moved");
+        assertThat(former.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
+        assertThat(moved.getBodyMarkdown()).isEqualTo("retain");
+        assertThat(moved.getCreatedBySubject()).isEqualTo("author");
+        assertThat(moved.isDeleted()).isFalse();
+    }
+
+    @Test
+    void syncWorkspace_multiCollectionPartialFailure_collectionBStillSyncsWhileACarriesTheError() {
+        var collectionB = registerSecondCollection();
         when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID))
                 .thenThrow(new OutlineApiException("collection A is unreachable"));
         when(outlineApiClient.listCollectionDocuments(SERVER_URL, "token", COLLECTION_ID_B))
@@ -1039,7 +1246,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
                 .thenReturn(List.of(meta("doc-b", T1)));
         when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-b")).thenReturn("# b body");
 
-        service(10).syncWorkspace(WORKSPACE);
+        service(10).syncWorkspace(REF);
 
         // The service's own documented resilience claim: one collection's API failure never blocks the rest.
         assertThat(collection.getLastSyncError()).isEqualTo("collection A is unreachable");
@@ -1056,7 +1263,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID))
                 .thenThrow(new OutlineRateLimitedException(Duration.ofSeconds(30), null));
 
-        service(10).syncPendingCollections(WORKSPACE);
+        service(10).syncPendingCollections(REF, null);
 
         assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.PENDING);
         assertThat(collection.getDocumentsSyncedAt()).isNull();
@@ -1069,7 +1276,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID))
                 .thenThrow(new OutlineRateLimitedException(Duration.ofSeconds(30), null));
 
-        service(10).syncCollection(WORKSPACE, COLLECTION_ID);
+        service(10).syncCollection(REF, COLLECTION_ID);
 
         assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.PENDING);
         assertThat(collection.getDocumentsSyncedAt()).isNull();
@@ -1098,7 +1305,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
                 .thenThrow(new ObjectOptimisticLockingFailureException(OutlineDocument.class, 99L))
                 .thenAnswer(inv -> inv.getArgument(0));
 
-        service(10).refreshDocument(WORKSPACE, "documents.update", "doc-1");
+        service(10).refreshDocument(REF, "documents.update", "doc-1");
 
         verify(documentRepository, times(2)).saveAndFlush(any());
         // The mutation landed on the row as the winner left it — not on our stale copy.
@@ -1119,7 +1326,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
                 .thenThrow(new ObjectOptimisticLockingFailureException(OutlineDocument.class, 99L));
 
         // The second conflict must be swallowed (logged + skipped) — never escape and abort the caller.
-        assertThatCode(() -> service(10).refreshDocument(WORKSPACE, "documents.update", "doc-1"))
+        assertThatCode(() -> service(10).refreshDocument(REF, "documents.update", "doc-1"))
                 .doesNotThrowAnyException();
 
         verify(documentRepository, times(2)).saveAndFlush(any());
@@ -1143,7 +1350,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
                 .thenThrow(new ObjectOptimisticLockingFailureException(OutlineDocument.class, 99L))
                 .thenAnswer(inv -> inv.getArgument(0));
 
-        service(10).refreshDocument(WORKSPACE, "documents.update", "doc-1");
+        service(10).refreshDocument(REF, "documents.update", "doc-1");
 
         // The retry re-created the vanished row: the second, successful save carries the freshly
         // exported body and is not a tombstone — proving it rebuilt from the export rather than
@@ -1155,6 +1362,31 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         assertThat(recreated.isDeleted()).isFalse();
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldLeaveTheCollectionPendingAndSkipTheSweepWhenBothGrantLocksFail(boolean archived) {
+        var unseen = mirrored("unseen");
+        inMirror(unseen);
+        collection.setSyncStatus(SyncStatus.COMPLETE);
+        when(connections.tryHoldGrant(WORKSPACE, CONNECTION, 3L, 7L)).thenReturn(Optional.empty());
+        when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID))
+                .thenReturn(archived ? List.of() : List.of(meta("doc-1", T2)));
+        if (archived) {
+            when(outlineApiClient.listArchivedDocuments(SERVER_URL, "token", COLLECTION_ID))
+                    .thenReturn(List.of(archivedMeta("doc-1", T1, T2)));
+        }
+        when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-1")).thenReturn("# body");
+
+        service(10).syncWorkspace(REF);
+
+        verify(connections, times(2)).tryHoldGrant(WORKSPACE, CONNECTION, 3L, 7L);
+        verify(collectionRepository, never()).shareForWrite(anyLong(), anyLong(), anyString());
+        verify(documentRepository, never()).saveAndFlush(any());
+        assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.PENDING);
+        assertThat(collection.getDocumentsSyncedAt()).isNull();
+        assertThat(unseen.isDeleted()).isFalse();
+    }
+
     @Test
     void syncWorkspace_collectionOptimisticLockConflict_retriesOnceThenSucceeds() {
         collection.setId(55L);
@@ -1163,7 +1395,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
                 .thenThrow(new ObjectOptimisticLockingFailureException(OutlineCollection.class, 55L))
                 .thenAnswer(inv -> inv.getArgument(0));
 
-        service(10).syncWorkspace(WORKSPACE);
+        service(10).syncWorkspace(REF);
 
         // The catalog write lost its race and was replayed; the pass still completes the collection.
         assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
@@ -1185,7 +1417,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         when(outlineApiClient.exportDocument(anyString(), anyString(), anyString()))
                 .thenReturn("# body");
 
-        service(500).syncWorkspace(WORKSPACE, handle, SyncJobType.RECONCILIATION);
+        service(500).syncWorkspace(REF, handle, SyncJobType.RECONCILIATION);
 
         verify(outlineApiClient, times(1)).exportDocument(SERVER_URL, "token", "doc-1");
         verify(outlineApiClient, never()).exportDocument(SERVER_URL, "token", "doc-2");
@@ -1221,7 +1453,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         when(outlineApiClient.exportDocument(anyString(), anyString(), anyString()))
                 .thenReturn("# body");
 
-        service(500).syncWorkspace(WORKSPACE, handle, SyncJobType.RECONCILIATION);
+        service(500).syncWorkspace(REF, handle, SyncJobType.RECONCILIATION);
 
         assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.PENDING);
         assertThat(collection.getDocumentsSyncedAt()).isNull();
@@ -1238,7 +1470,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         when(outlineApiClient.exportDocument(anyString(), anyString(), anyString()))
                 .thenReturn("# body");
 
-        service(500).syncWorkspace(WORKSPACE);
+        service(500).syncWorkspace(REF);
 
         verify(outlineApiClient, times(3)).exportDocument(anyString(), anyString(), anyString());
         assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);

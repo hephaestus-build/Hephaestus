@@ -43,7 +43,7 @@ interface EventIntakeContract {
     default void shouldDispatchOnlyWithOneParserForTheDeclaredProvider() {
         var delivery = webhook();
         var manifest = manifest();
-        assertThat(manifest.declaredCapabilities()).contains(Capability.WEBHOOK_INGEST);
+        assertThat(manifest.capabilities().declared()).contains(Capability.WEBHOOK_INGEST);
         var key = new EventTypeKey(manifest.kind(), delivery.eventType());
         if (delivery.reviewEvent() != null) {
             assertThat(descriptors().stream()

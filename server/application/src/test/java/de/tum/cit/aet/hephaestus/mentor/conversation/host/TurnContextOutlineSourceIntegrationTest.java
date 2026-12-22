@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
@@ -117,6 +118,9 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
     private OutlineDocumentRepository documents;
 
     @Autowired
+    private OutlineAccess outlineAccess;
+
+    @Autowired
     private OutlineMirrorRetentionService retention;
 
     @Autowired
@@ -191,7 +195,11 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
         doAnswer(call -> {
                     Object built = call.callRealMethod();
                     retention.tombstone(
-                            workspace.getId(), connection.getId(), document.getDocumentId(), Instant.now(), null);
+                            outlineAccess.require(workspace.getId()).grant(),
+                            document.getDocumentId(),
+                            Instant.now(),
+                            null,
+                            null);
                     return built;
                 })
                 .when(contexts)
@@ -225,7 +233,8 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
         ask(other, "What is due today?");
         SandboxRun bystander = claim(kind, other);
 
-        retention.tombstone(workspace.getId(), connection.getId(), document.getDocumentId(), Instant.now(), null);
+        retention.tombstone(
+                outlineAccess.require(workspace.getId()).grant(), document.getDocumentId(), Instant.now(), null, null);
 
         assertThat(sandboxState(reader)).isEqualTo("DELETING");
         assertThat(sandboxState(bystander)).isNotEqualTo("DELETING");
@@ -247,7 +256,12 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
         SandboxRun bystander = claim(kind, other);
 
         for (OutlineDocument document : removed)
-            retention.tombstone(workspace.getId(), connection.getId(), document.getDocumentId(), Instant.now(), null);
+            retention.tombstone(
+                    outlineAccess.require(workspace.getId()).grant(),
+                    document.getDocumentId(),
+                    Instant.now(),
+                    null,
+                    null);
 
         assertThat(sandboxState(reader)).isEqualTo("DELETING");
         assertThat(sandboxState(bystander)).isNotEqualTo("DELETING");
@@ -299,7 +313,8 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
         ask(other, "What is due today?");
         SandboxRun bystander = claim(kind, other);
 
-        retention.tombstone(workspace.getId(), connection.getId(), document.getDocumentId(), Instant.now(), null);
+        retention.tombstone(
+                outlineAccess.require(workspace.getId()).grant(), document.getDocumentId(), Instant.now(), null, null);
 
         assertThat(sandboxState(later)).isEqualTo("DELETING");
         assertThat(sandboxState(bystander)).isNotEqualTo("DELETING");
