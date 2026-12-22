@@ -180,7 +180,12 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
 
     /** Moves the end of the action into the past and runs the outbox, which deletes what ended too long ago. */
     private void endedDaysAgo(UUID action, int days) {
-        jdbc.update("UPDATE agent_action SET ended_at = now() - make_interval(days => ?) WHERE id = ?", days, action);
+        transactionTemplate.executeWithoutResult(status -> {
+            // A trigger keeps an ended action as it is.
+            jdbc.execute("SET LOCAL session_replication_role = replica");
+            jdbc.update(
+                    "UPDATE agent_action SET ended_at = now() - make_interval(days => ?) WHERE id = ?", days, action);
+        });
         executor.runDue();
     }
 
