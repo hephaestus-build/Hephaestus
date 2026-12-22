@@ -6047,6 +6047,32 @@ tests:
         alertname: HephaestusClosedWorkspaceErasureOverdue
         exp_alerts: []
 
+  - name: a workspace without an owner fires after an hour on either server, and clears once one is appointed
+    interval: 1m
+    input_series:
+      - series: 'workspace_ownerless{job="hephaestus",instance="server-a:9090"}'
+        values: "0x10 1x80 0x20"
+      - series: 'workspace_ownerless{job="hephaestus",instance="server-b:9090"}'
+        values: "0x10 1x80 0x20"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HephaestusWorkspaceWithoutOwner
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: HephaestusWorkspaceWithoutOwner
+        exp_alerts: []
+      - eval_time: 75m
+        alertname: HephaestusWorkspaceWithoutOwner
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: At least one workspace has had no owner with an active account for an hour
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 100m
+        alertname: HephaestusWorkspaceWithoutOwner
+        exp_alerts: []
+
   - name: a repository proof that keeps waiting past a missed daily sync fires, and clears once proven
     interval: 1m
     input_series:
