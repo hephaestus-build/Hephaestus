@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -109,8 +110,8 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
         if (scenario == MergeRequestCase.MERGED_WITHOUT_BRANCH || scenario == MergeRequestCase.OPEN_WITHOUT_BRANCH)
             gitlab.deleteBranch(42);
         var tokens = mock(GitLabTokenService.class);
-        when(tokens.resolveServerUrl(workspace.getId())).thenReturn("https://gitlab.example.test");
-        when(tokens.getAccessToken(workspace.getId())).thenReturn("synthetic-token");
+        when(tokens.access(workspace.getId()))
+                .thenReturn(new ServerAccess("https://gitlab.example.test", "synthetic-token"));
         var reads = new AtomicInteger();
         var reader = new GitLabDiffVersionReader(
                 tokens,
@@ -134,7 +135,7 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 }));
         var writer = new GitLabLineNoteWriter(
                 gitlab.provider(),
-                new GitLabNotesApi(gitlab.provider(), () -> gitlab.rest(), tokens, guard),
+                new GitLabNotesApi(gitlab.provider(), () -> gitlab.rest(), guard),
                 tokens,
                 guard,
                 targets,

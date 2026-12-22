@@ -105,10 +105,10 @@ class GitLabPushCommits {
             if (!syncTargetProvider.isScopeActiveForSync(scopeId)) {
                 return;
             }
-            String serverUrl = tokenService.resolveServerUrl(scopeId);
-            String token = tokenService.getAccessToken(scopeId);
-            String cloneUrl = GitCloneUrl.require(serverUrl, repository.getNameWithOwner());
-            gitRepositoryManager.ensureRepository(new RepositoryKey(scopeId, repository.getId()), cloneUrl, token);
+            var access = tokenService.access(scopeId);
+            String cloneUrl = GitCloneUrl.require(access.serverUrl(), repository.getNameWithOwner());
+            gitRepositoryManager.ensureRepository(
+                    new RepositoryKey(scopeId, repository.getId()), cloneUrl, access.token());
             log.debug(
                     "Fetched non-default branch push: ref={}, repo={}",
                     sanitizeForLog(event.ref()),
@@ -140,10 +140,10 @@ class GitLabPushCommits {
         RepositoryKey key = new RepositoryKey(scopeId, repository.getId());
         String serverUrl;
         try {
-            serverUrl = tokenService.resolveServerUrl(scopeId);
-            String token = tokenService.getAccessToken(scopeId);
+            var access = tokenService.access(scopeId);
+            serverUrl = access.serverUrl();
             String cloneUrl = GitCloneUrl.require(serverUrl, repository.getNameWithOwner());
-            gitRepositoryManager.ensureRepository(key, cloneUrl, token);
+            gitRepositoryManager.ensureRepository(key, cloneUrl, access.token());
         } catch (GitOperationException
                 | CredentialUnreadableException
                 | EncryptionException

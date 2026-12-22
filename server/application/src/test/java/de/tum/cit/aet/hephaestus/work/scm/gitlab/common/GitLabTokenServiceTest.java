@@ -4,32 +4,24 @@ import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures
 import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.SourceAccess;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
-import java.time.Duration;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.Answers;
 import org.mockito.Mock;
 
-@Tag("unit")
 class GitLabTokenServiceTest extends BaseUnitTest {
 
     private static final String SERVER = "https://gitlab.example.com";
-
-    @Mock(answer = Answers.CALLS_REAL_METHODS)
-    private SourceConnections sources;
 
     @Mock
     private SourceCredentials credentials;
@@ -38,106 +30,75 @@ class GitLabTokenServiceTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        GitLabProperties properties = new GitLabProperties(
-                "https://gitlab.com", Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ofMillis(200));
-
-        tokenService = new GitLabTokenService(sources, credentials, properties);
+        tokenService = new GitLabTokenService(credentials);
     }
 
-    @Nested
-    class GetAccessToken {
+    @Test
+    void shouldReadTheServerAndTheTokenOnce() {
+        when(credentials.withToken(1L)).thenReturn(connection(SERVER, "glpat-test-token"));
 
-        @Test
-        void shouldReturnTokenForActiveScope() {
-            when(credentials.withToken(1L)).thenReturn(access("glpat-test-token"));
-
-            assertThat(tokenService.getAccessToken(1L)).isEqualTo("glpat-test-token");
-        }
-
-        @Test
-        void shouldReadTheCurrentTokenAfterReplacement() {
-            when(credentials.withToken(1L)).thenReturn(access("first")).thenReturn(access("second"));
-
-            assertThat(tokenService.getAccessToken(1L)).isEqualTo("first");
-            assertThat(tokenService.getAccessToken(1L)).isEqualTo("second");
-        }
-
-        @Test
-        void shouldThrowForAScopeThatMayNotCallTheProvider() {
-            when(credentials.withToken(1L)).thenReturn(Optional.empty());
-
-            assertThatThrownBy(() -> tokenService.getAccessToken(1L))
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("not active");
-        }
-
-        @Test
-        void shouldNotHandOutTheTokenOfAGitHubConnection() {
-            when(credentials.withToken(1L))
-                    .thenReturn(Optional.of(new SourceAccess(
-                            gitHubToken(5L, "https://github.com"), new BearerToken("ghp-test-token", null))));
-
-            assertThatThrownBy(() -> tokenService.getAccessToken(1L))
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("no active GitLab connection");
-        }
-
-        @Test
-        void shouldThrowWhenNoTokenStored() {
-            when(credentials.withToken(1L)).thenReturn(Optional.of(new SourceAccess(source(SERVER), null)));
-
-            assertThatThrownBy(() -> tokenService.getAccessToken(1L))
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("no token is stored");
-        }
-
-        @Test
-        void shouldThrowWhenTokenIsBlank() {
-            when(credentials.withToken(1L)).thenReturn(access("  "));
-
-            assertThatThrownBy(() -> tokenService.getAccessToken(1L))
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("no token is stored");
-        }
+        assertThat(tokenService.access(1L)).isEqualTo(new ServerAccess(SERVER, "glpat-test-token"));
+        verify(credentials).withToken(1L);
+        verifyNoMoreInteractions(credentials);
     }
 
-    @Nested
-    class ResolveServerUrl {
+    @Test
+    void shouldStripTheTrailingSlashOfTheStoredServer() {
+        when(credentials.withToken(1L)).thenReturn(connection(SERVER + "/", "glpat-test-token"));
 
-        @Test
-        void shouldReturnCustomUrl() {
-            when(sources.findActive(1L)).thenReturn(Optional.of(source(SERVER)));
-
-            assertThat(tokenService.resolveServerUrl(1L)).isEqualTo(SERVER);
-        }
-
-        @Test
-        void shouldStripTrailingSlash() {
-            when(sources.findActive(1L)).thenReturn(Optional.of(source(SERVER + "/")));
-
-            assertThat(tokenService.resolveServerUrl(1L)).isEqualTo(SERVER);
-        }
-
-        @Test
-        void shouldReturnDefaultUrlWithoutAConnection() {
-            when(sources.findActive(1L)).thenReturn(Optional.empty());
-
-            assertThat(tokenService.resolveServerUrl(1L)).isEqualTo("https://gitlab.com");
-        }
-
-        @Test
-        void shouldNotReturnTheServerOfAGitHubConnection() {
-            when(sources.findActive(1L)).thenReturn(Optional.of(gitHubToken(5L, "https://github.com")));
-
-            assertThat(tokenService.resolveServerUrl(1L)).isEqualTo("https://gitlab.com");
-        }
+        assertThat(tokenService.access(1L).serverUrl()).isEqualTo(SERVER);
     }
 
-    private static SourceConnection source(String serverUrl) {
-        return gitLab(5L, 41L, serverUrl);
+    @Test
+    void shouldReadTheServerAndTheTokenOfTheNewConnectionAfterAReplacement() {
+        when(credentials.withToken(1L))
+                .thenReturn(connection(SERVER, "first"))
+                .thenReturn(connection("https://gitlab.moved.test", "second"));
+
+        assertThat(tokenService.access(1L)).isEqualTo(new ServerAccess(SERVER, "first"));
+        assertThat(tokenService.access(1L)).isEqualTo(new ServerAccess("https://gitlab.moved.test", "second"));
     }
 
-    private static Optional<SourceAccess> access(String token) {
-        return Optional.of(new SourceAccess(source(SERVER), new BearerToken(token, null)));
+    @Test
+    void shouldRefuseAScopeThatMayNotCallTheProvider() {
+        when(credentials.withToken(1L)).thenReturn(Optional.empty());
+
+        assertRefused("no active GitLab connection");
+    }
+
+    @Test
+    void shouldRefuseAGitHubConnection() {
+        when(credentials.withToken(1L))
+                .thenReturn(Optional.of(new SourceAccess(
+                        gitHubToken(5L, "https://github.com"), new BearerToken("ghp-test-token", null))));
+
+        assertRefused("no active GitLab connection");
+    }
+
+    @Test
+    void shouldRefuseAConnectionWithoutAToken() {
+        when(credentials.withToken(1L)).thenReturn(Optional.of(new SourceAccess(gitLab(5L, 41L, SERVER), null)));
+        assertRefused("no stored token");
+
+        when(credentials.withToken(1L)).thenReturn(connection(SERVER, "  "));
+        assertRefused("no stored token");
+    }
+
+    @Test
+    void shouldNotPrintTheToken() {
+        assertThat(new ServerAccess(SERVER, "glpat-test-token"))
+                .asString()
+                .contains(SERVER)
+                .doesNotContain("glpat-test-token");
+    }
+
+    private void assertRefused(String reason) {
+        assertThatThrownBy(() -> tokenService.access(1L))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining(reason);
+    }
+
+    private static Optional<SourceAccess> connection(String serverUrl, String token) {
+        return Optional.of(new SourceAccess(gitLab(5L, 41L, serverUrl), new BearerToken(token, null)));
     }
 }

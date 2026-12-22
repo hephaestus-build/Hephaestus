@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 
+import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.ReplacedGitLabConnection.pair;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
@@ -18,6 +19,8 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.ReplacedGitLabConnection;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -50,6 +53,7 @@ class GitLabFeedbackCopyReaderTest {
     private static final UUID OTHER_COPY = UUID.fromString("32000000-0000-4000-8000-000000000002");
     private static final String MARKER = "<!-- hephaestus-feedback-copy:" + COPY + " -->";
     private static final String HEAD = "b".repeat(40);
+    private static final String SERVER = "https://gitlab.example.test";
     private static final FeedbackAnchor CITED = new FeedbackAnchor("src/actual.ts", 12, 14, CitationSide.NEW);
     // GitLab writes one time in two ways: its REST answer keeps the milliseconds, its GraphQL answer cuts them off.
     private static final String REST_TIME = "2026-01-01T00:00:00.749Z";
@@ -62,6 +66,25 @@ class GitLabFeedbackCopyReaderTest {
         assertThat(actual.body()).isEqualTo("Actual provider text\n" + MARKER);
         assertThat(actual.renderedBody()).isEqualTo("<p>Actual rendered text</p>");
         assertThat(actual.anchor()).isEqualTo(new FeedbackAnchor("src/actual.ts", 12, 14, CitationSide.NEW));
+    }
+
+    @Test
+    void shouldReadTheNotesAndTheirPositionsWithOneConnection() {
+        var connection = new ReplacedGitLabConnection(1L);
+        var provider = mock(GitLabGraphQlClientProvider.class);
+        when(provider.forScope(1L, ReplacedGitLabConnection.token(1), ReplacedGitLabConnection.server(1)))
+                .thenReturn(FeedbackReadbackFixtures.client("gitlab", data(note())));
+        var reader = new GitLabFeedbackCopyReader(
+                provider,
+                ScmFeedbackFixtures.resolver(),
+                connection.tokens(),
+                () -> connection.recorded(WebClient.builder().exchangeFunction(request -> Mono.just(answer(rest())))),
+                MAPPER);
+
+        assertThat(reader.read(target(false), List.of(request(COPY, 1, CITED))))
+                .singleElement()
+                .satisfies(copy -> assertThat(copy.status()).isEqualTo(CopyReadback.Status.FOUND));
+        assertThat(connection.requests()).containsExactly(pair(1));
     }
 
     @Test
@@ -350,19 +373,22 @@ class GitLabFeedbackCopyReaderTest {
 
     private static List<CopyReadback> read(
             ObjectNode data, ExchangeFunction rest, boolean issue, List<CopyReadRequest> copies) {
-        var reader = reader(data, rest);
-        var target = ScmFeedbackFixtures.target(
+        return reader(data, rest).read(target(issue), copies);
+    }
+
+    private static FeedbackTarget target(boolean issue) {
+        return ScmFeedbackFixtures.target(
                 new IntegrationRef(IntegrationKind.GITLAB, 1, "https://scm.example.test", 1L),
                 issue ? "group/repo#3" : "group/repo!3",
                 HEAD);
-        return reader.read(target, copies);
     }
 
     private static GitLabFeedbackCopyReader reader(ObjectNode data, ExchangeFunction rest) {
         var provider = mock(GitLabGraphQlClientProvider.class);
-        when(provider.forScope(1L)).thenReturn(FeedbackReadbackFixtures.client("gitlab", data));
+        when(provider.forScope(1L, "synthetic-test-credential", SERVER))
+                .thenReturn(FeedbackReadbackFixtures.client("gitlab", data));
         var tokens = mock(GitLabTokenService.class);
-        when(tokens.getAccessToken(1L)).thenReturn("synthetic-test-credential");
+        when(tokens.access(1L)).thenReturn(new ServerAccess(SERVER, "synthetic-test-credential"));
         var client = WebClient.builder().exchangeFunction(rest);
         return new GitLabFeedbackCopyReader(provider, ScmFeedbackFixtures.resolver(), tokens, () -> client, MAPPER);
     }

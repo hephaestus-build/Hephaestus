@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
-import java.net.URI;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -152,24 +151,23 @@ public class GitLabSummaryWriter implements SummaryWriter {
         if (!ref.matches()) return CopyUpdateReceipt.transientFailure(copyId, "The summary has no GitLab note id");
         long noteId = Long.parseLong(ref.group(2));
         try {
-            String server = tokenService.resolveServerUrl(scopeId);
+            var access = tokenService.access(scopeId);
             boolean issue = GitLabMrResolver.isIssueSubject(subject);
             var item = issue
                     ? GitLabMrResolver.parseIssueSubjectExternalId(subject)
                     : GitLabMrResolver.parseSubjectExternalId(subject);
             String itemApi = issue
-                    ? GitLabDiffVersionReader.issueApi(server, item)
-                    : GitLabDiffVersionReader.mergeRequestApi(server, item);
+                    ? GitLabDiffVersionReader.issueApi(access.serverUrl(), item)
+                    : GitLabDiffVersionReader.mergeRequestApi(access.serverUrl(), item);
             var read = http.exchange(
-                    scopeId, HttpMethod.GET, http.authorized(scopeId, URI.create(itemApi + "/notes/" + noteId)), null);
+                    scopeId, HttpMethod.GET, GitLabNotesApi.authorized(access, itemApi + "/notes/" + noteId), null);
             if (GitLabNotesApi.notFound(read))
-                return http.readable(scopeId, http.authorized(scopeId, URI.create(itemApi)), item.iid())
+                return http.readable(scopeId, GitLabNotesApi.authorized(access, itemApi), item.iid())
                         ? CopyUpdateReceipt.gone(copyId, "The summary no longer exists")
                         : CopyUpdateReceipt.transientFailure(copyId, "The merge request or issue could not be read");
             JsonNode note = read.status() == 200 ? read.json() : null;
             if (note == null) return CopyUpdateReceipt.transientFailure(copyId, "The summary could not be read");
-            long account = http.currentUser(
-                    scopeId, http.authorized(scopeId, URI.create(server.replaceAll("/+$", "") + "/api/v4/user")));
+            long account = http.currentUser(scopeId, GitLabNotesApi.account(access));
             return GitLabDiscussionNotes.writtenByAnother(note, noteId, ref.group(1), account)
                     ? CopyUpdateReceipt.writtenByAnotherAccount(copyId)
                     : CopyUpdateReceipt.transientFailure(copyId, "GitLab refused to edit the summary");

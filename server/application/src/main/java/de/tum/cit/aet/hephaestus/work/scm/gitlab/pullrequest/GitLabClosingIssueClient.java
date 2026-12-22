@@ -43,15 +43,15 @@ public class GitLabClosingIssueClient {
      */
     public @Nullable List<Integer> closesIssues(Long scopeId, long projectId, int mrIid) {
         try {
-            String serverUrl = tokenService.resolveServerUrl(scopeId);
-            String token = tokenService.getAccessToken(scopeId);
+            var access = tokenService.access(scopeId);
             List<Map<String, Object>> issues = webClient
                     .get()
                     .uri(
-                            serverUrl + "/api/v4/projects/{projectId}/merge_requests/{iid}/closes_issues?per_page=100",
+                            access.serverUrl()
+                                    + "/api/v4/projects/{projectId}/merge_requests/{iid}/closes_issues?per_page=100",
                             projectId,
                             mrIid)
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + access.token())
                     .attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, scopeId)
                     .retrieve()
                     .bodyToMono(new ParameterizedTypeReference<List<Map<String, Object>>>() {})

@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -63,13 +64,14 @@ class GitLabSummaryWriterTest extends BaseUnitTest {
     void setUp() {
         channel = new GitLabSummaryWriter(
                 gitLabProvider,
-                new GitLabNotesApi(gitLabProvider, () -> rest.builder(), tokenService, egressGuard),
+                new GitLabNotesApi(gitLabProvider, () -> rest.builder(), egressGuard),
                 tokenService,
                 egressGuard,
                 ScmFeedbackFixtures.resolver(),
                 ScmFeedbackFixtures.formatter());
-        lenient().when(tokenService.resolveServerUrl(1L)).thenReturn("https://gitlab.example.com");
-        lenient().when(tokenService.getAccessToken(1L)).thenReturn("glpat-test");
+        lenient()
+                .when(tokenService.access(1L))
+                .thenReturn(new ServerAccess("https://gitlab.example.com", "glpat-test"));
     }
 
     @Test

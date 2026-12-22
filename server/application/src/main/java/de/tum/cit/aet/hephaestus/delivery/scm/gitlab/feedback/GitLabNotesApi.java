@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabMrResolver.M
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDeliveryException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
 import java.net.URI;
 import java.util.Locale;
 import java.util.Map;
@@ -38,17 +38,11 @@ class GitLabNotesApi {
 
     private final GitLabGraphQlClientProvider gitLabProvider;
     private final WebClient rest;
-    private final GitLabTokenService tokenService;
     private final OutboundEgressGuard egressGuard;
 
-    GitLabNotesApi(
-            GitLabGraphQlClientProvider gitLabProvider,
-            GitLabWebClients rest,
-            GitLabTokenService tokenService,
-            OutboundEgressGuard egressGuard) {
+    GitLabNotesApi(GitLabGraphQlClientProvider gitLabProvider, GitLabWebClients rest, OutboundEgressGuard egressGuard) {
         this.gitLabProvider = gitLabProvider;
         this.rest = rest.builder().build();
-        this.tokenService = tokenService;
         this.egressGuard = egressGuard;
     }
 
@@ -100,19 +94,21 @@ class GitLabNotesApi {
 
     record Request(URI uri, String authorization) {}
 
-    // The address and credential are local facts; resolving them is never part of a provider request.
-    Request request(long scopeId, MrCoordinates mr, @Nullable String discussion) {
-        return authorized(scopeId, discussions(scopeId, mr, discussion));
+    /** For the merge request itself when {@code path} is empty, else for what {@code path} names below it. */
+    static Request mergeRequest(ServerAccess access, MrCoordinates mr, String path) {
+        return authorized(access, GitLabDiffVersionReader.mergeRequestApi(access.serverUrl(), mr) + path);
     }
 
-    Request authorized(long scopeId, URI uri) {
-        return new Request(uri, "Bearer " + tokenService.getAccessToken(scopeId));
+    static Request discussion(ServerAccess access, MrCoordinates mr, String discussion) {
+        return mergeRequest(access, mr, "/discussions/" + discussion);
     }
 
-    private URI discussions(long scopeId, MrCoordinates mr, @Nullable String discussion) {
-        return URI.create(GitLabDiffVersionReader.mergeRequestApi(tokenService.resolveServerUrl(scopeId), mr)
-                + "/discussions"
-                + (discussion == null ? "" : "/" + discussion));
+    static Request account(ServerAccess access) {
+        return authorized(access, access.serverUrl().replaceAll("/+$", "") + "/api/v4/user");
+    }
+
+    static Request authorized(ServerAccess access, String url) {
+        return new Request(URI.create(url), "Bearer " + access.token());
     }
 
     /** Whether GitLab found nothing at the address. It proves absence only while the item is {@link #readable}. */

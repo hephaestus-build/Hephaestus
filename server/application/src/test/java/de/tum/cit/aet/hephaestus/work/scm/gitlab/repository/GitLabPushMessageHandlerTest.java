@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.Gi
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.commit.GitLabCommitMergeRequestLinker;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.dto.GitLabPushEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
@@ -242,8 +243,7 @@ class GitLabPushMessageHandlerTest extends BaseUnitTest {
     void shouldFallBackToWebhookWithNullStatsWhenOneCommitCaptureFails() throws IOException {
         var projectInfo = createProjectInfo(42L, "org/proj");
         Repository repo = activeLocalGitRepository(projectInfo);
-        when(tokenService.resolveServerUrl(7L)).thenReturn(DEFAULT_SERVER_URL);
-        when(tokenService.getAccessToken(7L)).thenReturn("glpat-token");
+        when(tokenService.access(7L)).thenReturn(new ServerAccess(DEFAULT_SERVER_URL, "glpat-token"));
         doAnswer(invocation -> {
                     Consumer<CommitDetails> consumer = invocation.getArgument(4);
                     consumer.accept(capturedCommit("fine"));
@@ -282,8 +282,7 @@ class GitLabPushMessageHandlerTest extends BaseUnitTest {
     void shouldHandOnTheNeighboursWhenOneCommitRollsBackTheTransactionItJoined() throws IOException {
         var projectInfo = createProjectInfo(42L, "org/proj");
         Repository repo = activeLocalGitRepository(projectInfo);
-        when(tokenService.resolveServerUrl(7L)).thenReturn(DEFAULT_SERVER_URL);
-        when(tokenService.getAccessToken(7L)).thenReturn("fixture-token");
+        when(tokenService.access(7L)).thenReturn(new ServerAccess(DEFAULT_SERVER_URL, "fixture-token"));
         walkHandsOn("rolled back", "refused at the flush", "fine");
         when(persister.persist(any(), eq(repo), any()))
                 .thenAnswer(call -> switch (call.<CommitDetails>getArgument(0).sha()) {
@@ -306,8 +305,7 @@ class GitLabPushMessageHandlerTest extends BaseUnitTest {
     void shouldPersistWebhookCommitsWhenGitCannotBeRead(boolean fetchFails) throws IOException {
         var projectInfo = createProjectInfo(42L, "org/proj");
         activeLocalGitRepository(projectInfo);
-        when(tokenService.resolveServerUrl(7L)).thenReturn(DEFAULT_SERVER_URL);
-        when(tokenService.getAccessToken(7L)).thenReturn("fixture-token");
+        when(tokenService.access(7L)).thenReturn(new ServerAccess(DEFAULT_SERVER_URL, "fixture-token"));
         var git = doThrow(new GitOperationException("fixture git failure", new IOException()))
                 .when(gitRepositoryManager);
         if (fetchFails) git.ensureRepository(any(RepositoryKey.class), any(), any());
@@ -352,8 +350,7 @@ class GitLabPushMessageHandlerTest extends BaseUnitTest {
     void shouldPropagateARejectedLocalCaptureWithoutLoggingOrFallingBack(RuntimeException rejected) throws IOException {
         var project = createProjectInfo(42L, "org/proj");
         Repository repo = activeLocalGitRepository(project);
-        when(tokenService.resolveServerUrl(7L)).thenReturn(DEFAULT_SERVER_URL);
-        when(tokenService.getAccessToken(7L)).thenReturn("fixture-token");
+        when(tokenService.access(7L)).thenReturn(new ServerAccess(DEFAULT_SERVER_URL, "fixture-token"));
         walkHandsOn("blocked", "next");
         when(persister.persist(any(), eq(repo), any())).thenAnswer(call -> {
             DeliveryInbox.current().claim("capture");

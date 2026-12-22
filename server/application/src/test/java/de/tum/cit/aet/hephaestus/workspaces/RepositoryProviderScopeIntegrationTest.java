@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabProjectResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issue.GitLabIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuedependency.GitLabIssueDependencySyncService;
@@ -1210,8 +1211,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         GitLabProjectAdmission.ProjectRead read =
                 projectAdmission.capture(own.getId(), ownRepository).orElseThrow();
         GitLabTokenService tokens = mock(GitLabTokenService.class);
-        when(tokens.resolveServerUrl(own.getId())).thenReturn(source.getServerUrl());
-        when(tokens.getAccessToken(own.getId())).thenReturn("glpat-test");
+        when(tokens.access(own.getId())).thenReturn(new ServerAccess(source.getServerUrl(), "glpat-test"));
         String links = """
                 [{"iid":5,"project_id":8102,"link_type":"is_blocked_by"},
                  {"iid":6,"project_id":8102,"link_type":"blocks"}]
@@ -1278,8 +1278,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         Issue sharedBlocked = numberedIssue(sourceB, 6, 820_206L);
         GitLabTokenService tokens = mock(GitLabTokenService.class);
         for (Workspace reader : List.of(own, holder)) {
-            when(tokens.resolveServerUrl(reader.getId())).thenReturn(source.getServerUrl());
-            when(tokens.getAccessToken(reader.getId())).thenReturn("glpat-test");
+            when(tokens.access(reader.getId())).thenReturn(new ServerAccess(source.getServerUrl(), "glpat-test"));
         }
 
         // The workspace that follows both projects stores the edges GitLab reports for A#1.

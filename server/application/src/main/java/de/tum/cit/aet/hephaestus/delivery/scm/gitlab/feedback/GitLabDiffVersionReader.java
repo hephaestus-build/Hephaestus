@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiffVersionSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
@@ -53,19 +54,19 @@ class GitLabDiffVersionReader implements ScmDiffVersionSource {
     public Version capture(long workspaceId, String projectPath, int number, String base, String head) {
         try {
             var mr = new GitLabMrResolver.MrCoordinates(projectPath, number);
-            return find(workspaceId, mr, versionsUrl(workspaceId, mr), base, head);
+            return find(workspaceId, access(workspaceId), mr, base, head);
         } catch (FeedbackDeliveryException e) {
             throw new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "GitLab diff version unavailable", e);
         }
     }
 
     // Only the reviewed version can prove a line unpositionable; any other answer stops before a write.
-    GitLabDiffPositions.Version read(long workspaceId, GitLabMrResolver.MrCoordinates mr, ItemVersion pinned) {
-        String root = versionsUrl(workspaceId, mr);
+    GitLabDiffPositions.Version read(
+            long workspaceId, ServerAccess access, GitLabMrResolver.MrCoordinates mr, ItemVersion pinned) {
         var version = find(
-                workspaceId, mr, root, Objects.requireNonNull(pinned.baseVersion()), ScmVersion.reviewedHead(pinned));
+                workspaceId, access, mr, Objects.requireNonNull(pinned.baseVersion()), ScmVersion.reviewedHead(pinned));
         try {
-            var detail = get(workspaceId, root + "/" + version.id())
+            var detail = get(workspaceId, access, versionsUrl(access, mr) + "/" + version.id())
                     .bodyToMono(GitLabDiffPositions.Version.class)
                     .block(GRAPHQL_TIMEOUT);
             var diffs = detail == null ? null : detail.diffs();
@@ -85,14 +86,24 @@ class GitLabDiffVersionReader implements ScmDiffVersionSource {
         }
     }
 
-    private String versionsUrl(long workspaceId, GitLabMrResolver.MrCoordinates mr) {
-        return mergeRequestApi(tokens.resolveServerUrl(workspaceId), mr) + "/versions";
+    private ServerAccess access(long workspaceId) {
+        try {
+            return tokens.access(workspaceId);
+        } catch (RuntimeException e) {
+            throw new FeedbackDeliveryException("The GitLab connection could not be read", e);
+        }
     }
 
-    private Version find(long workspaceId, GitLabMrResolver.MrCoordinates mr, String root, String base, String head) {
+    private static String versionsUrl(ServerAccess access, GitLabMrResolver.MrCoordinates mr) {
+        return mergeRequestApi(access.serverUrl(), mr) + "/versions";
+    }
+
+    private Version find(
+            long workspaceId, ServerAccess access, GitLabMrResolver.MrCoordinates mr, String base, String head) {
+        String root = versionsUrl(access, mr);
         try {
             for (int page = 1; page <= MAX_PAGES; page++) {
-                var versions = get(workspaceId, root + "?per_page=" + PAGE_SIZE + "&page=" + page)
+                var versions = get(workspaceId, access, root + "?per_page=" + PAGE_SIZE + "&page=" + page)
                         .bodyToMono(new ParameterizedTypeReference<List<GitLabDiffPositions.@Nullable Version>>() {})
                         .block(GRAPHQL_TIMEOUT);
                 if (versions == null) throw new FeedbackDeliveryException("GitLab diff versions returned no answer");
@@ -135,10 +146,10 @@ class GitLabDiffVersionReader implements ScmDiffVersionSource {
                 + URLEncoder.encode(item.projectPath(), StandardCharsets.UTF_8);
     }
 
-    private WebClient.ResponseSpec get(long workspaceId, String url) {
+    private WebClient.ResponseSpec get(long workspaceId, ServerAccess access, String url) {
         return client.get()
                 .uri(URI.create(url))
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.getAccessToken(workspaceId))
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + access.token())
                 .attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, workspaceId)
                 .retrieve();
     }

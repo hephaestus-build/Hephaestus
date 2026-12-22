@@ -59,7 +59,8 @@ public class GitLabGraphQlClientProvider {
      * @throws IllegalStateException if scope is not active or has no token
      */
     public HttpGraphQlClient forScope(Long scopeId) {
-        return forScope(scopeId, tokenService.getAccessToken(scopeId), tokenService.resolveServerUrl(scopeId));
+        var access = tokenService.access(scopeId);
+        return forScope(scopeId, access.token(), access.serverUrl());
     }
 
     /** As {@link #forScope(Long)}, for a caller that writes: every attempt of a mutation asks {@code guard} first. */

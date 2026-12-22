@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -15,6 +16,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient.Request;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -225,6 +227,7 @@ public final class ScriptedGitLabNotes {
         provider = mock(GitLabGraphQlClientProvider.class);
         var client = ScriptedGraphQlClient.of(this::answer);
         when(provider.forScope(anyLong())).thenReturn(client);
+        when(provider.forScope(anyLong(), anyString(), anyString())).thenReturn(client);
         when(provider.forWrites(anyLong(), any())).thenReturn(client);
         channel = summaryWriter(provider, egressGuard, targets, rest);
     }
@@ -241,9 +244,10 @@ public final class ScriptedGitLabNotes {
             ScmFeedbackTargetResolver targets,
             ScriptedGitLabRest rest) {
         var tokens = mock(GitLabTokenService.class);
+        when(tokens.access(anyLong())).thenReturn(new ServerAccess("https://gitlab.example.test", "fixture-token"));
         return new GitLabSummaryWriter(
                 provider,
-                new GitLabNotesApi(provider, () -> rest.builder(), tokens, egressGuard),
+                new GitLabNotesApi(provider, () -> rest.builder(), egressGuard),
                 tokens,
                 egressGuard,
                 targets,
@@ -288,6 +292,10 @@ public final class ScriptedGitLabNotes {
 
     WebClient.Builder rest() {
         return rest.builder();
+    }
+
+    List<ScriptedGitLabRest.Call> calls() {
+        return rest.calls();
     }
 
     List<ScriptedGitLabRest.Call> posts() {

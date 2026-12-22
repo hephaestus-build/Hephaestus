@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
 import java.io.Serial;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -91,11 +92,12 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
             var requested = copies.stream()
                     .map(copy -> GitLabSyncConstants.extractNumericId(copy.externalRef()))
                     .toList();
+            var access = tokens.access(workspace);
             String cursor = null;
             boolean complete = false;
             String author = null;
             for (int page = 0; page < MAX_PAGES; page++) {
-                var response = provider.forScope(workspace)
+                var response = provider.forScope(workspace, access.token(), access.serverUrl())
                         .documentName("GetOwnedFeedbackCopies")
                         .variable("fullPath", item.projectPath())
                         .variable("iid", String.valueOf(item.iid()))
@@ -133,7 +135,7 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
             if (author == null) throw new UnreadableCopyException("GitLab did not name one reading account");
             String verifiedAuthor = author;
             boolean fullyRead = complete;
-            var positioned = issue ? Map.<Long, JsonNode>of() : positioned(target, item, found);
+            var positioned = issue ? Map.<Long, JsonNode>of() : positioned(workspace, access, item, found);
             return copies.stream()
                     .map(copy -> read(
                             target,
@@ -274,25 +276,23 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
      * The REST answers of the notes that have a position, by note. A send holds a lease while it reads, so all notes
      * share one wait, and a failure of GitLab itself ends it. A note that is gone has no answer.
      */
-    private Map<Long, JsonNode> positioned(FeedbackTarget target, MrCoordinates item, Map<Long, JsonNode> observed) {
+    private Map<Long, JsonNode> positioned(
+            long workspace, ServerAccess access, MrCoordinates item, Map<Long, JsonNode> observed) {
         var notes = observed.entrySet().stream()
                 .filter(note -> note.getValue().path("position").isObject())
                 .map(Map.Entry::getKey)
                 .toList();
         if (notes.isEmpty()) return Map.of();
-        long workspace = target.item().workspaceId();
-        String server = targets.serverUrl(target, kind());
-        String token = tokens.getAccessToken(workspace);
         return Objects.requireNonNull(Flux.fromIterable(notes)
                 .flatMap(
-                        id -> restNote(workspace, server, token, item, id).map(answer -> Map.entry(id, answer)),
+                        id -> restNote(workspace, access, item, id).map(answer -> Map.entry(id, answer)),
                         CONCURRENT_POSITION_READS)
                 .collectMap(Map.Entry::getKey, Map.Entry::getValue)
                 .block(GRAPHQL_TIMEOUT));
     }
 
-    private Mono<JsonNode> restNote(long workspace, String server, String token, MrCoordinates item, long id) {
-        var uri = UriComponentsBuilder.fromUriString(server)
+    private Mono<JsonNode> restNote(long workspace, ServerAccess access, MrCoordinates item, long id) {
+        var uri = UriComponentsBuilder.fromUriString(access.serverUrl())
                 .pathSegment(
                         "api",
                         "v4",
@@ -307,7 +307,7 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
                 .toUri();
         return rest.get()
                 .uri(uri)
-                .header("Authorization", "Bearer " + token)
+                .header("Authorization", "Bearer " + access.token())
                 .attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, workspace)
                 .exchangeToMono(response -> {
                     provider.updateRateLimit(workspace, response.headers().asHttpHeaders());

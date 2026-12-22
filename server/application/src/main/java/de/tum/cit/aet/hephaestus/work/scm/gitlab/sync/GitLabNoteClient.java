@@ -75,8 +75,8 @@ public class GitLabNoteClient {
         long workspaceId = read.connection().workspaceId();
         Set<Long> ids = new HashSet<>();
         Long total = null;
-        String token = tokens.getAccessToken(workspaceId);
-        String url = tokens.resolveServerUrl(workspaceId)
+        var access = tokens.access(workspaceId);
+        String url = access.serverUrl()
                 + "/api/v4/projects/{project}/"
                 + (mergeRequest ? "merge_requests" : "issues")
                 + "/{iid}/notes";
@@ -84,7 +84,7 @@ public class GitLabNoteClient {
             if (cancellation.stopsHere() || Thread.currentThread().isInterrupted()) return null;
             var response = client.get()
                     .uri(url + "?per_page=100&page={page}&order_by=created_at&sort=asc", read.nativeId(), iid, page)
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + access.token())
                     .attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, workspaceId)
                     .retrieve()
                     .toEntity(new ParameterizedTypeReference<List<Note>>() {})
@@ -134,8 +134,8 @@ public class GitLabNoteClient {
             GitLabSyncReports.Cancellation cancellation) {
         long workspaceId = read.connection().workspaceId();
         var handle = cancellation.handle();
-        String token = tokens.getAccessToken(workspaceId);
-        String url = tokens.resolveServerUrl(workspaceId)
+        var access = tokens.access(workspaceId);
+        String url = access.serverUrl()
                 + "/api/v4/projects/{project}/"
                 + (mergeRequest ? "merge_requests" : "issues")
                 + "/{iid}/notes/{note}";
@@ -146,7 +146,7 @@ public class GitLabNoteClient {
                     || Thread.currentThread().isInterrupted()) return false;
             Boolean missing = client.get()
                     .uri(url, read.nativeId(), iid, nativeId)
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + access.token())
                     .attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, workspaceId)
                     .retrieve()
                     .toBodilessEntity()
@@ -182,15 +182,16 @@ public class GitLabNoteClient {
         if (cancellation.stopsHere() || Thread.currentThread().isInterrupted()) return false;
         long workspaceId = read.connection().workspaceId();
         boolean mergeRequest = parent instanceof PullRequest;
+        var access = tokens.access(workspaceId);
         Parent current = client.get()
                 .uri(
-                        tokens.resolveServerUrl(workspaceId)
+                        access.serverUrl()
                                 + "/api/v4/projects/{project}/"
                                 + (mergeRequest ? "merge_requests" : "issues")
                                 + "/{iid}",
                         read.nativeId(),
                         parent.getNumber())
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.getAccessToken(workspaceId))
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + access.token())
                 .attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, workspaceId)
                 .retrieve()
                 .bodyToMono(Parent.class)

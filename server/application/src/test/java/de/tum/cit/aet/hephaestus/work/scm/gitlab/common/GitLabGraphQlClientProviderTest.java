@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.api.SourceAccess;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabCredentialHealthFilter;
 import java.net.URI;
 import java.time.Instant;
@@ -76,8 +77,8 @@ class GitLabGraphQlClientProviderTest extends BaseUnitTest {
 
         @Test
         void shouldBuildClientWithCorrectUrlAndAuth() {
-            when(tokenService.getAccessToken(1L)).thenReturn("glpat-test-token");
-            when(tokenService.resolveServerUrl(1L)).thenReturn("https://gitlab.example.com");
+            when(tokenService.access(1L))
+                    .thenReturn(new ServerAccess("https://gitlab.example.com", "glpat-test-token"));
 
             HttpGraphQlClient builtClient = mock(HttpGraphQlClient.class);
             when(clientFactory.withBearerTokenAndAttribute(
@@ -104,7 +105,7 @@ class GitLabGraphQlClientProviderTest extends BaseUnitTest {
 
         @Test
         void shouldThrowWhenTokenServiceFails() {
-            when(tokenService.getAccessToken(1L)).thenThrow(new IllegalStateException("Scope 1 is not active"));
+            when(tokenService.access(1L)).thenThrow(new IllegalStateException("Scope 1 is not active"));
 
             assertThatThrownBy(() -> provider.forScope(1L)).isInstanceOf(IllegalStateException.class);
         }

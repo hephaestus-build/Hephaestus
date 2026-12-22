@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkPackage;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -84,15 +85,14 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
     void setUp() {
         channel = new GitLabLineNoteWriter(
                 gitLabProvider,
-                new GitLabNotesApi(gitLabProvider, () -> rest.builder(), tokenService, egressGuard),
+                new GitLabNotesApi(gitLabProvider, () -> rest.builder(), egressGuard),
                 tokenService,
                 egressGuard,
                 ScmFeedbackFixtures.resolver(),
                 diffVersions,
                 ScmFeedbackFixtures.formatter());
         client = mock(HttpGraphQlClient.class);
-        lenient().when(tokenService.resolveServerUrl(1L)).thenReturn(SERVER);
-        lenient().when(tokenService.getAccessToken(1L)).thenReturn("glpat-test");
+        lenient().when(tokenService.access(1L)).thenReturn(new ServerAccess(SERVER, "glpat-test"));
     }
 
     /** The token holds no draft notes on the merge request. */
@@ -102,7 +102,7 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
 
     @Test
     void shouldVerifyEachCopyUsingItsOwnMarker() {
-        when(gitLabProvider.forScope(1L)).thenReturn(client);
+        when(gitLabProvider.forScope(1L, "glpat-test", SERVER)).thenReturn(client);
         var a = ScmFeedbackFixtures.workNote(
                 ScmFeedbackFixtures.anchor("src/Foo.java", 10, null),
                 "Quoted <!-- hephaestus-diff-note-ck=wrong -->",
@@ -127,7 +127,7 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
 
     @Test
     void shouldChooseTheAuthoredOriginalOverAHumanReplyCopyingItsMarker() {
-        when(gitLabProvider.forScope(1L)).thenReturn(client);
+        when(gitLabProvider.forScope(1L, "glpat-test", SERVER)).thenReturn(client);
         LineNote wanted = item("fix", "result:a:0");
         stubDiscussions(
                 List.of(discussion(
@@ -145,7 +145,7 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
 
     @Test
     void shouldReadACopyPostedWithAnEarlierFooterAsPosted() {
-        when(gitLabProvider.forScope(1L)).thenReturn(client);
+        when(gitLabProvider.forScope(1L, "glpat-test", SERVER)).thenReturn(client);
         LineNote expectedCopy = item("fix", "result:a:0");
         // As rc.1 posted it: no disclosure marker, and another footer.
         String earlierFooter = posted(expectedCopy)
@@ -165,7 +165,7 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
 
     @Test
     void shouldReadOnlyTheBotAuthoredCopyWithItsExpectedMarkerAndKey() {
-        when(gitLabProvider.forScope(1L)).thenReturn(client);
+        when(gitLabProvider.forScope(1L, "glpat-test", SERVER)).thenReturn(client);
         LineNote expectedCopy = item("fix", "result:a:0");
         stubDiscussions(
                 List.of(discussion(
@@ -184,7 +184,7 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
     // The address and credential are resolved before the copy is fenced, so failing to resolve them requests nothing.
     @Test
     void findPostedIsInconclusiveWhenADiscussionHasMoreNotesThanOneLookupReads() {
-        when(gitLabProvider.forScope(1L)).thenReturn(client);
+        when(gitLabProvider.forScope(1L, "glpat-test", SERVER)).thenReturn(client);
         Map<String, Object> crowded = discussion("gid://gitlab/Discussion/1", List.of());
         crowded.put("notes", Map.of("nodes", List.of(), "pageInfo", Map.of("hasNextPage", true)));
         stubDiscussions(List.of(crowded), BOT);

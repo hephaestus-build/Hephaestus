@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
@@ -54,9 +55,10 @@ public class GitLabProjectUsersClient {
      */
     public Set<Long> list(Long scopeId, long projectId) throws InterruptedException {
         Set<Long> ids = new HashSet<>();
+        var access = tokenService.access(scopeId);
         for (int page = 1; page <= MAX_PAGINATION_PAGES; page++) {
             rateLimit.waitIfRateLimitLow(scopeId);
-            ResponseEntity<List<ProjectUser>> response = read(scopeId, projectId, page);
+            ResponseEntity<List<ProjectUser>> response = read(scopeId, access, projectId, page);
             List<ProjectUser> users = response == null ? null : response.getBody();
             String next = response == null ? null : response.getHeaders().getFirst("X-Next-Page");
             if (users == null || next == null) throw new GitLabSyncException("Invalid page of project users");
@@ -70,16 +72,16 @@ public class GitLabProjectUsersClient {
         throw new GitLabSyncException("Too many pages of project users");
     }
 
-    private @Nullable ResponseEntity<List<ProjectUser>> read(Long scopeId, long projectId, int page) {
+    private @Nullable ResponseEntity<List<ProjectUser>> read(
+            Long scopeId, ServerAccess access, long projectId, int page) {
         try {
             return webClient
                     .get()
                     .uri(
-                            tokenService.resolveServerUrl(scopeId)
-                                    + "/api/v4/projects/{project}/users?per_page=100&page={page}",
+                            access.serverUrl() + "/api/v4/projects/{project}/users?per_page=100&page={page}",
                             projectId,
                             page)
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenService.getAccessToken(scopeId))
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + access.token())
                     .attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, scopeId)
                     .retrieve()
                     .toEntity(new ParameterizedTypeReference<List<ProjectUser>>() {})

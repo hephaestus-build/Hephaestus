@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabCredentialHealthFilter;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabScopeSync;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.status.GitLabConnectionSyncStateProvider;
@@ -698,8 +699,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                         .build()))
                 .build();
         var tokens = mock(GitLabTokenService.class);
-        when(tokens.getAccessToken(workspace)).thenReturn(token);
-        when(tokens.resolveServerUrl(workspace)).thenReturn("https://gitlab.com");
+        when(tokens.access(workspace)).thenReturn(new ServerAccess("https://gitlab.com", token));
         return new GitLabGraphQlClientProvider(
                 HttpGraphQlClient.builder(http).build(),
                 tokens,

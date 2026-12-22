@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import java.net.URLEncoder;
@@ -116,8 +117,7 @@ public class GitLabCommitSyncService {
         }
 
         Long providerId = Objects.requireNonNull(repository.getProviderId());
-        String serverUrl = tokenService.resolveServerUrl(scopeId);
-        String token = tokenService.getAccessToken(scopeId);
+        var access = tokenService.access(scopeId);
         long nativeId = repository.getNativeId();
 
         int totalSynced = 0;
@@ -127,8 +127,7 @@ public class GitLabCommitSyncService {
 
         try {
             while (hasMore && page <= MAX_PAGES) {
-                List<Map<String, Object>> commits =
-                        fetchCommitPage(scopeId, serverUrl, token, nativeId, branch, since, page);
+                List<Map<String, Object>> commits = fetchCommitPage(scopeId, access, nativeId, branch, since, page);
 
                 if (commits == null || commits.isEmpty()) {
                     hasMore = false;
@@ -172,14 +171,12 @@ public class GitLabCommitSyncService {
     @SuppressWarnings("unchecked")
     private List<Map<String, Object>> fetchCommitPage(
             long scopeId,
-            String serverUrl,
-            String token,
+            ServerAccess access,
             long projectId,
             String branch,
             @Nullable OffsetDateTime since,
             int page) {
-        String base = serverUrl.endsWith("/") ? serverUrl.substring(0, serverUrl.length() - 1) : serverUrl;
-        String commitUrl = base
+        String commitUrl = access.serverUrl()
                 + "/api/v4/projects/"
                 + projectId
                 + "/repository/commits?ref_name="
@@ -193,7 +190,7 @@ public class GitLabCommitSyncService {
         var request = webClient
                 .get()
                 .uri(commitUrl)
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + access.token())
                 .attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, scopeId);
 
         return (List<Map<String, Object>>) (List<?>) request.retrieve()

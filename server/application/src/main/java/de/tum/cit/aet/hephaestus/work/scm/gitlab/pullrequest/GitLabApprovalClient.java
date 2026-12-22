@@ -37,14 +37,14 @@ public class GitLabApprovalClient {
 
     public @Nullable Snapshot read(Long scopeId, long projectId, int iid) {
         try {
+            var access = tokenService.access(scopeId);
             return webClient
                     .get()
                     .uri(
-                            tokenService.resolveServerUrl(scopeId)
-                                    + "/api/v4/projects/{project}/merge_requests/{iid}/approvals",
+                            access.serverUrl() + "/api/v4/projects/{project}/merge_requests/{iid}/approvals",
                             projectId,
                             iid)
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenService.getAccessToken(scopeId))
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + access.token())
                     .attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, scopeId)
                     .retrieve()
                     .bodyToMono(Snapshot.class)
