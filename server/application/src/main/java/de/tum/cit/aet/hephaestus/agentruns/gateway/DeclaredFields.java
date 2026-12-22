@@ -39,8 +39,8 @@ final class DeclaredFields {
 
     void require(List<Class<?>> controllers) {
         for (Class<?> controller : controllers) {
-            Set<Method> handlers = MethodIntrospector.selectMethods(
-                    controller, (ReflectionUtils.MethodFilter) method -> AnnotatedElementUtils.hasAnnotation(method, RequestMapping.class));
+            Set<Method> handlers = MethodIntrospector.selectMethods(controller, (ReflectionUtils.MethodFilter)
+                    method -> AnnotatedElementUtils.hasAnnotation(method, RequestMapping.class));
             for (Method handler : handlers) {
                 visit(ResolvableType.forMethodReturnType(handler), true);
                 for (int index = 0; index < handler.getParameterCount(); index++) {

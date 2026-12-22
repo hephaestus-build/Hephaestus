@@ -89,16 +89,15 @@ public class LlmProxyController {
                     "The body is missing or no JSON object, asks for no stream or for more output than the run may"
                             + " take, or the request has query parameters. The body is text",
             content = @Content)
-    @ApiResponse(responseCode = "402", description = "The budget of the scan does not permit the call", content = @Content)
+    @ApiResponse(
+            responseCode = "402",
+            description = "The budget of the scan does not permit the call",
+            content = @Content)
     @ApiResponse(responseCode = "403", description = "This sandbox may not make this call", content = @Content)
     @ApiResponse(
             responseCode = "404",
-            description =
-                    "The model of the run uses another protocol",
-            content =
-                    @Content(
-                            mediaType = "application/problem+json",
-                            schema = @Schema(ref = "Problem")))
+            description = "The model of the run uses another protocol",
+            content = @Content(mediaType = "application/problem+json", schema = @Schema(ref = "Problem")))
     @ApiResponse(
             responseCode = "429",
             description =
@@ -107,8 +106,7 @@ public class LlmProxyController {
             content = @Content)
     @ApiResponse(
             responseCode = "502",
-            description =
-                    "The model is not configured, or its provider is not reachable. The body is text",
+            description = "The model is not configured, or its provider is not reachable. The body is text",
             content = @Content)
     @ApiResponse(
             responseCode = "503",
@@ -118,8 +116,7 @@ public class LlmProxyController {
             content = @Content)
     @ApiResponse(
             responseCode = "504",
-            description =
-                    "The provider did not answer in time. The body is JSON with the member error",
+            description = "The provider did not answer in time. The body is JSON with the member error",
             content = @Content)
     @ApiResponse(
             responseCode = "4XX",

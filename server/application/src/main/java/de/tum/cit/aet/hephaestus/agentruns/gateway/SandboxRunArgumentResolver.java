@@ -134,8 +134,7 @@ public final class SandboxRunArgumentResolver implements HandlerMethodArgumentRe
         return variables.get("runId") instanceof String value ? value : null;
     }
 
-    static final Pattern UUID_TEXT =
-            Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+    static final Pattern UUID_TEXT = Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
     static final Pattern EPOCH_TEXT = Pattern.compile("[1-9][0-9]{0,8}");
 
     private static ResponseStatusException hidden() {

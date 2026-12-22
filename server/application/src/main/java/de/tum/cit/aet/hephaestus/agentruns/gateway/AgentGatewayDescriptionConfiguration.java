@@ -48,10 +48,7 @@ class AgentGatewayDescriptionConfiguration {
         };
     }
 
-    private static <T> void register(
-            BeanDefinitionRegistry registry,
-            SpringObjenesis objenesis,
-            Class<T> controller) {
+    private static <T> void register(BeanDefinitionRegistry registry, SpringObjenesis objenesis, Class<T> controller) {
         registry.registerBeanDefinition(
                 controller.getName(),
                 new RootBeanDefinition(controller, () -> objenesis.newInstance(controller, false)));

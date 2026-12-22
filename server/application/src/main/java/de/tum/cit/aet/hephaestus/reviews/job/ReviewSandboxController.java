@@ -99,7 +99,8 @@ public class ReviewSandboxController {
     @ApiResponse(
             responseCode = "204",
             description = "The result is recorded",
-            headers = @Header(name = "ETag", description = "The digest of the result", schema = @Schema(type = "string")),
+            headers =
+                    @Header(name = "ETag", description = "The digest of the result", schema = @Schema(type = "string")),
             content = @Content)
     @ReadsContext
     public void result(

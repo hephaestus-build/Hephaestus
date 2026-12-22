@@ -77,18 +77,22 @@ final class AgentGatewayContract implements OpenApiCustomizer {
                         .type(SecurityScheme.Type.HTTP)
                         .scheme("bearer")
                         .bearerFormat("JWT")
-                        .description("The token of the sandbox. It works only from the address of the live sandbox."))));
+                        .description(
+                                "The token of the sandbox. It works only from the address of the live sandbox."))));
 
         new DeclaredFields(components.getSchemas()).require(controllers);
         endOutcomes(components.getSchemas());
         components.addSchemas(PROBLEM, problem());
-        description.getPaths().forEach((path, item) -> item.readOperations().forEach(operation -> {
-            // springdoc numbers equal method names in the order that it meets them, so the names are not stable.
-            operation.setOperationId(null);
-            operation.setTags(null);
-            answers(path, operation);
-            runHeaders(path, operation);
-        }));
+        description
+                .getPaths()
+                .forEach((path, item) -> item.readOperations().forEach(operation -> {
+                    // springdoc numbers equal method names in the order that it meets them, so the names are not
+                    // stable.
+                    operation.setOperationId(null);
+                    operation.setTags(null);
+                    answers(path, operation);
+                    runHeaders(path, operation);
+                }));
     }
 
     /** {@link AgentRunController#end} takes the outcome as text and refuses any other value. */
@@ -133,7 +137,10 @@ final class AgentGatewayContract implements OpenApiCustomizer {
                 problem("Too many requests, or too many body bytes in flight")
                         .addHeaderObject(HttpHeaders.RETRY_AFTER, seconds("Seconds to wait")));
         add(answers, 500, problem("An error of the server"));
-        add(answers, 503, problem("The server cannot answer now. A sandbox calls again")
+        add(
+                answers,
+                503,
+                problem("The server cannot answer now. A sandbox calls again")
                         .addHeaderObject(
                                 HttpHeaders.RETRY_AFTER, seconds("Seconds to wait, when the server names them")));
         var limit = bodyLimit(path);
@@ -207,14 +214,14 @@ final class AgentGatewayContract implements OpenApiCustomizer {
         return empty(description)
                 .content(new Content()
                         .addMediaType(
-                                "application/problem+json",
-                                new MediaType().schema(new Schema<>().$ref(PROBLEM))));
+                                "application/problem+json", new MediaType().schema(new Schema<>().$ref(PROBLEM))));
     }
 
     private static Schema<?> problem() {
         var problem = new ObjectSchema();
         problem.setDescription("An RFC 9457 problem. A refusal can add members, such as reason or stop.");
-        for (String text : List.of("type", "title", "detail", "instance")) problem.addProperty(text, new StringSchema());
+        for (String text : List.of("type", "title", "detail", "instance"))
+            problem.addProperty(text, new StringSchema());
         problem.addProperty("status", new IntegerSchema());
         problem.setRequired(List.of("status", "title"));
         return problem;

@@ -85,7 +85,10 @@ public class CompositionController {
     }
 
     @PostMapping("/next")
-    @ApiResponse(responseCode = "200", description = "The next session, or the cause that stops every destination", useReturnTypeSchema = true)
+    @ApiResponse(
+            responseCode = "200",
+            description = "The next session, or the cause that stops every destination",
+            useReturnTypeSchema = true)
     @ApiResponse(responseCode = "204", description = "No session is left", content = @Content)
     @ReadsContext
     public ResponseEntity<NextAnswer> next(SandboxRun run, @Valid @RequestBody NextRequest request) {
@@ -115,10 +118,7 @@ public class CompositionController {
     @ApiResponse(
             responseCode = "403",
             description = "The model did not write this tool call: NOT_A_MODEL_TOOL_CALL",
-            content =
-                    @Content(
-                            mediaType = "application/problem+json",
-                            schema = @Schema(ref = "Problem")))
+            content = @Content(mediaType = "application/problem+json", schema = @Schema(ref = "Problem")))
     @ReadsContext
     public CompositionSessions.ToolResult tool(
             SandboxRun run, @PathVariable String name, @Valid @RequestBody ToolRequest request) {
@@ -158,7 +158,10 @@ public class CompositionController {
     }
 
     @PostMapping("/close")
-    @ApiResponse(responseCode = "200", description = "The composition is closed or handed on", useReturnTypeSchema = true)
+    @ApiResponse(
+            responseCode = "200",
+            description = "The composition is closed or handed on",
+            useReturnTypeSchema = true)
     @ReadsContext
     public CloseAnswer close(SandboxRun run, @Valid @RequestBody CloseRequest request) {
         return fenced(run, prepared -> {

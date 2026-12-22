@@ -453,7 +453,8 @@ class LlmProxySecurityConfigTest extends BaseUnitTest {
         for (var path : paths.properties()) {
             for (var operation : path.getValue().properties()) {
                 String method = operation.getKey().toUpperCase(Locale.ROOT);
-                String route = path.getKey().replace("{runId}", LEASE.toString()).replace("{name}", "a_tool");
+                String route =
+                        path.getKey().replace("{runId}", LEASE.toString()).replace("{name}", "a_tool");
                 var limit = operation.getValue().path("x-body-limit-bytes");
                 boolean configurable = operation.getValue().has("x-body-limit-property");
                 int configured = configurable ? limit.asInt() : 1;

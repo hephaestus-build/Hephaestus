@@ -39,12 +39,13 @@ class AgentGatewayDescriptionTest extends BaseUnitTest {
         var described = described();
         mapped().forEach((route, handler) -> {
             if (!Arrays.asList(handler.getParameterTypes()).contains(SandboxRun.class)) return;
-            assertThat(Objects.requireNonNull(described.get(route)).path("parameters").valueStream()
+            assertThat(Objects.requireNonNull(described.get(route))
+                            .path("parameters")
+                            .valueStream()
                             .filter(parameter -> parameter.path("required").asBoolean())
                             .map(parameter -> parameter.path("name").asString()))
                     .as(route)
-                    .contains(
-                            "runId", SandboxRunArgumentResolver.RUN_HEADER, SandboxRunArgumentResolver.EPOCH_HEADER);
+                    .contains("runId", SandboxRunArgumentResolver.RUN_HEADER, SandboxRunArgumentResolver.EPOCH_HEADER);
         });
     }
 

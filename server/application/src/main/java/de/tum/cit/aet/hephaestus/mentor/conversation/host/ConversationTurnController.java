@@ -74,10 +74,7 @@ public class ConversationTurnController {
     @ApiResponse(
             responseCode = "422",
             description = "The answer may not link this result",
-            content =
-                    @Content(
-                            mediaType = "application/problem+json",
-                            schema = @Schema(ref = "Problem")))
+            content = @Content(mediaType = "application/problem+json", schema = @Schema(ref = "Problem")))
     @ReadsContext
     public ResultLink linkResult(SandboxRun run, @Valid @RequestBody ResultLink request) {
         return turns.write(run, false, turn -> {
@@ -102,10 +99,7 @@ public class ConversationTurnController {
     @ApiResponse(
             responseCode = "422",
             description = "The answer may not link this problem",
-            content =
-                    @Content(
-                            mediaType = "application/problem+json",
-                            schema = @Schema(ref = "Problem")))
+            content = @Content(mediaType = "application/problem+json", schema = @Schema(ref = "Problem")))
     @ReadsContext
     public ProblemLink linkProblem(SandboxRun run, @Valid @RequestBody ProblemLink request) {
         return turns.write(run, false, turn -> {
@@ -129,14 +123,14 @@ public class ConversationTurnController {
     public record FeedbackShow(@NotNull UUID feedbackId) {}
 
     @PostMapping("/show-feedback")
-    @ApiResponse(responseCode = "200", description = "The answer may show the words of the feedback", useReturnTypeSchema = true)
+    @ApiResponse(
+            responseCode = "200",
+            description = "The answer may show the words of the feedback",
+            useReturnTypeSchema = true)
     @ApiResponse(
             responseCode = "422",
             description = "The answer may not show this feedback",
-            content =
-                    @Content(
-                            mediaType = "application/problem+json",
-                            schema = @Schema(ref = "Problem")))
+            content = @Content(mediaType = "application/problem+json", schema = @Schema(ref = "Problem")))
     @ReadsContext
     public FeedbackShow showFeedback(SandboxRun run, @Valid @RequestBody FeedbackShow request) {
         return turns.write(run, false, turn -> {
@@ -174,10 +168,7 @@ public class ConversationTurnController {
     @ApiResponse(
             responseCode = "422",
             description = "The branch is not main, this or all",
-            content =
-                    @Content(
-                            mediaType = "application/problem+json",
-                            schema = @Schema(ref = "Problem")))
+            content = @Content(mediaType = "application/problem+json", schema = @Schema(ref = "Problem")))
     @ReadsContext
     public SearchResponse search(SandboxRun run, @Valid @RequestBody SearchRequest request) {
         return turns.write(run, false, turn -> {
