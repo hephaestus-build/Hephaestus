@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.28@sha256:bb22d9815c728170f72750f4e5b0d672e06176142e1d602c7e66c050100b7e5b
 # renovate: datasource=node-version depName=node
-ARG NODE_VERSION=24.24.0
+ARG NODE_VERSION=26.15.1
 FROM ghcr.io/pnpm/pnpm:12.18.0@sha256:41c39d1c734b0a810669c07587888aa7dbe9ef9b4c8e98b346b3654f7b269b6d AS dependencies
 ARG NODE_VERSION
 WORKDIR /opt/pi-sdk
@@ -33,7 +33,7 @@ COPY practice-scripts/kits/ /opt/practice-scripts/kits/
 RUN pnpm exec node /opt/practice-scripts/build.ts /opt/pi-sdk/node_modules/typescript/bin/tsc
 
 # Debian 13: its fd (>= 8.7) takes the `--no-require-git` Pi's find tool passes outside a repository.
-FROM node:${NODE_VERSION}-trixie-slim@sha256:dba4ec110a0d6a2f5c030319586a231e634325e344b80577e25f9cbf303aa6f7 AS os-packages
+FROM node:${NODE_VERSION}-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS os-packages
 RUN apt-get update -o APT::Update::Error-Mode=any -qq && apt-get upgrade -y -qq && \
     apt-get install -y --no-install-recommends bash git ripgrep fd-find findutils jq ca-certificates grep coreutils util-linux tar && \
     rm -rf /var/lib/apt/lists/*
@@ -108,12 +108,9 @@ RUN mkdir -p /workspace/inputs/sources/scm/repo/.hidden && \
       /opt/pi-sdk/native-tools-check.ts && \
     rm -rf /workspace/inputs /workspace/work /opt/pi-sdk/native-tools-check.ts /home/agent/.local
 
-# The base image installs Yarn as a tree under /opt that /usr/local/bin only links to, so removing
-# the links alone leaves a runnable package manager behind — which is why the check below reads the
-# filesystem rather than the PATH.
-RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-* \
-        /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
-        /usr/local/bin/yarn /usr/local/bin/yarnpkg /usr/local/bin/pnpm /usr/local/bin/pnpx && \
+# A base image can carry a package manager in a folder that /usr/local/bin only links to, so the check
+# below reads the filesystem rather than the PATH.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx && \
     set -eu; \
     node --version; \
     found=$(find / -xdev -path /proc -prune -o -path /sys -prune -o \
@@ -131,7 +128,7 @@ RUN node --input-type=module -e 'await import("/opt/pi-sdk/driver.js")'
 COPY --chmod=0555 pi/sandbox-entry.sh /opt/pi-sdk/sandbox-entry.sh
 ENTRYPOINT ["/opt/pi-sdk/sandbox-entry.sh"]
 
-LABEL hephaestus.agent.runtime-contract=20
+LABEL hephaestus.agent.runtime-contract=21
 LABEL hephaestus.agent.node-version=${NODE_VERSION}
 LABEL hephaestus.agent.pi-version=${PI_VERSION}
 

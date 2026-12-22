@@ -414,11 +414,8 @@ void test(
 	async (t) => {
 		// Pi waits before it repeats the call. The answer to the repeat cannot start before that wait ends, however short.
 		const realSetTimeout = globalThis.setTimeout;
-		t.mock.method(
-			globalThis,
-			"setTimeout",
-			(...[run, delay, ...rest]: Parameters<typeof realSetTimeout>) =>
-				realSetTimeout(run, delay === PI_RETRY_MS ? 0 : delay, ...rest),
+		t.mock.method(globalThis, "setTimeout", (run: () => void, delay?: number, ...rest: unknown[]) =>
+			realSetTimeout(run, delay === PI_RETRY_MS ? 0 : delay, ...rest),
 		);
 		const interrupted = Promise.withResolvers<undefined>();
 		const answered = Promise.withResolvers<undefined>();
