@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
@@ -75,7 +75,7 @@ public final class WorkspaceTestFixtures {
     /**
      * Persist a GitLab PAT workspace AND its backing {@code Connection} row. PAT
      * itself is NOT persisted on the Connection (skipped in unit-test fixtures); use
-     * {@code ConnectionService.rotateBearerToken} in tests that need a real token blob.
+     * {@code ReplaceToken.replace} in tests that need a real token blob.
      */
     public static Workspace persistGitLabWorkspace(
             WorkspaceRepository workspaceRepository,

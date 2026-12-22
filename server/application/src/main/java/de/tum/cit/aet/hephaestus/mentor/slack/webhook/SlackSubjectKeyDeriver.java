@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.SubjectKeyDeriver;
+import de.tum.cit.aet.hephaestus.connections.provider.SubjectKeyDeriver;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;

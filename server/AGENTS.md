@@ -129,7 +129,7 @@ Never write cleanup that another test depends on having run.
   The whole `ApplicationContext` fails to build, naming something else.
   `NativeQueryCommentArchTest` turns that into a named failure.
 - **`EntityManager` is injected as a `@PersistenceContext` field**, not through the constructor
-  (`ConnectionService`, `GitHubUserProcessor`). Everything else is constructor injection through
+  (`ConnectionLifecycle`, `GitHubUserProcessor`). Everything else is constructor injection through
   `@RequiredArgsConstructor`.
 - **Gate a bean of one runtime role on it** (`@ConditionalOnServerRole`, and `@ConditionalOnAgentRuntime` for
   agent jobs). A consumer that must survive its absence takes `ObjectProvider` (`ReviewHealthService`),
@@ -202,8 +202,9 @@ It stores the verified envelope in the provider event inbox (`provider_event`), 
 
 Configuration binds to
 `hephaestus.webhook.*` through `connections.webhook.WebhookProperties`, shared with auto-registration in
-`work/scm/gitlab/workspace/GitLabWebhookService`.
-GitLab and Outline each have a connection endpoint in the adapter's `webhook` package.
+`connections/scm/gitlab/GitLabWebhookService`.
+GitLab and Outline each have a connection endpoint: `GitLabConnectionWebhookController` in `connections/scm/gitlab/`
+and `OutlineWebhookController` in `work/outline/webhook/`.
 That endpoint verifies a route credential and calls `WebhookIngestPipeline#publishAuthenticated`.
 
 - **Reception stops while no server runs.** The chart uses a rolling update. Inbox leases order provider events across replicas.
@@ -221,7 +222,7 @@ That endpoint verifies a route credential and calls `WebhookIngestPipeline#publi
   component count. Producer and consumer must agree —
   `SubjectGrammarRoundTripTest` enforces it for every committed fixture.
 - **ArchUnit guards the primitives**: `HexEncodingArchTest` (only `HexFormat.of()`),
-  `LocaleSafetyArchTest` (no `Locale.getDefault()`). `application/build.gradle.kts` sets per-package JaCoCo branch floors.
+  `LocaleSafetyArchTest` (no `Locale.getDefault()`). `application/build.gradle.kts` sets JaCoCo branch floors.
   The unit coverage task and `verification` check them.
   These checks run through `test:server:unit`, `test:server:verification`, and the CI unit job. Raise a floor when
   its package clears the next step.

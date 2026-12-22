@@ -32,7 +32,7 @@ class OneOutlineConnectionMigrationTest {
         workspace(database, 979401, "two-live");
         workspace(database, 979402, "one-live");
         outline(database, 979411, 979401, "team-a", "ACTIVE");
-        outline(database, 979412, 979401, "team-b", "SUSPENDED");
+        outline(database, 979412, 979401, "team-b", "PENDING");
         outline(database, 979413, 979402, "team-c", "ACTIVE");
         outline(database, 979414, 979402, "team-d", "UNINSTALLED");
 
@@ -44,16 +44,12 @@ class OneOutlineConnectionMigrationTest {
                         .contains("A workspace holds more than one Outline connection."));
         assertThat(PracticeMigrationFixture.column(database, OUTLINE_ROWS))
                 .as("the migration chooses no connection")
-                .containsExactly("979411 ACTIVE", "979412 SUSPENDED", "979413 ACTIVE", "979414 UNINSTALLED");
+                .containsExactly("979411 ACTIVE", "979412 PENDING", "979413 ACTIVE", "979414 UNINSTALLED");
 
         PracticeMigrationFixture.execute(database, "UPDATE connection SET state = 'UNINSTALLED' WHERE id = 979412");
         migrate(database);
 
         assertThatThrownBy(() -> outline(database, 979415, 979401, "team-e", "PENDING"))
-                .hasMessageContaining(INDEX);
-        PracticeMigrationFixture.execute(database, "UPDATE connection SET state = 'SUSPENDED' WHERE id = 979411");
-        assertThatThrownBy(() -> outline(database, 979415, 979401, "team-e", "ACTIVE"))
-                .as("a suspended connection still holds its workspace")
                 .hasMessageContaining(INDEX);
         assertThatThrownBy(() -> PracticeMigrationFixture.execute(
                         database, "UPDATE connection SET state = 'ACTIVE' WHERE id = 979412"))

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -18,8 +19,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.spi.SelectedRepositoryVerifier;
+import de.tum.cit.aet.hephaestus.connections.provider.SelectedRepositoryVerifier;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
@@ -65,6 +68,9 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
     private ConnectionService connections;
 
     @Autowired
+    private ConnectWorkspace connect;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -87,7 +93,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
         String group = "bootstrap-" + UUID.randomUUID();
         long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
         var calls = new AtomicInteger();
-        var service = service(group, nativeId, connections, calls);
+        var service = service(group, nativeId, connect, calls);
         service.bootstrapDefaultGitLabPatWorkspace();
         var workspace = workspaces.findAllByAccountLoginIgnoreCase(group).stream()
                 .findFirst()
@@ -114,10 +120,10 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
     void shouldRollBackPreparedUserAndWorkspaceWhenTheConnectionWriteFails() {
         String group = "rollback-" + UUID.randomUUID();
         long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
-        var refused = mock(ConnectionService.class);
+        var refused = mock(ConnectWorkspace.class);
         doThrow(new IllegalStateException("write refused"))
                 .when(refused)
-                .provisionPatConnection(any(), any(), any(), any(), any(), any());
+                .withGitLabToken(anyLong(), any(), any(), anyLong(), any(), any());
         var service = service(group, nativeId, refused, new AtomicInteger());
         assertThatThrownBy(service::bootstrapDefaultGitLabPatWorkspace)
                 .isInstanceOf(IllegalStateException.class)
@@ -132,7 +138,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
     void shouldRefuseAnAmbientBootstrapTransactionBeforeProviderIo() {
         String group = "ambient-" + UUID.randomUUID();
         var calls = new AtomicInteger();
-        var service = service(group, 123L, connections, calls);
+        var service = service(group, 123L, connect, calls);
         new TransactionTemplate(transactions)
                 .executeWithoutResult(status -> assertThatThrownBy(service::bootstrapDefaultGitLabPatWorkspace)
                         .isInstanceOf(IllegalStateException.class)
@@ -221,7 +227,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
         long providerId = Objects.requireNonNull(new TransactionTemplate(transactions)
                 .execute(status -> context.getBean(IdentityProviderLookup.Registration.class)
                         .registerIdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.com")));
-        var service = service(group, nativeId, connections, new AtomicInteger());
+        var service = service(group, nativeId, connect, new AtomicInteger());
 
         assertOwnerFreeWhileWaiting(
                 new PersonIdentity(providerId, Long.toString(nativeId), null),
@@ -331,7 +337,8 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                 copies,
                 context.getBean(WorkspaceMemberships.class),
                 context.getBean(MembershipService.class),
-                connections,
+                connect,
+                context.getBean(ConnectionSources.class),
                 List.of(),
                 mock(ScmServerEndpointPolicy.class),
                 github,
@@ -342,7 +349,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
     }
 
     private WorkspaceProvisioningService service(
-            String group, long nativeId, ConnectionService owner, AtomicInteger calls) {
+            String group, long nativeId, ConnectWorkspace connector, AtomicInteger calls) {
         String origin = "https://gitlab.com";
         var endpoints = mock(ScmServerEndpointPolicy.class);
         var client = WebClient.builder()
@@ -388,7 +395,8 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                 copies,
                 context.getBean(WorkspaceMemberships.class),
                 context.getBean(MembershipService.class),
-                owner,
+                connector,
+                context.getBean(ConnectionSources.class),
                 List.of(),
                 endpoints,
                 context.getBean(WebClient.Builder.class),

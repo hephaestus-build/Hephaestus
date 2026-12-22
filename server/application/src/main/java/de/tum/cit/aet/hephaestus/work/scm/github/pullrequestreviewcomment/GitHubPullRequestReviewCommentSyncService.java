@@ -11,6 +11,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstan
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_RETRIES;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.adaptPageSize;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
@@ -197,7 +198,8 @@ public class GitHubPullRequestReviewCommentSyncService {
         PullRequestReviewThread thread = getOrCreateThreadFromDto(threadId, threadDto, pullRequest, firstComment);
 
         // Create processing context for sync operations to enable activity event creation
-        ProcessingContext context = ProcessingContext.forSync(scopeId, pullRequest.requireRepository());
+        ProcessingContext context =
+                ProcessingContext.forSync(scopeId, pullRequest.requireRepository(), IdentityProviderType.GITHUB);
 
         int synced = 0;
         PullRequestReviewComment rootComment = null;
@@ -405,15 +407,14 @@ public class GitHubPullRequestReviewCommentSyncService {
             GitHubReviewThreadDTO threadDto,
             PullRequest pullRequest,
             GHPullRequestReviewComment firstComment) {
-        Long providerId = Objects.requireNonNull(
-                pullRequest.requireRepository().getProvider().getId());
+        Long providerId = pullRequest.requireRepository().getProviderId();
         return threadRepository
                 .findByNativeIdAndProviderId(threadId, providerId)
                 .map(thread -> completeNodeId(thread, threadDto.nodeId()))
                 .orElseGet(() -> {
                     PullRequestReviewThread thread = new PullRequestReviewThread();
                     thread.setNativeId(threadId);
-                    thread.setProvider(pullRequest.requireRepository().getProvider());
+                    thread.setProviderId(pullRequest.requireRepository().getProviderId());
                     thread.setNodeId(threadDto.nodeId());
                     thread.setPullRequest(pullRequest);
                     thread.setPath(threadDto.path());
@@ -523,7 +524,8 @@ public class GitHubPullRequestReviewCommentSyncService {
                 getOrCreateThreadFromGraphQl(threadId, graphQlThread, pullRequest, firstComment);
 
         // Create processing context for sync operations to enable activity event creation
-        ProcessingContext context = ProcessingContext.forSync(scopeId, pullRequest.requireRepository());
+        ProcessingContext context =
+                ProcessingContext.forSync(scopeId, pullRequest.requireRepository(), IdentityProviderType.GITHUB);
 
         int synced = 0;
         PullRequestReviewComment rootComment = null;
@@ -566,15 +568,14 @@ public class GitHubPullRequestReviewCommentSyncService {
             GHPullRequestReviewThread graphQlThread,
             PullRequest pullRequest,
             GHPullRequestReviewComment firstComment) {
-        Long providerId = Objects.requireNonNull(
-                pullRequest.requireRepository().getProvider().getId());
+        Long providerId = pullRequest.requireRepository().getProviderId();
         return threadRepository
                 .findByNativeIdAndProviderId(threadId, providerId)
                 .map(thread -> completeNodeId(thread, graphQlThread.getId()))
                 .orElseGet(() -> {
                     PullRequestReviewThread thread = new PullRequestReviewThread();
                     thread.setNativeId(threadId);
-                    thread.setProvider(pullRequest.requireRepository().getProvider());
+                    thread.setProviderId(pullRequest.requireRepository().getProviderId());
                     thread.setNodeId(graphQlThread.getId());
                     thread.setPullRequest(pullRequest);
                     thread.setPath(graphQlThread.getPath());

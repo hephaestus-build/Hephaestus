@@ -1,2 +1,0 @@
-# The integrations catalog, an answer for admins, says how a workspace's connections are set up. A browser tab of the previous release shows Slack as disconnected and the token form for a GitHub App until it reloads; the extension and the plugins do not read this property.
-in API PATCH /workspaces/{workspaceSlug}/token removed the required property `hasPersonalAccessToken` from the response with the `200` status

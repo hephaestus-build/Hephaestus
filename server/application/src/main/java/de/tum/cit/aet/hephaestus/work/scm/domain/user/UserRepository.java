@@ -31,9 +31,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
     }
 
     @Query("""
-        SELECT u.provider.id AS providerId, u.nativeId AS nativeId, u.login AS login,
+        SELECT u.providerId AS providerId, u.nativeId AS nativeId, u.login AS login,
                u.name AS displayName, u.avatarUrl AS avatarUrl, u.htmlUrl AS profileUrl
-        FROM User u WHERE u.provider.id IN :providerIds AND u.nativeId IN :nativeIds
+        FROM User u WHERE u.providerId IN :providerIds AND u.nativeId IN :nativeIds
         """)
     List<IdentityProfileView> findIdentityProfiles(
             @Param("providerIds") Collection<Long> providerIds, @Param("nativeIds") Collection<Long> nativeIds);
@@ -58,7 +58,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
             SELECT u
             FROM User u
             WHERE LOWER(u.login) = LOWER(:login)
-              AND u.provider.id = :providerId
+              AND u.providerId = :providerId
         """)
     Optional<User> findByLoginAndProviderId(@Param("login") String login, @Param("providerId") Long providerId);
 
@@ -66,7 +66,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
             SELECT u
             FROM User u
             WHERE LOWER(u.email) = LOWER(:email)
-              AND u.provider.id = :providerId
+              AND u.providerId = :providerId
             ORDER BY u.id
         """)
     List<User> findAllByEmailAndProviderId(@Param("email") String email, @Param("providerId") Long providerId);
@@ -75,10 +75,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
             SELECT u.id
             FROM User u
             WHERE u.nativeId = :nativeId
-              AND u.provider.id = :providerId
-              AND u.provider.type = de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType.GITHUB
+              AND u.providerId = :providerId
         """)
-    Optional<Long> findGitHubUserIdByNativeId(@Param("nativeId") Long nativeId, @Param("providerId") Long providerId);
+    Optional<Long> findIdByNativeIdAndProviderId(
+            @Param("nativeId") Long nativeId, @Param("providerId") Long providerId);
 
     /** Only a verified actor pinned by the workspace boundary or a non-HTTP caller identifies the developer. */
     default Optional<User> getCurrentUser() {
@@ -90,7 +90,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
     /** The human users of the provider with these native ids. */
     @Query("""
         SELECT u.id FROM User u
-        WHERE u.provider.id = :providerId AND u.nativeId IN :nativeIds
+        WHERE u.providerId = :providerId AND u.nativeId IN :nativeIds
             AND u.type = de.tum.cit.aet.hephaestus.work.scm.domain.user.User$Type.USER
         """)
     List<Long> findHumanIdsByProviderIdAndNativeIds(

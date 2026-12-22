@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
@@ -15,15 +14,14 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.connections.connection.repair.ProviderResourceRegistrations;
-import de.tum.cit.aet.hephaestus.connections.connection.repair.ProviderResourceRepairs;
-import de.tum.cit.aet.hephaestus.connections.spi.ActiveSyncJobFence;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.provider.ActiveSyncJobFence;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
+import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.testconfig.CredentialReaders;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.lang.reflect.Field;
@@ -65,7 +63,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
 
     private final RecordingPrivacyJournal journal = new RecordingPrivacyJournal();
     private CredentialBundleConverter credentialConverter;
-    private ConnectionService connectionService;
+    private ConnectionLifecycle connectionLifecycle;
     private final ProviderResourceRepairs resourceRepairs = mock(ProviderResourceRepairs.class);
     private final ProviderResourceRegistrations resourceRegistrations = mock(ProviderResourceRegistrations.class);
     private Workspace workspace;
@@ -73,18 +71,16 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         credentialConverter = new CredentialBundleConverter("a".repeat(32));
-        connectionService = new ConnectionService(
+        connectionLifecycle = new ConnectionLifecycle(
                 connectionRepository,
                 auditRepository,
                 credentialConverter,
                 eventPublisher,
                 activeSyncJobs,
-                CredentialReaders.forTests(credentialConverter),
                 mock(SourceProviderNamespaces.class),
                 Clock.systemUTC(),
                 resourceRepairs,
                 resourceRegistrations,
-                new ActiveScmConnections(connectionRepository, mock(CredentialReader.class)),
                 journal);
         lenient().when(connectionRepository.save(any(Connection.class))).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
@@ -99,7 +95,6 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
     @Test
     void purge_recordsRemovalBeforeScrubbingCredentialsWithoutConsultingTheSyncFence() throws Exception {
         Connection connection = activeConnectionWithCredentials();
-        ConnectionFixtures.reachState(connection, IntegrationState.SUSPENDED);
         when(connectionRepository.findByWorkspaceId(WORKSPACE_ID)).thenReturn(List.of(connection));
         AtomicBoolean tornDownWithCredentials = new AtomicBoolean();
         doAnswer(invocation -> {
@@ -107,7 +102,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
                     return null;
                 })
                 .when(resourceRegistrations)
-                .requestRemoval(eq(connection), eq(false));
+                .requestRemoval(connection);
 
         contributor(List.of(connectionStrategy)).deleteWorkspaceData(WORKSPACE_ID);
 
@@ -128,7 +123,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
         when(connectionRepository.findByWorkspaceId(WORKSPACE_ID)).thenReturn(List.of(connection));
         doThrow(new IllegalStateException("cannot record removal intent"))
                 .when(resourceRegistrations)
-                .requestRemoval(eq(connection), eq(false));
+                .requestRemoval(connection);
         assertThatThrownBy(() -> contributor(List.of(connectionStrategy)).deleteWorkspaceData(WORKSPACE_ID))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("cannot record removal intent");
@@ -167,7 +162,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
         return new ConnectionPurgeContributor(
                 connectionRepository,
                 auditRepository,
-                connectionService,
+                connectionLifecycle,
                 new StaticListableBeanFactory().getBeanProvider(ProviderTeardown.class),
                 strategies);
     }

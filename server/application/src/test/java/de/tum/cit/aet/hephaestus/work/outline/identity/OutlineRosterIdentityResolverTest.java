@@ -6,38 +6,27 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
+import de.tum.cit.aet.hephaestus.connections.connection.OutlineSource;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipRoster;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.util.ReflectionTestUtils;
 
 class OutlineRosterIdentityResolverTest extends BaseUnitTest {
     @Test
     void creatorsAndEditorsResolveOnceOnTheirOwningServerAndTeamWithoutChangingMembershipControls() {
-        var connections = mock(ConnectionService.class);
+        var connections = mock(ConnectionSources.class);
         var providers = mock(GitProviderRegistry.class);
         var memberships = mock(MembershipRoster.class);
-        var workspace = new Workspace();
-        workspace.setId(7L);
-        var connection = new Connection(
-                workspace,
-                IntegrationKind.OUTLINE,
-                "team-a",
-                new ConnectionConfig.OutlineConfig("https://wiki.example.com", null, null, Set.of()));
-        ReflectionTestUtils.setField(connection, "id", 21L);
-        when(connections.findInWorkspace(7L, 21L)).thenReturn(Optional.of(connection));
+        String url = "https://wiki.example.com";
+        var connection = new OutlineSource(21L, 7L, true, url, url, "team-a", false);
+        when(connections.findOutline(7L, 21L)).thenReturn(Optional.of(connection));
         when(providers.resolveProviderId("OUTLINE", "https://wiki.example.com")).thenReturn(3L);
         var document = new OutlineDocument();
         document.setWorkspaceId(7L);
@@ -61,18 +50,12 @@ class OutlineRosterIdentityResolverTest extends BaseUnitTest {
     /** #5774 A8: the write holds the fence for every subject and strips exactly the refused ones. The words stay. */
     @Test
     void shouldStripOnlyTheRefusedPeopleAndKeepTheWordsWhenAWriteAdmitsADocument() {
-        var connections = mock(ConnectionService.class);
+        var connections = mock(ConnectionSources.class);
         var providers = mock(GitProviderRegistry.class);
         var fence = mock(PersonDataWriteFence.class);
-        var workspace = new Workspace();
-        workspace.setId(7L);
-        var connection = new Connection(
-                workspace,
-                IntegrationKind.OUTLINE,
-                "team-a",
-                new ConnectionConfig.OutlineConfig("https://wiki.example.com", null, null, Set.of()));
-        ReflectionTestUtils.setField(connection, "id", 21L);
-        when(connections.findInWorkspace(7L, 21L)).thenReturn(Optional.of(connection));
+        String url = "https://wiki.example.com";
+        var connection = new OutlineSource(21L, 7L, true, url, url, "team-a", false);
+        when(connections.findOutline(7L, 21L)).thenReturn(Optional.of(connection));
         when(providers.resolveProviderId("OUTLINE", "https://wiki.example.com")).thenReturn(3L);
         // The editor is erased: the whole set is refused, and so is the editor alone.
         when(fence.holdForWrite(List.of(
@@ -116,18 +99,12 @@ class OutlineRosterIdentityResolverTest extends BaseUnitTest {
     /** A5: a document whose people are all admitted is written as it came. */
     @Test
     void shouldKeepADocumentWhosePeopleAreAllAdmitted() {
-        var connections = mock(ConnectionService.class);
+        var connections = mock(ConnectionSources.class);
         var providers = mock(GitProviderRegistry.class);
         var fence = mock(PersonDataWriteFence.class);
-        var workspace = new Workspace();
-        workspace.setId(7L);
-        var connection = new Connection(
-                workspace,
-                IntegrationKind.OUTLINE,
-                "team-a",
-                new ConnectionConfig.OutlineConfig("https://wiki.example.com", null, null, Set.of()));
-        ReflectionTestUtils.setField(connection, "id", 21L);
-        when(connections.findInWorkspace(7L, 21L)).thenReturn(Optional.of(connection));
+        String url = "https://wiki.example.com";
+        var connection = new OutlineSource(21L, 7L, true, url, url, "team-a", false);
+        when(connections.findOutline(7L, 21L)).thenReturn(Optional.of(connection));
         when(providers.resolveProviderId("OUTLINE", "https://wiki.example.com")).thenReturn(3L);
         when(fence.holdForWrite(List.of(
                         new PersonIdentity(3L, "creator", "team-a"), new PersonIdentity(3L, "colleague", "team-a"))))

@@ -43,9 +43,9 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
-import de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties;
-import de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties.BackfillProperties;
-import de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties.FilterProperties;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.BackfillProperties;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.FilterProperties;
 import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncContextProvider.SyncContext;
 import java.time.Duration;
@@ -435,11 +435,7 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
 
             var handler = new GitLabGraphQlResponseHandler(mock(GitLabExceptionClassifier.class));
             var properties = new GitLabProperties(
-                    "https://gitlab.example.test",
-                    Duration.ofSeconds(30),
-                    Duration.ofSeconds(60),
-                    Duration.ZERO,
-                    Duration.ofMinutes(5));
+                    "https://gitlab.example.test", Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ZERO);
             services = () -> new GitLabHistoricalBackfillService(
                     targets,
                     repositories,

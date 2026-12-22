@@ -1,16 +1,19 @@
 package de.tum.cit.aet.hephaestus.connections.oauth;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.oauth.state.OAuthStateService;
-import de.tum.cit.aet.hephaestus.connections.oauth.state.OAuthStateService.StateBinding;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy.ConnectFinalization;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService.StateBinding;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.webhook.IntegrationKindRouting;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -50,6 +53,44 @@ import org.springframework.web.util.UriComponentsBuilder;
 @ConditionalOnServerRole
 @RestController
 @RequestMapping("/oauth/callback")
+@ApiResponse(
+        responseCode = "302",
+        description = "The page that says whether the integration is connected",
+        headers =
+                @Header(
+                        name = HttpHeaders.LOCATION,
+                        required = true,
+                        schema = @Schema(type = "string", format = "uri")),
+        content = @Content)
+@ApiResponse(
+        responseCode = "400",
+        description = "The caller accepts only JSON, and the request or the provider ended the connection",
+        content =
+                @Content(
+                        mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                        schema = @Schema(implementation = ProblemDetail.class)))
+@ApiResponse(
+        responseCode = "404",
+        description = "The caller accepts only JSON, and this server has no such integration or the workspace is gone",
+        content =
+                @Content(
+                        mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                        schema = @Schema(implementation = ProblemDetail.class)))
+@ApiResponse(
+        responseCode = "409",
+        description =
+                "The caller accepts only JSON, and the connection changed in the meantime or belongs to another workspace",
+        content =
+                @Content(
+                        mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                        schema = @Schema(implementation = ProblemDetail.class)))
+@ApiResponse(
+        responseCode = "503",
+        description = "The caller accepts only JSON, and Hephaestus is updating",
+        content =
+                @Content(
+                        mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                        schema = @Schema(implementation = ProblemDetail.class)))
 public class OAuthCallbackController {
 
     /**
@@ -233,7 +274,7 @@ public class OAuthCallbackController {
                     HttpStatus.INTERNAL_SERVER_ERROR);
         }
 
-        Connection connection;
+        @Nullable Connection connection;
         try {
             connection = callbackService.findAttemptConnection(binding);
         } catch (EntityNotFoundException e) {
@@ -252,7 +293,8 @@ public class OAuthCallbackController {
                     wantsJson);
         }
         try {
-            callbackService.validateKnownCallbackTarget(connection, allParams == null ? Map.of() : allParams);
+            if (connection != null)
+                callbackService.validateKnownCallbackTarget(connection, allParams == null ? Map.of() : allParams);
         } catch (IllegalStateException | OAuthCallbackService.InstanceConnectedElsewhereException refused) {
             return workspaceRedirect(
                     failure(
@@ -267,8 +309,9 @@ public class OAuthCallbackController {
                             wantsJson),
                     binding);
         }
-        IntegrationRef ref =
-                new IntegrationRef(kind, binding.workspaceId(), connection.getInstanceKey(), connection.getId());
+        IntegrationRef ref = connection == null
+                ? new IntegrationRef(kind, binding.workspaceId(), null)
+                : new IntegrationRef(kind, binding.workspaceId(), connection.getInstanceKey(), connection.getId());
 
         ConnectFinalization result;
         try {
@@ -312,13 +355,14 @@ public class OAuthCallbackController {
     }
 
     private ResponseEntity<?> handleCompleted(
-            Connection connection,
+            @Nullable Connection connection,
             ConnectFinalization.Completed completed,
             StateBinding binding,
             IntegrationKind kind,
             boolean wantsJson) {
         try {
-            callbackService.completeConnection(connection, completed, binding.actorAccountId());
+            if (connection == null) callbackService.completeFirstConnection(binding, completed);
+            else callbackService.completeConnection(connection, completed, binding.actorAccountId());
         } catch (OAuthCallbackService.InstanceConnectedElsewhereException e) {
             return failure(kind.name(), "connected_elsewhere", e.getMessage(), HttpStatus.CONFLICT, wantsJson);
         } catch (ResponseStatusException pendingResource) {
@@ -331,8 +375,9 @@ public class OAuthCallbackController {
                     wantsJson);
         } catch (IllegalStateException e) {
             log.warn(
-                    "OAuth complete rejected by transition guard for connection={}: {}",
-                    connection.getId(),
+                    "OAuth complete rejected: workspace={}, kind={}, error={}",
+                    binding.workspaceId(),
+                    kind,
                     e.getClass().getSimpleName());
             return failure(kind.name(), "transition_conflict", TRANSITION_CONFLICT, HttpStatus.CONFLICT, wantsJson);
         }

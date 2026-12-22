@@ -2248,7 +2248,9 @@ async function installSlack(
 		}),
 		"install",
 	);
-	const state = installState(asString(started.vendorUrl, "install vendor URL"));
+	const state = installState(
+		asString(asRecord(started.nextAction, "install next action").url, "install page"),
+	);
 	const callback = await fetch(
 		`${base}/oauth/callback/slack?${new URLSearchParams({ code: FAKE_INSTALL_CODE, state })}`,
 		{ headers: { cookie: installCookie(state), accept: "application/json" }, redirect: "manual" },

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.label;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.LARGE_PAGE_SIZE;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
@@ -191,7 +192,7 @@ public class GitHubLabelSyncService {
         if (repository == null) {
             return new LabelWrite(0, 0);
         }
-        ProcessingContext context = ProcessingContext.forSync(scopeId, repository);
+        ProcessingContext context = ProcessingContext.forSync(scopeId, repository, IdentityProviderType.GITHUB);
         Set<String> syncedNames = new HashSet<>();
         int synced = 0;
         for (GitHubLabelDTO dto : fetched) {

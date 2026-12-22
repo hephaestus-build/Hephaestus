@@ -1,13 +1,14 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.connect;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.OAuthExchangeRepair;
+import de.tum.cit.aet.hephaestus.connections.api.SignedState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.oauth.state.OAuthStateService;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.spi.OAuthExchangeRepair;
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderResourceAdapter;
+import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthClient.OAuthV2Access;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackWorkspaceContentEraser;
@@ -98,7 +99,8 @@ public class SlackConnectionStrategy implements ConnectionStrategy {
             throw new IllegalStateException(
                     "Slack is not set up on this instance. Ask your instance operator to set it up.");
         }
-        String state = oauthStateService.issue(request.workspaceId(), IntegrationKind.SLACK, request.actorAccountId());
+        SignedState state =
+                oauthStateService.issue(request.workspaceId(), IntegrationKind.SLACK, request.actorAccountId());
         StringBuilder url = new StringBuilder(AUTHORIZE_URL)
                 .append('?')
                 .append("client_id=")
@@ -106,7 +108,7 @@ public class SlackConnectionStrategy implements ConnectionStrategy {
                 .append("&scope=")
                 .append(enc(scopes))
                 .append("&state=")
-                .append(enc(state));
+                .append(enc(state.value()));
         url.append("&redirect_uri=").append(enc(redirectUri));
         return new ConnectInitiation.RedirectToVendor(URI.create(url.toString()), state);
     }

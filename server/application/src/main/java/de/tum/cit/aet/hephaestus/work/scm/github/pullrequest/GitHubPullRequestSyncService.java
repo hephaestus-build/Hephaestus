@@ -9,7 +9,8 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstan
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_RETRIES;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.adaptPageSize;
 
-import de.tum.cit.aet.hephaestus.connections.consumer.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
@@ -45,7 +46,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreview.dto.GitHubPul
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -56,7 +57,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import org.hibernate.Hibernate;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -376,11 +376,8 @@ public class GitHubPullRequestSyncService {
                     if (repo == null) {
                         return new PageSyncResult(0, 0, 0, 0);
                     }
-                    // Eagerly initialize the lazy provider proxy to prevent
-                    // LazyInitializationException when EventContext.from() accesses provider.getType()
-                    Hibernate.initialize(repo.getProvider());
-                    ProcessingContext context =
-                            ProcessingContext.forSync(scopeId, repo).withObservedAt(fetchedAt);
+                    ProcessingContext context = ProcessingContext.forSync(scopeId, repo, IdentityProviderType.GITHUB)
+                            .withObservedAt(fetchedAt);
                     return processPullRequestPage(
                             pullRequests,
                             threadReads,
@@ -698,9 +695,10 @@ public class GitHubPullRequestSyncService {
                 if (repo == null) {
                     return false;
                 }
-                Hibernate.initialize(repo.getProvider());
                 return pullRequestProcessor.process(
-                                dto, ProcessingContext.forSync(scopeId, repo).withObservedAt(fetchedAt))
+                                dto,
+                                ProcessingContext.forSync(scopeId, repo, IdentityProviderType.GITHUB)
+                                        .withObservedAt(fetchedAt))
                         != null;
             });
             return Boolean.TRUE.equals(processed);

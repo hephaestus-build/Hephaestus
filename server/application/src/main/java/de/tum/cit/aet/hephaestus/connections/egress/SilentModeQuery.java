@@ -10,7 +10,7 @@ import org.springframework.modulith.NamedInterface;
  * <p>Suppresses outbound delivery only. Reviews still run and record their results while engaged,
  * and held-back feedback is never posted retroactively on release.
  */
-@NamedInterface("silent-mode")
+@NamedInterface(name = "provider", propagate = false)
 public interface SilentModeQuery {
     boolean isSilentModeEngaged();
 }

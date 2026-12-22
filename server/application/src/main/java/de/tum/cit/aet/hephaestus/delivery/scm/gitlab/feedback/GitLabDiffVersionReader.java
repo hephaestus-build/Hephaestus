@@ -4,13 +4,12 @@ import static de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabMrRes
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.FeedbackDeliveryException;
+import de.tum.cit.aet.hephaestus.connections.api.FeedbackDeliveryException;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiffVersionSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
@@ -132,7 +131,7 @@ class GitLabDiffVersionReader implements ScmDiffVersionSource {
         return client.get()
                 .uri(URI.create(url))
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.getAccessToken(workspaceId))
-                .attribute(GitLabGraphQlClientProvider.SCOPE_ID_ATTRIBUTE, workspaceId)
+                .attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, workspaceId)
                 .retrieve();
     }
 }

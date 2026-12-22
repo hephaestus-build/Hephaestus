@@ -15,8 +15,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.handler.EventPayloadDeserializer;
-import de.tum.cit.aet.hephaestus.connections.spi.RepositoryAccessNarrowing;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.provider.RepositoryAccessNarrowing;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ScopeIdResolver;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -159,7 +160,7 @@ class GitHubMembershipMessageHandlerIntegrationTest extends BaseIntegrationTest 
         // Create organization
         testOrganization = new Organization();
         testOrganization.setNativeId(215361191L);
-        testOrganization.setProvider(gitProvider);
+        testOrganization.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         testOrganization.setLogin("HephaestusTest");
         testOrganization.setCreatedAt(Instant.now());
         testOrganization.setUpdatedAt(Instant.now());
@@ -182,7 +183,7 @@ class GitHubMembershipMessageHandlerIntegrationTest extends BaseIntegrationTest 
     private void createTestTeam(Long teamId, String name) {
         testTeam = new Team();
         testTeam.setNativeId(teamId);
-        testTeam.setProvider(gitProvider);
+        testTeam.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         testTeam.setName(name);
         testTeam.setSlug(name);
         testTeam.setHtmlUrl("https://github.com/orgs/HephaestusTest/teams/" + name);
@@ -215,7 +216,7 @@ class GitHubMembershipMessageHandlerIntegrationTest extends BaseIntegrationTest 
         if (event.member() != null) {
             User member = new User();
             member.setNativeId(required(event.member().id()));
-            member.setProvider(gitProvider);
+            member.setProviderId(Objects.requireNonNull(gitProvider.getId()));
             member.setLogin(event.member().login());
             member.setAvatarUrl(required(event.member().avatarUrl()));
             member.setCreatedAt(Instant.now());

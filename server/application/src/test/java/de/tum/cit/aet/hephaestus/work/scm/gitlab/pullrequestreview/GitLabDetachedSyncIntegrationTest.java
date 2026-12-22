@@ -91,13 +91,7 @@ class GitLabDetachedSyncIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private SharedEventRecorder events;
 
-    private record Fixture(
-            long workspaceId,
-            Repository repository,
-            IdentityProvider provider,
-            long providerId,
-            User author,
-            long parentId) {}
+    private record Fixture(long workspaceId, Repository repository, long providerId, User author, long parentId) {}
 
     private Fixture fixture(boolean pullRequest) {
         String unique = UUID.randomUUID().toString();
@@ -141,7 +135,6 @@ class GitLabDetachedSyncIntegrationTest extends BaseIntegrationTest {
         return new Fixture(
                 workspace.getId(),
                 repositories.findById(repositoryId).orElseThrow(),
-                provider,
                 providerId,
                 users.findById(authorId).orElseThrow(),
                 parentId);
@@ -160,7 +153,7 @@ class GitLabDetachedSyncIntegrationTest extends BaseIntegrationTest {
         String noteId = "gid://gitlab/Note/" + fixture.parentId();
         var note = new GitLabReviewReconciler.SystemNote("requested changes", NOTE_AT, noteId, false);
 
-        assertThat(reconciler.recordSystemNote(parent, fixture.author(), note, fixture.provider()))
+        assertThat(reconciler.recordSystemNote(parent, fixture.author(), note, fixture.providerId()))
                 .isTrue();
         long nativeId = GitLabReviewReconciler.generateChangesRequestedNativeId(noteId, 2L);
         var first = reviews.findByNativeIdAndProviderId(nativeId, fixture.providerId())
@@ -171,7 +164,7 @@ class GitLabDetachedSyncIntegrationTest extends BaseIntegrationTest {
         String rowVersion = jdbc.queryForObject(
                 "SELECT xmin::text FROM pull_request_review WHERE id=?", String.class, first.getId());
         assertThat(reconciler.recordSystemNote(
-                        detachedPullRequest(fixture), fixture.author(), note, fixture.provider()))
+                        detachedPullRequest(fixture), fixture.author(), note, fixture.providerId()))
                 .isFalse();
         assertThat(reviews.findByNativeIdAndProviderId(nativeId, fixture.providerId())
                         .orElseThrow()
@@ -183,7 +176,7 @@ class GitLabDetachedSyncIntegrationTest extends BaseIntegrationTest {
         var corrected =
                 new GitLabReviewReconciler.SystemNote("requested changes", NOTE_AT.minusSeconds(1), noteId, false);
         assertThat(reconciler.recordSystemNote(
-                        detachedPullRequest(fixture), fixture.author(), corrected, fixture.provider()))
+                        detachedPullRequest(fixture), fixture.author(), corrected, fixture.providerId()))
                 .isFalse();
         assertThat(reviews.findByNativeIdAndProviderId(nativeId, fixture.providerId())
                         .orElseThrow()
@@ -203,8 +196,8 @@ class GitLabDetachedSyncIntegrationTest extends BaseIntegrationTest {
                 fixture.author(),
                 discussionId,
                 NOTE_AT,
-                fixture.provider(),
-                ProcessingContext.forSync(fixture.workspaceId(), fixture.repository()));
+                fixture.providerId(),
+                ProcessingContext.forSync(fixture.workspaceId(), fixture.repository(), IdentityProviderType.GITLAB));
 
         assertThat(review).isNotNull();
         var stored = reviews.findByNativeIdAndProviderId(
@@ -255,14 +248,14 @@ class GitLabDetachedSyncIntegrationTest extends BaseIntegrationTest {
         Fixture fixture = fixture(true);
         PullRequest parent = detachedPullRequest(fixture);
         var created = Objects.requireNonNull(reconciler.findOrCreateCommentedReview(
-                parent, fixture.author(), "detached-diff-" + fixture.parentId(), NOTE_AT, fixture.provider(), null));
+                parent, fixture.author(), "detached-diff-" + fixture.parentId(), NOTE_AT, fixture.providerId(), null));
         var review = Objects.requireNonNull(new TransactionTemplate(transactions)
                 .execute(status -> reviews.findById(created.getId()).orElseThrow()));
         assertThat(Hibernate.isInitialized(review.getComments())).isFalse();
         assertThat(Hibernate.isInitialized(parent.getRepository())).isFalse();
         var thread = new PullRequestReviewThread();
         thread.setNativeId(fixture.parentId());
-        thread.setProvider(fixture.provider());
+        thread.setProviderId(fixture.providerId());
         thread.setPullRequest(parent);
         thread.setCreatedAt(NOTE_AT);
         thread.setUpdatedAt(NOTE_AT);
@@ -282,7 +275,15 @@ class GitLabDetachedSyncIntegrationTest extends BaseIntegrationTest {
                 NOTE_AT,
                 NOTE_AT);
         var context = new GitLabPullRequestReviewCommentProcessor.CommentContext(
-                thread, parent, fixture.author(), fixture.provider(), null, review, fixture.workspaceId(), true, null);
+                thread,
+                parent,
+                fixture.author(),
+                fixture.providerId(),
+                null,
+                review,
+                fixture.workspaceId(),
+                true,
+                null);
 
         var result = diffCommentProcessor.findOrCreateComment(data, context);
 

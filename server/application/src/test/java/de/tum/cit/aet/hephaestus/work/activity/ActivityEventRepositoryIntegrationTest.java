@@ -84,7 +84,7 @@ class ActivityEventRepositoryIntegrationTest extends BaseIntegrationTest {
         author.setType(User.Type.USER);
         author.setCreatedAt(Instant.now());
         author.setUpdatedAt(Instant.now());
-        author.setProvider(gitProvider);
+        author.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         author = userRepository.save(author);
 
         targetRepository = persistRepository(5001L, "backfill-org/target");
@@ -102,7 +102,7 @@ class ActivityEventRepositoryIntegrationTest extends BaseIntegrationTest {
         repo.setPushedAt(Instant.now());
         repo.setCreatedAt(Instant.now());
         repo.setUpdatedAt(Instant.now());
-        repo.setProvider(gitProvider);
+        repo.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         return repositoryRepository.save(repo);
     }
 

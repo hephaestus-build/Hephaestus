@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.GitLabProjectStops.Stop;
+import de.tum.cit.aet.hephaestus.connections.connection.GitLabProjectStops.StoppedProjects;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -35,7 +37,7 @@ class GitLabProjectExclusionsSyncIntegrationTest extends AbstractWorkspaceIntegr
     private WebTestClient webTestClient;
 
     @Autowired
-    private ConnectionService connectionService;
+    private GitLabProjectStops stops;
 
     @Autowired
     private ConnectionRepository connections;
@@ -85,9 +87,11 @@ class GitLabProjectExclusionsSyncIntegrationTest extends AbstractWorkspaceIntegr
                     .untilAsserted(() -> assertThat(events).anyMatch(event -> "connected".equals(event.comment())));
 
             transactions.executeWithoutResult(status -> {
-                assertThat(connectionService.updateGitLabProjectExclusions(
-                                workspace.getId(), exclusions -> exclusions.withoutStopReceipt(PROJECT_ID)))
-                        .isPresent();
+                assertThat(stops.stop(workspace.getId(), PROJECT_ID, null)).isTrue();
+                assertThat(stops.find(workspace.getId()))
+                        .hasValueSatisfying(stopped -> assertThat(stopped.excludes(PROJECT_ID))
+                                .as("excluded without a receipt")
+                                .isTrue());
                 assertNoResourcesHint(events, connection.getId());
                 status.setRollbackOnly();
             });
@@ -96,15 +100,20 @@ class GitLabProjectExclusionsSyncIntegrationTest extends AbstractWorkspaceIntegr
 
             // Only the receipt changes: the same project and path were stopped again.
             UUID secondReceipt = UUID.randomUUID();
-            transactions.executeWithoutResult(status -> assertThat(connectionService.updateGitLabProjectExclusions(
-                            workspace.getId(), exclusions -> exclusions.stop(PROJECT_ID, secondReceipt)))
-                    .isPresent());
+            transactions.executeWithoutResult(
+                    status -> assertThat(stops.stop(workspace.getId(), PROJECT_ID, secondReceipt))
+                            .isTrue());
 
             await().atMost(STREAM_WAIT)
                     .untilAsserted(() -> assertThat(events)
                             .filteredOn(event -> isResourcesHint(event, connection.getId()))
                             .hasSize(1));
             assertThat(exclusions(workspace).stopReceipt(PROJECT_ID)).contains(secondReceipt);
+            assertThat(stops.find(workspace.getId()))
+                    .contains(new StoppedProjects(
+                            connection.getId(),
+                            "https://gitlab.example.test",
+                            List.of(new Stop(PROJECT_ID, secondReceipt))));
         } finally {
             subscription.dispose();
         }

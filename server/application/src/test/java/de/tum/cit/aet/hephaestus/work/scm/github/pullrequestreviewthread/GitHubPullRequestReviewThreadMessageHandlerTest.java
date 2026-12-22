@@ -9,10 +9,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.handler.EventPayloadDeserializer;
-import de.tum.cit.aet.hephaestus.connections.handler.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -68,7 +67,8 @@ class GitHubPullRequestReviewThreadMessageHandlerTest extends BaseUnitTest {
         when(deserializer.deserialize(msg, GitHubPullRequestReviewThreadEventDTO.class))
                 .thenReturn(event);
         when(contextFactory.forWebhookEvent(event))
-                .thenReturn(Optional.of(ProcessingContext.forWebhook(1L, new Repository(), "unresolved")));
+                .thenReturn(Optional.of(
+                        ProcessingContext.forWebhook(1L, new Repository(), "unresolved", IdentityProviderType.GITHUB)));
         doAnswer(invocation -> {
                     invocation.<Consumer<TransactionStatus>>getArgument(0).accept(mock(TransactionStatus.class));
                     return null;
@@ -89,7 +89,7 @@ class GitHubPullRequestReviewThreadMessageHandlerTest extends BaseUnitTest {
     @Test
     void shouldTakeAThreadEventAsAPersonsWhenItsContextNamesNoProvider() throws Exception {
         var event = unresolved();
-        handle(event, ProcessingContext.forWebhook(1L, new Repository(), "unresolved"));
+        handle(event, ProcessingContext.forWebhook(1L, new Repository(), "unresolved", IdentityProviderType.GITHUB));
 
         verify(userProcessor, never()).ensureExists(any(), any());
         verify(threadProcessor).unresolve(any(), any(), any(), argThat(context -> context.actorUserId() == null));
@@ -98,13 +98,13 @@ class GitHubPullRequestReviewThreadMessageHandlerTest extends BaseUnitTest {
     @Test
     void shouldRecordTheSenderAsTheActorOfAThreadEvent() throws Exception {
         var event = unresolved();
-        var provider = new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com");
-        provider.setId(7L);
+        var repository = new Repository();
+        repository.setProviderId(7L);
         var sender = new User();
         sender.setId(99L);
         when(userProcessor.ensureExists(event.sender(), 7L)).thenReturn(sender);
 
-        handle(event, ProcessingContext.forWebhook(1L, provider, "unresolved"));
+        handle(event, ProcessingContext.forWebhook(1L, repository, "unresolved", IdentityProviderType.GITHUB));
 
         verify(threadProcessor)
                 .unresolve(

@@ -60,7 +60,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
 import java.util.List;
 import java.util.Map;
@@ -1281,7 +1281,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         organization.setNativeId(3_000_000L + gitHubId);
         organization.setLogin("outside-org-" + repositoryId);
         organization.setHtmlUrl("https://github.com/outside-org-" + repositoryId);
-        organization.setProvider(IdentityProviderFixtures.gitHub(providers));
+        organization.setProviderId(Objects.requireNonNull(
+                IdentityProviderFixtures.gitHub(providers).getId()));
         return context.getBean(OrganizationRepository.class).save(organization);
     }
 

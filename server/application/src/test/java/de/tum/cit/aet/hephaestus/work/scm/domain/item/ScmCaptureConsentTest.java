@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
@@ -22,7 +23,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
@@ -50,6 +51,8 @@ import java.sql.Connection;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -62,6 +65,33 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
 class ScmCaptureConsentTest extends BaseUnitTest {
+    @Test
+    void shouldKeepExactContributorOriginsWhenNativeIdsCoincide() {
+        var first = new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.example");
+        first.setId(1L);
+        var second = new IdentityProvider(IdentityProviderType.GITLAB, "https://other.gitlab.example");
+        second.setId(2L);
+        var providers = mock(IdentityProviderLookup.class);
+        when(providers.requireByIds(Set.of(1L, 2L)))
+                .thenReturn(Map.of(
+                        1L, new IdentityProviderLookup.Provider(1L, first.getType(), first.getServerUrl()),
+                        2L, new IdentityProviderLookup.Provider(2L, second.getType(), second.getServerUrl())));
+        var copies = mock(PersonDataCopyRecorder.class);
+        var consent = new ScmCaptureConsent(
+                mock(PersonIdentityResolver.class),
+                mock(AccountDirectory.class),
+                mock(PersonProcessingSuppression.class),
+                copies,
+                providers);
+
+        consent.require(List.of(person(first, 11), person(second, 11), person(first, 11)));
+
+        verify(providers).requireByIds(Set.of(1L, 2L));
+        verifyNoMoreInteractions(providers);
+        verify(copies).recordIdentity(new PersonCopyIdentity("GITLAB", "https://gitlab.example", "11", null));
+        verify(copies).recordIdentity(new PersonCopyIdentity("GITLAB", "https://other.gitlab.example", "11", null));
+    }
+
     @Test
     void shouldWithholdWhenAnotherContributorDeclinesRegardlessOfTheAboutHolder() {
         var identities = mock(PersonIdentityResolver.class);
@@ -80,7 +110,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         when(accounts.find(102))
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
                         102, Account.Status.ACTIVE, "Reviewer", AiChoice.NO_AI, Instant.now(), true)));
-        var consent = new ScmCaptureConsent(identities, accounts, suppression, copies);
+        var consent = new ScmCaptureConsent(identities, accounts, suppression, copies, providers(provider));
         assertThatThrownBy(() -> consent.require(List.of(author, reviewer)))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
@@ -104,7 +134,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         when(accounts.find(101))
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
                         101, Account.Status.ACTIVE, "Author", AiChoice.CLOUD, Instant.now(), true)));
-        var consent = new ScmCaptureConsent(identities, accounts, suppression, copies);
+        var consent = new ScmCaptureConsent(identities, accounts, suppression, copies, providers(provider));
         TransactionSynchronizationManager.initSynchronization();
         TransactionSynchronizationManager.setActualTransactionActive(true);
         TransactionSynchronizationManager.setCurrentTransactionReadOnly(true);
@@ -127,7 +157,8 @@ class ScmCaptureConsentTest extends BaseUnitTest {
                 mock(PersonIdentityResolver.class),
                 mock(AccountDirectory.class),
                 mock(PersonProcessingSuppression.class),
-                mock(PersonDataCopyRecorder.class));
+                mock(PersonDataCopyRecorder.class),
+                providers(provider));
 
         assertThatThrownBy(() -> consent.require(List.of(person(provider, 11))))
                 .isInstanceOfSatisfying(
@@ -147,7 +178,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         when(accounts.find(101))
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
                         101, Account.Status.DELETING, "Author", AiChoice.CLOUD, Instant.now(), true)));
-        var consent = new ScmCaptureConsent(identities, accounts, suppression, copies);
+        var consent = new ScmCaptureConsent(identities, accounts, suppression, copies, providers(provider));
         assertThatThrownBy(() -> consent.require(List.of(person(provider, 11))))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
@@ -179,7 +210,7 @@ class ScmCaptureConsentTest extends BaseUnitTest {
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
                         101, Account.Status.ACTIVE, "Author", AiChoice.CLOUD, Instant.now(), true)));
         when(suppression.isAccountSuppressed(101)).thenReturn(true);
-        var consent = new ScmCaptureConsent(identities, accounts, suppression, copies);
+        var consent = new ScmCaptureConsent(identities, accounts, suppression, copies, providers(provider));
         assertThatThrownBy(() -> consent.require(List.of(person(provider, 11))))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
@@ -201,7 +232,8 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         when(accounts.find(103))
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
                         103, Account.Status.ACTIVE, "Former", AiChoice.CLOUD, Instant.now(), true)));
-        var consent = new ScmCaptureConsent(identities, accounts, suppression, copies);
+        var consent =
+                new ScmCaptureConsent(identities, accounts, suppression, copies, mock(IdentityProviderLookup.class));
 
         consent.requireContributors(List.of(former, former));
         verify(copies, times(1)).recordIdentity(former.copy());
@@ -249,12 +281,13 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         when(queries.diffContributors(456)).thenReturn(List.of(22L));
         var consent = new ScmCaptureContributors(
                 users,
-                new ScmCaptureConsent(identities, accounts, suppression, mock(PersonDataCopyRecorder.class)),
+                new ScmCaptureConsent(
+                        identities, accounts, suppression, mock(PersonDataCopyRecorder.class), providers(provider)),
                 queries);
         var repository = new Repository();
         repository.setId(123L);
         repository.setNameWithOwner("owner/repo");
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         var work = new PullRequest();
         work.setId(456L);
         work.setAuthor(author);
@@ -361,7 +394,8 @@ class ScmCaptureConsentTest extends BaseUnitTest {
                         101, Account.Status.ACTIVE, "Author", AiChoice.CLOUD, Instant.now(), true)));
         var contributors = new ScmCaptureContributors(
                 users,
-                new ScmCaptureConsent(identities, accounts, suppression, mock(PersonDataCopyRecorder.class)),
+                new ScmCaptureConsent(
+                        identities, accounts, suppression, mock(PersonDataCopyRecorder.class), providers(provider)),
                 queries);
         var work = new PullRequest();
         work.setId(456L);
@@ -402,7 +436,8 @@ class ScmCaptureConsentTest extends BaseUnitTest {
                         identities,
                         accounts,
                         mock(PersonProcessingSuppression.class),
-                        mock(PersonDataCopyRecorder.class)),
+                        mock(PersonDataCopyRecorder.class),
+                        providers(provider)),
                 queries);
         var work = new PullRequest();
         work.setId(456L);
@@ -432,7 +467,8 @@ class ScmCaptureConsentTest extends BaseUnitTest {
                         identities,
                         accounts,
                         mock(PersonProcessingSuppression.class),
-                        mock(PersonDataCopyRecorder.class)),
+                        mock(PersonDataCopyRecorder.class),
+                        providers(provider)),
                 mock(ScmContributorQueryRepository.class));
         var work = new PullRequest();
         work.setId(456L);
@@ -445,9 +481,19 @@ class ScmCaptureConsentTest extends BaseUnitTest {
                 });
     }
 
+    private IdentityProviderLookup providers(IdentityProvider provider) {
+        var lookup = mock(IdentityProviderLookup.class);
+        if (provider.getId() != null) {
+            when(lookup.requireByIds(Set.of(1L)))
+                    .thenReturn(Map.of(
+                            1L, new IdentityProviderLookup.Provider(1L, provider.getType(), provider.getServerUrl())));
+        }
+        return lookup;
+    }
+
     private User person(IdentityProvider provider, long nativeId) {
         var user = new User();
-        user.setProvider(provider);
+        if (provider.getId() != null) user.setProviderId(Objects.requireNonNull(provider.getId()));
         user.setNativeId(nativeId);
         user.setLogin("person-" + nativeId);
         user.setType(User.Type.USER);

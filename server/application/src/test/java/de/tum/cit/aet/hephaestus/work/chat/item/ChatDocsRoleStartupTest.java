@@ -9,7 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OutlinePersonCopyScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
@@ -56,7 +56,7 @@ class ChatDocsRoleStartupTest extends BaseUnitTest {
                 .withPropertyValues(
                         "hephaestus.runtime.server.enabled=true", "hephaestus.integration.outline.enabled=false")
                 .withBean(OutlineDocumentRepository.class, () -> mock(OutlineDocumentRepository.class))
-                .withBean(ConnectionService.class, () -> mock(ConnectionService.class))
+                .withBean(ConnectionSources.class, () -> mock(ConnectionSources.class))
                 .withBean(EntityManagerFactory.class, () -> mock(EntityManagerFactory.class))
                 .withBean(GitProviderRegistry.class, () -> mock(GitProviderRegistry.class))
                 .withBean(IdentityProviderLookup.class, () -> mock(IdentityProviderLookup.class))
@@ -97,7 +97,7 @@ class ChatDocsRoleStartupTest extends BaseUnitTest {
                 .withBean(OutlineDocumentRepository.class, () -> mock(OutlineDocumentRepository.class))
                 .withBean(OutlineDocumentProjector.class, () -> mock(OutlineDocumentProjector.class))
                 .withBean(AgentActions.class, () -> mock(AgentActions.class))
-                .withBean(ConnectionService.class, () -> mock(ConnectionService.class))
+                .withBean(ConnectionSources.class, () -> mock(ConnectionSources.class))
                 .withBean(EntityManagerFactory.class, () -> mock(EntityManagerFactory.class))
                 .withBean(GitProviderRegistry.class, () -> mock(GitProviderRegistry.class))
                 .withBean(IdentityProviderLookup.class, () -> mock(IdentityProviderLookup.class))

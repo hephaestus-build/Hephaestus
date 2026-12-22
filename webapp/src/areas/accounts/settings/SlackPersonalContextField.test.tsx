@@ -77,18 +77,6 @@ describe("SlackPersonalContextField", () => {
 		expect(props.onRevoke).toHaveBeenCalledOnce();
 	});
 
-	it("offers only turning off while a workspace admin paused Slack", async () => {
-		const props = field({ granted: true, grantedAt: new Date(2026, 11, 2), paused: true });
-		const { rerender } = render(<SlackPersonalContextField {...props} />);
-
-		screen.getByText("Slack is paused");
-		await userEvent.click(screen.getByRole("switch", SWITCH));
-		expect(props.onRevoke).toHaveBeenCalledOnce();
-
-		rerender(<SlackPersonalContextField {...props} granted={false} grantedAt={undefined} />);
-		expect(screen.getByRole("switch", SWITCH).getAttribute("aria-disabled")).toBe("true");
-	});
-
 	it("says Slack is not connected here instead of an error", () => {
 		render(<SlackPersonalContextField {...field({ problem: { kind: "notConnected" } })} />);
 

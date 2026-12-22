@@ -15,12 +15,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.practices.AppliesWhen;
 import de.tum.cit.aet.hephaestus.practices.AppliesWhenClause;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
@@ -91,9 +91,9 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
-import de.tum.cit.aet.hephaestus.work.framework.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.GeneralReviewCommentContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewRepositoryPreparer;
@@ -370,7 +370,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         var provider = providers.saveAndFlush(
                 new IdentityProvider(providerType, "https://" + UUID.randomUUID() + ".example.com"));
         var repository = new Repository();
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setNativeId(1L);
         repository.setName("repo");
         repository.setNameWithOwner("example/repo");
@@ -379,7 +379,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         repository.setVisibility(Repository.Visibility.PUBLIC);
         repositories.saveAndFlush(repository);
         var pullRequest = new PullRequest();
-        pullRequest.setProvider(provider);
+        pullRequest.setProviderId(Objects.requireNonNull(provider.getId()));
         pullRequest.setNativeId(1L);
         pullRequest.setRepository(repository);
         pullRequest.setNumber(1);
@@ -411,7 +411,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                         Objects.requireNonNull(pending.scenario().item().getSourceId()))
                 .orElseThrow();
         var repository = Objects.requireNonNull(work.getRepository());
-        var provider = repository.getProvider();
+        var provider = providers.findById(repository.getProviderId()).orElseThrow();
         var kind = IntegrationKind.valueOf(provider.getType().name());
         ConnectionConfig config = provider.getType() == IdentityProviderType.GITHUB
                 ? new ConnectionConfig.GitHubPatConfig("example", provider.getServerUrl(), Set.of())
@@ -467,8 +467,11 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         var fixture = ScmCaptureFixtures.context(metadata, assignment.item().workspaceId(), false);
         var snapshot = ItemFixtures.snapshot(assignment.item(), Map.of())
                 .integration(new IntegrationRef(
-                        IntegrationKind.valueOf(
-                                repository.getProvider().getType().name()),
+                        IntegrationKind.valueOf(providers
+                                .findById(repository.getProviderId())
+                                .orElseThrow()
+                                .getType()
+                                .name()),
                         assignment.item().workspaceId(),
                         null))
                 .version(assignment.version())

@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.installation;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.handler.AbstractIntegrationMessageHandler;
-import de.tum.cit.aet.hephaestus.connections.handler.EventPayloadDeserializer;
-import de.tum.cit.aet.hephaestus.connections.scm.github.common.GitHubEventType;
-import de.tum.cit.aet.hephaestus.connections.spi.ProvisioningListener;
-import de.tum.cit.aet.hephaestus.connections.spi.ProvisioningListener.RepositorySnapshot;
+import de.tum.cit.aet.hephaestus.connections.inbox.AbstractIntegrationMessageHandler;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
+import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.RepositorySnapshot;
+import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.dto.GitHubInstallationRepositoriesEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryRefDTO;

@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.handler.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -37,6 +37,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -115,7 +116,7 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
         org.setUpdatedAt(Instant.now());
         org.setName("Hephaestus Test");
         org.setAvatarUrl("https://avatars.githubusercontent.com/u/215361191?v=4");
-        org.setProvider(gitProvider);
+        org.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         org = organizationRepository.save(org);
         repository = new Repository();
         repository.setNativeId(1087937297L);
@@ -128,7 +129,7 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
         repository.setUpdatedAt(Instant.now());
         repository.setPushedAt(Instant.now());
         repository.setOrganization(org);
-        repository.setProvider(gitProvider);
+        repository.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         repository = repositoryRepository.save(repository);
         Workspace workspace = new Workspace();
         workspace.setWorkspaceSlug("hephaestus-test");
@@ -280,7 +281,7 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
         sameName.setCreatedAt(Instant.now());
         sameName.setUpdatedAt(Instant.now());
         sameName.setPushedAt(Instant.now());
-        sameName.setProvider(enterprise);
+        sameName.setProviderId(Objects.requireNonNull(enterprise.getId()));
         repositoryRepository.save(sameName);
         PullRequest onHead = persistPullRequest(9, CHECKED_SHA);
         var running = new HeadCheckRuns.Run("build", "GitHub Actions", "in_progress", false, null, null, null);
@@ -320,7 +321,7 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
         pr.setHeadRefOid(headSha);
         pr.setCreatedAt(Instant.now());
         pr.setUpdatedAt(Instant.now());
-        pr.setProvider(gitProvider);
+        pr.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         return pullRequestRepository.save(pr);
     }
 

@@ -8,10 +8,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.handler.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
@@ -64,11 +63,18 @@ class GitHubReviewCommandTest extends BaseUnitTest {
     @BeforeEach
     void workspaceItem() {
         Repository repository = TestEntities.repository(60L, "HephaestusTest/TestRepository");
-        IdentityProvider provider = TestEntities.gitProvider(PROVIDER_ID, IdentityProviderType.GITHUB);
         lenient()
                 .when(contexts.forWebhookEvent(any()))
                 .thenReturn(Optional.of(new ProcessingContext(
-                        WORKSPACE_ID, repository, provider, Instant.now(), "test", "created", DataSource.WEBHOOK)));
+                        WORKSPACE_ID,
+                        repository,
+                        PROVIDER_ID,
+                        IdentityProviderType.GITHUB,
+                        Instant.now(),
+                        "test",
+                        "created",
+                        DataSource.WEBHOOK,
+                        null)));
         var pullRequest = TestEntities.pullRequest(PULL_REQUEST_ID, 1, "A pull request");
         lenient().when(pullRequests.findByRepositoryIdAndNumber(60L, 1)).thenReturn(Optional.of(pullRequest));
         lenient()

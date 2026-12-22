@@ -1,14 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.connect;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.CredentialBundle;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderResourceAdapter;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.function.BooleanSupplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
@@ -17,7 +13,6 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 public class SlackResourceAdapter implements ProviderResourceAdapter {
-    private static final String ORIGIN = "https://slack.com";
     private final ObjectProvider<SlackOAuthClient> oauth;
 
     public SlackResourceAdapter(ObjectProvider<SlackOAuthClient> oauth) {
@@ -27,24 +22,6 @@ public class SlackResourceAdapter implements ProviderResourceAdapter {
     @Override
     public IntegrationKind kind() {
         return IntegrationKind.SLACK;
-    }
-
-    @Override
-    public List<Resource> resources(
-            IntegrationRef ref, ConnectionConfig config, @Nullable CredentialBundle credential) {
-        if (!(config instanceof ConnectionConfig.SlackConfig slack) || slack.teamId() == null) return List.of();
-        List<Resource> identities = new ArrayList<>();
-        // Older installations with no recorded bot user conservatively fence the entire team until admin confirmation.
-        String botUser = slack.botUserId() == null ? "*" : slack.botUserId();
-        identities.add(new Resource(kind(), ORIGIN, ResourceType.BOT_USER, slack.teamId(), botUser, null));
-        String tokenFingerprint = credential instanceof BearerToken bearer
-                ? ProviderResourceAdapter.slackTokenFingerprint(bearer.token())
-                : slack.botTokenFingerprint();
-        if (tokenFingerprint != null) {
-            identities.add(new Resource(
-                    kind(), ORIGIN, ResourceType.BOT_TOKEN, slack.teamId() + "/" + botUser, tokenFingerprint, null));
-        }
-        return List.copyOf(identities);
     }
 
     @Override

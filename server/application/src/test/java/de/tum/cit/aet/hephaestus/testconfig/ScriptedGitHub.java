@@ -3,12 +3,15 @@ package de.tum.cit.aet.hephaestus.testconfig;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.codec.HttpMessageWriter;
@@ -44,6 +47,8 @@ public final class ScriptedGitHub implements ExchangeFunction {
     private final Map<String, Long> restoreRepositories = new ConcurrentHashMap<>();
     private final Map<String, Long> personComments = new ConcurrentHashMap<>();
     private final Map<String, String> lostAnswers = new ConcurrentHashMap<>();
+    private final Set<String> refusedTokens = ConcurrentHashMap.newKeySet();
+    private final Map<String, Long> readableRepositories = new ConcurrentHashMap<>();
 
     private record PendingReview(String parent, String id, String body, String commit, AtomicBoolean submitted) {
         PendingReview withBody(String edited) {
@@ -99,6 +104,16 @@ public final class ScriptedGitHub implements ExchangeFunction {
         lostAnswers.put(pullRequest(nameWithOwner, number), operation);
     }
 
+    /** GitHub answers every request that carries this token with 401, as it does for a revoked one. */
+    public void refuseToken(String token) {
+        refusedTokens.add("Bearer " + token);
+    }
+
+    /** Every accepted token reads this repository. GitHub names any other one as missing to a replacement token. */
+    public void readableRepository(String nameWithOwner, long repositoryId) {
+        readableRepositories.put(nameWithOwner, repositoryId);
+    }
+
     public void restoreRepository(String nameWithOwner, long repositoryId) {
         restoreRepositories.put(nameWithOwner, repositoryId);
     }
@@ -125,6 +140,9 @@ public final class ScriptedGitHub implements ExchangeFunction {
 
     @Override
     public Mono<ClientResponse> exchange(ClientRequest request) {
+        if (refusedTokens.contains(
+                Objects.requireNonNullElse(request.headers().getFirst(HttpHeaders.AUTHORIZATION), "")))
+            return Mono.just(ClientResponse.create(HttpStatus.UNAUTHORIZED).build());
         return body(request).map(body -> {
             JsonNode document = json.readTree(body);
             var matcher = OPERATION.matcher(document.path("query").asString());
@@ -143,6 +161,17 @@ public final class ScriptedGitHub implements ExchangeFunction {
     private Object answer(String operation, JsonNode variables) {
         return switch (operation) {
             case "WorkDeliveryMarkerPage" -> restorePage(variables);
+            case "CheckReplacementToken" -> {
+                var fields = new LinkedHashMap<String, Object>();
+                fields.put("viewer", Map.of("databaseId", 1));
+                for (int index = 0; variables.has("owner" + index); index++) {
+                    String path = variables.path("owner" + index).asString() + "/"
+                            + variables.path("name" + index).asString();
+                    Long repositoryId = readableRepositories.get(path);
+                    if (repositoryId != null) fields.put("r" + index, Map.of("databaseId", repositoryId));
+                }
+                yield data(fields);
+            }
             case "GetPullRequestNodeId" ->
                 data(Map.of(
                         "repository",

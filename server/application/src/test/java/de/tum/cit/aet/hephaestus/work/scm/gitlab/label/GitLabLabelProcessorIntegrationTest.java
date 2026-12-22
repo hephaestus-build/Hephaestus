@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
+import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -64,7 +65,7 @@ class GitLabLabelProcessorIntegrationTest extends BaseIntegrationTest {
     }
 
     private ProcessingContext testContext() {
-        return ProcessingContext.forSync(testWorkspace.getId(), testRepository);
+        return ProcessingContext.forSync(testWorkspace.getId(), testRepository, IdentityProviderType.GITLAB);
     }
 
     @Nested
@@ -225,7 +226,7 @@ class GitLabLabelProcessorIntegrationTest extends BaseIntegrationTest {
         org.setName("HephaestusTest");
         org.setAvatarUrl("");
         org.setHtmlUrl("https://gitlab.lrz.de/hephaestustest");
-        org.setProvider(provider);
+        org.setProviderId(Objects.requireNonNull(provider.getId()));
         org = organizationRepository.save(org);
 
         testRepository = new Repository();
@@ -239,7 +240,7 @@ class GitLabLabelProcessorIntegrationTest extends BaseIntegrationTest {
         testRepository.setUpdatedAt(Instant.now());
         testRepository.setPushedAt(Instant.now());
         testRepository.setOrganization(org);
-        testRepository.setProvider(provider);
+        testRepository.setProviderId(Objects.requireNonNull(provider.getId()));
         testRepository = repositoryRepository.save(testRepository);
 
         testWorkspace = new Workspace();

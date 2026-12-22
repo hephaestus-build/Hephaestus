@@ -14,8 +14,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.handler.EventPayloadDeserializer;
-import de.tum.cit.aet.hephaestus.connections.spi.RepositoryAccessNarrowing;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.provider.RepositoryAccessNarrowing;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ScopeIdResolver;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -143,7 +144,7 @@ class GitHubTeamMessageHandlerIntegrationTest extends BaseIntegrationTest {
         // Create organization
         testOrganization = new Organization();
         testOrganization.setNativeId(215361191L);
-        testOrganization.setProvider(gitProvider);
+        testOrganization.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         testOrganization.setLogin("HephaestusTest");
         testOrganization.setCreatedAt(Instant.now());
         testOrganization.setUpdatedAt(Instant.now());
@@ -154,7 +155,7 @@ class GitHubTeamMessageHandlerIntegrationTest extends BaseIntegrationTest {
         // Create repository (needed for team-repo events)
         Repository repo = new Repository();
         repo.setNativeId(998279771L);
-        repo.setProvider(gitProvider);
+        repo.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         repo.setName("TestRepository");
         repo.setNameWithOwner("HephaestusTest/TestRepository");
         repo.setHtmlUrl("https://github.com/HephaestusTest/TestRepository");
@@ -263,7 +264,7 @@ class GitHubTeamMessageHandlerIntegrationTest extends BaseIntegrationTest {
     private Team storePreviousTeam(IdentityProvider provider, long nativeId, GitHubTeamEventDTO event) {
         var previous = new Team();
         previous.setNativeId(nativeId);
-        previous.setProvider(provider);
+        previous.setProviderId(Objects.requireNonNull(provider.getId()));
         previous.setOrganization(event.organization().login());
         previous.setName("Previous team");
         previous.setSlug(event.team().slug());
@@ -391,7 +392,7 @@ class GitHubTeamMessageHandlerIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         PullRequest asking = new PullRequest();
         asking.setNativeId(990_001L);
-        asking.setProvider(gitProvider);
+        asking.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         asking.setNumber(990);
         asking.setTitle("Asks the team");
         asking.setState(Issue.State.OPEN);
@@ -562,7 +563,7 @@ class GitHubTeamMessageHandlerIntegrationTest extends BaseIntegrationTest {
     private Team storeFixtureTeam() {
         Team team = new Team();
         team.setNativeId(14170773L);
-        team.setProvider(gitProvider);
+        team.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         team.setName("hephaestussubteam");
         team.setSlug("hephaestussubteam");
         team.setHtmlUrl("https://github.com/orgs/HephaestusTest/teams/hephaestussubteam");

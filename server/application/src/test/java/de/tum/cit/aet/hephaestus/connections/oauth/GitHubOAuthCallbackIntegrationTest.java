@@ -7,12 +7,11 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.oauth.state.OAuthStateService;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppUserAuthorizationClient;
@@ -146,7 +145,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Test
     void shouldRefuseAnInstallationThatAnotherWorkspaceHolds() {
         Workspace holder = workspaceOwnedBy(accountHolder("holder"), "Holder");
-        Connection held = connectInstallation(holder, IntegrationState.SUSPENDED);
+        Connection held = connectInstallation(holder, IntegrationState.ACTIVE);
         User stranger = accountHolder("stranger");
         Workspace target = workspaceOwnedBy(stranger, "Target");
         givenOwnedByTheAuthorizingPerson();
@@ -160,7 +159,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(connectionRepository.findActive(target.getId(), IntegrationKind.GITHUB))
                 .isEmpty();
         assertThat(connectionRepository.findById(held.getId()).orElseThrow().getState())
-                .isEqualTo(IntegrationState.SUSPENDED);
+                .isEqualTo(IntegrationState.ACTIVE);
         assertThat(workspaceRepository.findByInstallationId(installationId))
                 .map(Workspace::getId)
                 .contains(holder.getId());
@@ -290,7 +289,9 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
     }
 
     private String state(Workspace workspace, User caller) {
-        return oauthStateService.issue(workspace.getId(), IntegrationKind.GITHUB, accountId(caller));
+        return oauthStateService
+                .issue(workspace.getId(), IntegrationKind.GITHUB, accountId(caller))
+                .value();
     }
 
     private User accountHolder(String prefix) {

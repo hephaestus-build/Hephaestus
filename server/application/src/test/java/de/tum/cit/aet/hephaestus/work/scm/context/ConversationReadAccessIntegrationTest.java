@@ -382,7 +382,7 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
     private Repository monitored(String path, Repository.Visibility visibility) {
         Repository repository = new Repository();
         repository.setNativeId(nativeIds.incrementAndGet());
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName(path.substring(path.indexOf('/') + 1));
         repository.setNameWithOwner(path);
         repository.setHtmlUrl(provider.getServerUrl() + "/" + path);
@@ -411,7 +411,7 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
     private void commented(PullRequest pullRequest) {
         IssueComment comment = new IssueComment();
         comment.setNativeId(nativeIds.incrementAndGet());
-        comment.setProvider(provider);
+        comment.setProviderId(Objects.requireNonNull(provider.getId()));
         comment.setIssue(pullRequest);
         comment.setAuthor(developer);
         comment.setBody("A reply.");
@@ -424,7 +424,7 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
     private void commentedInline(PullRequest pullRequest) {
         PullRequestReviewThread thread = new PullRequestReviewThread();
         thread.setNativeId(nativeIds.incrementAndGet());
-        thread.setProvider(provider);
+        thread.setProviderId(Objects.requireNonNull(provider.getId()));
         thread.setPullRequest(pullRequest);
         thread.setState(PullRequestReviewThread.State.UNRESOLVED);
         thread.setPath("src/Main.java");
@@ -432,7 +432,7 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
         thread.setCreatedAt(yesterday);
         PullRequestReviewComment comment = new PullRequestReviewComment();
         comment.setNativeId(nativeIds.incrementAndGet());
-        comment.setProvider(provider);
+        comment.setProviderId(Objects.requireNonNull(provider.getId()));
         comment.setPullRequest(pullRequest);
         comment.setThread(threads.save(thread));
         comment.setAuthor(developer);
@@ -459,7 +459,7 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
     private void fill(Issue work, Repository repository, User author, String path) {
         long nativeId = nativeIds.incrementAndGet();
         work.setNativeId(nativeId);
-        work.setProvider(provider);
+        work.setProviderId(Objects.requireNonNull(provider.getId()));
         work.setRepository(repository);
         work.setNumber((int) (nativeId % 100_000));
         work.setTitle("Work in " + repository.getNameWithOwner());
@@ -473,7 +473,7 @@ class ConversationReadAccessIntegrationTest extends AbstractWorkspaceIntegration
     private void reviewed(PullRequest pullRequest, User reviewer) {
         PullRequestReview review = new PullRequestReview();
         review.setNativeId(nativeIds.incrementAndGet());
-        review.setProvider(provider);
+        review.setProviderId(Objects.requireNonNull(provider.getId()));
         review.setPullRequest(pullRequest);
         review.setAuthor(reviewer);
         review.setState(PullRequestReview.State.COMMENTED);

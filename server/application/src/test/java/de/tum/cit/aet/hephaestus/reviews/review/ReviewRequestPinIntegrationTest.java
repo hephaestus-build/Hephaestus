@@ -571,7 +571,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                 .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, GITLAB)));
         var row = new Repository();
         row.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        row.setProvider(provider);
+        row.setProviderId(Objects.requireNonNull(provider.getId()));
         row.setName("source");
         row.setNameWithOwner(workspace.getWorkspaceSlug() + "/source");
         row.setHtmlUrl(GITLAB + "/" + workspace.getWorkspaceSlug() + "/source");

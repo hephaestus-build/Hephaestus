@@ -99,7 +99,7 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
         for (var actor : List.of(gitLabActor, gitHubActor)) {
             var link = new Identity();
             link.setAccount(account);
-            link.setProviderId(Objects.requireNonNull(actor.getProvider().getId()));
+            link.setProviderId(actor.getProviderId());
             link.setProviderUserKey(actor.getNativeId().toString());
             identities.saveAndFlush(link);
         }
@@ -135,8 +135,9 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
         var owner = persistUser("linked-owner");
         var connected = createWorkspace("identity-source", "Source", "source", AccountType.ORG, owner);
         createWorkspace("identity-hidden", "Hidden", "hidden", AccountType.ORG, owner);
-        connectActivitySource(connected, owner.getProvider());
-        long providerId = Objects.requireNonNull(owner.getProvider().getId());
+        connectActivitySource(
+                connected, gitProviderRepository.findById(owner.getProviderId()).orElseThrow());
+        long providerId = owner.getProviderId();
         people.claim(new PersonIdentity(providerId, owner.getNativeId().toString(), null));
         long accountId = accountId(owner);
         String token = "mock-jwt-user-sub-" + accountId;
@@ -272,12 +273,14 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
         for (var actor : List.of(firstActor, olderActor)) {
             var link = new Identity();
             link.setAccount(account);
-            link.setProviderId(Objects.requireNonNull(actor.getProvider().getId()));
+            link.setProviderId(actor.getProviderId());
             link.setProviderUserKey(actor.getNativeId().toString());
             identities.saveAndFlush(link);
         }
         var workspace = createWorkspace("identity-http-roles", "Roles", "roles", AccountType.ORG, olderActor);
-        connectActivitySource(workspace, firstActor.getProvider());
+        connectActivitySource(
+                workspace,
+                gitProviderRepository.findById(firstActor.getProviderId()).orElseThrow());
         client.get()
                 .uri("/workspaces/identity-http-roles/members/me")
                 .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + accountId))
@@ -319,7 +322,7 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
         UUID id = UUID.randomUUID();
         long nativeId = Integer.toUnsignedLong(id.hashCode()) + 1;
         Repository repository = new Repository();
-        repository.setProvider(actor.getProvider());
+        repository.setProviderId(actor.getProviderId());
         repository.setNativeId(nativeId);
         repository.setName("issues-" + id);
         repository.setNameWithOwner("profile/" + repository.getName());

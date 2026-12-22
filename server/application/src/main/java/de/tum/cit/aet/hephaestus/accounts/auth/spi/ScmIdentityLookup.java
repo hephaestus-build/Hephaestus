@@ -3,12 +3,13 @@ package de.tum.cit.aet.hephaestus.accounts.auth.spi;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry.ActorProfile;
 import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 /** The SCM user mirror, as identity resolution outside the SCM module reads it. */
 public interface ScmIdentityLookup {
-    Optional<ActorProfile> actor(long actorId);
+    /** Profiles keyed by mirror user ID. Missing users have no entry. */
+    Map<Long, ActorProfile> actors(Collection<Long> actorIds);
 
     /** The human actors behind the account's enabled git provider links, oldest link first, in one read. */
     List<ActorProfile> accountActors(long accountId);

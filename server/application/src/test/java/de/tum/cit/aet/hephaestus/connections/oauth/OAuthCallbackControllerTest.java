@@ -12,17 +12,16 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.oauth.state.OAuthStateService;
-import de.tum.cit.aet.hephaestus.connections.oauth.state.OAuthStateService.StateBinding;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy.ConnectFinalization;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy.ConnectInitiation;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService.StateBinding;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
 import de.tum.cit.aet.hephaestus.connections.webhook.IntegrationKindRouting;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -131,6 +130,22 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
         // before handoff so vendors don't accidentally double-log.
         assertThat(slackStrategy.lastCallbackParams).doesNotContainKey("state");
         assertThat(slackStrategy.lastCallbackParams).containsEntry("code", "vendor-code");
+    }
+
+    @Test
+    void shouldCompleteAFirstConnectionThatHasNoRowYet() {
+        String state = "signed-state-token";
+        StateBinding binding = new StateBinding(42L, IntegrationKind.SLACK, Instant.now(), 42L);
+        when(oauthStateService.consume(state)).thenReturn(binding);
+        var completed = new ConnectFinalization.Completed("T123", new BearerToken("tok", null), "Acme Workspace");
+        slackStrategy.nextFinalization = completed;
+
+        ResponseEntity<?> response = controller.handleCallback(
+                "slack", state, null, Map.of("code", "c", "state", state), htmlRequest(), servletResponse);
+
+        assertThat(response.getHeaders().getLocation()).hasToString(PROPS.successRedirect() + "&workspaceSlug=team");
+        verify(callbackService).completeFirstConnection(binding, completed);
+        verify(callbackService, never()).completeConnection(any(), any(), any());
     }
 
     @Test

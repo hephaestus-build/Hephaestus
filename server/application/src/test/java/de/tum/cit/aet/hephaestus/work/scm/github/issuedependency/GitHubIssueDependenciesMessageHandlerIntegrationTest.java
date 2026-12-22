@@ -20,6 +20,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -69,7 +70,7 @@ class GitHubIssueDependenciesMessageHandlerIntegrationTest extends BaseIntegrati
 
         Organization organization = new Organization();
         organization.setNativeId(215361191L);
-        organization.setProvider(provider);
+        organization.setProviderId(Objects.requireNonNull(provider.getId()));
         organization.setLogin("HephaestusTest");
         organization.setName("Hephaestus Test");
         organization.setAvatarUrl("https://avatars.githubusercontent.com/u/215361191?v=4");
@@ -79,7 +80,7 @@ class GitHubIssueDependenciesMessageHandlerIntegrationTest extends BaseIntegrati
 
         repository = new Repository();
         repository.setNativeId(1134507394L);
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName("NewRepository");
         repository.setNameWithOwner("HephaestusTest/NewRepository");
         repository.setHtmlUrl("https://github.com/HephaestusTest/NewRepository");

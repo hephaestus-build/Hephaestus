@@ -11,8 +11,8 @@ import { WorkspaceConnectionStateNotice } from "./WorkspaceConnectionStateNotice
  * explained.
  *
  * Every integration shares this component, so the states read identically wherever they appear.
- * Severity is graded on consequence, not on enum: SUSPENDED and UNINSTALLED mean *nothing is syncing*
- * and warrant a warning; PENDING resolves on its own and stays plain.
+ * Severity is graded on consequence, not on enum: UNINSTALLED means *nothing is syncing* and warrants
+ * a warning; PENDING resolves on its own and stays plain.
  */
 const meta = preview.meta({
 	component: WorkspaceConnectionStateNotice,
@@ -30,20 +30,12 @@ export const Pending = meta.story({
 	},
 });
 
-/** The provider suspended the connection — a warning, because sync has stopped. */
-export const Suspended = meta.story({
-	args: { connectionState: "SUSPENDED" },
-	play: async ({ canvas }) => {
-		canvas.getByText(/syncing is paused/iu);
-		canvas.getByText(/reconnect to resume/iu);
-	},
-});
-
-/** The app was removed upstream. */
+/** The app was removed — a warning, because sync has stopped. */
 export const Uninstalled = meta.story({
 	args: { connectionState: "UNINSTALLED" },
 	play: async ({ canvas }) => {
 		canvas.getByText(/the app was removed/iu);
+		canvas.getByText(/reconnect to resume/iu);
 		await expect(canvas.queryByText(/slack is uninstalled/iu)).not.toBeInTheDocument();
 	},
 });
@@ -91,10 +83,10 @@ export const DeliveryRecovers = meta.story({
 });
 
 /** The same states, worded for a different integration — one component, one vocabulary. */
-export const SuspendedOutline = meta.story({
-	args: { connectionState: "SUSPENDED", displayName: "Outline" },
+export const UninstalledOutline = meta.story({
+	args: { connectionState: "UNINSTALLED", displayName: "Outline" },
 	play: async ({ canvas }) => {
-		canvas.getByText(/outline was suspended by the provider/iu);
+		canvas.getByText(/outline was uninstalled from this workspace/iu);
 	},
 });
 
@@ -122,14 +114,14 @@ export const CredentialUnreadable = meta.story({
 });
 
 /** Both conditions at once: the state notice follows the credential notice, each in its own words. */
-export const CredentialUnreadableWhileSuspended = meta.story({
+export const CredentialUnreadableWhilePending = meta.story({
 	args: {
-		connectionState: "SUSPENDED",
+		connectionState: "PENDING",
 		credentialsUnreadableSince: daysBefore(2),
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText(/the stored token cannot be read/iu);
-		await expect(canvas.getByText(/syncing is paused/iu)).toBeVisible();
+		await expect(canvas.getByText(/finishing setup/iu)).toBeVisible();
 	},
 });
 
@@ -156,7 +148,7 @@ export const ConnectionChanges = meta.story({
 			{(updated) => (
 				<WorkspaceConnectionStateNotice
 					{...args}
-					connectionState={updated ? "SUSPENDED" : "ACTIVE"}
+					connectionState={updated ? "UNINSTALLED" : "ACTIVE"}
 					credentialsUnreadableSince={updated ? daysBefore(2) : undefined}
 					webhookUnavailable={updated}
 				/>
@@ -165,7 +157,7 @@ export const ConnectionChanges = meta.story({
 	),
 	play: async ({ canvas, userEvent }) => {
 		const region = canvas.getByRole("status");
-		await expectAlertUpdate(canvas, "Syncing is paused", async () =>
+		await expectAlertUpdate(canvas, "The app was removed", async () =>
 			userEvent.click(canvas.getByRole("button", { name: "Apply update" })),
 		);
 		await expect(region).toHaveTextContent("The stored token cannot be read");

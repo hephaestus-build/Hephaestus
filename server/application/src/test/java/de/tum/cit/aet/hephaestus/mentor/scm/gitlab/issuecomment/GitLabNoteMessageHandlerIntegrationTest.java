@@ -14,12 +14,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
@@ -113,7 +113,7 @@ import tools.jackson.databind.node.ObjectNode;
 class GitLabNoteMessageHandlerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
-    private ConnectionService routeConnectionService;
+    private ConnectionSettings routeSettings;
 
     private Workspace savedWorkspace;
 
@@ -260,7 +260,7 @@ class GitLabNoteMessageHandlerIntegrationTest extends BaseIntegrationTest {
                 assertThat(comment.getIssue().getId()).isEqualTo(savedIssue.getId());
                 assertThat(comment.getAuthor()).isNotNull();
                 assertThat(comment.getAuthor().getLogin()).isEqualTo(FIXTURE_AUTHOR_LOGIN);
-                assertThat(comment.getProvider().getType()).isEqualTo(IdentityProviderType.GITLAB);
+                assertThat(comment.getProviderId()).isEqualTo(savedProvider.getId());
             });
 
             assertThat(eventListener.inRepository(ScmDomainEvent.CommentCreated.class, savedRepo.getId()))
@@ -996,8 +996,10 @@ class GitLabNoteMessageHandlerIntegrationTest extends BaseIntegrationTest {
                     .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://other.example.com")
                     .orElseGet(() -> gitProviderRepository.save(
                             new IdentityProvider(IdentityProviderType.GITLAB, "https://other.example.com")));
-            transactionTemplate.executeWithoutResult(status ->
-                    issueRepository.findById(savedIssue.getId()).orElseThrow().setProvider(other));
+            transactionTemplate.executeWithoutResult(status -> issueRepository
+                    .findById(savedIssue.getId())
+                    .orElseThrow()
+                    .setProviderId(Objects.requireNonNull(other.getId())));
             handleOnRoute(loadPayload("note.issue.create"));
             assertThat(commentRepository.findByNativeIdAndProviderId(NATIVE_NOTE_ID, providerId()))
                     .isEmpty();
@@ -1116,7 +1118,11 @@ class GitLabNoteMessageHandlerIntegrationTest extends BaseIntegrationTest {
                     GitLabMergeRequestReadinessReader.Merge.UNKNOWN,
                     null);
             assertThat(mergeRequestReadiness.applyReadiness(
-                            savedRepo, MR_IID, facts, Instant.now(), ProcessingContext.forSync(null, savedRepo)))
+                            savedRepo,
+                            MR_IID,
+                            facts,
+                            Instant.now(),
+                            ProcessingContext.forSync(null, savedRepo, IdentityProviderType.GITLAB)))
                     .isTrue();
             assertThat(reviewState(APPROVAL_NATIVE_ID)).isEqualTo(PullRequestReview.State.APPROVED);
             eventListener.clear();
@@ -1442,7 +1448,7 @@ class GitLabNoteMessageHandlerIntegrationTest extends BaseIntegrationTest {
             PullRequestReviewThread byNode = new PullRequestReviewThread();
             byNode.setNativeId(THREAD_NATIVE_ID + 1);
             byNode.setNodeId(DISCUSSION_GID);
-            byNode.setProvider(savedProvider);
+            byNode.setProviderId(Objects.requireNonNull(savedProvider.getId()));
             byNode.setPullRequest(savedPr);
             byNode.setState(PullRequestReviewThread.State.UNRESOLVED);
             byNode = threadRepository.save(byNode);
@@ -1463,7 +1469,7 @@ class GitLabNoteMessageHandlerIntegrationTest extends BaseIntegrationTest {
             PullRequestReviewThread foreign = new PullRequestReviewThread();
             foreign.setNativeId(THREAD_NATIVE_ID);
             foreign.setNodeId(DISCUSSION_GID);
-            foreign.setProvider(otherInstance);
+            foreign.setProviderId(Objects.requireNonNull(otherInstance.getId()));
             foreign.setPullRequest(anotherMergeRequest());
             foreign.setState(PullRequestReviewThread.State.UNRESOLVED);
             foreign = threadRepository.save(foreign);
@@ -1670,7 +1676,7 @@ class GitLabNoteMessageHandlerIntegrationTest extends BaseIntegrationTest {
             if (nodeId != null) {
                 thread.setNodeId(nodeId);
             }
-            thread.setProvider(savedProvider);
+            thread.setProviderId(Objects.requireNonNull(savedProvider.getId()));
             thread.setPullRequest(parent);
             thread.setState(PullRequestReviewThread.State.UNRESOLVED);
             return threadRepository.save(thread);
@@ -1679,7 +1685,7 @@ class GitLabNoteMessageHandlerIntegrationTest extends BaseIntegrationTest {
         private PullRequest anotherMergeRequest() {
             PullRequest pr = new PullRequest();
             pr.setNativeId(NATIVE_MR_ID + 1);
-            pr.setProvider(savedProvider);
+            pr.setProviderId(Objects.requireNonNull(savedProvider.getId()));
             pr.setNumber(MR_IID + 1);
             pr.setTitle("Another merge request");
             pr.setState(Issue.State.OPEN);
@@ -1797,7 +1803,7 @@ class GitLabNoteMessageHandlerIntegrationTest extends BaseIntegrationTest {
         org.setName("HephaestusTest");
         org.setAvatarUrl("");
         org.setHtmlUrl("https://gitlab.lrz.de/hephaestustest");
-        org.setProvider(savedProvider);
+        org.setProviderId(Objects.requireNonNull(savedProvider.getId()));
         org = organizationRepository.save(org);
 
         Repository repo = new Repository();
@@ -1811,13 +1817,13 @@ class GitLabNoteMessageHandlerIntegrationTest extends BaseIntegrationTest {
         repo.setUpdatedAt(Instant.now());
         repo.setPushedAt(Instant.now());
         repo.setOrganization(org);
-        repo.setProvider(savedProvider);
+        repo.setProviderId(Objects.requireNonNull(savedProvider.getId()));
         savedRepo = repositoryRepository.save(repo);
 
         // Pre-create Issue (IID 5) — parent for issue notes
         Issue issue = new Issue();
         issue.setNativeId(NATIVE_ISSUE_ID);
-        issue.setProvider(savedProvider);
+        issue.setProviderId(Objects.requireNonNull(savedProvider.getId()));
         issue.setNumber(ISSUE_IID);
         issue.setTitle("Feature: Add user authentication");
         issue.setBody("Implement OAuth2 authentication flow");
@@ -1831,7 +1837,7 @@ class GitLabNoteMessageHandlerIntegrationTest extends BaseIntegrationTest {
         // Pre-create PullRequest (IID 2) — parent for MR notes
         PullRequest pr = new PullRequest();
         pr.setNativeId(NATIVE_MR_ID);
-        pr.setProvider(savedProvider);
+        pr.setProviderId(Objects.requireNonNull(savedProvider.getId()));
         pr.setNumber(MR_IID);
         pr.setTitle("Implement OAuth authentication");
         pr.setBody("This MR implements OAuth2 authentication.\n\nCloses #5");
@@ -1879,7 +1885,7 @@ class GitLabNoteMessageHandlerIntegrationTest extends BaseIntegrationTest {
     private <T> @Nullable T onRoute(Object event, Supplier<@Nullable T> handling) {
         return new GitLabRouteTestFixtures.Deliveries(
                         connections,
-                        routeConnectionService,
+                        routeSettings,
                         projectAdmission,
                         objectMapper,
                         transactionTemplate,

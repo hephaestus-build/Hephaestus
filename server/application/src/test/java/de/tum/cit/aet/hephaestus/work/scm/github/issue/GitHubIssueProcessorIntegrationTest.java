@@ -137,7 +137,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
         testOrganization.setName("Hephaestus Test");
         testOrganization.setAvatarUrl("https://avatars.githubusercontent.com/u/" + FIXTURE_ORG_ID);
         testOrganization.setHtmlUrl("https://github.com/" + FIXTURE_ORG_LOGIN);
-        testOrganization.setProvider(githubProvider);
+        testOrganization.setProviderId(Objects.requireNonNull(githubProvider.getId()));
         testOrganization = organizationRepository.save(testOrganization);
 
         // Create repository matching fixture data
@@ -152,7 +152,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
         testRepository.setUpdatedAt(Instant.now());
         testRepository.setPushedAt(Instant.now());
         testRepository.setOrganization(testOrganization);
-        testRepository.setProvider(githubProvider);
+        testRepository.setProviderId(Objects.requireNonNull(githubProvider.getId()));
         testRepository = repositoryRepository.save(testRepository);
 
         testWorkspace = new Workspace();
@@ -167,7 +167,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
     }
 
     private ProcessingContext createContext() {
-        return ProcessingContext.forSync(testWorkspace.getId(), testRepository);
+        return ProcessingContext.forSync(testWorkspace.getId(), testRepository, IdentityProviderType.GITHUB);
     }
 
     private GitHubUserDTO createAuthorDto() {
@@ -241,8 +241,10 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
         var dto = createBasicIssueDto(
                 9_803L, 64, Instant.parse("2026-01-01T00:00:00Z").plusNanos(nanos));
 
-        Issue created =
-                processor.process(dto, ProcessingContext.forWebhook(testWorkspace.getId(), testRepository, "opened"));
+        Issue created = processor.process(
+                dto,
+                ProcessingContext.forWebhook(
+                        testWorkspace.getId(), testRepository, "opened", IdentityProviderType.GITHUB));
 
         assertNotNull(created);
         assertThat(issueRepository.findById(created.getId()))
@@ -256,7 +258,9 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
     void shouldKeepStoredIssueWhenReplayHasAnEqualOrOlderVersion(long secondsNewer) {
         GitHubIssueDTO replay = createBasicIssueDto(9_800L, 61);
         Issue stored = processor.process(
-                replay, ProcessingContext.forWebhook(testWorkspace.getId(), testRepository, "edited"));
+                replay,
+                ProcessingContext.forWebhook(
+                        testWorkspace.getId(), testRepository, "edited", IdentityProviderType.GITHUB));
         assertNotNull(stored);
         stored.setTitle("Newer title");
         stored.setBody("Newer body");
@@ -265,7 +269,10 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
         issueRepository.saveAndFlush(stored);
         eventListener.clear();
 
-        processor.process(replay, ProcessingContext.forWebhook(testWorkspace.getId(), testRepository, "edited"));
+        processor.process(
+                replay,
+                ProcessingContext.forWebhook(
+                        testWorkspace.getId(), testRepository, "edited", IdentityProviderType.GITHUB));
 
         Issue actual = issueRepository
                 .findByRepositoryIdAndNumber(testRepository.getId(), 61)
@@ -598,7 +605,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
             existingUser.setNativeId(FIXTURE_AUTHOR_ID);
             existingUser.setLogin(FIXTURE_AUTHOR_LOGIN);
             existingUser.setAvatarUrl("https://avatars.example.com");
-            existingUser.setProvider(githubProvider);
+            existingUser.setProviderId(Objects.requireNonNull(githubProvider.getId()));
             userRepository.save(existingUser);
 
             long userCountBefore = userRepository.count();
@@ -842,7 +849,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
             existing.setState(state);
             existing.setHtmlUrl("https://github.com/" + FIXTURE_REPO_FULL_NAME + "/issues/20");
             existing.setRepository(testRepository);
-            existing.setProvider(githubProvider);
+            existing.setProviderId(Objects.requireNonNull(githubProvider.getId()));
             issueRepository.save(existing);
 
             eventListener.clear();
@@ -900,7 +907,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
             existing.setCommentsCount(5);
             existing.setHtmlUrl("https://github.com/" + FIXTURE_REPO_FULL_NAME + "/issues/20");
             existing.setRepository(testRepository);
-            existing.setProvider(githubProvider);
+            existing.setProviderId(Objects.requireNonNull(githubProvider.getId()));
             existing.setCreatedAt(Instant.parse("2025-11-01T21:42:45Z"));
             existing.setUpdatedAt(Instant.parse("2025-11-01T21:42:45Z"));
             issueRepository.save(existing);
@@ -969,7 +976,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
             existing.setState(Issue.State.OPEN);
             existing.setHtmlUrl("https://example.com/issues/21");
             existing.setRepository(testRepository);
-            existing.setProvider(githubProvider);
+            existing.setProviderId(Objects.requireNonNull(githubProvider.getId()));
             issueRepository.save(existing);
 
             eventListener.clear();
@@ -996,7 +1003,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
             existing.setCommentsCount(0);
             existing.setHtmlUrl("https://example.com/issues/22");
             existing.setRepository(testRepository);
-            existing.setProvider(githubProvider);
+            existing.setProviderId(Objects.requireNonNull(githubProvider.getId()));
             issueRepository.save(existing);
 
             eventListener.clear();
@@ -1054,7 +1061,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
             existing.setHtmlUrl("https://example.com");
             existing.setRepository(testRepository);
             existing.setMilestone(null);
-            existing.setProvider(githubProvider);
+            existing.setProviderId(Objects.requireNonNull(githubProvider.getId()));
             issueRepository.save(existing);
 
             eventListener.clear();
@@ -1120,7 +1127,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
             milestone.setState(Milestone.State.OPEN);
             milestone.setHtmlUrl("https://example.com/milestone/2");
             milestone.setRepository(testRepository);
-            milestone.setProvider(githubProvider);
+            milestone.setProviderId(Objects.requireNonNull(githubProvider.getId()));
             milestoneRepository.save(milestone);
 
             Long issueId = 999000111L;
@@ -1132,7 +1139,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
             existing.setHtmlUrl("https://example.com");
             existing.setRepository(testRepository);
             existing.setMilestone(milestone);
-            existing.setProvider(githubProvider);
+            existing.setProviderId(Objects.requireNonNull(githubProvider.getId()));
             issueRepository.save(existing);
 
             eventListener.clear();
@@ -1184,7 +1191,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
             if (known) {
                 Issue existing = new Issue();
                 existing.setNativeId(issueId);
-                existing.setProvider(githubProvider);
+                existing.setProviderId(Objects.requireNonNull(githubProvider.getId()));
                 existing.setNumber(20);
                 existing.setTitle("Title");
                 existing.setBody("Old body");
@@ -1248,7 +1255,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
             existing.setStateReason(Issue.StateReason.COMPLETED);
             existing.setHtmlUrl("https://example.com");
             existing.setRepository(testRepository);
-            existing.setProvider(githubProvider);
+            existing.setProviderId(Objects.requireNonNull(githubProvider.getId()));
             issueRepository.save(existing);
 
             eventListener.clear();
@@ -1482,7 +1489,7 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
             existing.setHtmlUrl("https://example.com");
             existing.setRepository(testRepository);
             existing.setIssueType(issueType);
-            existing.setProvider(githubProvider);
+            existing.setProviderId(Objects.requireNonNull(githubProvider.getId()));
             issueRepository.save(existing);
 
             eventListener.clear();
@@ -1580,13 +1587,13 @@ class GitHubIssueProcessorIntegrationTest extends BaseIntegrationTest {
             existing.setState(Issue.State.OPEN);
             existing.setHtmlUrl("https://example.com");
             existing.setRepository(testRepository);
-            existing.setProvider(githubProvider);
+            existing.setProviderId(Objects.requireNonNull(githubProvider.getId()));
             existing = issueRepository.save(existing);
 
             // Create a label and associate it with the issue
             Label label = new Label();
             label.setNativeId(100001L);
-            label.setProvider(githubProvider);
+            label.setProviderId(Objects.requireNonNull(githubProvider.getId()));
             label.setName("bug");
             label.setColor("d73a4a");
             label.setRepository(testRepository);

@@ -6,8 +6,9 @@ import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstan
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants.HEADER_RATE_LIMIT_RESET;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.spi.RateLimitSnapshot;
+import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.api.RateLimitSnapshot;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -41,7 +42,7 @@ import reactor.test.StepVerifier;
 /**
  * Unit tests for the rate-limit tracking exchange filter in {@link GitLabGraphQlConfig}.
  *
- * <p>The filter must read the per-request {@link GitLabGraphQlClientProvider#SCOPE_ID_ATTRIBUTE} and
+ * <p>The filter must read the per-request {@link GitLabWebClients#SCOPE_ID_ATTRIBUTE} and
  * feed the response headers to {@link GitLabRateLimitTracker#updateFromHeaders}. If this wiring
  * regresses (e.g. the attribute is dropped or the scopeId no longer propagates), the admin sync UI
  * silently loses GitLab rate-limit data on every instance that advertises rate limits for
@@ -111,7 +112,7 @@ class GitLabGraphQlConfigRateLimitFilterTest extends BaseUnitTest {
 
     private ClientRequest requestForScope(long scopeId) {
         return ClientRequest.create(HttpMethod.POST, GRAPHQL_URI)
-                .attribute(GitLabGraphQlClientProvider.SCOPE_ID_ATTRIBUTE, scopeId)
+                .attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, scopeId)
                 .build();
     }
 

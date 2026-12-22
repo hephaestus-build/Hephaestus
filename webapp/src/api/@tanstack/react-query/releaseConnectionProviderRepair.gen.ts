@@ -7,17 +7,18 @@ import { releaseConnectionProviderRepair } from "../../sdk/releaseConnectionProv
 import type {
 	ReleaseConnectionProviderRepairData,
 	ReleaseConnectionProviderRepairError,
+	ReleaseConnectionProviderRepairResponse,
 } from "../../types.gen.js";
 
 export const releaseConnectionProviderRepairMutation = (
 	options?: Partial<Options<ReleaseConnectionProviderRepairData>>,
 ): UseMutationOptions<
-	unknown,
+	ReleaseConnectionProviderRepairResponse,
 	ReleaseConnectionProviderRepairError,
 	Options<ReleaseConnectionProviderRepairData>
 > => {
 	const mutationOptions: UseMutationOptions<
-		unknown,
+		ReleaseConnectionProviderRepairResponse,
 		ReleaseConnectionProviderRepairError,
 		Options<ReleaseConnectionProviderRepairData>
 	> = {
