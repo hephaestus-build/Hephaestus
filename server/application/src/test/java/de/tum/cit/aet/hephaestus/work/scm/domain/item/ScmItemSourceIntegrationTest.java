@@ -1559,7 +1559,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     @EnumSource(
             value = IdentityProviderType.class,
             names = {"GITHUB", "GITLAB"})
-    void shouldRefuseStoredWorkWhileItsConnectionIsSuspended(IdentityProviderType type) {
+    void shouldRefuseStoredWorkWhileItsConnectionIsDisconnected(IdentityProviderType type) {
         var fixture = fixture(type);
         long workspaceId = fixture.workspace().getId();
         var issue = progressIssue(fixture, 74, null);
@@ -1573,7 +1573,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 .findActive(workspaceId, Objects.requireNonNull(type.kind()))
                 .orElseThrow();
 
-        ConnectionFixtures.reachState(connection, IntegrationState.SUSPENDED);
+        ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
         connection = connections.saveAndFlush(connection);
 
         assertThat(sourceAccess.permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))

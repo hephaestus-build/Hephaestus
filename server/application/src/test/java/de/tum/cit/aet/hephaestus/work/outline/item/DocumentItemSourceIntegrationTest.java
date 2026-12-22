@@ -159,7 +159,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRefuseTheDocumentWhileItsConnectionIsSuspended() {
+    void shouldRefuseTheDocumentWhileItsConnectionIsDisconnected() {
         var fixture = readableDocument("https://wiki.example.com");
         assertThat(resolver.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isTrue();
@@ -168,7 +168,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         var connection = connections.findById(document.getConnectionId()).orElseThrow();
 
-        ConnectionFixtures.reachState(connection, IntegrationState.SUSPENDED);
+        ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
         connection = connections.saveAndFlush(connection);
 
         assertThat(resolver.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
