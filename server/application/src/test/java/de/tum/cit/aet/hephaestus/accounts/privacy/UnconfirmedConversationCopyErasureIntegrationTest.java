@@ -1104,6 +1104,54 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
     }
 
     /**
+     * #6793: the developer's erasure deleted the answer that showed a teammate's feedback, so the teammate's settled
+     * copy names no Slack reply any more, and nothing can settle it. It keeps no Resume from starting.
+     */
+    @Test
+    void shouldResumeAfterANewCopyWhenAnotherErasureDeletedASettledAnswer() {
+        long mate = teammate("D0SHARED");
+        deliveredTo(main, CHANNEL, developer, mate);
+        Asked onItsWay = ended(conversations.findOrCreateMain(workspace.getId(), mate), "D0SHARED");
+        post(onItsWay, mate, Duration.ZERO);
+        UUID first = previewId();
+        UUID second =
+                personData.preview(administrator, mate, List.of()).request().getId();
+        personData.requestErasure(first, administrator, false, false);
+        personData.requestErasure(second, administrator, false, false);
+        finishErasure(first);
+        assertComplete(first);
+        endPost(onItsWay, "UNCERTAIN", "WRITE_UNCONFIRMED");
+        personData.run(second);
+        var stopped = personData.get(second).request();
+        assertThat(stopped.getFailureCode()).isEqualTo(PersonDataService.WAITING_FOR_ADMINISTRATOR);
+        assertThat(stopped.getCompletedJson()).as("no store has a receipt").isEqualTo("{}");
+
+        personData.requestErasure(second, administrator, false, true);
+        slack.add(new SlackReplyDeletion.Outcome.AlreadyGone());
+        finishErasure(second);
+
+        assertComplete(second);
+    }
+
+    /** #6793: such a copy does not stop an admission either, because no Resume could end that stop. */
+    @Test
+    void shouldAdmitAnErasureAfterAnotherErasureDeletedASettledAnswer() {
+        long mate = teammate("D0SHARED");
+        deliveredTo(main, CHANNEL, developer, mate);
+        UUID first = previewId();
+        personData.requestErasure(first, administrator, false, false);
+        finishErasure(first);
+        assertComplete(first);
+
+        UUID second =
+                personData.preview(administrator, mate, List.of()).request().getId();
+        personData.requestErasure(second, administrator, false, false);
+        finishErasure(second);
+
+        assertComplete(second);
+    }
+
+    /**
      * A lost attempt posted nothing, so its copy names no reply. The retry's reply is an answer in the developer's own
      * DM, which the erasure deletes (#5842).
      */
@@ -1322,6 +1370,49 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         assertThat(stopped.copies())
                 .containsExactly(
                         new ListedCopy(workspace.getId(), unconfirmedAnswers(earlier, 2), CopyHandler.ADMINISTRATOR));
+
+        personData.requestErasure(request, administrator, false, true);
+        personData.run(request);
+
+        assertComplete(request);
+        assertThat(deleted).isEmpty();
+    }
+
+    /**
+     * #6793: the send ends without Slack's confirmation between the administrator's confirmation and the first pass. The
+     * second selection then freezes the line, so the reply step would not find it new. It stops the request before any
+     * store, for a DM without a line and for one whose confirmed line now counts another answer.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldStopBeforeTheFirstStepWhenASendEndsUnconfirmedAfterTheAdmission(boolean confirmedLine) {
+        @Nullable Asked earlier = null;
+        if (confirmedLine) {
+            earlier = ended(main, CHANNEL);
+            post(earlier, Duration.ofHours(2));
+            endPost(earlier, "UNCERTAIN", "WRITE_UNCONFIRMED");
+        }
+        Asked onItsWay = ended(main, CHANNEL);
+        post(onItsWay, Duration.ZERO);
+        UUID request = previewId();
+        personData.requestErasure(request, administrator, false, confirmedLine);
+        endPost(onItsWay, "UNCERTAIN", "WRITE_UNCONFIRMED");
+
+        personData.run(request);
+
+        var stopped = personData.get(request);
+        assertThat(stopped.request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        assertThat(stopped.request().getFailureCode()).isEqualTo("EXTERNAL_COPIES_REQUIRE_REMOVAL");
+        assertThat(stopped.request().getCompletedJson())
+                .as("no store has a receipt")
+                .isEqualTo("{}");
+        assertThat(stopped.copies())
+                .containsExactly(new ListedCopy(
+                        workspace.getId(),
+                        earlier == null ? unconfirmedAnswers(onItsWay, 1) : unconfirmedAnswers(earlier, 2),
+                        CopyHandler.ADMINISTRATOR));
+        assertThatThrownBy(() -> personData.requestErasure(request, administrator, false, false))
+                .isInstanceOf(ResponseStatusException.class);
 
         personData.requestErasure(request, administrator, false, true);
         personData.run(request);
@@ -1607,6 +1698,10 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
 
     /** The outbox row of an answer whose send Slack has not answered yet, enqueued {@code age} ago. */
     private void post(Asked asked, Duration age) {
+        post(asked, developer, age);
+    }
+
+    private void post(Asked asked, long account, Duration age) {
         jdbc.update(
                 """
                 INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,payload,
@@ -1620,7 +1715,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                 postKey(asked),
                 postKey(asked),
                 asked.question().toString(),
-                developer,
+                account,
                 age.toSeconds());
     }
 

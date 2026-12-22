@@ -557,7 +557,6 @@ de.tum.cit.aet.hephaestus.practices.model.ResultSourceKindsChange is a class
 de.tum.cit.aet.hephaestus.reviews.events.ReviewCommand is a class
 de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion is a class
 de.tum.cit.aet.hephaestus.reviews.result.ResultRoute is a class
-de.tum.cit.aet.hephaestus.reviews.result.trend.WorkResolution$Opportunities is a class
 de.tum.cit.aet.hephaestus.reviews.review.TeamAudience is a class
 de.tum.cit.aet.hephaestus.reviews.review.TeamContent is a class
 de.tum.cit.aet.hephaestus.reviews.review.TeamReviewCriteria is a class

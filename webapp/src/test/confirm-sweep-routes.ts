@@ -63,6 +63,10 @@ export const INSTANCE_ROUTES = {
 	"/_authenticated/admin/": { url: "/admin", heading: "Instance overview" },
 	"/_authenticated/admin/audit": { url: "/admin/audit", heading: "Audit log" },
 	"/_authenticated/admin/catalog/": { url: "/admin/catalog", heading: "Practice catalog" },
+	"/_authenticated/admin/failed-events": {
+		url: "/admin/failed-events",
+		heading: "Failed events",
+	},
 	"/_authenticated/admin/feedback": { url: "/admin/feedback", heading: "Product feedback" },
 	"/_authenticated/admin/github-installations": {
 		url: "/admin/github-installations",
@@ -117,6 +121,10 @@ export const WORKSPACE_ADMIN_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/admin/integrations/outline": {
 		url: "/w/acme/admin/integrations/outline",
 		heading: "Outline",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/integrations/failed-events": {
+		url: "/w/acme/admin/integrations/failed-events",
+		heading: "Failed events",
 	},
 	"/_authenticated/w/$workspaceSlug/admin/members": {
 		url: "/w/acme/admin/members",

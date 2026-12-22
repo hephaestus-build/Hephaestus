@@ -97,7 +97,7 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
     void shouldKeepPrivateAndPartlyPermittedTextHiddenAndCountCopies() {
         var scenario = data.scenario();
         authenticate(scenario);
-        var permitted = data.result(scenario, ResultOutcome.NOT_MET, AT);
+        var permitted = data.operationalResult(scenario, ResultOutcome.NOT_MET, AT);
         var denied = data.result(data.onOtherWork(scenario), ResultOutcome.NOT_MET, AT.plusSeconds(1));
         var visibleId = feedback(permitted, FeedbackDestination.ON_WORK, "a".repeat(241));
         var hiddenId = feedback(denied, FeedbackDestination.ON_WORK, "Hidden feedback");
@@ -149,7 +149,9 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
             assertThat(hidden.textHidden()).isTrue();
             assertThat(hidden.bodyTruncated()).isFalse();
         }
-        assertThat(Objects.requireNonNull(byId.get(mixedId)).resultCount()).isEqualTo(2);
+        assertThat(Objects.requireNonNull(byId.get(mixedId)).resultCount())
+                .as("the withheld personal result hides the text and is not counted")
+                .isEqualTo(1);
         assertThat(Objects.requireNonNull(byId.get(copyOnlyId)).copyCounts().planned())
                 .isEqualTo(1);
         assertThat(plans.fullScans(measured.sql())).isEmpty();
@@ -220,7 +222,7 @@ class FeedbackListVisibleReadIntegrationTest extends BaseIntegrationTest {
         assertThat(larger.value().getContent()).hasSize(8).allSatisfy(row -> {
             assertThat(row.bodyPreview()).isEqualTo("Visible feedback");
             assertThat(row.textHidden()).isFalse();
-            assertThat(row.resultCount()).isEqualTo(1);
+            assertThat(row.resultCount()).as("a personal result").isZero();
         });
         assertThat(larger.cost().statements())
                 .as("small=%s, larger=%s", small.cost(), larger.cost())

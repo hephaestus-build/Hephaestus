@@ -5,6 +5,7 @@ import {
 	CircleDollarSign,
 	FlaskConical,
 	Gauge,
+	Inbox,
 	MessageSquareText,
 	KeyRound,
 	LibraryBig,
@@ -120,6 +121,12 @@ const ADMIN_NAV_GROUPS = [
 				label: ADMIN_NAV_LABELS.audit,
 				icon: ScrollText,
 				tooltip: "Who did what, and when",
+			},
+			{
+				to: "/admin/failed-events",
+				label: "Failed events",
+				icon: Inbox,
+				tooltip: "Installation events that no workspace owns",
 			},
 			{
 				to: "/admin/settings",
