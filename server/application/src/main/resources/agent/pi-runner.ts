@@ -1962,7 +1962,8 @@ async function runReview(): Promise<void> {
 	}
 
 	const refusals = new Map<string, number>();
-	// Practices already asked about a claim that the checkout lacks something, once for each reason; admission withholds a repeat.
+	// Practices already asked about a claim that the checkout lacks something, once for each reason. Admission withholds
+	// a repeat in an item review, and decides nothing on it in a scan.
 	const askedAboutCheckout = new Set<string>();
 	// Per practice, across its review sessions: the execution report carries these.
 	const reviewSessions = new Map<
