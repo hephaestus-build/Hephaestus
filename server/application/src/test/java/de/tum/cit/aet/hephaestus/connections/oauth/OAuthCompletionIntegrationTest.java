@@ -31,6 +31,8 @@ import de.tum.cit.aet.hephaestus.connections.slack.SlackConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackHeldResources;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
+import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
@@ -98,9 +100,13 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private Long actorAccountId;
     private @Nullable UUID removal;
 
+    @Autowired
+    private PublicApiUrls publicApiUrls;
+
     @BeforeEach
     void startAConnection() {
         ensureGitHubProvider();
+        PublicAddressRows.belongTo(jdbc, publicApiUrls);
         String suffix = UUID.randomUUID().toString();
         actorAccountId = Objects.requireNonNull(
                 persistInstanceAdmin("connecting-" + suffix).getId());

@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.connections.scm.github.installation.dto.GitHubI
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubClosedWorkspaceErasure;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -157,6 +158,7 @@ class GitHubUninstallProviderRemovalIntegrationTest extends BaseIntegrationTest 
     void setUp() {
         // An attempt that an earlier test left open would hold a new installation back.
         jdbc.update("DELETE FROM oauth_state_nonce WHERE kind = 'GITHUB'");
+        PublicAddressRows.belongTo(jdbc, urls);
         if (identityProviders
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .isEmpty()) {

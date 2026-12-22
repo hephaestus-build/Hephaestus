@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
@@ -18,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.Initiat
 import de.tum.cit.aet.hephaestus.connections.slack.SlackOAuthClient.OAuthV2Access;
 import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.net.URI;
@@ -53,12 +55,28 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
         strategy = new SlackConnectionStrategy(
                 oauthStateService,
                 oauthClient,
+                () -> true,
                 "client-id",
                 new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create("https://app.test"))));
     }
 
     private static ConnectionTarget target() {
         return new ConnectionTarget(IntegrationKind.SLACK, 42L, null, null);
+    }
+
+    @Test
+    void shouldSendNoCodeToSlackUntilTheServerMayChangeSomethingAtAProvider() {
+        var held = new SlackConnectionStrategy(
+                oauthStateService,
+                oauthClient,
+                () -> false,
+                "client-id",
+                new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create("https://app.test"))));
+
+        assertThatThrownBy(() -> held.finalizeConnect(target(), Map.of("code", "c1")))
+                .isInstanceOf(PublicAddressNotConfirmedException.class);
+
+        verifyNoInteractions(oauthClient);
     }
 
     @ParameterizedTest
@@ -182,7 +200,7 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
     @Test
     void initiate_withoutClientId_failsFast() {
         SlackConnectionStrategy misconfigured = new SlackConnectionStrategy(
-                oauthStateService, oauthClient, "", new PublicApiUrls(AuthPropertiesFixture.defaults()));
+                oauthStateService, oauthClient, () -> true, "", new PublicApiUrls(AuthPropertiesFixture.defaults()));
 
         assertThatThrownBy(
                         () -> misconfigured.initiate(new InitiateRequest(42L, IntegrationKind.SLACK, null, null, 42L)))
@@ -202,6 +220,7 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
         var callbackStrategy = new SlackConnectionStrategy(
                 oauthStateService,
                 oauthClient,
+                () -> true,
                 "client-id",
                 new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create(issuer))));
         when(oauthStateService.issue(42L, IntegrationKind.SLACK, 42L))

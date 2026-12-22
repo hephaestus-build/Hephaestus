@@ -30,6 +30,8 @@ import de.tum.cit.aet.hephaestus.connections.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
+import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
@@ -155,11 +157,15 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
     @MockitoBean
     private GitLabTokenRotationClient rotation;
 
-    // The base class empties instance_settings, and a missing row reads as silent mode on, which holds rotation back.
+    @Autowired
+    private PublicApiUrls publicApiUrls;
+
+    // The base class empties instance_settings. A missing row reads as silent mode on and as no public address.
+    // Each of them holds rotation back.
     @BeforeEach
     void permitRotation() {
-        jdbc.update("INSERT INTO instance_settings (id, silent_mode_engaged, version) VALUES (1, false, 0)"
-                + " ON CONFLICT (id) DO UPDATE SET silent_mode_engaged = false");
+        PublicAddressRows.belongTo(jdbc, publicApiUrls);
+        jdbc.update("UPDATE instance_settings SET silent_mode_engaged = false WHERE id = 1");
     }
 
     @Test
@@ -255,6 +261,27 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     @Test
+    void shouldRotateOnlyAfterTheDatabaseBelongsToThisAddressWhenSilentModeIsOff() {
+        var connection = connection("moved");
+        long workspace = connection.getWorkspaceId();
+        var expiry = LocalDate.now(ZoneOffset.UTC).plusDays(2);
+        when(rotation.probe(forWorkspace(workspace)))
+                .thenReturn(new GitLabTokenRotationClient.TokenInfo(1, 93L, expiry));
+        when(rotation.rotateToken(forWorkspace(workspace), any()))
+                .thenReturn(new GitLabTokenRotationClient.RotatedToken("rotated-secret", expiry.plusDays(90)));
+        PublicAddressRows.store(jdbc, "https://old.example.org");
+
+        lifecycle.check(workspace);
+
+        verify(rotation, never()).rotateToken(any(), any());
+
+        PublicAddressRows.belongTo(jdbc, publicApiUrls);
+        lifecycle.check(workspace);
+
+        verify(rotation).rotateToken(forWorkspace(workspace), any());
+    }
+
+    @Test
     void shouldHoldBackRotationAndShowTheTokenAsExpiringWhenSilentModeIsOn() {
         var connection = connection("restore-clone");
         long workspace = connection.getWorkspaceId();
@@ -294,6 +321,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                 clock,
                 locks,
                 silentMode,
+                () -> true,
                 transactions);
         beans.autowireBean(unreadable);
 

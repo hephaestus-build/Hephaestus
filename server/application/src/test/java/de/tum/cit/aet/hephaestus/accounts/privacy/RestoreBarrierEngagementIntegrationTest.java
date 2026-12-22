@@ -104,6 +104,30 @@ class RestoreBarrierEngagementIntegrationTest extends BaseIntegrationTest {
         assertThat(settings.get().getVersion()).isEqualTo(instance.getVersion());
     }
 
+    @Test
+    void shouldHoldProviderChangesWhenTheBackupHasNoPublicAddress() throws IOException {
+        recover();
+        assertThat(settings.get().isProviderChangesHeld()).isTrue();
+        assertThat(settings.get().getPublicAddress()).isNull();
+        long version = settings.get().getVersion();
+
+        recover();
+
+        assertThat(settings.get().isProviderChangesHeld()).isTrue();
+        assertThat(settings.get().getPublicAddress()).isNull();
+        assertThat(settings.get().getVersion()).isEqualTo(version);
+    }
+
+    @Test
+    void shouldLeaveTheDecisionToTheStoredAddressWhenTheBackupHasOne() throws IOException {
+        jdbc.update("UPDATE instance_settings SET public_address = 'https://old.example.org' WHERE id = 1");
+
+        recover();
+
+        assertThat(settings.get().isProviderChangesHeld()).isFalse();
+        assertThat(settings.get().getPublicAddress()).isEqualTo("https://old.example.org");
+    }
+
     private void assertRestartPreservesProgress(Instant held) throws IOException {
         jdbc.update("UPDATE agent_action SET checks = 2 WHERE id = ?", first);
         var progress = action(first);

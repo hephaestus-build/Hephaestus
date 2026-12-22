@@ -1080,6 +1080,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 resources,
                 transactionalCoordination,
                 removals,
+                () -> true,
                 event -> {},
                 clock);
         ReflectionTestUtils.setField(registrations, "entityManager", Objects.requireNonNull(entities));
@@ -1094,6 +1095,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 resources,
                 transactionalCoordination,
                 transactionalRegistrations,
+                () -> true,
                 manager,
                 clock,
                 metrics);

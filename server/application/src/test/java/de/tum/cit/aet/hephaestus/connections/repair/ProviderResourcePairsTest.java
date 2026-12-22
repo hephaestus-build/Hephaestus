@@ -278,6 +278,7 @@ class ProviderResourcePairsTest extends BaseUnitTest {
                 resources,
                 coordination(resource.kind()),
                 mock(ProviderResourceRegistrations.class),
+                () -> true,
                 mock(PlatformTransactionManager.class),
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 new SimpleMeterRegistry());

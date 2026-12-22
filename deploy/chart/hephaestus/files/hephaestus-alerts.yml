@@ -55,6 +55,14 @@ groups:
         annotations:
           summary: The {{ $labels.kind }} credential of at least one workspace is refused
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusProviderChangesStopped
+        expr: max(instance_provider_changes_stopped{job="hephaestus"}) > 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: At least one server has changed no webhook or stored access token at a provider for an hour, because its public address is not confirmed or changes are held
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusReviewModelsUntested
         expr: max by (scope) (llm_review_models_unforced_tool_choice{job="hephaestus",state="unknown"}) > 0
         for: 1h

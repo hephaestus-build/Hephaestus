@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.Webh
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Duration;
@@ -109,6 +110,7 @@ class GitLabReconnectWithPendingRemovalsIntegrationTest extends BaseIntegrationT
 
     @BeforeEach
     void fakeGitLab() {
+        PublicAddressRows.belongTo(jdbc, urls);
         when(client.listProjectWebhooksWithCredentials(anyString(), anyString(), anyLong()))
                 .thenAnswer(call -> {
                     requireAccepted(call.getArgument(1));

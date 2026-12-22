@@ -155,6 +155,15 @@ public class ProviderResourceRepair {
         nextAttemptAt = now.plusSeconds(delay);
     }
 
+    /**
+     * Takes back a claim that sent nothing. The removal is due at once, unlike after a fault. The epoch stays, so that
+     * claim is over, and {@code removalAttempts} still tells whether an earlier attempt can have reached the provider.
+     */
+    void withdrawClaim(Instant now) {
+        transition(State.PENDING, now);
+        nextAttemptAt = now;
+    }
+
     public UUID getId() {
         return id;
     }

@@ -8,6 +8,10 @@ import org.springframework.modulith.NamedInterface;
 public interface GitLabSyncSetup {
     void rotateTokenIfNeeded(long workspaceId);
 
+    /**
+     * Whether this deployment registers webhooks now: it can sign their routes, has the GitLab webhook client and may
+     * change something at a provider. A caller that finds it off has nothing to report about the connection.
+     */
     boolean isRegistrationEnabled();
 
     WebhookSetupResult registerWebhook(SourceAccount workspace);

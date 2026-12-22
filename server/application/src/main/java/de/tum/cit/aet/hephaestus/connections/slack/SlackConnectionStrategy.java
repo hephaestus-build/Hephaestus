@@ -6,10 +6,12 @@ import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.RedirectConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.api.SignedState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.egress.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackOAuthClient.OAuthV2Access;
 import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import java.net.URI;
@@ -61,6 +63,7 @@ public class SlackConnectionStrategy implements RedirectConnectionStrategy {
 
     private final OAuthStateService oauthStateService;
     private final SlackOAuthClient oauthClient;
+    private final ProviderChangesQuery providerChanges;
     private final String clientId;
     private final String scopes;
     private final String redirectUri;
@@ -68,10 +71,12 @@ public class SlackConnectionStrategy implements RedirectConnectionStrategy {
     public SlackConnectionStrategy(
             OAuthStateService oauthStateService,
             SlackOAuthClient oauthClient,
+            ProviderChangesQuery providerChanges,
             @Value("${hephaestus.integration.slack.client-id:}") String clientId,
             PublicApiUrls publicApiUrls) {
         this.oauthStateService = oauthStateService;
         this.oauthClient = oauthClient;
+        this.providerChanges = providerChanges;
         this.clientId = clientId;
         this.scopes = String.join(",", DEFAULT_SCOPES);
         this.redirectUri = publicApiUrls.uri("/oauth/callback/slack").toASCIIString();
@@ -108,6 +113,8 @@ public class SlackConnectionStrategy implements RedirectConnectionStrategy {
         if (code == null || code.isBlank()) {
             return new ConnectFinalization.Failed("Slack did not send an authorization code.");
         }
+        // The exchange connects the app again at Slack, so it waits as each registration does.
+        if (!providerChanges.providerChangesAllowed()) throw new PublicAddressNotConfirmedException();
         OAuthV2Access response;
         try {
             response = oauthClient.exchangeCode(code, redirectUri);

@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -751,6 +752,41 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
                 .singleElement()
                 .extracting(AuthEvent::getResult)
                 .isEqualTo(AuthEvent.Result.FAILURE);
+    }
+
+    /** A confirmed address lets the server replace webhooks and tokens, so a stale session confirms and holds nothing. */
+    @Test
+    void aStaleAdminCannotConfirmTheAddressOrHoldProviderChanges() {
+        Account admin = persistAdmin("Stale Mover Mona");
+        long adminId = persistedId(admin.getId());
+        String token = tokenFor(admin, staleSignIn());
+        var before = jdbc.queryForList(
+                "SELECT public_address, provider_changes_held, version FROM instance_settings WHERE id = 1");
+
+        for (var request : List.of(
+                webTestClient
+                        .put()
+                        .uri("/admin/settings/public-address")
+                        .header("If-Match", "\"0\"")
+                        .headers(h -> h.setBearerAuth(token))
+                        .bodyValue(Map.of("address", "https://example.org")),
+                webTestClient.post().uri("/admin/settings/public-address/hold").headers(h -> h.setBearerAuth(token)))) {
+            request.exchange()
+                    .expectStatus()
+                    .isForbidden()
+                    .expectBody()
+                    .jsonPath("$.type")
+                    .isEqualTo(ProblemType.STEP_UP_REQUIRED.uri().toString());
+        }
+
+        assertThat(jdbc.queryForList(
+                        "SELECT public_address, provider_changes_held, version FROM instance_settings WHERE id = 1"))
+                .isEqualTo(before);
+        assertThat(authEventRepository.findByAccountSince(adminId, Instant.now().minusSeconds(60)))
+                .filteredOn(event -> event.getEventType() == AuthEvent.EventType.PUBLIC_ADDRESS_CONFIRMED
+                        || event.getEventType() == AuthEvent.EventType.PROVIDER_CHANGES_HELD)
+                .extracting(AuthEvent::getResult)
+                .containsExactly(AuthEvent.Result.FAILURE, AuthEvent.Result.FAILURE);
     }
 
     /** Stopping the restore checks is final, so a stale session cannot stop them. */

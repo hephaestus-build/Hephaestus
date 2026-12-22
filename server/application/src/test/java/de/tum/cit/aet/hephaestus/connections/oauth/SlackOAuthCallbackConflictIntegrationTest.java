@@ -21,6 +21,8 @@ import de.tum.cit.aet.hephaestus.connections.slack.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackOAuthClient.OAuthV2Access;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackOAuthException;
 import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
+import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -92,8 +94,12 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
 
     private String team;
 
+    @Autowired
+    private PublicApiUrls publicApiUrls;
+
     @BeforeEach
     void setUp() {
+        PublicAddressRows.belongTo(jdbcTemplate, publicApiUrls);
         team = "T" + System.nanoTime();
         when(slackOAuthClient.botIdentity(any()))
                 .thenReturn(new SlackOAuthClient.BotIdentity(true, team, "U-BOT", null));
@@ -103,6 +109,28 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
     @AfterEach
     void tearDown() {
         reset(slackOAuthClient);
+    }
+
+    @Test
+    void shouldExchangeNoCodeUntilTheDatabaseBelongsToThisAddress() {
+        User admin = accountHolder("moved");
+        Workspace workspace = workspaceOwnedBy(admin, "Intro Course");
+        Connection existing = connectSlack(workspace, IntegrationState.ACTIVE);
+        PublicAddressRows.store(jdbcTemplate, "https://old.example.org");
+
+        ProblemDetail problem = jsonCallback(workspace, admin);
+
+        assertThat(problem.getProperties()).containsEntry("callbackError", "public_address_not_confirmed");
+        verifyNoInteractions(slackOAuthClient);
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT count(*) FROM connection_provider_repair WHERE connection_id = ?",
+                        Long.class,
+                        existing.getId()))
+                .isZero();
+
+        PublicAddressRows.belongTo(jdbcTemplate, publicApiUrls);
+
+        assertThat(reauthorize(workspace, admin, existing).hasCredentials()).isTrue();
     }
 
     @Test

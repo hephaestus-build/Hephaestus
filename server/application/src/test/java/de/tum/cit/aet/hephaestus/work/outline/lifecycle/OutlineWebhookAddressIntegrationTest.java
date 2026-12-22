@@ -23,7 +23,9 @@ import de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookRegistrar;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineWebhookSubscription;
+import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.util.Map;
@@ -35,6 +37,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -67,6 +70,12 @@ class OutlineWebhookAddressIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private TransactionTemplate transactions;
 
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private PublicApiUrls urls;
+
     /** Outline's subscriptions, from id to URL. */
     private final Map<String, String> outline = new ConcurrentHashMap<>();
 
@@ -75,6 +84,7 @@ class OutlineWebhookAddressIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        PublicAddressRows.belongTo(jdbc, urls);
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
                 "outline-address-" + UUID.randomUUID().toString().substring(0, 8)));
         workspaceId = workspace.getId();

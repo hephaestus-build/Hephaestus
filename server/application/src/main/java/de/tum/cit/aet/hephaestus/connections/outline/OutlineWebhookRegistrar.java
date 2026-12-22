@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineWebhookSubscription;
 import de.tum.cit.aet.hephaestus.connections.outline.metrics.OutlineMetrics;
+import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
@@ -168,6 +169,9 @@ public class OutlineWebhookRegistrar implements OutlineSubscriptions {
                     : "lockBusy";
         } catch (ClusterLock.UnavailableException e) {
             skipped = e.reason();
+        } catch (PublicAddressNotConfirmedException e) {
+            // Nothing was sent, and the connection has no problem: a check after the confirmation continues.
+            skipped = "publicAddressNotConfirmed";
         }
         if (skipped != null) {
             log.warn("outline.webhook: subscription check skipped for workspaceId={}: reason={}", workspaceId, skipped);

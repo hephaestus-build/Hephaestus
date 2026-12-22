@@ -48,6 +48,7 @@ import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.Webh
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookPropertiesFixture;
+import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
 import de.tum.cit.aet.hephaestus.platform.logging.ShippedLogEncoder;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -67,6 +68,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
@@ -145,6 +147,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
 
     private GitLabWebhookService webhookService;
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
+    private final AtomicBoolean changesAllowed = new AtomicBoolean(true);
 
     @Mock
     private Connection connection;
@@ -194,7 +197,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
 
     private GitLabWebhookService service(GitLabRouteCredential credential) {
         var addresses = new GitLabHookAddresses(URLS, credential);
-        var creation = new GitLabHookCreation(repairs);
+        var creation = new GitLabHookCreation(repairs, changesAllowed::get);
         return new GitLabWebhookService(
                 webhookClientProvider,
                 addresses,
@@ -279,6 +282,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
         lenient()
                 .when(repairs.beginRegistration(anyLong(), anyLong(), anyLong(), anyLong(), any(), any()))
                 .thenAnswer(call -> {
+                    if (!changesAllowed.get()) throw new PublicAddressNotConfirmedException();
                     requireHeld(call.getArgument(4));
                     UUID id = UUID.randomUUID();
                     registrations.put(id, new State(currentConfig(1L), held));
@@ -404,6 +408,14 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
 
         assertThat(webhookService.isRegistrationEnabled()).isTrue();
         assertThat(service(credential(null, null)).isRegistrationEnabled()).isFalse();
+    }
+
+    @Test
+    void shouldOfferNoRegistrationWhileTheServerMayChangeNothingAtAProvider() {
+        when(webhookClientProvider.getIfAvailable()).thenReturn(webhookClient);
+        changesAllowed.set(false);
+
+        assertThat(webhookService.isRegistrationEnabled()).isFalse();
     }
 
     private void bindGitLabConfig(long workspaceId, GitLabConfig cfg) {
@@ -1081,6 +1093,29 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
 
             assertThat(held).isEqualTo(before);
             assertThat(released).isEmpty();
+        }
+
+        @Test
+        void shouldReplaceADisabledHookOnlyAfterTheServerMayChangeSomethingAtAProvider() {
+            storeHook(new WebhookInfo(99L, connectionUrl(routeCredential), "disabled"));
+            HookSet before = held;
+            changesAllowed.set(false);
+
+            webhookService.checkWebhookHealth();
+
+            assertThat(webhookService.registerWebhook(workspace).reason())
+                    .isEqualTo(WebhookSetupResult.Reason.PUBLIC_ADDRESS_NOT_CONFIRMED);
+            verifyNoInteractions(attention);
+            assertThat(registered).isEmpty();
+            assertThat(released).isEmpty();
+            assertThat(held).isEqualTo(before);
+
+            changesAllowed.set(true);
+            webhookService.checkWebhookHealth();
+
+            assertThat(registered).hasSize(1);
+            assertThat(released).extracting(Resource::resourceId).containsExactly("99");
+            assertThat(groupHookId()).isEqualTo(100L);
         }
 
         @Test

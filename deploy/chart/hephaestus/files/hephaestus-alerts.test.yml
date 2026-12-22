@@ -132,6 +132,29 @@ tests:
         alertname: HephaestusProviderRemovalFailing
         exp_alerts: []
 
+  - name: stopped provider changes fire one alert for all servers after an hour and end with the confirmation
+    interval: 1m
+    input_series:
+      - series: 'instance_provider_changes_stopped{job="hephaestus",instance="server-a:9090"}'
+        values: "1x70 0x20"
+      - series: 'instance_provider_changes_stopped{job="hephaestus",instance="server-b:9090"}'
+        values: "1x70 0x20"
+    alert_rule_test:
+      - eval_time: 59m
+        alertname: HephaestusProviderChangesStopped
+        exp_alerts: []
+      - eval_time: 61m
+        alertname: HephaestusProviderChangesStopped
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: At least one server has changed no webhook or stored access token at a provider for an hour, because its public address is not confirmed or changes are held
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 75m
+        alertname: HephaestusProviderChangesStopped
+        exp_alerts: []
+
   - name: an untested review model fires per scope after an hour, a model that rejects the tool stays silent
     interval: 1m
     input_series:

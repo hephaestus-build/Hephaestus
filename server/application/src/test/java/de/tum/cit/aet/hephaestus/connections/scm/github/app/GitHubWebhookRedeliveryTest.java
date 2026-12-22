@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import mockwebserver3.Dispatcher;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
@@ -40,6 +41,7 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
     private SimpleMeterRegistry meters;
     private GitHubWebhookRedelivery redelivery;
     private final List<Duration> waits = new ArrayList<>();
+    private final AtomicBoolean changesAllowed = new AtomicBoolean(true);
 
     /** The stored position, which every job of one test shares as the servers share the database row. */
     private @Nullable Instant stored;
@@ -287,6 +289,7 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
                 RestClient.builder(),
                 github.url("/").toString().replaceAll("/$", ""),
                 positions,
+                () -> true,
                 duration -> {
                     throw new IllegalStateException("the server stopped");
                 });
@@ -294,6 +297,54 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
         assertThatThrownBy(crashing::redeliverFailed).isInstanceOf(IllegalStateException.class);
 
         assertThat(stored).isEqualTo(before);
+    }
+
+    @Test
+    void shouldRequestNothingAndKeepThePositionUntilTheServerMayChangeSomethingAtAProvider() throws Exception {
+        configured();
+        Instant before = NOW.minus(Duration.ofHours(30));
+        stored = before;
+        changesAllowed.set(false);
+        respond(deliveries(delivery(66, "waiting", 40, 503)), null);
+
+        redelivery.redeliverFailed();
+
+        assertThat(github.getRequestCount()).as("only the reading").isEqualTo(1);
+        assertThat(stored).isEqualTo(before);
+
+        changesAllowed.set(true);
+        respond(deliveries(delivery(66, "waiting", 40, 503)), null);
+        github.enqueue(new MockResponse.Builder().code(202).build());
+
+        redelivery.redeliverFailed();
+
+        github.takeRequest();
+        github.takeRequest();
+        assertThat(github.takeRequest().getTarget()).isEqualTo("/app/hook/deliveries/66/attempts");
+        assertThat(stored).isAfter(before);
+    }
+
+    @Test
+    void shouldRequestNoFurtherRedeliveryWhenAnAdminHoldsChangesDuringTheRun() throws Exception {
+        configured();
+        respond(deliveries(delivery(67, "first", 40, 503), delivery(68, "second", 20, 503)), null);
+        github.enqueue(new MockResponse.Builder().code(202).build());
+        GitHubWebhookRedelivery held = new GitHubWebhookRedelivery(
+                tokens,
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                meters,
+                RestClient.builder(),
+                github.url("/").toString().replaceAll("/$", ""),
+                positions,
+                changesAllowed::get,
+                duration -> changesAllowed.set(false));
+
+        held.redeliverFailed();
+
+        assertThat(github.getRequestCount())
+                .as("the reading and one redelivery")
+                .isEqualTo(2);
+        assertThat(stored).isNull();
     }
 
     @Test
@@ -477,6 +528,7 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
                 RestClient.builder(),
                 github.url("/").toString().replaceAll("/$", ""),
                 positions,
+                changesAllowed::get,
                 waits::add);
         respond(
                 deliveries(
@@ -667,6 +719,7 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
                     RestClient.builder(),
                     stalled.url("/").toString().replaceAll("/$", ""),
                     positions,
+                    () -> true,
                     duration -> {});
             for (Instant run = NOW.plus(firstRun);
                     run.isBefore(NOW.plus(GitHubWebhookRedelivery.WINDOW));
@@ -754,6 +807,7 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
                 RestClient.builder(),
                 github.url("/").toString().replaceAll("/$", ""),
                 positions,
+                changesAllowed::get,
                 waits::add);
     }
 

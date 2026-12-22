@@ -72,7 +72,7 @@ stateDiagram-v2
     AWAITING_CONFIRMATION --> CHECKING: Retry inspection
     CHECKING --> CONFIRMATION_REQUIRED: Absence after possible dispatch, or another public address
     CHECKING --> NEEDS_AUTHORIZATION: No client or credential, or a refused one
-    CHECKING --> PENDING: Fault of Hephaestus, nothing sent
+    CHECKING --> PENDING: Fault of Hephaestus or stopped provider changes, nothing sent
     NEEDS_AUTHORIZATION --> CHECKING: Reconcile
     CONFIRMATION_REQUIRED --> [*]: Audited instance-admin release
 ```
@@ -113,6 +113,35 @@ A restored copy of the database holds the hooks and the tokens of the installati
 
 Slack verifies token, team and bot-user identity before revocation.
 Unreadable ownership, a hidden `404` and credential expiry never prove completion.
+
+## Stop provider changes at another address
+
+A copy of a database holds the same webhooks and tokens as its source.
+`instance_settings.public_address` stores the origin that they belong to, and `provider_changes_held` stops changes whatever the origin is.
+`ProviderChangesQuery` allows a change only if nothing is held and the stored origin equals the configured one.
+It reads the row for each question. A failed read and an address that cannot be read refuse.
+
+These places ask it before a change:
+
+- a new registration, and the release of a hook that is no longer necessary (`ProviderResourceRegistrations`)
+- the claim of a removal, and again the dispatch permit (`ProviderResourceRepairDispatcher`)
+- a Slack code exchange (`SlackConnectionStrategy`)
+- a GitLab token rotation (`GitLabTokenLifecycleService`)
+- each request to GitHub for a redelivery (`GitHubWebhookRedelivery`).
+
+A refused claim spends no attempt, and the row stays due.
+A refused permit takes the claim back: the row is PENDING and due at once.
+Its epoch stays, so that claim cannot act again.
+The search for a late registration only reads, so it goes on. Each removal that it finds has its own claim.
+A refused registration or exchange throws `PublicAddressNotConfirmedException`.
+Deliveries and reads do not ask, and neither does the request for a short-lived GitHub token.
+No lock across servers covers the time between the last question and the request.
+Thus, a change that already started can still reach the provider after a hold.
+A disconnect ends access in Hephaestus at once and leaves its removal due.
+
+The first server that starts on a database without an address stores its own, unless changes are held.
+The recovery run holds changes instead when no address is stored, and `restore-clone-lockdown.sql` holds them on each schema that has the column.
+Only an instance admin with a recent sign-in confirms another address or ends a hold.
 
 ## Repair a lost wake
 

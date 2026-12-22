@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.Hook
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.metrics.GitLabConnectionMetrics;
+import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts.SourceAccount;
@@ -105,7 +106,7 @@ public class GitLabWebhookService implements GitLabSyncSetup {
 
     @Override
     public boolean isRegistrationEnabled() {
-        return addresses.isConfigured() && webhookClientProvider.getIfAvailable() != null;
+        return addresses.isConfigured() && webhookClientProvider.getIfAvailable() != null && creation.isAllowed();
     }
 
     @Override
@@ -302,6 +303,9 @@ public class GitLabWebhookService implements GitLabSyncSetup {
             return result;
         } catch (ObjectOptimisticLockingFailureException changed) {
             return WebhookSetupResult.skipped(WebhookSetupResult.Reason.SUPERSEDED);
+        } catch (PublicAddressNotConfirmedException stopped) {
+            // The stored hooks stay as they are, and the connection has no problem of its own.
+            return WebhookSetupResult.skipped(WebhookSetupResult.Reason.PUBLIC_ADDRESS_NOT_CONFIRMED);
         } catch (WebClientResponseException e) {
             int status = e.getStatusCode().value();
             // A provider error response can echo the webhook secret or private request data.

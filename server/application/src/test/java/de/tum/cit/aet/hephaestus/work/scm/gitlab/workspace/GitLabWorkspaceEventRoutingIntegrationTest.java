@@ -60,9 +60,11 @@ import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabTokenRotationClien
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookIngestPipeline;
+import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.OfflineNetwork;
+import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
@@ -426,9 +428,13 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     private @Nullable Workspace workspace;
     private @Nullable Thread restart;
 
+    @Autowired
+    private PublicApiUrls publicApiUrls;
+
     @BeforeEach
     void setUp() throws Exception {
         databaseTestUtils.cleanDatabase();
+        PublicAddressRows.belongTo(jdbc, publicApiUrls);
         startClaimers();
         doReturn(GROUP_ID).when(preflightService).resolveAccountId(anyString(), any(), anyString());
 

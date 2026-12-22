@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.connections.outline.StoredOutlineSubscriptions.
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineWebhookSubscription;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookPropertiesFixture;
+import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLocks;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -447,6 +448,21 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
         verify(subscriptions).find(GRANT);
         verifyNoMoreInteractions(subscriptions);
         verifyNoInteractions(attention);
+    }
+
+    @Test
+    void shouldKeepADisabledSubscriptionWithoutAFailureUntilTheAddressIsConfirmed() {
+        stubActiveConnection(held("sub-1", ROUTE));
+        when(outlineApiClient.listWebhookSubscriptions(SERVER_URL, "tok"))
+                .thenReturn(List.of(upstream("sub-1", false, API_ORIGIN + "webhooks/outline/" + ROUTE)));
+        when(subscriptions.begin(any(), any(), any(), anyString())).thenThrow(new PublicAddressNotConfirmedException());
+
+        // The connect listener syncs the documents after this call, so it must return.
+        assertThatCode(() -> registrar(API_ORIGIN).ensureSubscription(WORKSPACE_ID))
+                .doesNotThrowAnyException();
+
+        verify(subscriptions, never()).complete(any(), any(), any());
+        verify(outlineApiClient, never()).createWebhookSubscription(any(), any(), any(), any(), any(), any());
     }
 
     @Test

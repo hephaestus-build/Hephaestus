@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.TokenMe
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
+import de.tum.cit.aet.hephaestus.connections.egress.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.connections.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.connections.provider.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabTokenRotationClient.Credentials;
@@ -53,6 +54,7 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
     private final Clock clock;
     private final ClusterLock locks;
     private final SilentModeQuery silentMode;
+    private final ProviderChangesQuery providerChanges;
     private final TransactionTemplate reads;
     private final TransactionTemplate writes;
 
@@ -69,6 +71,7 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
             Clock clock,
             ClusterLock locks,
             SilentModeQuery silentMode,
+            ProviderChangesQuery providerChanges,
             PlatformTransactionManager transactions) {
         this.connections = connections;
         this.replaceToken = replaceToken;
@@ -79,6 +82,7 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
         this.clock = clock;
         this.locks = locks;
         this.silentMode = silentMode;
+        this.providerChanges = providerChanges;
         this.reads = new TransactionTemplate(transactions);
         this.reads.setReadOnly(true);
         this.reads.setTimeout(30);
@@ -123,14 +127,24 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
                 config);
     }
 
-    /** Silent mode that cannot be read holds the rotation too. The restore barrier does not: a token can expire under it. */
+    /**
+     * Silent mode holds the rotation, and so does a database that belongs to another public address. An answer that
+     * cannot be read holds it too. The restore barrier does not: a token can expire under it.
+     */
     private boolean rotationHeld(long workspaceId) {
         try {
-            if (!silentMode.isSilentModeEngaged()) return false;
-            log.info("GitLab token rotation held back by silent mode: workspaceId={}", workspaceId);
+            if (silentMode.isSilentModeEngaged()) {
+                log.info("GitLab token rotation held back by silent mode: workspaceId={}", workspaceId);
+            } else if (!providerChanges.providerChangesAllowed()) {
+                log.info(
+                        "GitLab token rotation waits until an instance admin confirms the public address: workspaceId={}",
+                        workspaceId);
+            } else {
+                return false;
+            }
         } catch (RuntimeException failure) {
             log.error(
-                    "GitLab token rotation held back, silent mode could not be read: workspaceId={}",
+                    "GitLab token rotation held back, silent mode or the public address could not be read: workspaceId={}",
                     workspaceId,
                     failure);
         }
@@ -151,8 +165,8 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
             inspected = info;
             expiring = isExpiring(info.expiresAt(), today, threshold);
             RotatedToken rotated = null;
-            // A restore clone runs in silent mode with copies of the live tokens. Its rotation would revoke the
-            // live installation's token, so silent mode holds rotation back and the token shows as expiring.
+            // A copy of the database holds the live tokens, and its rotation would revoke the live installation's
+            // token. So silent mode and an unconfirmed address hold rotation back, and the token shows as expiring.
             if (expiring && threshold > 0 && !rotationHeld(workspaceId)) {
                 // No retry: a lost response may have revoked the old token. Re-rotation revokes its whole family.
                 if (!Boolean.TRUE.equals(

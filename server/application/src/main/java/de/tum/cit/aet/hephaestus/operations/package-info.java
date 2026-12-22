@@ -22,6 +22,7 @@
             "platform::image",
             "platform::persistence",
             "platform::runtime",
+            "platform::security",
             "platform::telemetry",
             "platform::tenancy",
             "platform::time",

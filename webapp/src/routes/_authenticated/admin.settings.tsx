@@ -6,11 +6,15 @@ import { usePasskeySettings } from "@/areas/accounts/hooks/use-passkey-settings"
 import { toast } from "@/lib/toast";
 
 import {
+	adminConfirmPublicAddressMutation,
 	adminGetInstanceSettingsOptions,
 	adminGetInstanceSettingsQueryKey,
 	adminGetOperatorStatementOptions,
 	adminGetOperatorStatementQueryKey,
+	adminGetPublicAddressOptions,
+	adminGetPublicAddressQueryKey,
 	adminGetRestoreBarrierInfiniteOptions,
+	adminHoldProviderChangesMutation,
 	adminHoldRestoreSendsMutation,
 	adminUpdateOperatorStatementMutation,
 	adminUpdateSilentModeMutation,
@@ -26,7 +30,7 @@ import {
 	updatePublicActivityPolicyMutation,
 	updatePublicUsagePolicyMutation,
 } from "@/api/@tanstack/react-query.gen";
-import type { RestoreBarrier } from "@/api/types.gen";
+import type { PublicAddress, RestoreBarrier } from "@/api/types.gen";
 import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import { PasskeySettings } from "@/areas/accounts/settings/PasskeySettings";
 import { InstanceEmailCard } from "@/areas/operations/admin/instance/InstanceEmailCard";
@@ -42,6 +46,12 @@ import {
 	InstancePublicUsageCard,
 	type InstancePublicUsageState,
 } from "@/areas/operations/admin/instance/InstancePublicUsageCard";
+import {
+	PublicAddressCard,
+	type PublicAddressCardState,
+	type PublicAddressChange,
+	type PublicAddressChangeOutcome,
+} from "@/areas/operations/admin/instance/PublicAddressCard";
 import {
 	RestoreBarrierCard,
 	type RestoreBarrierView,
@@ -97,12 +107,13 @@ function WorkspaceSettingsPage() {
 	const settingsQuery = useQuery(settingsOptions);
 	useQueryReadRefusal(settingsOptions.queryKey, settingsQuery.isError, settingsQuery.error);
 
-	// The statement, silent mode and the public usage switch are one settings row, and its version is
+	// The statement, silent mode, the public address and the public usage switch are one settings row, and its version is
 	// the revision of each write. A change to one makes the revision that the others hold stale.
 	const refreshRevisions = async () => {
 		await Promise.all([
 			queryClient.invalidateQueries({ queryKey: adminGetInstanceSettingsQueryKey() }),
 			queryClient.invalidateQueries({ queryKey: adminGetOperatorStatementQueryKey() }),
+			queryClient.invalidateQueries({ queryKey: adminGetPublicAddressQueryKey() }),
 		]);
 	};
 
@@ -205,6 +216,7 @@ function WorkspaceSettingsPage() {
 			queryClient.setQueryData(adminGetOperatorStatementQueryKey(), data);
 			void queryClient.invalidateQueries({ queryKey: getOperatorStatementQueryKey() });
 			void queryClient.invalidateQueries({ queryKey: adminGetInstanceSettingsQueryKey() });
+			void queryClient.invalidateQueries({ queryKey: adminGetPublicAddressQueryKey() });
 			toast.success("Statement saved. People read it in their settings.");
 		},
 		onError: async (error) => {
@@ -305,6 +317,69 @@ function WorkspaceSettingsPage() {
 		},
 		onError: (error) => barrierFailed("hold", error),
 	});
+
+	const addressOptions = adminGetPublicAddressOptions();
+	const addressQuery = useQuery(addressOptions);
+	useQueryReadRefusal(addressOptions.queryKey, addressQuery.isError, addressQuery.error);
+	const [addressOutcome, setAddressOutcome] = useState<PublicAddressChangeOutcome>();
+	function addressChanged(address: PublicAddress, status: "confirmed" | "held") {
+		// The answer of the write is the saved state with its new revision.
+		queryClient.setQueryData(adminGetPublicAddressQueryKey(), address);
+		setAddressOutcome({ status });
+		void refreshRevisions();
+	}
+	function addressFailed(action: PublicAddressChange["action"], error: unknown) {
+		const stepUp = stepUpChallengeOf(error);
+		if (stepUp) {
+			setChallenge(stepUp);
+			return;
+		}
+		const status = problemStatusOf(error);
+		if (status === 409 || status === 412) {
+			setAddressOutcome({ status: "changed" });
+			void refreshRevisions();
+			return;
+		}
+		if (status === 503) {
+			setAddressOutcome({ status: "unavailable", action });
+			return;
+		}
+		toast.error(
+			problemDetailOf(
+				error,
+				action === "hold"
+					? "We could not hold changes again. Try again."
+					: "We could not confirm the address. Try again.",
+			),
+		);
+	}
+	const confirmAddressMutation = useMutation({
+		...adminConfirmPublicAddressMutation(),
+		onSuccess: (data) => addressChanged(data, "confirmed"),
+		onError: (error) => addressFailed("move", error),
+	});
+	const holdChangesMutation = useMutation({
+		...adminHoldProviderChangesMutation(),
+		onSuccess: (data) => addressChanged(data, "held"),
+		onError: (error) => addressFailed("hold", error),
+	});
+	const retryAddress = readRetry(addressQuery);
+	const address =
+		addressQuery.isError && !queryErrorIsRetryable(addressQuery.error)
+			? undefined
+			: addressQuery.data;
+	let publicAddress: PublicAddressCardState = { status: "loading" };
+	if (address !== undefined) {
+		publicAddress = {
+			status: "ready",
+			address,
+			refreshFailure: addressQuery.isError
+				? { error: addressQuery.error, ...retryAddress }
+				: undefined,
+		};
+	} else if (addressQuery.isError) {
+		publicAddress = { status: "error", error: addressQuery.error, ...retryAddress };
+	}
 
 	const usagePolicyOptions = getPublicUsagePolicyOptions();
 	const usagePolicyQuery = useQuery(usagePolicyOptions);
@@ -434,6 +509,22 @@ function WorkspaceSettingsPage() {
 							holdMutation.mutate({ body: { heldSince, liftedAt: change.liftedAt } });
 						} else {
 							stopMutation.mutate({ body: { heldSince } });
+						}
+					}}
+				/>
+				<PublicAddressCard
+					state={publicAddress}
+					outcome={addressOutcome}
+					pending={confirmAddressMutation.isPending || holdChangesMutation.isPending}
+					onConfirm={(change) => {
+						setAddressOutcome(undefined);
+						if (change.action === "hold") {
+							holdChangesMutation.mutate({});
+						} else {
+							confirmAddressMutation.mutate({
+								headers: { "If-Match": change.etag },
+								body: { address: change.address },
+							});
 						}
 					}}
 				/>

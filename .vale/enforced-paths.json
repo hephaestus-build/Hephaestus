@@ -137,6 +137,7 @@
 	"docs/admin/metrics.mdx",
 	"docs/admin/monitoring.mdx",
 	"docs/admin/network-egress.mdx",
+	"docs/admin/new-public-address.mdx",
 	"docs/admin/observability.mdx",
 	"docs/admin/overview.mdx",
 	"docs/admin/passkeys.mdx",

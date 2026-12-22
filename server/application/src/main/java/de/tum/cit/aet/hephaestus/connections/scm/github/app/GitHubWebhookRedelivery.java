@@ -6,6 +6,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.connections.api.EgressExempt;
 import de.tum.cit.aet.hephaestus.connections.api.EgressExemption;
+import de.tum.cit.aet.hephaestus.connections.egress.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubRestApi;
 import de.tum.cit.aet.hephaestus.connections.scm.github.metrics.GitHubConnectionMetrics;
@@ -168,6 +169,7 @@ public class GitHubWebhookRedelivery {
     private final AtomicInteger unrecovered = new AtomicInteger();
     private final Sleeper sleeper;
     private final GitHubWebhookRedeliveryPositionRepository positions;
+    private final ProviderChangesQuery providerChanges;
 
     /** The stored position as this server last read or wrote it; the gauge reads it. */
     private final AtomicReference<@Nullable Instant> position = new AtomicReference<>();
@@ -185,8 +187,17 @@ public class GitHubWebhookRedelivery {
             MeterRegistry meterRegistry,
             RestClient.Builder restClients,
             @Value("${hephaestus.integration.github.app.api-base-url:" + BASE_URL + "}") String apiBaseUrl,
-            GitHubWebhookRedeliveryPositionRepository positions) {
-        this(tokens, clock, meterRegistry, restClients, apiBaseUrl, positions, duration -> Thread.sleep(duration));
+            GitHubWebhookRedeliveryPositionRepository positions,
+            ProviderChangesQuery providerChanges) {
+        this(
+                tokens,
+                clock,
+                meterRegistry,
+                restClients,
+                apiBaseUrl,
+                positions,
+                providerChanges,
+                duration -> Thread.sleep(duration));
     }
 
     GitHubWebhookRedelivery(
@@ -196,8 +207,10 @@ public class GitHubWebhookRedelivery {
             RestClient.Builder restClients,
             String apiBaseUrl,
             GitHubWebhookRedeliveryPositionRepository positions,
+            ProviderChangesQuery providerChanges,
             Sleeper sleeper) {
         this.positions = positions;
+        this.providerChanges = providerChanges;
         this.tokens = tokens;
         this.clock = clock;
         this.sleeper = sleeper;
@@ -304,6 +317,11 @@ public class GitHubWebhookRedelivery {
         int refusedInARow = 0;
         while (sent < limit && clock.instant().isBefore(deadline)) {
             if (sent > 0 && !paced()) break;
+            if (!providerChanges.providerChangesAllowed()) {
+                // The position stays, so the first run after an instance admin confirms the address reads these again.
+                log.info("Redelivery requests wait until an instance admin confirms this server's public address");
+                return;
+            }
             Sent outcome = redeliver(due.get(sent++).getFirst());
             if (outcome == Sent.RATE_LIMITED) break;
             if (outcome == Sent.REQUESTED) {

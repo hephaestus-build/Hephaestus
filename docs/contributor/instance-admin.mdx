@@ -66,6 +66,8 @@ Instance metadata endpoints under `/admin`, all gated by `hasAuthority('app_admi
 | `GET /admin/llm/usage` (`adminGetLlmUsageReport`) | Cross-workspace monthly LLM usage and budget report, split by purse (shared models vs each workspace's own provider). |
 | `PUT /admin/workspaces/{workspaceSlug}/llm/budget` (`adminUpdateWorkspaceLlmBudget`) | Set **or clear** a workspace's monthly cap on **shared-model** spend — clearing is `PUT` with `monthlyBudgetUsd: null`, not `DELETE` (there is no `DELETE` mapping. It returns 405). The workspace's cap on its own provider is a different endpoint under `/workspaces/**`, set by the workspace's own admin. |
 | `GET /admin/settings` / `PATCH /admin/settings/silent-mode` | Read or change the instance-wide outbound delivery brake. Releasing requires `If-Match` with the ETag returned by `GET`, so a stale browser cannot release a newer incident response. |
+| `GET`/`PUT /admin/settings/public-address` (`adminGetPublicAddress`, `adminConfirmPublicAddress`) | Read or confirm the public address that the database belongs to. `PUT` names the configured address, needs the last `ETag` in `If-Match` and a recent sign-in, and ends a hold. Audited as `PUBLIC_ADDRESS_CONFIRMED`. |
+| `POST /admin/settings/public-address/hold` (`adminHoldProviderChanges`) | Stop changes to webhooks and tokens at the providers until the next confirmation. Needs a recent sign-in. Audited as `PROVIDER_CHANGES_HELD`. |
 
 ## Instance silent mode
 

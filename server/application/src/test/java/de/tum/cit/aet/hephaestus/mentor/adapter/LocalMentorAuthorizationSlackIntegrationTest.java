@@ -40,9 +40,11 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.mentor.spi.VerifiedActor;
+import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
@@ -148,8 +150,12 @@ class LocalMentorAuthorizationSlackIntegrationTest extends BaseIntegrationTest {
     private Binding binding;
     private VerifiedActor actor;
 
+    @Autowired
+    private PublicApiUrls publicApiUrls;
+
     @BeforeEach
     void setUp() {
+        PublicAddressRows.belongTo(jdbc, publicApiUrls);
         account = Objects.requireNonNull(
                 accounts.saveAndFlush(new Account("Slack asker")).getId());
         identity = link(account, subject, team);

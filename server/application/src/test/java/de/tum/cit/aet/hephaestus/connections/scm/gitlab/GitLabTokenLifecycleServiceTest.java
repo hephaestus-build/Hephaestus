@@ -196,6 +196,7 @@ class GitLabTokenLifecycleServiceTest extends BaseUnitTest {
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 locks,
                 silentMode,
+                () -> true,
                 mock(PlatformTransactionManager.class));
         ReflectionTestUtils.setField(service, "entityManager", mock(EntityManager.class));
         return service;

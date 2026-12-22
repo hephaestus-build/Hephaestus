@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService.StateBindin
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -320,6 +321,18 @@ public class OAuthCallbackController {
             Map<String, String> callbackParams = new HashMap<>(allParams == null ? Map.of() : allParams);
             callbackParams.remove("state");
             result = strategy.finalizeConnect(target, callbackParams);
+        } catch (PublicAddressNotConfirmedException refused) {
+            log.info("OAuth callback for kind={} waits for the confirmation of the public address", kind);
+            return workspaceRedirect(
+                    strategy,
+                    failure(
+                            kind.name(),
+                            "public_address_not_confirmed",
+                            "The connection did not finish. An instance admin must confirm this server's address"
+                                    + " first. Then start it again.",
+                            HttpStatus.CONFLICT,
+                            wantsJson),
+                    binding);
         } catch (RuntimeException e) {
             log.warn(
                     "Strategy.finalizeConnect threw for kind={} workspace={}: {}",

@@ -571,6 +571,7 @@ Before enabling GitLab or Outline registration with a routing secret, set `HEPHA
 Forward `/webhooks/` to the local receiver.
 Registration uses the issuer even outside production.
 The default loopback issuer cannot receive provider deliveries through that tunnel.
+If this origin or `SERVER_PORT` changes and you keep the database, [confirm the new address](../admin/new-public-address#move-the-instance) before you register webhooks.
 
 For Slack app setup, use [Connect Slack](../admin/connect-slack) and the manifest template in
 [`docs/admin/slack-app-manifest-template.yml`](../admin/slack-app-manifest-template.yml).

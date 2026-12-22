@@ -417,6 +417,10 @@
 		]
 	},
 	{
+		"operation": "GET /admin/settings/public-address",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /admin/settings/public-usage",
 		"access": "public",
 		"callers": [
@@ -1552,6 +1556,10 @@
 		]
 	},
 	{
+		"operation": "POST /admin/settings/public-address/hold",
+		"access": "internal"
+	},
+	{
 		"operation": "POST /admin/settings/public-usage/withdrawals",
 		"access": "public",
 		"callers": [
@@ -1976,6 +1984,10 @@
 		"callers": [
 			"webapp"
 		]
+	},
+	{
+		"operation": "PUT /admin/settings/public-address",
+		"access": "internal"
 	},
 	{
 		"operation": "PUT /admin/settings/public-usage",

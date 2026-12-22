@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.repair;
 
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionCredentialsReplacedEvent;
+import de.tum.cit.aet.hephaestus.connections.egress.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Discovery;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Removal;
@@ -43,6 +44,7 @@ public class ProviderResourceRepairDispatcher {
     private final ConnectionResources resources;
     private final ProviderResourceRepairs coordination;
     private final ProviderResourceRegistrations registrations;
+    private final ProviderChangesQuery providerChanges;
     private final TransactionTemplate transactions;
     private final Clock clock;
     private final MeterRegistry metrics;
@@ -56,6 +58,7 @@ public class ProviderResourceRepairDispatcher {
             ConnectionResources resources,
             ProviderResourceRepairs coordination,
             ProviderResourceRegistrations registrations,
+            ProviderChangesQuery providerChanges,
             PlatformTransactionManager transactionManager,
             Clock clock,
             MeterRegistry metrics) {
@@ -64,6 +67,7 @@ public class ProviderResourceRepairDispatcher {
         this.resources = resources;
         this.coordination = coordination;
         this.registrations = registrations;
+        this.providerChanges = providerChanges;
         this.transactions = new TransactionTemplate(transactionManager);
         this.clock = clock;
         this.metrics = metrics;
@@ -176,6 +180,10 @@ public class ProviderResourceRepairDispatcher {
         if (!repairs.maintenanceBarrierLifted()) return null;
         ProviderResourceRepair repair = repairs.findById(id).orElse(null);
         if (repair == null) return null;
+        // The row stays due, so the first run after an instance admin confirms the public address claims it. A
+        // registration only reads at the provider, and each removal that it finds has its own claim.
+        if (repair.resource().type() != ResourceType.REGISTRATION && !providerChanges.providerChangesAllowed())
+            return null;
         coordination.coordinate(List.of(repair.resource()));
         Objects.requireNonNull(entityManager).clear();
         repair = repairs.findById(id).orElse(null);
@@ -207,6 +215,11 @@ public class ProviderResourceRepairDispatcher {
         if (repair == null
                 || repair.getAttemptEpoch() != attempt.epoch()
                 || repair.getState() != ProviderResourceRepair.State.CHECKING) return false;
+        // The last look, after the wait for the identity lock: a hold that commits after the claim stops the request.
+        if (!providerChanges.providerChangesAllowed()) {
+            repair.withdrawClaim(clock.instant());
+            return false;
+        }
         repair.transition(ProviderResourceRepair.State.DISPATCHING, clock.instant());
         return true;
     }

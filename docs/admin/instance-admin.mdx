@@ -273,6 +273,17 @@ After a deployment with silent mode on, follow [Prove silence, then turn off sil
 1. Open **Instance administration → Instance settings** to inspect or change silent mode.
 2. Before you turn it off, read the current state.
 
+## Public address
+
+The database keeps the public address that its webhooks and tokens at GitHub, GitLab, Slack and Outline belong to.
+The address is the scheme, the host name and the port.
+A server at another address creates, replaces and removes none of them until an instance admin confirms the move.
+It still gets short-lived GitHub tokens for its reads.
+Reads and feedback continue.
+
+**Instance settings** shows both addresses on **Public address of this server**.
+[Move to a new public address](./new-public-address) gives the procedure, and tells you how to hold changes.
+
 ## Who runs this server
 
 Every signed-in person reads who runs the server under **User settings → Who runs this server**.
@@ -315,6 +326,9 @@ Workspace admins see the blocks of their connections on the integration page, an
 A workspace removal sends these removals before it erases the credentials, for up to 30 seconds. A removal in progress then finishes.
 A GitHub uninstall only closes the workspace that uses the installation. It removes no Slack or Outline resource.
 A removal that is not complete keeps its block. Its credential is gone, so its removal waits for authorization.
+
+While [changes at the providers are stopped](#public-address), no removal is sent.
+24 hours after a disconnect, Hephaestus can delete the credential that the removal needs. Then you finish the removal here.
 
 1. Check at the provider that the old resource is gone and its removal is complete.
    A timeout, a `202` answer, or a missing resource alone does not prove it. GitHub answers `202` when it accepts an uninstall.

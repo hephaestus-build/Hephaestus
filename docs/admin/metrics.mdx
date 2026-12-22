@@ -726,6 +726,11 @@ An earlier uncertain attempt keeps its block even when a later read shows absenc
 Only a terminal receipt for that exact attempt or explicit admin confirmation can end that uncertainty.
 Metrics contain no workspace, person, token, callback URL or provider resource label.
 
+| Prometheus name | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `instance_provider_changes_stopped` | Gauge | none | 1 while this server changes no webhook and no stored access token at a provider, otherwise 0. The value is `NaN` when the server cannot read the setting. [Move to a new public address](./new-public-address) gives the reasons |
+
+`HephaestusProviderChangesStopped` identifies a stop of more than one hour on at least one server.
 `HephaestusProviderRemovalNeedsConfirmation` identifies sustained authorization or confirmation needs.
 `HephaestusProviderRemovalFailing` identifies repeated faults of Hephaestus.
 The [alert response](./production-operations-runbook.mdx#alert-response) states the action.

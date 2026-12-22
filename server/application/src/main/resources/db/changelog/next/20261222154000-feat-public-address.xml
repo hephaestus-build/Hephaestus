@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797938765492-1" author="hephaestus">
+        <comment>The public address that this database belongs to, when an instance admin confirmed it, and whether provider changes are held. The server stores its address at the next start. A confirmation needs an address.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE instance_settings
+    ADD COLUMN public_address VARCHAR(512),
+    ADD COLUMN public_address_confirmed_at TIMESTAMP(6) WITH TIME ZONE,
+    ADD COLUMN provider_changes_held BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD CONSTRAINT ck_instance_settings_public_address_confirmed
+        CHECK (public_address_confirmed_at IS NULL OR public_address IS NOT NULL);
+]]></sql>
+        <rollback><sql splitStatements="false"><![CDATA[
+DO $public_address_rollback$
+BEGIN
+    SET LOCAL lock_timeout = '5s';
+    LOCK TABLE instance_settings IN ACCESS EXCLUSIVE MODE;
+    IF EXISTS (SELECT 1 FROM instance_settings WHERE provider_changes_held) THEN
+        RAISE EXCEPTION 'Provider changes are held; keep the columns';
+    END IF;
+    ALTER TABLE instance_settings
+        DROP COLUMN public_address,
+        DROP COLUMN public_address_confirmed_at,
+        DROP COLUMN provider_changes_held;
+END
+$public_address_rollback$;
+        ]]></sql></rollback>
+    </changeSet>
+    <changeSet id="1797938765492-2" author="hephaestus">
+        <comment>The auth event trail can record PUBLIC_ADDRESS_CONFIRMED and PROVIDER_CHANGES_HELD. NOT VALID adds the wider check without a scan; the next change set validates it.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE auth_event DROP CONSTRAINT ck_auth_event_event_type, ADD CONSTRAINT ck_auth_event_event_type CHECK (event_type IN ('USER_VIEW', 'LOGIN', 'PASSKEY_CHANGED', 'PASSKEY_VERIFIED', 'LOGIN_FAILED', 'LOGOUT', 'TOKEN_REFRESH', 'JWT_REVOKED', 'IDENTITY_LINKED', 'IDENTITY_UNLINKED', 'IMPERSONATION_BEGIN', 'IMPERSONATION_END', 'ACCOUNT_DELETED', 'EXPORT_REQUESTED', 'PERSON_DATA_PREVIEWED', 'PERSON_DATA_EXPORTED', 'PERSON_DATA_ERASURE_REQUESTED', 'APP_ROLE_CHANGED', 'ACCOUNT_STATUS_CHANGED', 'RESEARCH_CONSENT_REVOKED', 'WORKSPACE_ELEVATION', 'INSTALLATION_EVENT_REPLAYED', 'GITHUB_INSTALLATION_ADOPTED', 'GITHUB_INSTALLATION_DECLINED', 'WORKSPACE_OWNER_CHANGE', 'WORKSPACE_DELETION', 'PROVIDER_RESOURCE_RELEASE', 'PRACTICE_REPOSITORY_CHANGE', 'WORKSPACE_LLM_CONNECTION_CHANGE', 'LLM_CONNECTION_CREATED', 'LLM_CONNECTION_UPDATED', 'LLM_CONNECTION_DELETED', 'LLM_MODEL_CREATED', 'LLM_MODEL_UPDATED', 'LLM_MODEL_DELETED', 'LLM_MODEL_PRICE_CHANGED', 'LLM_MODEL_SHARING_CHANGED', 'LLM_SETTINGS_CHANGED', 'LOGIN_PROVIDER_CREATED', 'LOGIN_PROVIDER_UPDATED', 'LOGIN_PROVIDER_DELETED', 'SILENT_MODE_CHANGED', 'PUBLIC_ACTIVITY_CHANGED', 'PUBLIC_USAGE_CHANGED', 'PUBLIC_USAGE_WITHDRAWN', 'PRODUCT_FEEDBACK_DESTINATIONS_CHANGED', 'PRODUCT_FEEDBACK_CLEANUP_CONFIRMED', 'PRODUCT_FEEDBACK_FILED_BY_ADMIN', 'RESEARCH_DATASET_RELEASED', 'RESEARCH_REMOVAL_RECORDED', 'MCP_CLIENT_APPROVED', 'MCP_CLIENT_REFUSED', 'MCP_CLIENT_REVOKED', 'OPERATOR_STATEMENT_CHANGED', 'PERSON_DATA_NAMESPACE_REMEDIED', 'RESTORE_CHECKS_STOPPED', 'RESTORE_HOLD_RAISED', 'PUBLIC_ADDRESS_CONFIRMED', 'PROVIDER_CHANGES_HELD')) NOT VALID</sql>
+        <rollback><sql splitStatements="false"><![CDATA[
+DO $public_address_auth_event_rollback$
+BEGIN
+    SET LOCAL lock_timeout = '5s';
+    LOCK TABLE auth_event IN SHARE ROW EXCLUSIVE MODE;
+    IF EXISTS (SELECT 1 FROM auth_event WHERE event_type IN ('PUBLIC_ADDRESS_CONFIRMED', 'PROVIDER_CHANGES_HELD')) THEN
+        RAISE EXCEPTION 'The audit trail holds PUBLIC_ADDRESS_CONFIRMED or PROVIDER_CHANGES_HELD rows; keep the wider check';
+    END IF;
+    ALTER TABLE auth_event DROP CONSTRAINT ck_auth_event_event_type, ADD CONSTRAINT ck_auth_event_event_type CHECK (event_type IN ('USER_VIEW', 'LOGIN', 'PASSKEY_CHANGED', 'PASSKEY_VERIFIED', 'LOGIN_FAILED', 'LOGOUT', 'TOKEN_REFRESH', 'JWT_REVOKED', 'IDENTITY_LINKED', 'IDENTITY_UNLINKED', 'IMPERSONATION_BEGIN', 'IMPERSONATION_END', 'ACCOUNT_DELETED', 'EXPORT_REQUESTED', 'PERSON_DATA_PREVIEWED', 'PERSON_DATA_EXPORTED', 'PERSON_DATA_ERASURE_REQUESTED', 'APP_ROLE_CHANGED', 'ACCOUNT_STATUS_CHANGED', 'RESEARCH_CONSENT_REVOKED', 'WORKSPACE_ELEVATION', 'INSTALLATION_EVENT_REPLAYED', 'GITHUB_INSTALLATION_ADOPTED', 'GITHUB_INSTALLATION_DECLINED', 'WORKSPACE_OWNER_CHANGE', 'WORKSPACE_DELETION', 'PROVIDER_RESOURCE_RELEASE', 'PRACTICE_REPOSITORY_CHANGE', 'WORKSPACE_LLM_CONNECTION_CHANGE', 'LLM_CONNECTION_CREATED', 'LLM_CONNECTION_UPDATED', 'LLM_CONNECTION_DELETED', 'LLM_MODEL_CREATED', 'LLM_MODEL_UPDATED', 'LLM_MODEL_DELETED', 'LLM_MODEL_PRICE_CHANGED', 'LLM_MODEL_SHARING_CHANGED', 'LLM_SETTINGS_CHANGED', 'LOGIN_PROVIDER_CREATED', 'LOGIN_PROVIDER_UPDATED', 'LOGIN_PROVIDER_DELETED', 'SILENT_MODE_CHANGED', 'PUBLIC_ACTIVITY_CHANGED', 'PUBLIC_USAGE_CHANGED', 'PUBLIC_USAGE_WITHDRAWN', 'PRODUCT_FEEDBACK_DESTINATIONS_CHANGED', 'PRODUCT_FEEDBACK_CLEANUP_CONFIRMED', 'PRODUCT_FEEDBACK_FILED_BY_ADMIN', 'RESEARCH_DATASET_RELEASED', 'RESEARCH_REMOVAL_RECORDED', 'MCP_CLIENT_APPROVED', 'MCP_CLIENT_REFUSED', 'MCP_CLIENT_REVOKED', 'OPERATOR_STATEMENT_CHANGED', 'PERSON_DATA_NAMESPACE_REMEDIED', 'RESTORE_CHECKS_STOPPED', 'RESTORE_HOLD_RAISED'));
+END
+$public_address_auth_event_rollback$;
+        ]]></sql></rollback>
+    </changeSet>
+    <changeSet id="1797938765492-3" author="hephaestus">
+        <comment>Validates the wider check apart from its change, so the trail is not locked during the scan.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE auth_event VALIDATE CONSTRAINT ck_auth_event_event_type</sql>
+        <!-- Validation adds nothing that the rollback of the change set before it does not undo. -->
+        <rollback><sql>SELECT 1;</sql></rollback>
+    </changeSet>
+</databaseChangeLog>

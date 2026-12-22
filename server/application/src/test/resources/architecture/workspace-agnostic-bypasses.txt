@@ -295,7 +295,9 @@ de.tum.cit.aet.hephaestus.platform.security.SystemKeyRotation.rotate()
 de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsRepository
 de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsService
 de.tum.cit.aet.hephaestus.operations.settings.OperatorStatementService
+de.tum.cit.aet.hephaestus.operations.settings.ProviderChangesAdapter
 de.tum.cit.aet.hephaestus.operations.settings.PublicActivityPolicyService
+de.tum.cit.aet.hephaestus.operations.settings.PublicAddressService
 de.tum.cit.aet.hephaestus.operations.settings.PublicUsagePolicyService
 de.tum.cit.aet.hephaestus.operations.settings.RestoreNoticeController
 de.tum.cit.aet.hephaestus.operations.webvitals.WebVitalsController

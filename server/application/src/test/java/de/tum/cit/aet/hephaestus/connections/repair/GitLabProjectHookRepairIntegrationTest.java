@@ -162,7 +162,16 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
         var removals = new ProviderResourceRemovals(
                 rows, references, connections, resources, repairs, event -> {}, Clock.systemUTC());
         ProviderResourceRegistrations target = new ProviderResourceRegistrations(
-                rows, references, connections, hooks, resources, repairs, removals, event -> {}, Clock.systemUTC());
+                rows,
+                references,
+                connections,
+                hooks,
+                resources,
+                repairs,
+                removals,
+                () -> true,
+                event -> {},
+                Clock.systemUTC());
         ReflectionTestUtils.setField(target, "entityManager", Objects.requireNonNull(entities));
         var registrationProxy = new ProxyFactory(target);
         registrationProxy.addAdvice(transactionsAdvice);
@@ -173,6 +182,7 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
                 resources,
                 repairs,
                 registrations,
+                () -> true,
                 manager,
                 Clock.systemUTC(),
                 new SimpleMeterRegistry());

@@ -257,6 +257,8 @@ Set it to the addresses of your bucket endpoint, and set `postgresql.backup.s3.p
 The narrow range also stops the Alertmanager of the bundled monitoring stack from reaching receivers on the internet.
 It has an effect only where the network plugin enforces NetworkPolicies.
 
+Keep these values for each isolated clone, because a clone with the public address of the live installation does not show as another server.
+
 To open egress again, upgrade with your site values without these values.
 
 ### Drill with an older chart
@@ -351,15 +353,26 @@ Then a mistake in the values cannot change the source's backups.
    ```
 
    It turns on silent mode, pauses feedback and review triggers in each workspace, and turns off each conversation model.
-   If it prints `restore clone lockdown did not engage`, stop.
+   If the release of the backup stores the public address, it also holds changes to webhooks and tokens at the providers.
+   If it prints a message that starts with `restore clone lockdown did not`, stop.
 7. Resolve provider write receipts before the server starts.
 8. Upgrade with `migration.enabled=true` and `server.stopped=true`. Wait until the migration Job of the revision is `Complete`.
+   While the server is still stopped, apply the lockdown SQL of step 6 again.
+   The migration can add the hold of changes to webhooks and tokens, which an older backup does not have.
+   Without a hold, a server that starts on a database without a public address stores its own.
+   If the SQL prints a message that starts with `restore clone lockdown did not`, stop.
    Then turn off Hephaestus in numbers, as step 6 of [Recover the live installation](#recover-the-live-installation) describes.
    The page answers without sign-in, and the backup can be older than a withdrawal.
-9. Upgrade with `server.stopped=false`. Verify the migration, readiness and authenticated reads.
+9. Upgrade with `server.stopped=false`.
+   Directly after the start, open **Instance settings** and read **Public address of this server**.
+   If the card does not show **Changes are held**, select **Hold changes again…** and then **Hold changes**.
+   Do not allow changes on the clone. It would replace webhooks and tokens of the live installation.
+   During the hold, the clone can connect no Slack workspace and create no webhook.
+   Then verify the migration, readiness and authenticated reads.
 10. To run test reviews on the clone, use only controlled providers.
    Follow [Prove silence](./silent-deployment#prove-silence) before you open any external destination.
-   Before you turn off silent mode, replace the token of each GitLab workspace.
+
+   If the clone runs a release without the card of step 9, replace the token of each GitLab workspace before you turn off silent mode.
    Use a token for a GitLab group that you control.
    Otherwise the clone rotates the tokens of the live installation, and GitLab revokes them.
 
@@ -432,6 +445,7 @@ An account that you create after the restore sees no banner.
    Keep the other servers stopped.
    Run the `erasure-recovery` profile even if the manifest declares no later facts.
    After the replay, the recovery Pod raises the restore barrier and turns on silent mode if it is off.
+   If the backup stores no public address, it also holds changes to webhooks and tokens at the providers.
    A restart keeps check progress only while the hold that this recovery started is active.
    After the hold ends, a restart of the recovery profile starts another hold.
    Wait for the recovery Pod to become ready and follow the procedure to stop it.
@@ -477,6 +491,15 @@ An account that you create after the restore sees no banner.
    On **Sends held after a restore**, select **Refresh**.
    The hold can already have ended.
    If silent mode is off or you cannot find the hold, stop the servers, close egress and repeat step 7.
+
+   On **Public address of this server**, read the state.
+   If it shows **Changes are on**, the backup belongs to this address, and you have nothing to confirm.
+   Otherwise, make sure that no other server runs with this data, also not the server that failed.
+   Then select **This server moved here…** and **Confirm the move**.
+   If the card shows **Allow changes again…** instead, select it and then **Allow changes**.
+
+   Until then, Hephaestus creates, replaces and removes no webhook, and it replaces and revokes no stored access token.
+   It also does not ask GitHub for missed events.
 
    If the recovery point predates default project end facts, [replay the default project end changes](./erasure-recovery#replay-the-default-project-end-changes).
    Do this also if the recovery manifest has a gap in its default project end evidence.

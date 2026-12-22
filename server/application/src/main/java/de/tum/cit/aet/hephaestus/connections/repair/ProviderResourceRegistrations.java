@@ -7,9 +7,11 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.egress.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
+import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
@@ -45,6 +47,7 @@ public class ProviderResourceRegistrations {
     private final ConnectionResources resources;
     private final ProviderResourceRepairs coordination;
     private final ProviderResourceRemovals removals;
+    private final ProviderChangesQuery providerChanges;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
@@ -59,6 +62,7 @@ public class ProviderResourceRegistrations {
             ConnectionResources resources,
             ProviderResourceRepairs coordination,
             ProviderResourceRemovals removals,
+            ProviderChangesQuery providerChanges,
             ApplicationEventPublisher events,
             Clock clock) {
         this.repairs = repairs;
@@ -68,6 +72,7 @@ public class ProviderResourceRegistrations {
         this.resources = resources;
         this.coordination = coordination;
         this.removals = removals;
+        this.providerChanges = providerChanges;
         this.events = events;
         this.clock = clock;
     }
@@ -139,6 +144,7 @@ public class ProviderResourceRegistrations {
         Connection owner =
                 connections.findByIdAndWorkspaceId(connectionId, workspaceId).orElseThrow();
         lockAsRead(owner, lifecycleGeneration, credentialsGeneration, read, List.of(registration));
+        requireProviderChanges();
         ProviderResourceRepair repair = repairs.save(new ProviderResourceRepair(registration, clock.instant()));
         references.save(new ConnectionProviderRepair(owner, repair));
         events.publishEvent(new ProviderResourceRepairRequested(repair.getId()));
@@ -344,6 +350,7 @@ public class ProviderResourceRegistrations {
         Connection owner =
                 connections.findByIdAndWorkspaceId(connectionId, workspaceId).orElseThrow();
         lockAsRead(owner, lifecycleGeneration, credentialsGeneration, read, List.of());
+        requireProviderChanges();
         HookSet next = read.without(released);
         store(owner, read, next);
         removals.captureDisplaced(owner, read, next);
@@ -386,5 +393,10 @@ public class ProviderResourceRegistrations {
                     .equals(resource.identity()));
             store(owner, held, next);
         }
+    }
+
+    /** Asked after the wait for the locks, so a hold that commits meanwhile stops the change. */
+    private void requireProviderChanges() {
+        if (!providerChanges.providerChangesAllowed()) throw new PublicAddressNotConfirmedException();
     }
 }

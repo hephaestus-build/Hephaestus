@@ -107,7 +107,7 @@ The connection audit records each rotation as `PAT_ROTATED`, and an uncertain at
 
 While silent mode is on, the server does not rotate a token. The workspace shows the token as expiring instead.
 Thus, while silent mode is on, a restore clone cannot rotate a token that the live installation still uses.
-Before you turn off silent mode on a clone, replace its GitLab tokens, as the [isolated restore drill](./backup-restore#isolated-restore-drill) describes.
+Before you turn off silent mode on a clone, make sure that it holds changes to webhooks and tokens, as the [isolated restore drill](./backup-restore#isolated-restore-drill) describes.
 
 If the check fails, the server log names the HTTP status of the GitLab response, for example `status=401` for a refused token.
 

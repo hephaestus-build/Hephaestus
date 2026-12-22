@@ -302,6 +302,10 @@ The model cannot be chosen for personal conversations, and nothing was changed.
 `declaredTier` names the model's data-handling tier when it was chosen for another one.
 Without either property, the model no longer exists.
 
+### public-address-not-confirmed
+
+HTTP status: 409. The database belongs to another public address, or provider changes are held. The server started no change at the provider. Ask an instance admin to confirm the address of this server under **Instance settings**, then try again.
+
 ### research-too-few-participants
 
 The research dataset would have fewer participants than the floor. `minPeople` names the floor. Nothing was exported or recorded. The problem never states the number of participants.

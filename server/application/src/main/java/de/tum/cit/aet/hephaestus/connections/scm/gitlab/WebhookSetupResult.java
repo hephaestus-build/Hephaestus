@@ -39,6 +39,8 @@ public record WebhookSetupResult(
         ROUTING_KEY_UNKNOWN,
         /** A stored hook posts to another public address, so another installation can be using it. */
         OTHER_PUBLIC_ADDRESS,
+        /** Changes at providers are stopped until an instance admin confirms this server's public address. */
+        PUBLIC_ADDRESS_NOT_CONFIRMED,
         SUPERSEDED,
         /** Another reconcile of the same connection's hooks is running; it does the work. */
         IN_PROGRESS,

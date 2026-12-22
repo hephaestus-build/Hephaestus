@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.scm.gitlab;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.HookSet;
 import de.tum.cit.aet.hephaestus.connections.api.HookSet.Hook;
+import de.tum.cit.aet.hephaestus.connections.egress.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
@@ -22,9 +23,16 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 @Component
 class GitLabHookCreation {
     private final ProviderResourceRegistrations registrations;
+    private final ProviderChangesQuery providerChanges;
 
-    GitLabHookCreation(ProviderResourceRegistrations registrations) {
+    GitLabHookCreation(ProviderResourceRegistrations registrations, ProviderChangesQuery providerChanges) {
         this.registrations = registrations;
+        this.providerChanges = providerChanges;
+    }
+
+    /** Whether this server may change something at a provider now. {@link #begin} asks again, under the locks. */
+    boolean isAllowed() {
+        return providerChanges.providerChangesAllowed();
     }
 
     /**

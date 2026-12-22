@@ -1,0 +1,100 @@
+---
+title: Move to a new public address
+description: Give an instance a new host name, and allow Hephaestus to change webhooks and tokens from it.
+page_type: how-to
+---
+
+Use this procedure when the instance gets another host name.
+The public address is the scheme, the host name and the port.
+Thus, a change of the scheme or the port also needs steps 7 to 10.
+
+The database keeps the public address that its webhooks and tokens belong to.
+A server at another address reads the providers and posts feedback.
+It creates, replaces and removes no webhook, and it replaces and revokes no stored access token.
+It also removes no GitHub App installation, connects no Slack workspace, and does not ask GitHub to send missed events again.
+It still gets the short-lived GitHub tokens that it reads with.
+
+What stops starts again after an instance admin confirms the move.
+
+## Before you start
+
+- You have Helm access to the release.
+- You control the DNS record and the certificate of the new host name.
+- You are an instance admin.
+- You can change the registration of the instance at each provider.
+- You took a backup, as [Back up the database](./backup-restore#back-up-the-database) describes.
+
+A change of the host name can make each registered passkey unusable ([Passkeys](./passkeys)).
+
+## Move the instance
+
+1. If the server moves to another cluster, stop the server at the old address with `server.stopped: true`.
+2. Prepare the DNS record, the certificate and the Gateway listener of the new host name.
+   [Install on Kubernetes](./kubernetes) gives the details.
+3. Set `host` in your site values to the new host name, and run `helm upgrade`.
+4. Replace the old host name in the callback URL of each login provider ([First steps](./first-steps#1-configure-a-login-provider)).
+5. If you use the GitHub App, replace the old host name in its callback URL and its webhook URL.
+   See [GitHub App mode](./github-integration#github-app-mode).
+6. If you use the Slack app, replace the old host name in its redirect URL and its two request URLs.
+   See [Create the Slack app](./connect-slack#create-the-slack-app).
+7. Sign in at the new address as an instance admin, and open **Instance administration → Instance settings**.
+8. On **Public address of this server**, read the two addresses.
+   The card shows **New address**.
+9. Make sure that the server at the old address no longer runs.
+   After you confirm, Hephaestus replaces webhooks and tokens that this server still uses.
+10. Select **This server moved here…** and then **Confirm the move**.
+    If you signed in too long ago, confirm your access first.
+
+Hephaestus then makes the changes that waited:
+
+| Change | When it runs |
+| --- | --- |
+| Removals at a provider that waited | Usually within a few minutes. A run each minute sends the removals that are due. A removal that was tried before can wait up to an hour more |
+| Requests to GitHub to send missed events again | In the runs every 10 minutes |
+| Replacement of a GitLab webhook | At a webhook check. A check runs 2 minutes after a server start, and then every 6 hours |
+| First GitLab webhook of a workspace that was connected during the stop | At the next scheduled sync. `config.sync.syncCron` sets it, hourly by default |
+| Replacement of an Outline webhook subscription | At the next document sync, by default every 6 hours |
+| First Outline webhook subscription of a workspace that was connected during the stop | Usually within a few minutes. A check runs every 5 minutes |
+| Replacement of a GitLab token | At the daily token check, when the token comes near its expiry |
+
+GitHub keeps deliveries for three days, and Hephaestus asks for missed events of at most the past 71 hours.
+After a longer stop, the older events do not arrive.
+The scheduled sync then recovers their effect, as [Which providers deliver again](./webhook-ingestion-operations#which-providers-deliver-again) describes.
+
+## Hold the changes again
+
+An instance admin can stop these changes at any time, for example before a copy of the server starts.
+
+1. On **Public address of this server**, select **Hold changes again…** and then **Hold changes**.
+2. To end the hold, select **Allow changes again…** and then **Allow changes**.
+
+A hold does not undo a change that was already sent.
+A change that Hephaestus already started can still reach the provider.
+
+A disconnect ends access in Hephaestus at once, also while changes are stopped.
+The webhook or token at the provider stays until changes are allowed.
+24 hours after the disconnect, Hephaestus can delete the credential that the removal needs.
+Then finish the removal under [Provider removals](./instance-admin#provider-removals).
+
+## Check that it worked
+
+1. On **Public address of this server**, check that both addresses are the new one.
+   The card shows **Changes are on**.
+2. In the audit log, find **New public address confirmed**.
+3. For each GitLab group and each Outline workspace, check that the webhook shows the new host name.
+
+## Troubleshooting
+
+### A connection does not finish
+
+Hephaestus answers that an instance admin must confirm the address of this server.
+The address is not confirmed, or changes are held.
+Confirm the move, then start the connection again.
+
+### The confirmation is refused
+
+The card shows **The instance settings changed**.
+Another admin changed the settings after you read them, or the server has another address now.
+Your earlier confirmation can also have reached the server without an answer.
+Read the state and both addresses, then decide.
+If the card shows **Changes are on**, you have nothing more to confirm.

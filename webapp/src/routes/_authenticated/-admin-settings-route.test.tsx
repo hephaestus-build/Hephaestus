@@ -8,8 +8,9 @@ import {
 	adminGetInstanceSettingsQueryKey,
 	getPublicActivityPolicyQueryKey,
 } from "@/api/@tanstack/react-query.gen";
-import type { RestoreHoldRaised } from "@/api/types.gen";
+import type { PublicAddress, RestoreHoldRaised } from "@/api/types.gen";
 import { setPublicUsagePublished } from "@/areas/operations/hooks/use-public-usage-published";
+import type { Wire } from "@/lib/dates";
 import { problemType } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 import { server } from "@/mocks/server";
@@ -1113,5 +1114,122 @@ describe("sends held after a restore", () => {
 		await screen.findByRole("dialog", { name: "Confirm access" });
 		expect(bodies).toStrictEqual([{ heldSince: HELD_SINCE }]);
 		expect(screen.queryByText("Checks stopped")).toBeNull();
+	});
+});
+
+/** Answers each read with the state that the last change left. */
+function serveAddress(initial: Wire<PublicAddress>) {
+	const served = { address: initial, reads: 0 };
+	server.use(
+		http.get("*/admin/settings/public-address", () => {
+			served.reads += 1;
+			return HttpResponse.json(served.address);
+		}),
+	);
+	return served;
+}
+
+async function answerDialog(open: string, title: string, confirm: string) {
+	const user = userEvent.setup();
+	await user.click(await screen.findByRole("button", { name: open }, ROUTE_RENDER_WAIT));
+	const dialog = await screen.findByRole("alertdialog", { name: title });
+	await user.click(within(dialog).getByRole("button", { name: confirm }));
+}
+
+const confirmTheMove = async () =>
+	answerDialog("This server moved here…", "Did this server move here?", "Confirm the move");
+
+describe("public address of this server", () => {
+	const moved: Wire<PublicAddress> = {
+		configuredAddress: "https://hephaestus.example.org",
+		storedAddress: "https://old.example.org",
+		state: "ADDRESS_CHANGED",
+		etag: '"7"',
+	};
+	const allowed: Wire<PublicAddress> = {
+		...moved,
+		storedAddress: "https://hephaestus.example.org",
+		confirmedAt: "2026-12-22T10:00:00Z",
+		state: "ALLOWED",
+		etag: '"8"',
+	};
+
+	it("confirms the address it read with the revision it read, and shows the answer", async () => {
+		const served = serveAddress(moved);
+		const writes: { ifMatch: string | null; body: unknown }[] = [];
+		server.use(
+			http.put("*/admin/settings/public-address", async ({ request }) => {
+				writes.push({ ifMatch: request.headers.get("If-Match"), body: await request.json() });
+				served.address = allowed;
+				return HttpResponse.json(allowed);
+			}),
+		);
+		renderRouteAt("/admin/settings");
+
+		await confirmTheMove();
+
+		await screen.findByText("Changes are allowed");
+		await screen.findByRole("button", { name: "Hold changes again…" });
+		expect(writes).toStrictEqual([
+			{ ifMatch: '"7"', body: { address: "https://hephaestus.example.org" } },
+		]);
+	});
+
+	it.each([409, 412])("reads the address again after the answer %i", async (status) => {
+		const served = serveAddress(moved);
+		server.use(
+			http.put("*/admin/settings/public-address", () => {
+				served.address = { ...moved, state: "HELD", etag: '"8"' };
+				return HttpResponse.json({ status, title: "Changed" }, { status });
+			}),
+		);
+		renderRouteAt("/admin/settings");
+
+		await confirmTheMove();
+
+		await screen.findByText("The instance settings changed");
+		await screen.findByText("Changes are held");
+		expect(served.reads).toBe(2);
+	});
+
+	it("holds changes again", async () => {
+		const served = serveAddress(allowed);
+		let holds = 0;
+		server.use(
+			http.post("*/admin/settings/public-address/hold", () => {
+				holds += 1;
+				served.address = { ...allowed, state: "HELD", etag: '"9"' };
+				return HttpResponse.json(served.address);
+			}),
+		);
+		renderRouteAt("/admin/settings");
+
+		await answerDialog("Hold changes again…", "Hold changes again?", "Hold changes");
+
+		await screen.findByText("New hold started");
+		await screen.findByRole("button", { name: "Allow changes again…" });
+		expect(holds).toBe(1);
+	});
+
+	it("asks for a fresh sign-in, and says when the change cannot be recorded", async () => {
+		serveAddress(moved);
+		const answers = [
+			{ status: 503, title: "Service Unavailable" },
+			{ status: 403, type: problemType("step-up-required"), maxAgeSeconds: 300 },
+		];
+		server.use(
+			http.put("*/admin/settings/public-address", () => {
+				const answer = answers.shift();
+				return HttpResponse.json(answer, { status: answer?.status });
+			}),
+		);
+		renderRouteAt("/admin/settings");
+
+		await confirmTheMove();
+		await screen.findByText("Nothing was confirmed");
+
+		await confirmTheMove();
+		await screen.findByRole("dialog", { name: "Confirm access" });
+		expect(screen.queryByText("Changes are allowed")).toBeNull();
 	});
 });

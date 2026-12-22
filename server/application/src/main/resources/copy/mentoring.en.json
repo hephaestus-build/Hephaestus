@@ -102,6 +102,7 @@
   "problem.pairing-unavailable": "This request is no longer waiting. Start a new connection in your editor.",
   "problem.passkey-required": "Verify with your passkey to continue.",
   "problem.personal-model-unusable": "This model cannot answer questions outside a workspace. Check the model, or select another one.",
+  "problem.public-address-not-confirmed": "Hephaestus changed nothing. An instance admin must first confirm the public address of this server.",
   "problem.request-key-reused": "This request already submitted other work. Start a new submission.",
   "problem.research-too-few-participants": "We could not export this dataset because it has too few participants. Nothing was exported.",
   "problem.research-window-overlap": "An earlier export of this workspace includes one or more of these days. Choose days that no earlier export includes.",

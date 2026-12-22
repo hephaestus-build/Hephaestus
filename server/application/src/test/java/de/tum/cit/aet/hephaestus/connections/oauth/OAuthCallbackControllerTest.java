@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
+import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.servlet.http.Cookie;
@@ -419,6 +420,25 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
         ProblemDetail body = (ProblemDetail) response.getBody();
         assertThat(body).isNotNull();
         assertThat(body.getProperties()).containsEntry("callbackError", "maintenance");
+        verify(callbackService, never()).completeConnection(any(), any(), anyLong());
+    }
+
+    @Test
+    void shouldAnswerThatAnInstanceAdminMustConfirmTheAddressWhenTheExchangeMayNotStart() {
+        StateBinding binding = new StateBinding(42L, IntegrationKind.SLACK, Instant.now(), 42L);
+        when(oauthStateService.consume("s")).thenReturn(binding);
+        Connection unconnected = newConnection(7L, 42L, IntegrationKind.SLACK, null, IntegrationState.UNINSTALLED);
+        when(callbackService.findAttemptConnection(any())).thenReturn(unconnected);
+
+        slackStrategy.throwOnFinalize = new PublicAddressNotConfirmedException();
+
+        ResponseEntity<?> response = controller.handleCallback(
+                "slack", "s", null, Map.of("code", "c", "state", "s"), jsonRequest(), servletResponse);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        ProblemDetail body = (ProblemDetail) response.getBody();
+        assertThat(body).isNotNull();
+        assertThat(body.getProperties()).containsEntry("callbackError", "public_address_not_confirmed");
+        assertThat(body.getDetail()).contains("instance admin must confirm this server's address");
         verify(callbackService, never()).completeConnection(any(), any(), anyLong());
     }
 
