@@ -2,7 +2,9 @@
 
 [(${description})]
 
-Open in Hephaestus: [(${workspaceAddress})][(${path})]
+[# th:if="${providerUrl != ''}"]Manage installation on GitHub: [(${providerUrl})]
+
+[/]Open in Hephaestus: [(${workspaceAddress})][(${path})]
 
 Unsubscribe from workspace integration alerts: [(${unsubscribeUrl})]
 

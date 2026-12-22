@@ -11,6 +11,7 @@
                     <td style="padding: 24px; font-family: -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 16px; line-height: 24px; color: #111827;">
                         <h1 style="margin: 0 0 16px 0; font-size: 20px; line-height: 28px;" th:text="${subject}">GitLab no longer accepts the connection to Delivery team</h1>
                         <p style="margin: 0 0 16px 0;" th:text="${description}">Hephaestus cannot use GitLab until you replace the token.</p>
+                        <p th:if="${providerUrl != ''}" style="margin: 0 0 16px 0;"><a th:href="${providerUrl}" style="color: #2563eb;">Manage installation on GitHub</a></p>
                         <p style="margin: 0;"><a th:href="${workspaceAddress + path}" style="color: #2563eb;">Open in Hephaestus</a></p>
                     </td>
                 </tr>

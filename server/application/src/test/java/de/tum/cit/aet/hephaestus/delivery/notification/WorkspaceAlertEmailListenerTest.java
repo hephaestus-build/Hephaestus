@@ -37,6 +37,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
     private static final String WORKSPACE = "https://hephaestus.example/w/owned";
@@ -129,17 +130,17 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
     @ParameterizedTest
     @CsvSource({
         "GITHUB,CREDENTIAL_REVOKED,false,/admin/integrations/scm,GitHub no longer accepts the connection to Owned",
-        "GITHUB,CREDENTIAL_REVOKED,true,/admin/integrations/scm,GitHub accepts the connection to Owned again",
+        "GITHUB,CREDENTIAL_REVOKED,true,/admin/integrations/scm,Alert closed: GitHub no longer accepts the connection to Owned",
         "GITHUB,PROVIDER_SUSPENDED,false,/admin/settings,The Hephaestus app for Owned is suspended in GitHub",
-        "GITHUB,PROVIDER_SUSPENDED,true,/admin/integrations/scm,The Hephaestus app for Owned is active again in GitHub",
+        "GITHUB,PROVIDER_SUSPENDED,true,/admin/integrations/scm,Alert closed: the Hephaestus app for Owned is suspended in GitHub",
         "GITLAB,CREDENTIAL_EXPIRING,false,/admin/integrations/scm,The GitLab token for Owned expires soon",
-        "GITLAB,CREDENTIAL_EXPIRING,true,/admin/integrations/scm,The GitLab token for Owned no longer expires soon",
+        "GITLAB,CREDENTIAL_EXPIRING,true,/admin/integrations/scm,Alert closed: the GitLab token for Owned expires soon",
         "GITLAB,CREDENTIAL_REVOKED,false,/admin/integrations/scm,GitLab no longer accepts the connection to Owned",
-        "GITLAB,CREDENTIAL_REVOKED,true,/admin/integrations/scm,GitLab accepts the connection to Owned again",
+        "GITLAB,CREDENTIAL_REVOKED,true,/admin/integrations/scm,Alert closed: GitLab no longer accepts the connection to Owned",
         "GITLAB,WEBHOOK_UNAVAILABLE,false,/admin/integrations/scm,GitLab sends no live changes to Owned",
-        "GITLAB,WEBHOOK_UNAVAILABLE,true,/admin/integrations/scm,GitLab sends live changes to Owned again",
+        "GITLAB,WEBHOOK_UNAVAILABLE,true,/admin/integrations/scm,Alert closed: GitLab sends no live changes to Owned",
         "SLACK,CREDENTIAL_REVOKED,false,/admin/integrations/slack,Slack no longer accepts the connection to Owned",
-        "SLACK,CREDENTIAL_REVOKED,true,/admin/integrations/slack,Slack accepts the connection to Owned again"
+        "SLACK,CREDENTIAL_REVOKED,true,/admin/integrations/slack,Alert closed: Slack no longer accepts the connection to Owned"
     })
     void shouldNameTheProblemAndOpenThePageThatFixesIt(
             IntegrationKind kind, Problem problem, boolean recovered, String path, String subject) {
@@ -148,6 +149,27 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
         assertThat(message.subject()).isEqualTo(subject);
         assertThat(link(message)).isEqualTo(WORKSPACE + path);
         assertThat(message.html()).contains("href=\"" + WORKSPACE + path + "\"");
+    }
+
+    @Test
+    void shouldLinkToGitHubOnlyWhileTheAppIsSuspendedThere() {
+        String installations = "https://github.com/settings/installations";
+
+        EmailMessage suspended = alert(IntegrationKind.GITHUB, Problem.PROVIDER_SUSPENDED, false);
+        assertThat(suspended.text()).contains("Manage installation on GitHub: " + installations);
+        assertThat(suspended.html()).contains("href=\"" + installations + "\"");
+
+        EmailMessage active = alert(IntegrationKind.GITHUB, Problem.PROVIDER_SUSPENDED, true);
+        assertThat(active.text()).doesNotContain("Manage installation on GitHub");
+        assertThat(active.html()).doesNotContain("Manage installation on GitHub");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldSayThatSlackChannelsNeedToBeAddedAndActivatedAgain(boolean recovered) {
+        assertThat(alert(IntegrationKind.SLACK, Problem.CREDENTIAL_REVOKED, recovered)
+                        .text())
+                .contains("add each channel that you want, then select Activate monitoring");
     }
 
     private EmailMessage alert(IntegrationKind kind, Problem problem, boolean recovered) {

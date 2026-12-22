@@ -32,6 +32,8 @@ class EmailRendererTest extends BaseUnitTest {
                         "CREDENTIAL_REVOKED",
                         "path",
                         "/admin/integrations/scm",
+                        "providerUrl",
+                        "",
                         "unsubscribeUrl",
                         "https://hephaestus.example/unsubscribe"));
         String link = EmailTestSupport.WEBAPP_URL + "/w/delivery-team/admin/integrations/scm";
@@ -83,7 +85,9 @@ class EmailRendererTest extends BaseUnitTest {
                                 "alert",
                                 "PROVIDER_SUSPENDED",
                                 "path",
-                                "/admin/settings");
+                                "/admin/settings",
+                                "providerUrl",
+                                "https://github.com/settings/installations");
                 });
         String unsubscribeUrl = EmailTestSupport.WEBAPP_URL + "/unsubscribe?token=opaque-token";
         if (kind.optional()) model.put("unsubscribeUrl", unsubscribeUrl);

@@ -100,6 +100,8 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
                         description(change, tool),
                         "path",
                         path(change, tool),
+                        "providerUrl",
+                        providerUrl(change),
                         "workspaceSlug",
                         workspace.get().workspaceSlug(),
                         "workspaceName",
@@ -116,58 +118,71 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
     }
 
     private static String description(IntegrationAttentionChangedEvent change, Tool tool) {
-        String text = change.recovered() ? recovery(change.problem()) : problem(change.problem(), tool);
+        String text = change.recovered() ? closed(change.problem(), tool) : problem(change.problem(), tool);
         return text.formatted(tool.name());
     }
 
     private static String problem(Problem problem, Tool tool) {
         return switch (problem) {
             case CREDENTIAL_EXPIRING ->
-                "Hephaestus did not get a new token from %s. Replace the token before it expires.";
-            case CREDENTIAL_REVOKED -> tool.refused();
+                "Hephaestus has no new token for %s. Replace the token before the current one expires.";
+            case CREDENTIAL_REVOKED -> tool.refused() + tool.afterReconnect();
             case PROVIDER_SUSPENDED ->
-                "The workspace is suspended too, so nothing syncs and members cannot open it. Unsuspend the app in %s at https://github.com/settings/installations. If an admin also suspended the workspace, select Resume workspace in its settings afterwards.";
+                "The workspace is suspended too, so nothing syncs and members cannot open it. First unsuspend the app in %s. If an admin also suspended the workspace, select Resume workspace in its settings afterwards.";
             case WEBHOOK_UNAVAILABLE ->
                 "%s accepted no webhook from Hephaestus, so changes show only after a sync. Give the token the Owner role on the group, or the Maintainer role on its projects.";
         };
     }
 
-    // A recovery can be the first email that someone gets, so no text refers to an earlier one.
-    private static String recovery(Problem problem) {
+    // An alert closes when the provider answers, but also when an admin activates the connection again. So no text
+    // claims that the provider confirmed the repair. It can also be the first email that someone gets.
+    private static String closed(Problem problem, Tool tool) {
         return switch (problem) {
-            case CREDENTIAL_EXPIRING -> "The token of this %s connection does not expire soon.";
-            case CREDENTIAL_REVOKED -> "Hephaestus can use %s again.";
+            case CREDENTIAL_EXPIRING -> "If the %s token needs a replacement again, a new alert opens.";
+            case CREDENTIAL_REVOKED -> "If %s refuses the connection again, a new alert opens." + tool.afterReconnect();
             case PROVIDER_SUSPENDED ->
-                "The app is active in %s. If an admin also suspended the workspace, select Resume workspace in its settings.";
+                "If an admin also suspended the workspace, select Resume workspace in its settings.";
             case WEBHOOK_UNAVAILABLE ->
-                "%s accepts a webhook from Hephaestus. If it still refuses one for a project, changes in that project show after a sync.";
+                "If %s still refuses a webhook for a project, changes in that project show after a sync.";
         };
     }
 
     /** The page with the control that fixes the problem, below the workspace address. */
     private static String path(IntegrationAttentionChangedEvent change, Tool tool) {
         // A suspended app suspends the workspace, and a suspended workspace opens only its settings.
-        return !change.recovered() && change.problem() == Problem.PROVIDER_SUSPENDED
-                ? "/admin/settings"
-                : "/admin/integrations" + tool.page();
+        return suspended(change) ? "/admin/settings" : "/admin/integrations" + tool.page();
     }
 
-    /** {@code refused} says what a refused credential stops, and what the admin does about it. */
-    private record Tool(String name, String page, String refused) {
-        private static final String REPLACE_TOKEN = "Nothing syncs while %s refuses the token. Replace the token.";
+    /** Where someone unsuspends the app. Until then, Hephaestus refuses to resume the workspace. */
+    private static String providerUrl(IntegrationAttentionChangedEvent change) {
+        return suspended(change) ? "https://github.com/settings/installations" : "";
+    }
+
+    private static boolean suspended(IntegrationAttentionChangedEvent change) {
+        return !change.recovered() && change.problem() == Problem.PROVIDER_SUSPENDED;
+    }
+
+    /**
+     * @param refused what a refused credential stops, and what the admin does about it
+     * @param afterReconnect what a new connection does not bring back, or empty
+     */
+    private record Tool(String name, String page, String refused, String afterReconnect) {
+        private static final String REPLACE_TOKEN =
+                "Nothing syncs from %s while it refuses the token. Replace the token.";
         private static final String CONNECT_AGAIN = "Hephaestus cannot use %s until you connect it again.";
 
         static Tool of(IntegrationKind kind) {
             return switch (kind) {
-                case GITHUB -> new Tool("GitHub", "/scm", REPLACE_TOKEN);
-                case GITLAB -> new Tool("GitLab", "/scm", REPLACE_TOKEN);
+                case GITHUB -> new Tool("GitHub", "/scm", REPLACE_TOKEN, "");
+                case GITLAB -> new Tool("GitLab", "/scm", REPLACE_TOKEN, "");
                 case SLACK ->
                     new Tool(
                             "Slack",
                             "/slack",
-                            "Hephaestus cannot use %s until you connect it again. Then add its channels again.");
-                case OUTLINE -> new Tool("Outline", "/outline", CONNECT_AGAIN);
-                case FIGMA -> new Tool("Figma", "", CONNECT_AGAIN);
+                            CONNECT_AGAIN,
+                            " A new connection has no channels: add each channel that you want, then select Activate monitoring in its menu.");
+                case OUTLINE -> new Tool("Outline", "/outline", CONNECT_AGAIN, "");
+                case FIGMA -> new Tool("Figma", "", CONNECT_AGAIN, "");
             };
         }
     }
