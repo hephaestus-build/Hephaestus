@@ -50,8 +50,9 @@ jobs:
       # Whether server suites run; the tier selects which. The package job reads it too, because the suites
       # run its classes.
       server-tests: ${{ steps.filter.outputs.server == 'true' || steps.filter.outputs.test-config == 'true' || github.event_name == 'push' || github.event_name == 'workflow_dispatch' || steps.unnamed_paths.outputs.found == 'true' }}
-      # Whether the diff changes the server suites' inputs, whatever the tier runs.
-      server-changed: ${{ steps.filter.outputs.server == 'true' || steps.filter.outputs.test-config == 'true' }}
+      # Whether the diff changes the server suites' inputs, whatever the tier runs. A path that no quality leg names
+      # can be one, so the `Full integration` status never says "no server change" about it.
+      server-changed: ${{ steps.filter.outputs.server == 'true' || steps.filter.outputs.test-config == 'true' || steps.unnamed_paths.outputs.found == 'true' }}
       migrations-changed: ${{ steps.filter.outputs.migrations }}
       # A ready pull request's integration classes beside its changed Java files, and whether it changed
       # a repository (scripts/affected-integration-tests.ts). Empty and false for every other run.

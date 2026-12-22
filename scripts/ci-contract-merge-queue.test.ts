@@ -256,6 +256,7 @@ void describe("ci-contract: merge-queue", () => {
 				`server change, ${JSON.stringify(filter)}`,
 			);
 		}
+		assert.match(changed, / \|\| steps\.unnamed_paths\.outputs\.found == 'true' \}\}$/u);
 		// A same-repository pull request leaves the numbered shards to its merge group, which runs them on
 		// the merged result. `ci:full`, a failed read or a release candidate selects them. A ready fork pull
 		// request runs them, because its author cannot add `ci:full`. A layer of a stack runs neither.
