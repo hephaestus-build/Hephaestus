@@ -3,9 +3,11 @@ package de.tum.cit.aet.hephaestus.connections.scm.gitlab;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabConnectionRepository.DisconnectedRow;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import java.util.Objects;
 import org.springframework.stereotype.Component;
@@ -53,20 +55,26 @@ public class GitLabConnectionStrategy implements ConnectionStrategy {
     public ConnectInitiation.ReconnectSource initiate(InitiateRequest request) {
         String token = Objects.requireNonNull(request.token());
         String serverUrl = instance.require(null);
-        long previousGroup = connections.findDisconnectedConfigs(request.workspaceId(), serverUrl).stream()
-                .filter(GitLabConfig.class::isInstance)
-                .map(config -> ((GitLabConfig) config).gitlabGroupId())
-                .findFirst()
-                .orElseThrow(
-                        () -> new InvalidInputException(
-                                "This workspace has no disconnected GitLab connection. Create a GitLab workspace to connect one."));
+        // Rows from earlier versions have the group ID in their key, so match by the server and not by the key.
+        var server = ScmOrigin.of(serverUrl);
+        var disconnected = connections.findDisconnected(request.workspaceId()).stream()
+                .filter(row -> row.config() instanceof GitLabConfig config
+                        && ScmOrigin.of(config.serverUrl()).equals(server))
+                .toList();
+        if (disconnected.isEmpty()) {
+            throw new InvalidInputException(
+                    "This workspace has no disconnected GitLab connection. Create a GitLab workspace to connect one.");
+        }
         var account = providerAccounts
                 .providerAccount(request.workspaceId())
                 .orElseThrow(() -> new InvalidInputException("This workspace no longer exists."));
         long groupId = preflight.resolveAccountId(token, serverUrl, account.accountLogin());
-        if (groupId != previousGroup) {
-            throw new InvalidInputException("The GitLab group has changed. Create a workspace for the new group.");
-        }
-        return new ConnectInitiation.ReconnectSource(new BearerToken(token, null), serverUrl);
+        String instanceKey = disconnected.stream()
+                .filter(row -> row.config() instanceof GitLabConfig config && config.gitlabGroupId() == groupId)
+                .map(DisconnectedRow::instanceKey)
+                .findFirst()
+                .orElseThrow(() -> new InvalidInputException(
+                        "The GitLab group has changed. Create a workspace for the new group."));
+        return new ConnectInitiation.ReconnectSource(new BearerToken(token, null), instanceKey);
     }
 }

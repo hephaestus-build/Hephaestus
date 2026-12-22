@@ -10,10 +10,20 @@ import org.springframework.data.repository.query.Param;
 /** The reads of a connection that only GitLab needs. */
 @org.springframework.stereotype.Repository
 interface GitLabConnectionRepository extends Repository<Connection, Long> {
-    /** The settings of the disconnected connection to {@code instanceKey}, whose group a reconnect must keep. */
-    @Query("SELECT c.config FROM Connection c WHERE c.workspaceId = :workspaceId AND c.instanceKey = :instanceKey"
-            + " AND c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.UNINSTALLED")
-    List<ConnectionConfig> findDisconnectedConfigs(long workspaceId, String instanceKey);
+    record DisconnectedRow(String instanceKey, ConnectionConfig config) {}
+
+    /** The disconnected GitLab connections of a workspace, newest first. Does not load a credential. */
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabConnectionRepository$DisconnectedRow(
+                c.instanceKey, c.config)
+            FROM Connection c
+            WHERE c.workspaceId = :workspaceId
+              AND c.kind = de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind.GITLAB
+              AND c.instanceKey IS NOT NULL
+              AND c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.UNINSTALLED
+            ORDER BY c.createdAt DESC
+            """)
+    List<DisconnectedRow> findDisconnected(long workspaceId);
 
     /** Whether any connection of the workspace, also an uninstalled one, belongs to a GitLab group. */
     @Query(

@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabConnectionRepository.DisconnectedRow;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -45,18 +46,19 @@ class GitLabGroupsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReadTheConfigOnlyOfADisconnectedConnectionInItsWorkspace() {
+    void shouldReadOnlyTheDisconnectedConnectionsOfTheProviderInTheWorkspace() {
         var mine = workspace();
         String url = "https://gitlab.example.test";
+        String key = url + ":41";
         var connection = save(
-                new Connection(mine.getId(), IntegrationKind.GITLAB, url, new GitLabConfig(url, 41L, null)),
+                new Connection(mine.getId(), IntegrationKind.GITLAB, key, new GitLabConfig(url, 41L, null)),
                 IntegrationState.ACTIVE);
-        assertThat(groupConnections.findDisconnectedConfigs(mine.getId(), url)).isEmpty();
+        assertThat(groupConnections.findDisconnected(mine.getId())).isEmpty();
 
         ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
         connections.flush();
-        assertThat(groupConnections.findDisconnectedConfigs(mine.getId(), url)).containsExactly(connection.getConfig());
-        assertThat(groupConnections.findDisconnectedConfigs(workspace().getId(), url))
-                .isEmpty();
+        assertThat(groupConnections.findDisconnected(mine.getId()))
+                .containsExactly(new DisconnectedRow(key, connection.getConfig()));
+        assertThat(groupConnections.findDisconnected(workspace().getId())).isEmpty();
     }
 }
