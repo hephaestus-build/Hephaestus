@@ -26,10 +26,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -112,15 +110,19 @@ public class PracticeDraftService {
     public List<PracticeProposalDTO> proposals(WorkspaceContext ctx) {
         var proposals = versionRows.proposals(ctx.id());
         // Only the requester can open a trial. Other admins can see that the version ran.
-        var finished = trials.finished(
-                ctx.id(),
+        var finished = finishedTrials(
+                ctx,
                 proposals.stream()
                         .map(PracticeVersionRepository.Proposal::getVersionId)
-                        .collect(Collectors.toSet()),
-                SecurityUtils.getCurrentAccountId().orElseThrow());
+                        .collect(Collectors.toSet()));
         return proposals.stream()
                 .map(row -> proposal(row, finished.get(row.getVersionId())))
                 .toList();
+    }
+
+    private Map<Long, PracticeTrials.FinishedTrial> finishedTrials(WorkspaceContext ctx, Set<Long> versionIds) {
+        return trials.finished(
+                ctx.id(), versionIds, SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 
     private PracticeProposalDTO proposal(
@@ -157,24 +159,17 @@ public class PracticeDraftService {
                 new PracticeProposalSnapshot(version.getNumber(), true)));
     }
 
+    /**
+     * Puts a draft practice in use. It needs no trial: the app before the step and the MCP client in the answer say
+     * when the version has none, by the rule of {@link #proposals}.
+     *
+     * @return whether a trial of the version finished, whoever ran it
+     */
     @Transactional
-    public void activate(WorkspaceContext ctx, String slug, @Nullable String expectedVersionId) {
-        drafts.withDrafts(() -> practices.activate(ctx, slug, expectedVersionId));
-    }
-
-    @Transactional
-    public void activateAfterTrial(WorkspaceContext ctx, String slug) {
-        var practice = drafts.withDrafts(() -> practices.activate(ctx, slug, null));
+    public boolean activate(WorkspaceContext ctx, String slug, @Nullable String expectedVersionId) {
+        var practice = drafts.withDrafts(() -> practices.activate(ctx, slug, expectedVersionId));
         long version = Objects.requireNonNull(practice.getCurrentVersion().getId());
-        // The refusal takes the activation back with the transaction.
-        if (!trials.finished(
-                        ctx.id(),
-                        Set.of(version),
-                        SecurityUtils.getCurrentAccountId().orElseThrow())
-                .containsKey(version))
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "TRIAL_REQUIRED. Run try_practice on the current draft version and wait for a result before putting it in use.");
+        return finishedTrials(ctx, Set.of(version)).containsKey(version);
     }
 
     @Transactional

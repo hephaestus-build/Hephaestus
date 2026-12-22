@@ -101,7 +101,7 @@ it("shows the outcome for the selected proposal and pins the version it replaces
 	await screen.findByText("Your latest trial · Met", {}, ROUTE_RENDER_WAIT);
 	screen.getByText(definitionOf().criteria);
 	expect(writes).toStrictEqual([]);
-	fireEvent.click(screen.getByRole("button", { name: "Make current" }));
+	fireEvent.click(screen.getByRole("button", { name: "Put in use" }));
 	await screen.findByText("No drafts to review.", {}, ROUTE_RENDER_WAIT);
 	expect(writes).toStrictEqual([{ definition: proposal.definition, expectedVersionId: "501" }]);
 });
@@ -109,9 +109,8 @@ it("shows the outcome for the selected proposal and pins the version it replaces
 it("keeps a previously applied definition out of new proposals after a later edit", async () => {
 	const writes = await review(proposal, 7);
 	expect(screen.queryByText(/Saved change/u)).toBeNull();
-	expect(screen.queryByRole("button", { name: "Make current" })).toBeNull();
 	screen.getByText("This replaces the whole definition, including any newer edits.");
-	fireEvent.click(screen.getByRole("button", { name: "Restore this definition" }));
+	fireEvent.click(screen.getByRole("button", { name: "Put in use" }));
 	await screen.findByText("No drafts to review.", {}, ROUTE_RENDER_WAIT);
 	expect(writes).toStrictEqual([{ definition: proposal.definition, expectedVersionId: "501" }]);
 });

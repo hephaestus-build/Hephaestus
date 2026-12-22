@@ -38,7 +38,8 @@ An MCP client with permission to change practices can try a folder on one pull r
    When the version is withdrawn or expires, the trial no longer shows what it found.
 3. `get_practice_trial` reads a trial that is still running.
 4. `list_practice_drafts` lists the draft practices of the workspace, so you can find a draft again.
-5. After a trial of the current version returns a result, `put_practice_in_use` puts a draft practice in use with feedback mode **Off**, so nobody receives feedback until you choose a mode. Reviews still run it and use the AI budget.
+5. `put_practice_in_use` puts a draft practice in use with feedback mode **Off**, so nobody receives feedback until you choose a mode. Reviews still run it and use the AI budget.
+   If no trial of the current version finished, the answer has a warning.
    It refuses a version that you saved beside a practice in use.
    A practice in use cannot become a draft again.
 
@@ -55,15 +56,16 @@ When the work is one person's, it gives them only to that person.
 2. Select **Review version** for the draft or proposed change.
    Check the criteria and the other fields. Open **Complete definition** to see all settings.
    If you ran a trial on this version, you can see your latest result while it is available.
-   You can also approve a version without a trial.
-3. For a new practice, select **Put in use**. Feedback starts off.
-   For a practice in use, select **Make current**. Future reviews use the whole definition.
+   If another admin ran the trial, you see only that a trial finished.
+   You can also put a version in use without a trial. The page then says that no trial finished.
+3. Select **Put in use**. For a new practice, feedback starts off.
+   For a practice in use, future reviews use the whole definition.
 
 You can leave a proposed change in the list without changing the practice.
 To take it out of the list for every admin, select **Dismiss**.
 To bring it back, an MCP client saves the same definition again with `save_practice_draft`.
 Open **Earlier versions** to reuse a saved definition after another edit.
-Compare it with the current version before you select **Restore this definition**. This replaces newer edits.
+Compare it with the current version before you select **Put in use**. This replaces newer edits.
 
 ## Keep practices in a repository
 

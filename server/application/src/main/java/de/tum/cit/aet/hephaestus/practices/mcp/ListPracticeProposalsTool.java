@@ -47,9 +47,9 @@ public class ListPracticeProposalsTool implements McpTool {
                  "properties": {
                    "slug": {"type": "string"},
                    "state": {"type": "string", "enum": ["DRAFT", "ACTIVE"],
-                     "description": "DRAFT: a draft practice, which put_practice_in_use puts in use after a finished trial. ACTIVE: a definition saved beside a practice in use, which an admin makes current in Practice setup in the web app"},
+                     "description": "DRAFT: a draft practice, which put_practice_in_use puts in use. ACTIVE: a definition saved beside a practice in use, which an admin puts in use in Practice setup in the web app"},
                    "versionNumber": {"type": "integer",
-                     "description": "Below the current version's number, it is an earlier definition: making it current replaces the newer edits"},
+                     "description": "Below the current version's number, it is an earlier definition: putting it in use replaces the newer edits"},
                    "versionId": {"type": "string", "description": "Pass it to try_practice as practiceVersionId"},
                    "expectedVersionId": {"type": "string", "description": "The practice's current version, as update_practice expects it. For a draft, versionId itself"},
                    "tried": {"type": "boolean", "description": "true when a trial of this version finished, whoever ran it"},
@@ -69,9 +69,9 @@ public class ListPracticeProposalsTool implements McpTool {
                 "Lists what waits for an admin's decision in Practice setup, 40 to a page: each draft practice, and"
                         + " each definition saved beside a practice in use, such as a proposedVersionId of"
                         + " update_practice. Use it to find a proposal again. A saved definition stays listed, also after"
-                        + " another edit of the practice, until an admin makes it current in the web app or the"
+                        + " another edit of the practice, until an admin puts it in use in the web app or the"
                         + " practice's definition matches it again, or until remove_practice_proposal takes it out of the"
-                        + " list. This client cannot approve it. A practice edited in its repository lists no proposal. tried says whether a trial of it finished. Read"
+                        + " list. This client cannot approve it. A practice edited in its repository lists no proposal. tried says whether a trial of it finished: try it before it goes in use. Read"
                         + " your own trial with get_practice_trial and ownTrialId.",
                 INPUT_SCHEMA,
                 OUTPUT_SCHEMA);
