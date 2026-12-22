@@ -1,10 +1,11 @@
-package de.tum.cit.aet.hephaestus.work.scm.gitlab.common;
+package de.tum.cit.aet.hephaestus.connections.scm.gitlab;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ActiveScmCredentials;
 import de.tum.cit.aet.hephaestus.connections.api.EgressExempt;
 import de.tum.cit.aet.hephaestus.connections.api.EgressExemption;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupResponse;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -25,13 +26,7 @@ import reactor.core.publisher.Mono;
 /**
  * Scope-based client for GitLab group and project hook CRUD operations.
  *
- * <p>Uses <b>GraphQL</b> for group lookup (reuses existing infrastructure:
- * {@link GitLabGraphQlClientProvider}, {@link GitLabGroupResponse},
- * {@link GitLabSyncConstants#extractNumericId}) and <b>REST</b> for webhook
- * management (no GraphQL mutations exist for webhooks).
- *
- * <p>All methods are scope-aware: they resolve the access token and server URL
- * for each workspace via {@link GitLabTokenService}.
+ * <p>Workspace calls read the token and URL together. Removal uses the credentials captured before disconnect.
  *
  * @see <a href="https://docs.gitlab.com/ee/api/group_level_webhooks.html">GitLab Group Webhooks API</a>
  * @see <a href="https://docs.gitlab.com/api/project_webhooks/">GitLab Project Webhooks API</a>
@@ -44,16 +39,11 @@ public class GitLabWebhookClient {
     private static final Logger log = LoggerFactory.getLogger(GitLabWebhookClient.class);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
 
-    private final GitLabGraphQlClientProvider graphQlClientProvider;
-    private final GitLabTokenService tokenService;
+    private final ActiveScmCredentials activeScm;
     private final WebClient webClient;
 
-    public GitLabWebhookClient(
-            GitLabGraphQlClientProvider graphQlClientProvider,
-            GitLabTokenService tokenService,
-            GitLabWebClients webClientBuilder) {
-        this.graphQlClientProvider = graphQlClientProvider;
-        this.tokenService = tokenService;
+    public GitLabWebhookClient(ActiveScmCredentials activeScm, GitLabWebClients webClientBuilder) {
+        this.activeScm = activeScm;
         this.webClient = webClientBuilder.builder().build();
     }
 
@@ -66,40 +56,19 @@ public class GitLabWebhookClient {
     }
 
     private ScopeCredentials resolveCredentials(Long scopeId) {
-        return new ScopeCredentials(tokenService.resolveServerUrl(scopeId), tokenService.getAccessToken(scopeId));
-    }
-
-    /**
-     * Looks up a GitLab group by its full path and returns the stable numeric ID.
-     *
-     * @param scopeId   the workspace/scope ID for authentication
-     * @param groupPath the full path of the group (e.g., {@code "org/team"})
-     * @return group info including numeric ID
-     * @throws IllegalStateException    if the group is not found
-     * @throws IllegalArgumentException if the global ID format is invalid
-     */
-    public GroupInfo lookupGroup(Long scopeId, String groupPath) {
-        GitLabGroupResponse group = graphQlClientProvider
-                .forScope(scopeId)
-                .documentName("GetGroup")
-                .variable("fullPath", groupPath)
-                .retrieve("group")
-                .toEntity(GitLabGroupResponse.class)
-                .block(REQUEST_TIMEOUT);
-
-        if (group == null) {
-            throw new IllegalStateException("GitLab group not found: path=" + groupPath + ", scopeId=" + scopeId);
+        var access = activeScm
+                .withToken(scopeId)
+                .filter(scm -> scm.kind() == IntegrationKind.GITLAB)
+                .orElseThrow(() -> new IllegalStateException("No active GitLab connection for scope " + scopeId));
+        String serverUrl = access.connection().serverUrl();
+        var bearer = access.bearer();
+        if (serverUrl == null
+                || serverUrl.isBlank()
+                || bearer == null
+                || bearer.token().isBlank()) {
+            throw new IllegalStateException("Incomplete GitLab credentials for scope " + scopeId);
         }
-
-        String id = group.id();
-        String name = group.name();
-        String fullPath = group.fullPath();
-        if (id == null || name == null || fullPath == null) {
-            throw new IllegalStateException("GitLab group response is missing required fields: path=" + groupPath);
-        }
-
-        long numericId = GitLabSyncConstants.extractNumericId(id);
-        return new GroupInfo(numericId, name, fullPath);
+        return new ScopeCredentials(GitLabWebClients.serverUrlOf(serverUrl), bearer.token());
     }
 
     /**
@@ -127,7 +96,7 @@ public class GitLabWebhookClient {
                 .post()
                 .uri(credentials.serverUrl() + parent.hooks(), parentId)
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + credentials.token())
-                .attribute(GitLabGraphQlClientProvider.SCOPE_ID_ATTRIBUTE, scopeId)
+                .attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, scopeId)
                 .bodyValue(config.toPayload())
                 .retrieve()
                 .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {})
@@ -266,7 +235,7 @@ public class GitLabWebhookClient {
                     .get()
                     .uri(credentials.serverUrl() + parent.hooks() + "/{hookId}/events?per_page=1", parentId, hookId)
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + credentials.token())
-                    .attribute(GitLabGraphQlClientProvider.SCOPE_ID_ATTRIBUTE, scopeId)
+                    .attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, scopeId)
                     .retrieve()
                     .bodyToMono(new ParameterizedTypeReference<List<HookEvent>>() {})
                     .block(REQUEST_TIMEOUT);
@@ -301,7 +270,7 @@ public class GitLabWebhookClient {
                 .get()
                 .uri(credentials.serverUrl() + parent.hooks() + "?per_page=100&page={page}", parentId, page)
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + credentials.token());
-        if (scopeId != null) request = request.attribute(GitLabGraphQlClientProvider.SCOPE_ID_ATTRIBUTE, scopeId);
+        if (scopeId != null) request = request.attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, scopeId);
         return request.retrieve()
                 .toEntity(new ParameterizedTypeReference<List<Map<String, Object>>>() {})
                 .map(response -> {
@@ -351,7 +320,7 @@ public class GitLabWebhookClient {
                     .get()
                     .uri(credentials.serverUrl() + parent.hooks() + "/{hookId}", parentId, webhookId)
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + credentials.token())
-                    .attribute(GitLabGraphQlClientProvider.SCOPE_ID_ATTRIBUTE, scopeId)
+                    .attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, scopeId)
                     .retrieve()
                     .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {})
                     .block(REQUEST_TIMEOUT);
@@ -391,7 +360,7 @@ public class GitLabWebhookClient {
                 .get()
                 .uri(credentials.serverUrl() + "/api/v4/groups/{groupId}/hooks?per_page=100", groupId)
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + credentials.token())
-                .attribute(GitLabGraphQlClientProvider.SCOPE_ID_ATTRIBUTE, scopeId)
+                .attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, scopeId)
                 .retrieve()
                 .bodyToMono(new ParameterizedTypeReference<List<Map<String, Object>>>() {})
                 .block(REQUEST_TIMEOUT);
@@ -420,8 +389,6 @@ public class GitLabWebhookClient {
     public static boolean isPermissionOrNotFoundError(HttpStatusCode status) {
         return status.value() == 401 || status.value() == 403 || status.value() == 404;
     }
-
-    public record GroupInfo(long id, String name, String fullPath) {}
 
     /**
      * A GitLab group or project hook as read back from the API.

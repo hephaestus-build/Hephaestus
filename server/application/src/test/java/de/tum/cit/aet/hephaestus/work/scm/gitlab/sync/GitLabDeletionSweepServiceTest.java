@@ -160,11 +160,7 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
 
     private GitLabDeletionSweepService serviceWithDeadline(Duration extendedGraphqlTimeout) {
         GitLabProperties properties = new GitLabProperties(
-                "https://gitlab.com",
-                Duration.ofSeconds(30),
-                extendedGraphqlTimeout,
-                Duration.ZERO,
-                Duration.ofMinutes(5));
+                "https://gitlab.com", Duration.ofSeconds(30), extendedGraphqlTimeout, Duration.ZERO);
         PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
         lenient().when(transactionManager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
         return new GitLabDeletionSweepService(

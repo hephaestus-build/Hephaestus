@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 import static de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabMrResolver.GRAPHQL_TIMEOUT;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabMrResolver.MrCoordinates;
@@ -17,7 +18,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebClients;
 import java.io.Serial;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -313,7 +313,7 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
         return rest.get()
                 .uri(uri)
                 .header("Authorization", "Bearer " + token)
-                .attribute(GitLabGraphQlClientProvider.SCOPE_ID_ATTRIBUTE, workspace)
+                .attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, workspace)
                 .exchangeToMono(response -> {
                     provider.updateRateLimit(workspace, response.headers().asHttpHeaders());
                     if (response.statusCode().isSameCodeAs(HttpStatus.NOT_FOUND))

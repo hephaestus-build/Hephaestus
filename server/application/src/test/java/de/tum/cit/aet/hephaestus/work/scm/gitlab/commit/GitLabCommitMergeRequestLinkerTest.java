@@ -92,8 +92,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
             "https://gitlab.com",
             Duration.ofSeconds(30),
             Duration.ofSeconds(60),
-            Duration.ofMillis(1), // fast throttle for tests
-            Duration.ofMinutes(5));
+            Duration.ofMillis(1)); // fast throttle for tests
 
     private GitLabCommitMergeRequestLinker linker;
     private Repository repository;

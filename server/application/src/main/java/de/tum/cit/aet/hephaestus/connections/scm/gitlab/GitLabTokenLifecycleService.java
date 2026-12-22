@@ -1,9 +1,8 @@
-package de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials;
+package de.tum.cit.aet.hephaestus.connections.scm.gitlab;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.Capability;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionCredentialsReplacedEvent;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -13,14 +12,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitLabT
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.CapabilityImplementation;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabTokenRotationClient.Credentials;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabTokenRotationClient.RotatedToken;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabTokenRotationClient.TokenInfo;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenRotationClient;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenRotationClient.Credentials;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenRotationClient.RotatedToken;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenRotationClient.TokenInfo;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
@@ -34,9 +31,6 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
@@ -50,7 +44,6 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
     private final ConnectionService connections;
     private final ConnectionCommands commands;
     private final GitLabTokenRotationClient rotationClient;
-    private final GitLabTokenService tokenService;
     private final GitLabCredentialHealth health;
     private final WebhookProperties properties;
     private final Clock clock;
@@ -66,7 +59,6 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
             ConnectionService connections,
             ConnectionCommands commands,
             GitLabTokenRotationClient rotationClient,
-            GitLabTokenService tokenService,
             GitLabCredentialHealth health,
             WebhookProperties properties,
             Clock clock,
@@ -76,7 +68,6 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
         this.connections = connections;
         this.commands = commands;
         this.rotationClient = rotationClient;
-        this.tokenService = tokenService;
         this.health = health;
         this.properties = properties;
         this.clock = clock;
@@ -120,7 +111,7 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
         return new Check(
                 new Credentials(
                         workspaceId,
-                        tokenService.serverUrlOf(config.serverUrl()),
+                        GitLabWebClients.serverUrlOf(config.serverUrl()),
                         token.get().token()),
                 connection.grant(),
                 config);
@@ -283,11 +274,5 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
         REFUSED,
         EXPIRING,
         NONE
-    }
-
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    @TransactionalEventListener
-    public void onReplaced(ConnectionCredentialsReplacedEvent event) {
-        if (event.kind() == IntegrationKind.GITLAB) tokenService.invalidateCache(event.workspaceId());
     }
 }

@@ -1,12 +1,10 @@
-package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
+package de.tum.cit.aet.hephaestus.connections.scm.gitlab;
 
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * Result of a GitLab webhook auto-registration attempt.
- *
- * <p>Used internally by {@link GitLabWebhookService} to communicate the outcome
- * to the activation service. Not exposed via REST API.
  *
  * @param status        the outcome status (SUCCESS, SKIPPED, or FAILED)
  * @param webhookId     the GitLab group hook ID (non-null when a group hook was registered)
@@ -14,18 +12,21 @@ import org.jspecify.annotations.Nullable;
  * @param reason fixed diagnostic code, safe to log
  * @param httpStatus GitLab's response status, when a request failed
  */
+@NamedInterface(name = "api", propagate = false)
 public record WebhookSetupResult(
         Status status,
         @Nullable Long webhookId,
         @Nullable Long groupId,
         Reason reason,
         @Nullable Integer httpStatus) {
+    @NamedInterface(name = "api", propagate = false)
     public enum Status {
         SUCCESS,
         SKIPPED,
         FAILED,
     }
 
+    @NamedInterface(name = "api", propagate = false)
     public enum Reason {
         REGISTERED,
         /** Every monitored project has its hook, because the group offers no group hooks. */

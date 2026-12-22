@@ -14,6 +14,7 @@
             "platform::errors",
             "platform::evaluation",
             "platform::http",
+            "platform::locks",
             "platform::logging",
             "platform::metrics",
             "platform::persistence",
