@@ -58,7 +58,12 @@ public class WorkspaceStartupListener {
 
     private void provisionAndActivate() {
         // A connection that the provisioning makes starts its own first sync, so only the earlier ones start here.
-        Set<Long> connected = workspaceActivationService.connectedWorkspaces();
+        Set<Long> connected = Set.of();
+        try {
+            connected = workspaceActivationService.connectedWorkspaces();
+        } catch (Exception e) {
+            log.error("Failed to read the connected workspaces, continuing without their startup sync", e);
+        }
 
         // Phase 1: Provision workspaces (creates/loads workspace entities)
         // Each provider bootstrap is isolated so a failure in one doesn't block others

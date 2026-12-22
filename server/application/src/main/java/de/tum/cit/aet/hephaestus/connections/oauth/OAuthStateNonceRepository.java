@@ -25,6 +25,10 @@ public interface OAuthStateNonceRepository extends JpaRepository<OAuthStateNonce
     @WorkspaceAgnostic("Issuing a nonce checks that it is unused; the nonce is the key, unique across every workspace")
     boolean existsById(String nonce);
 
+    @WorkspaceAgnostic(
+            "An installation that no workspace has asks whether anyone is connecting; the answer names nobody")
+    boolean existsByKindAndIssuedAtAfter(String kind, Instant issuedAfter);
+
     /**
      * Atomically claim a nonce. The {@code consumed_at IS NULL} guard ensures
      * exactly one caller wins even under concurrent OAuth callback floods (a

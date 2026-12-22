@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Check, ExternalLink, X } from "lucide-react";
 
-import type { GitHubInstallationRequest } from "@/api/types.gen";
+import type { GitHubInstallationRequest, WorkspacePropertiesCreationPolicy } from "@/api/types.gen";
 import { QueryErrorAlert, type ReadRetry } from "@/components/common/QueryErrorAlert";
 import { TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";
 import { GitHubIcon } from "@/components/icons/brand";
@@ -20,6 +20,8 @@ import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
 export interface AdminGitHubInstallationsTableProps {
 	installations: GitHubInstallationRequest[];
+	/** Who a waiting installation waits for. Absent while it is not known. */
+	creationPolicy?: WorkspacePropertiesCreationPolicy;
 	loading: boolean;
 	/** The list could not be read: a refusal, or a first read that failed. No installation is listed. */
 	loadFailure?: ReadRetry & { error: unknown };
@@ -35,10 +37,28 @@ type InstallationStatus = GitHubInstallationRequest["status"];
 
 /** The one home of each status in words, keyed on the wire's enum so a new status fails the build here. */
 const STATUS_LABELS: Record<InstallationStatus, string> = {
-	PENDING: "Waiting for approval",
+	PENDING: "Waiting",
 	DECLINED: "Declined",
 	ADOPTED: "Adopted",
 };
+
+/**
+ * Under self-service no installation needs an approval. One waits only for a person who connects GitHub now, or who
+ * disconnected it before.
+ */
+const WAITING_LABELS: Record<WorkspacePropertiesCreationPolicy, string> = {
+	ADMIN_ONLY: "Waiting for approval",
+	SELF_SERVICE: "Waiting for a connection",
+};
+
+function statusLabel(
+	status: InstallationStatus,
+	creationPolicy: WorkspacePropertiesCreationPolicy | undefined,
+): string {
+	return status === "PENDING" && creationPolicy !== undefined
+		? WAITING_LABELS[creationPolicy]
+		: STATUS_LABELS[status];
+}
 
 const STATUS_VARIANTS: Record<InstallationStatus, "outline" | "secondary" | "destructive"> = {
 	PENDING: "outline",
@@ -146,6 +166,7 @@ function InstallationActions({
  */
 export function AdminGitHubInstallationsTable({
 	installations,
+	creationPolicy,
 	loading,
 	loadFailure,
 	refreshFailure,
@@ -193,7 +214,7 @@ export function AdminGitHubInstallationsTable({
 							</TableCell>
 							<TableCell>
 								<Badge variant={STATUS_VARIANTS[installation.status]}>
-									{STATUS_LABELS[installation.status]}
+									{statusLabel(installation.status, creationPolicy)}
 								</Badge>
 							</TableCell>
 							<TableCell className="text-sm whitespace-nowrap text-muted-foreground">

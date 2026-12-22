@@ -79,6 +79,17 @@ public interface GitHubInstallationRequestRepository extends JpaRepository<GitHu
     @Query("SELECT r.status FROM GitHubInstallationRequest r WHERE r.installationId = :installationId")
     Optional<GitHubInstallationRequestStatus> findStatus(@Param("installationId") long installationId);
 
+    record Pending(long installationId, @Nullable Long accountId, AccountType accountKind) {}
+
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.connections.scm.github.installation.adoption.GitHubInstallationRequestRepository$Pending(
+                r.installationId, r.accountId, r.accountKind)
+            FROM GitHubInstallationRequest r
+            WHERE r.status = de.tum.cit.aet.hephaestus.connections.scm.github.installation.adoption.GitHubInstallationRequestStatus.PENDING
+            ORDER BY r.receivedAt, r.installationId
+            """)
+    List<Pending> findPending();
+
     /**
      * An installation that got a workspace keeps its record. It stops a replayed event from creating a workspace, and
      * it names the account of a workspace that an admin disconnected.

@@ -207,7 +207,7 @@ public class GitHubInstallationBinding {
                 : Optional.empty();
     }
 
-    /** Whether an installation without a workspace gets one now. One that waits for a person is recorded. */
+    /** Whether an installation without a workspace gets one now. One that waits is recorded. */
     private boolean getsWorkspace(InstallationData installation) {
         long installationId = installation.installationId();
         String login = installation.accountLogin();
@@ -220,10 +220,10 @@ public class GitHubInstallationBinding {
             log.info("Skipped installation: reason=alreadyDecided, installationId={}", installationId);
             return false;
         }
-        if (requests.requiresApproval()
+        if (requests.awaitsDecision()
                 || requests.belongsToDisconnectedWorkspace(installation.accountId(), installation.accountType())) {
             requests.recordPending(installationId, installation.accountId(), login, installation.accountType());
-            log.info("Installation awaits a person: installationId={}", installationId);
+            log.info("Installation waits for a decision: installationId={}", installationId);
             return false;
         }
         return true;

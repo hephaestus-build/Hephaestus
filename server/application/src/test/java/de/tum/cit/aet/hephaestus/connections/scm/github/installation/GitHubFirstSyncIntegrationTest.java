@@ -13,6 +13,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthCallbackService;
+import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateProperties;
+import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService.StateBinding;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization.VerifiedInstallation;
@@ -22,9 +24,11 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.Insta
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppTokenService.AppInstallation;
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.adoption.GitHubInstallationRequests;
+import de.tum.cit.aet.hephaestus.connections.scm.github.installation.adoption.GitHubPendingInstallationJob;
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.dto.GitHubInstallationEventDTO;
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.dto.GitHubInstallationEventDTO.GitHubAccountDTO;
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.dto.GitHubInstallationEventDTO.GitHubInstallationDTO;
+import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryEnumerator;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDataSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceInitializationService;
@@ -110,6 +114,15 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private OAuthCallbackService callbacks;
 
     @Autowired
+    private OAuthStateService states;
+
+    @Autowired
+    private OAuthStateProperties stateProperties;
+
+    @Autowired
+    private GitHubPendingInstallationJob pendingInstallations;
+
+    @Autowired
     private ConnectWorkspace connect;
 
     @Autowired
@@ -170,14 +183,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldSyncOnceWhenAnInstanceAdminAdoptsTheInstallation() throws Exception {
         transactions.executeWithoutResult(status -> requests.recordPending(
                 installationId, accountId, login, ProvisioningListener.AccountType.ORGANIZATION));
-        doReturn(new AppInstallation(
-                        installationId,
-                        "Organization",
-                        new AppInstallation.Account(accountId, login, null),
-                        "all",
-                        null))
-                .when(appTokens)
-                .installation(installationId);
+        gitHubHasTheInstallation();
         Account admin = persistInstanceAdmin("Adopting admin");
 
         client.post()
@@ -187,6 +193,26 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .expectStatus()
                 .isOk()
                 .expectBody(Void.class);
+
+        assertJobs(connected(), INITIAL);
+    }
+
+    @Test
+    void shouldSyncOnceWhenAConnectAttemptElsewhereEndedWithoutTheInstallation() throws Exception {
+        String elsewhere = "elsewhere-" + accountId;
+        long attempting = createWorkspace(elsewhere, elsewhere, elsewhere, AccountType.ORG, persistUser(elsewhere))
+                .getId();
+        states.issue(attempting, IntegrationKind.GITHUB);
+        event("created", false);
+        assertThat(workspaces.findByInstallationId(installationId)).isEmpty();
+        jdbc.update(
+                "UPDATE oauth_state_nonce SET issued_at = now() - make_interval(secs => ?) WHERE workspace_id = ?",
+                (double) stateProperties.ttl().plusMinutes(3).toSeconds(),
+                attempting);
+        gitHubHasTheInstallation();
+
+        ScheduledLocks.free(jdbc, GitHubPendingInstallationJob.class, "decidePending");
+        pendingInstallations.decidePending();
 
         assertJobs(connected(), INITIAL);
     }
@@ -270,6 +296,17 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         List.of(),
                         new GitHubAccountDTO(accountId, login, "Organization", "https://example.com/acme.png")),
                 List.of()));
+    }
+
+    private void gitHubHasTheInstallation() {
+        doReturn(new AppInstallation(
+                        installationId,
+                        "Organization",
+                        new AppInstallation.Account(accountId, login, null),
+                        "all",
+                        null))
+                .when(appTokens)
+                .installation(installationId);
     }
 
     private void connectedByAPerson(Workspace workspace) {

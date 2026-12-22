@@ -97,10 +97,12 @@ export const ReadyElsewhere = meta.story({
 	},
 });
 
+/** The wait ends by itself, and the page says how long it can take. */
 export const SettingUp = meta.story({
 	args: { state: { status: "setting-up" } },
 	play: async ({ canvas }) => {
 		canvas.getByText("Setting up your workspace");
+		canvas.getByText(/You do not need to do anything\..*about 20 minutes/u);
 	},
 });
 

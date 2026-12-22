@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
@@ -28,6 +30,7 @@ import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppTokenServic
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppUserAuthorizationClient;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppUserAuthorizationClient.UserInstallation;
 import de.tum.cit.aet.hephaestus.connections.scm.github.installation.GitHubInstallationBinding;
+import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -48,6 +51,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -98,6 +102,12 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
     private OrganizationService organizationService;
 
     @Autowired
+    private GitHubPendingInstallationJob pendingInstallations;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
     private WebTestClient client;
 
     private long installationId;
@@ -130,6 +140,18 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(request.getAccountLogin()).isEqualTo(login);
         assertThat(request.getAccountKind()).isEqualTo(ProvisioningListener.AccountType.USER);
         assertThat(request.getDecidedByAccountId()).isNull();
+    }
+
+    /** No attempt is open, so only the policy holds the installation back. */
+    @Test
+    void shouldLeaveTheDecisionToTheInstanceAdminWhenTheScheduledPassRuns() {
+        installationCreated(ProvisioningListener.AccountType.ORGANIZATION);
+
+        ScheduledLocks.free(jdbc, GitHubPendingInstallationJob.class, "decidePending");
+        pendingInstallations.decidePending();
+
+        assertUnchangedAndWithoutWorkspace();
+        verify(appTokens, never()).installation(installationId);
     }
 
     @Test

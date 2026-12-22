@@ -19,7 +19,7 @@ public record GitHubInstallationClaimDTO(
         AWAITING_APPROVAL,
         /** An instance admin declined the installation. An instance admin can still adopt it. */
         DECLINED,
-        /** The installation webhook creates the workspace; it has not arrived yet. */
+        /** The workspace follows without an admin: after the webhook, or when nobody is connecting to GitHub any more. */
         SETTING_UP,
     }
 }

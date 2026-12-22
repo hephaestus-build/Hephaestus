@@ -376,6 +376,7 @@ de.tum.cit.aet.hephaestus.work.itemevent.QuietWindowCloser
 de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateNonceCleanupJob.cleanupExpired()
 de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateNonceRepository.deleteByIssuedAtBefore(java.time.Instant)
 de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateNonceRepository.existsById(java.lang.String)
+de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateNonceRepository.existsByKindAndIssuedAtAfter(java.lang.String, java.time.Instant)
 de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository.completeActiveJob(long, de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus, java.lang.String, java.lang.Integer, java.lang.Integer, java.util.Map, java.util.Collection)
 de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository.findAbandoned(long)
 de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository.findCancelFlags(java.util.Collection)
@@ -395,6 +396,7 @@ de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubWebhookRedelivery
 de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubWebhookRedeliveryPositionRepository
 de.tum.cit.aet.hephaestus.connections.scm.github.installation.adoption.GitHubInstallationAdoptionService
 de.tum.cit.aet.hephaestus.connections.scm.github.installation.adoption.GitHubInstallationRequestRepository
+de.tum.cit.aet.hephaestus.connections.scm.github.installation.adoption.GitHubPendingInstallationJob.decidePending()
 de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository.findPersonSourceIds(long, java.lang.String, java.lang.String)
 de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookRegistrar.healRoutes()
 de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler.catchUp()

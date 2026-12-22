@@ -97,6 +97,8 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        // An attempt that an earlier test left open would hold a new installation back.
+        jdbc.update("DELETE FROM oauth_state_nonce WHERE kind = 'GITHUB'");
         providerId = Objects.requireNonNull(
                 IdentityProviderFixtures.gitHub(identityProviders).getId());
     }

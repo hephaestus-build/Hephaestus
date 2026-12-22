@@ -145,6 +145,8 @@ class GitHubUninstallProviderRemovalIntegrationTest extends BaseIntegrationTest 
 
     @BeforeEach
     void setUp() {
+        // An attempt that an earlier test left open would hold a new installation back.
+        jdbc.update("DELETE FROM oauth_state_nonce WHERE kind = 'GITHUB'");
         if (identityProviders
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .isEmpty()) {

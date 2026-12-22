@@ -135,6 +135,16 @@ Under `ADMIN_ONLY`, **GitHub installations** lists each new installation:
 - **Decline** keeps the installation in the list.
   An instance admin can adopt it later.
 
+Under `SELF_SERVICE`, a new installation also waits while someone connects a workspace to GitHub.
+GitHub does not say whether the installation is theirs.
+This applies to the whole instance.
+During the wait, **GitHub installations** lists the installation as **Waiting for a connection**.
+
+If the person finishes, their workspace gets the installation, and Hephaestus creates no second workspace.
+If the person stops, the wait ends without an action, about 17 minutes after they started.
+Hephaestus then creates the workspace.
+Each person who starts to connect in the meantime makes the wait longer.
+
 Under both values, a new installation waits if an admin disconnected GitHub from the workspace of the same GitHub account.
 An admin of that workspace can connect GitHub again there.
 If GitHub does not return to Hephaestus, uninstall the App on GitHub and then connect again.

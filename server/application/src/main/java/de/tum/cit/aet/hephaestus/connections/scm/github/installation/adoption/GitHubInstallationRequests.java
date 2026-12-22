@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.oauth.OpenConnectAttempts;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.AccountType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
@@ -26,9 +27,10 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Decides whether a GitHub App installation without a workspace may get one now, and records it for an instance
- * admin when it may not. Under {@code ADMIN_ONLY} only an instance admin's adoption creates a workspace. It
- * also records which workspace uses an installation, and decides whether an installation waits for a person to connect
+ * Decides whether a GitHub App installation without a workspace may get one now, and records it when it may not. Under
+ * {@code ADMIN_ONLY} only an instance admin's adoption creates a workspace. While someone connects a workspace to GitHub,
+ * the installation can be theirs, so it waits for their callback or for {@link GitHubPendingInstallationJob}. It also
+ * records which workspace uses an installation, and decides whether an installation waits for a person to connect
  * it again.
  */
 @Service
@@ -46,6 +48,7 @@ public class GitHubInstallationRequests {
     private final WorkspaceSummaryQuery workspaces;
     private final WorkspaceClosing closing;
     private final ConnectionQueries connections;
+    private final OpenConnectAttempts attempts;
 
     public GitHubInstallationRequests(
             GitHubInstallationRequestRepository requests,
@@ -55,7 +58,8 @@ public class GitHubInstallationRequests {
             PersonDataCopyFence copies,
             WorkspaceSummaryQuery workspaces,
             WorkspaceClosing closing,
-            ConnectionQueries connections) {
+            ConnectionQueries connections,
+            OpenConnectAttempts attempts) {
         this.requests = requests;
         this.workspaceProperties = workspaceProperties;
         this.providers = providers;
@@ -64,11 +68,20 @@ public class GitHubInstallationRequests {
         this.workspaces = workspaces;
         this.closing = closing;
         this.connections = connections;
+        this.attempts = attempts;
     }
 
     /** Whether a new installation waits for an instance admin instead of creating its workspace. */
     public boolean requiresApproval() {
         return workspaceProperties.creationPolicy() == WorkspaceProperties.CreationPolicy.ADMIN_ONLY;
+    }
+
+    /**
+     * Whether no installation gets a workspace now without a person: an instance admin decides, or someone is connecting
+     * a workspace to GitHub and the installation can be theirs.
+     */
+    public boolean awaitsDecision() {
+        return requiresApproval() || attempts.exist(IntegrationKind.GITHUB);
     }
 
     /** Whether the workspace's connection to the installation waits for a person to connect it again. */
