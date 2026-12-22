@@ -274,11 +274,10 @@ class SetupReviewRequestsIntegrationTest extends ScanEndToEndFixtures {
         var upstream = upstream(Map.of("src/Main.java", "class Main {}\n"));
         repositoryPractice(upstream.workspace(), "merge-rule");
 
-        assertThatThrownBy(() -> scan(upstream, false))
-                .isInstanceOfSatisfying(ReviewRequestRejected.class, refusal -> {
-                    assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.ITEM_INELIGIBLE);
-                    assertThat(refusal.eventReason()).isEqualTo(ReviewRequestReason.NO_ACTIVE_PRACTICE);
-                });
+        assertThatThrownBy(() -> scan(upstream, false)).isInstanceOfSatisfying(ReviewRequestRejected.class, refusal -> {
+            assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.ITEM_INELIGIBLE);
+            assertThat(refusal.eventReason()).isEqualTo(ReviewRequestReason.NO_ACTIVE_PRACTICE);
+        });
     }
 
     @Test

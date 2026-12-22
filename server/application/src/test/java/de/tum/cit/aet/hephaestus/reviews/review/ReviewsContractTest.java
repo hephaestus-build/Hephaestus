@@ -191,10 +191,7 @@ class ReviewsContractTest {
                 "aaaa0000-0000-4000-8000-000000000012",
                 ReviewOrigin.SCHEDULE,
                 ReviewStatus.PARTIAL,
-                new ReviewChangeDTO(
-                        requested.summary().id(),
-                        ReviewDifference.SAME,
-                        ReviewDifference.SAME));
+                new ReviewChangeDTO(requested.summary().id(), ReviewDifference.SAME, ReviewDifference.SAME));
         Map<String, Object> reviews = new LinkedHashMap<>();
         reviews.put("repositoryCommitRequest", requested);
         reviews.put("repositoryCommitSchedule", scheduled);
@@ -208,9 +205,7 @@ class ReviewsContractTest {
                         NEXT_VERSION,
                         3,
                         new ReviewChangeDTO(
-                                submitted.summary().id(),
-                                ReviewDifference.CHANGED,
-                                ReviewDifference.SAME)));
+                                submitted.summary().id(), ReviewDifference.CHANGED, ReviewDifference.SAME)));
         Map<String, Object> contract = new LinkedHashMap<>();
         reviews.put("itemRevisionOlder", olderItemReview());
         reviews.put("submittedVersionHidden", notShown(submitted, ReviewContentState.HIDDEN));
@@ -221,10 +216,7 @@ class ReviewsContractTest {
                 ReviewOrigin.REQUEST,
                 NEXT_VERSION,
                 3,
-                new ReviewChangeDTO(
-                        submitted.summary().id(),
-                        ReviewDifference.CHANGED,
-                        ReviewDifference.SAME));
+                new ReviewChangeDTO(submitted.summary().id(), ReviewDifference.CHANGED, ReviewDifference.SAME));
         reviews.put("submittedVersionNextRequest", next);
         reviews.put("submittedVersionRefused", refusedReview());
         contract.put("reviews", reviews);
@@ -382,8 +374,7 @@ class ReviewsContractTest {
                 s.reviewedVersion(),
                 ReviewSummaryQueryService.coverage(practices),
                 null);
-        return new ReviewCase(
-                summary, detailOf(summary, new ReviewUsageDTO(null, true, false, 0, 0, 0, List.of())));
+        return new ReviewCase(summary, detailOf(summary, new ReviewUsageDTO(null, true, false, 0, 0, 0, List.of())));
     }
 
     /** An event review of a pull request that no setup started. */
@@ -521,12 +512,10 @@ class ReviewsContractTest {
                 ReviewSummaryQueryService.coverage(practices),
                 change);
         return new ReviewCase(
-                summary,
-                detailOf(summary, new ReviewUsageDTO("0.42", true, false, 12, 48_000, 3_200, List.of())));
+                summary, detailOf(summary, new ReviewUsageDTO("0.42", true, false, 12, 48_000, 3_200, List.of())));
     }
 
-    private static ReviewDetailDTO detailOf(
-            ReviewSummaryDTO summary, ReviewUsageDTO usage) {
+    private static ReviewDetailDTO detailOf(ReviewSummaryDTO summary, ReviewUsageDTO usage) {
         return new ReviewDetailDTO(
                 summary.id(),
                 summary.contentState(),

@@ -21986,6 +21986,8 @@ components:
       - status
     AccountStatus:
       type: string
+      description: "Extensible enum: a client accepts a value that the examples do\
+        \ not name."
       examples:
       - UNCLAIMED
       - ACTIVE
@@ -32857,7 +32859,9 @@ components:
           type: string
         provider:
           type: string
-          enum:
+          description: "Extensible enum: a client accepts a value that the examples\
+            \ do not name."
+          examples:
           - GITHUB
           - GITLAB
           - SLACK
@@ -35027,7 +35031,8 @@ components:
       - reviewId
     ReviewContentState:
       type: string
-      description: "What this read shows of the review's content. HIDDEN: an administrator\
+      description: "Extensible enum: a client accepts a value that the examples do\
+        \ not name. What this read shows of the review's content. HIDDEN: an administrator\
         \ outside the team sees the review's setup, status, cost, and coverage by\
         \ process state. Each of its times is the start of its UTC day, and a list\
         \ sorts and filters it by that day. UNAVAILABLE: the submitted version that\
@@ -37049,6 +37054,8 @@ components:
       - running
     ReviewStopReason:
       type: string
+      description: "Extensible enum: a client accepts a value that the examples do\
+        \ not name."
       examples:
       - TIMED_OUT
       - EXECUTION_FAILED
@@ -37893,9 +37900,11 @@ components:
         requestedBy:
           anyOf:
           - $ref: "#/components/schemas/AccountRef"
-            description: Who requested the review; null for a recurring check
+            description: "Who requested the review; null for a recurring check, and\
+              \ after the erasure of the person who requested it"
           - type: "null"
-          description: Who requested the review; null for a recurring check
+          description: "Who requested the review; null for a recurring check, and\
+            \ after the erasure of the person who requested it"
         reviewId:
           type: string
           format: uuid

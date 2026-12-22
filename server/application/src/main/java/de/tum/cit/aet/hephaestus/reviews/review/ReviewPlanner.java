@@ -112,7 +112,8 @@ class ReviewPlanner {
                     .filter(p -> {
                         var d = json.convertValue(p.current().definition(), PracticeDefinition.class);
                         if (d.reviewedBy().by() != ReviewedByKind.HEPHAESTUS) return false;
-                        // A practice reviews the files that its scan lists, or the repository itself (ADR 0167 decision 5).
+                        // A practice reviews the files that its scan lists, or the repository itself (ADR 0167 decision
+                        // 5).
                         return d.scan() != null || items.isScanScope(p.kind());
                     })
                     .filter(p -> request.practiceIds().isEmpty()

@@ -22,10 +22,10 @@ import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
-import de.tum.cit.aet.hephaestus.reviews.scan.ScanBudget;
-import de.tum.cit.aet.hephaestus.reviews.scan.ScanDriver;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanMembershipQueries;
 import de.tum.cit.aet.hephaestus.reviews.review.setup.SetupReviewRequests;
+import de.tum.cit.aet.hephaestus.reviews.scan.ScanBudget;
+import de.tum.cit.aet.hephaestus.reviews.scan.ScanDriver;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanExportService;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportItemsService;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.ScanReportItemDTO;
@@ -376,17 +376,16 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
     protected Scan scan(Upstream upstream, boolean reuse, BigDecimal budgetUsd, Practice... selected) {
         long workspace = upstream.workspace().getId();
         var id = reviewService.request(ReviewRequest.builder()
-                        .workspaceId(workspace)
-                        .itemId(upstream.repository().itemId())
-                        .kind(ReviewKind.SCAN)
-                        .origin(ReviewOrigin.REQUEST)
-                        .requestedById(accountId(upstream.admin()))
-                        .budgetUsd(budgetUsd)
-                        .requestKey(UUID.randomUUID())
-                        .practiceIds(
-                                Arrays.stream(selected).map(Practice::getId).toList())
-                        .reuse(reuse)
-                        .build());
+                .workspaceId(workspace)
+                .itemId(upstream.repository().itemId())
+                .kind(ReviewKind.SCAN)
+                .origin(ReviewOrigin.REQUEST)
+                .requestedById(accountId(upstream.admin()))
+                .budgetUsd(budgetUsd)
+                .requestKey(UUID.randomUUID())
+                .practiceIds(Arrays.stream(selected).map(Practice::getId).toList())
+                .reuse(reuse)
+                .build());
         return new Scan(workspace, id);
     }
 

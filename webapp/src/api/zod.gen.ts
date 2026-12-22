@@ -9,6 +9,9 @@ export const zAboutRole = z.string();
 
 export const zAccountAppRole = z.enum(["USER", "APP_ADMIN"]);
 
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
 export const zAccountStatus = z.string();
 
 export const zAccountType = z.enum(["ORG", "USER"]);
@@ -3789,7 +3792,7 @@ export const zProviderIdentityRef = z.object({
 	avatarUrl: z.string().optional(),
 	displayName: z.string().optional(),
 	login: z.string().optional(),
-	provider: z.enum(["GITHUB", "GITLAB", "SLACK", "OUTLINE", "FIGMA"]),
+	provider: z.string(),
 });
 
 export const zAccountRef = z.object({
@@ -4794,7 +4797,7 @@ export const zReviewBucket = z.object({
 export const zReviewCadence = z.enum(["DAILY", "WEEKLY"]);
 
 /**
- * What this read shows of the review's content. HIDDEN: an administrator outside the team sees the review's setup, status, cost, and coverage by process state. Each of its times is the start of its UTC day, and a list sorts and filters it by that day. UNAVAILABLE: the submitted version that the review read is no longer available, so no evidence, outcome or count is shown. In both, practices is empty and results is null.
+ * Extensible enum: a client accepts a value that the examples do not name. What this read shows of the review's content. HIDDEN: an administrator outside the team sees the review's setup, status, cost, and coverage by process state. Each of its times is the start of its UTC day, and a list sorts and filters it by that day. UNAVAILABLE: the submitted version that the review read is no longer available, so no evidence, outcome or count is shown. In both, practices is empty and results is null.
  */
 export const zReviewContentState = z.string();
 
@@ -5457,6 +5460,9 @@ export const zReviewStatusCounts = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
 export const zReviewStopReason = z.string();
 
 /**

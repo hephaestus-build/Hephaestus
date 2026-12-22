@@ -53,8 +53,7 @@ class SetupReviewChangeIntegrationTest extends ScanEndToEndFixtures {
 
         assertThat(summary(first, accountId(upstream.admin())).change()).isNull();
         assertThat(summary(second, accountId(upstream.admin())).change())
-                .isEqualTo(new ReviewChangeDTO(
-                        first.id(), ReviewDifference.SAME, ReviewDifference.SAME));
+                .isEqualTo(new ReviewChangeDTO(first.id(), ReviewDifference.SAME, ReviewDifference.SAME));
         // The baseline fields of SARIF, before the harness normalises them.
         var before = mapper.readTree(rawSarif(first)).path("runs").path(0);
         var after = mapper.readTree(rawSarif(second)).path("runs").path(0);
@@ -83,8 +82,7 @@ class SetupReviewChangeIntegrationTest extends ScanEndToEndFixtures {
         var second = closed(upstream, setup);
 
         assertThat(summary(second, accountId(upstream.admin())).change())
-                .isEqualTo(new ReviewChangeDTO(
-                        first.id(), ReviewDifference.CHANGED, ReviewDifference.SAME));
+                .isEqualTo(new ReviewChangeDTO(first.id(), ReviewDifference.CHANGED, ReviewDifference.SAME));
     }
 
     @Test
@@ -102,11 +100,9 @@ class SetupReviewChangeIntegrationTest extends ScanEndToEndFixtures {
         var stricter = closed(upstream, setup);
 
         assertThat(summary(guided, accountId(upstream.admin())).change())
-                .isEqualTo(new ReviewChangeDTO(
-                        first.id(), ReviewDifference.SAME, ReviewDifference.CHANGED));
+                .isEqualTo(new ReviewChangeDTO(first.id(), ReviewDifference.SAME, ReviewDifference.CHANGED));
         assertThat(summary(stricter, accountId(upstream.admin())).change())
-                .isEqualTo(new ReviewChangeDTO(
-                        guided.id(), ReviewDifference.SAME, ReviewDifference.CHANGED));
+                .isEqualTo(new ReviewChangeDTO(guided.id(), ReviewDifference.SAME, ReviewDifference.CHANGED));
     }
 
     @Test
@@ -121,8 +117,7 @@ class SetupReviewChangeIntegrationTest extends ScanEndToEndFixtures {
             assertThat(coverage.counts().notReviewed()).isEqualTo(1);
         });
         assertThat(summary.change())
-                .isEqualTo(new ReviewChangeDTO(
-                        cut.first().id(), ReviewDifference.CHANGED, ReviewDifference.SAME));
+                .isEqualTo(new ReviewChangeDTO(cut.first().id(), ReviewDifference.CHANGED, ReviewDifference.SAME));
         assertThat(items(cut.second()))
                 .map(item -> mapper.<JsonNode>valueToTree(item))
                 .anySatisfy(item -> {

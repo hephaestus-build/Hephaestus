@@ -84,6 +84,7 @@ export const AccountRefSchema = {
 
 export const AccountStatusSchema = {
 	type: "string",
+	description: "Extensible enum: a client accepts a value that the examples do not name.",
 	examples: ["UNCLAIMED", "ACTIVE", "BLOCKED", "DELETING", "DELETED"],
 } as const;
 
@@ -13003,7 +13004,8 @@ export const ProviderIdentityRefSchema = {
 		},
 		provider: {
 			type: "string",
-			enum: ["GITHUB", "GITLAB", "SLACK", "OUTLINE", "FIGMA"],
+			description: "Extensible enum: a client accepts a value that the examples do not name.",
+			examples: ["GITHUB", "GITLAB", "SLACK", "OUTLINE", "FIGMA"],
 		},
 	},
 	required: ["provider"],
@@ -15621,7 +15623,7 @@ export const ReviewComparisonSchema = {
 export const ReviewContentStateSchema = {
 	type: "string",
 	description:
-		"What this read shows of the review's content. HIDDEN: an administrator outside the team sees the review's setup, status, cost, and coverage by process state. Each of its times is the start of its UTC day, and a list sorts and filters it by that day. UNAVAILABLE: the submitted version that the review read is no longer available, so no evidence, outcome or count is shown. In both, practices is empty and results is null.",
+		"Extensible enum: a client accepts a value that the examples do not name. What this read shows of the review's content. HIDDEN: an administrator outside the team sees the review's setup, status, cost, and coverage by process state. Each of its times is the start of its UTC day, and a list sorts and filters it by that day. UNAVAILABLE: the submitted version that the review read is no longer available, so no evidence, outcome or count is shown. In both, practices is empty and results is null.",
 	examples: ["SHOWN", "HIDDEN", "UNAVAILABLE"],
 } as const;
 
@@ -18082,6 +18084,7 @@ export const ReviewStatusCountsSchema = {
 
 export const ReviewStopReasonSchema = {
 	type: "string",
+	description: "Extensible enum: a client accepts a value that the examples do not name.",
 	examples: [
 		"TIMED_OUT",
 		"EXECUTION_FAILED",
@@ -19153,13 +19156,15 @@ export const ScanReportSchema = {
 			anyOf: [
 				{
 					$ref: "#/components/schemas/AccountRef",
-					description: "Who requested the review; null for a recurring check",
+					description:
+						"Who requested the review; null for a recurring check, and after the erasure of the person who requested it",
 				},
 				{
 					type: "null",
 				},
 			],
-			description: "Who requested the review; null for a recurring check",
+			description:
+				"Who requested the review; null for a recurring check, and after the erasure of the person who requested it",
 		},
 		reviewId: {
 			type: "string",

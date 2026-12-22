@@ -9,12 +9,12 @@ import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExportService;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.AccountExportController;
-import de.tum.cit.aet.hephaestus.reviews.scan.RepositoryReviewController;
-import de.tum.cit.aet.hephaestus.reviews.scan.ScanExportService;
-import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportQueryService;
-import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportItemsService;
-import de.tum.cit.aet.hephaestus.reviews.scan.RepositoryReviewRequestService;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRequestedDTO;
+import de.tum.cit.aet.hephaestus.reviews.scan.RepositoryReviewController;
+import de.tum.cit.aet.hephaestus.reviews.scan.RepositoryReviewRequestService;
+import de.tum.cit.aet.hephaestus.reviews.scan.ScanExportService;
+import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportItemsService;
+import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportQueryService;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.RepositoryReviewRequestDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -93,7 +93,8 @@ class PublicAsyncLocationTest extends BaseUnitTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
         assertThat(response.getHeaders().getLocation())
-                .isEqualTo(URI.create("https://public.example.test/api/workspaces/workspace/practices/reviews/" + review));
+                .isEqualTo(
+                        URI.create("https://public.example.test/api/workspaces/workspace/practices/reviews/" + review));
         assertThat(response.getBody()).isEqualTo(new ReviewRequestedDTO(review));
     }
 

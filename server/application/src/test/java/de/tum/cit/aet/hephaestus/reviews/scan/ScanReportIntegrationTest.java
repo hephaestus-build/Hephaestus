@@ -37,7 +37,6 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeQueryAdapter;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
-import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
@@ -61,6 +60,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.JudgedScanReportItemDTO;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.ReusedScanReportItemDTO;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.ScanReportProblemDTO;
+import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.Comparison;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
@@ -343,10 +343,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         assertThat(scanJson(root + scan.getId() + "/report/items").get("content"))
                 .as("the team scan's items")
                 .isNotEmpty();
-        ownerGet(root + scan.getId() + "/report/problems")
-                .expectStatus()
-                .isOk()
-                .expectBody(Void.class);
+        ownerGet(root + scan.getId() + "/report/problems").expectStatus().isOk().expectBody(Void.class);
         // The export passes the guard first; this fixture's repository has no source, so it then answers 409, not 404.
         ownerGet(root + scan.getId() + "/report/sarif")
                 .expectStatus()
@@ -1320,8 +1317,7 @@ class ScanReportIntegrationTest extends BaseIntegrationTest {
         assertThat(summary.reviewedVersion()).isNull();
         // The same practice of the same commit as the scan it compares with.
         assertThat(summary.change())
-                .isEqualTo(new ReviewChangeDTO(
-                        original.getId(), ReviewDifference.SAME, ReviewDifference.SAME));
+                .isEqualTo(new ReviewChangeDTO(original.getId(), ReviewDifference.SAME, ReviewDifference.SAME));
         assertThat(summary.practices()).extracting(ReviewPracticeDTO::level).containsOnly(PracticeLevel.MEMBER);
         // The one planned pair is reviewed, and it is the reused one.
         assertThat(summary.coverage())
