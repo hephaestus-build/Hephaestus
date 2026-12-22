@@ -6,12 +6,14 @@ import type { TeamVersionContent } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { deferred, nextFrame } from "@/test/async";
 import { ROUTE_RENDER_WAIT, loadRouteCode, renderRouteAtWithRouter } from "@/test/router-harness";
 
 const TEAM = "7a000000-0000-4000-8000-000000000001";
 const VERSION = "3b000000-0000-4000-8000-000000000001";
 const SNAPSHOT = "5a000000-0000-4000-8000-000000000001";
 const OTHER_SNAPSHOT = "5a000000-0000-4000-8000-000000000002";
+const CITED_PLACE = `?element=${encodeURIComponent(`${OTHER_SNAPSHOT}:12:40`)}`;
 const PAGE = `/w/acme/team-projects/${TEAM}/versions/${VERSION}`;
 const READ = `*/workspaces/acme/team-projects/${TEAM}/versions/${VERSION}`;
 
@@ -73,7 +75,7 @@ describe("one submitted version", () => {
 			scrolledTo.push(this.textContent);
 		});
 		onTestFinished(() => scroll.mockRestore());
-		renderRouteAtWithRouter(`${PAGE}?element=${encodeURIComponent(`${OTHER_SNAPSHOT}:12:40`)}`);
+		renderRouteAtWithRouter(`${PAGE}${CITED_PLACE}`);
 
 		await screen.findByRole(
 			"heading",
@@ -85,6 +87,42 @@ describe("one submitted version", () => {
 		await waitFor(() => expect(document.activeElement).toBe(cited));
 		expect(scrolledTo).toStrictEqual(["Linked placeAsk the depot"]);
 		screen.getByText("Ask the kiosk");
+	});
+
+	it("leaves focus where the reader put it while the version loaded", async () => {
+		const loaded = deferred();
+		server.use(
+			http.get(READ, async () => {
+				await loaded.promise;
+				return HttpResponse.json(content);
+			}),
+		);
+		renderRouteAtWithRouter(`${PAGE}${CITED_PLACE}`);
+		const teamLink = await screen.findByRole(
+			"link",
+			{ name: "Back to the team" },
+			ROUTE_RENDER_WAIT,
+		);
+		teamLink.focus();
+		loaded.resolve();
+
+		await screen.findByText("Linked place", {}, ROUTE_RENDER_WAIT);
+		await nextFrame();
+		expect(document.activeElement).toBe(teamLink);
+	});
+
+	it("does not move focus to a cited place that the restored scroll position left off screen", async ({
+		onTestFinished,
+	}) => {
+		const place = vi
+			.spyOn(Element.prototype, "getBoundingClientRect")
+			.mockReturnValue(new DOMRect(0, window.innerHeight + 100, 300, 40));
+		onTestFinished(() => place.mockRestore());
+		renderRouteAtWithRouter(`${PAGE}${CITED_PLACE}`);
+
+		const label = await screen.findByText("Linked place", {}, ROUTE_RENDER_WAIT);
+		await nextFrame();
+		expect(document.activeElement).not.toBe(label.closest("[role=listitem]"));
 	});
 
 	it("says what the capture left out, over both snapshots", async () => {

@@ -78,13 +78,18 @@ function leftOutText(leftOut: readonly LeftOutContent[]): string {
 	);
 }
 
+function isOnScreen(element: HTMLElement) {
+	const { top, bottom } = element.getBoundingClientRect();
+	return bottom >= 0 && top <= window.innerHeight;
+}
+
 function goToCited(element: HTMLElement | null) {
 	if (element === null) {
 		return;
 	}
-	element.scrollIntoView({ block: "center" });
-	// Following the citation removed its link, so focus fell to the page. A reader who has moved on keeps their focus.
-	keepFocus(() => element);
+	element.scrollIntoView({ behavior: "instant", block: "center" });
+	// On Back, the router restores the reader's scroll position after this. Focus on a place off screen would undo it.
+	keepFocus(() => (isOnScreen(element) ? element : undefined));
 }
 
 /** One submitted version as it was captured. It never changes, and it is read-only. */
