@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.spi.SubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.connections.spi.SubjectParser;
 import de.tum.cit.aet.hephaestus.connections.spi.WebhookSignatureVerifier;
-import de.tum.cit.aet.hephaestus.connections.webhook.IntegrationKindRouting;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.framework.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.framework.ItemDescriptorRegistry;
@@ -50,14 +49,13 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
     void declaredCapabilityWithoutItsBeanFailsLoud() {
         IntegrationManifestRegistry registry = new IntegrationManifestRegistry(
                 List.of(manifest(IntegrationKind.GITHUB, Set.of(Capability.WEBHOOK_INGEST))));
-        // Universal beans present, but no WebhookSignatureVerifier backing the WEBHOOK_INGEST
-        // claim.
+        // Universal beans present, but neither a WebhookSignatureVerifier nor a controller of its own.
         IntegrationFrameworkBootstrap bootstrap =
                 bootstrap(registry, List.of(credentialProvider(IntegrationKind.GITHUB)));
 
         assertThatThrownBy(bootstrap::validate)
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("WebhookSignatureVerifier");
+                .hasMessageContaining("GITHUB declares WEBHOOK_INGEST, but 0 beans implement it, not one");
     }
 
     @Test
@@ -76,7 +74,9 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
                 List.of(manifest(IntegrationKind.GITLAB, Set.of(Capability.TOKEN_REFRESH))));
         var bootstrap = bootstrap(
                 registry,
-                List.of(renewsTokens(IntegrationKind.GITLAB), renewsTokens(IntegrationKind.GITLAB)),
+                List.of(
+                        implementation(IntegrationKind.GITLAB, Capability.TOKEN_REFRESH),
+                        implementation(IntegrationKind.GITLAB, Capability.TOKEN_REFRESH)),
                 List.of(),
                 List.of(),
                 List.of(),
@@ -104,7 +104,7 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
         var registry = new IntegrationManifestRegistry(List.of(manifest(IntegrationKind.GITLAB, Set.of())));
         var bootstrap = bootstrap(
                 registry,
-                List.of(renewsTokens(IntegrationKind.GITLAB)),
+                List.of(implementation(IntegrationKind.GITLAB, Capability.TOKEN_REFRESH)),
                 List.of(),
                 List.of(),
                 List.of(),
@@ -119,15 +119,34 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
     void webhookIngestDoesNotRequireASeparateSecretSourceBean() {
         IntegrationManifestRegistry registry = new IntegrationManifestRegistry(
                 List.of(manifest(IntegrationKind.SLACK, Set.of(Capability.WEBHOOK_INGEST))));
+        var verifier = webhookSignatureVerifier(IntegrationKind.SLACK);
         IntegrationFrameworkBootstrap bootstrap = bootstrap(
                 registry,
-                List.of(),
+                List.of(verifier),
                 List.of(subjectParser(IntegrationKind.SLACK)),
-                List.of(webhookSignatureVerifier(IntegrationKind.SLACK)),
+                List.of(verifier),
                 List.of(subjectKeyDeriver(IntegrationKind.SLACK)),
                 List.of(credentialProvider(IntegrationKind.SLACK)));
 
         assertThatCode(bootstrap::validate).doesNotThrowAnyException();
+    }
+
+    @Test
+    void shouldRefuseAVerifierOfTheSharedAddressWhenNothingDerivesItsSubjects() {
+        var registry = new IntegrationManifestRegistry(
+                List.of(manifest(IntegrationKind.SLACK, Set.of(Capability.WEBHOOK_INGEST))));
+        var verifier = webhookSignatureVerifier(IntegrationKind.SLACK);
+        var bootstrap = bootstrap(
+                registry,
+                List.of(verifier),
+                List.of(subjectParser(IntegrationKind.SLACK)),
+                List.of(verifier),
+                List.of(),
+                List.of(credentialProvider(IntegrationKind.SLACK)));
+
+        assertThatThrownBy(bootstrap::validate)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("SLACK receives deliveries on the shared address, but has no SubjectKeyDeriver");
     }
 
     @ParameterizedTest
@@ -140,7 +159,7 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
                 new IntegrationManifestRegistry(List.of(manifest(kind, Set.of(Capability.WEBHOOK_INGEST))));
         IntegrationFrameworkBootstrap bootstrap = bootstrap(
                 registry,
-                List.of(),
+                List.of(implementation(kind, Capability.WEBHOOK_INGEST)),
                 List.of(subjectParser(kind)),
                 List.of(),
                 List.of(),
@@ -173,8 +192,7 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
                 // below contributes nothing to review, so the review contract has nothing to say
                 // about them.
                 new ReviewContractValidator(
-                        new ItemDescriptorRegistry(List.of()), new IntegrationMessageHandlerRegistry(List.of())),
-                new IntegrationKindRouting());
+                        new ItemDescriptorRegistry(List.of()), new IntegrationMessageHandlerRegistry(List.of())));
     }
 
     private static IntegrationManifest manifest(IntegrationKind kind, Set<Capability> capabilities) {
@@ -248,7 +266,7 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
         };
     }
 
-    private static CapabilityImplementation renewsTokens(IntegrationKind kind) {
+    private static CapabilityImplementation implementation(IntegrationKind kind, Capability capability) {
         return new CapabilityImplementation() {
             @Override
             public IntegrationKind kind() {
@@ -257,7 +275,7 @@ class IntegrationFrameworkBootstrapTest extends BaseUnitTest {
 
             @Override
             public Capability capability() {
-                return Capability.TOKEN_REFRESH;
+                return capability;
             }
         };
     }

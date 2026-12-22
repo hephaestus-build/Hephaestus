@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.CredentialBundle;
 import java.net.URI;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
@@ -27,21 +26,6 @@ public interface ConnectionStrategy extends CapabilityImplementation {
      * Validate the request and return a redirect or the result of an inline credential check.
      */
     ConnectInitiation initiate(InitiateRequest request);
-
-    /**
-     * Complete a redirect-style flow: the vendor sent the user back via
-     * callback with code/state/etc.
-     */
-    ConnectFinalization finalizeConnect(IntegrationRef ref, Map<String, String> callbackParams);
-
-    /**
-     * Where a callback carrying no state goes when it is the provider ending a flow started on its own site rather
-     * than from a workspace: a path in the application, such as {@code /} for home. It connects nothing, so the
-     * callback sends the person there instead of reporting a failure. Empty when the callback is not one.
-     */
-    default Optional<String> providerInitiatedLanding(Map<String, String> callbackParams) {
-        return Optional.empty();
-    }
 
     /**
      * Erases the data this integration mirrored into the workspace. Joins the caller's transaction and

@@ -1,6 +1,6 @@
 /**
  * Vendor OAuth callback ingress. Validates HMAC-signed {@code state} and hands off to
- * the per-kind {@code ConnectionStrategy.finalizeConnect}.
+ * the per-kind {@code RedirectConnectionStrategy.finalizeConnect}.
  */
 @org.springframework.modulith.NamedInterface("oauth")
 @org.jspecify.annotations.NullMarked

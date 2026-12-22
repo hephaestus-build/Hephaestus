@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService.Transi
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthBrowserBinding;
 import de.tum.cit.aet.hephaestus.connections.oauth.state.OAuthStateProperties;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.InstallationCredential;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy.ConnectInitiation;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
@@ -408,12 +407,6 @@ class ConnectionControllerTest extends BaseUnitTest {
                 throw new IllegalStateException("test forgot to set nextInitiation for " + kind);
             }
             return nextInitiation;
-        }
-
-        @Override
-        public ConnectFinalization finalizeConnect(@Nullable IntegrationRef ref, Map<String, String> callbackParams) {
-            return new ConnectFinalization.Completed(
-                    "unused-instance-key", new InstallationCredential(0L, "unused"), null);
         }
 
         @Override

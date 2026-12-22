@@ -261,7 +261,6 @@ de.tum.cit.aet.hephaestus.connections.outline.client.OutlineApiClient is a Sprin
 de.tum.cit.aet.hephaestus.connections.outline.client.OutlineClientConfig is a Spring bean
 de.tum.cit.aet.hephaestus.connections.outline.client.OutlineRateLimitTracker is a Spring bean
 de.tum.cit.aet.hephaestus.connections.outline.client.OutlineResilienceConfig is a Spring bean
-de.tum.cit.aet.hephaestus.connections.webhook.IntegrationKindRouting is a Spring bean
 de.tum.cit.aet.hephaestus.connections.webhook.ProviderEventReceiver is a Spring bean
 de.tum.cit.aet.hephaestus.connections.webhook.WebhookHttpConfiguration is a Spring bean
 de.tum.cit.aet.hephaestus.connections.webhook.WebhookIngestPipeline is a Spring bean

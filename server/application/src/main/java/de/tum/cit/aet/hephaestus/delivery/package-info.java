@@ -13,7 +13,6 @@
             "connections::egress",
             "connections::events",
             "connections::spi",
-            "connections::webhook",
             "platform::errors",
             "platform::evaluation",
             "platform::events",

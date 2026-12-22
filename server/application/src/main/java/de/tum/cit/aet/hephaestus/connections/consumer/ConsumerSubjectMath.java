@@ -18,8 +18,6 @@ import org.jspecify.annotations.Nullable;
  * <p>{@link #kindFromSubjectPrefix(String)} is the single source of truth for provider inbox-subject routing. It
  * lists the kinds that publish to provider inbox (GitHub, GitLab, Slack, Outline) and never calls
  * {@link IntegrationKind#valueOf(String)} on subject-derived input.
- *
- * @see de.tum.cit.aet.hephaestus.connections.webhook.IntegrationKindRouting the HTTP-path router
  */
 public final class ConsumerSubjectMath {
 

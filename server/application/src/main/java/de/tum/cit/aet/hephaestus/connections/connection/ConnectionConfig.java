@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import java.net.URI;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -13,6 +14,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -53,6 +55,18 @@ public sealed interface ConnectionConfig
             case ConnectionConfig.FigmaConfig ignored -> null;
             case ConnectionConfig.OutlineConfig c -> c.serverUrl();
         };
+    }
+
+    /** The hosts that a link to this provider may name. A leading dot admits each subdomain. */
+    default Set<String> linkHosts() {
+        var url = configuredUrl();
+        if (url == null || url.isBlank()) return Set.of();
+        try {
+            var host = URI.create(url.trim()).getHost();
+            return host == null ? Set.of() : Set.of(host.toLowerCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            return Set.of();
+        }
     }
 
     default Optional<PersonSourceNamespace> sourceNamespace(IntegrationKind kind) {
@@ -448,6 +462,12 @@ public sealed interface ConnectionConfig
 
         /** Default bounded-retention window for ingested Slack messages, in days. */
         public static final int DEFAULT_RETENTION_DAYS = 30;
+
+        /** Slack gives each team a subdomain. */
+        @Override
+        public Set<String> linkHosts() {
+            return Set.of("slack.com", ".slack.com");
+        }
 
         /** The configured retention window, or {@link #DEFAULT_RETENTION_DAYS} when unset. */
         public int retentionDaysOrDefault() {

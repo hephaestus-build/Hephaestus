@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.connections.scm.gitlab.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.spi.Capability;
+import de.tum.cit.aet.hephaestus.connections.spi.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookIngestPipeline;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
@@ -28,7 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @ConditionalOnServerRole
-public class GitLabConnectionWebhookController {
+public class GitLabConnectionWebhookController implements CapabilityImplementation {
 
     public static final String PATH_PREFIX = "/webhooks/gitlab/connections/";
 
@@ -43,6 +45,16 @@ public class GitLabConnectionWebhookController {
         this.pipeline = pipeline;
         this.credential = credential;
         this.deriver = deriver;
+    }
+
+    @Override
+    public IntegrationKind kind() {
+        return IntegrationKind.GITLAB;
+    }
+
+    @Override
+    public Capability capability() {
+        return Capability.WEBHOOK_INGEST;
     }
 
     @PostMapping(PATH_PREFIX + "{connectionId}/{keyId}/{routeId}")

@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.work.outline.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.handler.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.spi.Capability;
+import de.tum.cit.aet.hephaestus.connections.spi.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.connections.spi.WebhookSignatureVerifier.VerificationResult;
 import de.tum.cit.aet.hephaestus.connections.spi.WebhookSignatureVerifier.WebhookRequest;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookIngestPipeline;
@@ -30,7 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
-public class OutlineWebhookController {
+public class OutlineWebhookController implements CapabilityImplementation {
 
     public static final String PATH_PREFIX = "/webhooks/outline/";
 
@@ -50,6 +52,16 @@ public class OutlineWebhookController {
         this.credential = credential;
         this.verifier = verifier;
         this.deriver = deriver;
+    }
+
+    @Override
+    public IntegrationKind kind() {
+        return IntegrationKind.OUTLINE;
+    }
+
+    @Override
+    public Capability capability() {
+        return Capability.WEBHOOK_INGEST;
     }
 
     @PostMapping(PATH_PREFIX + "{keyId}/{routeId}")

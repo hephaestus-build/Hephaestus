@@ -18,13 +18,13 @@ public interface WorkspaceConnectionSummaries {
     Map<Long, Listing> listings(Collection<Long> workspaceIds);
 
     /**
-     * @param kind the kind of the workspace's active GitHub or GitLab connection, or null without one
+     * @param kind the kind of the workspace's active source-control connection, or null without one
      * @param serverUrl the server of that connection, or null without one
      */
     record Summary(@Nullable IntegrationKind kind, @Nullable String serverUrl) {}
 
     /**
-     * @param sourceKind the kind of the workspace's active GitHub or GitLab connection, or null without one
+     * @param sourceKind the kind of the workspace's active source-control connection, or null without one
      * @param providerHosts hosts of active connections only. Workspaces adds its own addresses.
      */
     record Listing(@Nullable IntegrationKind sourceKind, Set<String> providerHosts) {}

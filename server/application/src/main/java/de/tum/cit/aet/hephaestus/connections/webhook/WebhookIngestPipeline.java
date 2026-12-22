@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -119,6 +120,17 @@ public class WebhookIngestPipeline {
                 UNVERIFIED_REASON);
     }
 
+    /**
+     * The provider that the shared address {@code /webhooks/{path}} serves. The sender writes the path, so it is only
+     * compared with the names of the adapters that verify a delivery there.
+     */
+    public Optional<IntegrationKind> servedAt(String path) {
+        String name = path.toLowerCase(Locale.ROOT);
+        return verifiersByKind.keySet().stream()
+                .filter(kind -> kind.name().toLowerCase(Locale.ROOT).equals(name))
+                .findFirst();
+    }
+
     public ResponseEntity<?> handle(IntegrationKind kind, HttpServletRequest req) throws IOException {
         byte[] body = req.getInputStream().readAllBytes();
         Map<String, String> headers = readHeaders(req);
@@ -128,11 +140,7 @@ public class WebhookIngestPipeline {
     /** Pre-read overload for tests and call sites that already consumed the servlet body. */
     public ResponseEntity<?> handle(IntegrationKind kind, byte[] body, Map<String, String> headers) {
         WebhookSignatureVerifier verifier = verifiersByKind.get(kind);
-        if (verifier == null) {
-            // No verifier wired — kind is allow-listed but not yet implemented.
-            log.warn("No WebhookSignatureVerifier registered for kind={}; rejecting", kind);
-            return problem(HttpStatus.NOT_IMPLEMENTED, "no verifier wired for " + kind);
-        }
+        if (verifier == null) throw new IllegalArgumentException(kind + " has no shared webhook address");
 
         WebhookRequest request = new WebhookRequest(body, headers);
         VerificationResult result;

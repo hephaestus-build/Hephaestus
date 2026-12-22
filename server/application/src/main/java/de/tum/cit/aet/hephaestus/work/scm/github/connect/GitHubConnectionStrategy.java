@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.work.scm.github.connect;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.oauth.state.OAuthStateService;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.spi.RedirectConnectionStrategy;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.github.GitHubProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppUserAuthorizationClient;
@@ -32,7 +32,7 @@ import org.springframework.stereotype.Component;
  */
 @ConditionalOnServerRole
 @Component
-public class GitHubConnectionStrategy implements ConnectionStrategy {
+public class GitHubConnectionStrategy implements RedirectConnectionStrategy {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubConnectionStrategy.class);
 

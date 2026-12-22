@@ -46,6 +46,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.slf4j.LoggerFactory;
@@ -235,14 +236,25 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
                 .count();
     }
 
-    @Test
-    void missingVerifier() {
-        WebhookIngestPipeline pipeline = pipeline(List.of(), List.of(), List.of());
+    /** Figma sends no events today. No shared code names it here, so its adapter alone opens the address. */
+    @ParameterizedTest
+    @ValueSource(strings = {"figma", "FIGMA", "Figma"})
+    void shouldServeTheSharedAddressOfAnyProviderWhenItsAdapterVerifiesDeliveries(String path) {
+        var pipeline = pipeline(
+                List.of(stubVerifier(IntegrationKind.FIGMA, new VerificationResult.Verified())), List.of(), List.of());
 
-        ResponseEntity<?> resp =
-                pipeline.handle(IntegrationKind.SLACK, "{}".getBytes(StandardCharsets.UTF_8), headers());
+        assertThat(pipeline.servedAt(path)).contains(IntegrationKind.FIGMA);
+    }
 
-        assertProblem(resp, HttpStatus.NOT_IMPLEMENTED, "no verifier wired for SLACK");
+    @ParameterizedTest
+    @ValueSource(strings = {"slack", "gitlab", "bitbucket", "../../etc/passwd", "GITHUB; DROP TABLE", ""})
+    void shouldAnswer404WhenNoAdapterVerifiesDeliveriesAtTheSharedAddress(String path) throws IOException {
+        var pipeline = pipeline(
+                List.of(stubVerifier(IntegrationKind.GITHUB, new VerificationResult.Verified())), List.of(), List.of());
+
+        var response = new WebhookController(pipeline).ingest(path, mock(HttpServletRequest.class));
+
+        assertProblem(response, HttpStatus.NOT_FOUND, "unknown integration kind: " + path);
         verify(publisher, never()).receive(any(), any(), any(), any(), any());
     }
 
@@ -481,8 +493,9 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
 
     @Test
     void shouldReturnSafeDetailWhenRequestBodyCannotBeRead() throws IOException {
-        WebhookIngestPipeline pipeline = pipeline(List.of(), List.of(), List.of());
-        WebhookController controller = new WebhookController(pipeline, new IntegrationKindRouting());
+        WebhookIngestPipeline pipeline = pipeline(
+                List.of(stubVerifier(IntegrationKind.GITHUB, new VerificationResult.Verified())), List.of(), List.of());
+        WebhookController controller = new WebhookController(pipeline);
         HttpServletRequest request = mock(HttpServletRequest.class);
         doThrow(new IOException("private request data")).when(request).getInputStream();
 

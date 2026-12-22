@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.FigmaConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitLabConfig;
@@ -48,7 +49,8 @@ class WorkspaceConnectionSummariesAdapterTest extends BaseUnitTest {
                         new WorkspaceConfigRow(
                                 1L,
                                 IntegrationKind.OUTLINE,
-                                new OutlineConfig("https://docs.example.org", null, null, Set.of()))));
+                                new OutlineConfig("https://docs.example.org", null, null, Set.of())),
+                        new WorkspaceConfigRow(2L, IntegrationKind.FIGMA, new FigmaConfig())));
 
         assertThat(adapter.listings(List.of(1L, 2L)))
                 .containsExactlyInAnyOrderEntriesOf(Map.of(

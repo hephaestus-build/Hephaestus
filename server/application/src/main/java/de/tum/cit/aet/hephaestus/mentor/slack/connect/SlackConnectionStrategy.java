@@ -4,10 +4,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.oauth.state.OAuthStateService;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.spi.OAuthExchangeRepair;
 import de.tum.cit.aet.hephaestus.connections.spi.ProviderResourceAdapter;
+import de.tum.cit.aet.hephaestus.connections.spi.RedirectConnectionStrategy;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthClient.OAuthV2Access;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackWorkspaceContentEraser;
@@ -30,7 +30,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true", matchIfMissing = false)
-public class SlackConnectionStrategy implements ConnectionStrategy {
+public class SlackConnectionStrategy implements RedirectConnectionStrategy {
 
     private static final Logger log = LoggerFactory.getLogger(SlackConnectionStrategy.class);
 

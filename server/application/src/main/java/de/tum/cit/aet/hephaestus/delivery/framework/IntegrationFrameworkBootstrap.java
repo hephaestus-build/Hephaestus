@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.connections.spi.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.connections.spi.SubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.connections.spi.SubjectParser;
 import de.tum.cit.aet.hephaestus.connections.spi.WebhookSignatureVerifier;
-import de.tum.cit.aet.hephaestus.connections.webhook.IntegrationKindRouting;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.framework.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.framework.ReviewContractValidator;
@@ -40,7 +39,6 @@ public class IntegrationFrameworkBootstrap {
     private final List<SubjectKeyDeriver> subjectKeyDerivers;
     private final List<ApiCredentialProvider> credentialProviders;
     private final ReviewContractValidator reviewContract;
-    private final IntegrationKindRouting sharedWebhookRoutes;
 
     public IntegrationFrameworkBootstrap(
             IntegrationManifestRegistry manifests,
@@ -49,8 +47,7 @@ public class IntegrationFrameworkBootstrap {
             List<WebhookSignatureVerifier> signatureVerifiers,
             List<SubjectKeyDeriver> subjectKeyDerivers,
             List<ApiCredentialProvider> credentialProviders,
-            ReviewContractValidator reviewContract,
-            IntegrationKindRouting sharedWebhookRoutes) {
+            ReviewContractValidator reviewContract) {
         this.manifests = manifests;
         this.implementations = implementations;
         this.subjectParsers = subjectParsers;
@@ -58,7 +55,6 @@ public class IntegrationFrameworkBootstrap {
         this.subjectKeyDerivers = subjectKeyDerivers;
         this.credentialProviders = credentialProviders;
         this.reviewContract = reviewContract;
-        this.sharedWebhookRoutes = sharedWebhookRoutes;
     }
 
     @PostConstruct
@@ -101,7 +97,6 @@ public class IntegrationFrameworkBootstrap {
 
     private void checkImplemented(IntegrationKind kind, Set<Capability> declared, List<String> violations) {
         for (Capability capability : declared) {
-            if (capability == Capability.WEBHOOK_INGEST) continue;
             // Delivery refuses to choose between two writers, so a second bean stops an action as a missing one does.
             long beans = implementations.stream()
                     .filter(i -> i.kind() == kind && i.capability() == capability)
@@ -117,15 +112,11 @@ public class IntegrationFrameworkBootstrap {
                 && subjectParsers.stream().noneMatch(p -> p.kind() == kind)) {
             violations.add(kind + " receives deliveries, but has no SubjectParser bean");
         }
-        // A kind with its own receiver endpoint (GitLab's and Outline's connection routes) verifies and derives
-        // there: its controller injects what it needs.
-        if (declared.contains(Capability.WEBHOOK_INGEST) && sharedWebhookRoutes.routes(kind)) {
-            if (signatureVerifiers.stream().noneMatch(v -> v.kind() == kind)) {
-                violations.add(kind + " receives deliveries, but has no WebhookSignatureVerifier bean");
-            }
-            if (subjectKeyDerivers.stream().noneMatch(d -> d.kind() == kind)) {
-                violations.add(kind + " receives deliveries, but has no SubjectKeyDeriver bean");
-            }
+        // A kind with its own address (GitLab's and Outline's connection routes) derives the subject there: its
+        // controller injects what it needs.
+        if (signatureVerifiers.stream().anyMatch(v -> v.kind() == kind)
+                && subjectKeyDerivers.stream().noneMatch(d -> d.kind() == kind)) {
+            violations.add(kind + " receives deliveries on the shared address, but has no SubjectKeyDeriver bean");
         }
     }
 }

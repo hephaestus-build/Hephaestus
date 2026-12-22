@@ -18,12 +18,11 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.oauth.state.OAuthStateService;
 import de.tum.cit.aet.hephaestus.connections.oauth.state.OAuthStateService.StateBinding;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy.ConnectInitiation;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.webhook.IntegrationKindRouting;
+import de.tum.cit.aet.hephaestus.connections.spi.RedirectConnectionStrategy;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -72,7 +71,6 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
     private OAuthCallbackService callbackService;
 
     private final MockHttpServletResponse servletResponse = new MockHttpServletResponse();
-    private IntegrationKindRouting routing;
     private FakeStrategy slackStrategy;
     private OAuthCallbackController controller;
 
@@ -80,12 +78,12 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         lenient().when(callbackService.workspaceSlug(42L)).thenReturn("team");
-        // Real routing — its behaviour is unit-tested separately; using the real bean
-        // here gives the test exact parity with production path resolution.
-        routing = new IntegrationKindRouting();
         slackStrategy = new FakeStrategy(IntegrationKind.SLACK);
-        controller =
-                new OAuthCallbackController(routing, oauthStateService, callbackService, List.of(slackStrategy), PROPS);
+        controller = new OAuthCallbackController(
+                oauthStateService,
+                callbackService,
+                List.of(slackStrategy, new FakeStrategy(IntegrationKind.GITHUB)),
+                PROPS);
     }
 
     @Test
@@ -537,21 +535,21 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
         assertThat(location5.toString()).contains("reason=unknown_kind");
     }
 
+    /** Figma has no redirect today. No shared code names it here, so its adapter alone opens the address. */
     @Test
-    void noStrategy_returns500() {
-        // Build a controller with NO strategies registered.
-        OAuthCallbackController bare =
-                new OAuthCallbackController(routing, oauthStateService, callbackService, List.of(), PROPS);
-        StateBinding binding = new StateBinding(42L, IntegrationKind.SLACK, Instant.now(), 42L);
-        when(oauthStateService.consume("s")).thenReturn(binding);
+    void shouldServeTheCallbackOfAnyProviderWhenItsAdapterRedirects() {
+        var figma = new FakeStrategy(IntegrationKind.FIGMA);
+        figma.providerInitiatedLanding = "/";
+        var figmaOnly = new OAuthCallbackController(oauthStateService, callbackService, List.of(figma), PROPS);
 
-        ResponseEntity<?> response =
-                bare.callbackGet("slack", Map.of("code", "c", "state", "s"), htmlRequest(), servletResponse);
-        // Server-side wiring bug — always problem+json 500, no point redirecting a broken flow.
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
-        ProblemDetail body = (ProblemDetail) response.getBody();
-        assertThat(body).isNotNull();
-        assertThat(body.getProperties()).containsEntry("callbackError", "no_strategy");
+        var served = figmaOnly.callbackGet("figma", Map.of(), htmlRequest(), servletResponse);
+        var refused = figmaOnly.callbackGet("slack", Map.of(), jsonRequest(), servletResponse);
+
+        assertThat(served.getHeaders().getLocation()).hasToString(PROPS.applicationUrl("/"));
+        assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(refused.getBody()).isInstanceOfSatisfying(ProblemDetail.class, problem -> assertThat(
+                        problem.getProperties())
+                .containsEntry("callbackError", "unknown_kind"));
     }
 
     @Test
@@ -577,10 +575,10 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
     void duplicateStrategy_throwsAtWiringTime() {
         FakeStrategy a = new FakeStrategy(IntegrationKind.SLACK);
         FakeStrategy b = new FakeStrategy(IntegrationKind.SLACK);
-        assertThatThrownBy(() ->
-                        new OAuthCallbackController(routing, oauthStateService, callbackService, List.of(a, b), PROPS))
+        assertThatThrownBy(
+                        () -> new OAuthCallbackController(oauthStateService, callbackService, List.of(a, b), PROPS))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("Duplicate ConnectionStrategy");
+                .hasMessageContaining("Duplicate RedirectConnectionStrategy");
     }
 
     /** Browser request: {@code Accept: text/html,...} (typical browser default). */
@@ -681,11 +679,11 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
     }
 
     /**
-     * Per-kind ConnectionStrategy stub. Tests dictate the {@code nextFinalization} (or
+     * Per-kind strategy stub. Tests dictate the {@code nextFinalization} (or
      * {@code throwOnFinalize}); call counters let us assert the strategy was — or was
      * NOT — invoked.
      */
-    static final class FakeStrategy implements ConnectionStrategy {
+    static final class FakeStrategy implements RedirectConnectionStrategy {
 
         private final IntegrationKind kind;
 

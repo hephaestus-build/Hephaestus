@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.handler.IntegrationMessageHandlerRegistry;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.webhook.IntegrationKindRouting;
 import de.tum.cit.aet.hephaestus.delivery.framework.IntegrationFrameworkBootstrap;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeGuidance;
@@ -120,8 +119,7 @@ class FixtureIntegrationBootstrapTest extends BaseUnitTest {
                 List.of(),
                 List.of(),
                 List.of(FixtureIntegration.credentialProvider()),
-                validator(),
-                new IntegrationKindRouting());
+                validator());
     }
 
     private static ReviewContractValidator validator() {

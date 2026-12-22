@@ -428,8 +428,12 @@ It grants no access to a workspace or a resource.
 A bean that carries out a capability implements `CapabilityImplementation`.
 `DeclaredCapabilitiesTest` compares the declarations of all adapters with these classes, and with the table in the user guide.
 `IntegrationFrameworkBootstrap` repeats the comparison for the beans of the instance, and stops the start of the server if they differ.
-No bean claims to receive events, because only a mapped path can prove it.
-`DeclaredWebhookRoutesIntegrationTest` compares that declaration with the paths of the running application.
+`DeclaredWebhookRoutesIntegrationTest` also compares the declared event reception with the paths of the running application.
+It also checks that the security configuration lets each of these paths reach its controller.
+
+An adapter gets a shared address through a bean.
+A `WebhookSignatureVerifier` serves `/webhooks/{kind}`, and a `RedirectConnectionStrategy` serves `/oauth/callback/{kind}`.
+A new webhook path must also be in the ingress chain of `SecurityConfig`.
 
 - GitHub App and Slack redirect the administrator to the provider.
   The callback completes the connection.

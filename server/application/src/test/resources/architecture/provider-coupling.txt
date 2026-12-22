@@ -123,8 +123,6 @@ de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java GITLAB
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java OUTLINE x2
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java SLACK x2
 de/tum/cit/aet/hephaestus/integration/core/connection/OutlineOriginBackfillChange.java OUTLINE x2
-de/tum/cit/aet/hephaestus/connections/connection/WorkspaceConnectionSummariesAdapter.java GITHUB x1 | Moved from ConnectionMetadataQuery: the workspace page summary reads the source connection.
-de/tum/cit/aet/hephaestus/connections/connection/WorkspaceConnectionSummariesAdapter.java GITLAB x1 | Moved from ConnectionMetadataQuery: the workspace page summary reads the source connection.
 de/tum/cit/aet/hephaestus/connections/connection/WorkspaceEventSubscriptions.java FIGMA x2 | A member grant supplies no workspace event subscription.
 de/tum/cit/aet/hephaestus/connections/connection/WorkspaceEventSubscriptions.java GITHUB x3 | Moved from workspace.adapter: Connections routes each provider event to its connections.
 de/tum/cit/aet/hephaestus/connections/connection/WorkspaceEventSubscriptions.java GITLAB x2 | Moved from workspace.adapter: Connections routes each provider event to its connections.
@@ -171,8 +169,6 @@ de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java GITHUB x1
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java GITLAB x1
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java OUTLINE x1
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java SLACK x1
-de/tum/cit/aet/hephaestus/connections/webhook/IntegrationKindRouting.java GITHUB x1
-de/tum/cit/aet/hephaestus/connections/webhook/IntegrationKindRouting.java SLACK x1
 de/tum/cit/aet/hephaestus/connections/webhook/ProviderEventReceiver.java FIGMA x1 | Reject webhook admission for a provider with no webhook route.
 de/tum/cit/aet/hephaestus/connections/webhook/ProviderEventReceiver.java GITHUB x6
 de/tum/cit/aet/hephaestus/connections/webhook/ProviderEventReceiver.java GITLAB x1

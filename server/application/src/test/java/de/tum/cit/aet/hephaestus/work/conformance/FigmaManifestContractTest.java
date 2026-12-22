@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.consumer.ConsumerSubjectMath;
 import de.tum.cit.aet.hephaestus.connections.handler.IntegrationMessageHandlerRegistry;
-import de.tum.cit.aet.hephaestus.connections.webhook.IntegrationKindRouting;
 import de.tum.cit.aet.hephaestus.delivery.framework.IntegrationFrameworkBootstrap;
 import de.tum.cit.aet.hephaestus.work.figma.adapter.FigmaSelectionIndexer;
 import de.tum.cit.aet.hephaestus.work.figma.manifest.FigmaManifest;
@@ -60,8 +59,6 @@ class FigmaManifestContractTest extends IntegrationManifestContractTest {
         assertThat(figma.enabled()).isFalse();
         assertThat(figma.capabilities().declared()).isEmpty();
         assertThat(figma.reviewContribution()).isEqualTo(IntegrationManifest.ReviewContribution.none());
-        var routing = new IntegrationKindRouting();
-        assertThat(routing.routes(figma.kind())).isFalse();
         assertThat(ConsumerSubjectMath.streamNameFor(figma.kind())).isEmpty();
         new IntegrationFrameworkBootstrap(
                         registry,
@@ -72,8 +69,7 @@ class FigmaManifestContractTest extends IntegrationManifestContractTest {
                         List.of(),
                         new ReviewContractValidator(
                                 new ItemDescriptorRegistry(descriptors()),
-                                new IntegrationMessageHandlerRegistry(List.of())),
-                        routing)
+                                new IntegrationMessageHandlerRegistry(List.of())))
                 .validate();
     }
 }
