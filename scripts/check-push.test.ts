@@ -147,6 +147,33 @@ void test("format and lint read only the changed files, each with the configurat
 	assert.deepEqual(fileChecks(undefined), []);
 });
 
+void test("a check that a signal ends blocks the push", async () => {
+	const killed = {
+		name: "killed",
+		args: ["--eval", 'process.kill(process.pid, "SIGKILL"); setInterval(() => {}, 1000)'],
+		maySkip: true as const,
+	};
+	assert.deepEqual(await failedChecks([killed]), ["killed"]);
+});
+
+void test("one process gets at most 200 files, and each file goes to one process", async (t) => {
+	const cwd = await mkdtemp(path.join(tmpdir(), "push-files-"));
+	t.after(async () => {
+		await rm(cwd, { recursive: true, force: true });
+	});
+	await mkdir(path.join(cwd, "scripts"));
+	const files = Array.from({ length: 401 }, (_, index) => `scripts/file-${index}.ts`);
+	await Promise.all(files.map(async (file) => writeFile(path.join(cwd, file), "")));
+	const processes = fileChecks(files, cwd)
+		.filter(({ name }) => name === "lint")
+		.map(({ args }) => args.filter((argument) => argument.startsWith("scripts/file-")));
+	assert.deepEqual(
+		processes.map((selected) => selected.length),
+		[200, 200, 1],
+	);
+	assert.deepEqual(processes.flat(), files);
+});
+
 void test("a hidden folder and a dot file at the root are format-checked", () => {
 	const [format] = fileChecks([".oxlintrc.json", "webapp/.storybook/preview.tsx"]);
 	assert.deepEqual(format?.args.slice(-2), [".oxlintrc.json", "webapp/.storybook/preview.tsx"]);
@@ -231,6 +258,7 @@ async function fixture() {
 		"check-push.ts",
 		"check-affected.ts",
 		"check-java-format.ts",
+		"find-unnamed-paths.ts",
 		"check-changelog-immutability.ts",
 		"enable-hooks.ts",
 		"reorder-migrations.ts",
