@@ -14,11 +14,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateNonceStore;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService;
+import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
@@ -39,7 +39,6 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsentRepo
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackRetentionSweeper;
-import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackWorkspacePurgeAdapter;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -74,7 +73,6 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -161,9 +159,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private SlackRetentionSweeper slackRetentionSweeper;
-
-    @Autowired
-    private SlackWorkspacePurgeAdapter slackWorkspacePurgeAdapter;
 
     @Autowired
     private ResultRepository practiceResultRepository;
@@ -272,11 +267,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         UUID instanceAction = queueEmail(null, accountId);
         long ws = removed.getId();
         // A sign-in stores no connection until Slack confirms it, so the guard needs a connection of its own.
-        Connection slack = new Connection(
-                removed,
-                IntegrationKind.SLACK,
-                "T-PURGED",
-                new ConnectionConfig.SlackConfig("T-PURGED", null, null, Set.of()));
+        Connection slack =
+                new Connection(ws, IntegrationKind.SLACK, "T-PURGED", new SlackConfig("T-PURGED", null, null));
         ConnectionFixtures.reachState(slack, IntegrationState.ACTIVE);
         connectionRepository.saveAndFlush(slack);
         seedRemovalRecords(ws, connectionId);
@@ -987,30 +979,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     .isEqualTo(1);
             assertThat(slackDmConversations(b)).isEqualTo(1);
             assertThat(slackOptOuts(b)).isEqualTo(1);
-        }
-
-        @Test
-        @DisplayName("SlackWorkspacePurgeAdapter erases the workspace's derived CONVERSATION rows;"
-                + " another workspace's survive")
-        void purgeAdapterErasesDerivedConversationRows() {
-            Workspace a = createBareWorkspace("slack-conv-a");
-            Workspace b = createBareWorkspace("slack-conv-b");
-
-            SlackThread threadA = insertThread(a.getId(), "CA", "500.1", "500.1");
-            DerivedConversation derivedA = seedDerivedConversation(a, threadA.getId());
-
-            SlackThread threadB = insertThread(b.getId(), "CB", "600.1", "600.1");
-            DerivedConversation derivedB = seedDerivedConversation(b, threadB.getId());
-
-            // Run this contributor alone to prove it erases derived rows without the practices
-            // contributor.
-            TransactionTemplate tx = new TransactionTemplate(transactionManager);
-            tx.executeWithoutResult(status -> slackWorkspacePurgeAdapter.deleteWorkspaceData(a.getId()));
-
-            assertDerivedConversationErased(derivedA);
-            assertDerivedConversationExists(derivedB);
-            tx.executeWithoutResult(status -> slackWorkspacePurgeAdapter.deleteWorkspaceData(a.getId()));
-            assertDerivedConversationExists(derivedB);
         }
 
         @Test
