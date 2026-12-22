@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.connections.slack.credentials.SlackCredentialProviders;
+import de.tum.cit.aet.hephaestus.connections.slack.credentials.SlackCredentialProvider;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackProperties;
@@ -68,7 +68,8 @@ class SlackReplyDeletionIntegrationTest extends BaseIntegrationTest {
 
         try (MockWebServer slackApi = slackApi(deletes);
                 var messages = new SlackMessageService(
-                        SlackCredentialProviders.forTests(connectionService, credentialReader),
+                        new SlackCredentialProvider(connectionService, credentialReader),
+                        (_, _, _) -> {},
                         new SlackRateLimitTracker(new SimpleMeterRegistry()),
                         new OutboundEgressGuard(() -> false, () -> false),
                         new SlackMetrics(new SimpleMeterRegistry()),

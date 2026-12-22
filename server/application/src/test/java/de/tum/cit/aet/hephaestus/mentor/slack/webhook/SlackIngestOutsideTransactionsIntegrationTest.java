@@ -197,6 +197,7 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
                     .thenReturn(Optional.of(new BearerToken("xoxb-test-" + team, null)));
             var gateway = new SlackMessageService(
                     credentials,
+                    (_, _, _) -> {},
                     new SlackRateLimitTracker(meters),
                     new OutboundEgressGuard(() -> false, () -> false),
                     new SlackMetrics(meters),

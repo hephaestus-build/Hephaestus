@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader.BoundBo
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressSuppressedException;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenAnswers;
 import de.tum.cit.aet.hephaestus.connections.slack.credentials.SlackCredentialProvider;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.spi.Capability;
@@ -101,6 +102,7 @@ public class SlackMessageService implements CapabilityImplementation, AutoClosea
 
     private final Slack slack;
     private final SlackCredentialProvider credentialProvider;
+    private final SlackTokenAnswers tokenAnswers;
     private final SlackRateLimitTracker rateLimitTracker;
     private final OutboundEgressGuard egressGuard;
     private final SlackMetrics metrics;
@@ -110,6 +112,7 @@ public class SlackMessageService implements CapabilityImplementation, AutoClosea
     @Autowired
     public SlackMessageService(
             SlackCredentialProvider credentialProvider,
+            SlackTokenAnswers tokenAnswers,
             SlackRateLimitTracker rateLimitTracker,
             OutboundEgressGuard egressGuard,
             SlackMetrics metrics,
@@ -117,6 +120,7 @@ public class SlackMessageService implements CapabilityImplementation, AutoClosea
         this(
                 SlackSendFence.client(nativeConfig(properties)),
                 credentialProvider,
+                tokenAnswers,
                 rateLimitTracker,
                 egressGuard,
                 metrics,
@@ -130,12 +134,14 @@ public class SlackMessageService implements CapabilityImplementation, AutoClosea
     SlackMessageService(
             Slack slack,
             SlackCredentialProvider credentialProvider,
+            SlackTokenAnswers tokenAnswers,
             SlackRateLimitTracker rateLimitTracker,
             OutboundEgressGuard egressGuard,
             SlackMetrics metrics,
             SlackTime time) {
         this.slack = slack;
         this.credentialProvider = credentialProvider;
+        this.tokenAnswers = tokenAnswers;
         this.rateLimitTracker = rateLimitTracker;
         this.egressGuard = egressGuard;
         this.metrics = metrics;
@@ -1302,7 +1308,8 @@ public class SlackMessageService implements CapabilityImplementation, AutoClosea
      * reads of a restore use the plain client: the stored state can be older than the token that Slack accepts now.
      */
     private MethodsClient methods(long workspaceId, String token) {
-        return SlackSendFence.methods(slack, token, answer -> credentialProvider.answered(workspaceId, token, answer));
+        return SlackSendFence.reporting(slack, answer -> tokenAnswers.answered(workspaceId, token, answer))
+                .methods(token);
     }
 
     private Optional<String> resolveToken(long workspaceId) {

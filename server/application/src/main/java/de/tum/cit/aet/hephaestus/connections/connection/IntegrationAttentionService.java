@@ -46,8 +46,8 @@ public class IntegrationAttentionService implements IntegrationAttention {
         connections.acquireLifecycleLock(connectionId, workspaceId);
         connections
                 .findByIdAndWorkspaceId(connectionId, workspaceId)
-                .ifPresent(connection ->
-                        change(connection, IntegrationAttentionChangedEvent.Problem.CREDENTIAL_REVOKED, false));
+                .ifPresent(connection -> change(
+                        connection, workspaceId, IntegrationAttentionChangedEvent.Problem.CREDENTIAL_REVOKED, false));
     }
 
     @Override
@@ -95,13 +95,16 @@ public class IntegrationAttentionService implements IntegrationAttention {
             if (recovered ? connection.getAttentionProblem() != problem : connection.getAttentionProblem() == problem) {
                 return;
             }
-            change(connection, problem, recovered);
+            change(connection, workspaceId, problem, recovered);
         });
     }
 
-    private void change(Connection connection, IntegrationAttentionChangedEvent.Problem problem, boolean recovered) {
+    private void change(
+            Connection connection,
+            long workspaceId,
+            IntegrationAttentionChangedEvent.Problem problem,
+            boolean recovered) {
         long connectionId = connection.getId();
-        long workspaceId = connection.getWorkspace().getId();
         connection.changeAttention(recovered ? null : problem);
         if (problem == IntegrationAttentionChangedEvent.Problem.CREDENTIAL_REVOKED) {
             if (recovered) {

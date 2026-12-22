@@ -25,6 +25,7 @@ public final class SlackGatewayTestSupport {
         return new SlackMessageService(
                 Slack.getInstance(config, new SlackHttpClient(http)),
                 credentials,
+                (_, _, _) -> {},
                 new SlackRateLimitTracker(metrics),
                 new OutboundEgressGuard(() -> false, () -> false),
                 new SlackMetrics(metrics),

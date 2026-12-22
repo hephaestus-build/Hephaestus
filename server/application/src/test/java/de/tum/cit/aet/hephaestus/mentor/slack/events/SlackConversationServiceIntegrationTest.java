@@ -223,6 +223,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         var credentials = mock(SlackCredentialProvider.class);
         slack = new SlackMessageService(
                 credentials,
+                (_, _, _) -> {},
                 new SlackRateLimitTracker(slackMeters),
                 new OutboundEgressGuard(() -> false, () -> false),
                 new SlackMetrics(slackMeters),

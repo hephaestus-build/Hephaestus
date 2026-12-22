@@ -80,7 +80,8 @@ class SlackSendFenceTest {
         var answers = new ArrayList<SlackTokenAnswer>();
         answerNext(body);
 
-        SlackSendFence.methods(slack, TOKEN, answers::add)
+        SlackSendFence.reporting(slack, answers::add)
+                .methods(TOKEN)
                 .runPostFormWithToken(new FormBody.Builder(), "team.info", TOKEN)
                 .close();
 
@@ -93,7 +94,8 @@ class SlackSendFenceTest {
         String name = "n".repeat(20_000);
         answerNext("{\"ok\":true,\"team\":{\"name\":\"" + name + "\"}}");
 
-        var response = SlackSendFence.methods(slack, TOKEN, answers::add).teamInfo(request -> request);
+        var response =
+                SlackSendFence.reporting(slack, answers::add).methods(TOKEN).teamInfo(request -> request);
 
         assertThat(response.getTeam().getName()).isEqualTo(name);
         assertThat(answers).containsExactly(SlackTokenAnswer.ACCEPTED);
@@ -103,8 +105,9 @@ class SlackSendFenceTest {
     void shouldKeepTheFenceUnderATokenClient() {
         var answers = new ArrayList<SlackTokenAnswer>();
 
-        assertThatThrownBy(
-                        () -> SlackSendFence.methods(slack, TOKEN, answers::add).chatPostMessage(POST))
+        assertThatThrownBy(() -> SlackSendFence.reporting(slack, answers::add)
+                        .methods(TOKEN)
+                        .chatPostMessage(POST))
                 .isInstanceOf(SlackSendFence.NotAdmitted.class);
 
         assertThat(slackApi.getRequestCount()).isZero();

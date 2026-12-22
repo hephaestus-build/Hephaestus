@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 
@@ -33,24 +34,26 @@ public interface OutlineAccess {
 
     /** A queued operation carries the binding, never the credential or a supplier that can decrypt it. */
     record Grant(IntegrationRef ref, String serverUrl, long lifecycleGeneration, long credentialsGeneration) {
-        // Paging and resilience retries are synchronous. Bind only the grant for this call,
+        // Paging and resilience retries are synchronous. Bind only the check and the observer for this call,
         // never the credential or a transaction spanning the network.
-        private static final ScopedValue<Call> CALL = ScopedValue.newInstance();
-
-        private record Call(OutlineAccess access, Grant grant) {}
+        private static final ScopedValue<Runnable> ATTEMPT_CHECK = ScopedValue.newInstance();
+        private static final ScopedValue<BiConsumer<String, Boolean>> KEY_OBSERVER = ScopedValue.newInstance();
 
         public <T extends @Nullable Object> T call(OutlineAccess access, Supplier<T> request) {
-            requireCurrent(access);
-            return ScopedValue.where(CALL, new Call(access, this)).call(request::get);
+            Runnable check = () -> requireCurrent(access);
+            check.run();
+            return ScopedValue.where(ATTEMPT_CHECK, check)
+                    .where(KEY_OBSERVER, (key, refused) -> access.observeKey(this, key, refused))
+                    .call(request::get);
         }
 
         static void checkAttempt() {
-            if (CALL.isBound()) CALL.get().grant().requireCurrent(CALL.get().access());
+            if (ATTEMPT_CHECK.isBound()) ATTEMPT_CHECK.get().run();
         }
 
         /** Without a grant the key is not the one that a connection uses, such as a new key before it is stored. */
         static void observeKey(String key, boolean refused) {
-            if (CALL.isBound()) CALL.get().access().observeKey(CALL.get().grant(), key, refused);
+            if (KEY_OBSERVER.isBound()) KEY_OBSERVER.get().accept(key, refused);
         }
 
         public void requireCurrent(OutlineAccess access) {

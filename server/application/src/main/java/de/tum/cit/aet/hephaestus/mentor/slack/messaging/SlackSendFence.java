@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.slack.messaging;
 
 import com.slack.api.Slack;
 import com.slack.api.SlackConfig;
-import com.slack.api.methods.MethodsClient;
 import com.slack.api.util.http.SlackHttpClient;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenAnswer;
 import java.io.IOException;
@@ -43,10 +42,10 @@ final class SlackSendFence implements Interceptor {
     }
 
     /**
-     * The Web API under one token, through the connections and the send fence of {@code slack}. It passes what each answer
-     * says about the token to {@code answered}, on the calling thread.
+     * A client for calls under one token, through the connections and the send fence of {@code slack}. It passes what each
+     * answer says about the token to {@code answered}, on the calling thread.
      */
-    static MethodsClient methods(Slack slack, String token, Consumer<SlackTokenAnswer> answered) {
+    static Slack reporting(Slack slack, Consumer<SlackTokenAnswer> answered) {
         SlackHttpClient shared = slack.getHttpClient();
         var http = shared.getOkHttpClient()
                 .newBuilder()
@@ -61,7 +60,7 @@ final class SlackSendFence implements Interceptor {
                     return response;
                 })
                 .build();
-        return Slack.getInstance(slack.getConfig(), new SlackHttpClient(http)).methods(token);
+        return Slack.getInstance(slack.getConfig(), new SlackHttpClient(http));
     }
 
     /** Slack answers a refused token with status 200 and {@code {"ok":false,"error":"…"}}. */
