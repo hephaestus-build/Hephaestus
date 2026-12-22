@@ -347,7 +347,7 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: LLM budget admission kept refusing work for 15 minutes
+          summary: '{{ if eq $labels.cap "installation" }}The installation budget blocked model tests or report drafts for 15 minutes{{ else }}LLM budget admission kept refusing work for 15 minutes{{ end }}'
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusPersonalGrantsUnbounded
         expr: sum(increase(llm_personal_grants_total{job="hephaestus",result="unbounded"}[10m])) > 0
