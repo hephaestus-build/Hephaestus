@@ -140,8 +140,8 @@ Look for these defects in the final diff.
 - Backend behavior changes ship with focused tests in the right tier, asserting on the rows they
   created (`server/AGENTS.md` § Test tiers).
 - Before you push, run `vp run format`.
-  The pre-push hook then runs the checks of the changed trees. Run one yourself first only if a skill says so.
-  It runs no server tests. `vp run check:push --plan` prints what it runs.
+  The pre-push hook then runs only checks that take seconds: format and lint of the changed files, and text checks.
+  It compiles nothing and runs no test. Pull request CI does both, also for a draft.
   Do not skip it with `--no-verify`.
   `vp run check` runs every gate. Run it when you change a shared input, such as the lockfile, or push a ref other than `HEAD`.
   CI runs the complete suites (`docs/contributor/local-verification.mdx`).
