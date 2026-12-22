@@ -12,8 +12,8 @@ public interface ConnectionQueries {
 
     List<ConnectionView> findByWorkspaceId(long workspaceId);
 
-    /** How each connection of the workspace is set up, in every state. An answer for admins only. */
-    List<ConnectionSetup> findSetups(long workspaceId);
+    /** All recorded installation keys, including removed installations. Closing a workspace keeps this history. */
+    List<String> findAppInstallationKeys(long workspaceId, IntegrationKind kind);
 
     List<Long> findWorkspaceIdsByKindAndState(IntegrationKind kind, IntegrationState state);
 
@@ -48,12 +48,21 @@ public interface ConnectionQueries {
             @Nullable String instanceKey,
             @Nullable String displayName) {}
 
-    /**
-     * @param appInstallation whether the connection is an installation of the GitHub App
-     * @param credentialsStored whether a credential is stored, also one that no configured key can read. An installation
-     *     of the GitHub App has none: what it stores is the identity of the installation.
-     */
-    record ConnectionSetup(long connectionId, boolean appInstallation, boolean credentialsStored) {}
-
     record WebhookRoute(long workspaceId, @Nullable String route) {}
+
+    /** Facts about the connection that is active now. */
+    interface ActiveSources {
+        /** The sole active SCM provider. Multiple active SCM rows are an error. */
+        Optional<IntegrationKind> findActiveProviderKind(long workspaceId);
+
+        /** Whether the provider reported a suspension for the active connection. */
+        boolean isProviderSuspended(long workspaceId, IntegrationKind kind);
+
+        Optional<Long> findActiveId(long workspaceId, IntegrationKind kind);
+
+        Optional<ActiveSource> findActiveSource(long workspaceId, IntegrationKind kind);
+    }
+
+    /** An active connection can lack a comparable origin. It grants no repository access in that case. */
+    record ActiveSource(long connectionId, @Nullable String instanceKey, Optional<String> origin) {}
 }

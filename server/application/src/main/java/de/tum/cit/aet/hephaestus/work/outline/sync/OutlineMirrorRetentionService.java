@@ -1,10 +1,12 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ProviderStateVersion;
+import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.OutlineProperties;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentSnapshot;
+import de.tum.cit.aet.hephaestus.work.sync.ProviderStateVersion;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -36,7 +38,7 @@ import org.springframework.stereotype.Service;
  *
  * <p><b>This class does not decide when to erase.</b> The fail-closed rules live with the enumeration
  * that alone can know whether it was complete: {@link #tombstoneVanished} deletes exactly what its
- * caller's {@code seen} set says is gone, so a caller must pass a set from a full, uncancelled,
+ * caller's {@code seen} set lacks, so a caller must pass a set that holds the collection's full, uncancelled,
  * un-rate-limited enumeration on a {@link de.tum.cit.aet.hephaestus.work.sync.SyncJobType#RECONCILIATION}
  * pass, and must not call it at all otherwise. Nothing here is transactional; each write is its own short
  * {@code REQUIRES_NEW} unit via {@link OutlineMirrorWriter}, matching the sync service's connection
@@ -83,8 +85,7 @@ public class OutlineMirrorRetentionService {
      * @return how many rows were tombstoned
      */
     public int tombstoneVanished(
-            long workspaceId,
-            long connectionId,
+            Grant grant,
             String collectionId,
             Map<String, OutlineDocumentSnapshot> existing,
             Set<String> seen,
@@ -94,8 +95,7 @@ public class OutlineMirrorRetentionService {
             if (!collectionId.equals(doc.collectionId()) || seen.contains(doc.documentId()) || doc.isDeleted()) {
                 continue;
             }
-            tombstone(workspaceId, connectionId, doc.documentId(), now, existing);
-            count++;
+            if (tombstone(grant, doc.documentId(), now, existing, null)) count++;
         }
         return count;
     }
@@ -103,44 +103,37 @@ public class OutlineMirrorRetentionService {
     /**
      * Drop everything person- or content-bearing: the body, its hash, and the author/collaborator
      * fields share the same PII posture — a document that no longer exists upstream keeps only its
-     * structural marker.
+     * structural marker. A dated deletion cannot erase a document that advanced while its provider read was in
+     * flight.
      *
      * @param existing the caller's diff map to keep current, or {@code null} when the caller holds none
+     * @return whether the row is now a tombstone
      */
-    public void tombstone(
-            long workspaceId,
-            long connectionId,
-            String documentId,
-            Instant now,
-            @Nullable Map<String, OutlineDocumentSnapshot> existing) {
-        tombstone(workspaceId, connectionId, documentId, now, existing, null);
-    }
-
-    /** A dated deletion cannot erase a document that advanced while its provider read was in flight. */
-    public void tombstone(
-            long workspaceId,
-            long connectionId,
+    public boolean tombstone(
+            Grant grant,
             String documentId,
             Instant now,
             @Nullable Map<String, OutlineDocumentSnapshot> existing,
             @Nullable Instant sourceUpdatedAt) {
-        OutlineDocumentSnapshot written = mirrorWriter.updateDocument(workspaceId, connectionId, documentId, doc -> {
-            if (sourceUpdatedAt != null && ProviderStateVersion.isOlder(sourceUpdatedAt, doc.getOutlineUpdatedAt()))
-                return;
-            if (sourceUpdatedAt != null) doc.setOutlineUpdatedAt(sourceUpdatedAt);
-            doc.setDeletedAt(now);
-            doc.setBodyMarkdown(null);
-            // unlike an eviction, a tombstone drops the hash too (enforced by ck_outline_document_tombstone)
-            doc.setContentHash(null);
-            doc.setCreatedBySubject(null);
-            doc.setCreatedByName(null);
-            doc.setUpdatedBySubject(null);
-            doc.setUpdatedByName(null);
-            doc.setCollaboratorSubjects(null);
-        });
-        if (existing != null && written != null) {
-            existing.put(documentId, written);
-        }
+        // Deletions can tie the provider version. Only a strictly older deletion must lose.
+        var written = mirrorWriter.updateDocument(grant, documentId, null, doc -> clear(doc, now, sourceUpdatedAt));
+        if (written == null) return false;
+        if (existing != null) existing.put(documentId, written);
+        return written.isDeleted();
+    }
+
+    private static void clear(OutlineDocument doc, Instant now, @Nullable Instant sourceUpdatedAt) {
+        if (sourceUpdatedAt != null && ProviderStateVersion.isOlder(sourceUpdatedAt, doc.getOutlineUpdatedAt())) return;
+        if (sourceUpdatedAt != null) doc.setOutlineUpdatedAt(sourceUpdatedAt);
+        doc.setDeletedAt(now);
+        doc.setBodyMarkdown(null);
+        // unlike an eviction, a tombstone drops the hash too (enforced by ck_outline_document_tombstone)
+        doc.setContentHash(null);
+        doc.setCreatedBySubject(null);
+        doc.setCreatedByName(null);
+        doc.setUpdatedBySubject(null);
+        doc.setUpdatedByName(null);
+        doc.setCollaboratorSubjects(null);
     }
 
     /**
@@ -153,7 +146,8 @@ public class OutlineMirrorRetentionService {
      * large over-cap mirror would blow past Postgres's 65 535 bind-parameter ceiling long before the
      * planner gave up on it.
      */
-    public void enforceSizeCap(long workspaceId) {
+    public void enforceSizeCap(Grant grant) {
+        long workspaceId = grant.workspaceId();
         long capBytes = (long) properties.cache().maxSizeMb() * 1024L * 1024L;
         long remaining = documentRepository.sumBodySizeByWorkspaceId(workspaceId);
         if (remaining <= capBytes) {
@@ -176,7 +170,7 @@ public class OutlineMirrorRetentionService {
             if (batch.isEmpty()) {
                 break;
             }
-            documentRepository.evictBodies(workspaceId, batch);
+            if (!mirrorWriter.evictBodies(grant, batch)) return;
             evicted += batch.size();
         }
         if (evicted > 0) {

@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccountRefusedException;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.spi.RepositoryIdentityLookup.RepositoryIdentity;
@@ -70,6 +71,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
     private final ErasedScmPeople erased;
     private final IdentityProviderLookup identityProviders;
     private final IdentityProviderLookup.Registration sourceNamespaces;
+    private final PersonDataCopyFence copies;
     private final WorkspaceMemberships memberships;
     private final MembershipService workspaceMembershipService;
     private final ConnectionService connectionService;
@@ -93,6 +95,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
             ErasedScmPeople erased,
             IdentityProviderLookup identityProviders,
             IdentityProviderLookup.Registration sourceNamespaces,
+            PersonDataCopyFence copies,
             WorkspaceMemberships memberships,
             MembershipService workspaceMembershipService,
             ConnectionService connectionService,
@@ -118,6 +121,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
         this.erased = erased;
         this.identityProviders = identityProviders;
         this.sourceNamespaces = sourceNamespaces;
+        this.copies = copies;
         this.memberships = memberships;
         this.workspaceMembershipService = workspaceMembershipService;
         this.connectionService = connectionService;
@@ -180,6 +184,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
                                                 "We could not verify the GitHub repository ID. Check the repository name and token access.")))
                 .toList();
         writes.executeWithoutResult(status -> {
+            holdCopiesBeforeOwner();
             if (workspaceLookup.anyExists()) {
                 ensureDefaultAdminMembershipIfPresent();
                 return;
@@ -277,6 +282,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
                 .resolveAccountId(token, serverUrl, groupPath);
         Supplier<Long> owner = prepareGitLabUserForPAT(token, serverUrl, groupPath);
         writes.executeWithoutResult(status -> {
+            holdCopiesBeforeOwner();
             if (!workspaceLookup.findByAccountLogin(groupPath).isEmpty()) return;
             Long ownerUserId = owner.get();
 
@@ -303,6 +309,15 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
 
             ensureAdminMembership(workspace);
         });
+    }
+
+    /**
+     * The owner's identity key and account row come after the copy fence, which the new connection also takes: an
+     * erasure of the owner holds the fence while it waits for the key. The order is the one {@code ProviderSyncLocks}
+     * states. An erasure that commits first makes the bootstrap refuse the owner.
+     */
+    private void holdCopiesBeforeOwner() {
+        copies.holdForCapture();
     }
 
     private String resolveGitLabServerUrl(@Nullable String configServerUrl) {

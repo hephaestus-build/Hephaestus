@@ -574,12 +574,17 @@ export const AdminAccountViewSchema = {
 
 export const AdminLlmUsageReportSchema = {
 	type: "object",
-	description: "Instance-admin per-workspace month rollup (metadata only, no tenant content)",
+	description: "Monthly installation and workspace spending for instance administrators",
 	properties: {
 		fx: {
 			$ref: "#/components/schemas/FxRateInfo",
 			description:
 				"Display-only conversion when the instance has a display currency. Absent = show USD only. Applies to every USD amount in this response.",
+		},
+		installation: {
+			$ref: "#/components/schemas/InstallationUsage",
+			description:
+				"Current installation budget and the selected month's spending on model tests and report drafts.",
 		},
 		month: {
 			type: "string",
@@ -594,7 +599,12 @@ export const AdminLlmUsageReportSchema = {
 			},
 		},
 	},
-	required: ["month", "workspaces"],
+	required: ["installation", "month", "workspaces"],
+} as const;
+
+export const AdminLlmUsageReportInstallationBudgetChoiceSchema = {
+	type: "string",
+	enum: ["NOT_CHOSEN", "UPGRADE", "ADMIN"],
 } as const;
 
 export const AdminWorkspaceLlmUsageSchema = {
@@ -2025,6 +2035,25 @@ export const ComparisonSchema = {
 		"MIXED",
 		"NOT_COMPARABLE",
 	],
+} as const;
+
+export const CompleteLlmModelPriceRequestSchema = {
+	type: "object",
+	description:
+		"Supply at least one missing cache rate in USD per million tokens. A saved rate cannot change.",
+	minProperties: 1,
+	properties: {
+		per1mCacheReadUsd: {
+			type: "number",
+			format: "decimal",
+			minimum: 0,
+		},
+		per1mCacheWriteUsd: {
+			type: "number",
+			format: "decimal",
+			minimum: 0,
+		},
+	},
 } as const;
 
 export const ConfigAuditActionSchema = {
@@ -6983,6 +7012,42 @@ export const InitiateConnectionResponseTypeSchema = {
 	examples: ["REDIRECT", "LINKED"],
 } as const;
 
+export const InstallationUsageSchema = {
+	type: "object",
+	description:
+		"The current choice and the selected month's spend on instance model tests and report drafts.",
+	properties: {
+		choice: {
+			$ref: "#/components/schemas/AdminLlmUsageReportInstallationBudgetChoice",
+			description: "Source of the current budget choice. NOT_CHOSEN means nobody set a budget.",
+		},
+		confirmedCostUsd: {
+			type: "number",
+			format: "decimal",
+			description: "Confirmed cost in USD for the selected month, excluding upper bounds.",
+		},
+		monthlyBudgetUsd: {
+			type: "number",
+			format: "decimal",
+			description: "Current monthly limit in USD. Null means no limit.",
+		},
+		resetsAt: {
+			type: "string",
+			format: "date-time",
+			description: "Next budget reset in UTC for the current month. Null for other months.",
+		},
+		unknown: {
+			type: "boolean",
+			description: "True if any call in the selected month has neither a price nor an upper bound.",
+		},
+		unmeasured: {
+			$ref: "#/components/schemas/LlmUnmeasuredUsage",
+			description: "Calls that count at their upper bound in the selected month.",
+		},
+	},
+	required: ["choice", "confirmedCostUsd", "unknown", "unmeasured"],
+} as const;
+
 export const InstalledClientKindSchema = {
 	type: "string",
 	enum: ["BROWSER_EXTENSION", "MCP_CLIENT", "FIGMA_PLUGIN"],
@@ -7060,11 +7125,12 @@ export const IntegrationCatalogEntrySchema = {
 		connectionId: {
 			type: "integer",
 			format: "int64",
-			description: "Connection id, if connected",
+			description:
+				"ID of the selected connection, including a disconnected one when it is the last on record",
 		},
 		connectionState: {
 			$ref: "#/components/schemas/IntegrationState",
-			description: "Connection state, if connected",
+			description: "State of the selected connection, including UNINSTALLED after disconnect",
 		},
 		credentialsStored: {
 			type: "boolean",
@@ -9006,6 +9072,40 @@ export const OffsetPageDTOItemRefSchema = {
 	required: ["content", "page", "size", "totalElements", "totalPages"],
 } as const;
 
+export const OffsetPageDTOLlmModelPriceSchema = {
+	type: "object",
+	description: "One numbered page of a list",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/LlmModelPrice",
+			},
+		},
+		page: {
+			type: "integer",
+			format: "int32",
+			description: "This page's number, from 0",
+		},
+		size: {
+			type: "integer",
+			format: "int32",
+			description: "The most rows a page holds",
+		},
+		totalElements: {
+			type: "integer",
+			format: "int64",
+			description: "Rows in the whole list",
+		},
+		totalPages: {
+			type: "integer",
+			format: "int32",
+			description: "Pages in the whole list",
+		},
+	},
+	required: ["content", "page", "size", "totalElements", "totalPages"],
+} as const;
+
 export const OffsetPageDTOProfileReviewSchema = {
 	type: "object",
 	description: "One numbered page of a list",
@@ -10084,7 +10184,7 @@ export const PersonDataScopeSchema = {
 
 export const PersonDataWaitingForSchema = {
 	type: "string",
-	enum: ["SLACK_REPLY_DELETION", "MENTOR_RETRACT"],
+	enum: ["SLACK_REPLY_DELETION", "MENTOR_RETRACT", "OPEN_WRITES"],
 } as const;
 
 export const PersonalAiModelSchema = {
@@ -22004,8 +22104,10 @@ export const TriggerSyncJobRequestSchema = {
 	description: "Manual sync trigger request body",
 	properties: {
 		type: {
-			$ref: "#/components/schemas/SyncJobType",
-			description: "RECONCILIATION for a full re-sync, BACKFILL for historical data",
+			type: "string",
+			description:
+				"Use RECONCILIATION for a full sync or BACKFILL for historical data. INITIAL belongs to activation. A manual request for it returns 409.",
+			enum: ["INITIAL", "RECONCILIATION", "BACKFILL"],
 		},
 	},
 	required: ["type"],

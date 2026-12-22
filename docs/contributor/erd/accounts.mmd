@@ -286,6 +286,9 @@ erDiagram
         VARCHAR(32) waiting_for
         TIMESTAMPTZ waiting_since
         TIMESTAMPTZ delivered_at
+        XID8 open_writes_bound
+        TIMESTAMPTZ selected_again_at
+        TEXT listed_copies_json
     }
 
     PersonalGoal {

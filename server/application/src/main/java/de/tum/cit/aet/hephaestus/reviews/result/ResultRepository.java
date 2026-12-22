@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
+import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
@@ -17,6 +18,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.modulith.NamedInterface;
+import org.springframework.transaction.annotation.Transactional;
 
 @RawObservationAccess
 @NamedInterface(name = "result", propagate = false)
@@ -104,16 +106,21 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         SELECT r.* FROM result r WHERE r.id=:id AND r.workspace_id=:workspaceId AND\s""" + TeamAudience.RESULT, nativeQuery = true)
     Optional<Result> findShown(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
 
-    /**
-     * A result by id, as a reader of {@code readableTeams} reads it (ADR 0167 decision 3): a result of a team review
-     * of another team reads as unknown. {@code readableTeams} is {@code TeamReaders.parameter}. A result of an ended
-     * submitted version reads as gone (410) through {@code TeamContent.require}.
-     */
+    /** A finding visible in Practice reviews. With no teams, only operational results qualify. */
     @Query(value = """
-        SELECT r.* FROM result r WHERE r.id=:id AND r.workspace_id=:workspaceId AND\s""" + TeamAudience.RESULT_READABLE, nativeQuery = true)
-    Optional<Result> findReadable(
+        SELECT r.* FROM result r WHERE r.id=:id AND r.workspace_id=:workspaceId AND\s""" + TeamAudience.STAFF_RESULT, nativeQuery = true)
+    Optional<Result> findForStaff(
             @Param("id") UUID id,
             @Param("workspaceId") long workspaceId,
+            @Param("readableTeams") String readableTeams,
+            @Param("endedReviews") String endedReviews);
+
+    /** The ids among {@code ids} that {@link #findForStaff} finds. */
+    @Query(value = """
+        SELECT r.id FROM result r WHERE r.workspace_id=:workspaceId AND r.id=ANY(CAST(:ids AS uuid[])) AND\s""" + TeamAudience.STAFF_RESULT, nativeQuery = true)
+    List<UUID> findIdsForStaff(
+            @Param("workspaceId") long workspaceId,
+            @Param("ids") UUID[] ids,
             @Param("readableTeams") String readableTeams,
             @Param("endedReviews") String endedReviews);
 
@@ -160,6 +167,27 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
           SELECT b.result_id FROM feedback_basis b WHERE b.workspace_id = :workspaceId AND b.feedback_id = :feedbackId)
         """, nativeQuery = true)
     List<Result> findBasisOfFeedback(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
+
+    /**
+     * The later results that can close feedback on these practices: live, of the no-setup lineage, not migrated
+     * history, and from a review that the work itself occasioned. {@code OpportunityBundler.opportunities} drops every other result, and checking one
+     * reads the work behind it, so the query leaves them out.
+     */
+    @Transactional
+    @Query(
+            value = """
+        SELECT r.* FROM result r JOIN review v ON v.workspace_id = r.workspace_id AND v.id = r.review_id
+        WHERE r.workspace_id = :workspaceId AND r.person_account_id = ANY(:developerIds)
+           AND r.practice_id = ANY(:practiceIds) AND r.recorded_at > :from AND r.recorded_at < :to
+           AND r.ended_at IS NULL AND r.lineage_setup_id IS NULL AND v.origin NOT IN ('REQUEST','BACKFILL') AND v.""" + TeamAudience.REVIEW + """
+           AND r.evidence_version <>""" + " " + EvidenceVersion.MIGRATED + " ORDER BY r.recorded_at, r.id",
+            nativeQuery = true)
+    List<Result> findLaterOpportunities(
+            @Param("workspaceId") long workspaceId,
+            @Param("developerIds") Long[] developerIds,
+            @Param("practiceIds") Long[] practiceIds,
+            @Param("from") Instant from,
+            @Param("to") Instant to);
 
     /**
      * The results that {@code reviewId} recorded and linked to {@code teamId}, with no person, when the team mentor

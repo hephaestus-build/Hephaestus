@@ -57,7 +57,7 @@ Pinned upstream images
 Quality / Server, Webapp, Webapp tests (1 of 3), Webapp tests (2 of 3), Webapp tests (3 of 3), Webapp test report, Extension, Tooling and docs, Tooling and docs tests (1 of 2), Tooling and docs tests (2 of 2), Windows, Clean install, Webapp stories, Webapp story plays (1) … Webapp story plays (4)
 Server package
 Build / Generated API, Database migrations, PostgreSQL drills
-Server tests / Unit, Architecture, Integration (review), Integration (1 of 8) … Integration (8 of 8)
+Server tests / Unit, Architecture, Integration (review), Integration (affected), Integration (1 of 8) … Integration (8 of 8)
 Browser tests / Webapp, Extension
 Images / linux/amd64, linux/arm64, Manifest, Tag unchanged images
 Kubernetes / k3s 1.37 amd64, k3s 1.35 amd64, k3s 1.35 arm64, kind 1.35 Calico
@@ -86,7 +86,7 @@ The gate continues to judge native results.
 
 ## Quality gates
 
-The local pre-push hook runs the focused checks in `check:push`.
+The local pre-push hook runs the checks of `check:push`, which end in seconds: format and lint of the changed files, and text checks.
 It does not replace the full quality gate or any CI check.
 [Local verification](./local-verification.mdx#pre-push-hook) defines its scope and exclusions.
 
@@ -97,13 +97,13 @@ The job's own limit cancels the run and can lose its log, so the list is the evi
 
 | Job                                                                     | Checks                                                                                                                                                                                                    | Local command                                                            |
 | ------------------------------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Quality → Server | Spotless and PMD on main and test sources, which compiles the tests with their analysis. NullAway policy, the PMD canary when PMD inputs changed, source-use contracts, setting delivery per runtime role. On a pull request that changes Gradle inputs, the verification metadata check | `vp run gate:server`, `gate:java-nullness`, `gate:contracts`, `gate:env`, `node scripts/check-gradle-verification-metadata.ts` |
+| Quality → Server | The text checks of the server and of the repository: ADR confirmations, retired terms, docs addresses, API pagination and architecture debt. Spotless and PMD on main and test sources, which compiles the tests with their analysis. NullAway policy, the PMD canary when PMD inputs changed, source-use contracts, setting delivery per runtime role. On a pull request that changes Gradle inputs, the verification metadata check | `vp run gate:server`, `gate:java-nullness`, `gate:contracts`, `gate:env`, `node scripts/check-gradle-verification-metadata.ts` |
 | Quality → Tooling and docs                                              | toolchain and agent-runtime pins, the runner and lint contracts, `gate:agents`, load-test format and syntax, agent specs, instruction mirrors, retired paths, docs format and `docs:lint`, Mermaid parse. The pinned ShellCheck on every tracked `.sh` script and the Git hooks, none of which turns errexit or pipefail off | `vp run gate:agents`, `gate:docs`, `test:agents`, `gate:shell`, `gate:no-legacy` |
-| Quality → Webapp                                                        | `vp check`, presentational components, story prose, docs color tokens, Vite build with a `routeTree.gen.ts` diff and the bundle budget against the base build                                                               | `vp run check:webapp`, `test:webapp`, `verification:webapp-build`        |
+| Quality → Webapp                                                        | `vp check`, presentational components, prose, docs color tokens, ADR confirmations, retired terms, docs addresses, Vite build with a `routeTree.gen.ts` diff and the bundle budget against the base build                                                               | `vp run check:webapp`, `test:webapp`, `verification:webapp-build`        |
 | Quality → Webapp tests (1 of 3) to (3 of 3), Webapp test report | One third of the web app's unit tests each. The report merges the three, checks the [coverage floors](testing.mdx#web-app-coverage) on the whole suite and runs the lint-rule tests. It merges each shard's newest attempt, so **Re-run failed jobs** on one shard still reports the whole suite | `vp run test:webapp` |
 | Quality → Webapp stories                                               | Storybook interaction tests, `export:assets` diff, Storybook build and [affected renders](#visual-review)                                                                                                                             | `vp run test:webapp:stories`                                             |
 | Quality → Webapp story plays (1) to (4) | Every story of the built Storybook in a plain frame, as the Storybook interface and Chromatic open it, one quarter of the stories per shard. A play or render that throws fails the job, even if it then passes when it opens again alone. Only when the [`story-plays` filter](#path-filters) selects it, and nightly on `main` | `vp run --filter webapp build-storybook`, then `node scripts/ci-browser.ts vp run ci:webapp-story-plays` |
-| Quality → Extension                                                     | `vp check` for `extension/`, format, unit and story tests, the production zip and its manifest check. Keeps the zip as `extension-chrome-*`                                                               | `vp run ci:extension`                                                    |
+| Quality → Extension                                                     | `vp check` for `extension/`, ADR confirmations, retired terms, docs addresses, format, unit and story tests, the production zip and its manifest check. Keeps the zip as `extension-chrome-*`                                                               | `vp run ci:extension`                                                    |
 | Quality → Windows                                                       | Every gate that needs neither Gradle, Docker nor the agent sandbox, on `windows-latest`, uncached                                                                                                         | `vp run --no-cache ci:windows`                                           |
 | Quality → Evals tests | The tests of the `evals` package, only for a pull request and a merge group ([Folder owners](#folder-owners)) | `vp run test:evals` |
 | Quality → Client generators | The [client generator round trip](#client-generator-round-trip) when the spec, the templates or the script change | `vp run gate:client-generators` |
@@ -279,7 +279,7 @@ If they differ from the commit, the job fails.
 
 The diff shows that the clients match the spec, not that they compile.
 The lint configurations ignore the generated clients, so `gate:webapp-api-typecheck` and `gate:extension-api-typecheck` type-check them with `tsc`.
-These gates run in the Webapp and Extension legs and in the pre-push hook.
+These gates run in the Webapp and Extension legs.
 The Figma plugin's `tsc` gate already includes its client.
 
 The job keeps a Git patch and a record of the original generated paths in the `openapi-generated` artifact for seven days.
@@ -412,7 +412,7 @@ List the break or restore the endpoint, then run the job again.
 #### OpenAPI lint
 
 `vp run gate:openapi-lint` lints `server/openapi.yaml` with [Redocly CLI](https://redocly.com/docs/cli/) and the rules in `server/redocly.yaml`.
-It is part of `check`, so the pre-push hook runs it for a server change.
+It is part of `check`, and the pre-push hook runs it for a server change.
 In CI, `Build → Generated API` runs it on the spec that the job generates from the packaged JAR.
 The gate turns off the telemetry and the update check of Redocly.
 
@@ -1073,7 +1073,8 @@ action does not persist configuration-cache entries across jobs.
 A pull request outside the [light tier](#light-tier-for-stacked-layers) and the [draft tier](#draft-tier) uses the **fast tier**.
 A merge group, a push and a dispatch also enable the **queue tier**.
 `detect-changes` publishes the decision once as `queue-tier`, and each queue-tier job adds it to its path condition.
-A same-repository pull request leaves the numbered integration shards and the database tests to the merge group ([Server suites on pull requests](#server-suites-on-pull-requests)).
+A same-repository pull request leaves the numbered integration shards to the merge group.
+It also leaves the database tests there, unless it changes a repository or a migration ([Server suites on pull requests](#server-suites-on-pull-requests)).
 
 The table lists eligible jobs. Path filters and event guards still select which jobs run.
 
@@ -1196,9 +1197,30 @@ A fork server pull request runs the numbered shards on each push. The merge grou
 ### Server suites on pull requests
 
 A same-repository server pull request runs Unit, Architecture and `review`.
-It leaves the numbered integration shards and the database tests to its merge group, which runs them on the merged result.
+It leaves the numbered integration shards to its merge group, which runs them on the merged result.
+It also leaves the database tests there, unless it changes a repository or a migration.
 A failing class removes the entry from the queue, and the failure comment links the run.
 Fix the failure and queue the pull request again.
+
+A ready pull request also runs the tests nearest to its change.
+Most of its own defects then fail before the queue.
+`scripts/affected-integration-tests.ts` selects these tests in the Changes job.
+
+**Integration (affected)** runs the integration classes beside the change.
+These are the classes in the package of each changed Java file, in main or test code.
+The selector includes classes named `*IntegrationTest`, classes that extend them and classes tagged `integration`.
+It leaves out abstract base classes, live tests and classes tagged `database`.
+The job does not run when these classes take more than 15 minutes of recorded time.
+Such a wide change is usually a move, and its merge group runs every class.
+
+**Database migrations** runs when the pull request changes a Spring Data repository.
+The Spring Data type in the source decides, not the file name.
+Thus, a query interface with another name counts, and an entity named `Repository` does not.
+It also runs for a changed fragment implementation (`*Impl`) whose interface a repository extends.
+A database test slice builds every repository with its fragments.
+A fragment that needs a bean outside the slice stops the slice from starting.
+
+A draft, a layer of a stack and a run with the numbered shards do not run the affected job.
 
 These pull requests run the shards and the database tests before the queue:
 
@@ -2389,7 +2411,7 @@ The Gradle profile (`--profile`) of each job is the phase breakdown: it lists th
 ## Running CI locally
 
 ```bash
-vp run format && vp run check
+vp run format && vp run check   # every gate; the pre-push hook runs only the ones that take seconds
 ```
 
 When relevant to the change, also run `vp run build:webapp`, `vp run test:server:verification`
@@ -2425,6 +2447,18 @@ vp run typecheck:agents      # Agent + practice script TypeScript
 | OpenAPI out of sync                                       | See [Generated API drift](#generated-api-drift) |
 | Breaking API change                                       | See [API compatibility](#api-compatibility)    |
 | Database schema drift                                     | Run `vp run db:draft-changelog`                |
+
+### Build the Server image locally
+
+Paketo Cloud Native Buildpacks build the image, with an AOT cache. There is no `Dockerfile`.
+[ADR 0067](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0067-the-server-image-builds-with-buildpacks-and-cds.md) has the rationale and the pinning.
+Take the run image that `.github/workflows/cicd.yml` pins. From `server/`:
+
+```sh
+./gradlew :application:bootJar
+pack build hephaestus/server --path application/build/libs/hephaestus-application-*.jar \
+  --descriptor application/project.toml --run-image <pinned run image>
+```
 
 ## Adding a new service
 

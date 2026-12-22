@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultMark;
+import de.tum.cit.aet.hephaestus.reviews.result.PageReadSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemQueryFilter;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
@@ -51,6 +52,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 
@@ -71,9 +73,10 @@ public class ReviewResultQueryService {
     private final SubmittedSnapshots snapshots;
     private final SubmittedVersions versions;
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
     public Page<ReviewResultDTO> list(long workspaceId, ResultQueryFilter filter, ResultSort sort, Pageable page) {
         var content = teamContent.read(workspaceId);
-        var rows = results.list(workspaceId, filter.readableBy(content), sort, false, page);
+        var rows = results.list(workspaceId, filter.forStaff(content), sort, false, page);
         if (rows.isEmpty()) return new PageImpl<>(List.of(), page, rows.getTotalElements());
         return new PageImpl<>(
                 rows(workspaceId, rows.getContent(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW, false, content),
@@ -257,7 +260,7 @@ public class ReviewResultQueryService {
 
     public ReviewResultDetailDTO get(long ws, UUID id) {
         var content = teamContent.read(ws);
-        var r = content.require(ended -> results.findReadable(id, ws, content.teamsParameter(), ended), "Result", id);
+        var r = content.require(ended -> results.findForStaff(id, ws, content.teamsParameter(), ended), "Result", id);
         var v = views.operatorViews(ws, List.of(r.facts())).getFirst();
         boolean permitted = authorization.permits(ws, r, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW);
         var freshness = presentation.freshness(v);
@@ -299,29 +302,32 @@ public class ReviewResultQueryService {
                 presentation.boundFeedback(r, content));
     }
 
-    /** The marks of a result that the reader may read: a team review's result for a reader of its team. */
+    /** The marks on a result visible in Practice reviews. */
     public List<ResultMark> marks(long workspaceId, UUID resultId) {
         return marks.list(workspaceId, resultId, teamContent.read(workspaceId));
     }
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
     public Page<ReviewProblemDTO> listProblems(
             long workspaceId, ResultQueryFilter filter, ProblemQueryFilter child, Pageable page) {
         var content = teamContent.read(workspaceId);
-        var rows = results.problems(workspaceId, filter.readableBy(content), child, page);
+        var rows = results.problems(workspaceId, filter.forStaff(content), child, page);
         var parents = parents(workspaceId, rows.getContent(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW);
         return rows.map(p -> problemRow(p, Objects.requireNonNull(parents.get(p.getResultId()))));
     }
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
     public long countResults(long workspaceId, ResultQueryFilter filter) {
         return results.countMatching(workspaceId, readableFilter(workspaceId, filter), false);
     }
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
     public long countProblems(long workspaceId, ResultQueryFilter filter, ProblemQueryFilter child) {
         return results.countProblems(workspaceId, readableFilter(workspaceId, filter), child);
     }
 
     private ResultQueryFilter readableFilter(long workspaceId, ResultQueryFilter filter) {
-        return filter.readableBy(teamContent.read(workspaceId));
+        return filter.forStaff(teamContent.read(workspaceId));
     }
 
     public ReviewProblemDetailDTO problem(long ws, UUID id) {
@@ -329,7 +335,7 @@ public class ReviewResultQueryService {
                 .orElseThrow(() -> new EntityNotFoundException("Problem", id.toString()));
         var content = teamContent.read(ws);
         content.require(
-                ended -> results.findReadable(p.getResultId(), ws, content.teamsParameter(), ended), "Problem", id);
+                ended -> results.findForStaff(p.getResultId(), ws, content.teamsParameter(), ended), "Problem", id);
         var parent = Objects.requireNonNull(parents(ws, List.of(p), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW)
                 .get(p.getResultId()));
         var row = problemRow(p, parent);

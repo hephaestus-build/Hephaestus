@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
@@ -138,6 +139,7 @@ class WorkspaceProvisioningServiceTest {
                 erased,
                 identityProviders,
                 sourceNamespaces,
+                mock(PersonDataCopyFence.class),
                 memberships(),
                 workspaceMembershipService,
                 connectionService,
@@ -226,6 +228,7 @@ class WorkspaceProvisioningServiceTest {
                 erased,
                 identityProviders,
                 sourceNamespaces,
+                mock(PersonDataCopyFence.class),
                 memberships(),
                 workspaceMembershipService,
                 connectionService,
@@ -373,6 +376,7 @@ class WorkspaceProvisioningServiceTest {
                 erased,
                 identityProviders,
                 sourceNamespaces,
+                mock(PersonDataCopyFence.class),
                 memberships(),
                 workspaceMembershipService,
                 connectionService,
@@ -559,6 +563,7 @@ class WorkspaceProvisioningServiceTest {
                 erased,
                 identityProviders,
                 sourceNamespaces,
+                mock(PersonDataCopyFence.class),
                 memberships(),
                 workspaceMembershipService,
                 connectionService,

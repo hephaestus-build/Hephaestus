@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.issue;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ProviderStateVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -27,6 +26,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.issue.dto.GitHubIssueTypeDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuetype.GitHubIssueTypeSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.label.dto.GitHubLabelDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
+import de.tum.cit.aet.hephaestus.work.sync.ProviderStateVersion;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;

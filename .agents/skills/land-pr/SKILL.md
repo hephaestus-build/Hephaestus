@@ -1,8 +1,7 @@
 ---
 name: land-pr
 description: |
-  Validate, regenerate, branch, commit, push, and open the PR.
-  Runs the local quality gate first, so a remote build cannot fail on something a local gate catches.
+  Regenerate, test, format, branch, commit, push, and open the PR.
 disable-model-invocation: true
 allowed-tools:
   - Bash(gh *)
@@ -20,16 +19,15 @@ metadata:
 
 # Land PR
 
-Follow the [writing standard](../../../docs/contributor/simplified-technical-english.mdx) for all prose.
-
 ## 1. See what changed
 
 ```bash
+git fetch origin main
 git status --short
-git diff --name-only HEAD
+git diff origin/main...HEAD --stat
 ```
 
-Nothing staged or modified means nothing to land.
+No uncommitted change and no commit ahead of `origin/main` means nothing to land.
 
 ## 2. Know which CI legs your diff triggers
 
@@ -52,27 +50,15 @@ For a risky server change, add `ci:full` to run the shards on the PR.
 Drills and browser suites have their own path conditions.
 Migration changes also select the database tests and the drills on PRs outside the light tier and the draft tier.
 
-Use the `ci:full` label to reproduce a queue-tier failure.
+To reproduce a queue-tier failure, add the `ci:full` label, then push or re-run all jobs.
 It enables the queue tier but keeps path selection
 ([Two verification tiers](../../../docs/contributor/ci-cd.mdx#two-verification-tiers)).
 
-Reconcile changed dependency inputs before local gates.
+Reconcile changed dependency inputs before you run a local command.
 See [Dependency installation](../../../docs/contributor/local-verification.mdx#dependency-installation)
 for the native install procedure.
 
-## 3. Format, then check
-
-```bash
-vp run format
-vp run check
-```
-
-`check` is the complete local quality gate: every gate in the `quality` group in `vite.config.ts`,
-and every one also runs in CI. CI also runs service tests, builds, images,
-security checks, and workflow-specific gates. Formatting must never be the reason a remote build
-fails.
-
-## 4. Regenerate what your change invalidated
+## 3. Regenerate what your change invalidated
 
 Generated artifacts are never hand-edited, and regeneration is destructive — it empties the target
 directory first, so stash local edits.
@@ -88,28 +74,10 @@ it allocates itself.
 Thus, no ports need to be freed.
 Root `AGENTS.md` § Command caveats covers the `HEPHAESTUS_APPLICATION_JAR` shortcut for a JAR you already built.
 
-## 5. Run the tests your diff can break
+## 4. Changeset
 
-```bash
-vp run test:webapp
-vp run test:server:unit
-```
-
-For handwritten Java or Spring test configuration changes, run `vp run test:server:architecture`.
-See `server/AGENTS.md` § Test tiers for other affected tiers.
-
-For documentation changes, run `vp run docs:build`.
-
-## 6. Re-run format + check
-
-Regeneration produces unformatted output.
-Run step 3 again.
-Both commands must pass on the final tree.
-
-## 7. Changeset
-
-A PR touching `server/`, `webapp/` or `docker/` needs a `.changeset/*.md` or `verify-changesets`
-fails it.
+A change to shipped code needs a `.changeset/*.md`, or `verify-changesets` fails it.
+Shipped code is `server/`, `webapp/`, `docker/` and `extension/`, without their tests, stories, and docs.
 
 ```bash
 vp exec changeset          # user-facing: pick the bump, write the summary in the operator's voice
@@ -118,18 +86,47 @@ vp exec changeset --empty  # no user-facing effect; say why in the body
 
 `vp exec changeset` is interactive.
 With no TTY, hand-write `.changeset/<slug>.md`.
-`.changeset/README.md` owns the rules:
-
-- The voice and version bump.
-- Until 1.0.0 is out, `minor` with `**Operators:**` and a `.migration/<slug>.md` fragment. From 1.0.0 on, `major` (`.changeset/README.md`).
-- Never change `MIGRATION.md`.
+`.changeset/README.md` owns the voice, the version bump, and the rules for a breaking change.
+Never change `MIGRATION.md`.
 
 Changing `db/changelog/` without changing `.changeset/` is always wrong.
 
-## 8. Branch, commit, push
+## 5. Check what you wrote
 
-Read the whole diff against the goal of the task first.
+Read the whole diff against the goal of the task.
 Remove what the goal does not need.
+Then do root `AGENTS.md` § Before review on the diff, the docs, and the changeset.
+
+Give the fresh agent the goal, read-only access, and no opinion of your own.
+Its diff is `git diff $(git merge-base origin/main HEAD)`, which also has your uncommitted work. Name each untracked file.
+Check each finding against the code, and fix what is true before you push.
+
+## 6. Run the tests your diff can break
+
+Run the test files that cover the change, on the final code.
+Skip what already passed on this code (root `AGENTS.md` § Verifying).
+
+```bash
+vp -C webapp test --run --project app <files>                      # webapp
+(cd server && ./gradlew :application:test --tests '<ClassName>')   # server unit; server/AGENTS.md § Test tiers has the others
+vp run docs:build                                                  # documentation
+```
+
+The push in step 8 runs the static checks and compiles a server change.
+The hook runs no Java test: CI runs the tiers on the PR and in the merge group.
+Do not run a complete tier here. Run the classes that cover the change.
+After a change to a module boundary, run the affected architecture test class too.
+
+## 7. Format
+
+```bash
+vp run format
+```
+
+Regeneration writes unformatted output, so format comes after it.
+Run `vp run check` too only when the diff changes a shared input, such as the lockfile.
+
+## 8. Branch, commit, push
 
 ```bash
 git status --short
@@ -140,6 +137,9 @@ git diff --stat                      # uncommitted work
 
 Stage only the paths of this task.
 Changes in the worktree that you did not make belong to the maintainer, so never use `git add -A`.
+If no change of this task is uncommitted, do the steps below without `git add` and `git commit`.
+The hook skips a push to a remote that hides `github.com` behind an SSH alias.
+For such a remote, run `vp run check:push` after the commit and before the push.
 
 ```bash
 git branch --show-current    # if main, branch first
@@ -182,6 +182,7 @@ Good: Reloading the practice list reset its filters, so a shared link showed a d
 ```
 
 Before you create the PR, check the title and the body for secrets, tokens, and private details.
+For each sentence in the body, find the line or the test that makes it true.
 Add no harness or tool marker, such as a "Generated with" line or a session link: `Validate PR` fails a body that has one.
 A `Co-authored-by:` trailer that names a model is allowed.
 Open it ready for review. A draft is for unfinished work.

@@ -71,6 +71,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewOverviewController;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
+import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewLineageFilterParams;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewLineageService;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultQueryService;
@@ -126,6 +127,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -944,9 +946,8 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
             }
             permittedForDelivery = original;
             var afterFirstRead = feedbackAndCounts(card, occurrence);
-            afterFirstRead.set(
-                    "linkedFeedback",
-                    mapper.valueToTree(resultReads.get(ws, occurrence.getId()).feedback()));
+            assertThatThrownBy(() -> resultReads.get(ws, occurrence.getId()))
+                    .isInstanceOf(EntityNotFoundException.class);
             afterFirstRead.set(
                     "lineage",
                     mapper.valueToTree(lineage.graph(
@@ -961,24 +962,19 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
 
     private ObjectNode completeStaffRead(FeedbackDraft card, Result occurrence, UUID problemId) {
         long ws = workspace.getId();
-        var detail = resultReads.get(ws, occurrence.getId());
-        assertThat(detail.feedback()).anySatisfy(link -> assertThat(link.id()).isEqualTo(card.id()));
+        assertThatThrownBy(() -> resultReads.get(ws, occurrence.getId())).isInstanceOf(EntityNotFoundException.class);
+        assertThatThrownBy(() -> resultReads.problem(ws, problemId)).isInstanceOf(EntityNotFoundException.class);
         var graph = lineage.graph(
                 ws,
                 new ReviewLineageFilterParams(LineageKind.FEEDBACK, null, null, null, null, card.id()),
                 developerId);
-        assertThat(graph.edges()).anySatisfy(edge -> {
-            assertThat(edge.relation()).isEqualTo("BASIS");
-            assertThat(List.of(edge.from(), edge.to()))
-                    .anyMatch(id -> id.endsWith(occurrence.getId().toString()));
-        });
+        assertThat(graph.edges()).noneMatch(edge -> edge.from().equals("result:" + occurrence.getId()));
         assertThat(graph.nodes())
-                .anySatisfy(node ->
-                        assertThat(node.id()).endsWith(occurrence.getId().toString()));
+                .extracting(node -> node.id())
+                .contains("feedback:" + card.id())
+                .doesNotContain("result:" + occurrence.getId(), "problem:" + problemId);
 
         var output = feedbackAndCounts(card, occurrence);
-        output.set("result", mapper.valueToTree(detail));
-        output.set("problem", mapper.valueToTree(resultReads.problem(ws, problemId)));
         output.set(
                 "problems",
                 mapper.valueToTree(resultReads
@@ -1017,7 +1013,8 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 .list(ws, ResultQueryFilter.ALL, ResultSort.NEWEST, PageRequest.of(0, 20))
                 .getContent();
         var detail = staffReads.detail(ws, card.id());
-        assertThat(detail.resultCount()).isEqualTo(3);
+        assertThat(detail.resultCount()).as("staff read no personal result").isZero();
+        assertThat(detail.basis()).isEmpty();
         var filter = new FeedbackQueryFilter(
                 card.reviewId(), null, null, null, null, null, null, null, null, null, null, null, null, null);
         var output = mapper.createObjectNode();
@@ -1628,32 +1625,8 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     void shouldReplaceQueuedConversationFeedbackAndPreventItsSelection() {
         var previous = conversation(developerId);
         store.prepareAll(workspace.getId(), reviewId, List.of(previous));
-        UUID nextId = UUID.randomUUID();
-        UUID copyId = FeedbackIds.copy(nextId, FeedbackCopyKind.CHAT_TURN, 0);
-        var trace = new FeedbackCompositionTrace(
-                List.of(new FeedbackCompositionTrace.CopySupport(
-                        FeedbackCopyKind.CHAT_TURN,
-                        0,
-                        List.of(new FeedbackCompositionTrace.Support(supportingResult.getId(), null)))),
-                List.of(),
-                previous.id(),
-                supportingResult.getId());
-        var next = new FeedbackDraft(
-                nextId,
-                workspace.getId(),
-                reviewId,
-                itemId,
-                developerId,
-                FeedbackDestination.CONVERSATION,
-                FeedbackState.READY,
-                null,
-                "Discuss the token boundary.",
-                previous.basis(),
-                List.of(new FeedbackCopyInput(
-                        copyId, FeedbackCopyKind.CHAT_TURN, 0, null, null, null, null, null, copyId.toString())),
-                Map.of(),
-                trace,
-                null);
+        var next = conversationAboutThePractice(previous.id());
+        UUID nextId = next.id();
         store.prepareAll(workspace.getId(), reviewId, List.of(next));
         assertThat(feedback.findById(previous.id()).orElseThrow().getState()).isEqualTo(FeedbackState.REPLACED);
         assertThat(feedback.findById(nextId).orElseThrow().getReplacesId()).isEqualTo(previous.id());
@@ -1669,6 +1642,91 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 .isEqualTo(previous.id().toString());
         assertThat(store.prepareAll(workspace.getId(), reviewId, List.of(next)).pieces())
                 .hasSize(1);
+    }
+
+    /** The composer's page of the private history can end before an older queued piece, so it cannot name that piece. */
+    @Test
+    void shouldReplaceTheQueuedConversationFeedbackOfAnEarlierReviewThatTheComposerDidNotName() {
+        UUID earlier = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v)
+                  || jsonb_build_object('id', ?::text, 'ordered_at', v.ordered_at - interval '1 minute'))).*
+                FROM review v WHERE v.id = ?
+                """, earlier.toString(), reviewId);
+        var rows = new TeamReviewRows(JdbcClient.create(jdbc));
+        UUID queued = rows.feedback(earlier, supportingResult, "CONVERSATION", "READY", null, false);
+        UUID ofAnotherPractice = rows.feedback(earlier, negativeResult(), "CONVERSATION", "READY", null, false);
+        jdbc.update("UPDATE feedback SET created_at=created_at+interval '1 minute' WHERE id=?", ofAnotherPractice);
+        var next = conversationAboutThePractice(null);
+
+        var receipt = store.prepareAll(workspace.getId(), reviewId, List.of(next));
+
+        assertThat(feedback.findById(queued).orElseThrow().getState()).isEqualTo(FeedbackState.REPLACED);
+        assertThat(feedback.findById(next.id()).orElseThrow())
+                .returns(FeedbackState.READY, Feedback::getState)
+                .returns(queued, Feedback::getReplacesId);
+        assertThat(feedback.findById(ofAnotherPractice).orElseThrow().getState())
+                .isEqualTo(FeedbackState.READY);
+        assertThat(store.prepareAll(workspace.getId(), reviewId, List.of(next))).isEqualTo(receipt);
+    }
+
+    @Test
+    void shouldKeepTheQueuedPieceOfANewerReviewWhenAnEarlierReviewFinishesLate() {
+        UUID later = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v)
+                  || jsonb_build_object('id', ?::text,
+                        'ordered_at', v.ordered_at + interval '1 minute',
+                        'created_at', v.created_at - interval '1 minute'))).*
+                FROM review v WHERE v.id = ?
+                """, later.toString(), reviewId);
+        var rows = new TeamReviewRows(JdbcClient.create(jdbc));
+        UUID queued = rows.feedback(later, supportingResult, "CONVERSATION", "READY", null, false);
+        var late = conversationAboutThePractice(null);
+
+        store.prepareAll(workspace.getId(), reviewId, List.of(late));
+
+        assertThat(feedback.findById(queued).orElseThrow().getState()).isEqualTo(FeedbackState.READY);
+        assertThat(feedback.findById(late.id()).orElseThrow().getReplacesId()).isNull();
+    }
+
+    @Test
+    void shouldKeepEachQueuedConversationPieceOfTheSameReview() {
+        var first = conversation(developerId);
+        var second = conversationAboutThePractice(null);
+
+        store.prepareAll(workspace.getId(), reviewId, List.of(first, second));
+
+        assertThat(feedback.findAllById(List.of(first.id(), second.id())))
+                .hasSize(2)
+                .allMatch(row -> row.getState() == FeedbackState.READY && row.getReplacesId() == null);
+    }
+
+    /** A conversation piece that names its primary result, and the queued piece it replaces when there is one. */
+    private FeedbackDraft conversationAboutThePractice(@Nullable UUID replaces) {
+        UUID id = UUID.randomUUID();
+        UUID copyId = FeedbackIds.copy(id, FeedbackCopyKind.CHAT_TURN, 0);
+        return new FeedbackDraft(
+                id,
+                workspace.getId(),
+                reviewId,
+                itemId,
+                developerId,
+                FeedbackDestination.CONVERSATION,
+                FeedbackState.READY,
+                null,
+                "Discuss the token boundary.",
+                List.of(new FeedbackBasisInput(supportingResult.getId(), null, 0)),
+                List.of(new FeedbackCopyInput(
+                        copyId, FeedbackCopyKind.CHAT_TURN, 0, null, null, null, null, null, copyId.toString())),
+                Map.of(),
+                new FeedbackCompositionTrace(
+                        List.of(new FeedbackCompositionTrace.CopySupport(
+                                FeedbackCopyKind.CHAT_TURN, 0, support(supportingResult))),
+                        List.of(),
+                        replaces,
+                        supportingResult.getId()),
+                null);
     }
 
     @Test

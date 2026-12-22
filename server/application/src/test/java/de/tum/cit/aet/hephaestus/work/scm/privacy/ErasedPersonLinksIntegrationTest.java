@@ -1,11 +1,17 @@
 package de.tum.cit.aet.hephaestus.work.scm.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.spy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureRequestRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
@@ -13,6 +19,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.StillMatchingErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
+import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
@@ -31,6 +38,8 @@ import de.tum.cit.aet.hephaestus.work.scm.github.user.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
@@ -45,9 +54,15 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * An erased person is linked to no issue or pull request again (#6188): no assignee, requested reviewer, merger, review
@@ -99,6 +114,15 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ScmRestrictedIdentitySweep sweep;
+
+    @Autowired
+    private ErasureRequestRows requestRows;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private ObjectMapper mapper;
 
     @Autowired
     private PullRequestRepository pullRequestRows;
@@ -643,10 +667,60 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldSweepErasedPeopleWhoseOnlyLinkIsAnItemEventActor() {
         List<Long> erased = List.of(user(ERASED_ID), user(OTHER_ID));
+        seedTombstonedActors(erased);
+        restrict(ERASED_ID);
+        restrict(OTHER_ID);
+
+        // A scheduled pass can repair the rows first, so only the rows are asserted, not this pass's count.
+        sweep.repairAll();
+        for (long person : erased)
+            assertThat(count("item_event", "actor_user_id", person))
+                    .as("the actor link alone makes each person a candidate")
+                    .isZero();
+    }
+
+    /** Only the first read of the item events fails, so nothing but the lost actor read can fail the pass. */
+    @Test
+    void shouldFailAPassThatCouldNotReadTheActorsAfterItRepairedTheOtherPeople() {
+        long actor = user(ERASED_ID);
+        long restored = user(OTHER_ID);
+        seedTombstonedActors(List.of(actor));
+        restrict(ERASED_ID);
+        restrict(OTHER_ID);
+        var itemEventReads = spy(new NamedParameterJdbcTemplate(jdbc));
+        doThrow(new DataAccessResourceFailureException("The item events cannot be read"))
+                .doCallRealMethod()
+                .when(itemEventReads)
+                .query(anyString(), anyMap(), ArgumentMatchers.<RowMapper<Object>>any());
+        var interrupted = new ScmRestrictedIdentitySweep(
+                jdbc,
+                catalog,
+                new ItemEventPersonDataCatalog(itemEventReads, mapper),
+                requestRows,
+                transactionManager,
+                new SimpleMeterRegistry(),
+                Clock.systemUTC());
+
+        assertThatThrownBy(interrupted::repairAll)
+                .as("a pass that does not know the actors did not finish")
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(jdbc.queryForObject("SELECT login FROM \"user\" WHERE id = ?", String.class, restored))
+                .as("the pass still repairs the people that it found without the item events")
+                .isEqualTo("erased:" + restored);
+
+        interrupted.repairAll();
+
+        assertThat(count("item_event", "actor_user_id", actor))
+                .as("the next pass reads the actors again")
+                .isZero();
+    }
+
+    /** People whose mirror row is erased already, each still named by one item event. */
+    private void seedTombstonedActors(List<Long> people) {
         transactions.executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL session_replication_role = 'replica'");
             var rows = new SchemaRowSeeder(jdbc);
-            for (long person : erased) {
+            for (long person : people) {
                 jdbc.update("UPDATE \"user\" SET login = 'erased:' || id WHERE id = ?", person);
                 rows.insert(
                         "item_event",
@@ -663,15 +737,6 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                                 person));
             }
         });
-        restrict(ERASED_ID);
-        restrict(OTHER_ID);
-
-        // A scheduled pass can repair the rows first, so only the rows are asserted, not this pass's count.
-        sweep.repairAll();
-        for (long person : erased)
-            assertThat(count("item_event", "actor_user_id", person))
-                    .as("the actor link alone makes each person a candidate")
-                    .isZero();
     }
 
     /**

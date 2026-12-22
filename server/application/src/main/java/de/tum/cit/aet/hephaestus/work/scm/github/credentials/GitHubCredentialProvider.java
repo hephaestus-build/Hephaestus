@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component;
  * {@link ConnectionConfig} sub-type to a {@link ApiCredentialProvider.CredentialBundle}:
  * {@code GitHubAppConfig} → {@link ApiCredentialProvider.InstallationCredential}
  * (installation identity only; actual installation token is minted by
- * {@link GitHubTokenRefresher}),
+ * {@link GitHubAppTokenService}),
  * {@code GitHubPatConfig} → {@link ApiCredentialProvider.BearerToken} (decrypted from
  * the per-row credential blob via {@link de.tum.cit.aet.hephaestus.connections.connection.CredentialReader}).
  *

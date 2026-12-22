@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.CatalogRow;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService.TransitionRequest;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
@@ -17,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy.ConnectIniti
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.spi.ProviderNames;
+import de.tum.cit.aet.hephaestus.platform.errors.DataIntegrityViolationConstraints;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -24,17 +26,22 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.TransientDataAccessResourceException;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Application-layer facade for the Connection registry's admin operations. Owns all
@@ -54,6 +61,9 @@ public class ConnectionAdminService {
 
     private static final Logger log = LoggerFactory.getLogger(ConnectionAdminService.class);
 
+    /** Decides which connect wins, also for two at once, so nothing checks for another connection before the write. */
+    private static final String ONE_OUTLINE_INDEX = "uq_connection_one_outline_per_workspace";
+
     @PersistenceContext
     private @Nullable EntityManager entityManager;
 
@@ -62,7 +72,7 @@ public class ConnectionAdminService {
     private final ProviderResourceRepairs repairs;
     private final ProviderResourceRegistrations registrations;
     private final WorkspaceSummaryQuery workspaces;
-    private final ProviderNames providerNames;
+    private final ProviderNames.Registered providerNames;
     private final CredentialBundleConverter credentialConverter;
     private final ApplicationEventPublisher events;
     private final SourceProviderNamespaces sourceNamespaces;
@@ -71,7 +81,7 @@ public class ConnectionAdminService {
             ConnectionRepository connectionRepository,
             ConnectionService connectionService,
             WorkspaceSummaryQuery workspaces,
-            ProviderNames providerNames,
+            ProviderNames.Registered providerNames,
             CredentialBundleConverter credentialConverter,
             ProviderResourceRepairs repairs,
             ProviderResourceRegistrations registrations,
@@ -86,6 +96,50 @@ public class ConnectionAdminService {
         this.workspaces = workspaces;
         this.providerNames = providerNames;
         this.credentialConverter = credentialConverter;
+    }
+
+    @Transactional(readOnly = true)
+    public List<IntegrationCatalogEntryDTO> catalog(long workspaceId, Set<IntegrationKind> connectable) {
+        var selected = new EnumMap<IntegrationKind, CatalogRow>(IntegrationKind.class);
+        for (var row : connectionRepository.findCatalogRows(workspaceId)) {
+            selected.merge(row.kind(), row, ConnectionAdminService::preferred);
+        }
+        // Only a live SCM binding rules out setting up another SCM.
+        var scm = selected.values().stream()
+                .filter(row ->
+                        row.kind().family() == IntegrationFamily.SCM && row.state() != IntegrationState.UNINSTALLED)
+                .map(CatalogRow::kind)
+                .findFirst()
+                .orElse(null);
+        return providerNames.registeredKinds().stream()
+                .filter(kind -> !kind.readerOnly())
+                .filter(kind -> scm == null || kind.family() != IntegrationFamily.SCM || kind == scm)
+                .sorted()
+                .map(kind -> catalogEntry(kind, connectable.contains(kind), selected.get(kind)))
+                .toList();
+    }
+
+    private static CatalogRow preferred(CatalogRow current, CatalogRow candidate) {
+        boolean currentLive = current.state() != IntegrationState.UNINSTALLED;
+        boolean candidateLive = candidate.state() != IntegrationState.UNINSTALLED;
+        if (currentLive != candidateLive) return currentLive ? current : candidate;
+        return candidate.createdAt().isAfter(current.createdAt()) ? candidate : current;
+    }
+
+    private IntegrationCatalogEntryDTO catalogEntry(
+            IntegrationKind kind, boolean connectable, @Nullable CatalogRow row) {
+        boolean app = row != null && row.appInstallation();
+        return new IntegrationCatalogEntryDTO(
+                kind,
+                providerNames.displayName(kind),
+                row != null && row.state() != IntegrationState.UNINSTALLED,
+                connectable,
+                row == null ? null : row.id(),
+                row == null ? null : row.state(),
+                app,
+                row != null && !app && row.credentialPresent(),
+                row == null || app ? null : row.rotationFailedAt(),
+                row == null ? null : row.attentionProblem());
     }
 
     @Transactional(readOnly = true)
@@ -126,6 +180,22 @@ public class ConnectionAdminService {
      */
     @Transactional
     public Connection createInlineConnection(
+            long workspaceId, IntegrationKind kind, ConnectInitiation.Inline inline, @Nullable Long actorAccountId) {
+        try {
+            Connection connection = connectInline(workspaceId, kind, inline, actorAccountId);
+            // A reconnected row changes only at a flush, and the index has to answer inside this method.
+            connectionRepository.flush();
+            return connection;
+        } catch (DataIntegrityViolationException violation) {
+            if (!DataIntegrityViolationConstraints.hasName(violation, ONE_OUTLINE_INDEX)) throw violation;
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "This workspace already has an Outline connection. Disconnect it before you connect another one.",
+                    violation);
+        }
+    }
+
+    private Connection connectInline(
             long workspaceId, IntegrationKind kind, ConnectInitiation.Inline inline, @Nullable Long actorAccountId) {
         // The activation below waits for the copy fence, which comes before the workspace and connection rows.
         sourceNamespaces.holdBeforeConnection();

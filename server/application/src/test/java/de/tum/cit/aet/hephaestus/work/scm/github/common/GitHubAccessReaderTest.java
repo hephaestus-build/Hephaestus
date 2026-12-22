@@ -98,6 +98,18 @@ class GitHubAccessReaderTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldConfirmBothTheCurrentTeamIdAndSlug() {
+        var reader = reader(Map.of(
+                "/orgs/acme/teams/core", new Answer(HttpStatus.OK, "{\"id\":42,\"slug\":\"core\"}"),
+                "/orgs/acme/teams/old", new Answer(HttpStatus.OK, "{\"id\":42,\"slug\":\"core\"}")));
+
+        assertThat(reader.teamMatches(7L, "acme", "core", 42L)).isTrue();
+        assertThat(reader.teamMatches(7L, "acme", "core", 43L)).isFalse();
+        assertThat(reader.teamMatches(7L, "acme", "old", 42L)).isFalse();
+        assertThat(reader.teamMatches(7L, "acme", "gone", 42L)).isFalse();
+    }
+
+    @Test
     void shouldReportNoAccessForAnAccountThatNoLongerExists() {
         var reader = reader(Map.of("/user/" + ADA, new Answer(HttpStatus.NOT_FOUND, "{\"message\":\"Not Found\"}")));
 

@@ -68,7 +68,6 @@ de/tum/cit/aet/hephaestus/core/database/CommitContributorAuthorRelinkChange.java
 de/tum/cit/aet/hephaestus/core/database/CommitIdentityResolutionSeedChange.java GITHUB x1
 de/tum/cit/aet/hephaestus/core/database/GitLabCommitIdentityResolutionSeedChange.java GITLAB x1
 de/tum/cit/aet/hephaestus/accounts/privacy/CorePrivacyPersonDataCatalog.java SLACK x1
-de/tum/cit/aet/hephaestus/accounts/privacy/IdentityRestrictionService.java OUTLINE x1
 de/tum/cit/aet/hephaestus/accounts/privacy/PersonDataRecovery.java GITHUB x1
 de/tum/cit/aet/hephaestus/accounts/privacy/PersonDataRecovery.java GITLAB x1
 de/tum/cit/aet/hephaestus/accounts/privacy/PersonDataRecovery.java OUTLINE x1
@@ -115,7 +114,6 @@ de/tum/cit/aet/hephaestus/connections/connection/ConnectionRepository.java OUTLI
 de/tum/cit/aet/hephaestus/connections/connection/ConnectionService.java GITHUB x6
 de/tum/cit/aet/hephaestus/connections/connection/ConnectionService.java GITLAB x5
 de/tum/cit/aet/hephaestus/connections/connection/ConnectionService.java OUTLINE x1
-de/tum/cit/aet/hephaestus/connections/connection/ConnectionService.java SLACK x1
 de/tum/cit/aet/hephaestus/connections/connection/CredentialReader.java SLACK x2
 de/tum/cit/aet/hephaestus/accounts/identity/IdentityProvider.java OUTLINE x1
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java FIGMA x2 | Map the persisted identity type to its submission kind.
@@ -172,8 +170,6 @@ de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java GITHUB x1
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java GITLAB x1
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java OUTLINE x1
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java SLACK x1
-de/tum/cit/aet/hephaestus/work/sync/api/SyncStatusService.java GITHUB x1
-de/tum/cit/aet/hephaestus/work/sync/api/SyncStatusService.java GITLAB x1
 de/tum/cit/aet/hephaestus/connections/webhook/IntegrationKindRouting.java GITHUB x1
 de/tum/cit/aet/hephaestus/connections/webhook/IntegrationKindRouting.java SLACK x1
 de/tum/cit/aet/hephaestus/connections/webhook/ProviderEventReceiver.java FIGMA x1 | Reject webhook admission for a provider with no webhook route.
@@ -225,7 +221,7 @@ de/tum/cit/aet/hephaestus/reviews/review/admission/ReviewOutputService.java scm.
 de/tum/cit/aet/hephaestus/reviews/review/dto/MemberReviewReadinessDTO.java scm.pull_request x2
 de/tum/cit/aet/hephaestus/mentor/spi/FeedbackLocation.java GITHUB x1
 de/tum/cit/aet/hephaestus/mentor/spi/FeedbackLocation.java GITLAB x1
-de/tum/cit/aet/hephaestus/operations/usage/UsageReleaseRepository.java scm.pull_request x1
+de/tum/cit/aet/hephaestus/reviews/adapter/UsageReleaseRepository.java scm.pull_request x1
 de/tum/cit/aet/hephaestus/operations/productfeedback/GitHubLogins.java GITHUB x1
 de/tum/cit/aet/hephaestus/work/workspace/SyncTargetFactory.java GITHUB x1
 de/tum/cit/aet/hephaestus/work/workspace/SyncTargetFactory.java GITLAB x1

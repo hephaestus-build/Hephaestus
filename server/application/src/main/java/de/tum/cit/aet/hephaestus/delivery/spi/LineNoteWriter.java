@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.spi;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.spi.Capability;
+import de.tum.cit.aet.hephaestus.connections.spi.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.connections.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import java.util.List;
@@ -8,8 +9,11 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.LoggerFactory;
 import org.slf4j.event.Level;
 
-public interface LineNoteWriter {
-    IntegrationKind kind();
+public interface LineNoteWriter extends CapabilityImplementation {
+    @Override
+    default Capability capability() {
+        return Capability.INLINE_FEEDBACK;
+    }
 
     /**
      * Reads the work's head from the provider, not from this server's copy, which can miss a push: an event still

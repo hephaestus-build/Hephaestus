@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -29,7 +27,6 @@ public class GitLabWorkspaceLinkService {
     private final WorkspaceProviderAccounts providerAccounts;
     private final OrganizationRepository organizationRepository;
     private final WorkspaceActorSelector actorSelector;
-    private final SourceProviderNamespaces providerNamespaces;
     private final WorkspaceRepositoryMonitors monitors;
 
     public GitLabWorkspaceLinkService(
@@ -38,20 +35,18 @@ public class GitLabWorkspaceLinkService {
             WorkspaceProviderAccounts providerAccounts,
             OrganizationRepository organizationRepository,
             WorkspaceActorSelector actorSelector,
-            SourceProviderNamespaces providerNamespaces,
             WorkspaceRepositoryMonitors monitors) {
         this.workspaces = workspaces;
         this.workspaceLookup = workspaceLookup;
         this.providerAccounts = providerAccounts;
         this.organizationRepository = organizationRepository;
         this.actorSelector = actorSelector;
-        this.providerNamespaces = providerNamespaces;
         this.monitors = monitors;
     }
 
     /**
      * Whether this scope may apply a destructive diff to a shared repository's rows: it monitors the repository,
-     * which lies inside the group it may write per {@link #groupWriteProvider}. Callers check again inside the write,
+     * which lies inside the group it may write per {@link #groupWriteProviderId}. Callers check again inside the write,
      * since a listing can outlast a monitor, a connection or a link.
      */
     @Transactional(readOnly = true)
@@ -74,8 +69,7 @@ public class GitLabWorkspaceLinkService {
                 .filter(groupPath -> path.length() > groupPath.length()
                         && path.charAt(groupPath.length()) == '/'
                         && path.regionMatches(true, 0, groupPath, 0, groupPath.length()))
-                .flatMap(groupPath -> writeProvider(scopeId, groupPath))
-                .map(IdentityProvider::getId)
+                .flatMap(groupPath -> writeProviderId(scopeId, groupPath))
                 .filter(providerId::equals)
                 .isPresent();
     }
@@ -90,11 +84,11 @@ public class GitLabWorkspaceLinkService {
      * {@link #mayWriteGroup} or the group is not synced yet and is this unlinked workspace's own; empty otherwise.
      */
     @Transactional(readOnly = true)
-    public Optional<IdentityProvider> groupWriteProvider(long scopeId, String groupPath) {
-        return writeProvider(scopeId, groupPath);
+    public Optional<Long> groupWriteProviderId(long scopeId, String groupPath) {
+        return writeProviderId(scopeId, groupPath);
     }
 
-    private Optional<IdentityProvider> writeProvider(long scopeId, String groupPath) {
+    private Optional<Long> writeProviderId(long scopeId, String groupPath) {
         return actorSelector
                 .connectedProviderId(scopeId)
                 .filter(providerId -> organizationRepository
@@ -104,8 +98,7 @@ public class GitLabWorkspaceLinkService {
                                 .find(scopeId)
                                 .filter(workspace -> workspace.getOrganizationId() == null)
                                 .map(workspace -> groupPath.equalsIgnoreCase(workspace.getAccountLogin()))
-                                .orElse(false)))
-                .flatMap(providerNamespaces::findForMirror);
+                                .orElse(false)));
     }
 
     /**

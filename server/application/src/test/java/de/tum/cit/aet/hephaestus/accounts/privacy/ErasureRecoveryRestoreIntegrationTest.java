@@ -327,8 +327,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(memberships()).isPositive();
         // Work in flight at the recovery point stays in the restore; the guards that would wait for it do not run.
         syncJobs.saveAndFlush(new SyncJob(
-                workspace,
-                connection,
+                workspace.getId(),
+                connection.getId(),
                 IntegrationKind.GITHUB,
                 SyncJobType.RECONCILIATION,
                 SyncJobTrigger.MANUAL,

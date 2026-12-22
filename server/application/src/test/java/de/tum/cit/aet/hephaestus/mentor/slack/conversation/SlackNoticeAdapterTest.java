@@ -13,10 +13,8 @@ import static org.mockito.Mockito.when;
 
 import com.slack.api.model.Message;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
@@ -32,12 +30,12 @@ import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.mentor.slack.onboarding.SlackOnboardingService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.BeforeEach;
@@ -56,7 +54,7 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
     private SlackMessageService client;
 
     @Mock
-    private ConnectionService connections;
+    private SlackBindings connections;
 
     private SlackNoticeAdapter adapter;
 
@@ -74,8 +72,7 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
                 new OutboundEgressGuard(() -> false, () -> false));
         adapter =
                 new SlackNoticeAdapter(posts, beans.getBeanProvider(SlackOnboardingService.class), connections, mapper);
-        when(connections.findSlackConfig(WORKSPACE))
-                .thenReturn(Optional.of(new ConnectionConfig.SlackConfig("T1", "Slack", null, Set.of())));
+        when(connections.findActiveTeamId(WORKSPACE)).thenReturn(Optional.of("T1"));
     }
 
     private static Message message(Message.Metadata metadata) {
@@ -212,8 +209,7 @@ class SlackNoticeAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseANoticeFromThePreviousSlackTeamAfterReconnect() {
-        when(connections.findSlackConfig(WORKSPACE))
-                .thenReturn(Optional.of(new ConnectionConfig.SlackConfig("T_REPLACEMENT", "Slack", null, Set.of())));
+        when(connections.findActiveTeamId(WORKSPACE)).thenReturn(Optional.of("T_REPLACEMENT"));
         assertThat(adapter.execute(attempt(false, true)))
                 .isEqualTo(new ActionResult.Cancelled(ActionStopReason.RECIPIENT_UNAVAILABLE));
         verify(client, never()).postAdmitted(any(Long.class), any(), any());

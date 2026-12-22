@@ -1,26 +1,19 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.manifest;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.spi.Capabilities;
 import de.tum.cit.aet.hephaestus.connections.spi.Capability;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
-import java.util.EnumSet;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
- * GitLab integration manifest.
- *
- * <p>Feedback-delivery and inline-feedback capabilities are gated on
- * {@code hephaestus.integration.gitlab.enabled}, the same flag the GraphQL provider and channel beans require —
- * the bootstrap demands matching SPI beans for every declared capability. GitLab is opt-in (default off), but
- * the manifest bean stays registered either way so a workspace can be told that connecting GitLab would wake a
- * dormant practice.
- *
- * <p>No {@code RATE_LIMITED}: no per-kind {@code RateLimitTracker}.
+ * What the GitLab adapter can do. GitLab is opt-in, but its manifest stays registered either way, so that a workspace
+ * can be told that connecting GitLab would wake a dormant practice.
  */
 @Component
 public class GitLabManifest implements IntegrationManifest {
@@ -47,16 +40,17 @@ public class GitLabManifest implements IntegrationManifest {
     }
 
     @Override
-    public Set<Capability> declaredCapabilities() {
-        EnumSet<Capability> capabilities = EnumSet.of(Capability.WEBHOOK_INGEST);
-        if (gitlabStackEnabled) {
-            capabilities.add(Capability.FEEDBACK_DELIVERY);
-            capabilities.add(Capability.INLINE_FEEDBACK);
-        }
-        return Set.copyOf(capabilities);
+    public Capabilities capabilities() {
+        return new Capabilities(
+                Set.of(
+                        Capability.CONNECT,
+                        Capability.WEBHOOK_INGEST,
+                        Capability.TOKEN_REFRESH,
+                        Capability.FEEDBACK_DELIVERY,
+                        Capability.INLINE_FEEDBACK),
+                Map.of(Capability.MESSAGING, "Hephaestus answers in comments and sends no other messages on GitLab."));
     }
 
-    // Delivery declarations must share bean enablement; unavailable declared capabilities fail at boot.
     @Override
     public ReviewContribution reviewContribution() {
         return new ReviewContribution(
@@ -80,12 +74,10 @@ public class GitLabManifest implements IntegrationManifest {
                         Set.of(ScmItemEvents.ISSUE_OPENED, ScmItemEvents.ISSUE_UPDATED, ScmItemEvents.ISSUE_CLOSED),
                         ScmItemEvents.PULL_REQUEST_REVIEW,
                         Set.of(ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED)),
-                gitlabStackEnabled
-                        ? Map.of(
-                                ScmItemEvents.PULL_REQUEST,
-                                Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE),
-                                ScmItemEvents.PULL_REQUEST_REVIEW,
-                                Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE))
-                        : Map.of());
+                Map.of(
+                        ScmItemEvents.PULL_REQUEST,
+                        Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE),
+                        ScmItemEvents.PULL_REQUEST_REVIEW,
+                        Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE)));
     }
 }

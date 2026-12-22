@@ -22,6 +22,18 @@ A withheld practice says nothing about the work.
 **Practice reviews** has five tabs: **Overview**, **Reviews**, **Observations**, **Problems**, and **Feedback**.
 **Overview** shows the **Queue**, **What the reviews did**, and **Delivery**.
 
+**Observations** and **Problems** show findings from operational reviews, such as scans.
+They also show findings from team reviews while you belong to the team.
+They leave out personal reviews, even when you own the workspace.
+Open your [Practice profile](./practice-profile.mdx) to see your own observations.
+
+The review trace also leaves out personal reviews and the links from their observations to feedback.
+Personal reviews still show in **Reviews** and in the details of a piece of work, with counts by outcome.
+They also count in the **Overview** figures.
+
+**Feedback** lists feedback from personal reviews, but its details leave out the observations behind it.
+When you filter **Feedback** by one practice or group, feedback from personal reviews stays off the list.
+
 ## Overview figures
 
 **Overview** counts the reviews, observations, and feedback of the range you choose, and shows how long the reviews took.
@@ -173,6 +185,8 @@ On **Overview**, the **Partly delivered** row counts feedback where one copy arr
 
 ## Correct an observation
 
+You can mark observations from operational reviews.
+For a personal review, [withdraw the feedback](#withdraw-feedback) instead.
 Open the observation from the **Observations** or **Problems** tab.
 
 - Select **Mark incorrect** when the observation was wrong when it was made, and give a reason.
@@ -183,6 +197,9 @@ Open the observation from the **Observations** or **Problems** tab.
 
 To reverse a mark, select **Remove mark** and give a reason.
 After an incorrect mark is removed, Hephaestus writes the original words back into the same comments and posts nothing again.
+
+The web app cannot remove an older mark from a personal observation. You can still remove it with the API. The person who runs your Hephaestus instance can look up the IDs that the request needs.
+
 A developer's answers to feedback, a disagreement included, are theirs. You do not see them.
 [Practice feedback](./ai-code-review.mdx#corrections-by-workspace-admins) describes what the developer sees.
 

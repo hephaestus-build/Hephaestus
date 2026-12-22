@@ -52,6 +52,8 @@ import org.jspecify.annotations.Nullable;
                     columnNames = {"id", "workspace_id"}),
         })
 public class Connection {
+    /** The event of a bind that no person's return from GitHub proves. */
+    static final String AUTOMATIC_BIND = "INSTALL_BIND";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -149,6 +151,13 @@ public class Connection {
 
     public long getAttentionRevision() {
         return attentionRevision;
+    }
+
+    /** A new token supersedes pending alerts for the old one, even before the provider answers. */
+    void supersedeCredentialProblem() {
+        if (attentionProblem == Problem.CREDENTIAL_REVOKED || attentionProblem == Problem.CREDENTIAL_EXPIRING) {
+            changeAttention(null);
+        }
     }
 
     void changeAttention(@Nullable Problem problem) {
@@ -282,6 +291,7 @@ public class Connection {
      * Checks the transition before the application service performs local erasure or audit writes.
      * A reconnect reuses the vendor natural key and row. INITIATE means the strategy verified fresh credentials;
      * OAUTH_COMPLETE proves a team or installation only for Slack and GitHub. Other events cannot revive the row.
+     * An automatic bind activates only a row whose state {@linkplain IntegrationState#admitsAutomaticBind() admits it}.
      */
     void requireTransitionTo(IntegrationState next, String eventType) {
         if (state == next) return;
@@ -289,7 +299,9 @@ public class Connection {
         boolean verifiedReconnect = "INITIATE".equals(eventType)
                 || ((kind == IntegrationKind.SLACK || kind == IntegrationKind.GITHUB)
                         && "OAUTH_COMPLETE".equals(eventType));
-        if (transition.isEmpty() || (transition.get() == IntegrationState.Transition.RECONNECT && !verifiedReconnect))
+        if (transition.isEmpty()
+                || (transition.get() == IntegrationState.Transition.RECONNECT && !verifiedReconnect)
+                || (AUTOMATIC_BIND.equals(eventType) && !state.admitsAutomaticBind()))
             throw new IllegalStateException("Connection " + id + " cannot change from " + state + " to " + next + ".");
     }
 
@@ -300,6 +312,8 @@ public class Connection {
         state = next;
         stateReason = reason;
         lifecycleGeneration++;
+        // An alert that still waits for delivery asks for a repair that a disconnected connection no longer offers.
+        if (next == IntegrationState.UNINSTALLED) attentionRevision++;
     }
 
     public void setConfig(ConnectionConfig config) {

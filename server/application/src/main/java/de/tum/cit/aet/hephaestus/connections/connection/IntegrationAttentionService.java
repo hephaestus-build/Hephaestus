@@ -4,11 +4,14 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.events.ConnectionCredentialsReplacedEvent;
 import de.tum.cit.aet.hephaestus.connections.events.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationAttention;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
 import java.util.Objects;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -22,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Slf4j
 @WorkspaceAgnostic("Each connection lookup includes its owning workspace")
-public class IntegrationAttentionService {
+public class IntegrationAttentionService implements IntegrationAttention {
     @PersistenceContext
     private @Nullable EntityManager entityManager;
 
@@ -31,16 +34,14 @@ public class IntegrationAttentionService {
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
+    @Override
     @Transactional
     public void report(
             long connectionId, long workspaceId, IntegrationAttentionChangedEvent.Problem problem, boolean recovered) {
         recordChange(connectionId, workspaceId, problem, recovered);
     }
 
-    /**
-     * Raises {@code problem} unless the connection already shows another one, which stays the one the admin acts on
-     * first; recovery clears only {@code problem}.
-     */
+    @Override
     @Transactional
     public void reportUnlessOther(
             long connectionId, long workspaceId, IntegrationAttentionChangedEvent.Problem problem, boolean recovered) {
@@ -53,10 +54,7 @@ public class IntegrationAttentionService {
         recordChange(connectionId, workspaceId, problem, recovered);
     }
 
-    /**
-     * Records whether the provider accepted the stored token that made a call. The observation is scoped to that
-     * token, not just its workspace: an old in-flight request must not degrade (or recover) a replacement token.
-     */
+    @Override
     @Transactional
     public void observeCredential(IntegrationKind kind, long workspaceId, String token, boolean refused) {
         connectionService.findActive(workspaceId, kind).ifPresent(connection -> {
@@ -144,6 +142,7 @@ public class IntegrationAttentionService {
                 });
     }
 
+    @Override
     @Transactional(readOnly = true)
     public boolean isCurrent(IntegrationAttentionChangedEvent event) {
         return connections
@@ -152,6 +151,22 @@ public class IntegrationAttentionService {
                 .filter(connection -> event.recovered()
                         ? connection.getAttentionProblem() == null
                         : connection.getAttentionProblem() == event.problem())
+                .filter(connection -> offersRepair(connection, event.workspaceId()))
                 .isPresent();
+    }
+
+    /** Delivery asks again, because a report can also arrive after its connection stopped. */
+    private boolean offersRepair(Connection connection, long workspaceId) {
+        return switch (connection.getState()) {
+            case PENDING, ACTIVE -> true;
+            case SUSPENDED -> false;
+            // Slack reports a removed app after its connection ended. A connection to another team answers that alert.
+            case UNINSTALLED ->
+                connection.getAttentionProblem() == IntegrationAttentionChangedEvent.Problem.CREDENTIAL_REVOKED
+                        && !connections.existsByWorkspaceIdAndKindAndStateIn(
+                                workspaceId,
+                                connection.getKind(),
+                                Set.of(IntegrationState.ACTIVE, IntegrationState.SUSPENDED));
+        };
     }
 }

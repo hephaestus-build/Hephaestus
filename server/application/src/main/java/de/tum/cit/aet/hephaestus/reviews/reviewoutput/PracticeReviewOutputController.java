@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
+import de.tum.cit.aet.hephaestus.reviews.review.PracticeSelectionLimitResponse;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.CreateResultMarkRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.RemoveResultMarkRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ResultMarkDTO;
@@ -59,6 +60,8 @@ public class PracticeReviewOutputController {
 
     @GetMapping("/results")
     @Operation(operationId = "listReviewResults", summary = "List review results")
+    @ApiResponse(responseCode = "200", description = "A page of results")
+    @PracticeSelectionLimitResponse
     public OffsetPageDTO<ReviewResultDTO> list(
             WorkspaceContext ws,
             @Valid @ParameterObject ReviewResultFilterParams filter,
@@ -87,6 +90,8 @@ public class PracticeReviewOutputController {
             operationId = "listReviewProblems",
             summary = "List review problems",
             description = "Problems are ordered by when their result was recorded, newest first unless sort is OLDEST.")
+    @ApiResponse(responseCode = "200", description = "A page of problems")
+    @PracticeSelectionLimitResponse
     public OffsetPageDTO<ReviewProblemDTO> problems(
             WorkspaceContext ws,
             @Valid @ParameterObject ReviewProblemFilterParams filter,
@@ -132,7 +137,7 @@ public class PracticeReviewOutputController {
     @ApiResponse(responseCode = "201", description = "Created")
     public ResponseEntity<ResultMarkDTO> createMark(
             WorkspaceContext ws, @PathVariable UUID resultId, @Valid @RequestBody CreateResultMarkRequestDTO request) {
-        var m = marks.create(
+        var m = marks.createAsStaff(
                 ws.id(),
                 resultId,
                 request.kind(),
@@ -141,7 +146,7 @@ public class PracticeReviewOutputController {
         return ResponseEntity.status(201).body(presentation.mark(ws.id(), m));
     }
 
-    @RecentSignInExempt(reason = "removes a mark that a workspace admin can set again")
+    @RecentSignInExempt(reason = "removes a mark and keeps its record; withdrawing the feedback reverses the effect")
     @DeleteMapping("/results/{resultId}/marks/{markId}")
     @AuditExempt(reason = "The result mark records removal, actor and reason")
     @Operation(operationId = "removeResultMark", summary = "Remove a result mark")

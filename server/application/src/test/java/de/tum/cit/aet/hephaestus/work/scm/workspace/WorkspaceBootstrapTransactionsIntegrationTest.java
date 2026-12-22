@@ -2,16 +2,22 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccountRefusedException;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.spi.SelectedRepositoryVerifier;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
@@ -27,10 +33,14 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
+import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -62,6 +72,15 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
 
     @Autowired
     private IdentityProviderRepository providers;
+
+    @Autowired
+    private PersonDataCopyFence copies;
+
+    @Autowired
+    private PersonDataWriteFence identities;
+
+    @Autowired
+    private PeopleRegistry people;
 
     @Test
     void shouldReadProviderIdentityOutsideTransactionsThenCommitTheWorkspaceAndItsCredentialTogether() {
@@ -163,6 +182,100 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
         assertThat(workspaces.findAllByAccountLoginIgnoreCase(configured)).isEmpty();
     }
 
+    @Test
+    void shouldHoldNoOwnerWhileTheGitHubBootstrapWaitsForAnErasure() throws Exception {
+        databaseTestUtils.cleanDatabase();
+        long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
+        String login = "pat-" + UUID.randomUUID();
+        var service = gitHubService(login, context.getBean(ErasedScmPeople.class), nativeId, login);
+
+        assertOwnerFreeWhileWaiting(
+                new PersonIdentity(gitHubProviderId(), Long.toString(nativeId), null),
+                service::bootstrapDefaultPatWorkspace);
+
+        assertThat(workspaces.findAllByAccountLoginIgnoreCase(login)).hasSize(1);
+    }
+
+    @Test
+    void shouldCreateNoWorkspaceWhenTheErasureThatTheBootstrapWaitedForErasedTheOwner() {
+        databaseTestUtils.cleanDatabase();
+        long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
+        long providerId = gitHubProviderId();
+        String login = "pat-" + UUID.randomUUID();
+        var service = gitHubService(login, context.getBean(ErasedScmPeople.class), nativeId, login);
+
+        assertThatThrownBy(() -> assertOwnerFreeWhileWaiting(
+                        new PersonIdentity(providerId, Long.toString(nativeId), null),
+                        service::bootstrapDefaultPatWorkspace,
+                        () -> databaseTestUtils.erase(providerId, Long.toString(nativeId), null)))
+                .hasCauseInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("whose data was erased");
+
+        assertThat(workspaces.findAllByAccountLoginIgnoreCase(login)).isEmpty();
+    }
+
+    @Test
+    void shouldHoldNoOwnerWhileTheGitLabBootstrapWaitsForAnErasure() throws Exception {
+        long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
+        String group = "waits-" + UUID.randomUUID();
+        long providerId = Objects.requireNonNull(new TransactionTemplate(transactions)
+                .execute(status -> context.getBean(IdentityProviderLookup.Registration.class)
+                        .registerIdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.com")));
+        var service = service(group, nativeId, connections, new AtomicInteger());
+
+        assertOwnerFreeWhileWaiting(
+                new PersonIdentity(providerId, Long.toString(nativeId), null),
+                service::bootstrapDefaultGitLabPatWorkspace);
+
+        assertThat(workspaces.findAllByAccountLoginIgnoreCase(group)).hasSize(1);
+    }
+
+    /**
+     * Runs {@code bootstrap} while this thread holds the copy fence as an erasure does, and takes the owner's identity
+     * key and account row once the bootstrap waits. A bootstrap that holds either one closes a deadlock.
+     */
+    private void assertOwnerFreeWhileWaiting(PersonIdentity owner, Runnable bootstrap) throws Exception {
+        assertOwnerFreeWhileWaiting(owner, bootstrap, () -> {});
+    }
+
+    /** {@code erasure} runs in the transaction that holds the fence, before it commits. */
+    private void assertOwnerFreeWhileWaiting(PersonIdentity owner, Runnable bootstrap, Runnable erasure)
+            throws Exception {
+        long account = people.ensureHuman(owner, "Bootstrap owner").requireAccountId();
+        var thread = Executors.newSingleThreadExecutor();
+        try {
+            Future<?> waiting = Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
+                copies.holdForErasure();
+                int backend = Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                Future<?> started = thread.submit(bootstrap);
+                awaitASessionBlockedBy(backend, started);
+                identities.holdForErasure(List.of(owner));
+                assertThat(jdbc.queryForList(
+                                "SELECT id FROM account WHERE id = ? FOR UPDATE NOWAIT", Long.class, account))
+                        .containsExactly(account);
+                erasure.run();
+                return started;
+            }));
+            waiting.get(30, TimeUnit.SECONDS);
+        } finally {
+            thread.shutdownNow();
+        }
+    }
+
+    /** Reads pg_locks: pg_stat_activity would keep its first list of sessions until this transaction ends. */
+    private void awaitASessionBlockedBy(int backend, Future<?> contender) {
+        await().atMost(Duration.ofSeconds(30)).pollInSameThread().until(() -> {
+            assertThat(contender.isDone())
+                    .as("the bootstrap must wait for the erasure")
+                    .isFalse();
+            return Boolean.TRUE.equals(jdbc.queryForObject(
+                    "SELECT EXISTS(SELECT 1 FROM pg_locks WHERE NOT granted AND locktype = 'advisory'"
+                            + " AND ? = ANY(pg_blocking_pids(pid)))",
+                    Boolean.class,
+                    backend));
+        });
+    }
+
     private long gitHubProviderId() {
         return Objects.requireNonNull(IdentityProviderFixtures.gitHub(providers).getId());
     }
@@ -215,6 +328,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                 erasure,
                 context.getBean(IdentityProviderLookup.class),
                 context.getBean(IdentityProviderLookup.Registration.class),
+                copies,
                 context.getBean(WorkspaceMemberships.class),
                 context.getBean(MembershipService.class),
                 connections,
@@ -271,6 +385,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                 context.getBean(ErasedScmPeople.class),
                 context.getBean(IdentityProviderLookup.class),
                 context.getBean(IdentityProviderLookup.Registration.class),
+                copies,
                 context.getBean(WorkspaceMemberships.class),
                 context.getBean(MembershipService.class),
                 owner,

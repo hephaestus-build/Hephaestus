@@ -27,10 +27,12 @@ public record CommitObservation(
         GIT
     }
 
-    /** A push has no line counts. The file list can be missing or empty even when sync has counted files. */
+    /**
+     * A push has no line counts and one timestamp for both dates, and its file list can be missing or cut. So it only
+     * fills what a sync or a Git capture has not stored.
+     */
     public void storePush(CommitRepository commits, boolean asFallback, @Nullable Integer changedFiles) {
-        Integer files = asFallback || changedFiles == null || changedFiles == 0 ? null : changedFiles;
-        storeProviderCommit(commits, null, null, files);
+        commits.upsertPushedCommit(this, asFallback || changedFiles == null ? 0 : changedFiles, Instant.now());
     }
 
     public void storeProviderCommit(

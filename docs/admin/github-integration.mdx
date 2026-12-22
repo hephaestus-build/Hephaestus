@@ -50,6 +50,7 @@ Thus, the **Webhook URL** must reach the server directly, on the host of the ins
 
 `WEBHOOK_SECRET` also verifies each GitHub webhook that you create by hand.
 Thus, use the value that the release Secret holds, and do not make a new one.
+To replace the value, follow [Webhook secret](./secret-custody#webhook-secret).
 If the Secret has no `WEBHOOK_SECRET`, run `hephaestus-keys.sh` again, as [Create the Secret](./kubernetes#create-the-secret) describes.
 
 ## Set the Helm values and Secret keys [#install-and-configure]
@@ -83,7 +84,8 @@ If the Secret has no `WEBHOOK_SECRET`, run `hephaestus-keys.sh` again, as [Creat
    ```
 
    `appInstallationUrl` is the public page of the App, followed by `/installations/new`.
-   With it, **Create workspace** offers **GitHub**.
+   When the App ID, this address, the private key, the client ID and the client secret are all set,
+   **Create workspace** offers **GitHub**.
 
 4. Apply `site.yaml`.
    On a cluster, run the `helm upgrade` command of [Install](./kubernetes#install) again.

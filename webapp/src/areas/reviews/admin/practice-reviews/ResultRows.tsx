@@ -59,9 +59,11 @@ export const RESULT_COLUMNS: readonly RecordTableColumn[] = [
 const RESULT_WORDS: RecordResultsWords = {
 	errorTitle: "We could not load observations",
 	icon: ScanSearchIcon,
-	emptyTitle: "No observations yet",
+	emptyTitle: "No observations listed",
 	filteredTitle: "No observations match these filters",
-	emptyDescription: "Observations appear after a practice review completes.",
+	emptyDescription:
+		"You can see observations from operational reviews and reviews of teams you belong to. Personal reviews stay off this list.",
+	filteredNote: "Personal reviews stay off this list.",
 };
 
 export function ResultRows({ state, byDay = true, loadingMore }: ResultRowsProps) {

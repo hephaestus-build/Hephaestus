@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.label;
 
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.LabelIdUtils;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
@@ -46,15 +45,10 @@ public class GitHubLabelProcessor {
     private static final Logger log = LoggerFactory.getLogger(GitHubLabelProcessor.class);
 
     private final LabelRepository labelRepository;
-    private final SourceProviderNamespaces providerNamespaces;
     private final ApplicationEventPublisher eventPublisher;
 
-    public GitHubLabelProcessor(
-            LabelRepository labelRepository,
-            SourceProviderNamespaces providerNamespaces,
-            ApplicationEventPublisher eventPublisher) {
+    public GitHubLabelProcessor(LabelRepository labelRepository, ApplicationEventPublisher eventPublisher) {
         this.labelRepository = labelRepository;
-        this.providerNamespaces = providerNamespaces;
         this.eventPublisher = eventPublisher;
     }
 
@@ -91,25 +85,29 @@ public class GitHubLabelProcessor {
             existingOpt =
                     labelRepository.findByNativeIdAndProviderId(dto.id(), Objects.requireNonNull(context.providerId()));
         }
-        boolean isNew = existingOpt.isEmpty();
-
-        Label label = existingOpt.orElseGet(Label::new);
-
-        // Hibernate forbids changing a managed entity's nativeId/provider identifier.
-        if (isNew) {
+        // The insert names the provider and the repository by ID. The caller's provider proxy belongs to the
+        // suspended session and cannot be attached to this one.
+        boolean isNew = false;
+        if (existingOpt.isEmpty()) {
             long nativeId = dto.id() != null ? dto.id() : generateDeterministicId(repository.getId(), dto.name());
-            label.setNativeId(nativeId);
-            // CRITICAL: Use getReferenceById to get a proxy bound to the current session.
-            // context.provider() returns a proxy from the outer session (REQUIRES_NEW suspends it),
-            // which causes "Illegally attempted to associate proxy with two open sessions".
-            label.setProvider(providerNamespaces.referenceForMirror(Objects.requireNonNull(context.providerId())));
+            isNew = labelRepository.insertIfAbsent(
+                            nativeId,
+                            Objects.requireNonNull(context.providerId()),
+                            dto.name(),
+                            dto.color(),
+                            repository.getId())
+                    == 1;
+            existingOpt = labelRepository.findByRepositoryIdAndName(repository.getId(), dto.name());
         }
+        Label label = existingOpt.orElseThrow();
         label.setName(dto.name()); // name is always required
         if (dto.color() != null) {
             label.setColor(dto.color());
         }
         label.setDescription(dto.description()); // labels allow clearing description to null
-        label.setRepository(repository);
+        if (!repository.equals(label.getRepository())) {
+            label.setRepository(repository);
+        }
 
         // Set GitHub timestamps (nullable - only available from GraphQL, not webhooks)
         if (dto.createdAt() != null) {

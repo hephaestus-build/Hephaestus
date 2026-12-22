@@ -273,7 +273,7 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
     void historyRetainsMarkedAndEndedFactsWithoutResurrectingTheirClaims() {
         var old = data.result(scenario, ResultOutcome.MET, Instant.now().minusSeconds(120));
         data.end(old, Instant.now().minusSeconds(60));
-        var current = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var current = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.now());
         marks.create(
                 current.getWorkspaceId(),
                 current.getId(),
@@ -930,8 +930,7 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
                         .views(recorded.getWorkspaceId(), facts(List.of(recorded)))
                         .getFirst()))
                 .isEqualTo(expected);
-        assertFilteredClaim(recorded, Currentness.CURRENT, expected == Currentness.CURRENT);
-        assertFilteredClaim(recorded, Currentness.STALE, expected == Currentness.STALE);
+        for (var state : Currentness.values()) assertFilteredClaim(recorded, state, state == expected);
     }
 
     private void assertFilteredClaim(Result recorded, Currentness state, boolean included) {
@@ -939,17 +938,17 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
                 null, recorded.getItemId(), null, null, null, null, null, null, state, null, null, null, null);
         var page = read.list(recorded.getWorkspaceId(), filter, ResultSort.NEWEST, false, PageRequest.of(0, 1));
         assertThat(page.getTotalElements()).isEqualTo(included ? 1 : 0);
+        assertThat(read.countMatching(recorded.getWorkspaceId(), filter, false)).isEqualTo(page.getTotalElements());
         assertThat(page.getContent())
                 .extracting(Result::getId)
                 .containsExactlyElementsOf(included ? List.of(recorded.getId()) : List.of());
     }
 
     private void assertOpenProblem(Result recorded, int count) {
-        var page = read.problems(
-                recorded.getWorkspaceId(),
-                ResultQueryFilter.ALL,
-                new ProblemQueryFilter(recorded.getId(), null, null, true, ReviewListSort.NEWEST),
-                PageRequest.of(0, 1));
+        var child = new ProblemQueryFilter(recorded.getId(), null, null, true, ReviewListSort.NEWEST);
+        var page = read.problems(recorded.getWorkspaceId(), ResultQueryFilter.ALL, child, PageRequest.of(0, 1));
+        assertThat(read.countProblems(recorded.getWorkspaceId(), ResultQueryFilter.ALL, child))
+                .isEqualTo(count);
         assertThat(page.getTotalElements()).isEqualTo(count);
         assertThat(page.getContent())
                 .allSatisfy(problem -> assertThat(problem.getResultId()).isEqualTo(recorded.getId()));
@@ -974,10 +973,8 @@ class ResultHistoryIntegrationTest extends BaseIntegrationTest {
         }
         assignment.setCaptureDecision(facts);
         captureDecisions.saveAndFlush(assignment);
-        assertThat(presentation.currentness(resultViews
-                        .views(recorded.getWorkspaceId(), facts(List.of(recorded)))
-                        .getFirst()))
-                .isEqualTo(Currentness.UNVERIFIABLE);
+        assertCurrentness(recorded, Currentness.UNVERIFIABLE);
+        assertOpenProblem(recorded, 0);
         assertThat(read.findByIdAndWorkspaceId(recorded.getId(), recorded.getWorkspaceId())
                         .orElseThrow()
                         .getEndedAt())

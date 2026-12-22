@@ -314,6 +314,8 @@ Then a mistake in the values cannot change the source's backups.
    Leave it empty to restore the latest backup and every archived WAL segment.
    Set `postgresql.majorVersion` to the major version of PostgreSQL that ran at that time, and keep it for the next steps.
    For a time before the [upgrade to PostgreSQL 19](./upgrade#upgrade-the-bundled-postgresql-to-19), set `18`.
+   The charts before `v1.0.0-rc.30` do not have this setting and refuse it, so omit it there.
+   Set it when you change to the chart of `v1.0.0-rc.30` or a later release.
    After a link upgrade, first move both clusters aside, as [Return to PostgreSQL 18](./upgrade#return-to-postgresql-18) describes.
    While the setting is on, the server and PostgreSQL stop, and the backups pause.
 3. Wait for the Job `<release>-postgresql-backup-restore-<revision>` to complete:
@@ -367,9 +369,15 @@ Rehearse a restore on a copy of the instance before you need one.
 
 If you took a final logical archive during a stopped upgrade, follow [Restore the final logical archive](./upgrade#restore-the-final-logical-archive).
 
+If `v1.0.0-rc.31` or an earlier release made the backup, read [Restore a backup of an earlier release](#restore-a-backup-of-an-earlier-release) first.
+
 A restore also reverses account suspensions, session revocations, recipient consent, repository removals, membership ends and deletions after the backup.
 Sessions issued after the backup must sign in again. Sessions revoked after it can become valid again.
-PostgreSQL loses the delivery history after the backup. Thus, the server cannot prevent duplicate external writes.
+
+PostgreSQL loses the delivery history after the backup.
+The restore barrier holds sends while Hephaestus checks GitHub, GitLab and Slack for writes that the backup does not show.
+If a check finds a post, Hephaestus does not post it again.
+Hephaestus suppresses sends that it cannot verify, such as email.
 Scheduled sync cannot recover every event in the gap.
 
 Each person whose account existed before the restore sees one banner in the app that names the recovery point.
@@ -410,29 +418,79 @@ An account that you create after the restore sees no banner.
    The last line prints `t`.
    Check the delivery status, the review triggers and the conversation models of each workspace against the intended live settings.
 6. Upgrade with `migration.enabled=true` and `server.stopped=true`. Wait until the migration Job of the revision is `Complete`.
+   If you return to the release that made the backup, use only that release.
+
+   If you change to a later release here, use the chart of that release.
+   If the backup is then from before `v1.0.0-rc.26`, do this step with `v1.0.0-rc.26` first, as the [upgrade path](./compatibility-policy#upgrade-path) requires.
+
    Before any server Pod starts, turn off Hephaestus in numbers, and check that it reads `f`. Run the statements as in step 5:
    `UPDATE instance_settings SET public_usage_allowed = FALSE WHERE id = 1;` and `SELECT public_usage_allowed FROM instance_settings WHERE id = 1;`.
    A release that is older than Hephaestus in numbers has no such column, and the statements fail.
    Then skip them, and set `config.publicUsage.enabled: false` before you upgrade to a release that has it.
    A backup can be older than a withdrawal, and no Pod may show a withdrawn figure again.
 7. Reapply the erasures after the recovery point, as [Reapply erasures after a restore](./erasure-recovery) describes.
-   Do this also when no erasure occurred: the manifest then declares that no erasure followed the recovery point.
-8. Upgrade with your site values, the values of step 3 and `server.stopped=false`.
-   Verify readiness, authenticated reads and encrypted values.
-   If a value cannot be decrypted, keep the signing keys. Diagnose a missing encryption key apart from corrupt signing data.
-9. Check the manifest of step 7 against the restricted incident record.
+   Keep the other servers stopped.
+   Run the `erasure-recovery` profile even if the manifest declares no later facts.
+   After the replay, the recovery Pod raises the restore barrier and turns on silent mode if it is off.
+   A restart keeps check progress only while the hold that this recovery started is active.
+   After the hold ends, a restart of the recovery profile starts another hold.
+   Wait for the recovery Pod to become ready and follow the procedure to stop it.
+
+   Keep external egress closed and all servers stopped.
+   Use the command from step 5 to run these read-only queries.
+
+   ```sql
+   SELECT silent_mode_engaged, restore_point
+   FROM instance_settings WHERE id = 1;
+
+   SELECT held_since, lifted_at, raised_for_restore_point
+   FROM restore_barrier WHERE id = 1;
+   ```
+
+   Each query must return one row.
+   Check that `silent_mode_engaged` is `t`.
+   Both `restore_point` and `raised_for_restore_point` must match the recovery point in the manifest.
+   Verify that the hold is active. The `held_since` value must be present and `lifted_at` must be null.
+
+   If a check fails, keep the servers stopped.
+   Correct the cause and repeat step 7.
+
+   Check the manifest against the restricted incident record.
    It must list each account suspension, session revocation, consent withdrawal, repository removal and membership end after the backup.
-   The recovery replays them as version 6 facts. Add a missing fact and run the recovery again.
-   Do this before access or delivery resumes.
+   The recovery replays them as version 6 facts.
+   If a fact is missing, add it, set `noLaterFacts` to `false` and repeat step 7.
+8. Keep the address limit of step 1, silent mode and the restore barrier in place.
+   After the checks of step 7 pass, delete the server Deployment if it still exists.
+   Step 5 of [Return to normal operation](./erasure-recovery#return-to-normal-operation) has the command.
+   Remove the values of step 3 and upgrade with your site values and `server.stopped=false`.
+   This opens egress for sign-in and for the checks on GitHub, GitLab and Slack.
+   Wait for the normal server to become ready.
+   The hold ends automatically when no check remains pending.
+
+   Silent mode stays on.
+   It withholds most of the sends that the hold releases, and Hephaestus does not post them later.
+   In step 11, you record these sends. In step 12, you follow them up.
+9. From a recovery operator's address, sign in as an instance admin.
+   Verify authenticated reads and encrypted values.
+   If a value cannot be decrypted, keep the signing keys. Diagnose a missing encryption key apart from corrupt signing data.
+   Open **Instance settings** and check that **Silent mode** shows **On**.
+   On **Sends held after a restore**, select **Refresh**.
+   The hold can already have ended.
+   If silent mode is off or you cannot find the hold, stop the servers, close egress and repeat step 7.
 
    If the recovery point predates default project end facts, [replay the default project end changes](./erasure-recovery#replay-the-default-project-end-changes).
    Do this also if the recovery manifest has a gap in its default project end evidence.
-   Then remove the limit of step 1 from the public address.
-   Recover Hephaestus in numbers before you turn on its page, as [Recover after a restore or a rollback](./public-usage#recover-after-a-restore-or-a-rollback) describes.
-   Its page stays off from step 6 until then.
-10. Remove the values of step 3, and upgrade with your site values. Keep silent mode on.
-11. Recover the provider writes and deliveries of the gap, as [Reconcile provider writes after a restore](./reconcile-after-restore) describes.
-12. Follow [Prove silence, then turn off silent mode](./silent-deployment) to the end of its **Check that it worked** section.
+10. Remove the limit of step 1 from the public address.
+    Keep silent mode on.
+    Recover Hephaestus in numbers before you turn on its page, as [Recover after a restore or a rollback](./public-usage#recover-after-a-restore-or-a-rollback) describes.
+    Its page stays off from step 6 until then.
+11. Follow [Reconcile provider writes after a restore](./reconcile-after-restore) to check held sends and recover provider deliveries.
+    Wait for the restore barrier to lift.
+12. On **Sends held after a restore**, select **Refresh**.
+    Check that the hold ended.
+    Silent mode stays on until you turn it off.
+    Follow [Prove silence, then turn off silent mode](./silent-deployment) to the end of its **Check that it worked** section.
+    Then follow up the withheld sends with step 6 of [Check the restore barrier](./reconcile-after-restore#check-the-restore-barrier).
 13. Resume each erasure that waits for an administrator.
     It waits for a Slack reply, a mentor post, or a feedback copy with an unresolved provider write.
     Do this only after step 12, because a delete during silent mode cannot reach Slack.
@@ -450,6 +508,29 @@ An account that you create after the restore sees no banner.
 14. Resume reconciliation only after its release and apply mode match the recovered deployment.
 
 Restore with the signed release lock of the backup, then upgrade. Do not restore into an older release.
+
+### Restore a backup of an earlier release
+
+`v1.0.0-rc.31` and earlier releases do not raise the restore barrier.
+From `v1.0.0-rc.9` on, their erasure recovery cannot start in production.
+Thus, the recovery must run on a later release.
+
+1. Do steps 1 to 5 of [Recover the live installation](#recover-the-live-installation) with the release that made the backup.
+2. In step 6, upgrade to a release that is later than `v1.0.0-rc.31`.
+   If an upgrade to that release failed before, correct the cause first, or use a later release that corrects it.
+   Keep every server stopped until the migration Job is `Complete`.
+3. Continue with step 7 on the later release. Use its chart and its signed release lock for all later steps.
+
+You can omit the recovery and return to the earlier release only if both of these conditions are true:
+
+- Every server was stopped before the backup started, and no server ran after it.
+- [Check for erasures before recovery](./upgrade#check-for-erasures-before-recovery) found no erasure.
+
+Then nothing was sent or erased after the backup, and there is nothing to check or to reapply.
+Do steps 1 to 6 of [Recover the live installation](#recover-the-live-installation) with the earlier release.
+Skip steps 7 and 11.
+In steps 9 and 12, skip the checks of **Sends held after a restore** and the follow-up of withheld sends.
+Do the other steps.
 
 ## Check that it worked
 

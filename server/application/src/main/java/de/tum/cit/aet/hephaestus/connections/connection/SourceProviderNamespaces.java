@@ -1,12 +1,8 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -16,7 +12,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @RequiredArgsConstructor
 public class SourceProviderNamespaces {
-    private final IdentityProviderRepository providers;
     private final PersonDataCopyFence copies;
     private final IdentityProviderLookup.Registration registration;
 
@@ -37,23 +32,5 @@ public class SourceProviderNamespaces {
         var namespace = config.sourceNamespace(kind)
                 .orElseThrow(() -> new IllegalStateException("An active source requires its exact provider instance"));
         registration.ensureSource(namespace);
-    }
-
-    /** Existing provider aggregate for a mirror write that keeps its JPA association. */
-    @Transactional(readOnly = true)
-    public Optional<IdentityProvider> findForMirror(IdentityProviderType type, String serverUrl) {
-        return providers.findByTypeAndServerUrl(type, serverUrl);
-    }
-
-    /** Existing provider aggregate for a mirror write already bound to its provider id. */
-    @Transactional(readOnly = true)
-    public Optional<IdentityProvider> findForMirror(long providerId) {
-        return providers.findById(providerId);
-    }
-
-    /** Resolves the association in the current writer's persistence context, including REQUIRES_NEW writers. */
-    @Transactional(readOnly = true)
-    public IdentityProvider referenceForMirror(long providerId) {
-        return providers.getReferenceById(providerId);
     }
 }

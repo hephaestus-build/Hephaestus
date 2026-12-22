@@ -72,18 +72,6 @@
 		"removeWhen": "account-labels moves to the shared base."
 	},
 	{
-		"id": "base>connections:open-enum-registries.test>WorkspaceIntegrationOverviewCard",
-		"owner": "base",
-		"reason": "A story, test or fixture of the shared base uses WorkspaceIntegrationOverviewCard from connections.",
-		"removeWhen": "open-enum-registries.test no longer renders or reads WorkspaceIntegrationOverviewCard."
-	},
-	{
-		"id": "base>connections:open-enum-registries.test>sync-format",
-		"owner": "base",
-		"reason": "A story, test or fixture of the shared base uses sync-format from connections.",
-		"removeWhen": "open-enum-registries.test no longer renders or reads sync-format."
-	},
-	{
 		"id": "base>mentor:Header.stories>ConversationPanel",
 		"owner": "base",
 		"reason": "A story, test or fixture of the shared base uses ConversationPanel from mentor.",
@@ -202,18 +190,6 @@
 		"owner": "base",
 		"reason": "A story, test or fixture of the shared base uses AdminWorkspacesTable from workspaces.",
 		"removeWhen": "open-enum-registries.test no longer renders or reads AdminWorkspacesTable."
-	},
-	{
-		"id": "mentor>reviews:WeeklyDigestCard>compose-overview",
-		"owner": "mentor",
-		"reason": "A product module of mentor uses compose-overview from reviews.",
-		"removeWhen": "A route passes the part of reviews in, or compose-overview moves to the shared base."
-	},
-	{
-		"id": "mentor>reviews:WeeklyDigestCard>practice-profile-search",
-		"owner": "mentor",
-		"reason": "A product module of mentor uses practice-profile-search from reviews.",
-		"removeWhen": "practiceLevel moves to the shared base."
 	},
 	{
 		"id": "operations:admin/product-feedback<>product-feedback",

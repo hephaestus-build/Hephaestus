@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.operations.usage;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.operations.settings.spi.UsageFigure;
+import de.tum.cit.aet.hephaestus.operations.usage.spi.UsageCount;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
 import java.util.Map;

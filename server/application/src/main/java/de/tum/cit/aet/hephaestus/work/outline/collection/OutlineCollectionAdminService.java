@@ -1,17 +1,14 @@
 package de.tum.cit.aet.hephaestus.work.outline.collection;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineAccess.Grant;
+import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineAccess.Install;
 import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineContentClient;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineCollectionModel;
-import de.tum.cit.aet.hephaestus.connections.outline.connect.OutlineConnectionResolver;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
@@ -46,6 +43,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.transaction.support.TransactionOperations;
 
 /**
  * Admin control plane for the mirrored-collection registry. Owns every repository touch for the
@@ -69,7 +67,8 @@ public class OutlineCollectionAdminService {
     /** Matches {@code outline_collection.description}'s column width. */
     private static final int MAX_DESCRIPTION_LENGTH = 2048;
 
-    private final ConnectionService connectionService;
+    private final OutlineAccess access;
+    private final TransactionOperations transactions;
     private final OutlineCollectionRepository collectionRepository;
     private final OutlineDocumentRepository documentRepository;
     private final OutlineDocumentErasure documentErasure;
@@ -81,7 +80,8 @@ public class OutlineCollectionAdminService {
     private final PrivacyJournal journal;
 
     public OutlineCollectionAdminService(
-            ConnectionService connectionService,
+            OutlineAccess access,
+            TransactionOperations transactions,
             OutlineCollectionRepository collectionRepository,
             OutlineDocumentRepository documentRepository,
             OutlineDocumentErasure documentErasure,
@@ -91,7 +91,8 @@ public class OutlineCollectionAdminService {
             ApplicationEventPublisher eventPublisher,
             PrivacyJournal journal) {
         this.journal = journal;
-        this.connectionService = connectionService;
+        this.access = access;
+        this.transactions = transactions;
         this.collectionRepository = collectionRepository;
         this.documentRepository = documentRepository;
         this.documentErasure = documentErasure;
@@ -105,14 +106,11 @@ public class OutlineCollectionAdminService {
     public record RegistrationOutcome(boolean created, OutlineCollectionDTO collection) {}
 
     /** Consumed only after {@link #updateState} commits, so the sync it kicks can observe the ENABLED row. */
-    record OutlineCollectionResumedEvent(long workspaceId, String collectionId) {}
-
-    /** The workspace's ACTIVE Outline install, resolved once per operation. */
-    private record OutlineInstall(long workspaceId, long connectionId, String serverUrl) {}
+    record OutlineCollectionResumedEvent(Grant grant, String collectionId) {}
 
     /** The registered collections of the workspace's install, ordered by registration time. */
     public List<OutlineCollectionDTO> listCollections(long workspaceId) {
-        OutlineInstall install = requireInstall(workspaceId);
+        Install install = access.require(workspaceId);
         Map<String, Long> liveCounts = liveCountsByCollection(install);
         return registeredRows(install).stream()
                 .map(row -> OutlineCollectionDTO.from(row, liveCounts.getOrDefault(row.getCollectionId(), 0L)))
@@ -124,12 +122,16 @@ public class OutlineCollectionAdminService {
      * already mirrored. Doubles as the connectivity probe — unreachable surfaces as 502, throttled as 503.
      */
     public List<OutlineCollectionCandidateDTO> listCandidates(long workspaceId) {
-        OutlineInstall install = requireInstall(workspaceId);
+        Install install = access.require(workspaceId);
         Set<String> mirrored = registeredRows(install).stream()
                 .map(OutlineCollection::getCollectionId)
                 .collect(Collectors.toSet());
-        return outlineApiClient
-                .listCollections(install.serverUrl(), requireToken(workspaceId), CANDIDATES_MAX_PAGES)
+        return install
+                .grant()
+                .call(
+                        access,
+                        () -> outlineApiClient.listCollections(
+                                install.serverUrl(), install.requireToken(), CANDIDATES_MAX_PAGES))
                 .stream()
                 .filter(c -> c.getId() != null && !c.getId().isBlank())
                 .map(c -> new OutlineCollectionCandidateDTO(
@@ -153,18 +155,20 @@ public class OutlineCollectionAdminService {
      * request thread.
      */
     public RegistrationOutcome register(long workspaceId, String collectionId) {
-        OutlineInstall install = requireInstall(workspaceId);
+        Install install = access.require(workspaceId);
         Optional<OutlineCollection> existing = collectionRepository.findByWorkspaceIdAndConnectionIdAndCollectionId(
                 workspaceId, install.connectionId(), collectionId);
         if (existing.isPresent()) {
             return new RegistrationOutcome(false, toDto(install, existing.get()));
         }
 
-        OutlineCollectionModel live =
-                outlineApiClient.listCollections(install.serverUrl(), requireToken(workspaceId)).stream()
-                        .filter(c -> collectionId.equals(c.getId()))
-                        .findFirst()
-                        .orElseThrow(() -> new UnknownOutlineCollectionException(collectionId));
+        OutlineCollectionModel live = install
+                .grant()
+                .call(access, () -> outlineApiClient.listCollections(install.serverUrl(), install.requireToken()))
+                .stream()
+                .filter(c -> collectionId.equals(c.getId()))
+                .findFirst()
+                .orElseThrow(() -> new UnknownOutlineCollectionException(collectionId));
 
         OutlineCollection row = new OutlineCollection();
         row.setWorkspaceId(workspaceId);
@@ -177,9 +181,13 @@ public class OutlineCollectionAdminService {
         row.setDescription(truncateDescription(live.getDescription()));
         row.setState(MirrorState.ENABLED);
         row.setSyncStatus(SyncStatus.PENDING);
-        OutlineCollection saved = collectionRepository.save(row);
+        // The provider read must finish outside the transaction. Admission and the insert share a lifecycle lock.
+        OutlineCollection saved = Objects.requireNonNull(transactions.execute(status -> {
+            install.grant().requireHeld(access);
+            return collectionRepository.save(row);
+        }));
 
-        kickCollectionSync(workspaceId, collectionId);
+        kickCollectionSync(install.grant(), collectionId);
         return new RegistrationOutcome(true, OutlineCollectionDTO.from(saved, 0L));
     }
 
@@ -196,13 +204,13 @@ public class OutlineCollectionAdminService {
      */
     @Transactional
     public OutlineCollectionDTO updateState(long workspaceId, String collectionId, MirrorState targetState) {
-        OutlineInstall install = requireInstall(workspaceId);
+        Install install = access.require(workspaceId);
         OutlineCollection row = requireRegistered(install, collectionId);
         if (row.getState() != targetState) {
             row.setState(targetState);
             if (targetState == MirrorState.ENABLED) {
                 row.setSyncStatus(SyncStatus.PENDING);
-                eventPublisher.publishEvent(new OutlineCollectionResumedEvent(workspaceId, collectionId));
+                eventPublisher.publishEvent(new OutlineCollectionResumedEvent(install.grant(), collectionId));
             } else {
                 // A running Hephaestus turn may hold the collection's documents in its context folder.
                 eventPublisher.publishEvent(new AgentContextChangedEvent(workspaceId));
@@ -219,7 +227,7 @@ public class OutlineCollectionAdminService {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onCollectionResumed(OutlineCollectionResumedEvent event) {
-        kickCollectionSync(event.workspaceId(), event.collectionId());
+        kickCollectionSync(event.grant(), event.collectionId());
     }
 
     /**
@@ -229,7 +237,7 @@ public class OutlineCollectionAdminService {
      */
     @Transactional
     public void delete(long workspaceId, String collectionId) {
-        OutlineInstall install = requireInstall(workspaceId);
+        Install install = access.require(workspaceId);
         Map<String, Object> target = Map.of(
                 "workspaceId",
                 workspaceId,
@@ -266,26 +274,26 @@ public class OutlineCollectionAdminService {
                         erased));
     }
 
-    private List<OutlineCollection> registeredRows(OutlineInstall install) {
+    private List<OutlineCollection> registeredRows(Install install) {
         return collectionRepository.findByWorkspaceIdOrderByCreatedAtAsc(install.workspaceId()).stream()
                 .filter(row -> row.getConnectionId() == install.connectionId())
                 .toList();
     }
 
-    private OutlineCollection requireRegistered(OutlineInstall install, String collectionId) {
+    private OutlineCollection requireRegistered(Install install, String collectionId) {
         return collectionRepository
                 .findByWorkspaceIdAndConnectionIdAndCollectionId(
                         install.workspaceId(), install.connectionId(), collectionId)
                 .orElseThrow(() -> new EntityNotFoundException("Outline collection", collectionId));
     }
 
-    private OutlineCollectionDTO toDto(OutlineInstall install, OutlineCollection row) {
+    private OutlineCollectionDTO toDto(Install install, OutlineCollection row) {
         long liveCount = documentRepository.countByWorkspaceIdAndConnectionIdAndCollectionIdAndDeletedAtIsNull(
                 install.workspaceId(), install.connectionId(), row.getCollectionId());
         return OutlineCollectionDTO.from(row, liveCount);
     }
 
-    private Map<String, Long> liveCountsByCollection(OutlineInstall install) {
+    private Map<String, Long> liveCountsByCollection(Install install) {
         Map<String, Long> counts = new HashMap<>();
         for (Object[] rowCount :
                 documentRepository.countLiveByCollection(install.workspaceId(), install.connectionId())) {
@@ -307,35 +315,17 @@ public class OutlineCollectionAdminService {
      * {@link #register} is non-transactional (its {@code save} commits on its own), and the resume goes
      * through {@link #onCollectionResumed}'s after-commit hop.
      */
-    private void kickCollectionSync(long workspaceId, String collectionId) {
+    private void kickCollectionSync(Grant grant, String collectionId) {
         OutlineSyncDispatch.fireAndForget(
                 taskExecutor,
-                () -> syncScheduler.syncCollectionNow(workspaceId, collectionId),
+                () -> syncScheduler.syncCollectionNow(grant, collectionId),
                 e ->
                         // The registration/resume already succeeded; the catch-up tick retries a failed kick.
                         log.warn(
                                 "outline.admin: targeted sync kick failed for workspaceId={}, collectionId={}: {}",
-                                workspaceId,
+                                grant.workspaceId(),
                                 collectionId,
                                 e.toString()));
-    }
-
-    /** The workspace's ACTIVE Outline install, or a 404 when not connected — see {@link OutlineConnectionResolver}. */
-    private OutlineInstall requireInstall(long workspaceId) {
-        Connection connection = OutlineConnectionResolver.requireActiveConnection(connectionService, workspaceId);
-        ConnectionConfig.OutlineConfig config = (ConnectionConfig.OutlineConfig) connection.getConfig();
-        return new OutlineInstall(
-                workspaceId,
-                connection.getId(),
-                Objects.requireNonNull(config.serverUrl(), "Outline connection must have a server URL"));
-    }
-
-    /** The install's stored API token; missing credentials read as "not usably connected" (404). */
-    private String requireToken(long workspaceId) {
-        return connectionService
-                .findActiveBearerToken(workspaceId, IntegrationKind.OUTLINE)
-                .map(BearerToken::token)
-                .orElseThrow(() -> new EntityNotFoundException("Outline connection", Long.toString(workspaceId)));
     }
 
     private static @Nullable String truncateDescription(@Nullable String description) {

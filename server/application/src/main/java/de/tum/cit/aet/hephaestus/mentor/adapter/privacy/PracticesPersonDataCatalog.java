@@ -202,6 +202,10 @@ public class PracticesPersonDataCatalog
             "SELECT id FROM feedback WHERE person_account_id=:account OR id IN(SELECT feedback_id FROM feedback_basis WHERE"
                     + " result_id IN(" + RESULT_IDS + ")) OR id IN(" + FEEDBACK_IDS_OF_COPIES + ") OR id IN("
                     + MIGRATED_FEEDBACK_IDS + ")";
+
+    /** The person's feedback with every revision of its quiet-edit lineages, which an erasure takes together. */
+    private static final String LINEAGE_IDS = FeedbackPersonDataStore.lineagesOf(FEEDBACK_IDS);
+
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final FeedbackCopyCleanupCustody custody;
@@ -254,10 +258,9 @@ public class PracticesPersonDataCatalog
                 bindings,
                 "feedback_copy",
                 "feedback_copy",
-                "t.feedback_id IN(" + FEEDBACK_IDS + ")",
+                "t.feedback_id",
+                FEEDBACK_IDS,
                 "id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,side,stop_reason,last_error,state,write_started_at,write_sent_at,write_key,write_marker,external_ref,thread_ref,external_url,edited_ref,edited_url,conversation_turn_id,conversation_entry_id,created_at,posted_at",
-                "id,workspace_id",
-                "",
                 -210);
         return List.<PersonDataContributor>of(
                         new LiveJdbcPersonDataStore(
@@ -329,18 +332,17 @@ public class PracticesPersonDataCatalog
                                 "id,workspace_id",
                                 "created_by_account_id=NULL",
                                 -180),
-                        new CopyingPersonDataStore(
+                        new FeedbackPersonDataStore(
                                 jdbc,
                                 mapper,
                                 bindings,
                                 "feedback_response",
                                 "feedback_response",
-                                "t.feedback_id IN(" + FEEDBACK_IDS + ")",
+                                "t.feedback_id",
+                                FEEDBACK_IDS,
                                 "id,workspace_id,feedback_id,resolution,usefulness,comment,created_at",
-                                "id,workspace_id",
-                                "",
                                 -220),
-                        new CardCommandPersonDataStore(jdbc, mapper, bindings, FEEDBACK_IDS),
+                        new CardCommandPersonDataStore(jdbc, mapper, bindings, LINEAGE_IDS),
                         // A thread resolution goes with the developer's copy.
                         new CopyingPersonDataStore(
                                 jdbc,
@@ -348,7 +350,7 @@ public class PracticesPersonDataCatalog
                                 bindings,
                                 "feedback_thread_resolution",
                                 "feedback_thread_resolution",
-                                "t.copy_id IN(SELECT id FROM feedback_copy WHERE feedback_id IN(" + FEEDBACK_IDS + "))",
+                                "t.copy_id IN(SELECT id FROM feedback_copy WHERE feedback_id IN " + LINEAGE_IDS + ")",
                                 THREAD_RESOLUTION_COLUMNS,
                                 "id,workspace_id",
                                 "",
@@ -392,31 +394,29 @@ public class PracticesPersonDataCatalog
                                 -216),
                         new SlackReplyDeletionPersonDataStore(copies, replies, slackReplyDeletion),
                         copies,
-                        new CopyingPersonDataStore(
+                        new FeedbackPersonDataStore(
                                 jdbc,
                                 mapper,
                                 bindings,
                                 "feedback_basis",
                                 "feedback_basis",
-                                "t.feedback_id IN(" + FEEDBACK_IDS + ")",
+                                "t.feedback_id",
+                                FEEDBACK_IDS,
                                 "id,workspace_id,feedback_id,person_account_id,result_id,problem_id,ordinal",
-                                "id,workspace_id",
-                                "",
                                 -200),
                         // After the feedback: a withdrawal hides its feedback's text, also from a new account export,
                         // so it
                         // never goes in a commit before its feedback. The feedback step deletes these rows (ON DELETE
                         // CASCADE); this step exports them and counts them.
-                        new CopyingPersonDataStore(
+                        new FeedbackPersonDataStore(
                                 jdbc,
                                 mapper,
                                 bindings,
                                 "feedback_decision",
                                 "feedback_decision",
-                                "t.feedback_id IN(" + FEEDBACK_IDS + ")",
+                                "t.feedback_id",
+                                FEEDBACK_IDS,
                                 "id,workspace_id,feedback_id,action,actor_account_id,reason,note,content_digest,decided_at",
-                                "id,workspace_id",
-                                "",
                                 -179) {
                             @Override
                             public long erase(PersonDataSelection selection, PersonScope frozenScope) {
@@ -424,31 +424,27 @@ public class PracticesPersonDataCatalog
                                 return selection.rows().size();
                             }
                         },
-                        new CopyingPersonDataStore(
+                        new FeedbackPersonDataStore(
                                 jdbc,
                                 mapper,
                                 bindings,
                                 "feedback",
                                 "feedback",
-                                "t.id IN(" + FEEDBACK_IDS + ")",
+                                "t.id",
+                                FEEDBACK_IDS,
                                 "id,workspace_id,review_id,item_id,person_account_id,destination,state,stop_reason,body,replaces_id,created_at,delivered_at,checks,composition",
-                                "id,workspace_id",
-                                "",
                                 -180) {
-                            // The selection also names feedback of other developers, whose sends stay. Their copies are
-                            // already gone, so the writes that still hold a lane are found by the feedback itself.
+                            // The lineages are read again under their locks, so a quiet edit that came after the
+                            // admission goes with the revisions that it edits. The selection also names feedback of
+                            // other developers, whose sends stay. Their copies are already gone, so the writes that
+                            // still hold a lane are found by the feedback itself, also feedback that is gone already.
                             @Override
                             public long erase(PersonDataSelection selection, PersonScope frozenScope) {
-                                long erased = super.erase(selection, frozenScope);
-                                selection.rows().stream()
-                                        .map(PersonDataSelection.RowKey::columns)
-                                        .collect(Collectors.groupingBy(
-                                                row -> Long.parseLong(Objects.requireNonNull(row.get("workspace_id"))),
-                                                Collectors.mapping(
-                                                        row -> UUID.fromString(Objects.requireNonNull(row.get("id"))),
-                                                        Collectors.toList())))
-                                        .forEach((workspaceId, ids) ->
-                                                ErasedFeedbackWrites.release(actions, workspaceId, ids));
+                                long erased = 0;
+                                for (var group : byWorkspace(selection).entrySet()) {
+                                    erased += lateFeedback.delete(group.getKey(), Set.of(), group.getValue());
+                                    ErasedFeedbackWrites.release(actions, group.getKey(), group.getValue());
+                                }
                                 return erased;
                             }
                         },
@@ -529,14 +525,7 @@ public class PracticesPersonDataCatalog
                             // comes first, before the first workspace's results.
                             @Override
                             public long erase(PersonDataSelection selection, PersonScope frozenScope) {
-                                Map<Long, Set<UUID>> deleted = new TreeMap<>();
-                                for (var row : selection.rows())
-                                    ids(
-                                                    deleted,
-                                                    Long.parseLong(Objects.requireNonNull(
-                                                            row.columns().get("workspace_id"))))
-                                            .add(UUID.fromString(Objects.requireNonNull(
-                                                    row.columns().get("id"))));
+                                Map<Long, Set<UUID>> deleted = byWorkspace(selection);
                                 // This read only names the workspaces to fence. The feedback is read after the
                                 // results are locked, so feedback that commits during the fence wait is seen.
                                 Set<Long> fenced = new TreeSet<>(deleted.keySet());
@@ -665,6 +654,14 @@ public class PracticesPersonDataCatalog
                 .map(store -> (PersonDataContributor)
                         new CapturedPersonDataContributor(store, bindings.identities(), jdbc, mapper))
                 .toList();
+    }
+
+    private static Map<Long, Set<UUID>> byWorkspace(PersonDataSelection selection) {
+        Map<Long, Set<UUID>> ids = new TreeMap<>();
+        for (var row : selection.rows())
+            ids(ids, Long.parseLong(Objects.requireNonNull(row.columns().get("workspace_id"))))
+                    .add(UUID.fromString(Objects.requireNonNull(row.columns().get("id"))));
+        return ids;
     }
 
     private static Set<UUID> ids(Map<Long, Set<UUID>> byWorkspace, long workspaceId) {

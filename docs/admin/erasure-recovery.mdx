@@ -32,6 +32,7 @@ Each step is idempotent, so a restart with the same manifest is safe.
 After the last step, the journal holds each replayed fact, so a later restart replays nothing.
 
 After the facts, the restricted-identity sweep removes what the restored data holds again for erased people: GitHub or GitLab profiles, memberships and item links.
+If a person's erasure is not complete, the memberships, item links and item text can stay for that erasure.
 
 These conditions stop startup before the first step:
 
@@ -70,6 +71,7 @@ Restrict access to the recovery log and keep it while the oldest retained backup
 Keep the `team_work.retention.changed` records of a release that recorded no default project end fact, until the oldest retained backup is newer than your upgrade.
 
 1. Write a JSON manifest with `version` 6, the `restorePoint` and a `facts` list.
+   Give `restorePoint` as an ISO 8601 time in a JSON string, to the microsecond at most.
 2. For each fact, give its `kind` and its `refs`, as the table below lists them.
    Give `entryId` from the object or from the event's `privacy.journal.entry.id`.
    Give `recordedAt` from the fact's object in the journal bucket, or from the event's `privacy.journal.recorded.at`.
@@ -436,13 +438,18 @@ What each fact does:
 - A settled-replies fact changes no data. It is the evidence that each reply that it names is deleted or resolved.
 - An identity of a provider that the restored database does not have is skipped and counted as `identities.skipped`.
   The restore has no data under it.
-- An erasure that stopped with `STORE_ERASURE_FAILED` or `SELECTION_INCOMPLETE` first finds the person's data again, as Resume does.
+- An erasure that stopped with `STORE_ERASURE_FAILED`, `SELECTION_INCOMPLETE` or `OPEN_WRITES_NOT_ENDED` first finds the person's data again, as Resume does.
   Data that matched the person after the erasure started is then erased too.
   That search can find a copy outside Hephaestus that the erasure did not list.
   Then the erasure waits for an administrator to remove it.
   It keeps its hold, startup continues, and the completion record counts it as `erasures.waiting_for_administrator`.
   For an identity that no restored account links, a found copy stops startup unless the fact resolves the copies.
 - An erasure that the restored database left unfinished finishes before start.
+  If it had not found the person's data again after its start, it does this first.
+  An erasure that an earlier release started does this too, also if it had started its stores.
+  It does not wait for open writes, because nothing else writes during the recovery.
+  It can then find a copy outside Hephaestus that no administrator confirmed.
+  In that case, it waits for an administrator, unless the fact resolves the copies.
   One that no fact names and that still does not finish keeps its hold, and startup continues.
   The completion record counts it as `erasures.unfinished`.
   Resolve it on the person data requests page, as [Person data requests](./person-data-requests) describes.
@@ -475,6 +482,12 @@ Hephaestus does not store or log the manifest.
 Keep it for the same period as each backup that can restore erased data, as [Backup retention](./backup-restore#backup-retention) describes.
 
 ## Start the server with the recovery profile
+
+The releases `v1.0.0-rc.9` to `v1.0.0-rc.31` cannot start with this profile in production.
+If the backup comes from `v1.0.0-rc.31` or an earlier release, run the recovery on a release that is later than `v1.0.0-rc.31`.
+In step 6 of [Recover the live installation](./backup-restore#recover-the-live-installation), upgrade the restored database to that release with its chart.
+Keep every server stopped.
+If a rollback returned to one of these releases and you must reapply an erasure, upgrade again before you run the recovery.
 
 The chart starts the server with the `prod` profile and a startup probe.
 A large manifest can take longer than the startup probe permits.
@@ -559,8 +572,19 @@ Silence it in your Alertmanager for the time of the recovery.
    ```
 
 3. Remove the silence of `HephaestusServerDown`.
-4. Continue with step 8 of [Recover the live installation](./backup-restore#recover-the-live-installation).
-   That step starts the normal server with Helm.
+4. Return to the read-only queries in step 7 of [Recover the live installation](./backup-restore#recover-the-live-installation).
+   Verify silent mode, the restore barrier and the manifest before you start the normal server in step 8.
+   To repeat step 7, keep the Deployment.
+5. After these checks pass, delete the server Deployment, which has no Pods now.
+   The recovery patch took the ownership of fields that Helm sets, such as the number of replicas.
+   A Helm upgrade of this Deployment can then fail with a conflict.
+   After the deletion, the next upgrade creates the Deployment again:
+
+   ```bash
+   kubectl -n "$NAMESPACE" delete deployment "$SERVER_DEPLOYMENT"
+   ```
+
+6. Continue with step 8 of [Recover the live installation](./backup-restore#recover-the-live-installation).
 
 ## Replay the default project end changes
 
@@ -767,6 +791,8 @@ It does not quote the manifest or the identities.
 1. Keep the other Deployments stopped and external egress denied.
 2. Correct the cause that the reason names:
    - For `MANIFEST_VERSION`, rebuild the manifest in the version 6 format. See [Write the manifest](#write-the-manifest).
+   - For `RESTORE_POINT_FORMAT`, check `restorePoint` against the backup.
+     Give it as an ISO 8601 time in a JSON string, to the microsecond at most.
    - For `MANIFEST_INVALID`, check the facts. A fact kind or an `idMarks` sequence that this release does not know also gives this reason.
      Restore with the release that wrote the journal.
    - For `JOURNAL_STEP_MISSING`, remove each fact whose kind the table in [Write the manifest](#write-the-manifest) does not list. Keep it in the incident record.

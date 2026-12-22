@@ -154,6 +154,12 @@ export const zAdminAccountView = z.object({
 	status: zAccountStatus,
 });
 
+export const zAdminLlmUsageReportInstallationBudgetChoice = z.enum([
+	"NOT_CHOSEN",
+	"UPGRADE",
+	"ADMIN",
+]);
+
 export const zAiChoice = z.enum(["NO_AI", "IN_HOUSE_ONLY", "CLOUD"]);
 
 /**
@@ -533,6 +539,14 @@ export const zComparison = z.enum([
 	"MIXED",
 	"NOT_COMPARABLE",
 ]);
+
+/**
+ * Supply at least one missing cache rate in USD per million tokens. A saved rate cannot change.
+ */
+export const zCompleteLlmModelPriceRequest = z.object({
+	per1mCacheReadUsd: z.number().gte(0).optional(),
+	per1mCacheWriteUsd: z.number().gte(0).optional(),
+});
 
 export const zConfigAuditAction = z.enum(["CREATED", "UPDATED", "DELETED"]);
 
@@ -2568,10 +2582,23 @@ export const zAdminWorkspaceLlmUsage = z.object({
 });
 
 /**
- * Instance-admin per-workspace month rollup (metadata only, no tenant content)
+ * The current choice and the selected month's spend on instance model tests and report drafts.
+ */
+export const zInstallationUsage = z.object({
+	choice: zAdminLlmUsageReportInstallationBudgetChoice,
+	confirmedCostUsd: z.number(),
+	monthlyBudgetUsd: z.number().optional(),
+	resetsAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	unknown: z.boolean(),
+	unmeasured: zLlmUnmeasuredUsage,
+});
+
+/**
+ * Monthly installation and workspace spending for instance administrators
  */
 export const zAdminLlmUsageReport = z.object({
 	fx: zFxRateInfo.optional(),
+	installation: zInstallationUsage,
 	month: z.string(),
 	workspaces: z.array(zAdminWorkspaceLlmUsage),
 });
@@ -3052,7 +3079,11 @@ export const zPersonDataScope = z.object({
 	identities: z.array(zIdentity),
 });
 
-export const zPersonDataWaitingFor = z.enum(["SLACK_REPLY_DELETION", "MENTOR_RETRACT"]);
+export const zPersonDataWaitingFor = z.enum([
+	"SLACK_REPLY_DELETION",
+	"MENTOR_RETRACT",
+	"OPEN_WRITES",
+]);
 
 export const zPersonDataRequest = z.object({
 	completed: z.record(z.string(), z.int()),
@@ -3482,6 +3513,26 @@ export const zLlmModelPrice = z.object({
 	per1mInputUsd: z.number().optional(),
 	per1mOutputUsd: z.number().optional(),
 	pricingMode: zPricingMode,
+});
+
+/**
+ * One numbered page of a list
+ */
+export const zOffsetPageDtoLlmModelPrice = z.object({
+	content: z.array(zLlmModelPrice),
+	page: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	size: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	totalElements: z.int(),
+	totalPages: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
 /**
@@ -7495,7 +7546,7 @@ export const zTrial = z.object({
  * Manual sync trigger request body
  */
 export const zTriggerSyncJobRequest = z.object({
-	type: zSyncJobType,
+	type: z.enum(["INITIAL", "RECONCILIATION", "BACKFILL"]),
 });
 
 /**

@@ -255,6 +255,7 @@ If the GitLab connection was disconnected, the button reads **Reconnect GitLab**
 Then Hephaestus syncs the work again, and you select your projects again.
 
 Owners and admins get an email when a token needs replacement.
+Its link opens the page where you replace the token.
 You can turn it off with **Workspace connection alerts** in **User settings → Email notifications**.
 GitHub App tokens renew automatically.
 Hephaestus does not track the expiry of GitHub personal access tokens.
@@ -279,6 +280,7 @@ If the workspace does not need the repository, remove it as [Repositories](#repo
 
 A suspended workspace syncs nothing, runs no practice reviews, and sends no feedback.
 Its members cannot open it, and its data stays.
+Only its Slack data can go: Hephaestus erases it when someone [removes the app in Slack](./integrations#disconnect-an-integration).
 A workspace is suspended when GitHub suspends the Hephaestus app installation, or when an admin suspends it through the API.
 
 Only its admins and owners still see it in the workspace switcher.

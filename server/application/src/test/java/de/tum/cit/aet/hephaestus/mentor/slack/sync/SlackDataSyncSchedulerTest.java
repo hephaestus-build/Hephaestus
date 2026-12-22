@@ -11,11 +11,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -28,7 +29,6 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import java.time.Duration;
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.Executor;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -56,7 +56,7 @@ class SlackDataSyncSchedulerTest extends BaseUnitTest {
     private SlackChannelHistorySyncService historySyncService;
 
     @Mock
-    private ConnectionService connectionService;
+    private SlackBindings connections;
 
     @Mock
     private SyncJobService syncJobService;
@@ -69,7 +69,7 @@ class SlackDataSyncSchedulerTest extends BaseUnitTest {
                 monitoredChannelRepository,
                 metadataRefresher,
                 historySyncService,
-                connectionService,
+                connections,
                 syncJobService,
                 new SlackSyncProperties("0 0 4 * * *", 10, 15, Duration.ZERO, true, 5, true, 10),
                 inlineExecutor());
@@ -86,25 +86,25 @@ class SlackDataSyncSchedulerTest extends BaseUnitTest {
 
     @Test
     void workspaceWithoutAnActiveSlackConnection_spendsNoBudgetAndTouchesNothing() {
-        when(connectionService.findActive(WS, IntegrationKind.SLACK)).thenReturn(Optional.empty());
+        when(connections.findActiveRefs(WS)).thenReturn(List.of());
 
         var summary = scheduler.syncWorkspaceNow(WS);
 
         assertThat(summary.requestsUsed()).isZero();
         assertThat(summary.channels()).isZero();
-        verify(metadataRefresher, never()).refreshWorkspace(anyLong(), any(BooleanSupplier.class));
+        verify(metadataRefresher, never()).refreshWorkspace(anyLong(), any(), any(BooleanSupplier.class));
         verify(historySyncService, never()).syncWorkspace(anyLong(), any());
     }
 
     @Test
     void connectedWorkspace_refreshesMetadataThenReconcilesHistory() {
-        when(connectionService.findActive(WS, IntegrationKind.SLACK)).thenReturn(Optional.of(mock(Connection.class)));
+        when(connections.findActiveRefs(WS)).thenReturn(List.of(binding(WS, CONNECTION_ID)));
         when(historySyncService.syncWorkspace(eq(WS), any(BooleanSupplier.class)))
                 .thenReturn(new SlackChannelHistorySyncService.WorkspaceSyncSummary(2, 2, 0, 5L, 3, false, 0));
 
         var summary = scheduler.syncWorkspaceNow(WS);
 
-        verify(metadataRefresher).refreshWorkspace(eq(WS), any(BooleanSupplier.class));
+        verify(metadataRefresher).refreshWorkspace(eq(WS), eq("T1"), any(BooleanSupplier.class));
         verify(historySyncService).syncWorkspace(eq(WS), any(BooleanSupplier.class));
         assertThat(summary.ingested()).isEqualTo(5L);
     }
@@ -113,19 +113,19 @@ class SlackDataSyncSchedulerTest extends BaseUnitTest {
     void cron_isolatesAFailingWorkspaceFromTheRest() {
         when(monitoredChannelRepository.findDistinctWorkspaceIdsByConsentState("ACTIVE"))
                 .thenReturn(List.of(1L, 2L));
-        when(connectionService.findActive(1L, IntegrationKind.SLACK)).thenThrow(new IllegalStateException("boom"));
-        when(connectionService.findActive(2L, IntegrationKind.SLACK)).thenReturn(Optional.empty());
+        when(connections.findActiveRefs(1L)).thenThrow(new IllegalStateException("boom"));
+        when(connections.findActiveRefs(2L)).thenReturn(List.of());
 
         scheduler.syncDataCron();
 
-        verify(connectionService).findActive(2L, IntegrationKind.SLACK);
+        verify(connections).findActiveRefs(2L);
     }
 
     @Test
     void cron_workspaceWithNoActiveConnection_recordsNoJobAndTouchesNothing() {
         when(monitoredChannelRepository.findDistinctWorkspaceIdsByConsentState("ACTIVE"))
                 .thenReturn(List.of(WS));
-        when(connectionService.findActive(WS, IntegrationKind.SLACK)).thenReturn(Optional.empty());
+        when(connections.findActiveRefs(WS)).thenReturn(List.of());
 
         scheduler.syncDataCron();
 
@@ -136,11 +136,9 @@ class SlackDataSyncSchedulerTest extends BaseUnitTest {
     @Test
     @SuppressWarnings("unchecked")
     void cron_connectedWorkspace_recordsAReconciliationJobWhoseBodyRunsTheHistorySync() {
-        Connection connection = mock(Connection.class);
-        when(connection.getId()).thenReturn(CONNECTION_ID);
         when(monitoredChannelRepository.findDistinctWorkspaceIdsByConsentState("ACTIVE"))
                 .thenReturn(List.of(WS));
-        when(connectionService.findActive(WS, IntegrationKind.SLACK)).thenReturn(Optional.of(connection));
+        when(connections.findActiveRefs(WS)).thenReturn(List.of(binding(WS, CONNECTION_ID)));
         when(historySyncService.syncWorkspace(eq(WS), any(BooleanSupplier.class)))
                 .thenReturn(new SlackChannelHistorySyncService.WorkspaceSyncSummary(2, 2, 0, 4L, 2, false, 0));
 
@@ -166,20 +164,15 @@ class SlackDataSyncSchedulerTest extends BaseUnitTest {
 
     @Test
     void cron_skipsWorkspaceWhoseConnectionAlreadyHasAnActiveSyncJob_butKeepsSyncingTheRest() {
-        Connection busyConnection = mock(Connection.class);
-        when(busyConnection.getId()).thenReturn(CONNECTION_ID);
-        Connection freeConnection = mock(Connection.class);
-        when(freeConnection.getId()).thenReturn(OTHER_CONNECTION_ID);
-
         // Two workspaces: the conflict must be contained to the first one. With a single workspace this
         // test would pass even if the try/catch were hoisted outside the loop, aborting the whole cron.
         when(monitoredChannelRepository.findDistinctWorkspaceIdsByConsentState("ACTIVE"))
                 .thenReturn(List.of(WS, OTHER_WS));
-        when(connectionService.findActive(WS, IntegrationKind.SLACK)).thenReturn(Optional.of(busyConnection));
-        when(connectionService.findActive(OTHER_WS, IntegrationKind.SLACK)).thenReturn(Optional.of(freeConnection));
+        when(connections.findActiveRefs(WS)).thenReturn(List.of(binding(WS, CONNECTION_ID)));
+        when(connections.findActiveRefs(OTHER_WS)).thenReturn(List.of(binding(OTHER_WS, OTHER_CONNECTION_ID)));
 
         SyncJob activeJob = mock(SyncJob.class);
-        when(activeJob.getConnection()).thenReturn(busyConnection);
+        when(activeJob.getConnectionId()).thenReturn(CONNECTION_ID);
         ArgumentCaptor<SyncJobRequest> requestCaptor = ArgumentCaptor.forClass(SyncJobRequest.class);
         doThrow(new SyncJobConflictException(activeJob))
                 .when(syncJobService)
@@ -201,25 +194,31 @@ class SlackDataSyncSchedulerTest extends BaseUnitTest {
      */
     @Test
     void channelActivation_kicksThatChannelsHistorySync_notTheWholeWorkspace() {
-        when(connectionService.findActive(WS, IntegrationKind.SLACK)).thenReturn(Optional.of(mock(Connection.class)));
-        when(historySyncService.syncChannel(WS, "C1"))
+        when(connections.findActiveRefs(WS)).thenReturn(List.of(binding(WS, CONNECTION_ID)));
+        when(historySyncService.syncChannel(eq(WS), eq(51L), any(BooleanSupplier.class)))
                 .thenReturn(new SlackChannelHistorySyncService.WorkspaceSyncSummary(1, 1, 0, 12L, 2, false, 0));
 
-        scheduler.onChannelConsentActivated(new SlackChannelConsentService.SlackChannelActivatedEvent(WS, "C1"));
+        scheduler.onChannelConsentActivated(new SlackChannelConsentService.SlackChannelActivatedEvent(WS, "C1", 51L));
 
-        verify(historySyncService).syncChannel(WS, "C1");
+        var stopped = ArgumentCaptor.forClass(BooleanSupplier.class);
+        verify(historySyncService).syncChannel(eq(WS), eq(51L), stopped.capture());
+        assertThat(stopped.getValue().getAsBoolean()).isFalse();
+        when(connections.findActiveRefs(WS)).thenReturn(List.of(binding(WS, OTHER_CONNECTION_ID)));
+        assertThat(stopped.getValue().getAsBoolean())
+                .as("another connection stops the read")
+                .isTrue();
         verify(historySyncService, never()).syncWorkspace(anyLong(), any());
-        verify(metadataRefresher, never()).refreshWorkspace(anyLong(), any(BooleanSupplier.class));
+        verify(metadataRefresher, never()).refreshWorkspace(anyLong(), any(), any(BooleanSupplier.class));
     }
 
     /** A disconnected workspace spends no budget on the kick — the same guard the nightly path applies. */
     @Test
     void channelActivation_withoutAnActiveConnection_touchesSlackNotAtAll() {
-        when(connectionService.findActive(WS, IntegrationKind.SLACK)).thenReturn(Optional.empty());
+        when(connections.findActiveRefs(WS)).thenReturn(List.of());
 
-        scheduler.onChannelConsentActivated(new SlackChannelConsentService.SlackChannelActivatedEvent(WS, "C1"));
+        scheduler.onChannelConsentActivated(new SlackChannelConsentService.SlackChannelActivatedEvent(WS, "C1", 51L));
 
-        verify(historySyncService, never()).syncChannel(anyLong(), any());
+        verify(historySyncService, never()).syncChannel(anyLong(), anyLong(), any());
     }
 
     /**
@@ -228,11 +227,53 @@ class SlackDataSyncSchedulerTest extends BaseUnitTest {
      */
     @Test
     void channelActivation_swallowsAFailingKick() {
-        when(connectionService.findActive(WS, IntegrationKind.SLACK)).thenReturn(Optional.of(mock(Connection.class)));
-        when(historySyncService.syncChannel(WS, "C1")).thenThrow(new IllegalStateException("slack down"));
+        when(connections.findActiveRefs(WS)).thenReturn(List.of(binding(WS, CONNECTION_ID)));
+        when(historySyncService.syncChannel(eq(WS), eq(51L), any(BooleanSupplier.class)))
+                .thenThrow(new IllegalStateException("slack down"));
 
         assertThatCode(() -> scheduler.onChannelConsentActivated(
-                        new SlackChannelConsentService.SlackChannelActivatedEvent(WS, "C1")))
+                        new SlackChannelConsentService.SlackChannelActivatedEvent(WS, "C1", 51L)))
                 .doesNotThrowAnyException();
+    }
+
+    @Test
+    void shouldRunASyncThatAnAdminStartsForItsConnection() {
+        when(connections.findActiveRefs(WS)).thenReturn(List.of(binding(WS, CONNECTION_ID)));
+        when(historySyncService.syncWorkspace(eq(WS), any(BooleanSupplier.class)))
+                .thenReturn(new SlackChannelHistorySyncService.WorkspaceSyncSummary(2, 2, 0, 5L, 3, false, 0));
+        var handle = mock(SyncJobHandle.class);
+
+        assertThat(scheduler
+                        .syncWorkspaceNow(binding(WS, CONNECTION_ID), handle)
+                        .synced())
+                .isEqualTo(2);
+
+        verify(handle, never()).reportWarnings();
+    }
+
+    @Test
+    void shouldNotRunAnAdmittedJobThroughAnotherConnectionToTheSameTeam() {
+        when(connections.findActiveRefs(WS)).thenReturn(List.of(binding(WS, OTHER_CONNECTION_ID)));
+        var handle = mock(SyncJobHandle.class);
+        scheduler.syncWorkspaceNow(binding(WS, CONNECTION_ID), handle);
+        verifyNoInteractions(metadataRefresher, historySyncService);
+        verify(handle).reportWarnings();
+    }
+
+    @Test
+    void shouldStopBeforeHistoryWhenTheConnectionChangesDuringMetadataRefresh() {
+        var admitted = binding(WS, CONNECTION_ID);
+        when(connections.findActiveRefs(WS))
+                .thenReturn(List.of(admitted))
+                .thenReturn(List.of(binding(WS, OTHER_CONNECTION_ID)));
+        var handle = mock(SyncJobHandle.class);
+        scheduler.syncWorkspaceNow(admitted, handle);
+        verify(metadataRefresher).refreshWorkspace(eq(WS), eq("T1"), any());
+        verifyNoInteractions(historySyncService);
+        verify(handle).reportWarnings();
+    }
+
+    private static IntegrationRef binding(long workspaceId, long id) {
+        return new IntegrationRef(IntegrationKind.SLACK, workspaceId, "T1", id);
     }
 }
