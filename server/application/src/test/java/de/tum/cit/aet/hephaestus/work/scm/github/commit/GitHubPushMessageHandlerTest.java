@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.commit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -19,8 +20,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.RejectedInboxWrite;
+import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
@@ -34,11 +38,13 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.GitOperationException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryRefDTO;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ScopeIdResolver;
+import java.io.IOException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -51,6 +57,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
@@ -507,7 +515,7 @@ class GitHubPushMessageHandlerTest extends BaseUnitTest {
             mockActiveScopeForRepo("owner/repo");
             when(gitRepositoryManager.isEnabled()).thenReturn(true);
             when(tokenProvider.isAppConfigured()).thenReturn(false);
-            doThrow(new RuntimeException("Git clone failed"))
+            doThrow(new GitOperationException("Git clone failed", new IOException()))
                     .when(gitRepositoryManager)
                     .ensureRepository(any(RepositoryKey.class), any(), any());
 
@@ -516,6 +524,64 @@ class GitHubPushMessageHandlerTest extends BaseUnitTest {
             // Should fall back to webhook processing without a file count (keeps the stored one)
             verify(commitRepository)
                     .upsertPushedCommit(argThat(pushed -> Objects.equals(pushed.repositoryId(), 100L)), eq(0), any());
+        }
+
+        @Test
+        void shouldFallBackToWebhookWhenGitHubRefusesTheInstallationToken() {
+            var commit = createPushCommit("sha1", "msg", List.of("file.txt"), List.of(), List.of());
+            stubLocalGitPush();
+            when(tokenProvider.isAppConfigured()).thenReturn(true);
+            when(tokenProvider.installationToken(42L)).thenThrow(new InstallationNotFoundException(42L));
+
+            handler.handleEvent(createBasicPushEvent("refs/heads/main", false, List.of(commit)));
+
+            verify(gitRepositoryManager, never()).ensureRepository(any(RepositoryKey.class), any(), any());
+            verify(commitRepository)
+                    .upsertPushedCommit(argThat(pushed -> Objects.equals(pushed.sha(), "sha1")), eq(0), any());
+        }
+
+        @Test
+        void shouldFallBackToWebhookWhenTheWalkCannotReadACommit() {
+            var commit = createPushCommit("corrupt", "msg", List.of("file.txt"), List.of(), List.of());
+            stubLocalGitPush();
+            when(persister.persist(any(), any(), any())).thenReturn(Outcome.CAPTURED);
+            doAnswer(invocation -> {
+                        invocation.<Consumer<CommitDetails>>getArgument(4).accept(createCommitInfo("fine"));
+                        throw new GitOperationException("Cannot read commit corrupt", new IOException());
+                    })
+                    .when(gitRepositoryManager)
+                    .forEachCommitInRange(any(), any(), any(), any(), any());
+
+            handler.handleEvent(createBasicPushEvent("refs/heads/main", false, List.of(commit)));
+
+            verify(persister).persist(eq(createCommitInfo("fine")), any(), any());
+            verify(commitRepository)
+                    .upsertPushedCommit(argThat(pushed -> Objects.equals(pushed.sha(), "corrupt")), eq(0), any());
+        }
+
+        @ParameterizedTest
+        @MethodSource(RejectedInboxWrite.REFUSALS)
+        void shouldStopTheWalkWithoutAFallbackWhenTheInboxRefusesAWrite(RuntimeException refused) {
+            var commit = createPushCommit("second", "msg", List.of("file.txt"), List.of(), List.of());
+            var event = createBasicPushEvent("refs/heads/main", false, List.of(commit));
+            stubLocalGitPush();
+            stubCommitRange(List.of(createCommitInfo("first"), createCommitInfo("second")));
+            when(persister.persist(any(), any(), any())).thenAnswer(call -> {
+                DeliveryInbox.current().claim("capture");
+                return Outcome.CAPTURED;
+            });
+
+            assertThatThrownBy(() -> RejectedInboxWrite.during(refused, () -> handler.handleEvent(event)))
+                    .isSameAs(refused);
+
+            verify(persister).persist(any(), any(), any());
+            verify(commitRepository, never()).upsertPushedCommit(any(), anyInt(), any());
+        }
+
+        private void stubLocalGitPush() {
+            stubRepositoryLookup(Optional.of(createMockRepository(100L, "owner/repo", "main")));
+            mockActiveScopeForRepo("owner/repo");
+            when(gitRepositoryManager.isEnabled()).thenReturn(true);
         }
 
         @Test

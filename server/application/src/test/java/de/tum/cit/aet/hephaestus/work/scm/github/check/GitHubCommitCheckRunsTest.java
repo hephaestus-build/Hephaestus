@@ -1,14 +1,36 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.check;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
+import de.tum.cit.aet.hephaestus.connections.inbox.RejectedInboxWrite;
+import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlTestMapper;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHCheckSuiteConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHStatusCheckRollup;
+import java.io.IOException;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.graphql.GraphQlRequest;
+import org.springframework.graphql.client.GraphQlClient;
+import org.springframework.graphql.client.GraphQlTransportException;
+import org.springframework.graphql.client.HttpGraphQlClient;
+import reactor.core.publisher.Mono;
 
 class GitHubCommitCheckRunsTest extends BaseUnitTest {
 
@@ -16,6 +38,16 @@ class GitHubCommitCheckRunsTest extends BaseUnitTest {
     private static final Instant READ_AT = Instant.parse("2026-10-26T12:00:00Z");
     private static final long NO_APP = 0;
     private static final long OWN_APP = 4242;
+
+    private static final GitHubSyncProperties SYNC = new GitHubSyncProperties(
+            Duration.ofSeconds(30),
+            Duration.ofSeconds(60),
+            Duration.ofSeconds(120),
+            Duration.ZERO,
+            Duration.ofMinutes(5),
+            10);
+
+    private final GitHubGraphQlClientProvider clients = mock(GitHubGraphQlClientProvider.class);
 
     private static final String LINT_RUNNING = "\"status\": \"IN_PROGRESS\", \"conclusion\": null";
     private static final String LINT_PASSED = "\"status\": \"COMPLETED\", \"conclusion\": \"SUCCESS\"";
@@ -119,6 +151,49 @@ class GitHubCommitCheckRunsTest extends BaseUnitTest {
     void shouldReadNothingWhenGitHubReturnsNoRollupForTheCommit() {
         assertThat(GitHubCommitCheckRuns.toRuns(SHA, null, suites("COMPLETED", 3), NO_APP, READ_AT))
                 .isEmpty();
+    }
+
+    @Test
+    void shouldReadNothingWhenGitHubCannotBeReached() {
+        var client = mock(HttpGraphQlClient.class);
+        var request = mock(GraphQlClient.RequestSpec.class);
+        when(client.documentName(anyString())).thenReturn(request);
+        when(request.variable(anyString(), any())).thenReturn(request);
+        when(request.execute())
+                .thenReturn(Mono.error(new GraphQlTransportException(
+                        "fixture transport failure", new IOException(), mock(GraphQlRequest.class))));
+        when(clients.forScope(1L)).thenReturn(client);
+
+        assertThat(reader().read(1L, "acme/web", SHA)).isEmpty();
+    }
+
+    @Test
+    void shouldReadNothingWhenGitHubNoLongerKnowsTheInstallation() {
+        when(clients.forScope(1L)).thenThrow(new InstallationNotFoundException(42L));
+
+        assertThat(reader().read(1L, "acme/web", SHA)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @MethodSource(RejectedInboxWrite.REFUSALS)
+    void shouldPassOnAWriteTheInboxRefusedDuringTheRead(RuntimeException refused) {
+        when(clients.forScope(1L)).thenAnswer(call -> {
+            DeliveryInbox.current().claim("credential");
+            return mock(HttpGraphQlClient.class);
+        });
+        List<String> after = new ArrayList<>();
+
+        assertThatThrownBy(() -> RejectedInboxWrite.during(refused, () -> {
+                    reader().read(1L, "acme/web", SHA);
+                    after.add("the handler went on");
+                }))
+                .isSameAs(refused);
+
+        assertThat(after).isEmpty();
+    }
+
+    private GitHubCommitCheckRuns reader() {
+        return new GitHubCommitCheckRuns(clients, SYNC, mock(InstallationTokenProvider.class));
     }
 
     private static GHCheckSuiteConnection suitesWithOwn(String ownStatus) {

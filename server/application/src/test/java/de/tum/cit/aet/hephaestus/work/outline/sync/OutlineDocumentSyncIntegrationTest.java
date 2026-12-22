@@ -30,7 +30,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionModeConflictEx
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookTestFixtures;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineNavigationNode;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineUser;
+import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -167,7 +168,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     private TransactionTemplate transactions;
 
     @Autowired
-    private DeliveryInbox inbox;
+    private ProviderEventDispatch inbox;
 
     @Autowired
     private ProviderEventStore eventStore;
@@ -531,7 +532,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         inbox.dispatch(delivery, 1, RECEIVED_AT, () -> {
             assertThat(eventRecorder.record(queued, snapshot, "documents.update", T2, FoundBy.WEBHOOK))
                     .isEmpty();
-            assertThat(DeliveryInbox.completed("outline.document.event." + snapshot.id()))
+            assertThat(DeliveryInbox.current().completed("outline.document.event." + snapshot.id()))
                     .isFalse();
         });
         assertThat(items.findSource(workspaceId, DocumentEvents.DOCUMENT.value(), snapshot.id()))

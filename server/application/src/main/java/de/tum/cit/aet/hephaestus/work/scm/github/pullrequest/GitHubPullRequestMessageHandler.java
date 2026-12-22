@@ -4,8 +4,8 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.AbstractIntegrationMessageHandler;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
@@ -101,7 +101,7 @@ public class GitHubPullRequestMessageHandler extends AbstractIntegrationMessageH
             return null;
         }
 
-        if (DeliveryInbox.claim("github.pull_request.event")) routeToProcessor(event, prDto, context);
+        if (DeliveryInbox.current().claim("github.pull_request.event")) routeToProcessor(event, prDto, context);
         return context;
     }
 

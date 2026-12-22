@@ -4,8 +4,8 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.AbstractIntegrationMessageHandler;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
@@ -60,7 +60,7 @@ public class GitHubPullRequestReviewThreadMessageHandler
     @Override
     protected void dispatchEvent(GitHubPullRequestReviewThreadEventDTO event, Instant arrivedAt) {
         transactionTemplate.executeWithoutResult(status -> {
-            if (DeliveryInbox.claim("github.review_thread.event")) handle(event, arrivedAt);
+            if (DeliveryInbox.current().claim("github.review_thread.event")) handle(event, arrivedAt);
         });
     }
 

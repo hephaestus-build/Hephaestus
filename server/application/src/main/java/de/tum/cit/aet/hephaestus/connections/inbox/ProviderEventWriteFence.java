@@ -12,6 +12,6 @@ import org.springframework.transaction.TransactionExecutionListener;
 public class ProviderEventWriteFence implements TransactionExecutionListener {
     @Override
     public void afterBegin(TransactionExecution transaction, @Nullable Throwable beginFailure) {
-        if (beginFailure == null && !transaction.isReadOnly()) DeliveryInbox.fenceTransaction();
+        if (beginFailure == null && !transaction.isReadOnly()) ProviderEventDispatch.fenceTransaction();
     }
 }

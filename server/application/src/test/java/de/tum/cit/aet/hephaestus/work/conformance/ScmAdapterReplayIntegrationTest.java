@@ -11,8 +11,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationMessageDispatcher;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabConnectionWebhookController;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredential;
@@ -116,7 +116,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
     private IntegrationMessageDispatcher dispatcher;
 
     @Autowired
-    private DeliveryInbox delivery;
+    private ProviderEventDispatch delivery;
 
     @Autowired
     private JdbcTemplate jdbc;

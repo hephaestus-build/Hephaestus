@@ -3,9 +3,12 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.repository;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister.Outcome;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitFileChange;
@@ -16,6 +19,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCloneUrl;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.GitOperationException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
@@ -39,7 +43,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.TransactionException;
+import org.springframework.transaction.UnexpectedRollbackException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -106,8 +113,11 @@ class GitLabPushCommits {
                     "Fetched non-default branch push: ref={}, repo={}",
                     sanitizeForLog(event.ref()),
                     sanitizeForLog(repository.getNameWithOwner()));
-        } catch (Exception e) {
-            DeliveryInbox.rethrowRejectedWrite();
+        } catch (GitOperationException
+                | CredentialUnreadableException
+                | EncryptionException
+                | IllegalArgumentException
+                | IllegalStateException e) {
             log.warn(
                     "Non-default branch fetch failed: repo={}, error={}",
                     sanitizeForLog(repository.getNameWithOwner()),
@@ -127,42 +137,79 @@ class GitLabPushCommits {
             return;
         }
 
-        int[] failed = {0};
+        RepositoryKey key = new RepositoryKey(scopeId, repository.getId());
+        String serverUrl;
         try {
-            String serverUrl = tokenService.resolveServerUrl(scopeId);
+            serverUrl = tokenService.resolveServerUrl(scopeId);
             String token = tokenService.getAccessToken(scopeId);
             String cloneUrl = GitCloneUrl.require(serverUrl, repository.getNameWithOwner());
-            RepositoryKey key = new RepositoryKey(scopeId, repository.getId());
             gitRepositoryManager.ensureRepository(key, cloneUrl, token);
+        } catch (GitOperationException
+                | CredentialUnreadableException
+                | EncryptionException
+                | IllegalArgumentException
+                | IllegalStateException e) {
+            logGitFailure(repoName, e);
+            processCommitsViaWebhook(event, repository, true, read);
+            return;
+        }
 
-            Long providerId = repository.getProviderId();
-            var origin = new CommitDetailsPersister.Origin(
-                    scopeId,
-                    DataSource.WEBHOOK,
-                    IdentityProviderType.GITLAB,
-                    sha -> CommitUtils.buildGitLabCommitUrl(serverUrl, repository.getNameWithOwner(), sha),
-                    email -> authorResolver.resolveByEmail(email, providerId, IdentityProviderType.GITLAB));
+        Long providerId = repository.getProviderId();
+        var origin = new CommitDetailsPersister.Origin(
+                scopeId,
+                DataSource.WEBHOOK,
+                IdentityProviderType.GITLAB,
+                sha -> CommitUtils.buildGitLabCommitUrl(serverUrl, repository.getNameWithOwner(), sha),
+                email -> authorResolver.resolveByEmail(email, providerId, IdentityProviderType.GITLAB));
+        int[] failed = {0};
+        try {
             gitRepositoryManager.forEachCommitInRange(
                     key,
                     isInitialPush(beforeSha) ? null : beforeSha,
                     afterSha,
                     shas -> commitRepository.findGitDetailsCapturedShas(repository.getId(), shas),
                     info -> {
-                        Outcome outcome = transactions.execute(status ->
-                                mayWrite(read) ? persister.persist(info, repository, origin) : Outcome.FAILED);
-                        if (outcome == Outcome.FAILED) failed[0]++;
+                        if (capture(info, repository, origin, read) == Outcome.FAILED) failed[0]++;
                     });
 
             log.info("Processed push commits via local git: repoName={}, failed={}", repoName, failed[0]);
-        } catch (Exception e) {
-            DeliveryInbox.rethrowRejectedWrite();
-            log.error(
-                    "Failed to process commits via local git, falling back to webhook: repoName={}, error={}",
-                    repoName,
-                    e.getClass().getSimpleName());
+        } catch (GitOperationException e) {
+            logGitFailure(repoName, e);
             failed[0]++;
         }
         if (failed[0] > 0) processCommitsViaWebhook(event, repository, true, read);
+    }
+
+    /**
+     * Captures one commit in a transaction that holds the admission. The persister joins it, so a commit that it
+     * reports as failed ends this transaction with an {@link UnexpectedRollbackException}, and one whose rows the
+     * database refuses at the flush fails only here. Neither may stop the walk before the neighbours.
+     */
+    private Outcome capture(
+            CommitDetails details,
+            Repository repository,
+            CommitDetailsPersister.Origin origin,
+            GitLabProjectAdmission.ProjectRead read) {
+        try {
+            return Objects.requireNonNull(transactions.execute(
+                    status -> mayWrite(read) ? persister.persist(details, repository, origin) : Outcome.FAILED));
+        } catch (UnexpectedRollbackException reported) {
+            return Outcome.FAILED;
+        } catch (DataAccessException | TransactionException e) {
+            log.warn(
+                    "Commit capture failed: sha={}, repoId={}, cause={}",
+                    details.sha(),
+                    repository.getId(),
+                    e.getClass().getSimpleName());
+            return Outcome.FAILED;
+        }
+    }
+
+    private static void logGitFailure(@Nullable String repoName, RuntimeException e) {
+        log.error(
+                "Failed to process commits via local git, falling back to webhook: repoName={}, error={}",
+                repoName,
+                e.getClass().getSimpleName());
     }
 
     // Webhook-only path (file lists without line-level stats)
@@ -195,8 +242,7 @@ class GitLabPushCommits {
                             commit, repository, asFallback, read.connection().workspaceId());
                 });
                 if (Boolean.TRUE.equals(written)) created++;
-            } catch (RuntimeException e) {
-                DeliveryInbox.rethrowRejectedWrite();
+            } catch (DataAccessException | TransactionException | IllegalStateException e) {
                 if (failure == null) failure = e;
                 log.warn(
                         "Failed to upsert commit: sha={}, repoId={}, error={}",
@@ -219,7 +265,7 @@ class GitLabPushCommits {
 
     private boolean persistWebhookCommit(CommitInfo commit, Repository repository, boolean asFallback, long scopeId) {
         String sha = Objects.requireNonNull(commit.id());
-        if (!DeliveryInbox.claim("gitlab.push.webhook." + repository.getId() + "." + sha)) return false;
+        if (!DeliveryInbox.current().claim("gitlab.push.webhook." + repository.getId() + "." + sha)) return false;
         Instant authoredAt = parseTimestamp(commit.timestamp());
         int changedFiles = commit.changedFilesCount();
         String authorEmail = commit.author() != null ? commit.author().email() : null;

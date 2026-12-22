@@ -16,6 +16,7 @@ import org.eclipse.jgit.diff.DiffEntry;
 import org.eclipse.jgit.diff.DiffFormatter;
 import org.eclipse.jgit.diff.Edit;
 import org.eclipse.jgit.diff.RawTextComparator;
+import org.eclipse.jgit.errors.CorruptObjectException;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.ObjectReader;
 import org.eclipse.jgit.lib.PersonIdent;
@@ -122,7 +123,8 @@ final class GitCommitWalks {
             throws IOException {
         List<RevCommit> page = new ArrayList<>(PAGE_SIZE);
         int capturedPages = 0;
-        for (RevCommit commit : walk) {
+        // The walk's iterator would throw a commit it cannot read as an unchecked RevWalkException.
+        for (RevCommit commit = walk.next(); commit != null; commit = walk.next()) {
             checkInterrupted();
             page.add(commit);
             if (page.size() == PAGE_SIZE) {
@@ -162,9 +164,21 @@ final class GitCommitWalks {
         return any;
     }
 
+    /** Reads one commit. Only JGit runs here, and it reports some malformed objects unchecked, such as a bad date. */
     private static CommitDetails details(Repository repo, RevCommit commit) throws IOException {
+        try {
+            return readDetails(repo, commit);
+        } catch (RuntimeException e) {
+            throw new GitOperationException("Cannot read commit " + commit.getName(), e);
+        }
+    }
+
+    private static CommitDetails readDetails(Repository repo, RevCommit commit) throws IOException {
         PersonIdent author = commit.getAuthorIdent();
         PersonIdent committer = commit.getCommitterIdent();
+        if (author == null || committer == null) {
+            throw new CorruptObjectException(commit.getId(), "no readable author or committer");
+        }
         List<FileChange> changes = fileChanges(repo, commit);
         int additions = 0;
         int deletions = 0;

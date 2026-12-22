@@ -4,7 +4,6 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.AbstractIntegrationMessageHandler;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabEventType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -23,7 +22,9 @@ import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -171,8 +172,7 @@ public class GitLabPushMessageHandler extends AbstractIntegrationMessageHandler<
         try {
             commitMergeRequestLinker.linkCommits(
                     scopeId, repository, OffsetDateTime.now(ZoneOffset.UTC).minusHours(1), read);
-        } catch (Exception e) {
-            DeliveryInbox.rethrowRejectedWrite();
+        } catch (DataAccessException | TransactionException e) {
             log.debug(
                     "Push-time commit→MR link failed: repoId={}, error={}",
                     repository.getId(),

@@ -14,8 +14,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailure;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.resource.IntegrationDispatchScope;
@@ -123,7 +123,7 @@ class SlackUninstallService implements SlackRemoval {
 
     private void remove(Connection connection, ConnectionGrant refused, Cause cause) {
         transactions.executeWithoutResult(status -> {
-            if (!DeliveryInbox.claim(STEP)) return;
+            if (!DeliveryInbox.current().claim(STEP)) return;
             // Slack sends both notices for one removal, in any order. Only the one that ends the connection reports it.
             if (!connectionLifecycle.uninstallFromProvider(connection, cause, refused)) return;
             long connectionId = connection.getId();
@@ -136,9 +136,10 @@ class SlackUninstallService implements SlackRemoval {
     /** The notice is about an earlier installation: Slack accepts the token that the workspace uses now. */
     private void keep(Connection connection, String eventType) {
         Instant settled = clock.instant().minus(SETTLING);
-        if (DeliveryInbox.receivedAtOr(Instant.EPOCH).isAfter(settled)) throw new RemovalNotSettledException();
+        if (DeliveryInbox.current().receivedAtOr(Instant.EPOCH).isAfter(settled))
+            throw new RemovalNotSettledException();
         transactions.executeWithoutResult(status -> {
-            if (!DeliveryInbox.claim(STEP)) return;
+            if (!DeliveryInbox.current().claim(STEP)) return;
             connectionCommands.recordSystemEvent(
                     connection, "REMOVAL_NOT_CONFIRMED", "Slack still accepts the bot token after " + eventType);
         });

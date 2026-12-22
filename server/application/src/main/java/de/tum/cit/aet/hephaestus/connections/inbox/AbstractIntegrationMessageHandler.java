@@ -5,6 +5,7 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.PayloadParsingException;
 import java.io.IOException;
@@ -140,7 +141,7 @@ public abstract class AbstractIntegrationMessageHandler<T> implements Integratio
     /** Runs {@code handling} in one transaction, at most once per delivery of this handler's event. */
     protected void handleOnce(Runnable handling) {
         transactionTemplate.executeWithoutResult(status -> {
-            if (DeliveryInbox.claim("handler." + key.kind() + "." + key.eventType())) handling.run();
+            if (DeliveryInbox.current().claim("handler." + key.kind() + "." + key.eventType())) handling.run();
         });
     }
 

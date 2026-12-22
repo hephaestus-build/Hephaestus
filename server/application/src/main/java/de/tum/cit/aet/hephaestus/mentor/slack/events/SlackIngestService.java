@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
@@ -133,7 +133,7 @@ public class SlackIngestService {
         if (workspaceId != expectedWorkspaceId) {
             throw new IllegalStateException("Slack team changed workspace during ingest");
         }
-        if (!DeliveryInbox.claim("slack.message.ingest")) return;
+        if (!DeliveryInbox.current().claim("slack.message.ingest")) return;
         Long authorAccountId = null;
         if (authorSlackUserId != null && !authorSlackUserId.isBlank()) {
             if (!participantConsentGate.admitIngestionWrite(workspaceId, authorSlackUserId, ts)) return;
@@ -214,7 +214,7 @@ public class SlackIngestService {
                 .isEmpty()) {
             return;
         }
-        if (DeliveryInbox.claim("slack.message.delete")) {
+        if (DeliveryInbox.current().claim("slack.message.delete")) {
             messageRepository.tombstone(workspaceId, teamId, channelId, deletedTs, Instant.now());
             logChange(workspaceId, channelId, deletedTs, MessageChange.DELETED);
         }
@@ -287,7 +287,7 @@ public class SlackIngestService {
             boolean present =
                     messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, channelId, ts);
             if (present
-                    && DeliveryInbox.claim(step)
+                    && DeliveryInbox.current().claim(step)
                     && messageRepository.applyEdit(workspaceId, channelId, ts, text, editedAt) > 0) {
                 logChange(workspaceId, channelId, ts, MessageChange.EDITED);
             }
@@ -303,7 +303,7 @@ public class SlackIngestService {
         // so the projector's `edited` flag reads true. Idempotent second write on the now-present row.
         transactionTemplate.executeWithoutResult(status -> {
             // A base insert that won the race stored the old words, which this edit replaces.
-            if (DeliveryInbox.claim(step)
+            if (DeliveryInbox.current().claim(step)
                     && messageRepository.applyEdit(workspaceId, channelId, ts, text, editedAt) > 0)
                 logChange(workspaceId, channelId, ts, MessageChange.EDITED);
         });
@@ -318,7 +318,7 @@ public class SlackIngestService {
         Instant editedAt = instantOf(editedTs);
         if (conversationIngestEnabled
                 && editedAt != null
-                && DeliveryInbox.claim("slack.message.refresh")
+                && DeliveryInbox.current().claim("slack.message.refresh")
                 && messageRepository.applyEdit(workspaceId, channelId, ts, text, editedAt) > 0) {
             logChange(workspaceId, channelId, ts, MessageChange.EDITED);
         }
@@ -335,7 +335,7 @@ public class SlackIngestService {
      */
     @Transactional
     public void eraseChannel(long workspaceId, String channelId, Instant erasedAt) {
-        if (!DeliveryInbox.claim("slack.channel.erase")) return;
+        if (!DeliveryInbox.current().claim("slack.channel.erase")) return;
         channelErasure.erase(workspaceId, channelId, erasedAt);
     }
 }

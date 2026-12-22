@@ -23,6 +23,7 @@ import java.util.function.Function;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.api.errors.InvalidRemoteException;
+import org.eclipse.jgit.api.errors.JGitInternalException;
 import org.eclipse.jgit.api.errors.TransportException;
 import org.eclipse.jgit.errors.IncorrectObjectTypeException;
 import org.eclipse.jgit.lib.Constants;
@@ -214,7 +215,7 @@ public class GitRepositoryManager {
             } catch (InvalidRemoteException | TransportException e) {
                 if (silent(e)) stopped(transportSilent, repository, "transport_silent");
                 throw new RepositoryFetchException(e);
-            } catch (GitAPIException | IOException e) {
+            } catch (GitAPIException | JGitInternalException | IOException e) {
                 throw new GitOperationException("Cannot fetch repository " + repository.repositoryId(), e);
             }
         });

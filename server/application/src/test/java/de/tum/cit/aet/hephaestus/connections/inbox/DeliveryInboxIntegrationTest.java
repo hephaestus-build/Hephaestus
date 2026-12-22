@@ -3,12 +3,14 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -33,7 +35,7 @@ class DeliveryInboxIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private TransactionTemplate transactions;
 
     @Autowired
-    private DeliveryInbox inbox;
+    private ProviderEventDispatch inbox;
 
     @Autowired
     private ProviderEventStore store;
@@ -128,10 +130,30 @@ class DeliveryInboxIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldRefuseClaimsOutsideTheBusinessTransactionAndClearTheScopeAfterFailure() {
         long event = event(workspace.getId());
-        assertThatThrownBy(() -> inbox.dispatch(event, 1, NOW, () -> DeliveryInbox.claim("persist")))
+        assertThatThrownBy(() -> inbox.dispatch(
+                        event, 1, NOW, () -> DeliveryInbox.current().claim("persist")))
                 .isInstanceOf(IllegalStateException.class);
-        assertThat(DeliveryInbox.claim("ordinary-sync")).isTrue();
+        assertThat(DeliveryInbox.current().claim("ordinary-sync")).isTrue();
         assertThat(store.hasStep(event, "persist")).isFalse();
+    }
+
+    @Test
+    void shouldRestoreTheOuterDeliveryAndRejectAStoredReferenceAfterDispatch() {
+        long outer = event(workspace.getId());
+        long inner = event(workspace.getId());
+        var saved = new ArrayList<DeliveryInbox>();
+        inbox.dispatch(outer, 1, NOW, () -> {
+            DeliveryInbox active = DeliveryInbox.current();
+            saved.add(active);
+            assertThat(active.isDispatching()).isTrue();
+            inbox.dispatch(inner, 1, NOW.plusSeconds(5), () -> {
+                assertThat(DeliveryInbox.current().receivedAtOr(Instant.EPOCH)).isEqualTo(NOW.plusSeconds(5));
+                assertThatThrownBy(() -> active.completed("step")).isInstanceOf(IllegalStateException.class);
+            });
+            assertThat(DeliveryInbox.current()).isSameAs(active);
+        });
+        assertThat(DeliveryInbox.current().isDispatching()).isFalse();
+        assertThatThrownBy(() -> saved.getFirst().completed("step")).isInstanceOf(IllegalStateException.class);
     }
 
     private long event(@Nullable Long workspaceId) {
@@ -158,7 +180,7 @@ class DeliveryInboxIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private void append(Workspace target, String step, String suffix) {
         transactions.executeWithoutResult(status -> {
-            if (!DeliveryInbox.claim(step)) return;
+            if (!DeliveryInbox.current().claim(step)) return;
             Workspace current = inboxWorkspaces.findById(target.getId()).orElseThrow();
             current.setDisplayName(current.getDisplayName() + suffix);
             inboxWorkspaces.saveAndFlush(current);

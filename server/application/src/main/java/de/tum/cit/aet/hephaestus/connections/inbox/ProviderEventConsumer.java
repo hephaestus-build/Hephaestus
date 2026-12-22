@@ -77,7 +77,7 @@ public class ProviderEventConsumer {
     private final ProviderEventStore store;
     private final IntegrationMessageDispatcher dispatcher;
     private final List<RouteAdmission> routeAdmissions;
-    private final DeliveryInbox inbox;
+    private final ProviderEventDispatch inbox;
     private final IntegrationPoisonHandler failures;
     private final EventTraceContext traceContext;
     private final IntegrationMessageMeters meters;
@@ -100,7 +100,7 @@ public class ProviderEventConsumer {
             ProviderEventStore store,
             IntegrationMessageDispatcher dispatcher,
             List<RouteAdmission> routeAdmissions,
-            DeliveryInbox inbox,
+            ProviderEventDispatch inbox,
             IntegrationPoisonHandler failures,
             EventTraceContext traceContext,
             IntegrationMessageMeters meters,

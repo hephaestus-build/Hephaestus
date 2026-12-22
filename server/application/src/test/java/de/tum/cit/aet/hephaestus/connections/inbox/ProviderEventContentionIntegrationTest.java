@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
@@ -60,7 +61,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
     private ProviderEventStore store;
 
     @Autowired
-    private DeliveryInbox inbox;
+    private ProviderEventDispatch inbox;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -159,7 +160,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                     if (realCapture) captureCopy(target, copy, unique.replace("-", "") + "a".repeat(8));
                     else
                         transactions.executeWithoutResult(status -> {
-                            if (namedStep && !DeliveryInbox.claim("persist")) return;
+                            if (namedStep && !DeliveryInbox.current().claim("persist")) return;
                             monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(target, copy, 42));
                         });
                     return null;
@@ -289,7 +290,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         when(handler.key()).thenReturn(new EventTypeKey(IntegrationKind.GITHUB, "message"));
         doAnswer(call -> {
                     transactions.executeWithoutResult(status -> {
-                        if (namedStep) DeliveryInbox.claim("persist");
+                        if (namedStep) DeliveryInbox.current().claim("persist");
                         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(target, unique, 42));
                     });
                     return null;

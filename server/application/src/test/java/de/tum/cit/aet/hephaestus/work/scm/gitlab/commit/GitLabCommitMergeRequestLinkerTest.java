@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.commit;
 import static de.tum.cit.aet.hephaestus.work.scm.GraphQlResponseStubValidator.Vendor.GITLAB;
 import static de.tum.cit.aet.hephaestus.work.scm.GraphQlResponseStubValidator.assertVendorCouldReturn;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -16,6 +17,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.inbox.RejectedInboxWrite;
+import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
@@ -33,6 +36,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFi
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
+import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -47,12 +51,17 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.graphql.GraphQlRequest;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.ClientResponseField;
 import org.springframework.graphql.client.GraphQlClient;
+import org.springframework.graphql.client.GraphQlTransportException;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import reactor.core.publisher.Mono;
 
@@ -304,12 +313,70 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
         GraphQlClient.RequestSpec requestSpec = mock(GraphQlClient.RequestSpec.class);
         when(client.documentName(anyString())).thenReturn(requestSpec);
         when(requestSpec.variable(anyString(), any())).thenReturn(requestSpec);
-        when(requestSpec.execute()).thenThrow(new RuntimeException("boom"));
+        when(requestSpec.execute()).thenReturn(Mono.error(transportFailure()));
 
         SyncResult result = linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
 
         assertThat(result.status()).isEqualTo(SyncResult.Status.ABORTED_ERROR);
         assertThat(result.count()).isZero();
+    }
+
+    @Test
+    void shouldLinkTheNextMergeRequestWhenGitLabFailsOnOne() {
+        var page = mockMrsPage(
+                List.of(mrNode(9, List.of("head"), true, "next"), mrNode(10, List.of("other"), false, null)),
+                new GitLabPageInfo(false, null));
+        var request = mockSequentialExecute(mockClient(), page);
+        when(request.execute()).thenReturn(Mono.just(page)).thenReturn(Mono.error(transportFailure()));
+        when(commitRepository.linkPullRequestToCommits(REPO_ID, mergeRequestId(10), List.of("other")))
+                .thenReturn(1);
+
+        SyncResult result = linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
+
+        assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED);
+        assertThat(result.count()).isEqualTo(1);
+        verify(commitRepository, never()).linkPullRequestToCommits(anyLong(), eq(mergeRequestId(9)), any());
+    }
+
+    @Test
+    void shouldLinkTheNextMergeRequestWhenTheDatabaseRefusesOne() {
+        mockSequentialExecute(
+                mockClient(),
+                mockMrsPage(
+                        List.of(mrNode(9, List.of("first"), false, null), mrNode(10, List.of("other"), false, null)),
+                        new GitLabPageInfo(false, null)));
+        when(commitRepository.linkPullRequestToCommits(REPO_ID, mergeRequestId(9), List.of("first")))
+                .thenThrow(new DataIntegrityViolationException("fixture link refused"));
+        when(commitRepository.linkPullRequestToCommits(REPO_ID, mergeRequestId(10), List.of("other")))
+                .thenReturn(1);
+
+        SyncResult result = linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
+
+        assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED);
+        assertThat(result.count()).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @MethodSource(RejectedInboxWrite.REFUSALS)
+    void shouldAskGitLabNothingMoreWhenTheInboxRefusesALink(RuntimeException refused) {
+        // A merged request with no link would ask GitLab for all of its commits, and more pages follow.
+        var merged = mrNode(9, List.of("first"), false, null);
+        merged.put("state", "merged");
+        var page = mockMrsPage(
+                List.of(merged, mrNode(10, List.of("other"), true, "next")), new GitLabPageInfo(true, "page-2"));
+        var request = mockSequentialExecute(mockClient(), page);
+        when(commitRepository.linkPullRequestToCommits(anyLong(), anyLong(), any()))
+                .thenAnswer(call -> {
+                    DeliveryInbox.current().claim("link");
+                    return 0;
+                });
+
+        assertThatThrownBy(() -> RejectedInboxWrite.during(
+                        refused, () -> linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER)))
+                .isSameAs(refused);
+
+        verify(request).execute();
+        verify(commitRepository).linkPullRequestToCommits(anyLong(), anyLong(), any());
     }
 
     @Test
@@ -505,6 +572,11 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
     }
 
     // Helpers
+
+    private static GraphQlTransportException transportFailure() {
+        return new GraphQlTransportException(
+                "fixture transport failure", new IOException(), mock(GraphQlRequest.class));
+    }
 
     private HttpGraphQlClient mockClient() {
         HttpGraphQlClient client = mock(HttpGraphQlClient.class);

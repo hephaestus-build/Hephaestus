@@ -8,8 +8,8 @@ import static org.mockito.Mockito.mock;
 final class DeliveryInboxes {
     private DeliveryInboxes() {}
 
-    static DeliveryInbox passthrough() {
-        var inbox = mock(DeliveryInbox.class);
+    static ProviderEventDispatch passthrough() {
+        var inbox = mock(ProviderEventDispatch.class);
         doAnswer(call -> {
                     call.<Runnable>getArgument(1).run();
                     return false;

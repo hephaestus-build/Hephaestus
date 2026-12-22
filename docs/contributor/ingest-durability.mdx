@@ -87,7 +87,7 @@ After such a pause, one more transient failure ends the event. Its payload stays
 The inbox uses `SKIP LOCKED` for workspace and event-row fences and distinguishes a busy event row from a deleted row.
 A renewal or a workspace operation can briefly hold a required row. Person erasure can also hold the copy fence. The handler rolls back and the inbox retries it in the same order without using the failure budget.
 This expected contention has outcome `retried` and increments `integration_consumer_retry_total`.
-The inbox logs it at DEBUG. Provider fallbacks rethrow a rejected inbox write before logging or trying another source.
+The inbox logs it at DEBUG. A provider fallback must not catch it: see [The database inbox](#the-database-inbox).
 A missing row or a changed lease still drops the work through the erasure or epoch fence.
 Unknown exceptions retry up to `hephaestus.integration.consumer.poison.max-attempts` (default 10), then the row becomes DEAD.
 Only a `PayloadParsingException` in the cause chain proves a permanent failure and makes the row DEAD on its first attempt.
@@ -117,8 +117,8 @@ The dispatch scope ends when handling returns or throws and does not cross to as
 `provider_event_step` (event id, step name) records each committed handler step.
 It holds no person data, and the event's deletion cascades to its steps.
 
-`DeliveryInbox` binds the event id on the thread that executes dispatch and removes it in `finally`.
-`DeliveryInbox.claim` inserts a named step with `ON CONFLICT DO NOTHING` inside the business transaction.
+`ProviderEventDispatch` binds the event to the handler thread. When the handler returns or throws, the previous binding is restored.
+`DeliveryInbox.current().claim` inserts a named step with `ON CONFLICT DO NOTHING` inside the business transaction.
 A conflict skips that step's writes.
 A retry or replay of an event therefore skips its committed steps and resumes the unfinished ones.
 A single-step event uses a fixed operation name, without message or direct-message channel identifiers.
@@ -147,6 +147,10 @@ The reaper uses FOR UPDATE SKIP LOCKED, which skips that key-share lock.
 Spring rechecks LEASED and the epoch with a shared row lock at commit in every write transaction.
 A changed epoch rolls the whole transaction back, including its step record.
 This covers independent natural-key upserts that have no named step.
+A write that the inbox refuses throws an exception that is not a `DataAccessException`, also when its cause is one.
+So a handler can catch its own failed write, or a failed read from a provider or Git, and the refused write still ends the handler.
+Name these failures in the `catch`. A `catch` of `Exception` or `RuntimeException` also contains the refusal, and the handler continues to its next provider request.
+Dispatch then throws the original failure in each case, and the inbox classifies that one.
 A write that finds erasure in progress rolls back before waiting on its outcome, so domain locks cannot deadlock erasure.
 After erasure, a missing event stops further writes and completion.
 The consumer records `erased-during-processing` in `integration.message.dropped` and does not retry the event.

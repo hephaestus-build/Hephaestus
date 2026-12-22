@@ -26,11 +26,12 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.dao.TransientDataAccessResourceException;
 
 class CommitDetailsPersisterTest extends BaseUnitTest {
     private static final String SHA = "a".repeat(40);
@@ -75,9 +76,9 @@ class CommitDetailsPersisterTest extends BaseUnitTest {
                 message);
     }
 
-    @Test
-    void shouldPropagateAnInboxRejectionWithoutReportingCaptureFailure() {
-        var rejected = new TransientDataAccessResourceException("fixture write rejected");
+    @ParameterizedTest
+    @MethodSource(RejectedInboxWrite.REFUSALS)
+    void shouldPropagateAnInboxRejectionWithoutReportingCaptureFailure(RuntimeException rejected) {
         try (var logs = new LogCapture(CommitDetailsPersister.class)) {
             assertThatThrownBy(() -> RejectedInboxWrite.during(
                             rejected, () -> persister.persist(details("subject", "file"), repository, origin)))

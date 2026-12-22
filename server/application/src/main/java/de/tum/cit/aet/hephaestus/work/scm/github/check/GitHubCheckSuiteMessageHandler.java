@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.work.scm.github.check;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.connections.inbox.AbstractIntegrationMessageHandler;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
@@ -117,7 +117,7 @@ public class GitHubCheckSuiteMessageHandler extends AbstractIntegrationMessageHa
         // A suite that ended neutral, skipped or stale says nothing about the head, but it may be the last to end:
         // the head's runs are read after it all the same.
         CheckState state = GitHubHeadCheckProcessor.fromCheckSuite(suite.status(), suite.conclusion());
-        if (state != null && DeliveryInbox.claim("github.check_suite.event"))
+        if (state != null && DeliveryInbox.current().claim("github.check_suite.event"))
             headCheckProcessor.observe(suite.headSha(), state, context);
         List<Integer> numbers =
                 pullRequestRepository.findAllByRepository_IdAndHeadRefOid(repository.getId(), suite.headSha()).stream()

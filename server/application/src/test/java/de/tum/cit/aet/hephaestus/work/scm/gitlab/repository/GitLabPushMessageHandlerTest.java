@@ -3,10 +3,12 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -18,9 +20,9 @@ import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.inbox.RejectedInboxWrite;
+import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
@@ -33,6 +35,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.GitOperationException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.commit.GitLabCommitMergeRequestLinker;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
@@ -53,9 +56,13 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.dao.TransientDataAccessResourceException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.UnexpectedRollbackException;
 
 @Tag("unit")
 class GitLabPushMessageHandlerTest extends BaseUnitTest {
@@ -272,6 +279,47 @@ class GitLabPushMessageHandlerTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldHandOnTheNeighboursWhenOneCommitRollsBackTheTransactionItJoined() throws IOException {
+        var projectInfo = createProjectInfo(42L, "org/proj");
+        Repository repo = activeLocalGitRepository(projectInfo);
+        when(tokenService.resolveServerUrl(7L)).thenReturn(DEFAULT_SERVER_URL);
+        when(tokenService.getAccessToken(7L)).thenReturn("fixture-token");
+        walkHandsOn("rolled back", "refused at the flush", "fine");
+        when(persister.persist(any(), eq(repo), any()))
+                .thenAnswer(call -> switch (call.<CommitDetails>getArgument(0).sha()) {
+                    case "rolled back" -> throw new UnexpectedRollbackException("fixture commit failed");
+                    case "refused at the flush" -> throw new DataIntegrityViolationException("fixture row refused");
+                    default -> Outcome.CAPTURED;
+                });
+        var pushEvent = createPushEvent(projectInfo, webhookCommit("rolled back"));
+
+        onRoute(mockMessage("gitlab.?connection.1.push", pushEvent));
+
+        verify(persister).persist(eq(capturedCommit("fine")), eq(repo), any());
+        verify(commitRepository)
+                .upsertPushedCommit(argThat(pushed -> Objects.equals(pushed.sha(), "rolled back")), eq(0), any());
+        verify(commitMergeRequestLinker).linkCommits(eq(7L), eq(repo), any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldPersistWebhookCommitsWhenGitCannotBeRead(boolean fetchFails) throws IOException {
+        var projectInfo = createProjectInfo(42L, "org/proj");
+        activeLocalGitRepository(projectInfo);
+        when(tokenService.resolveServerUrl(7L)).thenReturn(DEFAULT_SERVER_URL);
+        when(tokenService.getAccessToken(7L)).thenReturn("fixture-token");
+        var git = doThrow(new GitOperationException("fixture git failure", new IOException()))
+                .when(gitRepositoryManager);
+        if (fetchFails) git.ensureRepository(any(RepositoryKey.class), any(), any());
+        else git.forEachCommitInRange(any(), any(), any(), any(), any());
+
+        onRoute(mockMessage("gitlab.?connection.1.push", createPushEvent(projectInfo, webhookCommit("sha1"))));
+
+        verify(commitRepository)
+                .upsertPushedCommit(argThat(pushed -> Objects.equals(pushed.sha(), "sha1")), eq(0), any());
+    }
+
+    @Test
     void shouldPersistWebhookCommitsWhenLocalGitHasNoAfterSha() throws IOException {
         var projectInfo = createProjectInfo(42L, "org/proj");
         activeLocalGitRepository(projectInfo);
@@ -299,25 +347,19 @@ class GitLabPushMessageHandlerTest extends BaseUnitTest {
         verify(deserializer, never()).deserialize(any(), any());
     }
 
-    @Test
-    void shouldPropagateARejectedLocalCaptureWithoutLoggingOrFallingBack() throws IOException {
+    @ParameterizedTest
+    @MethodSource(RejectedInboxWrite.REFUSALS)
+    void shouldPropagateARejectedLocalCaptureWithoutLoggingOrFallingBack(RuntimeException rejected) throws IOException {
         var project = createProjectInfo(42L, "org/proj");
         Repository repo = activeLocalGitRepository(project);
         when(tokenService.resolveServerUrl(7L)).thenReturn(DEFAULT_SERVER_URL);
         when(tokenService.getAccessToken(7L)).thenReturn("fixture-token");
-        doAnswer(call -> {
-                    Consumer<CommitDetails> capture = call.getArgument(4);
-                    capture.accept(capturedCommit("blocked"));
-                    return null;
-                })
-                .when(gitRepositoryManager)
-                .forEachCommitInRange(any(), any(), any(), any(), any());
+        walkHandsOn("blocked", "next");
         when(persister.persist(any(), eq(repo), any())).thenAnswer(call -> {
-            DeliveryInbox.claim("capture");
+            DeliveryInbox.current().claim("capture");
             return Outcome.CAPTURED;
         });
-        var message = mockMessage("gitlab.?connection.1.push", createPushEvent(project));
-        var rejected = new TransientDataAccessResourceException("fixture write rejected");
+        var message = mockMessage("gitlab.?connection.1.push", createPushEvent(project, webhookCommit("blocked")));
         try (var logs = new LogCapture(GitLabPushMessageHandler.class);
                 var commitLogs = new LogCapture(GitLabPushCommits.class)) {
             assertThatThrownBy(() -> RejectedInboxWrite.during(rejected, () -> onRoute(message)))
@@ -325,16 +367,19 @@ class GitLabPushMessageHandlerTest extends BaseUnitTest {
             assertThat(logs.messagesAtLeast(Level.WARN)).isEmpty();
             assertThat(commitLogs.messagesAtLeast(Level.WARN)).isEmpty();
         }
+        verify(persister).persist(any(), any(), any());
+        verify(commitRepository, never()).upsertPushedCommit(any(), anyInt(), any());
+        verify(commitMergeRequestLinker, never()).linkCommits(any(), any(), any(), any());
     }
 
-    @Test
-    void shouldPropagateARejectedWebhookWriteWithoutAnAdapterWarning() throws IOException {
+    @ParameterizedTest
+    @MethodSource(RejectedInboxWrite.REFUSALS)
+    void shouldPropagateARejectedWebhookWriteWithoutAnAdapterWarning(RuntimeException rejected) throws IOException {
         var project = createProjectInfo(42L, "org/proj");
         activeLocalGitRepository(project);
         var event = new GitLabPushEventDTO(
                 "push", "refs/heads/main", "before", null, null, 42L, project, 1, List.of(webhookCommit("blocked")));
         var message = mockMessage("gitlab.?connection.1.push", event);
-        var rejected = new TransientDataAccessResourceException("fixture write rejected");
         try (var logs = new LogCapture(GitLabPushMessageHandler.class);
                 var commitLogs = new LogCapture(GitLabPushCommits.class)) {
             assertThatThrownBy(() -> RejectedInboxWrite.during(rejected, () -> onRoute(message)))
@@ -342,6 +387,7 @@ class GitLabPushMessageHandlerTest extends BaseUnitTest {
             assertThat(logs.messagesAtLeast(Level.WARN)).isEmpty();
             assertThat(commitLogs.messagesAtLeast(Level.WARN)).isEmpty();
         }
+        verify(commitMergeRequestLinker, never()).linkCommits(any(), any(), any(), any());
     }
 
     // Helpers
@@ -351,9 +397,29 @@ class GitLabPushMessageHandlerTest extends BaseUnitTest {
                 id, "proj", null, "https://gitlab.com/" + pathWithNamespace, null, pathWithNamespace, "main", 0);
     }
 
-    private GitLabPushEventDTO createPushEvent(GitLabPushEventDTO.ProjectInfo projectInfo) {
+    private GitLabPushEventDTO createPushEvent(
+            GitLabPushEventDTO.ProjectInfo projectInfo, GitLabPushEventDTO.CommitInfo... commits) {
         return new GitLabPushEventDTO(
-                "push", "refs/heads/main", "before", "after", "after", projectInfo.id(), projectInfo, 1, null);
+                "push",
+                "refs/heads/main",
+                "before",
+                "after",
+                "after",
+                projectInfo.id(),
+                projectInfo,
+                1,
+                List.of(commits));
+    }
+
+    /** The walk hands on these commits in order, as the clone does. */
+    private void walkHandsOn(String... shas) {
+        doAnswer(call -> {
+                    Consumer<CommitDetails> consumer = call.getArgument(4);
+                    for (String sha : shas) consumer.accept(capturedCommit(sha));
+                    return null;
+                })
+                .when(gitRepositoryManager)
+                .forEachCommitInRange(any(), any(), any(), any(), any());
     }
 
     private GitLabProjectAdmission.ProjectRead permitPush(

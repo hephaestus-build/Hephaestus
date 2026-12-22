@@ -11,7 +11,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstan
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
@@ -690,7 +690,8 @@ public class GitHubPullRequestSyncService {
             }
             Long repositoryId = repository.getId();
             Boolean processed = transactionTemplate.execute(status -> {
-                if (!DeliveryInbox.claim("github.pull_request.refresh." + repositoryId + "." + number)) return true;
+                if (!DeliveryInbox.current().claim("github.pull_request.refresh." + repositoryId + "." + number))
+                    return true;
                 Repository repo = repositoryRepository.findById(repositoryId).orElse(null);
                 if (repo == null) {
                     return false;

@@ -8,16 +8,27 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import java.time.Instant;
+import java.util.stream.Stream;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** Runs an adapter inside dispatch with a step that the inbox rejects. No database or Spring context is started. */
 public final class RejectedInboxWrite {
+    /** For {@code @MethodSource}: {@link #refusals()}. */
+    public static final String REFUSALS = "de.tum.cit.aet.hephaestus.connections.inbox.RejectedInboxWrite#refusals";
+
     private RejectedInboxWrite() {}
+
+    /** A lost lease, and a busy lease row, which is a {@code DataAccessException} like a handler's own failed write. */
+    static Stream<RuntimeException> refusals() {
+        return Stream.of(
+                new ProviderEventFenceException(ProviderEventFenceException.Reason.LEASE_LOST),
+                new ProviderEventBusyException(ProviderEventBusyException.Reason.LEASE_ROW));
+    }
 
     public static void during(RuntimeException rejected, Runnable handler) {
         var store = mock(ProviderEventStore.class);
         when(store.claimStep(anyLong(), anyInt(), anyString())).thenThrow(rejected);
-        var inbox = new DeliveryInbox(
+        var inbox = new ProviderEventDispatch(
                 store, new PassThroughTransactionTemplate(), mock(ProviderEventConsumerProperties.class));
         inbox.dispatch(1, 1, Instant.EPOCH, () -> {
             boolean previous = TransactionSynchronizationManager.isActualTransactionActive();

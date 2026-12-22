@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.channel;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEvent;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
@@ -137,7 +137,7 @@ public class SlackChannelConsentService {
                     .isPresent()) {
                 return applyExistingRegistrationInTx(workspaceId, slackChannelId, resolvedName);
             }
-            if (!DeliveryInbox.claim("slack.channel.register." + workspaceId + "." + slackChannelId)) {
+            if (!DeliveryInbox.current().claim("slack.channel.register." + workspaceId + "." + slackChannelId)) {
                 return new RegistrationOutcome(
                         SlackMonitoredChannelDTO.from(monitoredChannelRepository
                                 .findByWorkspaceIdAndSlackChannelId(workspaceId, slackChannelId)
@@ -163,7 +163,7 @@ public class SlackChannelConsentService {
         SlackMonitoredChannel channel = monitoredChannelRepository
                 .findForUpdate(workspaceId, slackChannelId)
                 .orElseThrow(() -> new EntityNotFoundException("Slack channel", slackChannelId));
-        if (!DeliveryInbox.claim("slack.channel.register." + workspaceId + "." + slackChannelId)) {
+        if (!DeliveryInbox.current().claim("slack.channel.register." + workspaceId + "." + slackChannelId)) {
             return new RegistrationOutcome(SlackMonitoredChannelDTO.from(channel), false);
         }
         boolean changed = updateChannelName(channel, resolvedName);
@@ -354,7 +354,7 @@ public class SlackChannelConsentService {
      */
     public void pauseForPlatformEvent(long workspaceId, String slackChannelId, String reason) {
         runInTx(() -> {
-            if (!DeliveryInbox.claim("slack.channel.pause." + workspaceId + "." + slackChannelId)) return;
+            if (!DeliveryInbox.current().claim("slack.channel.pause." + workspaceId + "." + slackChannelId)) return;
             SlackMonitoredChannel channel = monitoredChannelRepository
                     .findForUpdate(workspaceId, slackChannelId)
                     .orElse(null);
@@ -376,7 +376,7 @@ public class SlackChannelConsentService {
      */
     public void revokeForPlatformEvent(long workspaceId, String slackChannelId, Instant erasedAt, String reason) {
         runInTx(() -> {
-            if (!DeliveryInbox.claim("slack.channel.revoke." + workspaceId + "." + slackChannelId)) return;
+            if (!DeliveryInbox.current().claim("slack.channel.revoke." + workspaceId + "." + slackChannelId)) return;
             SlackMonitoredChannel channel = monitoredChannelRepository
                     .findForUpdate(workspaceId, slackChannelId)
                     .orElse(null);
@@ -400,7 +400,7 @@ public class SlackChannelConsentService {
             return;
         }
         runInTx(() -> {
-            if (DeliveryInbox.claim("slack.channel.rename." + workspaceId + "." + slackChannelId)) {
+            if (DeliveryInbox.current().claim("slack.channel.rename." + workspaceId + "." + slackChannelId)) {
                 monitoredChannelRepository.updateChannelName(workspaceId, slackChannelId, channelName);
             }
         });

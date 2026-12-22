@@ -2,8 +2,12 @@ package de.tum.cit.aet.hephaestus.work.scm.github.check;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
+import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationSuspendedException;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
+import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
@@ -20,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHStatusCheckRoll
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHStatusCheckRollupContext;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHStatusContext;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHStatusState;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -32,6 +37,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.client.ClientGraphQlResponse;
+import org.springframework.graphql.client.GraphQlClientException;
 import org.springframework.stereotype.Component;
 
 /**
@@ -77,8 +83,14 @@ public class GitHubCommitCheckRuns {
                         sanitizeForLog(nameWithOwner),
                         sha);
             return runs;
-        } catch (RuntimeException e) {
-            DeliveryInbox.rethrowRejectedWrite();
+        } catch (GraphQlClientException
+                | ProviderReply.ThrottleException
+                | InstallationNotFoundException
+                | InstallationSuspendedException
+                | CredentialUnreadableException
+                | EncryptionException
+                | UncheckedIOException
+                | IllegalStateException e) {
             log.warn(
                     "Check run read failed: repoName={}, sha={}, error={}",
                     sanitizeForLog(nameWithOwner),

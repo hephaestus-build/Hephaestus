@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -286,9 +287,9 @@ public class ProviderEventStore {
     /** Deletes the events of one workspace, in the caller's transaction; their steps go with them. */
     @Transactional
     public int deleteWorkspace(long workspaceId) {
-        if (DeliveryInbox.isDispatching()) holdCopyFence();
+        if (DeliveryInbox.current().isDispatching()) holdCopyFence();
         List<ProviderEventRepository.ErasedRow> erased = events.deleteWorkspace(workspaceId);
-        DeliveryInbox.erasedByHandler(erased);
+        ProviderEventDispatch.erasedByHandler(erased);
         return erased.size();
     }
 
@@ -298,9 +299,9 @@ public class ProviderEventStore {
      */
     @Transactional
     public int deleteResource(long workspaceId, String provider, String resource) {
-        if (DeliveryInbox.isDispatching()) holdCopyFence();
+        if (DeliveryInbox.current().isDispatching()) holdCopyFence();
         List<ProviderEventRepository.ErasedRow> erased = events.deleteResource(workspaceId, provider, resource);
-        DeliveryInbox.erasedByHandler(erased);
+        ProviderEventDispatch.erasedByHandler(erased);
         return erased.size();
     }
 

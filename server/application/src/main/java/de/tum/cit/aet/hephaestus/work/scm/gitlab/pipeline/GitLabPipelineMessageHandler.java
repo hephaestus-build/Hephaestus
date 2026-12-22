@@ -4,8 +4,8 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.AbstractIntegrationMessageHandler;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabEventType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
@@ -58,14 +58,14 @@ public class GitLabPipelineMessageHandler extends AbstractIntegrationMessageHand
     @Override
     protected void dispatchEvent(GitLabPipelineEventDTO event, Instant arrivedAt) {
         transactionTemplate.executeWithoutResult(status -> {
-            if (DeliveryInbox.claim("gitlab.pipeline.event")) handle(event, arrivedAt);
+            if (DeliveryInbox.current().claim("gitlab.pipeline.event")) handle(event, arrivedAt);
         });
     }
 
     @Override
     protected void handleEvent(GitLabPipelineEventDTO event) {
         transactionTemplate.executeWithoutResult(status -> {
-            if (DeliveryInbox.claim("gitlab.pipeline.event")) handle(event, Instant.now());
+            if (DeliveryInbox.current().claim("gitlab.pipeline.event")) handle(event, Instant.now());
         });
     }
 

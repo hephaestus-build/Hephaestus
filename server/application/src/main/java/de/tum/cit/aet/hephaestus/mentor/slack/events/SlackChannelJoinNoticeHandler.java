@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentBlocks;
@@ -79,7 +79,7 @@ public class SlackChannelJoinNoticeHandler {
             return;
         }
         long workspaceId = workspaceOpt.get();
-        if (DeliveryInbox.completed("slack.channel.register." + workspaceId + "." + channelId)) return;
+        if (DeliveryInbox.current().completed("slack.channel.register." + workspaceId + "." + channelId)) return;
 
         // Adding the app to a channel is Slack-native discovery. Register PENDING only; an admin still has to
         // activate the channel before anything is read.

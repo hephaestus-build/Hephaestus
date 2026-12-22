@@ -26,8 +26,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumerProperties;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
@@ -166,7 +166,7 @@ class SlackUninstallServiceTest extends BaseUnitTest {
     void shouldAskAgainWhenSlackStillAcceptsTheTokenJustAfterTheNotice() {
         when(tokens.isRevoked(TEAM, TOKEN)).thenReturn(false);
         var service = service();
-        var inbox = new DeliveryInbox(
+        var inbox = new ProviderEventDispatch(
                 mock(ProviderEventStore.class),
                 mock(TransactionTemplate.class),
                 mock(ProviderEventConsumerProperties.class));

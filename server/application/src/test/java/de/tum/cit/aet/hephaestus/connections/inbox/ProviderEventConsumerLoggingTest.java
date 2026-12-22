@@ -55,7 +55,8 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
         Arrays.fill(frames, new StackTraceElement("org.framework.Proxy", "invoke", "Proxy.java", 1));
         frames[40] =
                 new StackTraceElement(ProviderEventStore.class.getName(), "fenceStep", "ProviderEventStore.java", 193);
-        frames[41] = new StackTraceElement(DeliveryInbox.class.getName(), "claim", "DeliveryInbox.java", 42);
+        frames[41] =
+                new StackTraceElement(ProviderEventDispatch.class.getName(), "claim", "ProviderEventDispatch.java", 42);
         sql.setStackTrace(frames);
         if (transportCause) {
             var socket = new SocketException(CANARY);
@@ -169,7 +170,7 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
                 store,
                 mock(IntegrationMessageDispatcher.class),
                 List.of(),
-                mock(DeliveryInbox.class),
+                mock(ProviderEventDispatch.class),
                 new IntegrationPoisonHandler(properties, registry, store, Clock.systemUTC()),
                 EventTraceContexts.none(),
                 EventTraceContexts.messageMeters(),

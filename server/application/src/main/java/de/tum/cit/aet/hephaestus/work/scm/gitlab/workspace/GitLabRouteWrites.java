@@ -5,7 +5,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.dto.GitLabPro
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteAdmission.number;
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteAdmission.text;
 
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
@@ -198,7 +198,7 @@ public class GitLabRouteWrites {
                         gitLabProperties.defaultServerUrl(),
                         () -> {
                             if (!holdActive(route)) return false;
-                            if (!DeliveryInbox.claim("gitlab.route.discover." + extractId(reported))) {
+                            if (!DeliveryInbox.current().claim("gitlab.route.discover." + extractId(reported))) {
                                 return repositoryRepository
                                         .findByNativeIdAndProviderId(extractId(reported), route.providerId())
                                         .isPresent();
@@ -232,7 +232,7 @@ public class GitLabRouteWrites {
             if (!holdActive(route)) {
                 return false;
             }
-            if (!DeliveryInbox.claim("gitlab.route.project." + nativeId)) {
+            if (!DeliveryInbox.current().claim("gitlab.route.project." + nativeId)) {
                 return repositoryRepository
                         .findByNativeIdAndProviderId(nativeId, route.providerId())
                         .filter(repository -> route.contains(repository.getNameWithOwner()))
@@ -287,7 +287,7 @@ public class GitLabRouteWrites {
             missing = checkedAt != null && projectSyncService.isPublicProjectMissing(nativeId);
         } catch (RuntimeException e) {
             transaction.executeWithoutResult(status -> {
-                if (holdActive(route) && DeliveryInbox.claim("gitlab.route.public-check-retry." + nativeId)) {
+                if (holdActive(route) && DeliveryInbox.current().claim("gitlab.route.public-check-retry." + nativeId)) {
                     syncTargetProvider.recordRepositoryLoss(metadata);
                 }
             });
@@ -299,7 +299,7 @@ public class GitLabRouteWrites {
         }
         transaction.executeWithoutResult(status -> {
             String step = unavailable ? "gitlab.route.unavailable." : "gitlab.route.project.";
-            if (!holdActive(route) || !DeliveryInbox.claim(step + nativeId)) return;
+            if (!holdActive(route) || !DeliveryInbox.current().claim(step + nativeId)) return;
 
             // The scoped loss takes the repository observation lock first.
             if (unavailable) syncTargetProvider.recordRepositoryLoss(metadata);
