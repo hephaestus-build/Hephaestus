@@ -840,6 +840,24 @@ void test("only a proved reference may change an external name", () => {
 	}
 });
 
+void test("the name of a nested class in test data follows its class", () => {
+	const guard = `${tests}platform/persistence/StoredMigrationTest.java`;
+	const event = "connections.events.ConnectionLifecycleEvent";
+	const after = moved(
+		new Map([
+			[
+				`${java}${event.replaceAll(".", "/")}.java`,
+				`package ${root}.connections.events;\n\npublic interface ConnectionLifecycleEvent {}\n`,
+			],
+			[
+				guard,
+				`package ${root}.platform.persistence;\n\nclass StoredMigrationTest { String id = "on(" + "${root}.${event}$Activated)"; }\n`,
+			],
+		]),
+	);
+	assert.match(after.get(guard) ?? "", /connections\.api\.ConnectionLifecycleEvent\$Activated\)/u);
+});
+
 void test("proof refuses an unchanged qualified use when its target moved", () => {
 	const file = `${java}workspace/Usage.java`;
 	const target = `${java}workspaces/Usage.java`;

@@ -8,8 +8,8 @@ import de.tum.cit.aet.hephaestus.connections.inbox.AbstractIntegrationMessageHan
  * Unified, vendor-neutral message-handler contract.
  *
  * <p>This is the SPI side of the {@code IntegrationMessageHandlerRegistry} — one handler
- * per {@link EventTypeKey}. Concrete implementations live under
- * {@code integration/<kind>/...} and almost always extend
+ * per {@link EventTypeKey}. Concrete implementations live with
+ * their provider and almost always extend
  * {@link AbstractIntegrationMessageHandler}, which folds in the reusable concerns
  * (subject-suffix validation, Jackson deserialization, transaction wrapping). The bare
  * interface is the contract; the abstract base is the convenience.

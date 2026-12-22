@@ -43,12 +43,8 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
             Map.entry(
                     "de.tum.cit.aet.hephaestus.connections.webhook.ProviderEventReceiver", RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.platform.runtime.ServerSchedulingConfig", RuntimeRole.SERVER_PROPERTY),
-            Map.entry(
-                    "de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer",
-                    RuntimeRole.SERVER_PROPERTY),
-            Map.entry(
-                    "de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventClaimers",
-                    RuntimeRole.SERVER_PROPERTY),
+            Map.entry("de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer", RuntimeRole.SERVER_PROPERTY),
+            Map.entry("de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventClaimers", RuntimeRole.SERVER_PROPERTY),
             Map.entry("de.tum.cit.aet.hephaestus.workspaces.WorkspaceStartupListener", RuntimeRole.SERVER_PROPERTY),
             // Admin surfaces and the services behind them are server-only: a context without the server role does
             // not load accounts.auth, so an admin controller mapped there is a route with no authentication layer under
@@ -198,12 +194,8 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
             Map.entry(
                     "de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextFilter", RuntimeRole.SERVER_PROPERTY),
             // Connection-management OAuth surface — server-only.
-            Map.entry(
-                    "de.tum.cit.aet.hephaestus.connections.oauth.HmacOAuthStateService",
-                    RuntimeRole.SERVER_PROPERTY),
-            Map.entry(
-                    "de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateNonceStore",
-                    RuntimeRole.SERVER_PROPERTY),
+            Map.entry("de.tum.cit.aet.hephaestus.connections.oauth.HmacOAuthStateService", RuntimeRole.SERVER_PROPERTY),
+            Map.entry("de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateNonceStore", RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateNonceCleanupJob",
                     RuntimeRole.SERVER_PROPERTY),

@@ -105,7 +105,7 @@ class IntegrationMessageHandlerArchTest extends HephaestusArchitectureTest {
 
     private static boolean isBelow(JavaClass type, String provider) {
         return type.getPackageName().startsWith(ArchitectureTestConstants.BASE_PACKAGE)
-                && type.getPackageName().contains(".scm." + provider + ".");
+                && (type.getPackageName() + ".").contains(".scm." + provider + ".");
     }
 
     private static boolean bindsToUnifiedSpi(JavaClass c) {

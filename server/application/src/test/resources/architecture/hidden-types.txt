@@ -271,33 +271,33 @@ de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService$BoundRoute 
 
 # Connections has no interface with connections.connection.SourceProviderNamespaces yet.
 
-# Connections has no interface with connections.connection.identity.GitLabWorkspaceInstance yet.
+# Connections has no interface with connections.connection.GitLabWorkspaceInstance yet.
 de.tum.cit.aet.hephaestus.work.scm.gitlab.connect.GitLabConnectionStrategy -> de.tum.cit.aet.hephaestus.connections.connection.GitLabWorkspaceInstance x3
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabPreflightService -> de.tum.cit.aet.hephaestus.connections.connection.GitLabWorkspaceInstance x7
 
-# Connections has no interface with connections.connection.repair.ProviderResourceRegistrations yet.
+# Connections has no interface with connections.repair.ProviderResourceRegistrations yet.
 de.tum.cit.aet.hephaestus.work.outline.lifecycle.OutlineWebhookRegistrar -> de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations x5
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabSuspendedWebhookCleanup -> de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations x3
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWebhookService -> de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations x10
 
-# Connections has no interface with connections.connection.repair.ProviderResourceRepairs yet.
+# Connections has no interface with connections.repair.ProviderResourceRepairs yet.
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabSuspendedWebhookCleanup -> de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs x3
 
-# Connections has no interface with connections.oauth.state.OAuthStateService yet.
+# Connections has no interface with connections.oauth.OAuthStateService yet.
 de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackConnectionStrategy -> de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService x3
 de.tum.cit.aet.hephaestus.work.scm.github.connect.GitHubConnectionStrategy -> de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService x3
 
-# Connections has no interface with connections.scm.gitlab.webhook.GitLabRouteCredential yet.
+# Connections has no interface with connections.scm.gitlab.GitLabRouteCredential yet.
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWebhookService -> de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredential x9
 
-# Connections has no interface with connections.scm.gitlab.webhook.GitLabRouteCredential$Issued yet.
+# Connections has no interface with connections.scm.gitlab.GitLabRouteCredential$Issued yet.
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWebhookService -> de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredential$Issued x4
 
-# Connections has no interface with connections.scm.gitlab.webhook.GitLabRouteCredential$Route yet.
+# Connections has no interface with connections.scm.gitlab.GitLabRouteCredential$Route yet.
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteAdmission -> de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredential$Route x9
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWebhookService -> de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredential$Route x1
 
-# Connections has no interface with connections.slack.credentials.SlackCredentialProvider yet.
+# Connections has no interface with connections.slack.SlackCredentialProvider yet.
 de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackScopesController -> de.tum.cit.aet.hephaestus.connections.slack.SlackCredentialProvider x3
 de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService -> de.tum.cit.aet.hephaestus.connections.slack.SlackCredentialProvider x7
 

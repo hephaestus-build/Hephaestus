@@ -108,9 +108,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
                     "work.scm.github.installation.adoption.GitHubInstallationAdoptionIntegrationTest",
                     "github-installation-adoption"),
             assignment("work.scm.gitlab.credentials.GitLabTokenLifecycleIntegrationTest", "gitlab-token-lifecycle"),
-            assignment(
-                    "connections.scm.gitlab.GitLabWebhookIngressIntegrationTest",
-                    "provider-event-receiver-spy"),
+            assignment("connections.scm.gitlab.GitLabWebhookIngressIntegrationTest", "provider-event-receiver-spy"),
             assignment("work.scm.gitlab.workspace.GitLabWorkspaceEventRoutingIntegrationTest", "gitlab-event-routing"),
             assignment(
                     "work.scm.workspace.gitlab.GitLabStoppedProjectServiceIntegrationTest", "gitlab-stopped-project"),

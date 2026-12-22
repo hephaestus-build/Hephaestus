@@ -69,7 +69,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
      */
     private static final Map<String, Escape> ESCAPES = Map.ofEntries(
             Map.entry(
-                    "work.scm.gitlab.workspace.GitLabConnectionStateListener.onDeactivated(connections.events.ConnectionLifecycleEvent$Deactivated)",
+                    "work.scm.gitlab.workspace.GitLabConnectionStateListener.onDeactivated(connections.api.ConnectionLifecycleEvent$Deactivated)",
                     new Escape(
                             Set.of(
                                     "connections.api.CredentialUnreadableException",
@@ -114,7 +114,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     + " failure is an outage or a busy mirror that the next attempt survives, and no"
                                     + " occasion is involved")),
             Map.entry(
-                    "connections.connection.repair.ProviderResourceRepairDispatcher.on(connections.events.ConnectionCredentialsReplacedEvent)",
+                    "connections.repair.ProviderResourceRepairDispatcher.on(connections.api.ConnectionCredentialsReplacedEvent)",
                     new Escape(
                             Set.of(
                                     "connections.api.CredentialUnreadableException",
@@ -127,7 +127,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     + " constructor, when withoutWebhooks copies a configuration that"
                                     + " already passed it.")),
             Map.entry(
-                    "connections.connection.repair.ProviderResourceRepairDispatcher.on(connections.connection.repair.ProviderResourceRepairRequested)",
+                    "connections.repair.ProviderResourceRepairDispatcher.on(connections.repair.ProviderResourceRepairRequested)",
                     new Escape(
                             Set.of(
                                     "connections.api.CredentialUnreadableException",

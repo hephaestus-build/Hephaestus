@@ -780,8 +780,7 @@ tasks.jacocoTestCoverageVerification {
             includes =
                 listOf(
                     "de.tum.cit.aet.hephaestus.connections.webhook",
-                    "de.tum.cit.aet.hephaestus.connections.scm.github.webhook",
-                    "de.tum.cit.aet.hephaestus.connections.scm.gitlab.webhook",
+                    "de.tum.cit.aet.hephaestus.connections.scm.gitlab",
                     "de.tum.cit.aet.hephaestus.work.outline.webhook",
                     "de.tum.cit.aet.hephaestus.agentruns.context",
                     "de.tum.cit.aet.hephaestus.mentor.context",
@@ -789,6 +788,25 @@ tasks.jacocoTestCoverageVerification {
                     "de.tum.cit.aet.hephaestus.work.context",
                     "de.tum.cit.aet.hephaestus.mentor.context.providers",
                     "de.tum.cit.aet.hephaestus.reviews.context.providers",
+                )
+            limit {
+                counter = "BRANCH"
+                value = "COVEREDRATIO"
+                minimum = "0.70".toBigDecimal()
+            }
+        }
+        // The floor of a whole package also counts the classes beside these.
+        // This one names the classes that parse or verify a delivery.
+        // Integration tests cover GitLabConnectionWebhookController, so only the package floor
+        // counts it.
+        rule {
+            element = "CLASS"
+            includes =
+                listOf(
+                    "de.tum.cit.aet.hephaestus.connections.scm.github.GitHubSubject*",
+                    "de.tum.cit.aet.hephaestus.connections.scm.github.GitHubWebhook*",
+                    "de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredential*",
+                    "de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabSubject*",
                 )
             limit {
                 counter = "BRANCH"

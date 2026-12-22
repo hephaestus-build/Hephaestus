@@ -82,7 +82,7 @@ Review the inventory on the **old** tree.
 
 - Before you rename an event type or listener ID, commit a [migration fragment](../../.migration/README.md)
   on the move branch. Start its heading with `#### 🔴 Stop every role` and name `event_publication` in the body.
-  An old server can write obsolete names after the migration runs. One fragment covers every move in the release.
+  An old server can write obsolete names after the migration runs. Each move has its own fragment. A host that follows `main` omits the Helm rollback only for a heading that it did not run yet.
   The plan, move and proof check the input commit. A feature rebase can still replay earlier commits.
 - Review the pairs in `publications.tsv`. The move adds one changelog under `db/changelog/next/` if a publication name changes.
   It updates exact event types and whole class names in listener IDs, including parameter types and nested classes.
@@ -131,7 +131,7 @@ The check reads source files. It cannot inspect deployed rows, external configur
 If a name can persist, establish a stable contract and test old values before moving the class.
 There is no command-line override. Correct an ambiguous home or add a focused test and a narrow rule for a proved use.
 If only a person can decide a name, add its line from `blocked.txt` to [settled-by-hand.json](settled-by-hand.json)
-with the decision. Make that edit in the commit after the move, and empty the file there.
+with the decision before the move. Make the decided change in the commit after the move, and empty the file there.
 The plan stops on a decision that no open name needs.
 
 ## Identify registry listeners
