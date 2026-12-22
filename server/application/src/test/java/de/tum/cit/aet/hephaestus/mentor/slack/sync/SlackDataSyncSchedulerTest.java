@@ -169,9 +169,6 @@ class SlackDataSyncSchedulerTest extends BaseUnitTest {
 
     @Test
     void cron_skipsWorkspaceWhoseConnectionAlreadyHasAnActiveSyncJob_butKeepsSyncingTheRest() {
-        Connection busyConnection = mock(Connection.class);
-        when(busyConnection.getId()).thenReturn(CONNECTION_ID);
-
         // Two workspaces: the conflict must be contained to the first one. With a single workspace this
         // test would pass even if the try/catch were hoisted outside the loop, aborting the whole cron.
         when(monitoredChannelRepository.findDistinctWorkspaceIdsByConsentState("ACTIVE"))
