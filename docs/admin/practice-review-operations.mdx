@@ -173,7 +173,8 @@ It records no line in these cases:
 
 - The sandbox is lost.
 - The review is cancelled while the sandbox runs.
-- The review ends because its model provider stays unavailable.
+- The model provider stays unavailable, and the review ends before any practice has a result.
+- The practice ended in an attempt that returned to the queue for the other practices.
 
 The line starts with how the script ended:
 
