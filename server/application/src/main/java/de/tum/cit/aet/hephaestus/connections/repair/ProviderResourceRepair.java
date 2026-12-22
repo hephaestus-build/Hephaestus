@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.connections.repair;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
-import de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -182,13 +181,13 @@ public class ProviderResourceRepair {
         updatedAt = now;
     }
 
-    public boolean matchesOAuthIdentity(SlackConfig config) {
+    public boolean matchesOAuthIdentity(HeldResources.AuthorizedBot bot) {
         return resourceType == ResourceType.OAUTH_EXCHANGE
                 && observedTeamId != null
-                && observedTeamId.equals(config.teamId())
+                && observedTeamId.equals(bot.teamId())
                 && observedTokenFingerprint != null
-                && observedTokenFingerprint.equals(config.botTokenFingerprint())
-                && (observedBotUserId == null || observedBotUserId.equals(config.botUserId()));
+                && observedTokenFingerprint.equals(bot.tokenFingerprint())
+                && (observedBotUserId == null || observedBotUserId.equals(bot.botUserId()));
     }
 
     public UUID getId() {

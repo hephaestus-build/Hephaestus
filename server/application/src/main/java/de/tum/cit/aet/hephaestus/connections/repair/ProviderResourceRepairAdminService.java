@@ -36,6 +36,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class ProviderResourceRepairAdminService {
     private final ProviderResourceRepairRepository repairs;
     private final ConnectionProviderRepairRepository references;
+    private final ConnectionResources resources;
     private final ProviderResourceRepairs coordination;
     private final ProviderResourceRegistrations registrations;
     private final ConfigAuditPort audit;
@@ -47,12 +48,14 @@ public class ProviderResourceRepairAdminService {
     public ProviderResourceRepairAdminService(
             ProviderResourceRepairRepository repairs,
             ConnectionProviderRepairRepository references,
+            ConnectionResources resources,
             ProviderResourceRepairs coordination,
             ProviderResourceRegistrations registrations,
             ConfigAuditPort audit,
             WorkspaceSummaryQuery workspaces) {
         this.repairs = repairs;
         this.references = references;
+        this.resources = resources;
         this.coordination = coordination;
         this.registrations = registrations;
         this.audit = audit;
@@ -80,7 +83,7 @@ public class ProviderResourceRepairAdminService {
         return candidates.stream()
                 .collect(Collectors.toMap(
                         OwnerRow::connectionId,
-                        owner -> coordination.current(Objects.requireNonNull(kinds.get(owner.repairId())), owner),
+                        owner -> resources.current(Objects.requireNonNull(kinds.get(owner.repairId())), owner),
                         (first, same) -> first));
     }
 
@@ -88,7 +91,7 @@ public class ProviderResourceRepairAdminService {
             ProviderResourceRepairView repair, List<OwnerRow> candidates, Map<Long, List<Resource>> current) {
         return candidates.stream()
                 .filter(owner -> owner.repairId().equals(repair.id()))
-                .anyMatch(owner -> coordination.replaces(
+                .anyMatch(owner -> resources.replaces(
                         Objects.requireNonNull(current.get(owner.connectionId())), repair.resource()));
     }
 

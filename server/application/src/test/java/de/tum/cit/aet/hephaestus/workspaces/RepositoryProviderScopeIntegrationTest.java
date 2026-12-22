@@ -23,7 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredential;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabHookRoute;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
@@ -736,7 +736,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                             return Mono.fromFuture(held);
                         }))
                         .build());
-        var headers = new LinkedHashMap<>(new GitLabRouteCredential.Route(
+        var headers = new LinkedHashMap<>(new GitLabHookRoute(
                         Objects.requireNonNull(connection.getId()),
                         own.getId(),
                         origin,

@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.connections.provider.RouteAdmission;
 import de.tum.cit.aet.hephaestus.connections.provider.UnprovenDeliveryException;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredential;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabHookRoute;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -179,12 +179,11 @@ public class GitLabRouteAdmission implements RouteAdmission {
             // inbox holds it instead of handling or dropping it.
             throw new UnprovenDeliveryException();
         }
-        GitLabRouteCredential.Route claims;
+        GitLabHookRoute claims;
         Proof proof;
         try {
             // From the subject that the receiver published on and the headers that it wrote.
-            claims = GitLabRouteCredential.Route.of(
-                    Long.parseLong(event.subject().split("\\.", -1)[2]), event);
+            claims = GitLabHookRoute.of(Long.parseLong(event.subject().split("\\.", -1)[2]), event);
             proof = new Proof(claims.registration(), lifecycle(event));
         } catch (RuntimeException malformed) {
             log.warn("Skipped GitLab delivery: reason=malformedRoute");
@@ -262,7 +261,7 @@ public class GitLabRouteAdmission implements RouteAdmission {
         }
     }
 
-    private @Nullable AdmittedRoute resolve(GitLabRouteCredential.Route claims, Proof proof, @Nullable Long scopeId) {
+    private @Nullable AdmittedRoute resolve(GitLabHookRoute claims, Proof proof, @Nullable Long scopeId) {
 
         long connectionId = claims.connectionId();
         long workspaceId = claims.workspaceId();

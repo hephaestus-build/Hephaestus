@@ -8,7 +8,6 @@ import com.nimbusds.jose.crypto.MACSigner;
 import com.nimbusds.jose.crypto.MACVerifier;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.webhook.RoutingKeys;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
@@ -16,18 +15,13 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.text.ParseException;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.JsonNode;
 
 /**
  * The bearer token a connection-scoped GitLab hook sends as {@code X-Gitlab-Token}: an HS256 JWS signed with
@@ -74,88 +68,6 @@ public class GitLabRouteCredential {
     private static final Pattern POSITIVE_ID = Pattern.compile("[1-9][0-9]{0,18}");
     private static final int ROUTE_ID_LENGTH = 22;
 
-    /**
-     * What a verified token proves about the hook that sent it.
-     *
-     * @param registration the registration that created the hook
-     * @param hook         the hook's own id at Hephaestus, chosen before GitLab created it
-     * @param projectId    the project of a project hook, or {@code null} for the group hook
-     */
-    public record Route(
-            long connectionId,
-            long workspaceId,
-            String providerOrigin,
-            long groupId,
-            String groupPath,
-            UUID registration,
-            UUID hook,
-            @Nullable Long projectId) {
-
-        /** The headers a delivery verified for this route is published with. */
-        public Map<String, String> headers() {
-            var headers = new LinkedHashMap<String, String>();
-            headers.put(ProviderEvent.ROUTE_WORKSPACE, Long.toString(workspaceId));
-            headers.put(ProviderEvent.ROUTE_ORIGIN, providerOrigin);
-            headers.put(ProviderEvent.ROUTE_GROUP_ID, Long.toString(groupId));
-            headers.put(ProviderEvent.ROUTE_GROUP_PATH, groupPath);
-            headers.put(ProviderEvent.ROUTE_REGISTRATION, registration.toString());
-            headers.put(ProviderEvent.ROUTE_HOOK, hook.toString());
-            if (projectId != null) headers.put(ProviderEvent.ROUTE_PROJECT_ID, Long.toString(projectId));
-            return headers;
-        }
-
-        /** The route that {@link #headers()} wrote on {@code event}. It throws when a header is absent or malformed. */
-        public static Route of(long connectionId, ProviderEvent event) {
-            String project = event.header(ProviderEvent.ROUTE_PROJECT_ID);
-            return new Route(
-                    connectionId,
-                    Long.parseLong(required(event, ProviderEvent.ROUTE_WORKSPACE)),
-                    required(event, ProviderEvent.ROUTE_ORIGIN),
-                    Long.parseLong(required(event, ProviderEvent.ROUTE_GROUP_ID)),
-                    required(event, ProviderEvent.ROUTE_GROUP_PATH),
-                    canonicalId(required(event, ProviderEvent.ROUTE_REGISTRATION)),
-                    canonicalId(required(event, ProviderEvent.ROUTE_HOOK)),
-                    project == null ? null : Long.valueOf(project));
-        }
-
-        private static String required(ProviderEvent event, String header) {
-            return Objects.requireNonNull(event.header(header), header);
-        }
-
-        /**
-         * Whether this hook can have sent {@code payload}. A project hook sends only its own project, so each project
-         * id in the payload must be that one. A group hook sends every project of its group.
-         */
-        public boolean covers(JsonNode payload) {
-            if (projectId == null) return true;
-            var named = Stream.of(payload.path("project").path("id"), payload.path("project_id"))
-                    .filter(id -> !id.isMissingNode() && !id.isNull())
-                    .toList();
-            return !named.isEmpty()
-                    && named.stream()
-                            .allMatch(id -> id.isIntegralNumber() && id.canConvertToLong() && id.asLong() == projectId);
-        }
-
-        private String owner() {
-            return String.join(
-                    "\n",
-                    Long.toString(connectionId),
-                    Long.toString(workspaceId),
-                    providerOrigin,
-                    Long.toString(groupId),
-                    groupPath);
-        }
-
-        private String canonical() {
-            return String.join(
-                    "\n",
-                    owner(),
-                    registration.toString(),
-                    hook.toString(),
-                    projectId == null ? "" : Long.toString(projectId));
-        }
-    }
-
     /** A token for one route and the URL path segments that name it: {@code {keyId}/{routeId}}. */
     public record Issued(String token, String keyId, String routeId) {
 
@@ -183,7 +95,7 @@ public class GitLabRouteCredential {
     }
 
     /** Whether {@code keyId} and {@code routeId}, from a hook's URL, name {@code route} under an accepted key. */
-    public boolean names(String keyId, String routeId, Route route) {
+    public boolean names(String keyId, String routeId, GitLabHookRoute route) {
         return keys.accepted(keyId).filter(key -> matches(key, routeId, route)).isPresent();
     }
 
@@ -193,7 +105,7 @@ public class GitLabRouteCredential {
      * hook the URL is. It accepts no delivery: {@link #verify} refuses the token of such a hook. Remove this with the
      * rc-to-1.0 cutover code (#4559).
      */
-    public boolean namesReleaseCandidateHook(String keyId, String routeId, Route route) {
+    public boolean namesReleaseCandidateHook(String keyId, String routeId, GitLabHookRoute route) {
         return keys.accepted(keyId)
                 .map(key -> routeId(key, route.owner()))
                 .filter(expected -> isSame(expected, routeId))
@@ -201,7 +113,7 @@ public class GitLabRouteCredential {
     }
 
     /** The token for {@code route} under the current key. */
-    public Issued issue(Route route) {
+    public Issued issue(GitLabHookRoute route) {
         RoutingKeys.Key key = keys.current()
                 .orElseThrow(() -> new IllegalStateException("hephaestus.webhook.routing.secret is not configured"));
         if (!isWellFormed(route)) {
@@ -242,7 +154,7 @@ public class GitLabRouteCredential {
      * retired key, a different algorithm, type, issuer or audience, an extra header, a missing, extra or mistyped claim
      * — is empty.
      */
-    public Optional<Route> verify(@Nullable String token, long connectionId, String keyId, String routeId) {
+    public Optional<GitLabHookRoute> verify(@Nullable String token, long connectionId, String keyId, String routeId) {
         if (token == null || token.isBlank() || token.length() > MAX_TOKEN_LENGTH) {
             return Optional.empty();
         }
@@ -266,7 +178,7 @@ public class GitLabRouteCredential {
         }
     }
 
-    private static Optional<Route> route(JWTClaimsSet claims, long connectionId) {
+    private static Optional<GitLabHookRoute> route(JWTClaimsSet claims, long connectionId) {
         Map<String, Object> values = claims.getClaims();
         var unscoped = new HashSet<>(values.keySet());
         boolean projectHook = unscoped.remove(CLAIM_PROJECT_ID);
@@ -285,26 +197,19 @@ public class GitLabRouteCredential {
                 || (projectHook && !(values.get(CLAIM_PROJECT_ID) instanceof Long))) {
             return Optional.empty();
         }
-        Route route = new Route(
+        GitLabHookRoute route = new GitLabHookRoute(
                 connectionId,
                 workspaceId,
                 origin,
                 groupId,
                 groupPath,
-                canonicalId(registration),
-                canonicalId(hook),
+                GitLabHookRoute.canonicalId(registration),
+                GitLabHookRoute.canonicalId(hook),
                 (Long) values.get(CLAIM_PROJECT_ID));
         return isWellFormed(route) ? Optional.of(route) : Optional.empty();
     }
 
-    /** {@link UUID#fromString} also reads shortened forms. Only the form that Hephaestus writes names an id. */
-    private static UUID canonicalId(String value) {
-        UUID id = UUID.fromString(value);
-        if (!id.toString().equals(value)) throw new IllegalArgumentException("Not a canonical id");
-        return id;
-    }
-
-    private static boolean matches(RoutingKeys.Key key, String routeId, Route route) {
+    private static boolean matches(RoutingKeys.Key key, String routeId, GitLabHookRoute route) {
         return isSame(routeId(key, route), routeId);
     }
 
@@ -313,7 +218,7 @@ public class GitLabRouteCredential {
                 expected.getBytes(StandardCharsets.US_ASCII), routeId.getBytes(StandardCharsets.UTF_8));
     }
 
-    private static boolean isWellFormed(Route route) {
+    private static boolean isWellFormed(GitLabHookRoute route) {
         return route.connectionId() > 0
                 && route.workspaceId() > 0
                 && route.groupId() > 0
@@ -325,7 +230,7 @@ public class GitLabRouteCredential {
     }
 
     /** Names {@code route} under {@code key} without revealing the key: a MAC over exactly the claims a token binds. */
-    private static String routeId(RoutingKeys.Key key, Route route) {
+    private static String routeId(RoutingKeys.Key key, GitLabHookRoute route) {
         return routeId(key, route.canonical());
     }
 

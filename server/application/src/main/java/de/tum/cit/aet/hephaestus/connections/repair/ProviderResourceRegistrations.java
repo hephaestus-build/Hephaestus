@@ -42,7 +42,9 @@ public class ProviderResourceRegistrations {
     private final ConnectionProviderRepairRepository references;
     private final ConnectionRepository connections;
     private final ConnectionHooks hooks;
+    private final ConnectionResources resources;
     private final ProviderResourceRepairs coordination;
+    private final ProviderResourceRemovals removals;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
@@ -54,14 +56,18 @@ public class ProviderResourceRegistrations {
             ConnectionProviderRepairRepository references,
             ConnectionRepository connections,
             ConnectionHooks hooks,
+            ConnectionResources resources,
             ProviderResourceRepairs coordination,
+            ProviderResourceRemovals removals,
             ApplicationEventPublisher events,
             Clock clock) {
         this.repairs = repairs;
         this.references = references;
         this.connections = connections;
         this.hooks = hooks;
+        this.resources = resources;
         this.coordination = coordination;
+        this.removals = removals;
         this.events = events;
         this.clock = clock;
     }
@@ -106,7 +112,7 @@ public class ProviderResourceRegistrations {
         boolean pendingTeardown =
                 current.getState() == IntegrationState.UNINSTALLED && current.getProviderTeardownRequestedAt() != null;
         if (pendingTeardown && !current.providerRepairWasCaptured()) {
-            captureRemoval(current);
+            removals.capture(current);
         }
         return current;
     }
@@ -114,30 +120,7 @@ public class ProviderResourceRegistrations {
     /** Called before state/config/credentials are cleared, in the transaction that disconnects. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void requestRemoval(Connection connection) {
-        captureRemoval(connection);
-    }
-
-    private void captureRemoval(Connection connection) {
-        List<Resource> targets = held(connection);
-        coordination.lockIdentities(targets);
-        boolean earlierCallUntracked = !connection.providerRepairWasCaptured()
-                && connection.getState() == IntegrationState.UNINSTALLED
-                && connection.getProviderTeardownRequestedAt() != null;
-        for (Resource target : targets) {
-            if (heldElsewhere(connection, target)) continue;
-            ProviderResourceRepair repair = repairs.findByIdentityHash(target.identity())
-                    .orElseGet(() -> repairs.save(
-                            earlierCallUntracked
-                                    ? ProviderResourceRepair.untrackedRemoval(target, clock.instant())
-                                    : new ProviderResourceRepair(target, clock.instant())));
-            if (references
-                    .findByWorkspaceIdAndConnection_IdAndRepair_Id(
-                            connection.getWorkspaceId(), connection.getId(), repair.getId())
-                    .isEmpty()) {
-                references.save(new ConnectionProviderRepair(connection, repair));
-            }
-            events.publishEvent(new ProviderResourceRepairRequested(repair.getId()));
-        }
+        removals.capture(connection);
     }
 
     /**
@@ -180,7 +163,7 @@ public class ProviderResourceRegistrations {
             HookSet read,
             List<Resource> additional) {
         long connectionId = Objects.requireNonNull(owner.getId());
-        var locks = new ArrayList<>(coordination.hookResources(owner.getKind(), owner.getConfig(), read));
+        var locks = new ArrayList<>(resources.hookResources(owner.getKind(), owner.getConfig(), read));
         locks.addAll(additional);
         coordination.lockIdentities(locks);
         connections.acquireLifecycleLock(connectionId, owner.getWorkspaceId());
@@ -191,10 +174,6 @@ public class ProviderResourceRegistrations {
                 || !read.equals(hooks.of(owner))) {
             throw new ObjectOptimisticLockingFailureException(Connection.class, connectionId);
         }
-    }
-
-    private List<Resource> held(Connection owner) {
-        return coordination.held(owner);
     }
 
     /** {@link #completeRegistrations} for one hook. */
@@ -232,7 +211,7 @@ public class ProviderResourceRegistrations {
         repairs.findAllById(created.keySet()).forEach(registration -> locks.add(registration.resource()));
         connections
                 .findByIdAndWorkspaceId(connectionId, workspaceId)
-                .ifPresent(connection -> locks.addAll(held(connection)));
+                .ifPresent(connection -> locks.addAll(resources.held(connection)));
         coordination.lockIdentities(locks);
         connections.findAndLockLifecycleConnection(connectionId, workspaceId);
         // Discovery, a disconnect or an erasure can have changed any of these before the locks were taken.
@@ -254,7 +233,7 @@ public class ProviderResourceRegistrations {
             adopt(owner, created.values(), update);
             adopted = true;
         } else {
-            created.values().forEach(late -> requestCapturedRemoval(owner, late));
+            created.values().forEach(late -> removals.capture(owner, late));
         }
         references.deleteAll(requested);
         repairs.deleteAll(repairs.findAllById(created.keySet()));
@@ -264,25 +243,13 @@ public class ProviderResourceRegistrations {
     private void adopt(Connection owner, Collection<Resource> created, UnaryOperator<HookSet> update) {
         HookSet held = hooks.of(owner);
         HookSet next = update.apply(held);
-        if (!resources(owner, next).containsAll(created)) {
+        if (!resources.hookResources(owner.getKind(), owner.getConfig(), next).containsAll(created)) {
             throw new IllegalArgumentException("An adoption must store every hook that its registrations created");
         }
         coordination.requireAdoptableHooks(created);
         hooks.replace(owner, held, next);
         owner.setConfig(owner.getConfig().withHooksAdopted(Objects.equals(held.registration(), next.registration())));
-        captureDisplaced(owner, held, next);
-    }
-
-    private List<Resource> resources(Connection owner, HookSet set) {
-        return coordination.hookResources(owner.getKind(), owner.getConfig(), set);
-    }
-
-    private void captureDisplaced(Connection owner, HookSet held, HookSet next) {
-        Set<String> kept =
-                resources(owner, next).stream().map(Resource::identity).collect(Collectors.toSet());
-        resources(owner, held).stream()
-                .filter(resource -> !kept.contains(resource.identity()))
-                .forEach(displaced -> requestCapturedRemoval(owner, displaced));
+        removals.captureDisplaced(owner, held, next);
     }
 
     private static boolean stillRequestedBy(Connection owner, List<ConnectionProviderRepair> requested) {
@@ -360,7 +327,7 @@ public class ProviderResourceRegistrations {
         if (registration == null) return;
         for (ConnectionProviderRepair reference : references.findByRepair_Id(registrationId)) {
             connections.acquireLifecycleLock(reference.getConnection().getId(), reference.getWorkspaceId());
-            for (Resource resource : discovered) requestCapturedRemoval(reference.getConnection(), resource);
+            for (Resource resource : discovered) removals.capture(reference.getConnection(), resource);
         }
         // An empty listing does not exclude a timed-out creation completing later.
         registration.transition(ProviderResourceRepair.State.AWAITING_CONFIRMATION, clock.instant());
@@ -386,7 +353,7 @@ public class ProviderResourceRegistrations {
         lockAsRead(owner, lifecycleGeneration, credentialsGeneration, read, List.of());
         HookSet next = read.without(released);
         store(owner, read, next);
-        captureDisplaced(owner, read, next);
+        removals.captureDisplaced(owner, read, next);
     }
 
     /** Stores fewer hooks. A connection without hooks no longer records how its deliveries failed. */
@@ -410,9 +377,8 @@ public class ProviderResourceRegistrations {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void clearCompletedHook(UUID repairId, Resource resource) {
-        Set<Long> holders = coordination.hookOwners(resource).stream()
-                .map(Connection::getId)
-                .collect(Collectors.toSet());
+        Set<Long> holders =
+                resources.hookOwners(resource).stream().map(Connection::getId).collect(Collectors.toSet());
         for (var reference : references.findByRepair_Id(repairId).stream()
                 .sorted(Comparator.comparing(ref -> ref.getConnection().getId()))
                 .toList()) {
@@ -421,46 +387,11 @@ public class ProviderResourceRegistrations {
             Objects.requireNonNull(entityManager).refresh(owner);
             if (owner.getState() == IntegrationState.ACTIVE || !holders.contains(owner.getId())) continue;
             HookSet held = hooks.of(owner);
-            HookSet next = held.without(hook -> coordination
+            HookSet next = held.without(hook -> resources
                     .hookResource(owner.getKind(), owner.getConfig(), held, hook)
                     .identity()
                     .equals(resource.identity()));
             store(owner, held, next);
         }
-    }
-
-    /**
-     * Skips a resource that an active connection holds, {@code owner} included. Without an {@code owner}, whose
-     * workspace was removed, only the pseudonymous identity stays for an instance admin.
-     */
-    private void requestCapturedRemoval(@Nullable Connection owner, Resource resource) {
-        if (heldByLiveConnection(null, resource)) return;
-        ProviderResourceRepair repair = repairs.findByIdentityHash(resource.identity())
-                .orElseGet(() -> repairs.save(new ProviderResourceRepair(resource, clock.instant())));
-        if (owner != null
-                && references
-                        .findByWorkspaceIdAndConnection_IdAndRepair_Id(
-                                owner.getWorkspaceId(), owner.getId(), repair.getId())
-                        .isEmpty()) {
-
-            references.save(new ConnectionProviderRepair(owner, repair));
-        }
-        events.publishEvent(new ProviderResourceRepairRequested(repair.getId()));
-    }
-
-    private boolean heldElsewhere(Connection removing, Resource target) {
-        return heldByLiveConnection(removing.getId(), target);
-    }
-
-    private boolean heldByLiveConnection(@Nullable Long removingId, Resource target) {
-        if (target.type().hookTarget().isPresent()) {
-            return coordination.hookOwners(target).stream()
-                    .filter(owner -> owner.getState() == IntegrationState.ACTIVE)
-                    .anyMatch(owner -> !Objects.equals(owner.getId(), removingId));
-        }
-        return connections.findAllByKindAndState(target.kind(), IntegrationState.ACTIVE).stream()
-                .filter(owner -> !Objects.equals(owner.getId(), removingId))
-                .flatMap(owner -> coordination.resources(owner.toRef(), owner.getConfig(), null).stream())
-                .anyMatch(owned -> coordination.overlaps(owned, target));
     }
 }

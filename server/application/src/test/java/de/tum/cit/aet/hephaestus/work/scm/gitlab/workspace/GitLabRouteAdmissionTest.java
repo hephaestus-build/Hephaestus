@@ -31,7 +31,7 @@ import de.tum.cit.aet.hephaestus.connections.api.HookDeliveryAuthority.Proof;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.UnprovenDeliveryException;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredential;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabHookRoute;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -743,7 +743,7 @@ class GitLabRouteAdmissionTest {
     }
 
     private static ProviderEvent message(String body, Consumer<Map<String, String>> change) {
-        Map<String, String> headers = new HashMap<>(new GitLabRouteCredential.Route(
+        Map<String, String> headers = new HashMap<>(new GitLabHookRoute(
                         CONNECTION_ID,
                         WORKSPACE_ID,
                         ORIGIN,

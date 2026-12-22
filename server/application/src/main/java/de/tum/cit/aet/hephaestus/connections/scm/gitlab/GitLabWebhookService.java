@@ -10,34 +10,25 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.Webhook
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabHookAddresses.Draft;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabHookAddresses.HookState;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.Delivery;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.HookParent;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.metrics.GitLabConnectionMetrics;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
-import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorSources;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts.SourceAccount;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.function.Predicate;
 import net.javacrumbs.shedlock.core.LockConfiguration;
 import net.javacrumbs.shedlock.core.LockProvider;
 import net.javacrumbs.shedlock.core.SimpleLock;
@@ -65,40 +56,40 @@ public class GitLabWebhookService implements GitLabSyncSetup {
     private static final Duration RECONCILE_AT_MOST = Duration.ofMinutes(30);
 
     private final ObjectProvider<GitLabWebhookClient> webhookClientProvider;
-    private final PublicApiUrls publicApiUrls;
-    private final GitLabRouteCredential routeCredential;
+    private final GitLabHookAddresses addresses;
+    private final GitLabHookCreation creation;
+    private final GitLabProjectHooks projectHooks;
     private final WorkspaceProviderAccounts accounts;
     private final ConnectionService connectionService;
     private final ConnectionSettings settings;
     private final ProviderResourceRegistrations registrations;
     private final ObjectProvider<GitLabTokenLifecycleService> tokenLifecycle;
-    private final RepositoryMonitorSources monitors;
     private final IntegrationAttention attention;
     private final ObjectProvider<LockProvider> locks;
     private final Counter deliveryFailures;
 
     public GitLabWebhookService(
             ObjectProvider<GitLabWebhookClient> webhookClientProvider,
-            PublicApiUrls publicApiUrls,
-            GitLabRouteCredential routeCredential,
+            GitLabHookAddresses addresses,
+            GitLabHookCreation creation,
+            GitLabProjectHooks projectHooks,
             WorkspaceProviderAccounts accounts,
             ConnectionService connectionService,
             ConnectionSettings settings,
             ProviderResourceRegistrations registrations,
             ObjectProvider<GitLabTokenLifecycleService> tokenLifecycle,
-            RepositoryMonitorSources monitors,
             IntegrationAttention attention,
             ObjectProvider<LockProvider> locks,
             MeterRegistry meters) {
         this.webhookClientProvider = webhookClientProvider;
-        this.publicApiUrls = publicApiUrls;
-        this.routeCredential = routeCredential;
+        this.addresses = addresses;
+        this.creation = creation;
+        this.projectHooks = projectHooks;
         this.accounts = accounts;
         this.connectionService = connectionService;
         this.settings = settings;
         this.registrations = registrations;
         this.tokenLifecycle = tokenLifecycle;
-        this.monitors = monitors;
         this.attention = attention;
         this.locks = locks;
         deliveryFailures = Counter.builder(GitLabConnectionMetrics.WEBHOOK_DELIVERY_FAILURES)
@@ -114,7 +105,7 @@ public class GitLabWebhookService implements GitLabSyncSetup {
 
     @Override
     public boolean isRegistrationEnabled() {
-        return routeCredential.isConfigured() && webhookClientProvider.getIfAvailable() != null;
+        return addresses.isConfigured() && webhookClientProvider.getIfAvailable() != null;
     }
 
     @Override
@@ -183,99 +174,6 @@ public class GitLabWebhookService implements GitLabSyncSetup {
         }
     }
 
-    /** The connection as a reconcile read it before its first provider call. A registration requires the same one. */
-    private record Target(
-            long workspaceId,
-            long connectionId,
-            long lifecycleGeneration,
-            long credentialsGeneration,
-            String origin,
-            long groupId,
-            String groupPath) {
-
-        GitLabRouteCredential.Route route(UUID registration, UUID hook, @Nullable Long projectId) {
-            return new GitLabRouteCredential.Route(
-                    connectionId, workspaceId, origin, groupId, groupPath, registration, hook, projectId);
-        }
-    }
-
-    /** A hook that GitLab does not have yet: its identity, and the URL and token that name it. */
-    private record Draft(
-            UUID registration, UUID id, @Nullable Long projectId, String url, String token) {
-        String ownershipHash() {
-            return ProviderResourceAdapter.fingerprint(url);
-        }
-
-        Hook created(long nativeId) {
-            return new Hook(id, projectId, Long.toString(nativeId), ownershipHash());
-        }
-
-        @Override
-        public String toString() {
-            return "Draft[hook=" + id + "]";
-        }
-    }
-
-    private Draft draft(Target target, UUID registration, @Nullable Long projectId) {
-        UUID id = UUID.randomUUID();
-        GitLabRouteCredential.Issued issued = routeCredential.issue(target.route(registration, id, projectId));
-        return new Draft(registration, id, projectId, hookUrl(target, issued), issued.token());
-    }
-
-    private String hookUrl(Target target, GitLabRouteCredential.Issued issued) {
-        return connectionWebhookUrl(target.connectionId()) + issued.keyId() + "/" + issued.routeId();
-    }
-
-    /** The URL that a stored hook has under the current key and the connection's current settings. */
-    private String expectedUrl(Target target, HookSet set, Hook hook) {
-        return hookUrl(
-                target,
-                routeCredential.issue(
-                        target.route(Objects.requireNonNull(set.registration()), hook.id(), hook.projectId())));
-    }
-
-    private enum HookState {
-        /** Named by the current key and settings, and enabled at GitLab. */
-        CURRENT,
-        /** The receiver still accepts it until its replacement is stored. */
-        OUTDATED,
-        /** It delivers nothing that the receiver accepts. */
-        BROKEN,
-        /** A server with a newer key registered it. */
-        UNKNOWN_KEY,
-        /** It posts to another public address. */
-        ELSEWHERE
-    }
-
-    private HookState state(Target target, HookSet set, Hook hook, Optional<WebhookInfo> reported) {
-        if (reported.isEmpty()) return HookState.BROKEN;
-        WebhookInfo live = reported.get();
-        if (!publicApiUrls.hasOwnOrigin(live.url())) return HookState.ELSEWHERE;
-        String[] named = ownRoute(live.url(), target.connectionId()).orElse(null);
-        if (named == null) return HookState.BROKEN;
-        if (!routeCredential.isAccepted(named[0])) return HookState.UNKNOWN_KEY;
-        if (live.isDisabled()) return HookState.BROKEN;
-        if (live.url().equals(expectedUrl(target, set, hook))
-                && ProviderResourceAdapter.fingerprint(live.url()).equals(hook.ownershipHash())) {
-            return HookState.CURRENT;
-        }
-        return routeCredential.names(
-                        named[0],
-                        named[1],
-                        target.route(Objects.requireNonNull(set.registration()), hook.id(), hook.projectId()))
-                ? HookState.OUTDATED
-                : HookState.BROKEN;
-    }
-
-    /** The result for a stored hook that another server can be using. This server leaves it, and its set, alone. */
-    private static Optional<WebhookSetupResult> leftAlone(HookState state) {
-        return switch (state) {
-            case UNKNOWN_KEY -> Optional.of(WebhookSetupResult.skipped(WebhookSetupResult.Reason.ROUTING_KEY_UNKNOWN));
-            case ELSEWHERE -> Optional.of(WebhookSetupResult.skipped(WebhookSetupResult.Reason.OTHER_PUBLIC_ADDRESS));
-            case CURRENT, OUTDATED, BROKEN -> Optional.empty();
-        };
-    }
-
     private WebhookSetupResult reconcile(SourceAccount workspace, boolean verify) {
         // The generations come first, so they are never newer than the settings that this reconcile acts on.
         Optional<Connection> connection = connectionService.findActive(workspace.id(), IntegrationKind.GITLAB);
@@ -286,7 +184,7 @@ public class GitLabWebhookService implements GitLabSyncSetup {
             return WebhookSetupResult.skipped(WebhookSetupResult.Reason.NOT_GITLAB);
         }
 
-        if (!routeCredential.isConfigured()) {
+        if (!addresses.isConfigured()) {
             return WebhookSetupResult.skipped(WebhookSetupResult.Reason.ROUTING_SECRET_MISSING);
         }
 
@@ -310,7 +208,7 @@ public class GitLabWebhookService implements GitLabSyncSetup {
 
         try {
             long groupId = config.gitlabGroupId();
-            Target target = new Target(
+            var target = new GitLabHookTarget(
                     scopeId,
                     connectionId,
                     connection.get().getLifecycleGeneration(),
@@ -333,7 +231,8 @@ public class GitLabWebhookService implements GitLabSyncSetup {
                 boolean verifyAll = verify
                         || config.webhooksRefusedAt() != null
                         || connection.get().getAttentionProblem() == Problem.WEBHOOK_AT_OTHER_ADDRESS;
-                WebhookSetupResult result = registerProjectHooks(client, target, stored, verifyAll, groupRefusal.get());
+                WebhookSetupResult result =
+                        projectHooks.reconcile(client, target, stored, verifyAll, groupRefusal.get());
                 reportAvailability(connection.get(), config, groupHook != null, scopeId, result);
                 return result;
             }
@@ -345,7 +244,7 @@ public class GitLabWebhookService implements GitLabSyncSetup {
             if (groupHook != null
                     && live.isPresent()
                     && groupHook.ownershipHash() == null
-                    && isReleaseCandidateHook(
+                    && addresses.isReleaseCandidateHook(
                             target, stored, groupHook, live.get().url())) {
                 String recorded = ProviderResourceAdapter.fingerprint(live.get().url());
                 if (!registrations.recordOwnership(
@@ -361,8 +260,8 @@ public class GitLabWebhookService implements GitLabSyncSetup {
             }
 
             if (groupHook != null) {
-                HookState state = state(target, stored, groupHook, live);
-                Optional<WebhookSetupResult> left = leftAlone(state);
+                HookState state = addresses.state(target, stored, groupHook, live);
+                Optional<WebhookSetupResult> left = state.leftAlone();
                 if (left.isPresent()) {
                     reportAvailability(connection.get(), config, true, scopeId, left.get());
                     return left.get();
@@ -376,26 +275,27 @@ public class GitLabWebhookService implements GitLabSyncSetup {
                 }
             }
 
-            Draft draft = draft(target, UUID.randomUUID(), null);
-            UUID repair = begin(target, stored, draft);
-            create(
+            Draft draft = addresses.draft(target, UUID.randomUUID(), null);
+            UUID repair = creation.begin(target, stored, draft);
+            Hook created = creation.create(
                     target,
                     repair,
-                    () -> client.registerGroupWebhook(scopeId, groupId, hookConfig(draft.url(), draft.token())));
-            long webhookId = listedHook(client.listGroupWebhooks(scopeId, groupId), draft.url());
+                    draft,
+                    hook -> client.registerGroupWebhook(scopeId, groupId, hook),
+                    () -> client.listGroupWebhooks(scopeId, groupId));
 
             // The replaced hook is retired here, with the adoption. A superseded creation is captured for removal.
-            Hook created = draft.created(webhookId);
             if (!registrations.completeRegistration(
                     scopeId,
                     connectionId,
                     repair,
-                    resource(target, created),
+                    GitLabHookCreation.resource(target, created),
                     ignored -> HookSet.group(draft.registration(), created))) {
                 log.info("Webhook registration superseded by a concurrent one: workspaceId={}", scopeId);
                 return WebhookSetupResult.skipped(WebhookSetupResult.Reason.SUPERSEDED);
             }
 
+            long webhookId = Long.parseLong(created.nativeId());
             log.info("Registered webhook: workspaceId={}, groupId={}, webhookId={}", scopeId, groupId, webhookId);
             var result = WebhookSetupResult.success(webhookId, groupId);
             reportAvailability(connection.get(), config, true, scopeId, result);
@@ -436,290 +336,6 @@ public class GitLabWebhookService implements GitLabSyncSetup {
     }
 
     /**
-     * Records the intent to create one hook, if the connection still holds the hooks of {@code read}. The lease of a
-     * reconcile can end before the reconcile does, so another one can have changed them without a new generation.
-     */
-    private UUID begin(Target target, HookSet read, Draft draft) {
-        return registrations.beginRegistration(
-                target.workspaceId(),
-                target.connectionId(),
-                target.lifecycleGeneration(),
-                target.credentialsGeneration(),
-                read,
-                new Resource(
-                        IntegrationKind.GITLAB,
-                        target.origin(),
-                        ResourceType.REGISTRATION,
-                        parentId(target, draft.projectId()),
-                        draft.id().toString(),
-                        draft.ownershipHash()));
-    }
-
-    /**
-     * Sends the creation of a registered hook. A request that was never sent or that GitLab refused created nothing, so
-     * its registration is cancelled. After any other failure, such as a timeout answer, a hook can exist, and the
-     * registration stays open for discovery.
-     */
-    private void create(Target target, UUID registration, Runnable request) {
-        try {
-            request.run();
-        } catch (GitLabWebhookClient.NotSentException notSent) {
-            registrations.cancelRegistration(target.workspaceId(), target.connectionId(), registration);
-            throw notSent;
-        } catch (WebClientResponseException answer) {
-            if (GitLabWebhookClient.isRefusal(answer.getStatusCode())) {
-                registrations.cancelRegistration(target.workspaceId(), target.connectionId(), registration);
-            }
-            throw answer;
-        }
-    }
-
-    /**
-     * Keeps one hook on each monitored project. A hook of a project that is no longer monitored is released, and a
-     * monitored project without a current hook gets one. A project whose hooks GitLab refuses keeps the hook that it
-     * has and is retried later. {@link #replaceGroupHook} replaces a stored group hook.
-     *
-     * <p>{@code read} holds the hooks as this reconcile read them. Each step passes on what it stored, so the next one
-     * starts only if no other writer changed the hooks.
-     *
-     * @param verify       whether to read back a hook whose stored URL is already the current one. After a refusal,
-     *                     the stored hooks can be ones that GitLab lost, so every reconcile reads them back.
-     * @param groupRefusal the status that refused group hooks, or 0 when the group already uses project hooks
-     */
-    private WebhookSetupResult registerProjectHooks(
-            GitLabWebhookClient client, Target target, HookSet read, boolean verify, int groupRefusal) {
-        long scopeId = target.workspaceId();
-        Map<Long, HookState> states = new HashMap<>();
-        for (Hook hook : read.projectHooks()) {
-            HookState state = projectHookState(client, target, read, hook, verify);
-            // One such hook stops the whole set, before the first creation or release.
-            Optional<WebhookSetupResult> left = leftAlone(state);
-            if (left.isPresent()) return left.get();
-            states.put(Objects.requireNonNull(hook.projectId()), state);
-        }
-
-        List<Long> monitored =
-                monitors.monitoredNativeIds(scopeId).stream().sorted().toList();
-        HookSet stored = releaseUnmonitored(target, read, monitored);
-        if (stored.target() == HookSet.Target.GROUP) {
-            return replaceGroupHook(client, target, stored, monitored, groupRefusal);
-        }
-
-        UUID registration = Objects.requireNonNullElseGet(stored.registration(), UUID::randomUUID);
-        int hooked = 0;
-        int refusals = 0;
-        int lastRefusal = groupRefusal;
-        for (long projectId : monitored) {
-            HookState state = states.get(projectId);
-            if (state == HookState.CURRENT) {
-                hooked++;
-                continue;
-            }
-            try {
-                stored = registerProjectHook(client, target, stored, draft(target, registration, projectId), projectId);
-                hooked++;
-            } catch (WebClientResponseException e) {
-                lastRefusal = refusal(target, e);
-                refusals++;
-                if (state == HookState.OUTDATED) hooked++;
-            }
-        }
-        return projectHooksResult(target, hooked, refusals, lastRefusal);
-    }
-
-    /** A project whose hooks GitLab does not show has no hook that this connection can rely on. */
-    private HookState projectHookState(
-            GitLabWebhookClient client, Target target, HookSet set, Hook hook, boolean verify) {
-        if (!verify
-                && ProviderResourceAdapter.fingerprint(expectedUrl(target, set, hook))
-                        .equals(hook.ownershipHash())) {
-            return HookState.CURRENT;
-        }
-        try {
-            return state(
-                    target,
-                    set,
-                    hook,
-                    client.getProjectWebhook(
-                            target.workspaceId(),
-                            Objects.requireNonNull(hook.projectId()),
-                            Long.parseLong(hook.nativeId())));
-        } catch (WebClientResponseException e) {
-            if (!GitLabWebhookClient.isPermissionOrNotFoundError(e.getStatusCode())) throw e;
-            return HookState.BROKEN;
-        }
-    }
-
-    private static WebhookSetupResult projectHooksResult(Target target, int hooked, int refusals, int lastRefusal) {
-        if (refusals == 0) {
-            log.info(
-                    "Project hooks registered: workspaceId={}, groupId={}, projects={}",
-                    target.workspaceId(),
-                    target.groupId(),
-                    hooked);
-            return WebhookSetupResult.projectHooks(target.groupId());
-        }
-        return WebhookSetupResult.failed(
-                hooked == 0
-                        ? WebhookSetupResult.Reason.HOOKS_REFUSED
-                        : WebhookSetupResult.Reason.PROJECT_HOOKS_INCOMPLETE,
-                lastRefusal);
-    }
-
-    /** The status with which GitLab refused the hooks of one project; any other failure is thrown again. */
-    private static int refusal(Target target, WebClientResponseException e) {
-        if (!GitLabWebhookClient.isPermissionOrNotFoundError(e.getStatusCode())) throw e;
-        int status = e.getStatusCode().value();
-        log.atWarn()
-                .addKeyValue("event.name", "integration.webhook.registration.failed")
-                .addKeyValue("integration.kind", IntegrationKind.GITLAB)
-                .addKeyValue("workspace.id", target.workspaceId())
-                .addKeyValue("http.response.status_code", status)
-                .log("GitLab refused a project hook");
-        return status;
-    }
-
-    /**
-     * Registers the hook of one project, in place of the one that the project has. The listing comes first, so a
-     * project whose hooks GitLab refuses leaves no registration behind.
-     *
-     * @return {@code read} with the hook
-     */
-    private HookSet registerProjectHook(
-            GitLabWebhookClient client, Target target, HookSet read, Draft draft, long projectId) {
-        client.listProjectWebhooks(target.workspaceId(), projectId);
-        UUID repair = begin(target, read, draft);
-        Hook created = createProjectHook(client, target, repair, draft, projectId);
-        if (!registrations.completeRegistration(
-                target.workspaceId(),
-                target.connectionId(),
-                repair,
-                resource(target, created),
-                held -> held.withProjectHook(draft.registration(), created))) {
-            throw new ObjectOptimisticLockingFailureException(GitLabConfig.class, target.connectionId());
-        }
-        return read.withProjectHook(draft.registration(), created);
-    }
-
-    private Hook createProjectHook(
-            GitLabWebhookClient client, Target target, UUID repair, Draft draft, long projectId) {
-        long scopeId = target.workspaceId();
-        create(
-                target,
-                repair,
-                () -> client.registerProjectWebhook(scopeId, projectId, hookConfig(draft.url(), draft.token())));
-        return draft.created(listedHook(client.listProjectWebhooks(scopeId, projectId), draft.url()));
-    }
-
-    /**
-     * Replaces a stored group hook with one hook on each monitored project. The new set is adopted in one transaction
-     * after every hook of it exists. Until then the group hook stays in use. It also stays when a creation fails, when
-     * GitLab refuses only some of the projects, or when no project is monitored; new hooks are then removed. A stored
-     * group hook can serve every project: GitLab also answers 404 for a hook that it only hides.
-     */
-    private WebhookSetupResult replaceGroupHook(
-            GitLabWebhookClient client, Target target, HookSet stored, List<Long> monitored, int groupRefusal) {
-        long scopeId = target.workspaceId();
-        List<Long> accepting = new ArrayList<>();
-        int lastRefusal = groupRefusal;
-        // GitLab answers for every project before the first hook is created.
-        for (long projectId : monitored) {
-            try {
-                client.listProjectWebhooks(scopeId, projectId);
-                accepting.add(projectId);
-            } catch (WebClientResponseException e) {
-                lastRefusal = refusal(target, e);
-            }
-        }
-        if (!accepting.isEmpty() && accepting.size() < monitored.size()) return incomplete(lastRefusal);
-
-        UUID registration = UUID.randomUUID();
-        Map<UUID, Resource> created = new LinkedHashMap<>();
-        List<Hook> projectHooks = new ArrayList<>();
-        boolean refused = false;
-        try {
-            for (long projectId : accepting) {
-                Draft draft = draft(target, registration, projectId);
-                UUID repair = begin(target, stored, draft);
-                try {
-                    Hook hook = createProjectHook(client, target, repair, draft, projectId);
-                    created.put(repair, resource(target, hook));
-                    projectHooks.add(hook);
-                } catch (WebClientResponseException e) {
-                    lastRefusal = refusal(target, e);
-                    refused = true;
-                }
-                if (refused && !created.isEmpty()) {
-                    discard(target, created);
-                    return incomplete(lastRefusal);
-                }
-            }
-            if (created.isEmpty())
-                return WebhookSetupResult.failed(WebhookSetupResult.Reason.HOOKS_REFUSED, lastRefusal);
-            if (!registrations.completeRegistrations(
-                    scopeId, target.connectionId(), created, ignored -> HookSet.projects(registration, projectHooks))) {
-                return WebhookSetupResult.skipped(WebhookSetupResult.Reason.SUPERSEDED);
-            }
-        } catch (RuntimeException failure) {
-            discard(target, created);
-            throw failure;
-        }
-        return projectHooksResult(target, created.size(), 0, 0);
-    }
-
-    private static WebhookSetupResult incomplete(int refusal) {
-        return WebhookSetupResult.failed(WebhookSetupResult.Reason.PROJECT_HOOKS_INCOMPLETE, refusal);
-    }
-
-    /** Captures the removal of hooks that a failed replacement created. One that fails here is left to discovery. */
-    private void discard(Target target, Map<UUID, Resource> created) {
-        created.forEach((registration, hook) -> {
-            try {
-                registrations.discardRegistration(target.workspaceId(), target.connectionId(), registration, hook);
-            } catch (RuntimeException e) {
-                log.warn(
-                        "Could not discard a new project hook: workspaceId={}, failure={}",
-                        target.workspaceId(),
-                        e.getClass().getSimpleName());
-            }
-        });
-    }
-
-    /**
-     * Captures the removal of the hook of each project that is no longer monitored, and forgets it. A group hook is
-     * never one of them: only its replacement or a disconnect releases it.
-     */
-    private HookSet releaseUnmonitored(Target target, HookSet read, List<Long> monitored) {
-        Predicate<Hook> released = hook -> hook.projectId() != null && !monitored.contains(hook.projectId());
-        HookSet kept = read.without(released);
-        if (kept.equals(read)) return read;
-        registrations.releaseHooks(
-                target.workspaceId(),
-                target.connectionId(),
-                target.lifecycleGeneration(),
-                target.credentialsGeneration(),
-                read,
-                released);
-        return kept;
-    }
-
-    private static String parentId(Target target, @Nullable Long projectId) {
-        return projectId == null
-                ? Long.toString(target.groupId())
-                : GitLabHeldResources.projectParent(target.groupId(), projectId);
-    }
-
-    private static Resource resource(Target target, Hook hook) {
-        return new Resource(
-                IntegrationKind.GITLAB,
-                target.origin(),
-                hook.projectId() == null ? ResourceType.GROUP_HOOK : ResourceType.PROJECT_HOOK,
-                parentId(target, hook.projectId()),
-                hook.nativeId(),
-                hook.ownershipHash());
-    }
-
-    /**
      * Records whether GitLab delivers to this connection. Only a refusal of every hook raises the problem, so a
      * transient error never claims that GitLab cannot deliver.
      */
@@ -749,65 +365,6 @@ public class GitLabWebhookService implements GitLabSyncSetup {
             shown = null;
         }
         if (found != null && shown == null) attention.reportUnlessOther(connectionId, scopeId, found, false);
-    }
-
-    private static WebhookConfig hookConfig(String url, String token) {
-        return new WebhookConfig(
-                url,
-                token,
-                true, // merge_requests_events
-                true, // issues_events
-                true, // confidential_issues_events
-                true, // note_events
-                true, // confidential_note_events
-                true, // push_events
-                false, // tag_push_events: no handler reads tag pushes
-                true, // pipeline_events
-                true, // milestone_events
-                true, // member_events
-                true, // subgroup_events
-                true, // project_events
-                true // enable_ssl_verification
-                );
-    }
-
-    /** The lowest id of the listed hooks with exactly {@code url}. */
-    private static long listedHook(List<WebhookInfo> hooks, String url) {
-        return matching(hooks, url).stream()
-                .findFirst()
-                .orElseThrow(() -> new IllegalStateException("Registered webhook is not listed"))
-                .id();
-    }
-
-    private static List<WebhookInfo> matching(List<WebhookInfo> hooks, String webhookUrl) {
-        return hooks.stream()
-                .filter(hook -> webhookUrl.equals(hook.url()))
-                .sorted(Comparator.comparingLong(WebhookInfo::id))
-                .toList();
-    }
-
-    /** The key id and the route id in {@code url} when it is one of this connection's own hooks. */
-    private Optional<String[]> ownRoute(String url, long connectionId) {
-        String prefix = connectionWebhookUrl(connectionId);
-        if (!url.startsWith(prefix)) {
-            return Optional.empty();
-        }
-        String[] segments = url.substring(prefix.length()).split("/", -1);
-        return segments.length == 2 ? Optional.of(segments) : Optional.empty();
-    }
-
-    /** Whether {@code url} is exactly the one that a release candidate gave this connection, under an accepted key. */
-    private boolean isReleaseCandidateHook(Target target, HookSet set, Hook hook, String url) {
-        var route = target.route(Objects.requireNonNull(set.registration()), hook.id(), null);
-        return ownRoute(url, target.connectionId())
-                .filter(named -> routeCredential.namesReleaseCandidateHook(named[0], named[1], route))
-                .isPresent();
-    }
-
-    private String connectionWebhookUrl(long connectionId) {
-        return publicApiUrls
-                .originUri(GitLabConnectionWebhookController.PATH_PREFIX + "{connectionId}/", connectionId)
-                .toString();
     }
 
     private record Registration(long connectionId, GitLabConfig config, HookSet hooks) {}
@@ -875,7 +432,7 @@ public class GitLabWebhookService implements GitLabSyncSetup {
     @SchedulerLock(name = "gitlab-webhook-health", lockAtMostFor = "PT30M", lockAtLeastFor = "PT5M")
     public void checkWebhookHealth() {
         var client = webhookClientProvider.getIfAvailable();
-        if (client == null || !routeCredential.isConfigured()) {
+        if (client == null || !addresses.isConfigured()) {
             return;
         }
 

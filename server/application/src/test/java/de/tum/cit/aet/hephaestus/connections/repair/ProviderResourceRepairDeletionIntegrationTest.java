@@ -119,22 +119,27 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
         transactions = new TransactionTemplate(manager);
         var beans = new StaticListableBeanFactory();
         beans.addBean("provider", provider);
+        var resources = new ConnectionResources(
+                connections,
+                hooks,
+                credentials,
+                HeldResourcesFixture.ofEachKind(new PublicApiUrls(AuthPropertiesFixture.defaults())));
         repairs = new ProviderResourceRepairs(
                 rows,
                 references,
                 connections,
-                hooks,
-                credentials,
+                resources,
                 beans.getBeanProvider(ProviderResourceAdapter.class),
-                HeldResourcesFixture.ofEachKind(new PublicApiUrls(AuthPropertiesFixture.defaults())),
                 mock(WorkspaceSummaryQuery.class),
                 clock);
         ReflectionTestUtils.setField(repairs, "entityManager", Objects.requireNonNull(entities));
-        registrations =
-                new ProviderResourceRegistrations(rows, references, connections, hooks, repairs, event -> {}, clock);
+        var removals =
+                new ProviderResourceRemovals(rows, references, connections, resources, repairs, event -> {}, clock);
+        registrations = new ProviderResourceRegistrations(
+                rows, references, connections, hooks, resources, repairs, removals, event -> {}, clock);
         ReflectionTestUtils.setField(registrations, "entityManager", Objects.requireNonNull(entities));
         dispatcher = new ProviderResourceRepairDispatcher(
-                rows, references, repairs, registrations, manager, clock, new SimpleMeterRegistry());
+                rows, references, resources, repairs, registrations, manager, clock, new SimpleMeterRegistry());
         ReflectionTestUtils.setField(dispatcher, "entityManager", Objects.requireNonNull(entities));
     }
 

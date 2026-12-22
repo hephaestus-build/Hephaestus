@@ -57,10 +57,10 @@ class GitLabWebhookIngressIntegrationTest extends BaseIntegrationTest {
     private static final String ORIGIN = "https://gitlab.fixture.invalid";
     private static final UUID REGISTRATION = UUID.randomUUID();
     private static final UUID HOOK = UUID.randomUUID();
-    private static final GitLabRouteCredential.Route ROUTE = route("course.fixture.invalid/workshop", null);
+    private static final GitLabHookRoute ROUTE = route("course.fixture.invalid/workshop", null);
 
-    private static GitLabRouteCredential.Route route(String groupPath, @Nullable Long projectId) {
-        return new GitLabRouteCredential.Route(7L, 3L, ORIGIN, 42L, groupPath, REGISTRATION, HOOK, projectId);
+    private static GitLabHookRoute route(String groupPath, @Nullable Long projectId) {
+        return new GitLabHookRoute(7L, 3L, ORIGIN, 42L, groupPath, REGISTRATION, HOOK, projectId);
     }
 
     private static final byte[] ROUTED_BODY =

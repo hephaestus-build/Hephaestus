@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.repair.ConnectionResources;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -22,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ConnectionSettings {
     private final ConnectionRepository connectionRepository;
     private final SourceProviderNamespaces sourceNamespaces;
+    private final ConnectionResources resources;
     private final ProviderResourceRepairs resourceRepairs;
 
     @PersistenceContext
@@ -40,10 +42,9 @@ public class ConnectionSettings {
             boolean plannedMove = movesNamespace(connection.getConfig(), planned);
             if (plannedMove) sourceNamespaces.holdBeforeConnection();
             Class<?> mode = connection.getConfig().getClass();
-            var credential = resourceRepairs.retainedCredential(connection);
-            var identities =
-                    new ArrayList<>(resourceRepairs.resources(connection.toRef(), connection.getConfig(), credential));
-            identities.addAll(resourceRepairs.resources(connection.toRef(), planned, credential));
+            var credential = resources.retainedCredential(connection);
+            var identities = new ArrayList<>(resources.namedBy(connection.toRef(), connection.getConfig(), credential));
+            identities.addAll(resources.namedBy(connection.toRef(), planned, credential));
             resourceRepairs.requireAdoptableChange(connection, planned, credential);
             connectionRepository.acquireLifecycleLock(connection.getId(), workspaceId);
             Objects.requireNonNull(entityManager).refresh(connection);
@@ -51,10 +52,10 @@ public class ConnectionSettings {
             if (!mode.equals(connection.getConfig().getClass()))
                 throw new TransientDataAccessResourceException("The connection mode changed during its config update");
             ConnectionConfig next = connection.getConfig().updatedBy(mutator);
-            var currentCredential = resourceRepairs.retainedCredential(connection);
-            var current = new ArrayList<>(
-                    resourceRepairs.resources(connection.toRef(), connection.getConfig(), currentCredential));
-            current.addAll(resourceRepairs.resources(connection.toRef(), next, currentCredential));
+            var currentCredential = resources.retainedCredential(connection);
+            var current =
+                    new ArrayList<>(resources.namedBy(connection.toRef(), connection.getConfig(), currentCredential));
+            current.addAll(resources.namedBy(connection.toRef(), next, currentCredential));
             resourceRepairs.requireCoordinated(identities, current);
             resourceRepairs.requireAdoptable(ConnectionTarget.of(connection.toRef()), next, currentCredential);
             boolean namespaceChanged = movesNamespace(connection.getConfig(), next);

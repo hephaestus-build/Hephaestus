@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.Credentia
 import de.tum.cit.aet.hephaestus.connections.api.HookSet;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -33,6 +34,14 @@ public interface HeldResources {
         throw new IllegalArgumentException("A connection to " + kind() + " stores no hooks");
     }
 
+    /**
+     * The bot user that a connection with {@code config} signed in, for a kind whose authorization is recorded as an
+     * {@link ResourceType#OAUTH_EXCHANGE} until its result is known.
+     */
+    default Optional<AuthorizedBot> authorizedBot(ConnectionConfig config) {
+        return Optional.empty();
+    }
+
     /** The less exact identities under which an earlier removal can have recorded {@code resource}. */
     List<Resource> lessExact(Resource resource);
 
@@ -48,4 +57,10 @@ public interface HeldResources {
      */
     Optional<CredentialBundle> removalCredential(
             Resource target, ConnectionConfig config, Supplier<Optional<CredentialBundle>> stored);
+
+    /** A bot user in its team. An older installation did not record the bot user or its token. */
+    record AuthorizedBot(
+            String teamId,
+            @Nullable String botUserId,
+            @Nullable String tokenFingerprint) {}
 }

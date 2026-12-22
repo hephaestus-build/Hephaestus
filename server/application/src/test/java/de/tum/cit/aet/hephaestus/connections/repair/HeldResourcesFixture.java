@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.slack.SlackHeldResources;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import java.util.List;
 
-/** The answer of each kind, for a test that builds {@link ProviderResourceRepairs} itself. */
+/** The answer of each kind, for a test that builds {@link ConnectionResources} itself. */
 final class HeldResourcesFixture {
     private HeldResourcesFixture() {}
 

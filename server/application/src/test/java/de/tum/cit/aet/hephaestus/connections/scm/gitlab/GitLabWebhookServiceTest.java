@@ -165,16 +165,15 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
     private static final long CREDENTIALS_GENERATION = 7L;
     private static final UUID REGISTRATION = UUID.randomUUID();
     private static final UUID HOOK = UUID.randomUUID();
-    private static final GitLabRouteCredential.Route ROUTE = route("my-org");
+    private static final GitLabHookRoute ROUTE = route("my-org");
 
     /** What the credential of the stored group hook names, for the group {@code groupPath}. */
-    private static GitLabRouteCredential.Route route(String groupPath) {
-        return new GitLabRouteCredential.Route(
-                CONNECTION_ID, 1L, "https://gitlab.com", 42L, groupPath, REGISTRATION, HOOK, null);
+    private static GitLabHookRoute route(String groupPath) {
+        return new GitLabHookRoute(CONNECTION_ID, 1L, "https://gitlab.com", 42L, groupPath, REGISTRATION, HOOK, null);
     }
 
     /** What the credential of a created hook proves at the URL that GitLab posts to. */
-    private static GitLabRouteCredential.Route proven(GitLabRouteCredential credential, WebhookConfig config) {
+    private static GitLabHookRoute proven(GitLabRouteCredential credential, WebhookConfig config) {
         assertThat(config.url()).startsWith(CONNECTION_URL).doesNotContain("?");
         String[] named = config.url().substring(CONNECTION_URL.length()).split("/", -1);
         assertThat(named).hasSize(2);
@@ -194,36 +193,37 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
     }
 
     private GitLabWebhookService service(GitLabRouteCredential credential) {
+        var addresses = new GitLabHookAddresses(URLS, credential);
+        var creation = new GitLabHookCreation(repairs);
         return new GitLabWebhookService(
                 webhookClientProvider,
-                URLS,
-                credential,
+                addresses,
+                creation,
+                new GitLabProjectHooks(addresses, creation, repairs, monitors),
                 accounts,
                 connectionService,
                 settings,
                 repairs,
                 tokenLifecycle,
-                monitors,
                 attention,
                 lockProvider,
                 meters);
     }
 
     /** The hook URL {@code credential} issues for {@code route}. */
-    private static String connectionUrl(GitLabRouteCredential credential, GitLabRouteCredential.Route route) {
+    private static String connectionUrl(GitLabRouteCredential credential, GitLabHookRoute route) {
         GitLabRouteCredential.Issued issued = credential.issue(route);
         return CONNECTION_URL + issued.keyId() + "/" + issued.routeId();
     }
 
     /** The URL of the hook that a 1.0 release candidate registered for the owner of {@code route}. */
-    private static String releaseCandidateUrl(String secret, GitLabRouteCredential.Route route) {
+    private static String releaseCandidateUrl(String secret, GitLabHookRoute route) {
         return CONNECTION_URL + releaseCandidateRoute(secret, route);
     }
 
-    private static GitLabRouteCredential.Route owner(
+    private static GitLabHookRoute owner(
             long connectionId, long workspaceId, String origin, long groupId, String groupPath) {
-        return new GitLabRouteCredential.Route(
-                connectionId, workspaceId, origin, groupId, groupPath, REGISTRATION, HOOK, null);
+        return new GitLabHookRoute(connectionId, workspaceId, origin, groupId, groupPath, REGISTRATION, HOOK, null);
     }
 
     private static String connectionUrl(GitLabRouteCredential credential) {
@@ -941,21 +941,9 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
         void shouldSkipWithoutRoutingCredentials() {
             WebhookProperties unconfigured =
                     WebhookPropertiesFixture.configured("", new WebhookProperties.Routing(null, null));
-            var service = new GitLabWebhookService(
-                    webhookClientProvider,
-                    new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create(API_ORIGIN))),
-                    new GitLabRouteCredential(unconfigured),
-                    accounts,
-                    connectionService,
-                    settings,
-                    mock(ProviderResourceRegistrations.class),
-                    tokenLifecycle,
-                    monitors,
-                    attention,
-                    lockProvider,
-                    meters);
 
-            WebhookSetupResult result = service.registerWebhook(workspace);
+            WebhookSetupResult result =
+                    service(new GitLabRouteCredential(unconfigured)).registerWebhook(workspace);
 
             assertThat(result.registered()).isFalse();
             assertThat(result.reason()).isEqualTo(WebhookSetupResult.Reason.ROUTING_SECRET_MISSING);

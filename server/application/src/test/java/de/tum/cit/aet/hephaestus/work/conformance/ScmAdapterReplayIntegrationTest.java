@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabConnectionWebhookController;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabHookRoute;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredential;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
@@ -272,7 +273,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                         .getId());
                 HookSet held = hooks(id);
                 var route = context.getBean(GitLabRouteCredential.class)
-                        .issue(new GitLabRouteCredential.Route(
+                        .issue(new GitLabHookRoute(
                                 id,
                                 workspace.getId(),
                                 gitLabProperties.defaultServerUrl(),

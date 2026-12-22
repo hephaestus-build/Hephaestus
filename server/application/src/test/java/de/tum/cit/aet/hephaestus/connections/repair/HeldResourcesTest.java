@@ -9,12 +9,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
-import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -23,7 +20,6 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 /**
@@ -40,7 +36,7 @@ class HeldResourcesTest extends BaseUnitTest {
                 .filter(answers -> answers.kind() != missing)
                 .toList();
 
-        assertThatThrownBy(() -> repairs(others))
+        assertThatThrownBy(() -> resources(others))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining(missing.name());
     }
@@ -50,7 +46,7 @@ class HeldResourcesTest extends BaseUnitTest {
         List<HeldResources> twice = new ArrayList<>(HeldResourcesFixture.ofEachKind(URLS));
         twice.addAll(HeldResourcesFixture.ofEachKind(URLS));
 
-        assertThatThrownBy(() -> repairs(twice)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> resources(twice)).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -77,16 +73,8 @@ class HeldResourcesTest extends BaseUnitTest {
                         .containsExactlyInAnyOrder(IntegrationKind.values()));
     }
 
-    private static ProviderResourceRepairs repairs(List<HeldResources> held) {
-        return new ProviderResourceRepairs(
-                mock(ProviderResourceRepairRepository.class),
-                mock(ConnectionProviderRepairRepository.class),
-                mock(ConnectionRepository.class),
-                mock(ConnectionHooks.class),
-                mock(CredentialReader.class),
-                new StaticListableBeanFactory().getBeanProvider(ProviderResourceAdapter.class),
-                held,
-                mock(WorkspaceSummaryQuery.class),
-                Clock.systemUTC());
+    private static ConnectionResources resources(List<HeldResources> held) {
+        return new ConnectionResources(
+                mock(ConnectionRepository.class), mock(ConnectionHooks.class), mock(CredentialReader.class), held);
     }
 }

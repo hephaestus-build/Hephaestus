@@ -32,16 +32,14 @@ class GitLabRouteCredentialTest {
     private static final String ORIGIN = "https://gitlab.fixture.invalid";
     private static final UUID REGISTRATION = UUID.fromString("0a4f3c1e-7f5e-4a57-9d43-0f1d2c3b4a59");
     private static final UUID HOOK = UUID.fromString("5b1c9e2d-3a68-4f0b-8c7d-6e5f4a3b2c1d");
-    private static final GitLabRouteCredential.Route ROUTE = route(7L, 3L, 42L, "course.fixture.invalid/workshop");
+    private static final GitLabHookRoute ROUTE = route(7L, 3L, 42L, "course.fixture.invalid/workshop");
 
-    private static GitLabRouteCredential.Route route(
-            long connectionId, long workspaceId, long groupId, String groupPath) {
-        return new GitLabRouteCredential.Route(
-                connectionId, workspaceId, ORIGIN, groupId, groupPath, REGISTRATION, HOOK, null);
+    private static GitLabHookRoute route(long connectionId, long workspaceId, long groupId, String groupPath) {
+        return new GitLabHookRoute(connectionId, workspaceId, ORIGIN, groupId, groupPath, REGISTRATION, HOOK, null);
     }
 
-    private static GitLabRouteCredential.Route route(UUID registration, UUID hook, @Nullable Long projectId) {
-        return new GitLabRouteCredential.Route(
+    private static GitLabHookRoute route(UUID registration, UUID hook, @Nullable Long projectId) {
+        return new GitLabHookRoute(
                 7L, 3L, ORIGIN, 42L, "course.fixture.invalid/workshop", registration, hook, projectId);
     }
 
@@ -235,7 +233,7 @@ class GitLabRouteCredentialTest {
     }
 
     /** {@code {keyId}/{routeId}} as a 1.0 release candidate built it: a MAC over the owner of the hook only. */
-    static String releaseCandidateRoute(String secret, GitLabRouteCredential.Route route) {
+    static String releaseCandidateRoute(String secret, GitLabHookRoute route) {
         RoutingKeys.Key key = new RoutingKeys(
                         new WebhookProperties.Routing(secret, null), "hephaestus-gitlab-route-key")
                 .current()

@@ -336,7 +336,7 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
         String groupPath = Objects.requireNonNull(
                 SourceAccount.from(workspaces.findById(workspaceId).orElseThrow())
                         .accountLogin());
-        var route = new GitLabRouteCredential.Route(
+        var route = new GitLabHookRoute(
                 connection.getId(),
                 workspaceId,
                 "https://gitlab.example.test",

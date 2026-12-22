@@ -122,7 +122,7 @@ class GitLabWebhookDeliveryLiveTest extends BaseIntegrationTest {
             long workspace = Objects.requireNonNull(workspaceId);
             UUID registration = UUID.randomUUID();
             UUID hook = UUID.randomUUID();
-            var issued = routeCredential.issue(new GitLabRouteCredential.Route(
+            var issued = routeCredential.issue(new GitLabHookRoute(
                     connectionId,
                     workspace,
                     fixture.server(),

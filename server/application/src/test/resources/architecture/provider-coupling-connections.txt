@@ -15,6 +15,5 @@ de/tum/cit/aet/hephaestus/connections/connection/ConnectionRepository.java GITHU
 de/tum/cit/aet/hephaestus/connections/connection/IntegrationCatalogEntryDTO.java GITHUB x3 | The published API describes its field for a GitHub App installation.
 de/tum/cit/aet/hephaestus/connections/provider/ProvisioningListener.java GITHUB x1 | The published API has this schema name. Only a GitHub App has an installation.
 de/tum/cit/aet/hephaestus/connections/repair/ProviderOAuthExchangeRepairs.java SLACK x11 | Only Slack issues a token before Hephaestus knows its bot. The record of that exchange is Slack's.
-de/tum/cit/aet/hephaestus/connections/repair/ProviderResourceRepair.java SLACK x3 | It compares an open Slack exchange with the settings that the exchange brought.
 de/tum/cit/aet/hephaestus/connections/repair/ProviderResourceRepairRepository.java SLACK x2 | It finds the open Slack exchanges of a team.
-de/tum/cit/aet/hephaestus/connections/repair/ProviderResourceRepairs.java SLACK x20 | An open Slack exchange stops another connection to the same team.
+de/tum/cit/aet/hephaestus/connections/repair/ProviderResourceRepairs.java SLACK x1 | An open Slack exchange stops another connection to the same team.

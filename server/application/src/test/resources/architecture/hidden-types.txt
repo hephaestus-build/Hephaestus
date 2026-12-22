@@ -42,16 +42,6 @@ de.tum.cit.aet.hephaestus.work.submission.adapter.TeamVersionExpirySweeper -> de
 
 # Connections has no interface with connections.connection.ConnectionConfig$TokenMetadata yet.
 
-# Connections has no interface with connections.outline.OutlineConfig yet.
-de.tum.cit.aet.hephaestus.reviews.outline.connect.OutlineConnectionStrategy -> de.tum.cit.aet.hephaestus.connections.outline.OutlineConfig x1
-
-# Connections has no interface with connections.slack.connect.SlackConfig yet.
-de.tum.cit.aet.hephaestus.mentor.slack.adapter.SlackTurnGrantAdapter -> de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig x2
-de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackConnectionStrategy -> de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig x1
-de.tum.cit.aet.hephaestus.mentor.slack.preferences.SlackPersonalContextService -> de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig x2
-de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackMentorEvent -> de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig x3
-de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackMentorHandoff -> de.tum.cit.aet.hephaestus.connections.slack.connect.SlackConfig x1
-
 # Connections has no interface with connections.connection.ConnectionConfig$WebhookFailure yet.
 
 # Connections has no interface with connections.connection.ConnectionLoginErasure yet.
@@ -83,8 +73,6 @@ de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackConnectionStrategy -> de.tum
 # Connections has no interface with connections.scm.gitlab.GitLabRouteCredential yet.
 
 # Connections has no interface with connections.scm.gitlab.GitLabRouteCredential$Issued yet.
-
-# Connections has no interface with connections.scm.gitlab.GitLabRouteCredential$Route yet.
 
 # Connections has no interface with connections.slack.SlackCredentialProvider yet.
 de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackScopesController -> de.tum.cit.aet.hephaestus.connections.slack.SlackCredentialProvider x3

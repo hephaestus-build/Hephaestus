@@ -40,6 +40,7 @@ public class ProviderResourceRepairDispatcher {
     private static final Logger log = LoggerFactory.getLogger(ProviderResourceRepairDispatcher.class);
     private final ProviderResourceRepairRepository repairs;
     private final ConnectionProviderRepairRepository references;
+    private final ConnectionResources resources;
     private final ProviderResourceRepairs coordination;
     private final ProviderResourceRegistrations registrations;
     private final TransactionTemplate transactions;
@@ -52,6 +53,7 @@ public class ProviderResourceRepairDispatcher {
     public ProviderResourceRepairDispatcher(
             ProviderResourceRepairRepository repairs,
             ConnectionProviderRepairRepository references,
+            ConnectionResources resources,
             ProviderResourceRepairs coordination,
             ProviderResourceRegistrations registrations,
             PlatformTransactionManager transactionManager,
@@ -59,6 +61,7 @@ public class ProviderResourceRepairDispatcher {
             MeterRegistry metrics) {
         this.repairs = repairs;
         this.references = references;
+        this.resources = resources;
         this.coordination = coordination;
         this.registrations = registrations;
         this.transactions = new TransactionTemplate(transactionManager);
@@ -191,12 +194,12 @@ public class ProviderResourceRepairDispatcher {
     private @Nullable CredentialBundle removalCredential(Resource target, List<ConnectionProviderRepair> owners) {
         return owners.stream()
                 .map(ConnectionProviderRepair::getConnection)
-                .flatMap(owner -> coordination
+                .flatMap(owner -> resources
                         .held(target.kind())
                         .removalCredential(
                                 target,
                                 owner.getConfig(),
-                                () -> Optional.ofNullable(coordination.retainedCredential(owner)))
+                                () -> Optional.ofNullable(resources.retainedCredential(owner)))
                         .stream())
                 .findFirst()
                 .orElse(null);

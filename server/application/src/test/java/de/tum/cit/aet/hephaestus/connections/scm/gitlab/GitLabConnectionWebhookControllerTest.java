@@ -11,7 +11,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredential.Issued;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredential.Route;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookIngestPipeline;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookPropertiesFixture;
@@ -35,7 +34,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 class GitLabConnectionWebhookControllerTest extends BaseUnitTest {
     private static final long CONNECTION = 5L;
     private static final byte[] BODY = "{\"object_kind\":\"push\"}".getBytes(StandardCharsets.UTF_8);
-    private static final Route ROUTE = new Route(
+    private static final GitLabHookRoute ROUTE = new GitLabHookRoute(
             CONNECTION,
             1L,
             "https://gitlab.example.com",

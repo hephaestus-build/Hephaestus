@@ -139,14 +139,17 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
                         new PublicApiUrls(
                                 AuthPropertiesFixture.withIssuer(URI.create("https://receiver.example.test")))));
 
+        var resources = new ConnectionResources(
+                connections,
+                hooks,
+                credentials,
+                HeldResourcesFixture.ofEachKind(new PublicApiUrls(AuthPropertiesFixture.defaults())));
         ProviderResourceRepairs coordination = new ProviderResourceRepairs(
                 rows,
                 references,
                 connections,
-                hooks,
-                credentials,
+                resources,
                 adapters.getBeanProvider(ProviderResourceAdapter.class),
-                HeldResourcesFixture.ofEachKind(new PublicApiUrls(AuthPropertiesFixture.defaults())),
                 mock(WorkspaceSummaryQuery.class),
                 Clock.systemUTC());
         ReflectionTestUtils.setField(coordination, "entityManager", Objects.requireNonNull(entities));
@@ -156,14 +159,23 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
         var proxy = new ProxyFactory(coordination);
         proxy.addAdvice(transactionsAdvice);
         ProviderResourceRepairs repairs = (ProviderResourceRepairs) proxy.getProxy();
+        var removals = new ProviderResourceRemovals(
+                rows, references, connections, resources, repairs, event -> {}, Clock.systemUTC());
         ProviderResourceRegistrations target = new ProviderResourceRegistrations(
-                rows, references, connections, hooks, repairs, event -> {}, Clock.systemUTC());
+                rows, references, connections, hooks, resources, repairs, removals, event -> {}, Clock.systemUTC());
         ReflectionTestUtils.setField(target, "entityManager", Objects.requireNonNull(entities));
         var registrationProxy = new ProxyFactory(target);
         registrationProxy.addAdvice(transactionsAdvice);
         registrations = (ProviderResourceRegistrations) registrationProxy.getProxy();
         dispatcher = new ProviderResourceRepairDispatcher(
-                rows, references, repairs, registrations, manager, Clock.systemUTC(), new SimpleMeterRegistry());
+                rows,
+                references,
+                resources,
+                repairs,
+                registrations,
+                manager,
+                Clock.systemUTC(),
+                new SimpleMeterRegistry());
         ReflectionTestUtils.setField(dispatcher, "entityManager", Objects.requireNonNull(entities));
         transactions = new TransactionTemplate(manager);
     }

@@ -46,6 +46,13 @@ public class SlackHeldResources implements HeldResources {
     }
 
     @Override
+    public Optional<AuthorizedBot> authorizedBot(ConnectionConfig config) {
+        var slack = (SlackConfig) config;
+        return Optional.ofNullable(slack.teamId())
+                .map(team -> new AuthorizedBot(team, slack.botUserId(), slack.botTokenFingerprint()));
+    }
+
+    @Override
     public List<Resource> lessExact(Resource resource) {
         if (resource.type() == ResourceType.BOT_USER && !ANY_BOT.equals(resource.resourceId()))
             return List.of(botUser(resource.origin(), resource.parentId(), ANY_BOT));

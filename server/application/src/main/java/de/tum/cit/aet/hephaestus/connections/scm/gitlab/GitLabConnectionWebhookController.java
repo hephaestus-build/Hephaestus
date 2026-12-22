@@ -67,7 +67,7 @@ public class GitLabConnectionWebhookController implements CapabilityImplementati
             throws IOException {
         byte[] body = req.getInputStream().readAllBytes();
         Map<String, String> headers = WebhookIngestPipeline.readHeaders(req);
-        Optional<GitLabRouteCredential.Route> route =
+        Optional<GitLabHookRoute> route =
                 credential.verify(header(headers, "x-gitlab-token"), connectionId, keyId, routeId);
         if (route.isEmpty()) {
             log.warn("Rejected GitLab connection webhook: reason=invalidCredential, connectionId={}", connectionId);

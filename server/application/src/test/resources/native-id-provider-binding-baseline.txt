@@ -89,6 +89,6 @@ src/main/resources/db/changelog/next/20261215034024-fix-feedback-copied-identiti
 
 # src/main/resources/db/changelog/next/20261222145050-fix-connection-columns.xml:291 h.native_id = p_native_id
 # A delivery names a hook before its tool is known. Each caller of ConnectionHooks.holders binds the tool:
-# ProviderResourceRepairs.hookOwners compares the kind and the identity of the hook. OutlineDeliveryRoute and
+# ConnectionResources.hookOwners compares the kind and the identity of the hook. OutlineDeliveryRoute and
 # OutlineConnectionResolver ask for the target SUBSCRIPTION, which only Outline has.
 src/main/resources/db/changelog/next/20261222145050-fix-connection-columns.xml | h.native_id = p_native_id | 3ca0c2ab948ac24eda9987c1f4cb9561407e935a43c478c81bc0a24ca3c30b0e

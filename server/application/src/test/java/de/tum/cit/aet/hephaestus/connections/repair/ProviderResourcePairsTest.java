@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.connections.repair;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
@@ -54,6 +56,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Which provider resources count as the same thing, which of them an adoption locks, and which credential may remove
@@ -101,10 +104,16 @@ class ProviderResourcePairsTest extends BaseUnitTest {
     private final ConnectionProviderRepairRepository references = mock(ConnectionProviderRepairRepository.class);
     private final CredentialReader credentials = mock(CredentialReader.class);
     private final List<@Nullable CredentialBundle> offered = new ArrayList<>();
+    private ConnectionResources resources;
     private ProviderResourceRepairs coordination;
 
     @BeforeEach
     void setUp() {
+        resources = new ConnectionResources(
+                mock(ConnectionRepository.class),
+                mock(ConnectionHooks.class),
+                credentials,
+                HeldResourcesFixture.ofEachKind(new PublicApiUrls(AuthPropertiesFixture.defaults())));
         coordination = coordination(IntegrationKind.GITHUB);
     }
 
@@ -115,10 +124,8 @@ class ProviderResourcePairsTest extends BaseUnitTest {
                 rows,
                 references,
                 mock(ConnectionRepository.class),
-                mock(ConnectionHooks.class),
-                credentials,
+                resources,
                 adapters.getBeanProvider(ProviderResourceAdapter.class),
-                HeldResourcesFixture.ofEachKind(new PublicApiUrls(AuthPropertiesFixture.defaults())),
                 mock(WorkspaceSummaryQuery.class),
                 Clock.fixed(NOW, ZoneOffset.UTC));
         ReflectionTestUtils.setField(created, "entityManager", mock(EntityManager.class));
@@ -131,7 +138,7 @@ class ProviderResourcePairsTest extends BaseUnitTest {
         var expected = new ArrayList<String>();
         RESOURCES.forEach((owned, ownedResource) -> RESOURCES.forEach((target, targetResource) -> {
             String pair = owned + " holds " + target;
-            if (coordination.overlaps(ownedResource, targetResource)) found.add(pair);
+            if (resources.overlaps(ownedResource, targetResource)) found.add(pair);
             if (owned.equals(target) || SAME.getOrDefault(owned, Set.of()).contains(target)) expected.add(pair);
         }));
         assertThat(found).containsExactlyElementsOf(expected);
@@ -225,11 +232,29 @@ class ProviderResourcePairsTest extends BaseUnitTest {
                 Arguments.of(IntegrationKind.FIGMA, null, new FigmaConfig(), null, List.of()));
     }
 
+    /** The result of an earlier authorization is unknown, so its bot user may still be in the team. */
+    @Test
+    void shouldRefuseATeamWhoseEarlierAuthorizationIsOpen() {
+        when(rows.hasUnresolvedSlackExchange(ResourceType.OAUTH_EXCHANGE, "T", "U1", PRINT, null))
+                .thenReturn(true);
+        when(rows.hasUnresolvedSlackExchange(ResourceType.OAUTH_EXCHANGE, "T", "*", "", null))
+                .thenReturn(true);
+        var target = new ConnectionTarget(IntegrationKind.SLACK, 7L, "T", null);
+
+        for (var config : List.of(
+                new SlackConfig("T", "U1", PRINT, "Team", null), new SlackConfig("T", null, null, "Team", null)))
+            assertThatThrownBy(() -> coordination.requireAdoptable(target, config, null))
+                    .isInstanceOf(ResponseStatusException.class);
+        assertThatCode(() -> coordination.requireAdoptable(
+                        target, new SlackConfig("T2", "U1", PRINT, "Other team", null), null))
+                .doesNotThrowAnyException();
+    }
+
     @ParameterizedTest
     @MethodSource("hooks")
     void shouldNameTheHooksThatAConnectionStores(
             IntegrationKind kind, ConnectionConfig config, HookSet stored, List<Resource> expected) {
-        assertThat(coordination.hookResources(kind, config, stored))
+        assertThat(resources.hookResources(kind, config, stored))
                 .extracting(Resource::identity)
                 .containsExactlyElementsOf(
                         expected.stream().map(Resource::identity).toList());
@@ -271,6 +296,7 @@ class ProviderResourcePairsTest extends BaseUnitTest {
         var dispatcher = new ProviderResourceRepairDispatcher(
                 rows,
                 references,
+                resources,
                 coordination(resource.kind()),
                 mock(ProviderResourceRegistrations.class),
                 mock(PlatformTransactionManager.class),

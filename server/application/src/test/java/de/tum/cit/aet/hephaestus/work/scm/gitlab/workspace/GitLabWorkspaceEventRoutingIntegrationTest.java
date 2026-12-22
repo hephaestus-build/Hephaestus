@@ -52,6 +52,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.RepositoryIdentityLookup.RepositoryIdentity;
 import de.tum.cit.aet.hephaestus.connections.provider.UnprovenDeliveryException;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabConnectionWebhookController;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabHookRoute;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredential;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabTokenRotationClient;
@@ -1879,7 +1880,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                         "inactive",
                         bytes(fixture("gitlab/issue.open.json"))))
                 .isEqualTo(HttpStatus.ACCEPTED);
-        GitLabRouteCredential.Issued unknownRoute = routeCredential.issue(new GitLabRouteCredential.Route(
+        GitLabRouteCredential.Issued unknownRoute = routeCredential.issue(new GitLabHookRoute(
                 999_999L, connected.getId(), SERVER_URL, GROUP_ID, GROUP, UUID.randomUUID(), UUID.randomUUID(), null));
         assertThat(ingest(
                         999_999L,
@@ -2132,7 +2133,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         long connectionId = connectionId(target);
         if (connectionHooks.find(target.getId(), connectionId).hooks().isEmpty()) replaceHook(target);
         HookSet held = connectionHooks.find(target.getId(), connectionId);
-        return routeCredential.issue(new GitLabRouteCredential.Route(
+        return routeCredential.issue(new GitLabHookRoute(
                 connectionId,
                 target.getId(),
                 serverUrl,

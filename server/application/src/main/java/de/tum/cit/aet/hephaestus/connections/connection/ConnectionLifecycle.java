@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.Connect
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
+import de.tum.cit.aet.hephaestus.connections.repair.ConnectionResources;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -46,6 +47,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
     private final SourceProviderNamespaces sourceNamespaces;
     private final ProviderNames.Registered tools;
     private final Clock clock;
+    private final ConnectionResources resources;
     private final ProviderResourceRepairs resourceRepairs;
     private final ProviderResourceRegistrations resourceRegistrations;
     private final ConnectionErasures erasures;
@@ -62,6 +64,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
             ActiveSyncJobFence activeSyncJobs,
             SourceProviderNamespaces sourceNamespaces,
             Clock clock,
+            ConnectionResources resources,
             ProviderResourceRepairs resourceRepairs,
             ProviderResourceRegistrations resourceRegistrations,
             ConnectionErasures erasures,
@@ -73,6 +76,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         this.activeSyncJobs = activeSyncJobs;
         this.sourceNamespaces = sourceNamespaces;
         this.clock = clock;
+        this.resources = resources;
         this.resourceRepairs = resourceRepairs;
         this.resourceRegistrations = resourceRegistrations;
         this.erasures = erasures;
@@ -283,9 +287,9 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         // An activation registers the connection's namespace, which waits for the copy fence. The fence comes before
         // the identity coordination and the connection row (ProviderSyncLocks).
         sourceNamespaces.holdBeforeConnection();
-        var credential = resourceRepairs.retainedCredential(requested);
+        var credential = resources.retainedCredential(requested);
         long seenGeneration = requested.getLifecycleGeneration();
-        var identities = resourceRepairs.held(requested, credential);
+        var identities = resources.held(requested, credential);
         resourceRepairs.requireAdoptableChange(requested, requested.getConfig(), credential);
         Connection connection = lockCurrent(requested, identities, locked -> {});
         if (connection.getState() == IntegrationState.ACTIVE) return connection;
@@ -318,7 +322,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
             Consumer<Connection> beforeEnding) {
         long workspaceId = requested.getWorkspaceId();
         long seenGeneration = requested.getLifecycleGeneration();
-        List<Resource> identities = resourceRepairs.held(requested);
+        List<Resource> identities = resources.held(requested);
         resourceRepairs.coordinateEnding(workspaceId, identities);
         Connection connection = lockCurrent(requested, identities, admit);
         long connectionId = connection.getId();
@@ -370,7 +374,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
         // Before the comparison of provider resources: a reconnect changes those too, and the caller then has to read
         // the connection again, not send the same request again.
         admit.accept(connection);
-        resourceRepairs.requireCoordinated(identities, resourceRepairs.held(connection));
+        resourceRepairs.requireCoordinated(identities, resources.held(connection));
         return connection;
     }
 

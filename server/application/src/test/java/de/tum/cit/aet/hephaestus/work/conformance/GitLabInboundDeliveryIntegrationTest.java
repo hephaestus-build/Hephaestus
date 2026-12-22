@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.HookSet;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionHookFixtures;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabHookRoute;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredential;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.connect.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -97,7 +98,7 @@ class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
         long connectionId = Objects.requireNonNull(connection.getId());
         var workspace = workspace(connection);
         var held = held(connection);
-        var issued = routes.issue(new GitLabRouteCredential.Route(
+        var issued = routes.issue(new GitLabHookRoute(
                 connectionId,
                 Objects.requireNonNull(workspace.getId()),
                 gitLab.defaultServerUrl(),

@@ -584,7 +584,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         HeldTransaction identity = HeldTransaction.holdIn(
                 context.transactions(),
                 jdbc,
-                () -> context.repairs().coordinate(context.repairs().held(old)));
+                () -> context.repairs().coordinate(context.resources().held(old)));
         var reconnect = CompletableFuture.supplyAsync(() -> connectionAdmin.createInlineConnection(
                 old.getWorkspaceId(),
                 IntegrationKind.GITLAB,
@@ -1051,14 +1051,13 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         var factory = new StaticListableBeanFactory();
         factory.addBean("provider", adapter);
         TestClock clock = new TestClock();
+        var resources = new ConnectionResources(connections, hooks, credentials, HeldResourcesFixture.ofEachKind(URLS));
         ProviderResourceRepairs coordination = new ProviderResourceRepairs(
                 rows,
                 references,
                 connections,
-                hooks,
-                credentials,
+                resources,
                 factory.getBeanProvider(ProviderResourceAdapter.class),
-                HeldResourcesFixture.ofEachKind(URLS),
                 mock(WorkspaceSummaryQuery.class),
                 clock);
         ReflectionTestUtils.setField(coordination, "entityManager", Objects.requireNonNull(entities));
@@ -1068,8 +1067,18 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         var proxy = new ProxyFactory(coordination);
         proxy.addAdvice(transactionsAdvice);
         ProviderResourceRepairs transactionalCoordination = (ProviderResourceRepairs) proxy.getProxy();
+        var removals = new ProviderResourceRemovals(
+                rows, references, connections, resources, transactionalCoordination, event -> {}, clock);
         ProviderResourceRegistrations registrations = new ProviderResourceRegistrations(
-                rows, references, connections, hooks, transactionalCoordination, event -> {}, clock);
+                rows,
+                references,
+                connections,
+                hooks,
+                resources,
+                transactionalCoordination,
+                removals,
+                event -> {},
+                clock);
         ReflectionTestUtils.setField(registrations, "entityManager", Objects.requireNonNull(entities));
         var registrationProxy = new ProxyFactory(registrations);
         registrationProxy.addAdvice(transactionsAdvice);
@@ -1077,12 +1086,21 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 (ProviderResourceRegistrations) registrationProxy.getProxy();
         MeterRegistry metrics = new SimpleMeterRegistry();
         ProviderResourceRepairDispatcher dispatcher = new ProviderResourceRepairDispatcher(
-                rows, references, transactionalCoordination, transactionalRegistrations, manager, clock, metrics);
+                rows,
+                references,
+                resources,
+                transactionalCoordination,
+                transactionalRegistrations,
+                manager,
+                clock,
+                metrics);
         ReflectionTestUtils.setField(dispatcher, "entityManager", Objects.requireNonNull(entities));
-        return new Context(coordination, registrations, dispatcher, new TransactionTemplate(manager), clock, metrics);
+        return new Context(
+                resources, coordination, registrations, dispatcher, new TransactionTemplate(manager), clock, metrics);
     }
 
     private record Context(
+            ConnectionResources resources,
             ProviderResourceRepairs repairs,
             ProviderResourceRegistrations registrations,
             ProviderResourceRepairDispatcher dispatcher,

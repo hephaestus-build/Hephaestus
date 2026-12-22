@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.provider.ActiveSyncJobFence;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
+import de.tum.cit.aet.hephaestus.connections.repair.ConnectionResources;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs;
 import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
@@ -84,6 +85,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
                 activeSyncJobs,
                 mock(SourceProviderNamespaces.class),
                 Clock.systemUTC(),
+                mock(ConnectionResources.class),
                 resourceRepairs,
                 resourceRegistrations,
                 erasures,

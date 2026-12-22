@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
+import de.tum.cit.aet.hephaestus.connections.repair.ConnectionResources;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs;
 import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
@@ -118,6 +119,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
                 activeSyncJobs,
                 mock(SourceProviderNamespaces.class),
                 Clock.fixed(Instant.parse("2026-11-03T12:00:00Z"), ZoneOffset.UTC),
+                mock(ConnectionResources.class),
                 resourceRepairs,
                 resourceRegistrations,
                 erasures,
