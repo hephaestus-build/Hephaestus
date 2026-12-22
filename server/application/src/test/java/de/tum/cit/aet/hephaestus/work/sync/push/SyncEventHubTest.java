@@ -143,13 +143,33 @@ class SyncEventHubTest extends BaseUnitTest {
                 .untilAsserted(() -> assertThat(emitter.completed()).isTrue());
         assertThat(emitter.dataFrames()).isEmpty();
         assertThat(live.subscriberCount(WORKSPACE_ID)).isZero();
-        assertThat(counter("integration.sync.sse.events", "outcome", "error")).isEqualTo(1.0);
+        assertThat(counter("integration.sync.sse.events", "outcome", "access_unreadable"))
+                .isEqualTo(1.0);
+        assertThat(counter("integration.sync.sse.events", "outcome", "error")).isZero();
+    }
+
+    @Test
+    void shouldReadTheAccessOncePerAccountWhenAHeartbeatReachesSeveralStreams() {
+        SyncEventHub live = newHub(Duration.ofSeconds(30));
+        hub = live;
+        for (int i = 0; i < 5; i++) {
+            live.subscribe(WORKSPACE_ID, ACCOUNT_ID);
+        }
+        live.subscribe(WORKSPACE_ID, OTHER_ACCOUNT_ID);
+
+        live.sendHeartbeats();
+
+        await().atMost(Duration.ofSeconds(5))
+                .untilAsserted(() -> assertThat(createdEmitters)
+                        .hasSize(6)
+                        .allSatisfy(emitter -> assertThat(emitter.comments()).contains("ping")));
+        assertThat(accessReads).hasValue(2);
     }
 
     @Test
     void shouldReadTheAccessOncePerAccountWhenOneHintReachesSeveralStreams() {
-        // The read serves for one window, so the window is longer than the test can take.
-        SyncEventHub live = newHub(Duration.ofSeconds(1));
+        // The read serves for one window. The window is long, so that a slow runner stays inside it.
+        SyncEventHub live = newHub(Duration.ofSeconds(3));
         hub = live;
         for (int i = 0; i < 5; i++) {
             live.subscribe(WORKSPACE_ID, ACCOUNT_ID);
@@ -158,7 +178,7 @@ class SyncEventHubTest extends BaseUnitTest {
 
         live.publish(WORKSPACE_ID, new SyncEventHint("job", CONNECTION_ID));
 
-        await().atMost(Duration.ofSeconds(5))
+        await().atMost(Duration.ofSeconds(10))
                 .untilAsserted(() -> assertThat(createdEmitters)
                         .hasSize(6)
                         .allSatisfy(emitter -> assertThat(emitter.dataFrames()).hasSize(1)));

@@ -40,9 +40,9 @@ import tools.jackson.databind.ObjectMapper;
  * Manages workspace-scoped SSE subscribers and coalesced sync notifications.
  *
  * <p>The workspace filter admits a stream once, and the stream outlives that check. So each hint and each heartbeat asks
- * {@link StandingWorkspaceAccess} again before it is sent, once for all streams of one account in the workspace. A
- * stream whose account lost the access ends without the event, and so does one whose access could not be read: the
- * browser reconnects through the filter, which decides.
+ * {@link StandingWorkspaceAccess} again before it is sent. The streams of one account in the workspace share the answer
+ * for one coalescing window, and a stream that is later asks again. A stream whose account lost the access ends without
+ * the event, and so does one whose access could not be read: the browser reconnects through the filter, which decides.
  */
 @Component
 @ConditionalOnServerRole
@@ -70,6 +70,7 @@ public class SyncEventHub implements SmartLifecycle {
     private final Counter eventsDelivered;
     private final Counter eventsDropped;
     private final Counter eventsFailed;
+    private final Counter accessUnreadable;
 
     private final AtomicBoolean capWarned = new AtomicBoolean(false);
 
@@ -116,6 +117,8 @@ public class SyncEventHub implements SmartLifecycle {
         this.eventsDelivered = counter(meterRegistry, IntegrationCoreMetrics.INTEGRATION_SYNC_SSE_EVENTS, "delivered");
         this.eventsDropped = counter(meterRegistry, IntegrationCoreMetrics.INTEGRATION_SYNC_SSE_EVENTS, "dropped");
         this.eventsFailed = counter(meterRegistry, IntegrationCoreMetrics.INTEGRATION_SYNC_SSE_EVENTS, "error");
+        this.accessUnreadable =
+                counter(meterRegistry, IntegrationCoreMetrics.INTEGRATION_SYNC_SSE_EVENTS, "access_unreadable");
         Gauge.builder(
                         IntegrationCoreMetrics.INTEGRATION_SYNC_SSE_SUBSCRIBERS,
                         subscribersByWorkspace,
@@ -275,7 +278,7 @@ public class SyncEventHub implements SmartLifecycle {
             return false;
         }
         if (access.stands()) {
-            return true;
+            return !subscriber.closed.get(); // the stream can close while the read runs
         }
         deregister(subscriber);
         safeComplete(subscriber.emitter);
@@ -299,7 +302,7 @@ public class SyncEventHub implements SmartLifecycle {
 
     /** Keeps quiet streams alive through the proxy's idle timeout. */
     @Scheduled(fixedRate = HEARTBEAT_INTERVAL_MS, initialDelay = HEARTBEAT_INTERVAL_MS)
-    @WorkspaceAgnostic("Writes transport heartbeats to already-authorized in-memory subscribers")
+    @WorkspaceAgnostic("Checks each stream's own workspace access again and writes a heartbeat")
     void sendHeartbeats() {
         for (Set<Subscriber> subscribers : subscribersByWorkspace.values()) {
             Map<Long, AccessRead> reads = new HashMap<>();
@@ -472,7 +475,7 @@ public class SyncEventHub implements SmartLifecycle {
                         "Ending sync streams: reason=accessUnreadable, workspaceId={}, error={}",
                         workspaceId,
                         e.getClass().getSimpleName());
-                eventsFailed.increment();
+                accessUnreadable.increment();
                 return false;
             }
         }

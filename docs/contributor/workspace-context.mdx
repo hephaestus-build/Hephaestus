@@ -255,10 +255,11 @@ A stream that stays open must check the access again before it sends each event 
 When the access is gone, end the stream and do not send the event.
 When the check fails, do the same: the client opens a new stream, and the filter decides.
 
-- For an admin stream, use `StandingWorkspaceAccess`. It applies the rules of `WorkspaceAdmission` that the filter applies.
+- For an admin stream of a team workspace, use `StandingWorkspaceAccess`. It applies the rules of `WorkspaceAdmission` that the filter applies.
+  It does not apply the filter's rule that only the owner enters a personal space.
   It reads the account, the workspace and the membership, not the session token.
   It asks for no passkey and writes no elevation audit row.
-  `SyncEventHub` makes one check for all streams of an account that an event reaches.
+  In `SyncEventHub`, the streams of one account share a check for one coalescing window. A stream that is later checks again.
 - For a stream of a person's own conversation, use the authority stamp, as `ConversationLiveHub` does.
 
 ## Global Routes
