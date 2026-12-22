@@ -117,11 +117,14 @@ public class ProviderEventClaimers implements SmartLifecycle {
             assignment.ifPresent(next -> {
                 running.merge(next.provider(), 1, Integer::sum);
                 if (count == 1) previous = Optional.of(next.provider());
-                // Refilling a reserved slot must not restart the round of the provider excluded from that slot.
-                var workspaces = served.computeIfAbsent(next.provider(), provider -> new HashSet<>());
-                if (next.newRound()) workspaces.clear();
-                workspaces.add(next.provider() + ":"
-                        + Objects.requireNonNullElse(next.event().workspaceId(), 0L));
+                // A new round includes every provider considered for this slot. A reserved slot cannot
+                // restart the excluded provider's round. A single slot considers one provider at a time.
+                if (next.newRound()) {
+                    if (count > 1) served.keySet().removeIf(provider -> !provider.equals(fullProvider));
+                    served.remove(next.provider());
+                }
+                served.computeIfAbsent(next.provider(), provider -> new HashSet<>())
+                        .add(next.provider() + ":" + Objects.requireNonNullElse(next.event().workspaceId(), 0L));
             });
             return assignment;
         }

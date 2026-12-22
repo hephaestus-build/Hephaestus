@@ -50,10 +50,10 @@ All installation events share one scope.
 
 Each server reserves a local slot before the next claimer can select an event.
 With two or more slots, the last slot stays free for another active provider if the server can handle that provider.
-The server keeps a separate round for each provider.
-It first skips workspaces that had a turn with that provider in this round.
-If all eligible workspaces had a turn, the next claim starts a new round for its provider only.
-With one slot, the server also rotates providers.
+The server first skips workspaces that already had a turn with the same provider in this round.
+When all eligible workspaces have had a turn, a new round starts for all providers that can use the slot.
+A provider excluded from a reserved slot keeps its turns.
+With one slot, the server rotates providers and starts a new round only for the selected provider.
 
 Each round skips workspaces that already hold a quarter of the configured slots (at least one).
 The claim counts leases across all servers. Concurrent servers can each see the same count and exceed that share.
