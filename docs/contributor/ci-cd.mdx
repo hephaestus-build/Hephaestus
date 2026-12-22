@@ -274,7 +274,7 @@ Otherwise, the gate warns below `v1.0.0` and fails from `v1.0.0`.
 
 ### Generated API drift
 
-`Build → Generated API` regenerates `server/openapi.yaml`, `webapp/src/api/`, `extension/src/api/` and `figma-plugin/src/api/` from the packaged JAR.
+`Build → Generated API` regenerates `server/openapi.yaml`, `server/agent-gateway.yaml`, `webapp/src/api/`, `extension/src/api/` and `figma-plugin/src/api/` from the packaged JAR.
 If they differ from the commit, the job fails.
 
 The diff shows that the clients match the spec, not that they compile.
@@ -298,8 +298,8 @@ The job keeps a Git patch and a record of the original generated paths in the `o
    The third check verifies that Git can apply the patch.
 
    ```sh
-   node scripts/assert-generated-clean.ts server/openapi.yaml webapp/src/api extension/src/api figma-plugin/src/api &&
-     git ls-tree HEAD -- server/openapi.yaml webapp/src/api extension/src/api figma-plugin/src/api |
+   node scripts/assert-generated-clean.ts server/openapi.yaml server/agent-gateway.yaml webapp/src/api extension/src/api figma-plugin/src/api &&
+     git ls-tree HEAD -- server/openapi.yaml server/agent-gateway.yaml webapp/src/api extension/src/api figma-plugin/src/api |
        diff -u .context/openapi-generated/openapi-base.txt - &&
      git apply --check .context/openapi-generated/openapi.patch &&
      git apply .context/openapi-generated/openapi.patch

@@ -17,6 +17,9 @@ import de.tum.cit.aet.hephaestus.reviews.handler.AdmissionConflictException;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -60,6 +63,10 @@ import tools.jackson.databind.JsonNode;
 @ConditionalOnAgentRuntime
 @ConditionalOnBooleanProperty(RuntimeRole.AGENT_ENABLED_PROPERTY)
 @Profile("!specs & !cds-training")
+@ApiResponse(
+        responseCode = "410",
+        description = "The inputs of the composition are gone: INPUTS_ERASED or INPUTS_GONE",
+        content = @Content(mediaType = "application/problem+json", schema = @Schema(ref = "Problem")))
 public class CompositionController {
     private final ReviewComposeSandboxKind kind;
     private final CompositionSessions sessions;
@@ -78,6 +85,8 @@ public class CompositionController {
     }
 
     @PostMapping("/next")
+    @ApiResponse(responseCode = "200", description = "The next session, or the cause that stops every destination", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "204", description = "No session is left", content = @Content)
     @ReadsContext
     public ResponseEntity<NextAnswer> next(SandboxRun run, @Valid @RequestBody NextRequest request) {
         return fenced(run, prepared -> {
@@ -102,6 +111,14 @@ public class CompositionController {
     }
 
     @PostMapping("/tools/{name}")
+    @ApiResponse(responseCode = "200", description = "What the tool answered", useReturnTypeSchema = true)
+    @ApiResponse(
+            responseCode = "403",
+            description = "The model did not write this tool call: NOT_A_MODEL_TOOL_CALL",
+            content =
+                    @Content(
+                            mediaType = "application/problem+json",
+                            schema = @Schema(ref = "Problem")))
     @ReadsContext
     public CompositionSessions.ToolResult tool(
             SandboxRun run, @PathVariable String name, @Valid @RequestBody ToolRequest request) {
@@ -141,6 +158,7 @@ public class CompositionController {
     }
 
     @PostMapping("/close")
+    @ApiResponse(responseCode = "200", description = "The composition is closed or handed on", useReturnTypeSchema = true)
     @ReadsContext
     public CloseAnswer close(SandboxRun run, @Valid @RequestBody CloseRequest request) {
         return fenced(run, prepared -> {

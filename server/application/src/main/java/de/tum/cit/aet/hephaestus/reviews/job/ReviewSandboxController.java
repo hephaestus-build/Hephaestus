@@ -12,6 +12,11 @@ import de.tum.cit.aet.hephaestus.agentruns.sandbox.spi.SandboxResult;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.parameters.RequestBody;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -69,6 +74,10 @@ public class ReviewSandboxController {
     }
 
     @GetMapping("/workspace")
+    @ApiResponse(
+            responseCode = "200",
+            description = "The workspace of the review",
+            content = @Content(mediaType = "application/gzip", schema = @Schema(type = "string", format = "binary")))
     @ReadsContext
     public void workspace(SandboxRun run, HttpServletResponse response) throws IOException {
         current(run);
@@ -84,6 +93,14 @@ public class ReviewSandboxController {
 
     /** Its declared length is bounded on the gateway chain before this is reached. */
     @PostMapping(value = "/result", consumes = "application/x-tar")
+    @RequestBody(
+            required = true,
+            content = @Content(mediaType = "application/x-tar", schema = @Schema(type = "string", format = "binary")))
+    @ApiResponse(
+            responseCode = "204",
+            description = "The result is recorded",
+            headers = @Header(name = "ETag", description = "The digest of the result", schema = @Schema(type = "string")),
+            content = @Content)
     @ReadsContext
     public void result(
             SandboxRun run,

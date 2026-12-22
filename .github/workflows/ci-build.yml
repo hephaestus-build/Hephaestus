@@ -85,7 +85,7 @@ jobs:
         run: |
           vp run generate:api
           status=0
-          if ! node scripts/assert-generated-clean.ts server/openapi.yaml webapp/src/api extension/src/api figma-plugin/src/api; then
+          if ! node scripts/assert-generated-clean.ts server/openapi.yaml server/agent-gateway.yaml webapp/src/api extension/src/api figma-plugin/src/api; then
             echo "drift=true" >> "$GITHUB_OUTPUT"
             echo "::error::OpenAPI out of sync. Apply the patch from the openapi-generated artifact (docs/contributor/ci-cd.mdx § Generated API drift), or run: vp run generate:api"
             echo "### OpenAPI Validation" >> $GITHUB_STEP_SUMMARY
@@ -100,7 +100,7 @@ jobs:
         id: openapi-patch
         if: steps.openapi.outputs.drift == 'true'
         run: |
-          set -- server/openapi.yaml webapp/src/api extension/src/api figma-plugin/src/api
+          set -- server/openapi.yaml server/agent-gateway.yaml webapp/src/api extension/src/api figma-plugin/src/api
           git add -A -- "$@"
           git diff --cached --binary --full-index HEAD -- "$@" > "$RUNNER_TEMP/openapi.patch"
           git restore --staged -- "$@"

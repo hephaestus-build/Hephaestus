@@ -5,6 +5,12 @@ import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRoute;
 import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.CallTranscript;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -56,6 +62,43 @@ public class LlmProxyController {
     }
 
     @PostMapping({"/chat/completions", "/responses", "/v1/messages"})
+    @Parameter(
+            name = ProxyRouting.DRAFT_MODEL_HEADER,
+            in = ParameterIn.HEADER,
+            description = "The model that a report draft must use; required for a report draft",
+            schema = @Schema(type = "string"))
+    @Parameter(
+            name = ProxyCallLedger.PRACTICE_HEADER,
+            in = ParameterIn.HEADER,
+            description = "The practice of a review session, for the usage of the call",
+            schema = @Schema(type = "string"))
+    @io.swagger.v3.oas.annotations.parameters.RequestBody(
+            required = true,
+            description = "A streamed request in the protocol of the model's provider",
+            content = @Content(mediaType = "application/json", schema = @Schema(type = "object")))
+    @ApiResponse(
+            responseCode = "200",
+            description = "The answer in the protocol of the model's provider",
+            content = {
+                @Content(mediaType = "text/event-stream", schema = @Schema(type = "string")),
+                @Content(mediaType = "application/json", schema = @Schema(type = "object"))
+            })
+    @ApiResponse(responseCode = "400", description = "The body is missing, is no JSON object or asks for no stream", content = @Content)
+    @ApiResponse(responseCode = "402", description = "The budget of the scan does not permit the call", content = @Content)
+    @ApiResponse(responseCode = "403", description = "This sandbox may not make this call", content = @Content)
+    @ApiResponse(responseCode = "404", description = "The model of the run uses another protocol", content = @Content)
+    @ApiResponse(responseCode = "504", description = "The provider did not answer in time", content = @Content)
+    @ApiResponse(
+            responseCode = "4XX",
+            description = "Another status of the provider",
+            headers =
+                    @Header(
+                            name = LlmProxyService.REFUSAL_HEADER,
+                            description = "On any error status: the rule of a refusal by the gateway. The provider's own"
+                                    + " answer does not have it",
+                            schema = @Schema(implementation = ProxyRefusal.class)),
+            content = @Content)
+    @ApiResponse(responseCode = "5XX", description = "Another status of the provider", content = @Content)
     public @Nullable ResponseEntity<?> proxy(
             HttpServletRequest request,
             HttpServletResponse response,

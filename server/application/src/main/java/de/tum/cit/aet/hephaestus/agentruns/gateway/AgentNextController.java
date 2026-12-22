@@ -5,6 +5,8 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunLease;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -59,6 +61,9 @@ public class AgentNextController {
      * kind drives are offered, and each kind moves its domain row in the transaction of the lease.
      */
     @PostMapping("/next")
+    @ApiResponse(responseCode = "200", description = "The run, leased to this sandbox", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "204", description = "No run came due while the request waited", content = @Content)
+    @ApiResponse(responseCode = "410", description = "The sandbox was retired: it stops", content = @Content)
     public ResponseEntity<Assignment> next(
             @AuthenticationPrincipal AgentSandboxes.LiveSandbox sandbox,
             @RequestAttribute(REQUEST_STARTED_AT) long startedAtNanos) {

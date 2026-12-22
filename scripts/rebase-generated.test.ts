@@ -15,6 +15,7 @@ import {
 
 const artifacts = [
 	"server/openapi.yaml",
+	"server/agent-gateway.yaml",
 	"webapp/src/api/sdk.gen.ts",
 	"extension/src/api/index.ts",
 	"docs/admin/configuration-reference.mdx",
@@ -92,7 +93,7 @@ await test("independent additions survive generated conflicts and regeneration r
 	}
 	assert.equal(await f.git("diff", "--cached", "--name-only"), "");
 	const changed = await f.git("diff", "--name-only");
-	assert.equal(changed.split("\n").length, 4);
+	assert.equal(changed.split("\n").length, artifacts.length);
 });
 
 await test("a migration that main's newer one sorts too early moves after it, with its content", async (t) => {

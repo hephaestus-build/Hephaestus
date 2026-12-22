@@ -54,6 +54,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -83,6 +84,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.FilterChainProxy;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.yaml.snakeyaml.Yaml;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -439,6 +441,48 @@ class LlmProxySecurityConfigTest extends BaseUnitTest {
 
         assertThat(answerTo("POST", "/internal/llm/responses", GATEWAY_PORT, oversized))
                 .isEqualTo(413);
+    }
+
+    /** {@code server/agent-gateway.yaml} tells a sandbox which bodies the gateway takes. */
+    @Test
+    void shouldBoundTheBodyOfEachRouteAsTheGatewayDescriptionSays() throws Exception {
+        Object yaml = new Yaml().load(Files.readString(Path.of("..", "agent-gateway.yaml")));
+        var paths = OBJECT_MAPPER.valueToTree(yaml).path("paths");
+        assertThat(paths.size()).isPositive();
+        bodyBudgetBytes = Long.MAX_VALUE;
+        for (var path : paths.properties()) {
+            for (var operation : path.getValue().properties()) {
+                String method = operation.getKey().toUpperCase(Locale.ROOT);
+                String route = path.getKey().replace("{runId}", LEASE.toString()).replace("{name}", "a_tool");
+                var limit = operation.getValue().path("x-body-limit-bytes");
+                boolean configurable = operation.getValue().has("x-body-limit-property");
+                int configured = configurable ? limit.asInt() : 1;
+                chains = chains(new GatewayLimits(configured, 1, 1000));
+
+                long within = limit.isMissingNode() ? 1L << 40 : limit.asLong();
+                assertThat(answerTo(declaring(within, method, route)))
+                        .as("%s %s takes %d bytes", method, route, within)
+                        .isEqualTo(401);
+                if (!limit.isMissingNode())
+                    assertThat(answerTo(declaring(within + 1, method, route)))
+                            .as("%s %s refuses more than %d bytes", method, route, within)
+                            .isEqualTo(413);
+            }
+        }
+    }
+
+    /** A request that declares its length without holding the bytes. */
+    private static MockHttpServletRequest declaring(long contentLength, String method, String path) {
+        var request = new MockHttpServletRequest(method, path) {
+            @Override
+            public long getContentLengthLong() {
+                return contentLength;
+            }
+        };
+        request.setLocalPort(GATEWAY_PORT);
+        request.setRemoteAddr(PEER_ADDRESS);
+        request.setAttribute(SandboxGatewayConnector.PEER_ATTRIBUTE, PEER_ADDRESS);
+        return request;
     }
 
     /** The result upload is bounded by the archive budget, not by the model-call bound. */

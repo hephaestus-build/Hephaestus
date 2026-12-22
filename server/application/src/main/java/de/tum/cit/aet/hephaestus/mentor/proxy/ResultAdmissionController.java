@@ -14,8 +14,8 @@ import de.tum.cit.aet.hephaestus.reviews.handler.AdmissionConflictException;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultCorrections;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptCaptureFailures;
-import de.tum.cit.aet.hephaestus.reviews.job.AttemptServerErrors;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptServerErrors.Request;
+import de.tum.cit.aet.hephaestus.reviews.job.AttemptServerErrors;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmissionRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.PracticeStartRequestDTO;
@@ -27,6 +27,9 @@ import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
 import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusedException;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import java.io.UncheckedIOException;
 import java.util.function.Supplier;
@@ -43,6 +46,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @ConditionalOnAgentRuntime
 @RequestMapping("/internal/llm")
+@ApiResponse(responseCode = "200", description = "The checked answer", useReturnTypeSchema = true)
+@ApiResponse(
+        responseCode = "422",
+        description = "The server refuses the results",
+        content = @Content(mediaType = "application/problem+json", schema = @Schema(ref = "Problem")))
 public class ResultAdmissionController {
     private final CompositionAdmissions answers;
     private final AttemptCaptureFailures captureFailures;

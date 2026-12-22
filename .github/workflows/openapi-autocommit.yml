@@ -49,6 +49,7 @@ jobs:
           name: generated-openapi-${{ github.run_id }}
           path: |
             server/openapi.yaml
+            server/agent-gateway.yaml
             webapp/src/api
             extension/src/api
             figma-plugin/src/api
@@ -94,7 +95,7 @@ jobs:
             --branch "$HEAD_BRANCH" \
             --expected-head "$EXPECTED_HEAD" \
             --message "chore: update API specs and client" \
-            -- server/openapi.yaml webapp/src/api extension/src/api figma-plugin/src/api
+            -- server/openapi.yaml server/agent-gateway.yaml webapp/src/api extension/src/api figma-plugin/src/api
 
   report:
     name: Report result
