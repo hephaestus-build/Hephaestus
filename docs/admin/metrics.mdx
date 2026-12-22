@@ -667,17 +667,20 @@ One instance-wide lock orders every removal of team message and team guidance te
 
 | Prometheus name | Type | Labels | Meaning |
 | --- | --- | --- | --- |
-| `integration_connection_attention` | Gauge | `kind`, `problem` | Active connections of active workspaces that wait for an admin. The server reads the stored state at most every ten seconds |
+| `integration_connection_attention` | Gauge | `kind`, `problem` | Active connections of active workspaces that wait for an admin. Each server reads the stored state at most every ten seconds |
 
 `kind` is `github`, `gitlab`, `slack`, `outline` or `figma`.
 `problem` is `credential_revoked`, `credential_expiring`, `provider_suspended` or `webhook_unavailable`.
 A connection has at most one problem.
 The labels name no workspace.
-Each server reports the same count, so take the maximum, not the sum.
 
-The server records a refused credential only for the stored tokens of GitHub and GitLab.
+Each server reports the same count, so take the maximum, not the sum.
+If a read fails, the metric keeps its last values and the server logs `integration.attention.count_failed`.
+Before the first successful read, the value is `NaN`.
+
+For an active connection, the server records a refused credential only for the stored tokens of GitHub and GitLab.
 It does not record one for a GitHub App, whose tokens renew automatically, or for an Outline API key.
-Slack disconnects the connection when it revokes the token, so that connection does not count.
+When someone removes the Slack app, Hephaestus disconnects the connection, so that connection does not count.
 
 `HephaestusConnectionCredentialRefused` reads `credential_revoked`.
 The [alert response](./production-operations-runbook#alert-response) states the action.

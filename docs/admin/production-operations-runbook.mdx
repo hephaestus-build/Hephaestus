@@ -106,11 +106,9 @@ Thus, use a staging server if you have one.
 
 #### Find the workspaces with a refused credential
 
-Search the server log for `event.name=integration.credential.refused`.
-Each record has the `workspace.id` and the `integration.kind`.
-The server writes the record when it first sees the refusal, so the record can be older than your log store keeps.
-
-In that case, read the workspaces from the bundled database:
+Read the workspaces from the bundled database.
+If you use an external database, run the same query there.
+Keep the rows whose `kind` is the `kind` of the alert.
 
 ```bash
 kubectl --namespace <release namespace> exec -i <release>-postgresql-0 -c postgresql -- \
@@ -121,6 +119,11 @@ SELECT w.id, w.slug, c.kind
  ORDER BY w.id;
 SQL
 ```
+
+The query shows the current state.
+The log record `integration.credential.refused` shows when a refusal started, with its `workspace.id` and `integration.kind`.
+Do not use the log to find the workspaces.
+It also has refusals that are solved, and Slack connections that ended.
 
 #### Replay exhausted durable work
 

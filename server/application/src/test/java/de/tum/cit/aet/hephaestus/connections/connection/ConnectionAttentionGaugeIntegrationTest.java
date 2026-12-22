@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tag;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Clock;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
@@ -30,9 +31,6 @@ class ConnectionAttentionGaugeIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Autowired
     private JdbcTemplate jdbc;
-
-    /** Micrometer holds a gauge's source weakly, so the test keeps it. */
-    private ConnectionAttentionGauge registered;
 
     @Test
     @DisplayName("a refused credential counts until it is accepted again")
@@ -80,8 +78,8 @@ class ConnectionAttentionGaugeIntegrationTest extends AbstractWorkspaceIntegrati
 
         assertThat(refused()).isEqualTo(before + 2);
         assertThat(connections.countAttentionByKindAndProblem())
-                .filteredOn(count ->
-                        count.kind() == IntegrationKind.SLACK && count.problem() == Problem.CREDENTIAL_REVOKED)
+                .filteredOn(
+                        count -> count.kind() == IntegrationKind.SLACK && count.problem() == Problem.CREDENTIAL_REVOKED)
                 .containsExactly(new ConnectionRepository.AttentionCount(
                         IntegrationKind.SLACK, Problem.CREDENTIAL_REVOKED, (long) before + 2));
     }
@@ -99,22 +97,20 @@ class ConnectionAttentionGaugeIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     private void report(Connection connection, boolean recovered) {
-        attention.report(
-                connection.getId(), connection.getWorkspace().getId(), Problem.CREDENTIAL_REVOKED, recovered);
+        attention.report(connection.getId(), connection.getWorkspace().getId(), Problem.CREDENTIAL_REVOKED, recovered);
     }
 
-    /** A new gauge each time, because one gauge keeps its sample for ten seconds. */
     private double refused() {
-        return gauge()
-                .get(ConnectionMetrics.CONNECTION_ATTENTION)
+        return gauge().get(ConnectionMetrics.CONNECTION_ATTENTION)
                 .tags("kind", "slack", "problem", "credential_revoked")
                 .gauge()
                 .value();
     }
 
+    /** A new gauge each time, because one gauge keeps its count for ten seconds. */
     private MeterRegistry gauge() {
         MeterRegistry meters = new SimpleMeterRegistry();
-        registered = new ConnectionAttentionGauge(connections, meters);
+        new ConnectionAttentionGauge(connections, meters, Clock.systemUTC());
         return meters;
     }
 

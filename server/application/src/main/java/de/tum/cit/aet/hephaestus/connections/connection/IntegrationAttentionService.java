@@ -97,7 +97,8 @@ public class IntegrationAttentionService implements IntegrationAttention {
                     log.atWarn()
                             .addKeyValue("event.name", "integration.credential.refused")
                             .addKeyValue(
-                                    "integration.kind", connection.getKind().name().toLowerCase(Locale.ROOT))
+                                    "integration.kind",
+                                    connection.getKind().name().toLowerCase(Locale.ROOT))
                             .addKeyValue("workspace.id", workspaceId)
                             .log(
                                     "Integration credential refused, its sync waits for a reconnect: workspaceId={},"
