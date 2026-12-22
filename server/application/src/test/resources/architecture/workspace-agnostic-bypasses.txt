@@ -120,6 +120,8 @@ de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository.deleteExpired(j
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository.findAppliedInstanceModelId(java.util.UUID)
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository.findUnpriced(org.springframework.data.domain.Pageable)
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository.findUnpricedAfter(java.time.Instant, java.util.UUID, org.springframework.data.domain.Pageable)
+# The exact instance price ID selects verified calls across all workspaces that used that price.
+de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository.findUnpricedForPrice(long, org.springframework.data.domain.Pageable)
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository.insertPersonalOpen(de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder$PersonalOpenCall, java.math.BigDecimal)
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository.installationSpend(java.time.Instant, java.time.Instant)
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository.personalSpend(long, java.time.Instant, java.time.Instant)

@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -12,10 +13,13 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import java.net.URI;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -26,6 +30,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -152,6 +157,45 @@ public class LlmModelAdminController {
             @PathVariable Long id, @Valid @RequestBody UpdateLlmModelPriceRequestDTO request) {
         modelService.updatePrice(id, request);
         return ResponseEntity.ok(toDTO(modelService.get(id), null));
+    }
+
+    @GetMapping("/models/{id}/prices/incomplete")
+    @Operation(
+            summary = "List prices with missing cache rates, newest first",
+            operationId = "adminListIncompleteLlmModelPrices")
+    public OffsetPageDTO<LlmModelPriceDTO> incompletePrices(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "25") @Min(1) @Max(100) int size) {
+        return OffsetPageDTO.from(modelService.incompletePrices(id, PageRequest.of(page, size)));
+    }
+
+    @PutMapping("/models/{id}/prices/{priceId}/cache-rates")
+    @Operation(
+            summary = "Fill missing cache rates on a current or past price",
+            operationId = "adminCompleteLlmModelPrice")
+    @ApiResponse(
+            responseCode = "200",
+            description = "Updated price",
+            content = @Content(schema = @Schema(implementation = LlmModelPriceDTO.class)))
+    @ApiResponse(
+            responseCode = "400",
+            description = "Supply at least one valid rate",
+            content = @Content(schema = @Schema(hidden = true)))
+    @ApiResponse(
+            responseCode = "404",
+            description = "Price not found for this model",
+            content = @Content(schema = @Schema(hidden = true)))
+    @ApiResponse(
+            responseCode = "409",
+            description = "The price cannot accept these rates",
+            content = @Content(schema = @Schema(hidden = true)))
+    @Audited(ledger = AuditLedger.AUTH_EVENT, type = "LLM_MODEL_PRICE_CHANGED")
+    public LlmModelPriceDTO completePrice(
+            @PathVariable Long id,
+            @PathVariable Long priceId,
+            @Valid @RequestBody CompleteLlmModelPriceRequestDTO request) {
+        return LlmModelPriceDTO.from(modelService.completePrice(id, priceId, request));
     }
 
     @PutMapping("/models/{id}/sharing")
