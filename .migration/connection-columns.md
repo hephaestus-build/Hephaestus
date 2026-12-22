@@ -23,12 +23,12 @@ It has then changed nothing, and you do not have to restore a backup.
 
 The previous release keeps the webhook IDs of a disconnected connection until it has removed the webhooks at the provider.
 If the provider does not confirm the removal, an hourly check deletes the IDs 24 hours after the disconnect.
-Until then, the query lists the connection and the migration stops.
+Until then, a webhook ID that breaks a rule keeps the connection in the query, and the migration stops.
 
 For this reason, also run the query at least two days before the window, while the previous release runs.
 You then have the time to correct a connection and to wait.
 
-**If the query still lists a disconnected connection after more than a day.** A disconnect deletes only the webhook IDs.
+**If the query still lists a disconnected connection after more than a day.** Of the stored settings, a disconnect deletes only the webhook IDs.
 It does not correct a server address or another ID.
 
 1. For Slack or Outline, connect the same Slack workspace or the same Outline server again. This stores its settings again.

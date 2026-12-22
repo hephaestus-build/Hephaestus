@@ -224,12 +224,13 @@ The first `ping` returns `200` even with a wrong secret, so it does not prove th
 
 ## Deliveries return `202`, but nothing changes in the workspace
 
-**Cause:** The server found no active connection that matches the delivery, so it refuses the event.
-The server log shows `Webhook admission refused` with the provider and the reason.
-`connection-not-active` means that the connection ended or never existed.
-`no-subscription` means that no connection of a workspace subscribes to the delivery.
-`work-event-without-source` means that a GitHub work event has no repository or no signed installation.
-`connection-route-mismatch` means that the server, the installation or the route no longer matches.
+**Cause:** No workspace takes the delivery, so the server refuses the event.
+The server log shows `Webhook admission refused` with the provider and the reason:
+
+- `connection-not-active`: the connection ended or never existed.
+- `no-subscription`: no connection subscribes to the delivery, or its workspace is paused, or `hephaestus.sync.filters.allowed-organizations` excludes the workspace. An Outline delivery that used another route also gets this reason.
+- `work-event-without-source`: a GitHub work event has no repository or no signed installation.
+- `connection-route-mismatch`: the server, the installation or the route no longer matches.
 
 `connection-route-mismatch` is also the reason when a GitLab webhook delivers after Hephaestus replaced it. That delivery needs no action.
 
