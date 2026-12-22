@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries.ConnectionVie
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationReports;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -16,7 +17,7 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class GitHubInstallationUsage {
+class GitHubInstallationUsage implements GitHubInstallationReports {
     static final String PROVIDER_UNINSTALLED = "PROVIDER_UNINSTALLED";
 
     private final ConnectionQueries connections;
@@ -35,10 +36,7 @@ public class GitHubInstallationUsage {
                 .isPresent();
     }
 
-    /**
-     * Whether GitHub's reports on the installation change the workspace. An admin's suspension keeps the installation
-     * with the workspace. A disconnect, or another active source control connection, ends that.
-     */
+    @Override
     public boolean appliesTo(long workspaceId, long installationId) {
         var rows = connections.findByWorkspaceId(workspaceId);
         return own(rows, installationId)
@@ -52,8 +50,8 @@ public class GitHubInstallationUsage {
 
     /**
      * Whether GitHub's release of the installation ends the workspace's pause. A disconnected installation can have
-     * caused it earlier, so it releases the pause while no other connection can have one. Only GitHub pauses a
-     * workspace, so only its other connections count.
+     * caused it earlier, so it releases the pause while no other connection can have one. GitHub is the only provider
+     * that pauses a workspace, so only its other connections count.
      */
     boolean releasesPause(long workspaceId, long installationId) {
         var rows = connections.findByWorkspaceId(workspaceId);

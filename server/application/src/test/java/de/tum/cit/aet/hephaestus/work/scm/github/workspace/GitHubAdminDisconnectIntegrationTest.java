@@ -338,6 +338,21 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         assertThat(workspace(disconnected).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
     }
 
+    @Test
+    void shouldReleaseButNotRepeatGitHubsPauseWhileGitLabIsActive() {
+        var installation = installation();
+        var suspended = connectedByAPerson(installation);
+        end(suspended, IntegrationState.SUSPENDED);
+        lifecycle.suspendForInstallation(installation.id());
+        connectGitLab(suspended.getWorkspace());
+
+        lifecycle.resumeForInstallation(installation.id());
+        assertThat(workspace(suspended).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
+
+        lifecycle.suspendForInstallation(installation.id());
+        assertThat(workspace(suspended).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
+    }
+
     /** {@code boundBefore}: the history then already holds the bind, so the transition alone would report success. */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
