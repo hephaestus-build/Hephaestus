@@ -100,6 +100,24 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isFalse();
     }
 
+    /** The choice counts at each address of the team. The other account's status does not: a blocked account is no choice. */
+    @Test
+    void refusesAiForAContributorWhoChoseNoAiAtAnotherAddressOfTheTeam() {
+        readableHeader(connection(SERVER_URL));
+        var editor = new PersonIdentity(PROVIDER_ID, "editor", TEAM);
+        when(identities.accountsAtOtherAddresses(editor)).thenReturn(List.of(52L));
+        when(accounts.find(52L))
+                .thenReturn(Optional.of(
+                        new AccountDirectory.AccountView(52L, Account.Status.BLOCKED, "Person", null, null, true)))
+                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                        52L, Account.Status.ACTIVE, "Person", AiChoice.NO_AI, null, true)));
+
+        assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isTrue();
+        assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isFalse();
+        assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID, SourceReadAudience.HUMAN_RECORDED_STANDING))
+                .isTrue();
+    }
+
     @Test
     void permitsOnlyTheHumanRecordedStandingPastAContributorWhoChoseNoAi() {
         readableHeader(connection(SERVER_URL));

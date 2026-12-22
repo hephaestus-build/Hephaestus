@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
@@ -136,8 +137,42 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
                         .thenComparing(PersonIdentity::subject)
                         .thenComparing(i -> Objects.requireNonNullElse(i.teamId(), "")))
                 .toList();
-        PersonScope primary = new PersonScope(
-                resolvedAccount, ordered, users.stream().distinct().sorted().toList());
+        return withSources(new PersonScope(
+                resolvedAccount, ordered, users.stream().distinct().sorted().toList()));
+    }
+
+    @Override
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public PersonScope atEveryAddress(PersonScope person) {
+        var others = person.identities().stream()
+                .flatMap(identity -> TeamPersonAddresses.others(jdbc, identity, person.accountId()).stream())
+                .filter(identity -> !person.identities().contains(identity))
+                .distinct()
+                .toList();
+        if (others.isEmpty()) return person;
+        var sources = withSources(new PersonScope(null, others, List.of()));
+        return new PersonScope(
+                person.accountId(),
+                union(person.identities(), others),
+                person.userIds(),
+                union(person.conversationIds(), sources.conversationIds()),
+                union(person.outlineDocumentIds(), sources.outlineDocumentIds()),
+                union(person.scmArtifactIds(), sources.scmArtifactIds()),
+                person.derivedJobIds());
+    }
+
+    private static <T> List<T> union(List<T> first, List<T> second) {
+        return Stream.concat(first.stream(), second.stream()).distinct().toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Long> accountsAtOtherAddresses(PersonIdentity identity) {
+        return TeamPersonAddresses.accounts(jdbc, identity);
+    }
+
+    /** Adds the sources that name the identities of {@code primary}. */
+    private PersonScope withSources(PersonScope primary) {
         Set<Long> conversations = new LinkedHashSet<>();
         Set<Long> documents = new LinkedHashSet<>();
         Set<Long> scmSources = new LinkedHashSet<>();
@@ -152,8 +187,8 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
             }
         }
         return new PersonScope(
-                resolvedAccount,
-                ordered,
+                primary.accountId(),
+                primary.identities(),
                 primary.userIds(),
                 conversations.stream().sorted().toList(),
                 documents.stream().sorted().toList(),

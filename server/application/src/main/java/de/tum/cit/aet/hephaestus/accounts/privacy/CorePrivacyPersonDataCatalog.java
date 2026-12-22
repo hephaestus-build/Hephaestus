@@ -409,7 +409,9 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                                 + " jsonb_array_elements((t.scope_json::jsonb)->'identities') stored"
                                 + " JOIN jsonb_array_elements(CAST(:identities AS jsonb)) chosen ON"
                                 + " stored=chosen))",
-                        "id,state,created_at,expires_at,completed_at,counts_json,completed_json,failure_code",
+                        // Not counts_json: a preview also counts the rows at other addresses, which only an erasure may
+                        // use.
+                        "id,state,created_at,expires_at,completed_at,completed_json,failure_code",
                         "id",
                         "scope_json=CASE WHEN state IN ('ERASING','FAILED') THEN scope_json"
                                 + " END,selections_json=CASE WHEN state IN ('ERASING','FAILED') THEN"

@@ -284,6 +284,7 @@ public class ResultSourceAuthorization implements ResultProofAccess {
         private final Map<UUID, Boolean> erasedHistory = new HashMap<>();
         private final Map<PersonKey, Boolean> suppressedPeople = new HashMap<>();
         private final Map<PersonKey, Optional<Optional<Long>>> owners = new HashMap<>();
+        private final Map<PersonKey, List<AccountDirectory.AccountView>> accountsElsewhere = new HashMap<>();
         private final Map<UUID, HistoryCustody> receipts = new HashMap<>();
         private @Nullable List<PersonIdentityResolver.Provider> providers;
         // Filled by prefetch for a read of many rows; a row it has not seen reads its own, as a single check does.
@@ -571,6 +572,17 @@ public class ResultSourceAuthorization implements ResultProofAccess {
             });
         }
 
+        /** The person's other accounts in the same team at another address: only their AI choice counts here. */
+        List<AccountDirectory.AccountView> accountsAtOtherAddresses(PersonKey person) {
+            return accountsElsewhere.computeIfAbsent(
+                    person,
+                    key -> people
+                            .accountsAtOtherAddresses(new PersonIdentity(key.providerId(), key.subject(), key.teamId()))
+                            .stream()
+                            .flatMap(id -> account(id).stream())
+                            .toList());
+        }
+
         List<PersonIdentityResolver.Provider> providers() {
             var known = providers;
             if (known == null) {
@@ -630,8 +642,10 @@ public class ResultSourceAuthorization implements ResultProofAccess {
                 // The developer's own words stay under their account and choice. Anyone else the capture quotes has
                 // no say.
                 if (Objects.equals(result.developerId(), copied.id())
-                        && (copied.status() == Account.Status.BLOCKED || refusesAi(audience, copied.aiChoice())))
-                    return false;
+                        && (copied.status() == Account.Status.BLOCKED
+                                || refusesAi(audience, copied.aiChoice())
+                                || lookups.accountsAtOtherAddresses(person).stream()
+                                        .anyMatch(other -> refusesAi(audience, other.aiChoice())))) return false;
             }
         }
         for (var repositoryId : facts.repositoryIds()) {

@@ -118,7 +118,9 @@ public class PersonDataService implements AccountErasure {
         request.setAdministratorAccountId(administratorId);
         request.setScopeJson(mapper.writeValueAsString(scope));
         requests.saveAndFlush(request);
-        var selected = registry.select(scope);
+        // The counts say what an erasure removes, for the administrator. A delivery shows no count, and only the rows
+        // that the account's own scope selects.
+        var selected = registry.select(scopes.forErasure(scope));
         request.setSelectionsJson(mapper.writeValueAsString(selected));
         request.setCountsJson(mapper.writeValueAsString(registry.counts(selected)));
         requests.saveAndFlush(request);
@@ -216,7 +218,7 @@ public class PersonDataService implements AccountErasure {
         if (Objects.equals(person.accountId(), administratorId))
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT, "Another instance admin must authorize this erasure.");
-        hold.acquire(person);
+        hold.acquire(TeamPersonAddresses.heldForErasure(jdbc, person));
         if (!lockAccountsAndReadEligibility(administratorId, person.accountId()))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "An active instance admin must authorize erasure.");
         PersonDataRequest r = requests.lock(id).orElseThrow(() -> notFound());
@@ -300,6 +302,7 @@ public class PersonDataService implements AccountErasure {
         }
         hold.suppress(person, id, externalCopiesRemoved, externalCopiesUnconfirmed);
         if (person.accountId() != null) accounts.startErasure(person.accountId());
+        TeamPersonAddresses.unclaimedAccounts(jdbc, person).forEach(accounts::startErasureOnce);
         r.startErasure(administratorId);
         if (unresolved != null) {
             r.fail(WAITING_FOR_ADMINISTRATOR);
@@ -331,7 +334,7 @@ public class PersonDataService implements AccountErasure {
 
     private @Nullable PersonDataRequest admitAccount(long accountId) {
         PersonScope held = scopes.resolve(accountId, List.of());
-        hold.acquire(held);
+        hold.acquire(TeamPersonAddresses.heldForErasure(jdbc, held));
         var accountStatus =
                 jdbc.queryForObject("SELECT status FROM account WHERE id=? FOR NO KEY UPDATE", String.class, accountId);
         var active = jdbc.query(
@@ -357,13 +360,14 @@ public class PersonDataService implements AccountErasure {
 
         var request = new PersonDataRequest();
         request.setScopeJson(mapper.writeValueAsString(person));
-        var selected = registry.select(person);
+        var selected = registry.select(scopes.forErasure(person));
         request.setSelectionsJson(mapper.writeValueAsString(selected));
         request.setCountsJson(mapper.writeValueAsString(registry.counts(selected)));
         request.setListedCopiesJson(ListedCopies.record(mapper, registry, replies, selected));
         request.startErasure(null);
         requests.saveAndFlush(request);
         hold.suppress(person, request.getId(), false, false);
+        TeamPersonAddresses.unclaimedAccounts(jdbc, person).forEach(accounts::startErasureOnce);
         // Hephaestus deletes its own replies during the erasure; only the other copies stop a self-deletion here.
         boolean waits;
         try {
@@ -493,7 +497,7 @@ public class PersonDataService implements AccountErasure {
                         requests.saveAndFlush(r);
                         if (!starts) return null;
                     }
-                    return new FrozenErasure(selections(r), scope(r), stores);
+                    return new FrozenErasure(selections(r), scopes.forErasure(scope(r)), stores);
                 });
                 if (admitted == null) return waitsAgain.get();
                 Map<String, PersonDataSelection> frozen = admitted.selections();
@@ -656,8 +660,8 @@ public class PersonDataService implements AccountErasure {
                                     .call(() -> stillMatching
                                             ? StillMatchingErasure.class
                                                     .cast(store)
-                                                    .eraseStillMatching(erasing, scope(r))
-                                            : store.erase(erasing, scope(r)));
+                                                    .eraseStillMatching(erasing, admitted.scope())
+                                            : store.erase(erasing, admitted.scope()));
                             activeStore.set(null);
                             // The database clock, which every runtime shares.
                             Instant erasedAt = Objects.requireNonNull(
@@ -903,7 +907,7 @@ public class PersonDataService implements AccountErasure {
     private void requireUnchanged(PersonDataRequest r, Map<String, PersonDataSelection> selected) {
         PersonScope scope = scope(r);
         if (!scope.equals(scopes.resolve(scope.accountId(), scope.identities()))
-                || !registry.unchanged(scope, selected))
+                || !registry.unchanged(scopes.forErasure(scope), selected))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The preview scope changed. Create a new preview.");
     }
 

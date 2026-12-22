@@ -98,6 +98,7 @@ public class IdentityRestrictionService
                 ON CONFLICT(provider_id,provider_user_key,team_key,kind) DO NOTHING
                 """, providerId, alias);
         }
+        TeamPersonAddresses.inheritRestrictions(jdbc, providerId, provider.type());
     }
 
     /**
@@ -169,6 +170,7 @@ public class IdentityRestrictionService
                         i.subject(),
                         team);
             }
+            TeamPersonAddresses.restrictOthers(jdbc, i, scope.accountId());
         }
         // The permanent restriction is the erasure decision, so its fact commits with it.
         Long accountId = scope.accountId();

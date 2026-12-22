@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.IntStream;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import tools.jackson.core.type.TypeReference;
@@ -33,6 +34,11 @@ class PersonDataSelectionRebuildTest {
             .build();
     private final PersonDataScopeResolver scopes = mock(PersonDataScopeResolver.class);
     private final PersonDataRegistry registry = mock(PersonDataRegistry.class);
+
+    @BeforeEach
+    void resolveOneAddressOnly() {
+        when(scopes.forErasure(any())).thenAnswer(call -> call.getArgument(0));
+    }
 
     @Test
     void shouldNameTheRowsThatAStoreWithAReceiptGainedAndHandItsCountToTheSelection() {
@@ -139,6 +145,7 @@ class PersonDataSelectionRebuildTest {
         verify(scopes).resolve(1L, List.of());
         verify(scopes).resolve(1L, identities.subList(0, 32));
         verify(scopes).resolve(1L, identities.subList(32, 40));
+        verify(scopes).forErasure(any());
         verifyNoMoreInteractions(scopes);
         var scope = mapper.readValue(Objects.requireNonNull(request.getScopeJson()), PersonScope.class);
         assertThat(scope.identities()).isEqualTo(identities);
@@ -167,6 +174,7 @@ class PersonDataSelectionRebuildTest {
 
         verify(scopes).resolve(null, identities.subList(0, 32));
         verify(scopes).resolve(null, identities.subList(32, 33));
+        verify(scopes).forErasure(any());
         verifyNoMoreInteractions(scopes);
         var scope = mapper.readValue(Objects.requireNonNull(request.getScopeJson()), PersonScope.class);
         assertThat(scope.identities()).isEqualTo(identities);

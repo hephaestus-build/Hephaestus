@@ -3,8 +3,10 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.AdministratorWorkspaceHold;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.CannotAcquireLockException;
@@ -23,7 +25,7 @@ class PersonDataErasureHold {
     private final PersonDataCopyFence copies;
     private final AdministratorWorkspaceHold administratorWorkspaces;
 
-    void acquire(PersonScope person) {
+    void acquire(List<PersonIdentity> identities) {
         if (PrivacyJournalReply.isBound()) {
             try {
                 copies.holdForErasureInRequest();
@@ -34,7 +36,7 @@ class PersonDataErasureHold {
         } else {
             copies.holdForErasure();
         }
-        writes.holdForErasure(person.identities());
+        writes.holdForErasure(identities);
     }
 
     void suppress(

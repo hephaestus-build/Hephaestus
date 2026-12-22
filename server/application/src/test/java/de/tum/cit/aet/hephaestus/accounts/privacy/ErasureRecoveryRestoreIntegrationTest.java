@@ -2265,7 +2265,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                                     beans.getBean(PersonDataRequestRepository.class),
                                     jdbc,
                                     beans.getBean(AccountDeletion.class),
-                                    new TransactionTemplate(transactions)),
+                                    new TransactionTemplate(transactions),
+                                    beans.getBean(PersonDataScopeResolver.class),
+                                    beans.getBean(PersonDataRegistry.class)),
                             beans.getBeanProvider(RestrictedRowRepair.class)
                                     .orderedStream()
                                     .toList(),

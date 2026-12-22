@@ -280,6 +280,8 @@ For a native identity in `identities`:
 3. Set `administratorAccountId` in the manifest to an administrator who is active and has instance-admin rights in the restored database.
    A `PERSON_ERASED` fact needs the administrator if it has no `accountId`, or if it resolves the external copies.
    It also needs one for a listed identity that the restored account does not link.
+   For an Outline identity with a team, this includes data of the person at another address of the team.
+   Without such data, an identity at an address that the restored database does not have needs no administrator.
    A finished erasure that already holds that identity makes the administrator unnecessary.
    A listed identity that another restored account links stops startup with `IDENTITY_INVALID`. Correct the fact.
    Another administrator must authorize the erasure of that administrator.
@@ -459,6 +461,17 @@ What each fact does:
 - A settled-replies fact changes no data. It is the evidence that each reply that it names is deleted or resolved.
 - An identity of a provider that the restored database does not have is skipped and counted as `identities.skipped`.
   The restore has no data under it.
+- An Outline identity with a team is different, because the restored database can have the team at an earlier address.
+  Recovery erases the person at each Outline address that the restored database has.
+  At an address without data of the person, it only restricts the identity. That needs no administrator.
+  It leaves out these addresses:
+  - The identity already has a restriction there, and no open erasure holds it.
+    The address can have that restriction from another address of the team. Then its data can still be there.
+    [Request an erasure](./person-data-requests#erase-the-data) for the identity at that address.
+  - The account that the fact names links the identity there. The erasure of that account covers it.
+  - Somebody signed in to another account that links the identity there.
+
+  If no address remains, the identity counts as skipped.
 - An erasure that stopped with `STORE_ERASURE_FAILED`, `SELECTION_INCOMPLETE` or `OPEN_WRITES_NOT_ENDED` first finds the person's data again, as Resume does.
   Data that matched the person after the erasure started is then erased too.
   That search can find a copy outside Hephaestus that the erasure did not list.

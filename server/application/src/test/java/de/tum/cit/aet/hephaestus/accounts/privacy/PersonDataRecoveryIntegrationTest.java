@@ -9,6 +9,8 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
@@ -620,6 +622,114 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             context.refresh();
             assertThat(processing).isTrue();
         }
+    }
+
+    /**
+     * A fact that names a team's later address still finds the person at the address that the restore has. An account that
+     * someone signed in to there is another person's decision, so it stays.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldEraseThePersonAtTheAddressThatTheRestoreHasWhenTheFactNamesALaterOne(boolean signedIn) throws Exception {
+        var administrator = new Account("Recovery administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long administratorId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        String name = "Listed at the former address";
+        long person =
+                Objects.requireNonNull(accounts.saveAndFlush(signedIn ? new Account(name) : Account.unclaimed(name))
+                        .getId());
+        String host = UUID.randomUUID() + ".example.test";
+        long former = Objects.requireNonNull(beans.getBean(IdentityProviderRepository.class)
+                .saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, "https://former-" + host))
+                .getId());
+        String subject = UUID.randomUUID().toString();
+        var link = new Identity();
+        link.setAccount(accounts.findById(person).orElseThrow());
+        link.setProviderId(former);
+        link.setProviderUserKey(subject);
+        link.setTeamKey("team-moved");
+        beans.getBean(IdentityRepository.class).saveAndFlush(link);
+        // The same address in a second spelling is a second row, which has no link.
+        beans.getBean(IdentityProviderRepository.class)
+                .saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, "https://former-" + host + "/"));
+
+        Path manifest = factsManifest(administratorId, """
+                {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[{"providerType":"OUTLINE",
+                 "serverUrl":"https://present-%s","subject":"%s","teamId":"team-moved"}],
+                 "externalCopiesRemoved":false}}""".formatted(absentAccount(), host, subject));
+        var processing = new AtomicBoolean();
+        try (var context = context(manifest, processing)) {
+            context.refresh();
+            assertThat(processing).isTrue();
+        }
+
+        assertThat(accounts.findById(person).orElseThrow().getStatus())
+                .isEqualTo(signedIn ? Account.Status.ACTIVE : Account.Status.DELETED);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM identity_restriction WHERE provider_id = ? AND provider_user_key = ?"
+                                + " AND team_key = 'team-moved' AND kind = 'ERASED' AND active_request_id IS NULL",
+                        Long.class,
+                        former,
+                        subject))
+                .isEqualTo(signedIn ? 0L : 1L);
+    }
+
+    /** The erasure of the account covers its link at the earlier address, so no administrator has to authorize that one. */
+    @Test
+    void shouldNeedNoAdministratorWhenTheAccountOfTheFactLinksTheEarlierAddress() throws Exception {
+        String host = UUID.randomUUID() + ".example.test";
+        long person = Objects.requireNonNull(accounts.saveAndFlush(Account.unclaimed("Listed at the former address"))
+                .getId());
+        String subject = UUID.randomUUID().toString();
+        var link = new Identity();
+        link.setAccount(accounts.findById(person).orElseThrow());
+        link.setProviderId(Objects.requireNonNull(beans.getBean(IdentityProviderRepository.class)
+                .saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, "https://former-" + host))
+                .getId()));
+        link.setProviderUserKey(subject);
+        link.setTeamKey("team-moved");
+        beans.getBean(IdentityRepository.class).saveAndFlush(link);
+
+        Path manifest = factsManifest(-1, """
+                {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[{"providerType":"OUTLINE",
+                 "serverUrl":"https://present-%s","subject":"%s","teamId":"team-moved"}],
+                 "externalCopiesRemoved":false}}""".formatted(person, host, subject));
+        var processing = new AtomicBoolean();
+        try (var context = context(manifest, processing)) {
+            context.refresh();
+            assertThat(processing).isTrue();
+        }
+
+        assertThat(accounts.findById(person).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETED);
+    }
+
+    /** Nothing of the person is there, so no administrator has to authorize anything, and a later sync stores nothing. */
+    @Test
+    void shouldOnlyRestrictThePersonAtAnAddressThatHasNothingOfThem() throws Exception {
+        String host = UUID.randomUUID() + ".example.test";
+        long former = Objects.requireNonNull(beans.getBean(IdentityProviderRepository.class)
+                .saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, "https://former-" + host))
+                .getId());
+        String subject = UUID.randomUUID().toString();
+
+        Path manifest = factsManifest(-1, """
+                {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[{"providerType":"OUTLINE",
+                 "serverUrl":"https://present-%s","subject":"%s","teamId":"team-moved"}],
+                 "externalCopiesRemoved":false}}""".formatted(absentAccount(), host, subject));
+        var processing = new AtomicBoolean();
+        try (var context = context(manifest, processing)) {
+            context.refresh();
+            assertThat(processing).isTrue();
+        }
+
+        assertThat(jdbc.queryForList(
+                        "SELECT team_key FROM identity_restriction WHERE provider_id = ? AND provider_user_key = ?"
+                                + " AND kind = 'ERASED' AND active_request_id IS NULL",
+                        String.class,
+                        former,
+                        subject))
+                .containsExactly("team-moved");
     }
 
     /**
@@ -3462,7 +3572,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                 beans.getBean(PersonDataRequestRepository.class),
                                 jdbc,
                                 beans.getBean(AccountDeletion.class),
-                                new TransactionTemplate(beans.getBean(PlatformTransactionManager.class))) {
+                                new TransactionTemplate(beans.getBean(PlatformTransactionManager.class)),
+                                beans.getBean(PersonDataScopeResolver.class),
+                                beans.getBean(PersonDataRegistry.class)) {
                             // The shared test database holds other tests' unfinished requests; a restore would not.
                             @Override
                             List<UUID> unfinished(Instant restorePoint) {

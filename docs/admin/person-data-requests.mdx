@@ -31,7 +31,8 @@ A member can also delete their own account under [Danger zone](/user/user-settin
 5. Select **Preview data**.
 6. Check the resolved identities and the row count of each store.
 
-   The delivery and the erasure use exactly the rows of this preview.
+   The erasure uses the rows of this preview.
+   The delivery shows only those of them that the account's own identities select.
    The preview expires after 48 hours.
    If the data changes, preview again.
 
@@ -256,6 +257,23 @@ This happens when the erasure of its owner starts at the same moment.
 
 For Outline, erasure takes the person off each document: as its creator, its last editor and its collaborator.
 A document is the team's work, so its title and body stay.
+
+An Outline team can have more than one server address on your instance, for example before and after a move.
+The same Outline user of the same team is one person at each of these addresses:
+
+- The erasure takes the person off the team's documents at each address.
+  Its restriction applies there too.
+- A listed account of the person at another address ends too, if nobody signed in to it.
+  The hourly account deletion erases it.
+  The account stays if the erasure leaves out that address, as the next point says.
+- Another account can link the same Outline user at an address.
+  If somebody signed in to that account, the address stays out of the erasure.
+  That account ends only with an erasure of its own.
+- If a person chooses No AI, Hephaestus keeps the team's documents of that person from AI at each address.
+
+An Outline identity without a team stays at its own address.
+None of this signs a person in, links an account, or adds data to a delivery or an export.
+
 While the request runs, Hephaestus reads no document that still names the person. After that, it reads the document without the person.
 
 Before the request completes, erasure redacts the answers that read the person's documents, and the later answers built on them.

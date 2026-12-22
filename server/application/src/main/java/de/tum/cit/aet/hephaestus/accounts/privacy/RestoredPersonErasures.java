@@ -46,6 +46,8 @@ class RestoredPersonErasures {
     private final JdbcTemplate jdbc;
     private final AccountDeletion accounts;
     private final TransactionTemplate transactions;
+    private final PersonDataScopeResolver scopes;
+    private final PersonDataRegistry registry;
 
     boolean accountExists(long accountId) {
         return Boolean.TRUE.equals(
@@ -53,8 +55,9 @@ class RestoredPersonErasures {
     }
 
     /**
-     * Whether the native identity needs nothing more: an erasure restricted it, and that erasure finished, or it is the
-     * account's own request, which resumes on the account path. Only the request records the progress of an erasure.
+     * Whether recovery leaves the native identity as it is: it is restricted and no request is open for it, or the open
+     * one is the account's own, which resumes on the account path. Only the request records the progress of an erasure. A
+     * restriction that came from another address of the team has no request, and the data at this address can remain.
      */
     boolean identityDone(PersonIdentity identity, long accountId) {
         return Boolean.TRUE.equals(jdbc.queryForObject(
@@ -72,6 +75,31 @@ class RestoredPersonErasures {
                 identity.subject(),
                 identity.teamId(),
                 Long.toString(accountId)));
+    }
+
+    /**
+     * The identities that still need the erasure of a person whose address the restored database lacks. The person's team
+     * can be there under an earlier address, for example when the restore goes back to before a move.
+     */
+    List<PersonIdentity> unfinishedAtKnownAddresses(
+            String providerType, String subject, @Nullable String teamId, @Nullable Long accountId) {
+        return TeamPersonAddresses.known(jdbc, providerType, subject, PersonIdentity.teamKey(teamId), accountId)
+                .stream()
+                .filter(identity -> !identityDone(identity, Objects.requireNonNullElse(accountId, -1L)))
+                .toList();
+    }
+
+    /** Whether the restored database has rows of the person at this address, so that a restriction alone is not enough. */
+    boolean holdsRowsOf(PersonIdentity identity) {
+        return Boolean.TRUE.equals(transactions.execute(
+                status -> registry.select(scopes.resolve(null, List.of(identity))).values().stream()
+                        .anyMatch(selection -> !selection.rows().isEmpty())));
+    }
+
+    /** Keeps a later sync from storing an erased person at an address that has no rows of them. */
+    void restrict(List<PersonIdentity> identities) {
+        transactions.executeWithoutResult(
+                status -> identities.forEach(identity -> TeamPersonAddresses.restrict(jdbc, identity)));
     }
 
     /**

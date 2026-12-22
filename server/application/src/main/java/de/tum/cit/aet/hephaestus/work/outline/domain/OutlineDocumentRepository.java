@@ -20,7 +20,11 @@ import org.springframework.transaction.annotation.Transactional;
  * predicate the tenancy {@code StatementInspector} requires.
  */
 public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument, Long> {
-    /** AI readers exclude controlled native creator, editor and collaborator identities. Mirror writes do not. */
+    /**
+     * AI readers exclude the documents that a person with No AI created, edited or worked on. Mirror writes do not. The
+     * choice counts at each address of the person's team. Without a team ID, it counts only at the linked address. JPQL
+     * and SQL need one text each.
+     */
     String PERSON_PROJECTION_GUARD = """
             AND EXISTS (SELECT 1 FROM Connection active WHERE active.id=d.connectionId AND active.workspaceId=:workspaceId
               AND active.kind=de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind.OUTLINE
@@ -28,8 +32,8 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
             AND NOT EXISTS (SELECT 1 FROM Identity i, IdentityProvider p, Connection c, Account a
               WHERE i.providerId=p.id AND i.account.id=a.id AND c.id=d.connectionId AND c.workspaceId=:workspaceId
                 AND p.type=de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType.OUTLINE
-                AND p.outlineOrigin=c.origin
                 AND i.teamKey=COALESCE(c.instanceKey,'')
+                AND (i.teamKey<>'' OR p.outlineOrigin=c.origin)
                 AND a.aiChoice=de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice.NO_AI
                 AND (i.providerUserKey=d.createdBySubject OR i.providerUserKey=d.updatedBySubject
                   OR FUNCTION('jsonb_exists',d.collaboratorSubjects,i.providerUserKey)=TRUE))
@@ -40,7 +44,8 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
               AND active.kind='OUTLINE' AND active.state='ACTIVE')
             AND NOT EXISTS (SELECT 1 FROM identity i JOIN identity_provider p ON i.provider_id=p.id
               JOIN account a ON a.id=i.account_id JOIN connection c ON c.id=d.connection_id AND c.workspace_id=:workspaceId
-              WHERE p.type='OUTLINE' AND p.outline_origin=c.origin AND i.team_key=COALESCE(c.instance_key,'')
+              WHERE p.type='OUTLINE' AND i.team_key=COALESCE(c.instance_key,'')
+                AND (i.team_key<>'' OR p.outline_origin=c.origin)
                 AND a.ai_choice='NO_AI' AND (i.provider_user_key=d.created_by_subject OR i.provider_user_key=d.updated_by_subject
                   OR jsonb_exists(d.collaborator_subjects,i.provider_user_key)))
         """;

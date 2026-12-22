@@ -29,6 +29,15 @@ class PersonDataScopeResolver {
         return withEvidenceJobs(person);
     }
 
+    /**
+     * What an erasure of {@code person} selects and erases: also the rows at the other addresses of the person's team.
+     * The request keeps the scope of {@link #resolve}, so a delivery of the same preview never shows those rows.
+     */
+    PersonScope forErasure(PersonScope person) {
+        PersonScope everywhere = identities.atEveryAddress(person);
+        return everywhere.equals(person) ? person : withEvidenceJobs(everywhere);
+    }
+
     void bind(PersonScope person) {
         if (person.accountId() != null) owners.ofJob(person.accountId());
     }

@@ -84,8 +84,18 @@ public class OutlineDocumentPermission {
                         || (profile.get().status() != Account.Status.ACTIVE
                                 && profile.get().status() != Account.Status.UNCLAIMED)) return false;
             }
+            // Only the choice counts across the addresses of a team: another account's status says nothing about this
+            // one.
+            if (audience == SourceReadAudience.PROCESSING
+                    && identities.accountsAtOtherAddresses(identity).stream().anyMatch(this::refusesAi)) return false;
         }
         return true;
+    }
+
+    private boolean refusesAi(long accountId) {
+        return accounts.find(accountId)
+                .filter(profile -> profile.aiChoice() == AiChoice.NO_AI)
+                .isPresent();
     }
 
     public boolean workspaceReadable(long workspaceId) {
