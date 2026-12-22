@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -35,6 +37,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
@@ -197,6 +201,66 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         assertThat(connectionService.findActiveBearerToken(workspace.getId(), IntegrationKind.OUTLINE))
                 .map(BearerToken::token)
                 .contains("outline-token");
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IntegrationState.class,
+            names = {"ACTIVE", "SUSPENDED"})
+    @WithAdminUser
+    void shouldLeaveBothTeamsUntouchedWhenTheWorkspaceCannotIdentifyTheConnection(IntegrationState siblingState) {
+        ensureAdminMembership(workspace);
+        Connection other = new Connection(
+                workspace,
+                IntegrationKind.OUTLINE,
+                "team-2",
+                new ConnectionConfig.OutlineConfig("https://other.example.test", null, null, Set.of()));
+        other.setCredentials(new BearerToken("other-key", null), credentialConverter);
+        ConnectionFixtures.reachState(other, siblingState);
+        var stored = connectionRepository.saveAndFlush(other);
+
+        tokenRequest().expectStatus().isNotFound().expectBody(Void.class);
+        replaceRequest("new-key").expectStatus().isNotFound().expectBody(Void.class);
+        webTestClient
+                .get()
+                .uri("/workspaces/{slug}/outline/collections/candidates", workspace.getWorkspaceSlug())
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+
+        verifyNoInteractions(outlineApiClient, outlineContentClient);
+        assertThat(connectionService.findBearerToken(workspace.getId(), connection.getId()))
+                .map(BearerToken::token)
+                .contains("outline-token");
+        assertThat(connectionRepository.findByIdAndWorkspaceId(stored.getId(), workspace.getId()))
+                .get()
+                .extracting(Connection::getState)
+                .isEqualTo(siblingState);
+        if (siblingState == IntegrationState.ACTIVE) {
+            assertThat(connectionService.findBearerToken(workspace.getId(), stored.getId()))
+                    .map(BearerToken::token)
+                    .contains("other-key");
+        }
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldServeTheLiveConnectionWhenTheWorkspaceOnceUsedAnotherTeam() {
+        ensureAdminMembership(workspace);
+        var former = new Connection(
+                workspace,
+                IntegrationKind.OUTLINE,
+                "team-2",
+                new ConnectionConfig.OutlineConfig("https://other.example.test", null, null, Set.of()));
+        ConnectionFixtures.reachState(former, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(former, IntegrationState.UNINSTALLED);
+        connectionRepository.saveAndFlush(former);
+
+        tokenRequest().expectStatus().isOk().expectBody(Void.class);
+
+        verify(outlineApiClient).validateToken(SERVER_URL, "outline-token");
     }
 
     // --- helpers ---

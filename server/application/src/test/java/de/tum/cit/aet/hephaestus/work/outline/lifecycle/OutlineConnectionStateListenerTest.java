@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.events.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
@@ -32,6 +33,8 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 
 class OutlineConnectionStateListenerTest extends BaseUnitTest {
+
+    private static final IntegrationRef REF = new IntegrationRef(IntegrationKind.OUTLINE, 5L, null, 42L);
 
     @Mock
     private OutlineWebhookRegistrar webhookRegistrar;
@@ -74,7 +77,7 @@ class OutlineConnectionStateListenerTest extends BaseUnitTest {
         assertThat(request.kind()).isEqualTo(IntegrationKind.OUTLINE);
         assertThat(request.type()).isEqualTo(SyncJobType.INITIAL);
         assertThat(request.trigger()).isEqualTo(SyncJobTrigger.LIFECYCLE);
-        verify(syncScheduler).syncWorkspaceNow(eq(5L), any(SyncExecutionHandle.class), eq(SyncJobType.INITIAL));
+        verify(syncScheduler).syncWorkspaceNow(eq(REF), any(SyncExecutionHandle.class), eq(SyncJobType.INITIAL));
         // Not cancelled → the job records its natural outcome, never CANCELLED.
         verify(handle, never()).reportCancelled();
     }
@@ -87,7 +90,7 @@ class OutlineConnectionStateListenerTest extends BaseUnitTest {
 
         listener.onActivated(new ConnectionLifecycleEvent.Activated(42L, 5L, IntegrationKind.OUTLINE));
 
-        verify(syncScheduler).syncWorkspaceNow(eq(5L), any(SyncExecutionHandle.class), eq(SyncJobType.INITIAL));
+        verify(syncScheduler).syncWorkspaceNow(eq(REF), any(SyncExecutionHandle.class), eq(SyncJobType.INITIAL));
         verify(handle).reportCancelled();
     }
 
@@ -109,7 +112,7 @@ class OutlineConnectionStateListenerTest extends BaseUnitTest {
                         listener.onActivated(new ConnectionLifecycleEvent.Activated(42L, 5L, IntegrationKind.OUTLINE)))
                 .doesNotThrowAnyException();
         verify(syncScheduler, never())
-                .syncWorkspaceNow(eq(5L), any(SyncExecutionHandle.class), eq(SyncJobType.INITIAL));
+                .syncWorkspaceNow(eq(REF), any(SyncExecutionHandle.class), eq(SyncJobType.INITIAL));
     }
 
     @Test
