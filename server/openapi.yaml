@@ -13416,7 +13416,7 @@ paths:
     delete:
       description: "Ends your own membership. Sync with GitHub or GitLab does not\
         \ bring it back; a workspace admin can, by giving you a role again. The last\
-        \ owner cannot leave."
+        \ owner whose account is active cannot leave."
       operationId: leaveWorkspace
       parameters:
       - description: Workspace slug
@@ -13436,7 +13436,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: You are the workspace's last owner
+          description: You are the workspace's last owner whose account is active
         "4XX":
           content:
             application/problem+json:

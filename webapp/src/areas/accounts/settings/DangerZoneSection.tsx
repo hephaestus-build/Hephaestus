@@ -217,7 +217,8 @@ function HandoverNotice({ workspaces }: { workspaces: SolelyOwnedWorkspace[] }) 
 			<AlertDescription>
 				<p>
 					After the deletion, nobody can delete it or change who owns it until an instance admin
-					appoints an owner. To hand it over yourself, first make another member an owner.
+					appoints an owner. To hand over an active workspace yourself, first make another member
+					who has signed in an owner.
 				</p>
 				<ul aria-label="Workspaces that only you own" className="list-disc pl-4">
 					{workspaces.map((workspace) => (
@@ -230,7 +231,7 @@ function HandoverNotice({ workspaces }: { workspaces: SolelyOwnedWorkspace[] }) 
 									Members of {workspace.name}
 								</Link>
 							) : (
-								workspace.name
+								`${workspace.name} (suspended)`
 							)}
 						</li>
 					))}

@@ -152,6 +152,7 @@ See the [elevated-access audit policy](/contributor/instance-admin#elevated-work
 
 A workspace can lose its last owner when that person deletes their account or when their person data is erased.
 Hephaestus never stops a deletion or an erasure because of ownership.
+If every signed-in user can [create workspaces](./github-integration#who-creates-the-workspace-of-an-installation), a new installation on a GitHub organization also creates a workspace without an owner.
 It asks an only owner to hand the workspace over before they delete their account, but they can skip that.
 An owner whose account is blocked, or who never signed in, does not count, because that person cannot act.
 Without an owner, nobody can delete the workspace, change owner-only settings, or make a member an owner.
@@ -171,7 +172,9 @@ If you unblock the account of an earlier owner later, that person is an owner ag
 
 You can appoint an owner in an active workspace and in a closed one.
 A closed workspace stays closed. Its new owner can have it erased. [A closed workspace](../user/workspace#a-closed-workspace) says when a new installation of the app reopens it.
+
 In a suspended workspace that is not closed, resume it first: select **Open administration** in its row, then select **Resume workspace**.
+If GitHub suspended the app installation, Hephaestus refuses that. Unsuspend the installation on GitHub first.
 
 ## Support shares
 

@@ -13,8 +13,8 @@ A **workspace admin** has powers only within one workspace.
   This differs from the per-workspace `admin` role, which comes from membership and never appears in the JWT.
   `SecurityUtils.isSuperAdmin()` reads `app_admin`.
   `WorkspaceContextFilter` grants an instance admin `WorkspaceRole.ADMIN` in **any active workspace, with or without membership**.
-  In a team workspace that is not active, that role covers the status paths.
-  It also covers the read of the workspace and its deletion.
+  In a team workspace that is not active, that role can read the workspace and change its status.
+  Its deletion and its erasure date need an owner.
   In a closed workspace, that role also covers the appointment of an owner, below.
   It grants `ADMIN`, never `OWNER`, because members grant ownership.
   It records that access: see [Elevated workspace access](#elevated-workspace-access).

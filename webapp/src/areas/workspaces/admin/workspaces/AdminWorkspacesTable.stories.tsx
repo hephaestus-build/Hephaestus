@@ -111,7 +111,7 @@ export const WithheldMemberCount = meta.story({
 /**
  * An account deletion removed the last owner of an active and of a closed workspace. The page counts
  * them, marks them, and offers the appointment of an owner. A suspended workspace that is not closed is
- * marked but offers no appointment, since one of its admins can resume it first.
+ * marked but offers no appointment, since it resumes first.
  */
 export const WithoutOwner = meta.story({
 	args: {

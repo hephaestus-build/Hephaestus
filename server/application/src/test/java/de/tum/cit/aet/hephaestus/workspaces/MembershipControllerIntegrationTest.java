@@ -1178,7 +1178,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .isEqualTo("https://docs.hephaestus.build/contributor/api-error-handling#workspace-owner-required")
                 .jsonPath("$.detail")
                 .isEqualTo(
-                        "Course needs an owner who can sign in. Make another member an owner first, or delete the workspace.");
+                        "Course needs an owner who can sign in. Make another member who has signed in an owner first, or delete the workspace.");
 
         Membership kept = workspaceMembershipService.getMembership(workspace.getId(), accountId(owner));
         assertThat(kept.getLeftAt()).isNull();

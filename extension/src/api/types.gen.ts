@@ -23295,7 +23295,7 @@ export type LeaveWorkspaceData = {
 
 export type LeaveWorkspaceErrors = {
 	/**
-	 * You are the workspace's last owner
+	 * You are the workspace's last owner whose account is active
 	 */
 	409: ProblemDetail;
 	/**

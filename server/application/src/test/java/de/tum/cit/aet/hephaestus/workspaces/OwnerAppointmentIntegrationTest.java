@@ -248,6 +248,7 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
         eraseOwnerMembership();
         closeWorkspace();
 
+        assertThat(adminView().closingAt()).isNotNull();
         assertThat(memberListStatus("mock-jwt-admin-" + instanceAdminId)).isEqualTo(200);
         appoint("mock-jwt-admin-" + instanceAdminId, memberId)
                 .expectStatus()
@@ -326,6 +327,8 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isEqualTo(before + 1.0);
 
         closeWorkspace();
+        assertThat(workspaceQueryService.countWithoutActiveOwner()).isEqualTo(before + 1);
+        jdbc.update("UPDATE workspace SET erase_after = now() + interval '30 days' WHERE id = ?", workspace.getId());
         assertThat(workspaceQueryService.countWithoutActiveOwner()).isEqualTo(before);
     }
 
@@ -339,6 +342,7 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isNotFound()
                 .expectBody(Void.class);
 
+        assertThat(memberListStatus("mock-jwt-admin-" + instanceAdminId)).isEqualTo(404);
         assertThat(role(memberId)).isEqualTo("MEMBER");
     }
 
@@ -424,6 +428,10 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private boolean hasOwner() {
+        return adminView().hasOwner();
+    }
+
+    private AdminWorkspaceViewDTO adminView() {
         return Objects.requireNonNull(webTestClient
                         .get()
                         .uri("/admin/workspaces")
@@ -437,7 +445,6 @@ class OwnerAppointmentIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .stream()
                 .filter(view -> view.workspaceSlug().equals(workspace.getWorkspaceSlug()))
                 .findFirst()
-                .orElseThrow()
-                .hasOwner();
+                .orElseThrow();
     }
 }

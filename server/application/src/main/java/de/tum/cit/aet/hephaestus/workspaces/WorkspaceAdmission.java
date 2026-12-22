@@ -26,7 +26,7 @@ public final class WorkspaceAdmission {
 
     /**
      * Whether an instance admin can give the workspace an owner. A closed one cannot resume, and only an owner can
-     * have it erased, so it admits the appointment too. A suspended one is resumed first. A personal space keeps its person.
+     * have it erased, so it admits the appointment too. A suspended one resumes first, by an admin or at GitHub. A personal space keeps its person.
      */
     public static boolean admitsOwnerAppointment(Workspace workspace) {
         return !workspace.isPersonal() && (serves(workspace) || workspace.getClosingAt() != null);

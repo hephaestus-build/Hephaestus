@@ -185,7 +185,7 @@ export const DeleteAsTheOnlyOwner = meta.story({
 			"/w/aet/admin/members",
 		);
 		// A suspended workspace opens no Members page.
-		await expect(dialog.getByText("Spring School")).toBeVisible();
+		await expect(dialog.getByText("Spring School (suspended)")).toBeVisible();
 		await expect(dialog.getAllByRole("link")).toHaveLength(1);
 		await userEvent.type(dialog.getByLabelText("Confirmation phrase"), "delete my account");
 		await userEvent.click(dialog.getByRole("button", { name: "Delete account" }));

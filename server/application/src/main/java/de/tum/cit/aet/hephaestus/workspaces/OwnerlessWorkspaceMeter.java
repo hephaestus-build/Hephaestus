@@ -17,8 +17,8 @@ import org.springframework.stereotype.Component;
  * account deletion, an erasure and a block each can remove the last active owner, and none of them waits for ownership.
  * The count reads the state, so no path that ends an ownership has to report it. Every replica measures.
  *
- * <p>A closed workspace is not in the count, because its erasure date passes without an owner. Only the admin list shows that it
- * has no active owner.
+ * <p>A closed workspace counts until it has an erasure date. Only an owner can set that date or delete the workspace, so without
+ * an owner its data stays.
  */
 @Component
 @ConditionalOnServerRole
@@ -36,7 +36,7 @@ class OwnerlessWorkspaceMeter {
     OwnerlessWorkspaceMeter(WorkspaceQueryService workspaces, MeterRegistry meterRegistry) {
         this.workspaces = workspaces;
         Gauge.builder(WorkspaceMetrics.WORKSPACE_OWNERLESS, ownerless, AtomicReference::get)
-                .description("Team workspaces, closed ones left out, that no active account owns")
+                .description("Team workspaces without an erasure date that no active account owns")
                 .register(meterRegistry);
     }
 
