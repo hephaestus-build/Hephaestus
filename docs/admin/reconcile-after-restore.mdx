@@ -49,8 +49,16 @@ A later send can still need a check, for example a reply to a Slack question fro
    - a change that resolves or reopens a review thread
    - the removal of a Hephaestus post from Slack, which waits only for a limited time.
 
-   If a Slack reply is missing, tell the person to ask again.
-   If feedback on the work is missing, request a new review.
+   Then do what applies:
+
+   - If a Slack reply is missing, tell the person to ask again.
+   - If feedback on the work is missing, request a new review.
+   - If a comment still shows feedback that was withdrawn, or old words, follow [Withdraw the comment in the web app](./remove-feedback-from-a-provider#withdraw-the-comment-in-the-web-app).
+     Its step 4 covers a comment that does not change.
+   - If a Slack channel shows **Activation failed**, its announcement was not posted.
+     In Slack, check that the Hephaestus app is in the channel, and add it if it is missing.
+     Then a workspace admin selects **Retry activation** on the channel.
+   - If a Slack channel shows **Not started**, no action is necessary. Hephaestus joins the channel when a workspace admin activates it.
 
 ### Stop the checks
 

@@ -734,7 +734,7 @@ Use this keep-until in step 3 of [Replay the default project end changes](#repla
    SQL
    ```
 
-4. The server Deployment has no `erasure-recovery` profile and no manifest mount.
+4. After step 8 of [Recover the live installation](./backup-restore#recover-the-live-installation), the new server Deployment has no `erasure-recovery` profile and no manifest mount.
 5. Each workspace with a `WORKSPACE` fact of `TEAM_WORK_END_CHANGED` has the default project end of its last such fact.
    Each team project with a `TEAM_PROJECT` fact has the end of its last such fact.
    A team project that the restore does not hold, or that is removed, has no end.
@@ -808,4 +808,21 @@ It does not quote the manifest or the identities.
 4. Delete the recovery Pod, so that the Deployment starts it again with the corrected manifest.
 5. Wait for the recovery Pod, as step 4 of the recovery start describes.
 
+If the correction needs another release or other chart values, do steps 1, 2 and 5 of [Return to normal operation](#return-to-normal-operation) before the Helm upgrade.
+Otherwise, the upgrade can fail with a conflict on the patched Deployment.
+Keep `server.stopped=true` in that upgrade, and then [start the server with the recovery profile](#start-the-server-with-the-recovery-profile) again.
+
 Do not remove the recovery profile to continue past the failure.
+
+### The recovery completes, but its Pod does not become ready
+
+The recovery Pod logs `person_data.recovery.completed` before it raises the restore barrier and turns on silent mode.
+If one of these two steps fails, neither takes effect, and the Pod stops with a startup error.
+No record names this failure.
+The log has no `restore.hold.raised` or `restore.hold.kept` record after the completed recovery.
+
+1. Keep the other servers stopped and external egress denied.
+2. Read the startup error of the Pod, and correct its cause.
+3. Delete the recovery Pod, so that the Deployment starts it again. The facts that it replayed do not replay again.
+4. Run the queries of step 7 of [Recover the live installation](./backup-restore#recover-the-live-installation).
+   Use their result, not the audit log. The audit log can show that silent mode was turned on by an attempt that failed.

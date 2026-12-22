@@ -1368,7 +1368,14 @@ After a **copy**, the 18 cluster is as the earlier release left it:
      pgbackrest --stanza=hephaestus stanza-upgrade
    ```
 
-3. If you found an erasure after the window, [reapply the erasures](./erasure-recovery).
+3. If you found an erasure after the window, [reapply the erasures](./erasure-recovery) before you open access.
+   It leaves the restore barrier up and silent mode on.
+   Continue with steps 8 to 14 of [Recover the live installation](./backup-restore#recover-the-live-installation) instead of step 4 here.
+
+   A release from `v1.0.0-rc.9` to `v1.0.0-rc.31` cannot run the recovery.
+   If you return to one of them, first upgrade to a release that is later than `v1.0.0-rc.31`.
+   Use `server.stopped=true`, `migration.enabled=true` and `postgresql.majorVersion=18`.
+   Then stay on that release, because the earlier release cannot use the migrated database.
 4. Apply the earlier release with `server.stopped=false` and the same values.
 
 The PostgreSQL 19 copy stays on the volume.
@@ -1432,6 +1439,8 @@ The way back is a new PostgreSQL 18 cluster and a restore of the final archive:
    Use the saved rows of your erasure check. Do not repeat that check on the empty database.
    The procedure keeps the empty database under another name and restores the final archive.
 6. If you found an erasure after the window, [reapply the erasures](./erasure-recovery) before you open access.
+   Step 3 after a copy says what the recovery leaves on, and which releases cannot run it.
+   After the recovery, continue with steps 8 to 14 of [Recover the live installation](./backup-restore#recover-the-live-installation) instead of step 7 here.
 7. Apply the earlier release with `server.stopped=false` and the values of step 4.
 
 The procedure retains the empty database as `heph_failed_<time>`.
