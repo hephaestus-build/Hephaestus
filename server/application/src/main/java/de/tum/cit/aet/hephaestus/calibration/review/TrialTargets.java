@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRefusal;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestRejected;
-import de.tum.cit.aet.hephaestus.reviews.review.TrialReads.Trial;
+import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews.Trial;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;

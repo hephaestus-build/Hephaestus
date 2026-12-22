@@ -175,8 +175,6 @@ mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository reads review
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.command.CardCommandRepository reads review of reviews x2
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponseRepository reads review of reviews x2
 mentor de.tum.cit.aet.hephaestus.mentor.review.DeliveredWorkFeedbackRepository reads review of reviews x2
-practices de.tum.cit.aet.hephaestus.practices.PracticeRepository reads review of reviews x1
-practices de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository reads review of reviews x4
 workspaces de.tum.cit.aet.hephaestus.workspaces.review.setup.ReviewSetupRepository reads review of reviews x1
 
 # Reviews owns review_item and has no read port for this use yet.
@@ -195,8 +193,6 @@ aimodels de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPermitRepository read
 mentor de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationToolResultCopyPersonDataStore reads review_job of reviews x1
 
 # Reviews owns review_practice and has no read port for this use yet.
-practices de.tum.cit.aet.hephaestus.practices.PracticeRepository reads review_practice of reviews x1
-practices de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository reads review_practice of reviews x4
 workspaces de.tum.cit.aet.hephaestus.workspaces.review.setup.ReviewSetupRepository reads review_practice of reviews x1
 
 # Workspaces owns review_setup and has no read port for this use yet.

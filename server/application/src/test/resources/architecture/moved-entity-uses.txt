@@ -13,7 +13,6 @@ de.tum.cit.aet.hephaestus.mentor.slack.sync.SlackDataSyncScheduler -> de.tum.cit
 de.tum.cit.aet.hephaestus.mentor.slack.thread.SlackThreadProjector -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1
 
 # Practices owns practices.model.Practice. Pass its id or a value instead of the row.
-de.tum.cit.aet.hephaestus.calibration.review.PracticeTrialService -> de.tum.cit.aet.hephaestus.practices.model.Practice x4
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate$GateReads -> de.tum.cit.aet.hephaestus.practices.model.Practice x2
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPublicHistory -> de.tum.cit.aet.hephaestus.practices.model.Practice x2
 de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackCompositionContextService -> de.tum.cit.aet.hephaestus.practices.model.Practice x1
@@ -31,7 +30,6 @@ de.tum.cit.aet.hephaestus.mentor.weeklydigest.WeeklyDigestFacts -> de.tum.cit.ae
 de.tum.cit.aet.hephaestus.mentor.weeklydigest.WeeklyDigestFacts$Row -> de.tum.cit.aet.hephaestus.practices.model.PracticeGroup x2
 
 # Practices owns practices.model.PracticeVersion. Pass its id or a value instead of the row.
-de.tum.cit.aet.hephaestus.calibration.review.PracticeTrialService -> de.tum.cit.aet.hephaestus.practices.model.PracticeVersion x8
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate -> de.tum.cit.aet.hephaestus.practices.model.PracticeVersion x1
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate$GateReads -> de.tum.cit.aet.hephaestus.practices.model.PracticeVersion x4
 de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackCompositionContextService -> de.tum.cit.aet.hephaestus.practices.model.PracticeVersion x1

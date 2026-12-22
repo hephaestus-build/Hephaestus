@@ -221,6 +221,39 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         """, nativeQuery = true)
     int clearExpiredTrialReports(long workspaceId, Instant cutoff);
 
+    interface TriedVersionRow {
+        long getVersionId();
+
+        @Nullable
+        UUID getRequesterTrialId();
+    }
+
+    @Query(value = """
+        SELECT p.practice_version_id AS "versionId",
+            (array_agg(r.id ORDER BY r.completed_at DESC, r.id DESC)
+              FILTER (WHERE r.requested_by_id = :requesterId))[1] AS "requesterTrialId"
+        FROM review r JOIN review_practice p ON p.workspace_id = r.workspace_id AND p.review_id = r.id
+        WHERE r.workspace_id = :workspaceId AND r.origin = 'TRIAL' AND r.status = 'COMPLETE' AND p.status = 'DONE'
+          AND p.practice_version_id IN (:versionIds)
+        GROUP BY p.practice_version_id
+        """, nativeQuery = true)
+    List<TriedVersionRow> versionsWithFinishedTrial(long workspaceId, Collection<Long> versionIds, long requesterId);
+
+    @Query(value = """
+        SELECT EXISTS (SELECT 1 FROM review r
+            JOIN review_practice p ON p.workspace_id = r.workspace_id AND p.review_id = r.id
+            WHERE r.workspace_id = :workspaceId AND r.origin = 'TRIAL' AND p.status = 'DONE'
+              AND p.practice_version_id IN (:versionIds))
+        """, nativeQuery = true)
+    boolean existsTrialRunToTheEnd(long workspaceId, Collection<Long> versionIds);
+
+    @Modifying
+    @Query(value = """
+        DELETE FROM review WHERE workspace_id = :workspaceId AND origin = 'TRIAL' AND id IN (
+            SELECT review_id FROM review_practice WHERE workspace_id = :workspaceId AND practice_id = :practiceId)
+        """, nativeQuery = true)
+    void deleteTrialsOf(long workspaceId, long practiceId);
+
     // A call counts its measured cost, or its upper bound while it has no price (agentruns.usage
     // LlmUsageEventRepository.SPEND); a review with a call of neither has no known cost.
     @Query(value = """

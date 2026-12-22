@@ -13,7 +13,6 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -75,13 +74,4 @@ public interface PracticeRepository extends JpaRepository<Practice, Long> {
     /** The practices of a workspace that one source edits. Spring Data would read {@code EditedIn} as an IN clause. */
     @Query("SELECT p FROM Practice p WHERE p.workspace.id = :workspaceId AND p.editedIn = :editedIn")
     List<Practice> findEditedIn(@Param("workspaceId") Long workspaceId, @Param("editedIn") PracticeEditedIn editedIn);
-
-    /** Deletes the trials of a practice, so that a draft practice can go: trials are all that refer to a draft. */
-    @Modifying
-    @Query(
-            value = "DELETE FROM review WHERE workspace_id = :workspaceId AND origin = 'TRIAL' AND id IN ("
-                    + "SELECT review_id FROM review_practice WHERE workspace_id = :workspaceId"
-                    + " AND practice_id = :practiceId)",
-            nativeQuery = true)
-    void deleteTrialsOf(long workspaceId, long practiceId);
 }

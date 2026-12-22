@@ -19,16 +19,15 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.web.LabelDTO;
 import de.tum.cit.aet.hephaestus.platform.web.MentoringCopy;
-import de.tum.cit.aet.hephaestus.practices.PracticeDrafts;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeVersions;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRefusal;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestRejected;
-import de.tum.cit.aet.hephaestus.reviews.review.TrialReads;
-import de.tum.cit.aet.hephaestus.reviews.review.TrialReads.Trial;
-import de.tum.cit.aet.hephaestus.reviews.review.TrialReads.TrialItem;
-import de.tum.cit.aet.hephaestus.reviews.review.TrialReads.TrialPractice;
+import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews;
+import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews.Trial;
+import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews.TrialItem;
+import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews.TrialPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
@@ -36,7 +35,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
-import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.framework.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemCaptureProblemAdvice;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
@@ -73,18 +71,16 @@ class PracticeTrialServiceTest {
     private static final ItemCaptureProblemAdvice ADVICE = new ItemCaptureProblemAdvice(new SimpleMeterRegistry());
 
     private final ProductItemQuery items = mock(ProductItemQuery.class);
-    private final PracticeDrafts drafts = mock(PracticeDrafts.class);
     private final ReviewService reviews = mock(ReviewService.class);
     private final TrialTargets targets = mock(TrialTargets.class);
-    private final PracticeVersionRepository versions = mock(PracticeVersionRepository.class);
-    private final TrialReads trials = mock(TrialReads.class);
+    private final PracticeVersions versions = mock(PracticeVersions.class);
+    private final TrialReviews trials = mock(TrialReviews.class);
     private final MemberAiPreferences preferences = mock(MemberAiPreferences.class);
     private final PracticeTrialService service = serviceWith(targets);
 
     private PracticeTrialService serviceWith(TrialTargets trialTargets) {
         return new PracticeTrialService(
                 items,
-                drafts,
                 versions,
                 reviews,
                 trials,
@@ -97,9 +93,7 @@ class PracticeTrialServiceTest {
 
     @BeforeEach
     void setUp() {
-        var practice = new Practice();
-        practice.setId(7L);
-        when(drafts.find(WORKSPACE, "cup-return")).thenReturn(Optional.of(practice));
+        when(versions.practiceId(WORKSPACE, "cup-return")).thenReturn(Optional.of(7L));
         when(items.require(WORKSPACE, ITEM))
                 .thenReturn(new ItemRef(WORKSPACE, ITEM, new ItemKind("team.board"), 9L, null, null));
     }
@@ -129,7 +123,7 @@ class PracticeTrialServiceTest {
         assertThat(loaded.withheldReason()).isNull();
         var order = inOrder(trials, versions);
         order.verify(trials).practices(WORKSPACE, TRIAL);
-        order.verify(versions).findByIdAndWorkspaceId(11L, WORKSPACE);
+        order.verify(versions).find(WORKSPACE, 11L);
         order.verify(trials).items(WORKSPACE, TRIAL);
         verify(targets, never()).readEndedVersion(WORKSPACE, trial);
     }
@@ -226,14 +220,11 @@ class PracticeTrialServiceTest {
     }
 
     private void givenPracticeVersion() {
-        var version =
-                TestEntities.practiceVersion(11L, 1, JsonNodeFactory.instance.objectNode(), "v6:" + "0".repeat(64));
-        var practice = version.getPractice();
-        practice.setSlug("cup-return");
-        practice.setCurrentVersion(version);
+        var version = new PracticeVersions.VersionFacts(
+                11L, 1, "cup-return", PracticeState.DRAFT, true, JsonNodeFactory.instance.objectNode());
         when(trials.practices(WORKSPACE, TRIAL))
                 .thenReturn(List.of(new TrialPractice(7L, 11L), new TrialPractice(8L, 12L)));
-        when(versions.findByIdAndWorkspaceId(11L, WORKSPACE)).thenReturn(Optional.of(version));
+        when(versions.find(WORKSPACE, 11L)).thenReturn(Optional.of(version));
     }
 
     /** The team item source refuses every pin with ITEM_REMOVED, so a version that ended in between reads as ended. */

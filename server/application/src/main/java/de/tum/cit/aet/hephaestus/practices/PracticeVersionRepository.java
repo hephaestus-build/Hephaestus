@@ -6,7 +6,6 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -105,16 +104,6 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
             """, nativeQuery = true)
     void bringBackProposal(long workspaceId, long versionId);
 
-    String FINISHED_TRIAL = """
-            FROM review r JOIN review_practice rp ON rp.workspace_id = r.workspace_id AND rp.review_id = r.id
-            WHERE r.workspace_id = :workspaceId AND r.origin = 'TRIAL' AND r.status = 'COMPLETE' AND rp.status = 'DONE'
-            """;
-
-    @Query(
-            value = "SELECT EXISTS (SELECT 1 " + FINISHED_TRIAL + " AND rp.practice_version_id = :versionId)",
-            nativeQuery = true)
-    boolean hasFinishedTrial(long workspaceId, long versionId);
-
     interface Proposal {
         String getSlug();
 
@@ -127,46 +116,18 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
         int getNumber();
 
         long getCurrentId();
-
-        boolean getTried();
-
-        @Nullable
-        UUID getOwnTrialId();
     }
 
-    /** Only the requester can open a trial. Other admins can see that the version ran. */
     @Query(value = """
             SELECT p.slug, p.state, CAST(v.definition AS text) AS definition, v.id AS "versionId", v.number,
-                p.current_version_id AS "currentId", trial.id IS NOT NULL AS tried,
-                CASE WHEN trial.requested_by_id = :accountId THEN trial.id END AS "ownTrialId"
+                p.current_version_id AS "currentId"
             FROM practice p JOIN practice_version v ON v.practice_id = p.id AND v.workspace_id = p.workspace_id
             JOIN practice_version live ON live.workspace_id = p.workspace_id AND live.id = p.current_version_id
-            LEFT JOIN LATERAL (
-                SELECT r.id, r.requested_by_id
-            """ + FINISHED_TRIAL + """
-                AND rp.practice_version_id = v.id
-                ORDER BY (r.requested_by_id = :accountId) DESC NULLS LAST, r.completed_at DESC, r.id DESC LIMIT 1
-            ) trial ON true
             WHERE p.workspace_id = :workspaceId AND p.edited_in = 'HEPHAESTUS'
               AND ((p.state = 'DRAFT' AND v.id = p.current_version_id)
                 OR (p.state = 'ACTIVE' AND v.tried AND v.dismissed_at IS NULL
                     AND v.definition <> live.definition))
             ORDER BY p.slug, v.number DESC
             """, nativeQuery = true)
-    List<Proposal> proposals(long workspaceId, long accountId);
-
-    /**
-     * Whether a trial of the practice ran a version with this review digest to the end (ADR 0118 decision 5). A trial
-     * whose run produced a candidate is done and counts, also when admission refused that candidate. A trial that is
-     * still running, failed, or was withheld before it produced a candidate tried nothing.
-     */
-    @Query(value = """
-                    SELECT EXISTS (
-                        SELECT 1 FROM review r
-                        JOIN review_practice rp ON rp.workspace_id = r.workspace_id AND rp.review_id = r.id
-                        JOIN practice_version v ON v.workspace_id = rp.workspace_id AND v.id = rp.practice_version_id
-                        WHERE r.workspace_id = :workspaceId AND r.origin = 'TRIAL' AND rp.practice_id = :practiceId
-                          AND rp.status = 'DONE' AND v.review_digest = :reviewDigest)
-                    """, nativeQuery = true)
-    boolean existsTrialWithDigest(long workspaceId, long practiceId, String reviewDigest);
+    List<Proposal> proposals(long workspaceId);
 }

@@ -11,10 +11,10 @@ import de.tum.cit.aet.hephaestus.practices.GroupAttributes;
 import de.tum.cit.aet.hephaestus.practices.PracticeDraftService;
 import de.tum.cit.aet.hephaestus.practices.PracticeFiles;
 import de.tum.cit.aet.hephaestus.practices.PracticeGroupService;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
 import de.tum.cit.aet.hephaestus.practices.mcp.AdoptCatalogGroupTool;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeTrials;
 import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
@@ -106,7 +106,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     private PracticeDraftService drafts;
 
     @Autowired
-    private PracticeVersionRepository versions;
+    private PracticeTrials history;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -574,12 +574,11 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(text(refused)).contains("TRIAL_REQUIRED", "try_practice");
         assertThat(practiceState(workspace, "mcp-listed")).isEqualTo("DRAFT");
         var trial = finishTrial(first.path("versionId").asString());
-        var own = versions.proposals(workspace.getId(), accountId).getFirst();
-        assertThat(own.getTried()).isTrue();
-        assertThat(own.getOwnTrialId()).isEqualTo(trial);
-        var another = versions.proposals(workspace.getId(), accountId + 1).getFirst();
-        assertThat(another.getTried()).isTrue();
-        assertThat(another.getOwnTrialId()).isNull();
+        long triedVersion = Long.parseLong(first.path("versionId").asString());
+        assertThat(history.finished(workspace.getId(), Set.of(triedVersion), accountId))
+                .containsExactly(Map.entry(triedVersion, new PracticeTrials.FinishedTrial(trial)));
+        assertThat(history.finished(workspace.getId(), Set.of(triedVersion), accountId + 1))
+                .containsExactly(Map.entry(triedVersion, new PracticeTrials.FinishedTrial(null)));
         JsonNode used = structured(call(writeToken, "put_practice_in_use", Map.of("slug", "mcp-listed")));
         assertThat(used.path("state").asString()).isEqualTo("ACTIVE");
         assertThat(used.path("feedbackMode").asString()).isEqualTo("OFF");

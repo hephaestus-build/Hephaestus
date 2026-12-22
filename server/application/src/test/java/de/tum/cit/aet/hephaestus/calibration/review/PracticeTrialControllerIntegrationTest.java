@@ -12,13 +12,14 @@ import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialAnswerCitationDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialQuestionAnswerDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeTrials;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileOverviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.review.TrialReads;
+import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.QuestionAnswer;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
@@ -79,6 +80,9 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     PracticeTrialService trials;
+
+    @Autowired
+    PracticeTrials history;
 
     @Autowired
     AccountRepository accounts;
@@ -211,6 +215,54 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldCountACompletedTrialAfterItsReportExpired() {
+        long workspace = scenario.workspace().getId();
+        long version =
+                Objects.requireNonNull(scenario.practice().getCurrentVersion().getId());
+        long requester = Objects.requireNonNull(scenario.account().getId());
+        var tried = endedTrial(Instant.now().minus(Duration.ofDays(40)));
+        assertThat(history.finished(workspace, Set.of(version), requester)).isEmpty();
+        assertThat(history.ranToTheEnd(workspace, Set.of(version))).isFalse();
+        jdbc.update("UPDATE review_practice SET status='DONE' WHERE review_id=?", tried);
+
+        ScheduledLocks.free(jdbc, ResultRetentionService.class, "purge");
+        retention.purge();
+
+        assertThat(jdbc.queryForObject("SELECT report IS NULL FROM review WHERE id=?", Boolean.class, tried))
+                .isTrue();
+        assertThat(history.finished(workspace, Set.of(version), requester))
+                .containsExactly(Map.entry(version, new PracticeTrials.FinishedTrial(tried)));
+        assertThat(history.ranToTheEnd(workspace, Set.of(version))).isTrue();
+        // Another admin sees that the version ran, and never whose trial it was.
+        assertThat(history.finished(workspace, Set.of(version), requester + 1))
+                .containsExactly(Map.entry(version, new PracticeTrials.FinishedTrial(null)));
+        long other = data.inAnotherWorkspace(scenario).workspace().getId();
+        assertThat(history.finished(other, Set.of(version), requester)).isEmpty();
+        assertThat(history.ranToTheEnd(other, Set.of(version))).isFalse();
+    }
+
+    @Test
+    void shouldNameTheRequestersLatestTrialAndCountNoRequestedReview() {
+        long workspace = scenario.workspace().getId();
+        long version =
+                Objects.requireNonNull(scenario.practice().getCurrentVersion().getId());
+        long requester = Objects.requireNonNull(scenario.account().getId());
+        var requested =
+                admissions.pending(scenario, Instant.now(), null).review().getId();
+        jdbc.update("UPDATE review SET status='COMPLETE',completed_at=now() WHERE id=?", requested);
+        jdbc.update("UPDATE review_practice SET status='DONE' WHERE review_id=?", requested);
+        assertThat(history.finished(workspace, Set.of(version), requester)).isEmpty();
+        assertThat(history.ranToTheEnd(workspace, Set.of(version))).isFalse();
+
+        var latest = endedTrial(Instant.now().minus(Duration.ofDays(2)));
+        var earlier = endedTrial(Instant.now().minus(Duration.ofDays(5)));
+        jdbc.update("UPDATE review_practice SET status='DONE' WHERE review_id IN (?,?)", latest, earlier);
+
+        assertThat(history.finished(workspace, Set.of(version), requester))
+                .containsExactly(Map.entry(version, new PracticeTrials.FinishedTrial(latest)));
+    }
+
+    @Test
     void shouldReadTheAnswersOfATrialAndNoneFromAReportOfTheFirstVersion() {
         var first = endedTrial(Instant.now().minus(Duration.ofDays(1)));
         assertThat(getTrial(first).questions()).isEmpty();
@@ -282,7 +334,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReadTheOrderedTrialRowsOnlyInTheirWorkspace(@Autowired TrialReads reads) {
+    void shouldReadTheOrderedTrialRowsOnlyInTheirWorkspace(@Autowired TrialReviews reads) {
         long workspace = scenario.workspace().getId();
         long other = data.inAnotherWorkspace(scenario).workspace().getId();
         var pending = admissions.pending(
@@ -298,13 +350,13 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(scenario.account().getId());
         var practices = reads.practices(workspace, id);
         assertThat(practices)
-                .extracting(TrialReads.TrialPractice::practiceId)
+                .extracting(TrialReviews.TrialPractice::practiceId)
                 .hasSize(2)
                 .isSorted();
         assertThat(practices.getFirst().practiceId())
                 .isEqualTo(scenario.practice().getId());
         assertThat(reads.items(workspace, id))
-                .extracting(TrialReads.TrialItem::state)
+                .extracting(TrialReviews.TrialItem::state)
                 .containsExactly(ReviewItemState.LISTED, ReviewItemState.WITHHELD);
 
         assertThat(reads.find(other, id)).isEmpty();

@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.practices.dto.PracticeSyncStatus;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeEditedIn;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeTrials;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
@@ -61,6 +62,7 @@ class PracticeRepositorySync {
     private final PracticeGroupRepository groups;
     private final PracticeVersionService versions;
     private final PracticeVersionRepository versionRows;
+    private final PracticeTrials trials;
     private final SourceContractPins pins;
     private final WorkspaceQueries workspaces;
     private final JsonMapper mapper;
@@ -165,9 +167,12 @@ class PracticeRepositorySync {
      */
     private PracticeSyncResultDTO changed(
             WorkspaceContext ctx, String slug, PracticeSyncStatus status, Practice practice) {
-        var untried = !versionRows.existsTrialWithDigest(
-                ctx.id(), practice.getId(), practice.getCurrentVersion().getReviewDigest());
-        return new PracticeSyncResultDTO(slug, status, List.of(), untried);
+        var digest = practice.getCurrentVersion().getReviewDigest();
+        var sameDefinition = versionRows.findReviewDigests(ctx.id(), List.of(practice.getId())).stream()
+                .filter(version -> digest.equals(version.reviewDigest()))
+                .map(PracticeVersionRepository.ReviewDigestRow::versionId)
+                .collect(Collectors.toSet());
+        return new PracticeSyncResultDTO(slug, status, List.of(), !trials.ranToTheEnd(ctx.id(), sameDefinition));
     }
 
     /**

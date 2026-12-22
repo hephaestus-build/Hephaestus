@@ -12,12 +12,11 @@ import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialProblemDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialQuestionAnswerDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.PracticeDrafts;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeVersions;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRefusal;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestRejected;
-import de.tum.cit.aet.hephaestus.reviews.review.TrialReads;
+import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.QuestionAnswer;
 import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
@@ -64,10 +63,9 @@ public class PracticeTrialService {
             .collect(Collectors.toUnmodifiableSet());
 
     private final ProductItemQuery items;
-    private final PracticeDrafts drafts;
-    private final PracticeVersionRepository versions;
+    private final PracticeVersions versions;
     private final ReviewService reviews;
-    private final TrialReads trials;
+    private final TrialReviews trials;
     private final WorkspaceAdminAssurance adminAssurance;
     private final TrialTargets targets;
     private final MemberAiPreferences preferences;
@@ -82,7 +80,7 @@ public class PracticeTrialService {
     public UUID start(long workspaceId, StartTrialRequestDTO request, long accountId) {
         adminAssurance.require(true);
         // A draft practice exists to be tried, so the trial reads drafts too.
-        var practice = drafts.find(workspaceId, request.practiceSlug())
+        long practice = versions.practiceId(workspaceId, request.practiceSlug())
                 .orElseThrow(() -> new EntityNotFoundException("Practice", request.practiceSlug()));
         var item = item(workspaceId, request);
         var trial = ReviewRequest.builder()
@@ -91,7 +89,7 @@ public class PracticeTrialService {
                 .kind(ReviewKind.ITEM)
                 .origin(ReviewOrigin.TRIAL)
                 .requestedById(accountId)
-                .practiceIds(List.of(practice.getId()))
+                .practiceIds(List.of(practice))
                 .practiceVersionId(
                         request.practiceVersionId() == null ? null : Long.parseLong(request.practiceVersionId()));
         boolean submitted = targets.target(workspaceId, accountId, item, request.versionId(), trial);
@@ -120,8 +118,7 @@ public class PracticeTrialService {
                 .filter(found -> Objects.equals(found.requestedById(), accountId))
                 .orElseThrow(() -> new EntityNotFoundException("Trial", trialId.toString()));
         var assignment = trials.practices(workspaceId, trialId).getFirst();
-        var version = versions.findByIdAndWorkspaceId(
-                        Objects.requireNonNull(assignment.practiceVersionId()), workspaceId)
+        var version = versions.find(workspaceId, Objects.requireNonNull(assignment.practiceVersionId()))
                 .orElseThrow();
         // Person erasure can remove the membership; the trial then reads as one whose report was cleared.
         var member = trials.items(workspaceId, trialId).stream().findFirst().orElse(null);
@@ -141,13 +138,11 @@ public class PracticeTrialService {
                 review.id(),
                 review.status(),
                 review.stopReason(),
-                version.getPractice().getSlug(),
-                String.valueOf(version.getId()),
-                version.getNumber(),
-                version.getPractice().getState(),
-                Objects.equals(
-                        version.getId(),
-                        version.getPractice().getCurrentVersion().getId()),
+                version.practiceSlug(),
+                String.valueOf(version.id()),
+                version.number(),
+                version.practiceState(),
+                version.current(),
                 String.valueOf(review.itemId()),
                 review.itemVersion(),
                 review.createdAt(),
@@ -157,7 +152,7 @@ public class PracticeTrialService {
                 outcomeRemoved,
                 report == null
                         ? List.of()
-                        : answers(report.answersOf(assignment.practiceId(), review.itemId()), version.getDefinition()));
+                        : answers(report.answersOf(assignment.practiceId(), review.itemId()), version.definition()));
         return withTeamRule(trial, teamWork, mayReadTeam);
     }
 
