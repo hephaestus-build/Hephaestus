@@ -67,7 +67,7 @@ class GitHubInstallationRecheckTest extends BaseUnitTest {
 
         assertThatThrownBy(this::activated).isInstanceOf(UncheckedIOException.class);
 
-        verifyNoInteractions(work, binding);
+        verifyNoInteractions(work, binding, transactions);
     }
 
     @Test
