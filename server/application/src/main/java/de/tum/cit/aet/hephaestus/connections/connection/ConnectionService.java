@@ -18,7 +18,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class ConnectionService {
     private final ConnectionRepository connectionRepository;
     private final CredentialReader credentialReader;
-    private final ActiveScmConnections activeScm;
 
     @Transactional(readOnly = true)
     public Optional<Connection> findActive(long workspaceId, IntegrationKind kind) {
@@ -42,33 +41,6 @@ public class ConnectionService {
             ids.addAll(connectionRepository.findWorkspaceIdsByKindAndState(kind, state));
         }
         return ids;
-    }
-
-    /**
-     * Kind of the workspace's SCM Connection. The invariant is "one workspace, one
-     * SCM provider" — if both ACTIVE rows exist that's corrupt data and we fail loud.
-     */
-    @Transactional(readOnly = true)
-    public Optional<IntegrationKind> findActiveProviderKind(long workspaceId) {
-        return activeScm.kind(workspaceId);
-    }
-
-    @Transactional(readOnly = true)
-    public Optional<ConnectionConfig.GitHubAppConfig> findActiveGitHubAppConfig(long workspaceId) {
-        return connectionRepository
-                .findActive(workspaceId, IntegrationKind.GITHUB)
-                .map(Connection::getConfig)
-                .filter(c -> c instanceof ConnectionConfig.GitHubAppConfig)
-                .map(c -> (ConnectionConfig.GitHubAppConfig) c);
-    }
-
-    @Transactional(readOnly = true)
-    public Optional<ConnectionConfig.GitHubPatConfig> findActiveGitHubPatConfig(long workspaceId) {
-        return connectionRepository
-                .findActive(workspaceId, IntegrationKind.GITHUB)
-                .map(Connection::getConfig)
-                .filter(c -> c instanceof ConnectionConfig.GitHubPatConfig)
-                .map(c -> (ConnectionConfig.GitHubPatConfig) c);
     }
 
     @Transactional(readOnly = true)

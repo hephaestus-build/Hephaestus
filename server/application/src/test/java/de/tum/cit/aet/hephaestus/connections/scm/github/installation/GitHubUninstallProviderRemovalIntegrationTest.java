@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerTok
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveScmConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -30,7 +29,6 @@ import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineWebhookSubscription;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
-import de.tum.cit.aet.hephaestus.connections.scm.WorkspaceInstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubRestApi;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppInstallations;
 import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppTokenService;
@@ -46,7 +44,6 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolationException;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaceErasure;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -405,16 +402,14 @@ class GitHubUninstallProviderRemovalIntegrationTest extends BaseIntegrationTest 
     }
 
     private GitHubClosedWorkspaceErasure erasure() {
-        var tokens = new WorkspaceInstallationTokenProvider(
-                mock(ActiveWorkspaceIds.class), mock(ActiveScmConnections.class), appTokens);
         var asked = new GitHubAppInstallations(appTokens, WebClient.builder(), GitHubRestApi.BASE_URL);
         return new GitHubClosedWorkspaceErasure(
-                closedWorkspaces, connectionQueries, tokens, asked, organizationService);
+                closedWorkspaces, connectionQueries, appTokens, asked, organizationService);
     }
 
     /** GitHub answers that the installation is deleted, and that the account has no installation. */
     private void appIsGone(Workspace workspace, long installationId) {
-        when(appTokens.isConfigured()).thenReturn(true);
+        when(appTokens.isAppConfigured()).thenReturn(true);
         when(appTokens.installation(installationId)).thenThrow(new InstallationNotFoundException(installationId));
         when(appTokens.installedOnAccount(accountId(workspace))).thenReturn(false);
     }

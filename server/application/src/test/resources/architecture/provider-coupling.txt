@@ -91,8 +91,6 @@ de/tum/cit/aet/hephaestus/work/evidence/EvidenceCollection.java scm.review x4
 de/tum/cit/aet/hephaestus/work/evidence/SourceFingerprint.java scm.pull x3
 de/tum/cit/aet/hephaestus/work/evidence/SourceFingerprint.java scm.repository x1
 de/tum/cit/aet/hephaestus/work/evidence/SourceKind.java scm.pull x1
-de/tum/cit/aet/hephaestus/connections/connection/ActiveScmConnections.java GITHUB x1
-de/tum/cit/aet/hephaestus/connections/connection/ActiveScmConnections.java GITLAB x1
 de/tum/cit/aet/hephaestus/connections/connection/Connection.java FIGMA x1 | Check that the stored config matches the provider discriminator.
 de/tum/cit/aet/hephaestus/connections/connection/Connection.java GITHUB x3
 de/tum/cit/aet/hephaestus/connections/connection/Connection.java GITLAB x1
@@ -110,7 +108,6 @@ de/tum/cit/aet/hephaestus/connections/connection/ConnectionPurgeContributor.java
 de/tum/cit/aet/hephaestus/connections/connection/ConnectionRepository.java GITHUB x3
 de/tum/cit/aet/hephaestus/connections/connection/ConnectionRepository.java GITLAB x2
 de/tum/cit/aet/hephaestus/connections/connection/ConnectionRepository.java OUTLINE x2
-de/tum/cit/aet/hephaestus/connections/connection/ConnectionService.java GITHUB x2
 de/tum/cit/aet/hephaestus/connections/connection/ConnectionService.java GITLAB x1
 de/tum/cit/aet/hephaestus/connections/connection/CredentialReader.java SLACK x2
 de/tum/cit/aet/hephaestus/accounts/identity/IdentityProvider.java OUTLINE x1
@@ -120,8 +117,6 @@ de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java GITLAB
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java OUTLINE x2
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java SLACK x2
 de/tum/cit/aet/hephaestus/integration/core/connection/OutlineOriginBackfillChange.java OUTLINE x2
-de/tum/cit/aet/hephaestus/connections/connection/WorkspaceConnectionSummariesAdapter.java GITHUB x1 | Moved from ConnectionMetadataQuery: the workspace page summary reads the source connection.
-de/tum/cit/aet/hephaestus/connections/connection/WorkspaceConnectionSummariesAdapter.java GITLAB x1 | Moved from ConnectionMetadataQuery: the workspace page summary reads the source connection.
 de/tum/cit/aet/hephaestus/connections/connection/WorkspaceEventSubscriptions.java FIGMA x2 | A member grant supplies no workspace event subscription.
 de/tum/cit/aet/hephaestus/connections/connection/WorkspaceEventSubscriptions.java GITHUB x3 | Moved from workspace.adapter: Connections routes each provider event to its connections.
 de/tum/cit/aet/hephaestus/connections/connection/WorkspaceEventSubscriptions.java GITLAB x2 | Moved from workspace.adapter: Connections routes each provider event to its connections.
@@ -129,11 +124,6 @@ de/tum/cit/aet/hephaestus/connections/connection/WorkspaceEventSubscriptions.jav
 de/tum/cit/aet/hephaestus/connections/connection/WorkspaceEventSubscriptions.java SLACK x2 | Moved from workspace.adapter: Connections routes each provider event to its connections.
 de/tum/cit/aet/hephaestus/connections/connection/WorkspaceLinkableConnectionsAdapter.java OUTLINE x1 | Moved from WorkspaceOnboardingLinks: only Slack and Outline connections take an account link.
 de/tum/cit/aet/hephaestus/connections/connection/WorkspaceLinkableConnectionsAdapter.java SLACK x1 | Moved from WorkspaceOnboardingLinks: only Slack and Outline connections take an account link.
-de/tum/cit/aet/hephaestus/connections/connection/WorkspaceSourceConnectionAdapter.java FIGMA x1 | Moved from WorkspaceActivationService: the exhaustive switch names the non-SCM kinds.
-de/tum/cit/aet/hephaestus/connections/connection/WorkspaceSourceConnectionAdapter.java GITHUB x5 | Moved from the workspace services: the source connection status reads the SCM connections.
-de/tum/cit/aet/hephaestus/connections/connection/WorkspaceSourceConnectionAdapter.java GITLAB x5 | Moved from the workspace services: the source connection status reads the SCM connections.
-de/tum/cit/aet/hephaestus/connections/connection/WorkspaceSourceConnectionAdapter.java OUTLINE x1 | Moved from WorkspaceActivationService: the exhaustive switch names the non-SCM kinds.
-de/tum/cit/aet/hephaestus/connections/connection/WorkspaceSourceConnectionAdapter.java SLACK x1 | Moved from WorkspaceActivationService: the exhaustive switch names the non-SCM kinds.
 de/tum/cit/aet/hephaestus/connections/connection/GitLabWorkspaceInstance.java GITLAB x1
 de/tum/cit/aet/hephaestus/connections/repair/ProviderOAuthExchangeRepairs.java SLACK x5
 de/tum/cit/aet/hephaestus/connections/repair/ProviderResourceRepairDispatcher.java GITHUB x1
@@ -210,8 +200,6 @@ de/tum/cit/aet/hephaestus/mentor/spi/FeedbackLocation.java GITHUB x1
 de/tum/cit/aet/hephaestus/mentor/spi/FeedbackLocation.java GITLAB x1
 de/tum/cit/aet/hephaestus/reviews/adapter/UsageReleaseRepository.java scm.pull_request x1
 de/tum/cit/aet/hephaestus/operations/productfeedback/GitHubLogins.java GITHUB x1
-de/tum/cit/aet/hephaestus/work/workspace/SyncTargetFactory.java GITHUB x1
-de/tum/cit/aet/hephaestus/work/workspace/SyncTargetFactory.java GITLAB x1
 de/tum/cit/aet/hephaestus/workspaces/WorkspaceActivationService.java GITHUB x1
 de/tum/cit/aet/hephaestus/workspaces/WorkspaceQueryService.java GITHUB x1
 de/tum/cit/aet/hephaestus/workspaces/WorkspaceQueryService.java GITLAB x1

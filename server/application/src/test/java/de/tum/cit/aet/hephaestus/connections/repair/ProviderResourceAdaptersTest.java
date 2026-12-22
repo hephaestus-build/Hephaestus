@@ -54,8 +54,8 @@ class ProviderResourceAdaptersTest {
     @Test
     void githubTreatsAcceptanceAsUncertainAndKeepsTheCapturedAppIdentity() {
         GitHubAppTokenService app = mock(GitHubAppTokenService.class);
-        when(app.getConfiguredAppId()).thenReturn(77L);
-        when(app.isConfigured()).thenReturn(true);
+        when(app.appId()).thenReturn(77L);
+        when(app.isAppConfigured()).thenReturn(true);
         var adapter = new GitHubResourceAdapter(app);
         var config = new ConnectionConfig.GitHubAppConfig(42L, 77L, "org", "https://github.com", Set.of());
         Resource target = HeldProviderResources.of(
@@ -64,7 +64,7 @@ class ProviderResourceAdaptersTest {
         assertThat(adapter.remove(target, null, () -> true)).isEqualTo(Removal.AWAITING_CONFIRMATION);
         verify(app).installation(42L);
         verify(app).deleteInstallation(42L);
-        when(app.getConfiguredAppId()).thenReturn(88L);
+        when(app.appId()).thenReturn(88L);
         assertThat(adapter.remove(target, null, () -> true)).isEqualTo(Removal.NEEDS_AUTHORIZATION);
         assertThat(target.parentId()).isEqualTo("77");
         assertThat(HeldProviderResources.of(
@@ -78,8 +78,8 @@ class ProviderResourceAdaptersTest {
     @Test
     void githubNeverDeletesAfterAnUnreadableInstallationOrARevokedDispatchPermit() {
         GitHubAppTokenService app = mock(GitHubAppTokenService.class);
-        when(app.getConfiguredAppId()).thenReturn(77L);
-        when(app.isConfigured()).thenReturn(true);
+        when(app.appId()).thenReturn(77L);
+        when(app.isAppConfigured()).thenReturn(true);
         Resource target =
                 new Resource(IntegrationKind.GITHUB, "https://github.com", ResourceType.INSTALLATION, "77", "42", null);
         var adapter = new GitHubResourceAdapter(app);
@@ -92,8 +92,8 @@ class ProviderResourceAdaptersTest {
     @Test
     void shouldVerifyAbsenceThroughTheAuthenticatedAppScope() {
         GitHubAppTokenService app = mock(GitHubAppTokenService.class);
-        when(app.isConfigured()).thenReturn(true);
-        when(app.getConfiguredAppId()).thenReturn(77L);
+        when(app.isAppConfigured()).thenReturn(true);
+        when(app.appId()).thenReturn(77L);
         when(app.installation(42L)).thenThrow(new InstallationNotFoundException(42L));
         var target =
                 new Resource(IntegrationKind.GITHUB, "https://github.com", ResourceType.INSTALLATION, "77", "42", null);

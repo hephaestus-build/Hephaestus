@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.commit;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
+import de.tum.cit.aet.hephaestus.connections.api.SourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.CommitAuthorEnrichmentService.CommitActor;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
@@ -36,7 +36,7 @@ public class GitHubCommitIdentityProvider implements CommitIdentityProvider {
 
     @Override
     public Batch answer(
-            String nameWithOwner, long providerId, long scopeId, ActiveScm credential, Set<Question> questions) {
+            String nameWithOwner, long providerId, long scopeId, SourceAccess credential, Set<Question> questions) {
         var shas = questions.stream().map(Question::sha).distinct().toList();
         var actors = commits.fetchCommitActors(nameWithOwner, scopeId, credential, shas);
         Instant until = actors.throttledUntil();
@@ -48,8 +48,7 @@ public class GitHubCommitIdentityProvider implements CommitIdentityProvider {
         }
         var pause = until == null
                 ? null
-                : new Pause(
-                        until, new CredentialGeneration(credential.connectionId(), credential.credentialsGeneration()));
+                : new Pause(until, CredentialGeneration.of(credential.source().grant()));
         return new Batch(answers, pause);
     }
 

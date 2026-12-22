@@ -87,10 +87,10 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
      * abort the loop.
      */
     public void ensureGitHubAppInstallations() {
-        if (!gitHubAppTokenService.isConfigured()) {
+        if (!gitHubAppTokenService.isAppConfigured()) {
             log.info(
                     "Skipped GitHub App installation processing: reason=credentialsNotConfigured, appId={}",
-                    gitHubAppTokenService.getConfiguredAppId());
+                    gitHubAppTokenService.appId());
             return;
         }
 

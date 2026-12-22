@@ -406,7 +406,7 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
 
     @Test
     void shouldAskGitHubNothingWhenTheAppIsNotConfigured() {
-        when(tokens.isConfigured()).thenReturn(false);
+        when(tokens.isAppConfigured()).thenReturn(false);
 
         redelivery.redeliverFailed();
 
@@ -762,7 +762,7 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
     }
 
     private void configured() {
-        when(tokens.isConfigured()).thenReturn(true);
+        when(tokens.isAppConfigured()).thenReturn(true);
         when(tokens.generateAppJWT()).thenReturn("app-jwt");
     }
 

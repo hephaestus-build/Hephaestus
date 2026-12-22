@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
+import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -21,8 +22,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
-import de.tum.cit.aet.hephaestus.connections.connection.GitLabSource;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
@@ -63,6 +63,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.Answers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
@@ -113,8 +114,8 @@ class WorkspaceProvisioningServiceTest {
     @Mock
     private FirstSource gitHub;
 
-    @Mock
-    private ConnectionSources sources;
+    @Mock(answer = Answers.CALLS_REAL_METHODS)
+    private SourceConnections sources;
 
     private WorkspaceProvisioningService provisioningService;
     private WorkspaceSlugService workspaceSlugs;
@@ -417,8 +418,7 @@ class WorkspaceProvisioningServiceTest {
                 List.of());
         when(workspaceRepository.findAllByAccountLoginIgnoreCase("hephaestustest"))
                 .thenReturn(List.of(gitlabWorkspace, githubDuplicate));
-        when(sources.findActiveGitLab(10L))
-                .thenReturn(Optional.of(new GitLabSource(5L, 42L, "https://gitlab.lrz.de", false, false, false)));
+        when(sources.findActive(10L)).thenReturn(Optional.of(gitLab(5L, 42L, "https://gitlab.lrz.de")));
 
         provisioningService.bootstrapDefaultGitLabPatWorkspace();
 

@@ -81,7 +81,7 @@ class GitHubAppSubscriptionMonitor {
     @Scheduled(fixedDelayString = "P1D")
     @WorkspaceAgnostic("Subscription settings belong to the instance GitHub App")
     public void check() {
-        if (!tokens.isConfigured()) return;
+        if (!tokens.isAppConfigured()) return;
         try {
             Drift drift = compare(readSubscriptions());
             latest.set(drift);

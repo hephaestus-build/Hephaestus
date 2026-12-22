@@ -8,7 +8,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerPages.request;
 import static de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerPages.string;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
+import de.tum.cit.aet.hephaestus.connections.api.SourceAccess;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerReader;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -41,7 +40,7 @@ class GitLabWorkMarkerReader implements WorkMarkerReader {
     }
 
     @Override
-    public void read(ActiveScm credential, Target target, Consumer<NativePart> consume) {
+    public void read(SourceAccess credential, Target target, Consumer<NativePart> consume) {
         var client = gitlab.forRestoreRead(credential);
         long projectId = target.repositoryId();
         int number = target.number();
@@ -103,11 +102,10 @@ class GitLabWorkMarkerReader implements WorkMarkerReader {
         return user instanceof Map<?, ?> fields && fields.get("id") instanceof String id && !id.isBlank() ? id : null;
     }
 
-    private void readDrafts(ActiveScm credential, long projectId, int number, Consumer<NativePart> consume) {
-        var serverUrl = credential.connection().serverUrl();
-        if (credential.kind() != kind() || serverUrl == null || credential.bearer() == null)
-            throw new ReadFailure("no-binding");
-        var uri = UriComponentsBuilder.fromUriString(serverUrl)
+    private void readDrafts(SourceAccess credential, long projectId, int number, Consumer<NativePart> consume) {
+        var bearer = credential.bearer();
+        if (credential.source().kind() != kind() || bearer == null) throw new ReadFailure("no-binding");
+        var uri = UriComponentsBuilder.fromUriString(credential.source().serverUrl())
                 .pathSegment(
                         "api",
                         "v4",
@@ -123,8 +121,7 @@ class GitLabWorkMarkerReader implements WorkMarkerReader {
                 .build()
                 .get()
                 .uri(uri)
-                .headers(headers -> headers.setBearerAuth(
-                        Objects.requireNonNull(credential.bearer()).token()))
+                .headers(headers -> headers.setBearerAuth(bearer.token()))
                 .retrieve()
                 .bodyToMono(JsonNode.class)
                 .block(REQUEST_TIMEOUT);

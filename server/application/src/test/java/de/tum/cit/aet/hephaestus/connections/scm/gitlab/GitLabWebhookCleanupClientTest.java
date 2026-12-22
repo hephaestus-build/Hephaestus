@@ -5,8 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScmCredentials;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.ArrayList;
@@ -60,7 +60,7 @@ class GitLabWebhookCleanupClientTest extends BaseUnitTest {
                     .body(JsonMapper.builder().build().writeValueAsString(all.subList(from, to)))
                     .build());
         });
-        return new GitLabWebhookClient(mock(ActiveScmCredentials.class), () -> builder);
+        return new GitLabWebhookClient(mock(SourceCredentials.class), () -> builder);
     }
 
     private GitLabResourceAdapter adapter() {

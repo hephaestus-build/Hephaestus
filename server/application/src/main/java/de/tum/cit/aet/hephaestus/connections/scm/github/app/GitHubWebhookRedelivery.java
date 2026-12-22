@@ -250,7 +250,7 @@ public class GitHubWebhookRedelivery {
     @Scheduled(fixedDelayString = INTERVAL_ISO, initialDelayString = "PT2M")
     @SchedulerLock(name = "github-webhook-redelivery", lockAtMostFor = LOCK_AT_MOST, lockAtLeastFor = "PT1M")
     public void redeliverFailed() {
-        if (!tokens.isConfigured()) {
+        if (!tokens.isAppConfigured()) {
             return;
         }
         Instant start = clock.instant();

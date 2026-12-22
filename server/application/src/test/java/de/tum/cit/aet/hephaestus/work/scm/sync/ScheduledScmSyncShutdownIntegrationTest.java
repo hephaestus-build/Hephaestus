@@ -9,8 +9,8 @@ import static org.mockito.Mockito.when;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.api.SyncConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
@@ -116,7 +116,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
-    private ConnectionQueries connectionQueries;
+    private SourceConnections sources;
 
     enum Provider {
         GITHUB,
@@ -458,7 +458,7 @@ class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrati
                 targets,
                 properties(),
                 executor,
-                connectionQueries,
+                sources,
                 jobs,
                 new GitHubScopeSync(
                         targets,
@@ -508,7 +508,7 @@ class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrati
                 targets,
                 properties(),
                 executor,
-                connectionQueries,
+                sources,
                 jobs,
                 new GitLabScopeSync(
                         targets,

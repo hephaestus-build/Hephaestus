@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.commit;
 
+import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitLab;
+import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.withGrant;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -11,11 +13,9 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScmCredentials;
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider.ScmConnection;
+import de.tum.cit.aet.hephaestus.connections.api.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
@@ -60,13 +60,14 @@ class GitLabCommitIdentityProviderTest extends BaseUnitTest {
     @Mock
     private GitLabGraphQlClientProvider clients;
 
-    private final ActiveScm credential = new ActiveScm(
-            new ConnectionGrant(10L, IntegrationKind.GITLAB, 1L, 2L),
-            new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, "https://gitlab.example.test"),
+    private final SourceAccess credential = new SourceAccess(
+            withGrant(
+                    gitLab(10L, 41L, "https://gitlab.example.test"),
+                    new ConnectionGrant(10L, IntegrationKind.GITLAB, 1L, 2L)),
             null);
 
     @Mock
-    private ActiveScmCredentials connections;
+    private SourceCredentials connections;
 
     @Mock
     private ProviderCredentialPauseRepository pauses;

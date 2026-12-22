@@ -1,7 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
+import de.tum.cit.aet.hephaestus.connections.api.SourceAccess;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Set;
@@ -16,7 +17,7 @@ public interface CommitIdentityProvider {
      *
      * @return the answers, and why the provider stopped if it left questions unasked
      */
-    Batch answer(String nameWithOwner, long providerId, long scopeId, ActiveScm credential, Set<Question> questions);
+    Batch answer(String nameWithOwner, long providerId, long scopeId, SourceAccess credential, Set<Question> questions);
 
     record Question(String sha, String email) {}
 
@@ -45,5 +46,9 @@ public interface CommitIdentityProvider {
         record Erased() implements Answer {}
     }
 
-    record CredentialGeneration(long connectionId, long generation) {}
+    record CredentialGeneration(long connectionId, long generation) {
+        public static CredentialGeneration of(ConnectionGrant grant) {
+            return new CredentialGeneration(grant.connectionId(), grant.credentialGeneration());
+        }
+    }
 }

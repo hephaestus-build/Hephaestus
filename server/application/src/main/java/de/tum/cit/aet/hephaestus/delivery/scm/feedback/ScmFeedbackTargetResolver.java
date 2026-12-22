@@ -2,13 +2,12 @@ package de.tum.cit.aet.hephaestus.delivery.scm.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackNotSentException;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.WorkDeliveryTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.WorkRestoreTarget;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
@@ -35,7 +34,7 @@ public class ScmFeedbackTargetResolver implements WorkRestoreTarget, WorkDeliver
     private final PullRequestRepository pullRequests;
     private final PullRequestReviewRepository reviews;
     private final RepositoryRepository repositories;
-    private final ConnectionQueries.ActiveSources connections;
+    private final SourceConnections connections;
     private final IdentityProviderLookup providers;
 
     @Transactional(readOnly = true)
@@ -78,17 +77,16 @@ public class ScmFeedbackTargetResolver implements WorkRestoreTarget, WorkDeliver
         var instance = provider(repository);
         if (instance.kind() != provider) throw new FeedbackNotSentException("Workspace cannot access feedback target");
         var connection = connections
-                .findActiveSource(item.workspaceId(), provider)
+                .findActive(item.workspaceId(), provider)
                 .orElseThrow(() -> new FeedbackNotSentException("SCM connection is unavailable"));
         if ((target.integration().connectionId() != null
                         && !target.integration().connectionId().equals(connection.connectionId()))
                 || (target.integration().instanceKey() != null
                         && !target.integration().instanceKey().equals(connection.instanceKey())))
             throw new FeedbackNotSentException("SCM connection changed");
-        var origin = connection.origin();
-        if (origin.isEmpty() || !origin.equals(ScmOrigin.of(instance.serverUrl())))
+        if (!connection.isAt(instance.serverUrl()))
             throw new FeedbackNotSentException("Feedback target belongs to another provider instance");
-        return new Resolved(connection.serverUrl().orElseThrow(), resolveSubject(work, provider), work.getNativeId());
+        return new Resolved(connection.serverUrl(), resolveSubject(work, provider), work.getNativeId());
     }
 
     @Override

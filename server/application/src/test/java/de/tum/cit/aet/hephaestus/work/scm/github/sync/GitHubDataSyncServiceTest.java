@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
@@ -167,7 +167,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
     private GitHubExceptionClassifier exceptionClassifier;
 
     @Mock
-    private InstallationTokenProvider tokenProvider;
+    private SourceConnections sources;
 
     @Mock
     private InstallationSuspensionTracker suspensions;
@@ -208,7 +208,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 commitAuthorEnrichmentService,
                 commitMetadataEnrichmentService,
                 exceptionClassifier,
-                tokenProvider,
+                sources,
                 suspensions,
                 rateLimitTracker,
                 activityLedgerRepair,

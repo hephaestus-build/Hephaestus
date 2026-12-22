@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.scm.gitlab;
 
+import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.token;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -12,12 +13,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScmCredentials;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider.ScmConnection;
+import de.tum.cit.aet.hephaestus.connections.api.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.Delivery;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.HookParent;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookConfig;
@@ -51,7 +49,7 @@ import reactor.core.publisher.Mono;
 class GitLabWebhookClientTest extends BaseUnitTest {
 
     @Mock
-    private ActiveScmCredentials credentials;
+    private SourceCredentials credentials;
 
     private WebClient mockWebClient;
     private GitLabWebhookClient webhookClient;
@@ -75,11 +73,8 @@ class GitLabWebhookClientTest extends BaseUnitTest {
                 .thenReturn(Optional.of(access(IntegrationKind.GITLAB, SERVER_URL + "/", TOKEN)));
     }
 
-    private static ActiveScm access(IntegrationKind kind, String serverUrl, String token) {
-        return new ActiveScm(
-                new ConnectionGrant(1L, kind, 1L, 2L),
-                new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, serverUrl),
-                new BearerToken(token, null));
+    private static SourceAccess access(IntegrationKind kind, String serverUrl, String token) {
+        return new SourceAccess(token(kind, 1L, serverUrl), new BearerToken(token, null));
     }
 
     @Test

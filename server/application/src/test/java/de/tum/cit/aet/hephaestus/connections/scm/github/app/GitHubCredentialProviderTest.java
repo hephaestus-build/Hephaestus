@@ -24,7 +24,7 @@ class GitHubCredentialProviderTest extends BaseUnitTest {
     @Test
     void shouldUseTheConfiguredAppAndTheRequestedWorkspace() {
         var installation = new InstallationCredential(100L, "42");
-        when(appTokenService.getConfiguredAppId()).thenReturn(42L);
+        when(appTokenService.appId()).thenReturn(42L);
         when(credentials.gitHubCredential(17L, 42L)).thenReturn(Optional.of(installation));
 
         var provider = new GitHubCredentialProvider(credentials, appTokenService);

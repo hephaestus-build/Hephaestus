@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
 
+import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -17,9 +18,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
 import de.tum.cit.aet.hephaestus.connections.api.HeldConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.GitLabSource;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
@@ -82,7 +82,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
     private ConnectionGrants grants;
 
     @Mock
-    private ConnectionSources sources;
+    private SourceConnections sources;
 
     @Mock
     private GitProviderRegistry providers;
@@ -264,8 +264,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
     private void connectedWithSelection(long workspaceId, RepositorySelection selection) {
         when(grants.holdActive(workspaceId, IntegrationKind.GITLAB))
                 .thenReturn(Optional.of(new HeldConnection(new ConnectionGrant(7L, IntegrationKind.GITLAB, 0, 0), 0)));
-        when(sources.findActiveGitLab(workspaceId))
-                .thenReturn(Optional.of(new GitLabSource(7L, 42L, "https://gitlab.lrz.de", true, false, false)));
+        when(sources.findActive(workspaceId)).thenReturn(Optional.of(gitLab(7L, 42L, "https://gitlab.lrz.de")));
         WorkspaceRepository.MonitorPolicy policy = mock(WorkspaceRepository.MonitorPolicy.class);
         lenient().when(policy.getRepositorySelection()).thenReturn(selection);
         when(workspaceRepository.findMonitorPolicy(workspaceId)).thenReturn(Optional.of(policy));

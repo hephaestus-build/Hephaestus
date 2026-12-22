@@ -66,10 +66,10 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
         var tokens = service();
 
         assertThat(PinnedParks.during(
-                        () -> assertThat(tokens.getInstallationToken(11)).isEqualTo("ghs_test")))
+                        () -> assertThat(tokens.installationToken(11)).isEqualTo("ghs_test")))
                 .as("pinned parks while the token was minted")
                 .isEmpty();
-        assertThat(tokens.getInstallationToken(11)).as("the cached token").isEqualTo("ghs_test");
+        assertThat(tokens.installationToken(11)).as("the cached token").isEqualTo("ghs_test");
         assertThat(mints).hasValue(1);
     }
 
@@ -79,13 +79,13 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
         var validity = new AtomicReference<>(Duration.ofSeconds(20));
         var tokens = service(WebClient.builder()
                 .exchangeFunction(request -> Mono.just(token("ghs_" + mints.incrementAndGet(), validity.get()))));
-        String ending = tokens.getInstallationToken(11);
+        String ending = tokens.installationToken(11);
 
         validity.set(Duration.ofHours(1));
-        String renewed = tokens.getInstallationToken(11);
+        String renewed = tokens.installationToken(11);
 
         assertThat(renewed).isNotEqualTo(ending).isEqualTo("ghs_" + mints.get());
-        assertThat(tokens.getInstallationToken(11)).as("the new token is kept").isEqualTo(renewed);
+        assertThat(tokens.installationToken(11)).as("the new token is kept").isEqualTo(renewed);
         CapabilityImplementation declared = tokens;
         assertThat(declared.kind()).isEqualTo(IntegrationKind.GITHUB);
         assertThat(declared.capability()).isEqualTo(Capability.TOKEN_REFRESH);

@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScmCredentials;
+import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryScopeProvider;
@@ -22,7 +22,7 @@ class CommitIdentityResolutionDefaultsTest extends BaseUnitTest {
             .withUserConfiguration(Defaults.class)
             .withBean(CommitIdentityResolutionRepository.class, () -> mock(CommitIdentityResolutionRepository.class))
             .withBean(ProviderCredentialPauseRepository.class, () -> mock(ProviderCredentialPauseRepository.class))
-            .withBean(ActiveScmCredentials.class, () -> mock(ActiveScmCredentials.class))
+            .withBean(SourceCredentials.class, () -> mock(SourceCredentials.class))
             .withBean(CommitIdentityResolutionService.class, () -> mock(CommitIdentityResolutionService.class))
             .withBean(RepositoryScopeProvider.class, () -> mock(RepositoryScopeProvider.class))
             .withBean(MeterRegistry.class, SimpleMeterRegistry::new);

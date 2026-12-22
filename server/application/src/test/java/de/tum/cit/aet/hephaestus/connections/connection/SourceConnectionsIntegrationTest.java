@@ -1,0 +1,216 @@
+package de.tum.cit.aet.hephaestus.connections.connection;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
+import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
+import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Every provider call asks which connection it uses, so each answer is one read. A question about the settings alone
+ * reads no credential, so an unreadable token cannot break it.
+ */
+class SourceConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    private static final String GITLAB = "https://gitlab.example.com";
+
+    @Autowired
+    private SourceConnections sources;
+
+    @Autowired
+    private SourceCredentials credentials;
+
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private CredentialBundleConverter converter;
+
+    @Autowired
+    private SqlReadMeasurement reads;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
+
+    @Test
+    void shouldReadTheConnectionAndItsTokenInTwoReadsWithoutPrintingTheToken() {
+        var workspace = workspace("source-token");
+        var gitlab = gitLab(workspace);
+
+        var used = reads.measure(() -> credentials.withToken(workspace.getId()).orElseThrow());
+        var restored = reads.measure(
+                () -> credentials.withReadOnlyToken(workspace.getId()).orElseThrow());
+
+        assertThat(used.cost().statements()).isEqualTo(2);
+        assertThat(restored.cost().statements()).isEqualTo(2);
+        assertThat(used.value()).isEqualTo(restored.value());
+        assertThat(used.value().source())
+                .isEqualTo(sources.findActive(workspace.getId()).orElseThrow());
+        assertThat(used.value().source().connectionId()).isEqualTo(gitlab.getId());
+        assertThat(used.value().bearer()).isEqualTo(new BearerToken("glpat-stored-token", null));
+        assertThat(used.value().toString()).doesNotContain("glpat-stored-token");
+    }
+
+    @Test
+    void shouldAcceptAGrantOnlyUntilTheTokenIsReplaced() {
+        var workspace = workspace("source-grant");
+        var gitlab = gitLab(workspace);
+        var grant = sources.findActive(workspace.getId()).orElseThrow().grant();
+        assertThat(credentials.isCurrent(workspace.getId(), grant)).isTrue();
+
+        jdbc.update(
+                "UPDATE connection SET credentials_generation = credentials_generation + 1 WHERE id = ?",
+                gitlab.getId());
+
+        assertThat(credentials.isCurrent(workspace.getId(), grant)).isFalse();
+        assertThat(sources.findActive(workspace.getId()).orElseThrow().grant()).isNotEqualTo(grant);
+    }
+
+    @Test
+    void shouldReadAGitHubAppWithoutItsStoredCredential() {
+        Workspace workspace = workspace("source-app");
+        connectActivitySource(workspace, ensureGitHubProvider());
+        // An App connection's stored blob is installation identity: these reads must not decrypt it at all.
+        jdbc.update(
+                "UPDATE connection SET credentials_encrypted = ?, credentials_key_version = 1 WHERE workspace_id = ?",
+                new byte[] {1, 2, 3},
+                workspace.getId());
+
+        var read = reads.measure(() -> credentials.withToken(workspace.getId()).orElseThrow());
+
+        assertThat(read.value().source().authMode()).isEqualTo(AuthMode.INSTALLATION_APP);
+        assertThat(read.value().source().installationId()).isEqualTo(workspace.getId());
+        assertThat(read.value().bearer()).isNull();
+        assertThat(read.cost().statements()).isEqualTo(2);
+    }
+
+    @Test
+    void shouldReadTheServerInOneQueryWhenTheTokenIsUnreadable() {
+        Workspace workspace = workspace("source-server");
+        unreadable(gitLab(workspace));
+
+        var read = reads.measure(() -> sources.findActive(workspace.getId()).orElseThrow());
+
+        assertThat(read.value().serverUrl()).isEqualTo(GITLAB);
+        assertThat(read.cost().statements()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldReportAnUnreadableTokenAndLeaveTheCallersTransactionUsable() {
+        Workspace workspace = workspace("source-unreadable");
+        unreadable(gitLab(workspace));
+
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            assertThatThrownBy(() -> credentials.withToken(workspace.getId()))
+                    .isInstanceOf(CredentialUnreadableException.class);
+            assertThat(status.isRollbackOnly()).isFalse();
+        });
+    }
+
+    @Test
+    void shouldGiveNoTokenToASuspendedWorkspaceAndStillNameItsConnection() {
+        Workspace workspace = workspace("source-suspended");
+        // An unreadable token shows that the refusal comes before the decryption.
+        unreadable(gitLab(workspace));
+        var grant = sources.findActive(workspace.getId()).orElseThrow().grant();
+        workspace.suspend();
+        workspaces.saveAndFlush(workspace);
+
+        assertThat(credentials.withToken(workspace.getId())).isEmpty();
+        assertThat(credentials.withReadOnlyToken(workspace.getId())).isEmpty();
+        assertThat(credentials.isCurrent(workspace.getId(), grant)).isFalse();
+        assertThat(sources.findActive(workspace.getId())).isPresent();
+    }
+
+    @Test
+    void shouldFindAConnectionOnlyInItsWorkspace() {
+        Workspace mine = workspace("source-mine");
+        Workspace other = workspace("source-other");
+        long gitlab = gitLab(other).getId();
+
+        assertThat(sources.findActive(mine.getId())).isEmpty();
+        assertThat(sources.find(mine.getId(), gitlab)).isEmpty();
+        assertThat(credentials.withToken(mine.getId())).isEmpty();
+        assertThat(sources.find(other.getId(), gitlab)).isEqualTo(sources.findActive(other.getId()));
+    }
+
+    @Test
+    void shouldFindADisconnectedConnectionAndItsHealthOnlyById() {
+        Workspace workspace = workspace("source-ended");
+        Connection ended = gitLab(workspace);
+        ConnectionFixtures.reachState(ended, IntegrationState.UNINSTALLED);
+        ended.changeAttention(Problem.CREDENTIAL_REVOKED);
+        connections.saveAndFlush(ended);
+
+        assertThat(sources.findActive(workspace.getId())).isEmpty();
+        assertThat(credentials.withToken(workspace.getId())).isEmpty();
+        var found = sources.find(workspace.getId(), ended.getId()).orElseThrow();
+        assertThat(found.state()).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(found.health().credentialRefused()).isTrue();
+    }
+
+    @Test
+    void shouldFindNoSourceForAToolThatHoldsNoCode() {
+        Workspace workspace = workspace("source-docs");
+        var outline = new Connection(
+                workspace.getId(),
+                IntegrationKind.OUTLINE,
+                "team-" + workspace.getId(),
+                new ConnectionConfig.OutlineConfig("https://docs.example.test", null, null, Set.of()));
+        ConnectionFixtures.reachState(outline, IntegrationState.ACTIVE);
+        long id = connections.saveAndFlush(outline).getId();
+
+        assertThat(sources.findActive(workspace.getId())).isEmpty();
+        assertThat(sources.find(workspace.getId(), id)).isEmpty();
+    }
+
+    private Connection gitLab(Workspace workspace) {
+        Connection gitlab = new Connection(
+                workspace.getId(),
+                IntegrationKind.GITLAB,
+                "gitlab-" + workspace.getId(),
+                new ConnectionConfig.GitLabConfig(GITLAB, 7L, null, Set.of(), null));
+        gitlab.setCredentials(new BearerToken("glpat-stored-token", null), converter);
+        ConnectionFixtures.reachState(gitlab, IntegrationState.ACTIVE);
+        return connections.saveAndFlush(gitlab);
+    }
+
+    private void unreadable(Connection connection) {
+        jdbc.update(
+                "UPDATE connection SET credentials_encrypted = ?, credentials_key_version = 1 WHERE id = ?",
+                new byte[] {1, 2, 3},
+                connection.getId());
+    }
+
+    private Workspace workspace(String prefix) {
+        String suffix = Long.toString(System.nanoTime());
+        return createWorkspace(
+                prefix + "-" + suffix,
+                "Source",
+                prefix + "-org-" + suffix,
+                AccountType.ORG,
+                persistUser(prefix + "-owner-" + suffix));
+    }
+}

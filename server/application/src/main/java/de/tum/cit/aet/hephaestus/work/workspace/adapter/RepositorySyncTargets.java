@@ -1,11 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.workspace.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
 import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
-import de.tum.cit.aet.hephaestus.connections.connection.GitHubSource;
-import de.tum.cit.aet.hephaestus.connections.connection.GitLabSource;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetFactory;
@@ -38,10 +37,10 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     private static final Logger log = LoggerFactory.getLogger(RepositorySyncTargets.class);
 
     private final RepositorySyncScope scope;
-    private final ConnectionSources sources;
+    private final SourceConnections sources;
     private final SourceCredentials credentials;
 
-    public RepositorySyncTargets(RepositorySyncScope scope, ConnectionSources sources, SourceCredentials credentials) {
+    public RepositorySyncTargets(RepositorySyncScope scope, SourceConnections sources, SourceCredentials credentials) {
         this.scope = scope;
         this.sources = sources;
         this.credentials = credentials;
@@ -301,12 +300,9 @@ public class RepositorySyncTargets implements SyncTargetProvider {
                 .toList();
 
         long workspaceId = workspace.getId();
-        var github = sources.findActiveGitHub(workspaceId);
-        Long installationId = github.map(GitHubSource::installationId).orElse(null);
-        String serverUrl = sources.findActiveGitLab(workspaceId)
-                .map(GitLabSource::serverUrl)
-                .or(() -> github.map(GitHubSource::serverUrl))
-                .orElse(null);
+        var source = sources.findActive(workspaceId);
+        Long installationId = source.map(SourceConnection::installationId).orElse(null);
+        String serverUrl = source.map(SourceConnection::serverUrl).orElse(null);
 
         SyncContextProvider.SyncContext syncContext = new SyncContextProvider.SyncContext(
                 workspaceId, workspace.getWorkspaceSlug(), workspace.getDisplayName(), installationId);

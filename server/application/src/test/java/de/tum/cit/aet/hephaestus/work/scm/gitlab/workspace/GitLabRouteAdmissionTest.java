@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
+import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Answers.CALLS_REAL_METHODS;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -22,10 +24,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
 import de.tum.cit.aet.hephaestus.connections.api.HeldConnection;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.connection.GitLabSource;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredential;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
@@ -91,7 +92,7 @@ class GitLabRouteAdmissionTest {
     private static final long PROJECT_B = 200L;
 
     private final ConnectionGrants grants = mock(ConnectionGrants.class);
-    private final ConnectionSources sources = mock(ConnectionSources.class);
+    private final SourceConnections sources = mock(SourceConnections.class, CALLS_REAL_METHODS);
     private final WorkspaceLookup workspaces = mock(WorkspaceLookup.class);
     private final IdentityProviderLookup identityProviders = mock(IdentityProviderLookup.class);
     private final RepositoryRepository repositoryRepository = mock(RepositoryRepository.class);
@@ -170,8 +171,7 @@ class GitLabRouteAdmissionTest {
         when(grants.holdActive(WORKSPACE_ID, IntegrationKind.GITLAB))
                 .thenReturn(Optional.of(
                         new HeldConnection(new ConnectionGrant(connectionId, IntegrationKind.GITLAB, 0, 0), 0)));
-        when(sources.findActiveGitLab(WORKSPACE_ID))
-                .thenReturn(Optional.of(new GitLabSource(connectionId, GROUP_ID, serverUrl, true, false, false)));
+        when(sources.findActive(WORKSPACE_ID)).thenReturn(Optional.of(gitLab(connectionId, GROUP_ID, serverUrl)));
     }
 
     private void noActiveConnection() {

@@ -244,7 +244,7 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
     /** The startup reconciliation, with GitHub answering that the App has this one installation. */
     private GitHubInstallationReconciler reconciler(long installationId, boolean suspended) {
         var tokens = mock(GitHubAppTokenService.class);
-        when(tokens.isConfigured()).thenReturn(true);
+        when(tokens.isAppConfigured()).thenReturn(true);
         when(tokens.generateAppJWT()).thenReturn("app-jwt");
         when(tokens.isInstallationMarkedSuspended(anyLong())).thenReturn(false);
         String app = """

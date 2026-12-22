@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.api.EgressExempt;
 import de.tum.cit.aet.hephaestus.connections.api.EgressExemption;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationSuspendedException;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.connections.provider.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubRestApi;
@@ -60,7 +61,8 @@ import reactor.netty.http.client.HttpClient;
  */
 @Service
 @EgressExempt(EgressExemption.OAUTH_CONTROL_PLANE)
-public class GitHubAppTokenService implements CapabilityImplementation, InstallationSuspensionTracker {
+public class GitHubAppTokenService
+        implements CapabilityImplementation, InstallationTokenProvider, InstallationSuspensionTracker {
 
     private static final int INSTALLATIONS_PAGE_SIZE = 100;
 
@@ -117,7 +119,7 @@ public class GitHubAppTokenService implements CapabilityImplementation, Installa
      * - exp is set to 9 minutes to stay within the 10-minute GitHub limit with buffer.
      */
     public String generateAppJWT() {
-        if (!isConfigured()) {
+        if (!isAppConfigured()) {
             throw new IllegalStateException("GitHub App credentials not configured.");
         }
         Instant now = Instant.now();
@@ -133,7 +135,8 @@ public class GitHubAppTokenService implements CapabilityImplementation, Installa
      * Return a valid installation access token for the given installation.
      * Uses the cached token if it exists and has >60s of validity left; otherwise refreshes.
      */
-    public String getInstallationToken(long installationId) {
+    @Override
+    public String installationToken(long installationId) {
         return resolveToken(installationId).token();
     }
 
@@ -235,11 +238,13 @@ public class GitHubAppTokenService implements CapabilityImplementation, Installa
         return fresh;
     }
 
-    public boolean isConfigured() {
+    @Override
+    public boolean isAppConfigured() {
         return credentialsConfigured;
     }
 
-    public long getConfiguredAppId() {
+    @Override
+    public long appId() {
         return appId;
     }
 
@@ -390,7 +395,7 @@ public class GitHubAppTokenService implements CapabilityImplementation, Installa
      * @throws InstallationNotFoundException if the installation no longer exists
      */
     public AppInstallation installation(long installationId) {
-        if (!isConfigured()) {
+        if (!isAppConfigured()) {
             throw new IllegalStateException("GitHub App credentials not configured.");
         }
 
@@ -433,7 +438,7 @@ public class GitHubAppTokenService implements CapabilityImplementation, Installa
      * @throws UncheckedIOException if GitHub gives no answer
      */
     public boolean installedOnAccount(long accountId) {
-        if (!isConfigured()) {
+        if (!isAppConfigured()) {
             throw new IllegalStateException("GitHub App credentials not configured.");
         }
         try {
@@ -464,7 +469,7 @@ public class GitHubAppTokenService implements CapabilityImplementation, Installa
 
     /** Deletes an installation with the App JWT. A missing installation is already deleted. */
     public void deleteInstallation(long installationId) {
-        if (!isConfigured()) {
+        if (!isAppConfigured()) {
             throw new IllegalStateException("GitHub App credentials not configured.");
         }
         try {

@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
+import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
@@ -108,6 +109,7 @@ class CommitEnrichmentCircuitPermitTest extends BaseUnitTest {
         lenient().when(client.document(anyString())).thenReturn(requestSpec);
         provider = spy(new GitHubGraphQlClientProvider(
                 mock(HttpGraphQlClient.class),
+                mock(SourceCredentials.class),
                 mock(InstallationTokenProvider.class),
                 breaker,
                 rateLimitTracker,

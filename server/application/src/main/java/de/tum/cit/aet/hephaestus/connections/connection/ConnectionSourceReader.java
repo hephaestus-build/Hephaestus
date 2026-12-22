@@ -1,16 +1,11 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SourceRow;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,64 +16,11 @@ class ConnectionSourceReader implements ConnectionSources {
     private final ConnectionRepository connections;
 
     @Override
-    public Optional<GitHubSource> findActiveGitHub(long workspaceId) {
-        return gitHub(workspaceId, null);
-    }
-
-    @Override
-    public Optional<GitHubSource> findGitHub(long workspaceId, long connectionId) {
-        return gitHub(workspaceId, connectionId);
-    }
-
-    private Optional<GitHubSource> gitHub(long workspaceId, @Nullable Long connectionId) {
-        return connections.findSources(workspaceId, connectionId).stream()
-                .flatMap(row -> switch (row.config()) {
-                    case ConnectionConfig.GitHubAppConfig app ->
-                        Stream.of(new GitHubSource(
-                                row.id(),
-                                AuthMode.INSTALLATION_APP,
-                                app.installationId(),
-                                Objects.requireNonNull(app.serverUrl()),
-                                row.instanceKey()));
-                    case ConnectionConfig.GitHubPatConfig pat ->
-                        Stream.of(new GitHubSource(
-                                row.id(),
-                                AuthMode.PERSONAL_ACCESS_TOKEN,
-                                null,
-                                Objects.requireNonNull(pat.serverUrl()),
-                                row.instanceKey()));
-                    default -> Stream.empty();
-                })
-                .findFirst();
-    }
-
-    @Override
-    public Optional<GitLabSource> findActiveGitLab(long workspaceId) {
-        return connections.findSources(workspaceId, null).stream()
-                .flatMap(row -> row.config() instanceof ConnectionConfig.GitLabConfig config
-                        ? Stream.of(new GitLabSource(
-                                row.id(),
-                                config.gitlabGroupId(),
-                                config.serverUrl(),
-                                config.gitlabWebhookId() != null
-                                        || !config.projectHooks().isEmpty(),
-                                config.webhookFailure() != null,
-                                row.attentionProblem() == Problem.CREDENTIAL_REVOKED))
-                        : Stream.empty())
-                .findFirst();
-    }
-
-    @Override
     public Optional<Long> findDisconnectedGitLabGroup(long workspaceId, String serverUrl) {
         return connections.findDisconnectedConfigs(workspaceId, serverUrl).stream()
                 .filter(ConnectionConfig.GitLabConfig.class::isInstance)
                 .map(config -> ((ConnectionConfig.GitLabConfig) config).gitlabGroupId())
                 .findFirst();
-    }
-
-    @Override
-    public boolean isCredentialRevoked(long workspaceId, long connectionId) {
-        return connections.findAttentionProblem(workspaceId, connectionId).orElse(null) == Problem.CREDENTIAL_REVOKED;
     }
 
     @Override

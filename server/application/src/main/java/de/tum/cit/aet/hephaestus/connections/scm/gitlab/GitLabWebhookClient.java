@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.connections.scm.gitlab;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScmCredentials;
 import de.tum.cit.aet.hephaestus.connections.api.EgressExempt;
 import de.tum.cit.aet.hephaestus.connections.api.EgressExemption;
+import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -39,11 +39,11 @@ public class GitLabWebhookClient {
     private static final Logger log = LoggerFactory.getLogger(GitLabWebhookClient.class);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
 
-    private final ActiveScmCredentials activeScm;
+    private final SourceCredentials credentials;
     private final WebClient webClient;
 
-    public GitLabWebhookClient(ActiveScmCredentials activeScm, GitLabWebClients webClientBuilder) {
-        this.activeScm = activeScm;
+    public GitLabWebhookClient(SourceCredentials credentials, GitLabWebClients webClientBuilder) {
+        this.credentials = credentials;
         this.webClient = webClientBuilder.builder().build();
     }
 
@@ -56,16 +56,13 @@ public class GitLabWebhookClient {
     }
 
     private ScopeCredentials resolveCredentials(Long scopeId) {
-        var access = activeScm
+        var access = credentials
                 .withToken(scopeId)
-                .filter(scm -> scm.kind() == IntegrationKind.GITLAB)
+                .filter(read -> read.source().kind() == IntegrationKind.GITLAB)
                 .orElseThrow(() -> new IllegalStateException("No active GitLab connection for scope " + scopeId));
-        String serverUrl = access.connection().serverUrl();
+        String serverUrl = access.source().serverUrl();
         var bearer = access.bearer();
-        if (serverUrl == null
-                || serverUrl.isBlank()
-                || bearer == null
-                || bearer.token().isBlank()) {
+        if (bearer == null || bearer.token().isBlank()) {
             throw new IllegalStateException("Incomplete GitLab credentials for scope " + scopeId);
         }
         return new ScopeCredentials(GitLabWebClients.serverUrlOf(serverUrl), bearer.token());

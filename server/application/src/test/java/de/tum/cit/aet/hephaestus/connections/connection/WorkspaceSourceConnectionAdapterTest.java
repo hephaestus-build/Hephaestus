@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitHubApp;
+import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitHubToken;
+import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -12,10 +14,12 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerTok
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries.ConnectionView;
 import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnection.Health;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -26,8 +30,6 @@ import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 
 class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
@@ -35,8 +37,13 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
     private static final long WORKSPACE = 5L;
     private static final String SELF_HOSTED_GITLAB = "https://gitlab.example.org";
 
+    private static final Health HEALTHY = new Health(false, false, null, false);
+
     @Mock
-    private ConnectionService connections;
+    private SourceConnections sources;
+
+    @Mock
+    private SourceCredentials credentials;
 
     @Mock
     private IdentityProviderLookup identityProviders;
@@ -48,76 +55,43 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        adapter = new WorkspaceSourceConnectionAdapter(connections, identityProviders, connectionQueries);
+        adapter = new WorkspaceSourceConnectionAdapter(sources, credentials, identityProviders, connectionQueries);
     }
 
     @Test
-    void aRevokedGitLabCredentialIsRefused() {
-        Connection revoked = mock(Connection.class);
-        when(revoked.getAttentionProblem()).thenReturn(Problem.CREDENTIAL_REVOKED);
-        when(connections.findActive(WORKSPACE, IntegrationKind.GITHUB)).thenReturn(Optional.empty());
-        when(connections.findActive(WORKSPACE, IntegrationKind.GITLAB)).thenReturn(Optional.of(revoked));
-
+    void onlyARefusedCredentialIsARefusal() {
+        active(gitLab(1L, 3L, SELF_HOSTED_GITLAB, new Health(true, false, null, false)));
         assertThat(adapter.credentialRefused(WORKSPACE)).isTrue();
-    }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = Problem.class,
-            names = {"CREDENTIAL_REVOKED"},
-            mode = EnumSource.Mode.EXCLUDE)
-    void anotherAttentionProblemIsNotARefusal(Problem problem) {
-        Connection unhealthy = mock(Connection.class);
-        when(unhealthy.getAttentionProblem()).thenReturn(problem);
-        when(connections.findActive(WORKSPACE, IntegrationKind.GITHUB)).thenReturn(Optional.of(unhealthy));
-        when(connections.findActive(WORKSPACE, IntegrationKind.GITLAB)).thenReturn(Optional.empty());
+        active(gitLab(1L, 3L, SELF_HOSTED_GITLAB, new Health(false, true, false, true)));
+        assertThat(adapter.credentialRefused(WORKSPACE)).isFalse();
 
+        active(gitLab(1L, 3L, SELF_HOSTED_GITLAB, HEALTHY));
         assertThat(adapter.credentialRefused(WORKSPACE)).isFalse();
     }
 
     @Test
-    void aHealthyConnectionIsNotARefusal() {
-        when(connections.findActive(WORKSPACE, IntegrationKind.GITHUB)).thenReturn(Optional.of(mock(Connection.class)));
-        when(connections.findActive(WORKSPACE, IntegrationKind.GITLAB)).thenReturn(Optional.empty());
+    void aGitHubAppNamesItsServerAndItsInstallation() {
+        active(gitHubApp(1L, 7L));
 
-        assertThat(adapter.credentialRefused(WORKSPACE)).isFalse();
-    }
-
-    @Test
-    void aGitHubAppWithoutServerUrlIsOnGitHubCom() {
-        when(connections.findActiveProviderKind(WORKSPACE)).thenReturn(Optional.of(IntegrationKind.GITHUB));
-        when(connections.findActiveGitHubAppConfig(WORKSPACE))
-                .thenReturn(Optional.of(new GitHubAppConfig(7L, 1L, "org", null, Set.of())));
-
+        assertThat(adapter.activeKind(WORKSPACE)).contains(IntegrationKind.GITHUB);
         assertThat(adapter.activeInstance(WORKSPACE))
                 .contains(new SourceInstance(IntegrationKind.GITHUB, "https://github.com"));
         assertThat(adapter.appInstallationId(WORKSPACE)).contains(7L);
     }
 
     @Test
-    void aGitHubPatConnectionKeepsItsServerUrl() {
-        when(connections.findActiveProviderKind(WORKSPACE)).thenReturn(Optional.of(IntegrationKind.GITHUB));
-        when(connections.findActiveGitHubAppConfig(WORKSPACE)).thenReturn(Optional.empty());
-        when(connections.findActiveGitHubPatConfig(WORKSPACE))
-                .thenReturn(Optional.of(new GitHubPatConfig("org", "https://ghe.example.org", Set.of())));
+    void aTokenConnectionNamesItsServerAndNoInstallation() {
+        active(gitHubToken(1L, "https://ghe.example.org"));
 
         assertThat(adapter.activeInstance(WORKSPACE))
                 .contains(new SourceInstance(IntegrationKind.GITHUB, "https://ghe.example.org"));
-    }
-
-    @Test
-    void aSelfHostedGitLabKeepsItsServerUrl() {
-        when(connections.findActiveProviderKind(WORKSPACE)).thenReturn(Optional.of(IntegrationKind.GITLAB));
-        when(connections.findActiveGitLabConfig(WORKSPACE)).thenReturn(Optional.of(gitLab()));
-
-        assertThat(adapter.activeInstance(WORKSPACE))
-                .contains(new SourceInstance(IntegrationKind.GITLAB, SELF_HOSTED_GITLAB));
+        assertThat(adapter.appInstallationId(WORKSPACE)).isEmpty();
     }
 
     @Test
     void theIdentityProviderIsTheOneOfTheActiveKindAndServer() {
-        when(connections.findActiveProviderKind(WORKSPACE)).thenReturn(Optional.of(IntegrationKind.GITLAB));
-        when(connections.findActiveGitLabConfig(WORKSPACE)).thenReturn(Optional.of(gitLab()));
+        active(gitLab(1L, 3L, SELF_HOSTED_GITLAB));
         when(identityProviders.findId(IdentityProviderType.GITLAB, SELF_HOSTED_GITLAB))
                 .thenReturn(Optional.of(9L));
 
@@ -125,27 +99,17 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void noActiveSourceHasNoIdentityProvider() {
-        when(connections.findActiveProviderKind(WORKSPACE)).thenReturn(Optional.empty());
-
-        assertThat(adapter.activeIdentityProviderId(WORKSPACE)).isEmpty();
-        verifyNoInteractions(identityProviders);
-    }
-
-    @Test
     void aGitHubAppNeedsNoSyncCredential() {
-        when(connections.findActiveProviderKind(WORKSPACE)).thenReturn(Optional.of(IntegrationKind.GITHUB));
-        when(connections.findActiveGitHubPatConfig(WORKSPACE)).thenReturn(Optional.empty());
+        active(gitHubApp(1L, 7L));
 
         assertThat(adapter.syncCredential(WORKSPACE)).isInstanceOf(SyncCredential.NotNeeded.class);
+        verifyNoInteractions(credentials);
     }
 
     @Test
-    void aGitHubPatWithABlankTokenIsMissing() {
-        when(connections.findActiveProviderKind(WORKSPACE)).thenReturn(Optional.of(IntegrationKind.GITHUB));
-        when(connections.findActiveGitHubPatConfig(WORKSPACE))
-                .thenReturn(Optional.of(new GitHubPatConfig("org", null, Set.of())));
-        when(connections.findActiveBearerToken(WORKSPACE, IntegrationKind.GITHUB))
+    void aGitHubTokenThatIsBlankIsMissing() {
+        active(gitHubToken(1L, "https://github.com"));
+        when(credentials.findActiveBearerToken(WORKSPACE, IntegrationKind.GITHUB))
                 .thenReturn(Optional.of(new BearerToken(" ", null)));
 
         assertThat(adapter.syncCredential(WORKSPACE)).isEqualTo(new SyncCredential.Missing(IntegrationKind.GITHUB));
@@ -153,8 +117,8 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
 
     @Test
     void aGitLabTokenIsPresent() {
-        when(connections.findActiveProviderKind(WORKSPACE)).thenReturn(Optional.of(IntegrationKind.GITLAB));
-        when(connections.findActiveBearerToken(WORKSPACE, IntegrationKind.GITLAB))
+        active(gitLab(1L, 3L, SELF_HOSTED_GITLAB));
+        when(credentials.findActiveBearerToken(WORKSPACE, IntegrationKind.GITLAB))
                 .thenReturn(Optional.of(new BearerToken("glpat-x", null)));
 
         assertThat(adapter.syncCredential(WORKSPACE)).isInstanceOf(SyncCredential.Present.class);
@@ -162,8 +126,8 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
 
     @Test
     void aGitLabConnectionWithoutATokenIsMissing() {
-        when(connections.findActiveProviderKind(WORKSPACE)).thenReturn(Optional.of(IntegrationKind.GITLAB));
-        when(connections.findActiveBearerToken(WORKSPACE, IntegrationKind.GITLAB))
+        active(gitLab(1L, 3L, SELF_HOSTED_GITLAB));
+        when(credentials.findActiveBearerToken(WORKSPACE, IntegrationKind.GITLAB))
                 .thenReturn(Optional.empty());
 
         assertThat(adapter.syncCredential(WORKSPACE)).isEqualTo(new SyncCredential.Missing(IntegrationKind.GITLAB));
@@ -171,8 +135,8 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
 
     @Test
     void anUnreadableTokenNamesItsConnection() {
-        when(connections.findActiveProviderKind(WORKSPACE)).thenReturn(Optional.of(IntegrationKind.GITLAB));
-        when(connections.findActiveBearerToken(WORKSPACE, IntegrationKind.GITLAB))
+        active(gitLab(42L, 3L, SELF_HOSTED_GITLAB));
+        when(credentials.findActiveBearerToken(WORKSPACE, IntegrationKind.GITLAB))
                 .thenThrow(new CredentialUnreadableException(42L, IntegrationKind.GITLAB, new IllegalStateException()));
 
         assertThat(adapter.syncCredential(WORKSPACE))
@@ -180,11 +144,15 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void noActiveSourceNeedsNoSyncCredential() {
-        when(connections.findActiveProviderKind(WORKSPACE)).thenReturn(Optional.empty());
+    void aWorkspaceWithoutASourceNamesNothing() {
+        when(sources.findActive(WORKSPACE)).thenReturn(Optional.empty());
 
-        assertThat(adapter.syncCredential(WORKSPACE)).isInstanceOf(SyncCredential.NotNeeded.class);
+        assertThat(adapter.activeKind(WORKSPACE)).isEmpty();
         assertThat(adapter.activeInstance(WORKSPACE)).isEmpty();
+        assertThat(adapter.activeIdentityProviderId(WORKSPACE)).isEmpty();
+        assertThat(adapter.credentialRefused(WORKSPACE)).isFalse();
+        assertThat(adapter.syncCredential(WORKSPACE)).isInstanceOf(SyncCredential.NotNeeded.class);
+        verifyNoInteractions(identityProviders, credentials);
     }
 
     @Test
@@ -205,17 +173,17 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
         assertThat(adapter.syncsMembers(WORKSPACE)).isFalse();
     }
 
+    private void active(SourceConnection source) {
+        when(sources.findActive(WORKSPACE)).thenReturn(Optional.of(source));
+    }
+
     private static ConnectionView view(IntegrationKind kind, IntegrationState state) {
         ConnectionConfig config = switch (kind) {
             case GITHUB -> new GitHubAppConfig(7L, 1L, "org", null, Set.of());
-            case GITLAB -> gitLab();
+            case GITLAB -> new GitLabConfig(SELF_HOSTED_GITLAB, 3L, null, Set.of(), null);
             case SLACK -> new SlackConfig("T1", "Team", null, Set.of());
             default -> throw new IllegalArgumentException("No fixture for " + kind);
         };
         return new ConnectionView(1L, kind, state, config, null, null);
-    }
-
-    private static GitLabConfig gitLab() {
-        return new GitLabConfig(SELF_HOSTED_GITLAB, 3L, null, Set.of(), null);
     }
 }

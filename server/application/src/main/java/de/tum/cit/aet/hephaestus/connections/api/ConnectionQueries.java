@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.api;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -43,25 +42,4 @@ public interface ConnectionQueries {
             @Nullable String displayName) {}
 
     record WebhookRoute(long workspaceId, @Nullable String route) {}
-
-    /** Facts about the connection that is active now. */
-    interface ActiveSources {
-        /** The sole active SCM provider. Multiple active SCM rows are an error. */
-        Optional<IntegrationKind> findActiveProviderKind(long workspaceId);
-
-        /** Whether the provider reported a suspension for the active connection. */
-        boolean isProviderSuspended(long workspaceId, IntegrationKind kind);
-
-        Optional<Long> findActiveId(long workspaceId, IntegrationKind kind);
-
-        Optional<ActiveSource> findActiveSource(long workspaceId, IntegrationKind kind);
-    }
-
-    /** An active connection can lack a comparable origin. It grants no repository access in that case. */
-    record ActiveSource(long connectionId, @Nullable String instanceKey, Optional<String> serverUrl) {
-        /** Compare origins without losing the exact server address used for delivery. */
-        public Optional<String> origin() {
-            return serverUrl.flatMap(ScmOrigin::of);
-        }
-    }
 }

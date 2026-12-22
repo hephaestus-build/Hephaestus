@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.common;
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants.GITLAB_GRAPHQL_PATH;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.api.SourceAccess;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.CircuitBreakerOpenException;
@@ -117,24 +117,25 @@ public class GitLabGraphQlClientProvider {
     public static final String EXCHANGE_ATTRIBUTE = GitLabGraphQlClientProvider.class.getName() + ".exchange";
 
     /** Uses the same token and server snapshot that admitted the commit identity read. */
-    public HttpGraphQlClient forCredential(long scopeId, ActiveScm credential, ProviderReply.Exchange exchange) {
-        var serverUrl = credential.connection().serverUrl();
-        if (credential.kind() != IntegrationKind.GITLAB || serverUrl == null || credential.bearer() == null) {
-            throw new IllegalStateException("GitLab connection has no token");
-        }
-        var client = forScope(scopeId, credential.bearer().token(), tokenService.serverUrlOf(serverUrl));
+    public HttpGraphQlClient forCredential(long scopeId, SourceAccess credential, ProviderReply.Exchange exchange) {
+        var client = forScope(scopeId, tokenOf(credential), serverUrlOf(credential));
         return clientFactory.withAttribute(client, EXCHANGE_ATTRIBUTE, exchange);
     }
 
     /** A restore read uses the pinned token and origin without observing credential health. */
-    public HttpGraphQlClient forRestoreRead(ActiveScm credential) {
-        var serverUrl = credential.connection().serverUrl();
-        if (credential.kind() != IntegrationKind.GITLAB || serverUrl == null || credential.bearer() == null)
-            throw new IllegalStateException("GitLab connection has no token");
+    public HttpGraphQlClient forRestoreRead(SourceAccess credential) {
         return clientFactory.withBearerToken(
-                baseClient,
-                tokenService.serverUrlOf(serverUrl) + GITLAB_GRAPHQL_PATH,
-                credential.bearer().token());
+                baseClient, serverUrlOf(credential) + GITLAB_GRAPHQL_PATH, tokenOf(credential));
+    }
+
+    private String serverUrlOf(SourceAccess credential) {
+        return tokenService.serverUrlOf(credential.source().serverUrl());
+    }
+
+    private static String tokenOf(SourceAccess credential) {
+        if (credential.source().kind() != IntegrationKind.GITLAB || credential.bearer() == null)
+            throw new IllegalStateException("GitLab connection has no token");
+        return credential.bearer().token();
     }
 
     /**

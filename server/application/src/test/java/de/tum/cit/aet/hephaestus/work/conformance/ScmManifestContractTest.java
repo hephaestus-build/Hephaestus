@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.conformance;
 
+import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.token;
+import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.withInstanceKey;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Answers.CALLS_REAL_METHODS;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -14,8 +17,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
@@ -62,7 +66,7 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
     @Override
     public abstract IntegrationManifest manifest();
 
-    private final ConnectionQueries.ActiveSources connections = mock(ConnectionQueries.ActiveSources.class);
+    private final SourceConnections connections = mock(SourceConnections.class, CALLS_REAL_METHODS);
     private final RepositoryRepository repositories = mock(RepositoryRepository.class);
     private final ScmItemAccess items = mock(ScmItemAccess.class);
     private final IdentityProviderLookup providers = mock(IdentityProviderLookup.class);
@@ -73,6 +77,10 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
 
     abstract Summary summary(ScmFeedbackTargetResolver targets, HttpGraphQlClient client);
 
+    private static SourceConnection source(Connection connection, String serverUrl) {
+        return withInstanceKey(token(connection.getKind(), connection.getId(), serverUrl), connection.getInstanceKey());
+    }
+
     private Repository monitoredRepository(Connection connection) {
         var repository = TestEntities.repository(SOURCE, "owner/repo");
         repository.setProviderId(1L);
@@ -80,9 +88,7 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
                 .thenReturn(Optional.of(new IdentityProviderLookup.Provider(
                         1L, IdentityProviderType.from(connection.getKind()), origin())));
         when(repositories.isMonitored(WORKSPACE, SOURCE)).thenReturn(true);
-        var source = new ConnectionQueries.ActiveSource(
-                connection.getId(), connection.getInstanceKey(), Optional.of(origin()));
-        when(connections.findActiveSource(WORKSPACE, connection.getKind())).thenReturn(Optional.of(source));
+        when(connections.findActive(WORKSPACE)).thenReturn(Optional.of(source(connection, origin())));
         return repository;
     }
 
@@ -108,8 +114,7 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
                         case ITEM_WITHDRAWN ->
                             when(repositories.isMonitored(WORKSPACE, SOURCE)).thenReturn(false);
                         case DISCONNECTED ->
-                            when(connections.findActiveSource(WORKSPACE, connection.getKind()))
-                                    .thenReturn(Optional.empty());
+                            when(connections.findActive(WORKSPACE)).thenReturn(Optional.empty());
                         case FOREIGN_INSTANCE ->
                             when(providers.findById(1L))
                                     .thenReturn(Optional.of(new IdentityProviderLookup.Provider(
@@ -128,14 +133,12 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
     void shouldRefuseARepositoryWhenTheActiveSourceHasNoOrigin() {
         var connection = activeConnection(11L);
         var repository = monitoredRepository(connection);
-        var source = new ConnectionQueries.ActiveSource(11L, connection.getInstanceKey(), Optional.empty());
-        when(connections.findActiveSource(WORKSPACE, connection.getKind())).thenReturn(Optional.of(source));
+        when(connections.findActive(WORKSPACE)).thenReturn(Optional.of(source(connection, "not a server")));
 
         assertThatThrownBy(() -> access.authorize(WORKSPACE, repository))
                 .isInstanceOf(ItemCaptureException.class)
                 .hasMessage("Repository belongs to another provider instance");
 
-        when(connections.findActiveProviderKind(WORKSPACE)).thenReturn(Optional.of(connection.getKind()));
         var queries = mock(ScmItemQueryRepository.class);
         assertThat(new ScmMonitoredRepositoryQuery(queries, connections).repositories(WORKSPACE))
                 .isEmpty();
@@ -178,8 +181,8 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
         assertThat(receipt.externalRef()).isNull();
 
         // Same workspace, provider, instance key and origin. Only the connection row changed.
-        when(connections.findActiveSource(WORKSPACE, manifest().kind()))
-                .thenReturn(Optional.of(new ConnectionQueries.ActiveSource(12L, "T1", Optional.of(origin()))));
+        when(connections.findActive(WORKSPACE))
+                .thenReturn(Optional.of(withInstanceKey(token(manifest().kind(), 12L, origin()), "T1")));
         assertThatThrownBy(() -> summary.writer().updateSummary(target, summary.handle(), content))
                 .isInstanceOf(FeedbackNotSentException.class)
                 .hasMessageContaining("connection changed");

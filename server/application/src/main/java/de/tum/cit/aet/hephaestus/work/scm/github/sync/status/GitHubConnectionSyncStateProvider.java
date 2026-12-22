@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.sync.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -38,7 +38,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class GitHubConnectionSyncStateProvider implements ConnectionSyncStateProvider {
 
-    private final ConnectionSources sources;
+    private final SourceConnections sources;
     private final ScopedRateLimitTracker rateLimitTracker;
     private final InstallationSuspensionTracker suspensionTracker;
     private final SyncSchedulerProperties syncSchedulerProperties;
@@ -48,7 +48,7 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
     private final Clock clock;
 
     public GitHubConnectionSyncStateProvider(
-            ConnectionSources sources,
+            SourceConnections sources,
             ScopedRateLimitTracker rateLimitTracker,
             InstallationSuspensionTracker suspensionTracker,
             SyncSchedulerProperties syncSchedulerProperties,
@@ -74,17 +74,10 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
     @Override
     public ConnectionSyncDetails describe(IntegrationRef ref, long connectionId) {
         long workspaceId = ref.workspaceId();
-        var connection = sources.findGitHub(workspaceId, connectionId).orElse(null);
-
-        // App-installation workspaces have a vendor-managed webhook (registered at install time), so we
-        // report TRUE. PAT connections have no webhook signal we track, so webhookRegistered stays null
-        // (unknown) rather than a claimed FALSE.
-        Boolean webhookRegistered = null;
-        Long installationId = null;
-        if (connection != null && connection.authMode() == AuthMode.INSTALLATION_APP) {
-            webhookRegistered = Boolean.TRUE;
-            installationId = connection.installationId();
-        }
+        var connection = sources.find(workspaceId, connectionId);
+        Boolean webhookRegistered =
+                connection.map(source -> source.health().webhookRegistered()).orElse(null);
+        Long installationId = connection.map(SourceConnection::installationId).orElse(null);
 
         boolean vendorHealthDegraded =
                 installationId != null && suspensionTracker.isInstallationMarkedSuspended(installationId);

@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
@@ -28,13 +28,13 @@ public class GitHubConnectionStateListener {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubConnectionStateListener.class);
 
-    private final ConnectionSources sources;
+    private final SourceConnections sources;
     private final WorkspaceSummaryQuery workspaces;
     private final GitHubWorkspaceDataSyncTrigger dataSyncTrigger;
     private final AsyncTaskExecutor monitoringExecutor;
 
     public GitHubConnectionStateListener(
-            ConnectionSources sources,
+            SourceConnections sources,
             WorkspaceSummaryQuery workspaces,
             GitHubWorkspaceDataSyncTrigger dataSyncTrigger,
             @Qualifier("monitoringExecutor") AsyncTaskExecutor monitoringExecutor) {
@@ -65,7 +65,7 @@ public class GitHubConnectionStateListener {
                         .findState(event.workspaceId())
                         .filter(WorkspaceState::active)
                         .isPresent()
-                && sources.findActiveGitHub(event.workspaceId())
+                && sources.findActive(event.workspaceId(), IntegrationKind.GITHUB)
                         .filter(source -> source.connectionId() == event.connectionId())
                         .isPresent();
     }

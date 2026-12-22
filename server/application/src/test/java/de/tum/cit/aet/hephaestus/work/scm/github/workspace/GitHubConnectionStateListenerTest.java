@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.workspace;
 
+import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitHubApp;
+import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitHubToken;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
@@ -10,8 +12,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
-import de.tum.cit.aet.hephaestus.connections.connection.GitHubSource;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.Answers;
 import org.mockito.Mock;
 import org.springframework.core.task.AsyncTaskExecutor;
 
@@ -29,8 +31,8 @@ class GitHubConnectionStateListenerTest extends BaseUnitTest {
     private static final long CONNECTION = 42L;
     private static final long WORKSPACE = 5L;
 
-    @Mock
-    private ConnectionSources sources;
+    @Mock(answer = Answers.CALLS_REAL_METHODS)
+    private SourceConnections sources;
 
     @Mock
     private WorkspaceSummaryQuery workspaces;
@@ -82,7 +84,7 @@ class GitHubConnectionStateListenerTest extends BaseUnitTest {
     @Test
     void shouldNotSyncWhenTheConnectionEndedAfterItsActivation() {
         workspace("ACTIVE", true);
-        when(sources.findActiveGitHub(WORKSPACE)).thenReturn(Optional.empty());
+        when(sources.findActive(WORKSPACE)).thenReturn(Optional.empty());
 
         activated(IntegrationKind.GITHUB);
 
@@ -117,8 +119,10 @@ class GitHubConnectionStateListenerTest extends BaseUnitTest {
     }
 
     private void activeConnection(long connection, AuthMode mode) {
-        Long installation = mode == AuthMode.INSTALLATION_APP ? 100L : null;
-        when(sources.findActiveGitHub(WORKSPACE))
-                .thenReturn(Optional.of(new GitHubSource(connection, mode, installation, "https://github.com", "key")));
+        when(sources.findActive(WORKSPACE))
+                .thenReturn(Optional.of(
+                        mode == AuthMode.INSTALLATION_APP
+                                ? gitHubApp(connection, 100L)
+                                : gitHubToken(connection, "https://github.com")));
     }
 }

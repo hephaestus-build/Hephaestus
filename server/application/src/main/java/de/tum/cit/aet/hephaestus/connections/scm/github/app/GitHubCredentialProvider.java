@@ -28,6 +28,6 @@ public class GitHubCredentialProvider implements ApiCredentialProvider {
         if (ref == null || ref.kind() != IntegrationKind.GITHUB) {
             return Optional.empty();
         }
-        return credentials.gitHubCredential(ref.workspaceId(), appTokenService.getConfiguredAppId());
+        return credentials.gitHubCredential(ref.workspaceId(), appTokenService.appId());
     }
 }

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
+import de.tum.cit.aet.hephaestus.connections.api.SourceAccess;
 import java.io.Serial;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
@@ -35,7 +35,7 @@ public interface WorkMarkerReader {
     }
 
     /** Visits every native part or throws if the read cannot be completed. */
-    void read(ActiveScm credential, Target target, Consumer<NativePart> consume);
+    void read(SourceAccess credential, Target target, Consumer<NativePart> consume);
 
     final class ReadFailure extends RuntimeException {
         @Serial

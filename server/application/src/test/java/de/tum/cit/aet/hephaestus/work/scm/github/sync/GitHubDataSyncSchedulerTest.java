@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.sync;
 
+import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitHubApp;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -20,11 +21,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.github.check.GitHubHeadCheckRunsReread;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.RateLimitTracker;
@@ -59,7 +56,6 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.slf4j.LoggerFactory;
-import org.springframework.test.util.ReflectionTestUtils;
 
 class GitHubDataSyncSchedulerTest extends BaseUnitTest {
 
@@ -94,7 +90,7 @@ class GitHubDataSyncSchedulerTest extends BaseUnitTest {
     private RateLimitTracker rateLimitTracker;
 
     @Mock
-    private ConnectionQueries connectionQueries;
+    private SourceConnections sources;
 
     @Mock
     private SyncJobService syncJobService;
@@ -133,7 +129,7 @@ class GitHubDataSyncSchedulerTest extends BaseUnitTest {
                 syncTargetProvider,
                 properties,
                 Runnable::run, // synchronous executor — deterministic assertions, no timing flakiness
-                connectionQueries,
+                sources,
                 syncJobService,
                 scopeSync);
 
@@ -158,24 +154,13 @@ class GitHubDataSyncSchedulerTest extends BaseUnitTest {
                 new SyncContext(WORKSPACE_ID, "acme-workspace", "Acme", 100L));
     }
 
-    private static Connection activeGithubConnection() {
-        Connection connection = new Connection(
-                WORKSPACE_ID,
-                IntegrationKind.GITHUB,
-                "100",
-                new ConnectionConfig.GitHubAppConfig(100L, "acme", null, Set.of()));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
-        ReflectionTestUtils.setField(connection, "id", CONNECTION_ID);
-        return connection;
-    }
-
     @Nested
     class RecordsJob {
 
         @Test
         void activeConnectionPresent_recordsReconciliationScheduledJobAndRunsBody() {
-            when(connectionQueries.findActive(WORKSPACE_ID, IntegrationKind.GITHUB))
-                    .thenAnswer(ignored -> Optional.of(snapshotFixture(activeGithubConnection())));
+            when(sources.findActive(WORKSPACE_ID, IntegrationKind.GITHUB))
+                    .thenReturn(Optional.of(gitHubApp(CONNECTION_ID, 100L)));
             when(syncTargetProvider.getSyncSessions(IntegrationKind.GITHUB)).thenReturn(List.of(session()));
             doAnswer(invocation -> {
                         Consumer<Object> body = invocation.getArgument(1);
@@ -204,8 +189,8 @@ class GitHubDataSyncSchedulerTest extends BaseUnitTest {
 
         @Test
         void activeSyncJobAlreadyRunning_skipsScopeWithoutRunningBodyOrThrowing() {
-            when(connectionQueries.findActive(WORKSPACE_ID, IntegrationKind.GITHUB))
-                    .thenAnswer(ignored -> Optional.of(snapshotFixture(activeGithubConnection())));
+            when(sources.findActive(WORKSPACE_ID, IntegrationKind.GITHUB))
+                    .thenReturn(Optional.of(gitHubApp(CONNECTION_ID, 100L)));
             when(syncTargetProvider.getSyncSessions(IntegrationKind.GITHUB)).thenReturn(List.of(session()));
 
             SyncJob activeJob = new SyncJob(
@@ -231,8 +216,7 @@ class GitHubDataSyncSchedulerTest extends BaseUnitTest {
 
         @Test
         void shouldSkipSyncWhenConnectionDisappearsAfterEnumeration() {
-            when(connectionQueries.findActive(WORKSPACE_ID, IntegrationKind.GITHUB))
-                    .thenReturn(Optional.empty());
+            when(sources.findActive(WORKSPACE_ID, IntegrationKind.GITHUB)).thenReturn(Optional.empty());
             when(syncTargetProvider.getSyncSessions(IntegrationKind.GITHUB)).thenReturn(List.of(session()));
 
             scheduler.syncDataCron();
@@ -417,10 +401,5 @@ class GitHubDataSyncSchedulerTest extends BaseUnitTest {
             verify(dataSyncService, never()).syncSyncTarget(only);
             verify(handle, atLeastOnce()).reportCancelled();
         }
-    }
-
-    private static ConnectionQueries.ConnectionSnapshot snapshotFixture(Connection connection) {
-        return new ConnectionQueries.ConnectionSnapshot(
-                connection.getId(), connection.getVersion(), connection.getConfig());
     }
 }

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
+import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -19,9 +20,9 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnection.Health;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
-import de.tum.cit.aet.hephaestus.connections.connection.GitLabSource;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabSyncSetup;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabSyncSetup.HookWork;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.WebhookSetupResult;
@@ -49,6 +50,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.Answers;
 import org.mockito.Mock;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -93,8 +95,8 @@ class GitLabWorkspaceInitializationServiceTest extends BaseUnitTest {
     @Mock
     private GitLabSyncSetup setup;
 
-    @Mock
-    private ConnectionSources sources;
+    @Mock(answer = Answers.CALLS_REAL_METHODS)
+    private SourceConnections sources;
 
     @Mock
     private SourceCredentials credentials;
@@ -123,9 +125,7 @@ class GitLabWorkspaceInitializationServiceTest extends BaseUnitTest {
         workspace.setAccountLogin("my-group/subgroup");
         ReflectionTestUtils.setField(workspace, "id", 1L);
 
-        lenient()
-                .when(sources.findActiveGitLab(anyLong()))
-                .thenReturn(Optional.of(new GitLabSource(11L, 42L, "https://gitlab.com", false, false, false)));
+        lenient().when(sources.findActive(anyLong())).thenReturn(Optional.of(gitLab(11L, 42L, "https://gitlab.com")));
         lenient()
                 .when(credentials.findActiveBearerToken(anyLong(), eq(IntegrationKind.GITLAB)))
                 .thenReturn(Optional.of(new BearerToken("glpat-test-token", null)));
@@ -169,7 +169,7 @@ class GitLabWorkspaceInitializationServiceTest extends BaseUnitTest {
 
         @Test
         void shouldSkipWhenTheWorkspaceHasNoGitLabConnection() {
-            when(sources.findActiveGitLab(anyLong())).thenReturn(Optional.empty());
+            when(sources.findActive(anyLong())).thenReturn(Optional.empty());
 
             assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.completed(0));
 
@@ -274,8 +274,9 @@ class GitLabWorkspaceInitializationServiceTest extends BaseUnitTest {
 
         @Test
         void shouldInspectTheTokenButNotDiscoverProjectsWhileTheCredentialIsRefused() throws Exception {
-            when(sources.findActiveGitLab(1L))
-                    .thenReturn(Optional.of(new GitLabSource(11L, 42L, "https://gitlab.com", false, false, true)));
+            when(sources.findActive(1L))
+                    .thenReturn(
+                            Optional.of(gitLab(11L, 42L, "https://gitlab.com", new Health(true, false, false, false))));
 
             assertThat(initService().initialize(workspace)).isEqualTo(SyncResult.abortedError(0));
 

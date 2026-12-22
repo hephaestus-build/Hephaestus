@@ -823,8 +823,8 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
 
         private ProviderResourceAdapter github() {
             var app = mock(GitHubAppTokenService.class);
-            when(app.isConfigured()).thenReturn(true);
-            when(app.getConfiguredAppId()).thenReturn(77L);
+            when(app.isAppConfigured()).thenReturn(true);
+            when(app.appId()).thenReturn(77L);
             when(app.installation(anyLong())).thenAnswer(call -> {
                 inspect();
                 if (!live.contains(call.getArgument(0, Long.class).toString()))

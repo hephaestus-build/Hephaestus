@@ -1,0 +1,23 @@
+package de.tum.cit.aet.hephaestus.connections.api;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import java.util.Optional;
+
+/** Which GitHub or GitLab connection the work of a workspace comes from. Reads no credential. */
+@SourceControlContract
+public interface SourceConnections {
+    /**
+     * The active connection of the workspace. Empty when it has none.
+     *
+     * @throws IllegalStateException when two are active, which the database refuses
+     */
+    Optional<SourceConnection> findActive(long workspaceId);
+
+    /** The same connection for a caller that serves one provider. Empty when the active one is of another kind. */
+    default Optional<SourceConnection> findActive(long workspaceId, IntegrationKind kind) {
+        return findActive(workspaceId).filter(source -> source.kind() == kind);
+    }
+
+    /** The named connection of the workspace in any state. Sync status shows a disconnected one too. */
+    Optional<SourceConnection> find(long workspaceId, long connectionId);
+}

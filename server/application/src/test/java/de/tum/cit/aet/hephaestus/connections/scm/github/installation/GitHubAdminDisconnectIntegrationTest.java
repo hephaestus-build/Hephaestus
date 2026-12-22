@@ -415,7 +415,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
                          "account":{"id":%d,"login":"%s","type":"Organization"}}
                         """.formatted(installation.id(), installation.accountId(), installation.login()))
                 .collect(Collectors.joining(",", "[", "]"));
-        when(appTokens.isConfigured()).thenReturn(true);
+        when(appTokens.isAppConfigured()).thenReturn(true);
         when(appTokens.generateAppJWT()).thenReturn("app-jwt");
         var github = WebClient.builder()
                 .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.OK)

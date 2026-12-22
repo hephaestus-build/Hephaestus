@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.sync;
 
+import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -24,9 +25,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
@@ -119,7 +118,7 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
     private RepositoryRepository repositoryRepository;
 
     @Mock
-    private ConnectionQueries connectionQueries;
+    private SourceConnections sources;
 
     @Mock
     private SyncJobService syncJobService;
@@ -170,7 +169,7 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
         Executor synchronousExecutor = Runnable::run;
 
         scheduler = new GitLabDataSyncScheduler(
-                syncTargetProvider, syncProps, synchronousExecutor, connectionQueries, syncJobService, scopeSync());
+                syncTargetProvider, syncProps, synchronousExecutor, sources, syncJobService, scopeSync());
 
         lenient().when(syncTargetProvider.isScopeActiveForSync(anyLong())).thenReturn(true);
 
@@ -189,16 +188,6 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
         lenient()
                 .when(syncTargetProvider.getSyncSession(WORKSPACE_ID, IntegrationKind.GITLAB))
                 .thenReturn(Optional.of(session));
-    }
-
-    private Connection activeGitLabConnection() {
-        Connection connection = new Connection(
-                WORKSPACE_ID,
-                IntegrationKind.GITLAB,
-                "gitlab.com:1",
-                new ConnectionConfig.GitLabConfig("https://gitlab.com", 1L, null, Set.of(), null));
-        ReflectionTestUtils.setField(connection, "id", CONNECTION_ID);
-        return connection;
     }
 
     @Test
@@ -223,9 +212,8 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
 
     @Test
     void shouldRecordJobWhenActiveConnectionExists() {
-        Connection connection = activeGitLabConnection();
-        when(connectionQueries.findActive(WORKSPACE_ID, IntegrationKind.GITLAB))
-                .thenAnswer(ignored -> Optional.of(snapshotFixture(connection)));
+        when(sources.findActive(WORKSPACE_ID, IntegrationKind.GITLAB))
+                .thenReturn(Optional.of(gitLab(CONNECTION_ID, 1L, "https://gitlab.com")));
 
         scheduler.syncDataCron();
 
@@ -241,9 +229,8 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
 
     @Test
     void shouldRunBodyThroughJobTemplate() {
-        Connection connection = activeGitLabConnection();
-        when(connectionQueries.findActive(WORKSPACE_ID, IntegrationKind.GITLAB))
-                .thenAnswer(ignored -> Optional.of(snapshotFixture(connection)));
+        when(sources.findActive(WORKSPACE_ID, IntegrationKind.GITLAB))
+                .thenReturn(Optional.of(gitLab(CONNECTION_ID, 1L, "https://gitlab.com")));
         doAnswer(inv -> {
                     Consumer<SyncJobHandle> body = inv.getArgument(1);
                     body.accept(syncJobHandle);
@@ -263,23 +250,22 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
 
     @Test
     void shouldSkipSyncWhenConnectionDisappearsAfterEnumeration() {
-        when(connectionQueries.findActive(WORKSPACE_ID, IntegrationKind.GITLAB)).thenReturn(Optional.empty());
+        when(sources.findActive(WORKSPACE_ID, IntegrationKind.GITLAB)).thenReturn(Optional.empty());
 
         scheduler.syncDataCron();
 
-        var order = inOrder(syncTargetProvider, connectionQueries);
+        var order = inOrder(syncTargetProvider, sources);
         order.verify(syncTargetProvider).getSyncSessions(IntegrationKind.GITLAB);
-        order.verify(connectionQueries).findActive(WORKSPACE_ID, IntegrationKind.GITLAB);
+        order.verify(sources).findActive(WORKSPACE_ID, IntegrationKind.GITLAB);
         verify(syncJobService, never()).run(any(), any());
         verifyNoInteractions(syncContextProvider, initializationService, deletionSweepService);
     }
 
     @Test
     void shouldSkipScopeOnJobConflictWithoutFailingCron() {
-        Connection connection = activeGitLabConnection();
-        when(connectionQueries.findActive(WORKSPACE_ID, IntegrationKind.GITLAB))
-                .thenAnswer(ignored -> Optional.of(snapshotFixture(connection)));
-        doThrow(new SyncJobConflictException(existingActiveJob(connection)))
+        when(sources.findActive(WORKSPACE_ID, IntegrationKind.GITLAB))
+                .thenReturn(Optional.of(gitLab(CONNECTION_ID, 1L, "https://gitlab.com")));
+        doThrow(new SyncJobConflictException(existingActiveJob()))
                 .when(syncJobService)
                 .run(any(), any());
 
@@ -1130,21 +1116,16 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
                 membershipProjection);
     }
 
-    private SyncJob existingActiveJob(Connection connection) {
+    private SyncJob existingActiveJob() {
         SyncJob job = new SyncJob(
-                connection.getWorkspaceId(),
-                connection.getId(),
+                WORKSPACE_ID,
+                CONNECTION_ID,
                 IntegrationKind.GITLAB,
                 SyncJobType.RECONCILIATION,
                 SyncJobTrigger.SCHEDULED,
                 null);
         ReflectionTestUtils.setField(job, "id", 500L);
         return job;
-    }
-
-    private static ConnectionQueries.ConnectionSnapshot snapshotFixture(Connection connection) {
-        return new ConnectionQueries.ConnectionSnapshot(
-                connection.getId(), connection.getVersion(), connection.getConfig());
     }
 
     /** The job's warning names the phase and what did not complete, so its detail says where the run fell short. */

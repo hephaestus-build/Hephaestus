@@ -90,7 +90,7 @@ class IntegrationSpiBoundariesTest extends HephaestusArchitectureTest {
      * <p>The check is structural, not name-based: it inspects every field access from each
      * class that ran as agent code and fails on any read of an {@code IntegrationKind} enum constant.
      * There are no exemptions: every agent/** class must resolve its kind from context (the
-     * event it consumes, or {@code ConnectionService.findActiveProviderKind}) rather than
+     * event it consumes, or {@code SourceConnections.findActive}) rather than
      * naming a constant.
      */
     @Test

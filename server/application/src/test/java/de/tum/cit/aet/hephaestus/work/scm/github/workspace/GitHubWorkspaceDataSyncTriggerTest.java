@@ -1,6 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.workspace;
 
+import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitHubApp;
+import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitHubToken;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Answers.CALLS_REAL_METHODS;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
@@ -13,11 +16,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
-import de.tum.cit.aet.hephaestus.connections.connection.GitHubSource;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDataSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
@@ -47,8 +47,7 @@ class GitHubWorkspaceDataSyncTriggerTest extends BaseUnitTest {
     private static final long INSTALLATION_ID = 4242L;
 
     private final GitHubDataSyncService dataSyncService = mock(GitHubDataSyncService.class);
-    private final ConnectionQueries.ActiveSources active = mock(ConnectionQueries.ActiveSources.class);
-    private final ConnectionSources sources = mock(ConnectionSources.class);
+    private final SourceConnections sources = mock(SourceConnections.class, CALLS_REAL_METHODS);
     private final SyncJobService syncJobService = mock(SyncJobService.class);
     private final WorkspaceRepositoryMonitorService monitorService = mock(WorkspaceRepositoryMonitorService.class);
     private final SyncJobHandle handle = mock(SyncJobHandle.class);
@@ -63,7 +62,7 @@ class GitHubWorkspaceDataSyncTriggerTest extends BaseUnitTest {
 
         when(target.scopeId()).thenReturn(41L);
         when(targetProvider.findSyncTargetById(7L)).thenReturn(Optional.of(target));
-        when(active.findActiveId(WORKSPACE_ID, IntegrationKind.GITHUB)).thenReturn(Optional.of(CONNECTION_ID));
+        activeConnection(app());
 
         doAnswer(invocation -> {
                     Consumer<SyncJobHandle> body = invocation.getArgument(1);
@@ -82,7 +81,6 @@ class GitHubWorkspaceDataSyncTriggerTest extends BaseUnitTest {
         var trigger = new GitHubWorkspaceDataSyncTrigger(
                 requiredProvider(dataSyncService),
                 optionalProvider(targetProvider),
-                optionalProvider(active),
                 sources,
                 optionalProvider(syncJobService),
                 absentProvider(),
@@ -162,9 +160,7 @@ class GitHubWorkspaceDataSyncTriggerTest extends BaseUnitTest {
 
     @Test
     void shouldRunPatStartupSyncAsInitialLifecycleJobOnlyWhenFullStartupSyncIsEnabled() {
-        activeConnection(
-                new GitHubSource(CONNECTION_ID, AuthMode.PERSONAL_ACCESS_TOKEN, null, "https://github.com", "pat"));
-        when(active.findActiveId(WORKSPACE_ID, IntegrationKind.GITHUB)).thenReturn(Optional.of(CONNECTION_ID));
+        activeConnection(gitHubToken(CONNECTION_ID, "https://github.com"));
         runJobBodies();
         GitHubWorkspaceDataSyncTrigger trigger = startupTrigger(optionalProvider(syncJobService));
 
@@ -197,9 +193,7 @@ class GitHubWorkspaceDataSyncTriggerTest extends BaseUnitTest {
 
     @Test
     void shouldSyncOnlyTheMonitoredRepositoriesOfANewToken() {
-        activeConnection(
-                new GitHubSource(CONNECTION_ID, AuthMode.PERSONAL_ACCESS_TOKEN, null, "https://github.com", "pat"));
-        when(active.findActiveId(WORKSPACE_ID, IntegrationKind.GITHUB)).thenReturn(Optional.of(CONNECTION_ID));
+        activeConnection(gitHubToken(CONNECTION_ID, "https://github.com"));
         runJobBodies();
 
         startupTrigger(optionalProvider(syncJobService)).syncNewConnection(WORKSPACE_ID);
@@ -210,8 +204,8 @@ class GitHubWorkspaceDataSyncTriggerTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldTrackTheActiveConnectionEvenWhenItsSettingsDoNotIdentifyAGitHubSource() {
-        when(active.findActiveId(WORKSPACE_ID, IntegrationKind.GITHUB)).thenReturn(Optional.of(CONNECTION_ID));
+    void shouldTrackAnAppConnectionThatDoesNotKnowItsInstallation() {
+        activeConnection(gitHubApp(CONNECTION_ID, null));
         runJobBodies();
 
         startupTrigger(optionalProvider(syncJobService)).syncOnStartup(WORKSPACE_ID, true);
@@ -221,17 +215,12 @@ class GitHubWorkspaceDataSyncTriggerTest extends BaseUnitTest {
         verify(dataSyncService, never()).syncAllRepositories(WORKSPACE_ID);
     }
 
-    private static GitHubSource app() {
-        return new GitHubSource(
-                CONNECTION_ID,
-                AuthMode.INSTALLATION_APP,
-                INSTALLATION_ID,
-                "https://github.com",
-                String.valueOf(INSTALLATION_ID));
+    private static SourceConnection app() {
+        return gitHubApp(CONNECTION_ID, INSTALLATION_ID);
     }
 
-    private void activeConnection(GitHubSource source) {
-        when(sources.findActiveGitHub(WORKSPACE_ID)).thenReturn(Optional.of(source));
+    private void activeConnection(SourceConnection source) {
+        when(sources.findActive(WORKSPACE_ID)).thenReturn(Optional.of(source));
     }
 
     private void runJobBodies() {

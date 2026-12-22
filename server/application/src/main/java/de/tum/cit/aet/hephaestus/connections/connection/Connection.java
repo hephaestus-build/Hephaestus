@@ -34,8 +34,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * The central integration aggregate.
  *
- * <p>One row per (workspace, kind, instance_key). Multi-instance supported — a workspace
- * may have two GitHub orgs as two Connection rows, distinct instance_key values.
+ * <p>One row per (workspace, kind, instance_key). A workspace keeps the rows of tools that it disconnected, and at most
+ * one GitHub or GitLab row is active ({@code uq_connection_one_active_scm_per_workspace}).
  *
  * <p>Config is a sealed JSONB column. Credentials are an opaque AES-GCM-encrypted blob.
  */
@@ -444,14 +444,7 @@ public class Connection {
         if (kind == null || config == null) {
             return;
         }
-        IntegrationKind expected = switch (config) {
-            case ConnectionConfig.GitHubAppConfig ignored -> IntegrationKind.GITHUB;
-            case ConnectionConfig.GitHubPatConfig ignored -> IntegrationKind.GITHUB;
-            case ConnectionConfig.GitLabConfig ignored -> IntegrationKind.GITLAB;
-            case ConnectionConfig.SlackConfig ignored -> IntegrationKind.SLACK;
-            case ConnectionConfig.OutlineConfig ignored -> IntegrationKind.OUTLINE;
-            case ConnectionConfig.FigmaConfig ignored -> IntegrationKind.FIGMA;
-        };
+        IntegrationKind expected = kindOf(config);
         if (kind != expected) {
             throw new IllegalStateException("Connection kind=" + kind
                     + " incompatible with config="
@@ -460,5 +453,17 @@ public class Connection {
                     + expected
                     + ")");
         }
+    }
+
+    /** The provider that these settings belong to. */
+    static IntegrationKind kindOf(ConnectionConfig config) {
+        return switch (config) {
+            case ConnectionConfig.GitHubAppConfig ignored -> IntegrationKind.GITHUB;
+            case ConnectionConfig.GitHubPatConfig ignored -> IntegrationKind.GITHUB;
+            case ConnectionConfig.GitLabConfig ignored -> IntegrationKind.GITLAB;
+            case ConnectionConfig.SlackConfig ignored -> IntegrationKind.SLACK;
+            case ConnectionConfig.OutlineConfig ignored -> IntegrationKind.OUTLINE;
+            case ConnectionConfig.FigmaConfig ignored -> IntegrationKind.FIGMA;
+        };
     }
 }

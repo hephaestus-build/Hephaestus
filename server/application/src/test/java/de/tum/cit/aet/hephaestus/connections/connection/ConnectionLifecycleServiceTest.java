@@ -33,7 +33,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.event.AgentContextChangedEvent;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Instant;
@@ -286,11 +285,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         IntegrationRef ref = new IntegrationRef(
                 IntegrationKind.SLACK, workspace.getId(), connection.getInstanceKey(), connection.getId());
 
-        var connections = new ConnectionService(
-                connectionRepository,
-                mock(CredentialReader.class),
-                new ActiveScmConnections(
-                        connectionRepository, mock(CredentialReader.class), mock(WorkspaceSummaryQuery.class)));
+        var connections = new ConnectionService(connectionRepository, mock(CredentialReader.class));
 
         assertThat(connections.findReferenced(ref)).contains(connection);
     }

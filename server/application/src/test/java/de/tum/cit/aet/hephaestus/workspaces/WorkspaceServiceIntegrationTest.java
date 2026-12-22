@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccountRefusedException;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
@@ -36,7 +38,10 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private WorkspaceRepository workspaceRepository;
 
     @Autowired
-    private ConnectionService connectionService;
+    private SourceConnections sources;
+
+    @Autowired
+    private SourceCredentials credentials;
 
     @Autowired
     private OrganizationService organizationService;
@@ -69,7 +74,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(incoming.getId()).isNotEqualTo(existing.getId());
         assertThat(incoming.getWorkspaceSlug()).isNotEqualTo(existing.getWorkspaceSlug());
-        assertThat(connectionService.findActiveGitHubAppConfig(existing.getId()))
+        assertThat(sources.findActive(existing.getId()).map(SourceConnection::installationId))
                 .isEmpty();
         assertThat(workspaceMembershipRepository.findByWorkspace_IdAndId_AccountId(
                         incoming.getId(), accountId(formerAccount)))
@@ -205,10 +210,9 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // provider mode + installation id live on the Connection
         // registry now, not on Workspace.
         assertThat(promoted.getId()).isEqualTo(workspace.getId());
-        assertThat(connectionService.findActiveProviderKind(promoted.getId())).hasValue(IntegrationKind.GITHUB);
-        assertThat(connectionService.findActiveGitHubAppConfig(promoted.getId()))
-                .hasValueSatisfying(cfg -> assertThat(cfg.installationId()).isEqualTo(95711017L));
-        assertThat(connectionService.findActiveBearerToken(promoted.getId(), IntegrationKind.GITHUB))
+        assertThat(sources.findActive(promoted.getId(), IntegrationKind.GITHUB).map(SourceConnection::installationId))
+                .contains(95711017L);
+        assertThat(credentials.findActiveBearerToken(promoted.getId(), IntegrationKind.GITHUB))
                 .as("App-mode Connections do not store a bearer credential blob")
                 .isEmpty();
         assertThat(promoted.getPracticeCatalogInstalledAt())

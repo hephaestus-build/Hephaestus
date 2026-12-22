@@ -253,10 +253,6 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
 
         // lenient() — each Nested test exercises a different code path, so a shared setUp stub may go
         // unused per test, which strict-stub mode would otherwise reject.
-        lenient().when(connectionService.findActiveProviderKind(anyLong())).thenAnswer(inv -> {
-            long id = inv.getArgument(0);
-            return gitLabConfigs.containsKey(id) ? Optional.of(IntegrationKind.GITLAB) : Optional.empty();
-        });
         lenient().when(connectionService.findActiveGitLabConfig(anyLong())).thenAnswer(inv -> {
             long id = inv.getArgument(0);
             return Optional.ofNullable(gitLabConfigs.get(id));

@@ -31,7 +31,7 @@ class GitHubAppSubscriptionMonitorTest extends BaseUnitTest {
             github.start();
             var monitor = new GitHubAppSubscriptionMonitor(
                     tokens, meters, RestClient.builder(), github.url("/").toString());
-            when(tokens.isConfigured()).thenReturn(true);
+            when(tokens.isAppConfigured()).thenReturn(true);
             when(tokens.generateAppJWT()).thenReturn("test-app-jwt");
             var extra = meters.get("github.app.subscription.drift")
                     .tag("change", "extra")

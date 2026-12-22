@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.RepositoryIdentityLookup.RepositoryIdentity;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubRestApi;
 import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;
@@ -67,7 +67,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
     private final WorkspaceMemberships memberships;
     private final MembershipService workspaceMembershipService;
     private final List<FirstSource> firstSources;
-    private final ConnectionSources sources;
+    private final SourceConnections sources;
     private final WebClient webClient;
     private final List<BootstrapRepositoryLookup> identityLookups;
     private final ScmServerEndpointPolicy endpoints;
@@ -89,7 +89,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
             WorkspaceMemberships memberships,
             MembershipService workspaceMembershipService,
             List<FirstSource> firstSources,
-            ConnectionSources sources,
+            SourceConnections sources,
             ScmServerEndpointPolicy endpoints,
             WebClient.Builder webClients,
             List<BootstrapRepositoryLookup> identityLookups,
@@ -231,8 +231,8 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
         List<Workspace> existing = workspaceLookup.findByAccountLogin(groupPath);
         if (!existing.isEmpty()) {
             Optional<Workspace> existingGitLab = existing.stream()
-                    .filter(workspace ->
-                            sources.findActiveGitLab(workspace.getId()).isPresent())
+                    .filter(workspace -> sources.findActive(workspace.getId(), IntegrationKind.GITLAB)
+                            .isPresent())
                     .findFirst();
             if (existingGitLab.isPresent()) {
                 log.debug(

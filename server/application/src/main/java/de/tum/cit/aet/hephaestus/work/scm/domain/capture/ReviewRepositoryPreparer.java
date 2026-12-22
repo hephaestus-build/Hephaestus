@@ -2,8 +2,9 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.platform.cache.SnapshotMemo;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
@@ -33,7 +34,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 public class ReviewRepositoryPreparer {
     private final GitRepositoryManager git;
     private final PullRequestRepository pullRequests;
-    private final ConnectionQueries.ActiveSources connections;
+    private final SourceConnections connections;
     private final List<ScmTokenSource> tokenSources;
     private final RepositoryRepository repositories;
     private final IdentityProviderLookup providers;
@@ -102,9 +103,9 @@ public class ReviewRepositoryPreparer {
     /** The credential source of the workspace's active SCM connection. */
     private Optional<ScmTokenSource> activeTokenSource(long workspaceId) {
         return connections
-                .findActiveProviderKind(workspaceId)
-                .flatMap(kind -> tokenSources.stream()
-                        .filter(candidate -> candidate.kind() == kind)
+                .findActive(workspaceId)
+                .flatMap(active -> tokenSources.stream()
+                        .filter(candidate -> candidate.kind() == active.kind())
                         .findFirst());
     }
 
@@ -138,7 +139,8 @@ public class ReviewRepositoryPreparer {
                     ItemCaptureCode.ITEM_NOT_VISIBLE, "Workspace does not monitor the pinned repository");
         var integration = scmIntegration(pinned);
         long connectionId = connections
-                .findActiveId(workspaceId, integration.kind())
+                .findActive(workspaceId, integration.kind())
+                .map(SourceConnection::connectionId)
                 .orElseThrow(() ->
                         new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "SCM connection is unavailable"));
         if (integration.workspaceId() != workspaceId

@@ -26,28 +26,6 @@ class WorkspaceConnectionSummariesAdapter implements WorkspaceConnectionSummarie
     }
 
     @Override
-    public Summary of(long workspaceId) {
-        return connectionRepository.findActiveWorkspaceConfigs(List.of(workspaceId)).stream()
-                .filter(WorkspaceConnectionSummariesAdapter::isSource)
-                .findFirst()
-                .map(row -> new Summary(row.kind(), serverUrl(row.config())))
-                .orElseGet(() -> new Summary(null, null));
-    }
-
-    private static boolean isSource(ConnectionRepository.WorkspaceConfigRow row) {
-        return row.kind() == IntegrationKind.GITHUB || row.kind() == IntegrationKind.GITLAB;
-    }
-
-    private static @Nullable String serverUrl(ConnectionConfig config) {
-        return switch (config) {
-            case ConnectionConfig.GitHubAppConfig app -> app.serverUrl();
-            case ConnectionConfig.GitHubPatConfig pat -> pat.serverUrl();
-            case ConnectionConfig.GitLabConfig group -> group.serverUrl();
-            default -> null;
-        };
-    }
-
-    @Override
     public Map<Long, Listing> listings(Collection<Long> workspaceIds) {
         if (workspaceIds.isEmpty()) {
             return Map.of();
@@ -56,8 +34,9 @@ class WorkspaceConnectionSummariesAdapter implements WorkspaceConnectionSummarie
                 connectionRepository.findActiveWorkspaceConfigs(workspaceIds);
         var sourceKinds = new HashMap<Long, IntegrationKind>();
         for (var row : active) {
-            if (isSource(row)) {
-                sourceKinds.putIfAbsent(row.workspaceId(), row.kind());
+            if (SourceConnectionReader.SOURCE_KINDS.contains(row.kind())
+                    && sourceKinds.put(row.workspaceId(), row.kind()) != null) {
+                throw new IllegalStateException(SourceConnectionReader.TWO_ACTIVE);
             }
         }
         var linkHosts = providerHosts(workspaceIds, active);

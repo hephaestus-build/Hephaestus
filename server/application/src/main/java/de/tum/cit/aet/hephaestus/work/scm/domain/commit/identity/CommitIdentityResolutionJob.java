@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity;
 
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScmCredentials;
 import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.api.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -75,7 +75,7 @@ public class CommitIdentityResolutionJob {
     private final CommitIdentityResolutionProperties properties;
     private final List<CommitIdentityProvider> providers;
     private final RepositoryScopeProvider scopes;
-    private final ActiveScmCredentials connections;
+    private final SourceCredentials connections;
     private final MeterRegistry meterRegistry;
     private final AtomicLong pending;
 
@@ -86,7 +86,7 @@ public class CommitIdentityResolutionJob {
             CommitIdentityResolutionProperties properties,
             List<CommitIdentityProvider> providers,
             RepositoryScopeProvider scopes,
-            ActiveScmCredentials connections,
+            SourceCredentials connections,
             MeterRegistry meterRegistry) {
         this.resolutions = resolutions;
         this.pauses = pauses;
@@ -230,15 +230,15 @@ public class CommitIdentityResolutionJob {
         try {
             return connections
                     .withToken(scopeId)
-                    .filter(credential -> credential.bearer() != null
-                            || credential.connection().authMode() == AuthMode.INSTALLATION_APP)
-                    .filter(credential -> credential.kind().name().equals(repository.getProviderType())
+                    .filter(credential ->
+                            credential.bearer() != null || credential.source().authMode() == AuthMode.INSTALLATION_APP)
+                    .filter(credential -> credential.source().kind().name().equals(repository.getProviderType())
                             && repository
                                     .getServerUrl()
-                                    .equals(credential.connection().serverUrl()))
+                                    .equals(credential.source().serverUrl()))
                     .map(credential -> {
                         var generation =
-                                new CredentialGeneration(credential.connectionId(), credential.credentialsGeneration());
+                                CredentialGeneration.of(credential.source().grant());
                         Instant paused = pausedThisRun.get(generation);
                         if (paused == null) {
                             paused = pauses.pausedUntil(scopeId, generation.connectionId(), generation.generation())
@@ -254,7 +254,7 @@ public class CommitIdentityResolutionJob {
 
     private record RepositoryAccess(
             long scopeId,
-            ActiveScm credential,
+            SourceAccess credential,
             CredentialGeneration generation,
             @Nullable Instant pausedUntil) {}
 

@@ -26,9 +26,8 @@ public class GitHubResourceAdapter implements ProviderResourceAdapter {
     @Override
     public Removal remove(Resource resource, @Nullable CredentialBundle credential, BooleanSupplier beforeDispatch) {
         if (!"https://github.com".equals(resource.origin())
-                || !app.isConfigured()
-                || !resource.parentId().equals(Long.toString(app.getConfiguredAppId())))
-            return Removal.NEEDS_AUTHORIZATION;
+                || !app.isAppConfigured()
+                || !resource.parentId().equals(Long.toString(app.appId()))) return Removal.NEEDS_AUTHORIZATION;
         // App JWT scopes this lookup to this App. The dispatcher uses dispatch history to decide whether absence
         // resolves the removal or an earlier uncertain attempt still needs confirmation.
         try {

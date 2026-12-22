@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.work.scm.github.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
-import de.tum.cit.aet.hephaestus.connections.connection.GitHubSource;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ScmTokenSource;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -27,12 +27,12 @@ public class GitHubScmTokenSource implements ScmTokenSource {
     private static final Logger log = LoggerFactory.getLogger(GitHubScmTokenSource.class);
     private static final String DEFAULT_GITHUB_URL = "https://github.com";
 
-    private final ConnectionSources sources;
+    private final SourceConnections sources;
     private final SourceCredentials credentials;
     private final InstallationTokenProvider tokenProvider;
 
     public GitHubScmTokenSource(
-            ConnectionSources sources, SourceCredentials credentials, InstallationTokenProvider tokenProvider) {
+            SourceConnections sources, SourceCredentials credentials, InstallationTokenProvider tokenProvider) {
         this.sources = sources;
         this.credentials = credentials;
         this.tokenProvider = tokenProvider;
@@ -46,10 +46,9 @@ public class GitHubScmTokenSource implements ScmTokenSource {
     @Override
     public Optional<String> accessToken(long scopeId) {
         // GitHub App first: mint a short-lived installation token.
-        var appConfig =
-                sources.findActiveGitHub(scopeId).filter(source -> source.authMode() == AuthMode.INSTALLATION_APP);
-        if (appConfig.isPresent()) {
-            Long installationId = appConfig.get().installationId();
+        var app = sources.findActive(scopeId, kind()).filter(source -> source.authMode() == AuthMode.INSTALLATION_APP);
+        if (app.isPresent()) {
+            Long installationId = app.get().installationId();
             if (installationId == null) {
                 return Optional.empty();
             }
@@ -60,7 +59,7 @@ public class GitHubScmTokenSource implements ScmTokenSource {
                 log.warn(
                         "Failed to mint GitHub App installation token: scopeId={}, installationId={}, error={}",
                         scopeId,
-                        appConfig.get().installationId(),
+                        installationId,
                         e.getClass().getSimpleName());
                 return Optional.empty();
             }
@@ -74,8 +73,8 @@ public class GitHubScmTokenSource implements ScmTokenSource {
 
     @Override
     public Optional<String> serverUrl(long scopeId) {
-        return sources.findActiveGitHub(scopeId)
-                .map(GitHubSource::serverUrl)
+        return sources.findActive(scopeId, kind())
+                .map(SourceConnection::serverUrl)
                 .filter(url -> !url.isBlank())
                 .or(() -> Optional.of(DEFAULT_GITHUB_URL));
     }

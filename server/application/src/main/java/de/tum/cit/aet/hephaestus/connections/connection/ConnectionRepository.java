@@ -34,13 +34,12 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             IntegrationState state,
             ConnectionConfig config,
             @Nullable String instanceKey,
-            @Nullable String outlineOrigin,
-            @Nullable Problem attentionProblem) {}
+            @Nullable String outlineOrigin) {}
 
     /** The active connections of a workspace, or the named one in any state. The type of the config tells the provider. */
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$SourceRow(
-                c.id, c.state, c.config, c.instanceKey, c.outlineOrigin, c.attentionProblem)
+                c.id, c.state, c.config, c.instanceKey, c.outlineOrigin)
             FROM Connection c
             WHERE c.workspaceId = :workspaceId
               AND ((:connectionId IS NOT NULL AND c.id = :connectionId)
@@ -53,8 +52,29 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             + " AND c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.UNINSTALLED")
     List<ConnectionConfig> findDisconnectedConfigs(long workspaceId, String instanceKey);
 
-    @Query("SELECT c.attentionProblem FROM Connection c WHERE c.workspaceId = :workspaceId AND c.id = :connectionId")
-    Optional<Problem> findAttentionProblem(long workspaceId, long connectionId);
+    record SourceConnectionRow(
+            long id,
+            IntegrationKind kind,
+            IntegrationState state,
+            long lifecycleGeneration,
+            long credentialsGeneration,
+            long version,
+            ConnectionConfig config,
+            @Nullable String instanceKey,
+            @Nullable Problem attentionProblem) {}
+
+    /** Of the connections of these kinds: the active ones of a workspace, or the named one in any state. */
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$SourceConnectionRow(
+                c.id, c.kind, c.state, c.lifecycleGeneration, c.credentialsGeneration, c.version, c.config,
+                c.instanceKey, c.attentionProblem)
+            FROM Connection c
+            WHERE c.workspaceId = :workspaceId AND c.kind IN :kinds
+              AND ((:connectionId IS NOT NULL AND c.id = :connectionId)
+                OR (:connectionId IS NULL AND c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.ACTIVE))
+            """)
+    List<SourceConnectionRow> findSourceConnections(
+            long workspaceId, @Nullable Long connectionId, Collection<IntegrationKind> kinds);
 
     /** What the list and the catalog show. Neither loads a credential, a key or the provider configuration. */
     record SummaryRow(

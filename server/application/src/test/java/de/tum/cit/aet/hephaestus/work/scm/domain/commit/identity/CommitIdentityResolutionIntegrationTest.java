@@ -18,11 +18,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScmCredentials;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReplyTest;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReplyTest.ReplyCase;
+import de.tum.cit.aet.hephaestus.connections.api.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -154,7 +154,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
     private final RepositoryScopeProvider scopes = mock(RepositoryScopeProvider.class);
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
-    private final List<ActiveScm> askedCredentials = new ArrayList<>();
+    private final List<SourceAccess> askedCredentials = new ArrayList<>();
 
     private IdentityProvider github;
     private Function<Question, @Nullable Answer> provider = question -> null;
@@ -168,7 +168,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     private WorkspaceRepository workspaces;
 
     @Autowired
-    private ActiveScmCredentials activeScm;
+    private SourceCredentials sourceCredentials;
 
     @Autowired
     private ConnectionService connections;
@@ -263,7 +263,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                     new CommitIdentityResolutionProperties(true, 50),
                     List.of(adapter),
                     scopes,
-                    activeScm,
+                    sourceCredentials,
                     meters);
             Instant before = Instant.now();
 
@@ -353,7 +353,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
             var properties = mock(GitLabProperties.class);
             when(properties.graphqlTimeout()).thenReturn(Duration.ofSeconds(10));
             return new GitLabCommitIdentityProvider(
-                    clients, properties, mock(GitLabUserService.class), suppression, activeScm, pauses);
+                    clients, properties, mock(GitLabUserService.class), suppression, sourceCredentials, pauses);
         }
         var clients = mock(GitHubGraphQlClientProvider.class);
         when(clients.forCredential(anyLong(), any(), any()))
@@ -696,7 +696,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                     Instant actual = until.toInstant();
                     if (hours == 3) assertThat(actual).isEqualTo(reset);
                     else assertThat(actual).isBetween(earliestCap, Instant.now().plus(Duration.ofHours(24)));
-                    var credential = activeScm.withToken(scope).orElseThrow();
+                    var credential = sourceCredentials.withToken(scope).orElseThrow();
                     assertThat(pauses.pausedUntil(scope, credential.connectionId(), credential.credentialsGeneration()))
                             .contains(actual);
                 });
@@ -708,7 +708,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         User right = user("right");
         long waiting = commit(repository(), null, null, EMAIL);
         seed();
-        var old = activeScm.withToken(scope).orElseThrow();
+        var old = sourceCredentials.withToken(scope).orElseThrow();
         Instant reset = Instant.now().plus(Duration.ofMinutes(40)).truncatedTo(ChronoUnit.SECONDS);
         provider = question -> throttle(reset);
         run(50);
@@ -724,7 +724,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
             ConnectionFixtures.end(connectionLifecycle, previous);
             provisionPat(workspaces.findById(scope).orElseThrow(), "other-connection", "new-test-token");
         }
-        var replacement = activeScm.withToken(scope).orElseThrow();
+        var replacement = sourceCredentials.withToken(scope).orElseThrow();
         assertThat(replacement).isNotEqualTo(old);
         provider = question -> new Answer.Account(id(right), right.getNativeId());
 
@@ -758,7 +758,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         when(gitLabProperties.graphqlTimeout()).thenReturn(Duration.ofSeconds(2));
         var calls = new AtomicInteger();
         var revoked = new AtomicInteger();
-        var old = activeScm.withToken(scope).orElseThrow();
+        var old = sourceCredentials.withToken(scope).orElseThrow();
         String sha = commits.findById(second).orElseThrow().getSha();
         var healthy = HttpGraphQlClient.create(WebClient.builder()
                 .baseUrl(server)
@@ -770,7 +770,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                         .build()))
                 .build());
         when(clientProvider.forCredential(eq(scope), any(), any())).thenAnswer(invocation -> {
-            ActiveScm used = invocation.getArgument(1);
+            SourceAccess used = invocation.getArgument(1);
             var client = mock(HttpGraphQlClient.class);
             var request = mock(GraphQlClient.RequestSpec.class, RETURNS_SELF);
             when(client.documentName("GetCommitIdentity")).thenReturn(request);
@@ -799,10 +799,10 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                         gitLabProperties,
                         mock(GitLabUserService.class),
                         mock(PersonProcessingSuppression.class),
-                        activeScm,
+                        sourceCredentials,
                         pauses)),
                 scopes,
-                activeScm,
+                sourceCredentials,
                 meters);
 
         run(50);
@@ -836,7 +836,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(resolutions.findPendingRepositories().getFirst().getRepositoryId())
                 .as("the throttled repository stands first in the queue")
                 .isEqualTo(throttled.getId());
-        var credential = activeScm.withToken(scope).orElseThrow();
+        var credential = sourceCredentials.withToken(scope).orElseThrow();
         pauses.pause(
                 scope,
                 credential.connectionId(),
@@ -877,8 +877,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         long alternate = workspace();
         when(scopes.getActiveScopesForRepository(eq(project.getNativeId()), eq(project.getProviderId())))
                 .thenReturn(List.of(scope, alternate));
-        var first = activeScm.withToken(scope).orElseThrow();
-        var second = activeScm.withToken(alternate).orElseThrow();
+        var first = sourceCredentials.withToken(scope).orElseThrow();
+        var second = sourceCredentials.withToken(alternate).orElseThrow();
         Instant reset = Instant.now().plus(Duration.ofHours(1)).truncatedTo(ChronoUnit.SECONDS);
         pauses.pause(scope, first.connectionId(), first.credentialsGeneration(), reset);
         var ids = jdbc
@@ -898,7 +898,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         run(50);
 
         assertThat(askedCredentials)
-                .containsExactly(activeScm.withToken(alternate).orElseThrow());
+                .containsExactly(sourceCredentials.withToken(alternate).orElseThrow());
         assertThat(authorOf(queued)).isEqualTo(right.getId());
         assertThat(pauses.pausedUntil(scope, first.connectionId(), first.credentialsGeneration()))
                 .contains(reset);
@@ -940,7 +940,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("attempts", lastAttempt)
                 .containsEntry("deferred_until", Timestamp.from(reset));
         assertThat(authorOf(ready)).isEqualTo(right.getId());
-        var second = activeScm.withToken(alternate).orElseThrow();
+        var second = sourceCredentials.withToken(alternate).orElseThrow();
         assertThat(askedCredentials).hasSize(3).endsWith(second, second);
 
         var expired = Timestamp.from(Instant.EPOCH);
@@ -970,7 +970,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         when(adapter.answer(any(), anyLong(), eq(scope), any(), any())).thenAnswer(call -> {
             ConnectionFixtures.storeToken(
                     tokenReplacement, connectionRows, scope, IntegrationKind.GITHUB, "paused-replacement");
-            var replacement = activeScm.withToken(scope).orElseThrow();
+            var replacement = sourceCredentials.withToken(scope).orElseThrow();
             var generation = new CredentialGeneration(replacement.connectionId(), replacement.credentialsGeneration());
             Instant reset = Instant.now().plus(Duration.ofHours(1));
             pauses.pause(scope, generation.connectionId(), generation.generation(), reset);
@@ -993,7 +993,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 new CommitIdentityResolutionProperties(true, 50),
                 List.of(adapter),
                 scopes,
-                activeScm,
+                sourceCredentials,
                 meters);
 
         run(50);
@@ -1039,7 +1039,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 new CommitIdentityResolutionProperties(true, 50),
                 List.of(adapter),
                 scopes,
-                activeScm,
+                sourceCredentials,
                 meters);
 
         run(50);
@@ -1074,7 +1074,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 new CommitIdentityResolutionProperties(true, 50),
                 List.of(new TableProvider()),
                 scopes,
-                activeScm,
+                sourceCredentials,
                 meters);
         Instant reset = Instant.now().plus(Duration.ofHours(1));
         provider = question -> throttle(reset);
@@ -1102,7 +1102,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
             assertThat(askedCredentials)
                     .hasSize(2)
                     .last()
-                    .isEqualTo(activeScm
+                    .isEqualTo(sourceCredentials
                             .withToken(change == Change.NEW_MONITOR ? alternate : scope)
                             .orElseThrow());
         }
@@ -1293,7 +1293,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                     new CommitIdentityResolutionProperties(true, batchSize),
                     List.of(new TableProvider()),
                     scopes,
-                    activeScm,
+                    sourceCredentials,
                     meters);
         }
         var running = job;
@@ -1318,7 +1318,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
         @Override
         public Batch answer(
-                String nameWithOwner, long providerId, long scopeId, ActiveScm credential, Set<Question> questions) {
+                String nameWithOwner, long providerId, long scopeId, SourceAccess credential, Set<Question> questions) {
             askedCredentials.add(credential);
             batchDeadline = null;
             Map<Question, Answer> answers = new HashMap<>();

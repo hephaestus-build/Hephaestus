@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.github.feedback;
 
+import static de.tum.cit.aet.hephaestus.connections.api.SourceConnectionFixtures.gitHubApp;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -8,7 +9,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
+import de.tum.cit.aet.hephaestus.connections.api.SourceAccess;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerReader;
@@ -28,7 +29,7 @@ class GitHubWorkMarkerReaderTest {
 
     @Test
     void readsAllIssueCommentPagesAndUsesTheProvidersAuthorFlag() {
-        var credential = mock(ActiveScm.class);
+        var credential = new SourceAccess(gitHubApp(1L, 1L), null);
         var github = mock(GitHubGraphQlClientProvider.class);
         var client = mock(HttpGraphQlClient.class);
         var request = mock(GraphQlClient.RequestSpec.class);
@@ -74,7 +75,7 @@ class GitHubWorkMarkerReaderTest {
 
     @Test
     void shouldReportWhichReviewCommentsAreOnALine() {
-        var credential = mock(ActiveScm.class);
+        var credential = new SourceAccess(gitHubApp(1L, 1L), null);
         var github = mock(GitHubGraphQlClientProvider.class);
         var client = mock(HttpGraphQlClient.class);
         var request = mock(GraphQlClient.RequestSpec.class, RETURNS_SELF);

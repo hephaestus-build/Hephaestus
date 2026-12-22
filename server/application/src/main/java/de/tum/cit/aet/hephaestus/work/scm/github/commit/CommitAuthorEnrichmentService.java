@@ -6,8 +6,8 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstan
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_RETRIES;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.api.SourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
@@ -531,7 +531,8 @@ public class CommitAuthorEnrichmentService {
      * @return the actors per SHA, and the deadline when a throttle cut the read short; a SHA has no entry when GitHub
      *     gave no answer for that commit
      */
-    public CommitActors fetchCommitActors(String nameWithOwner, long scopeId, ActiveScm credential, List<String> shas) {
+    public CommitActors fetchCommitActors(
+            String nameWithOwner, long scopeId, SourceAccess credential, List<String> shas) {
         Map<String, List<CommitActor>> actors = new HashMap<>();
         String[] parts = nameWithOwner.split("/", 2);
         if (parts.length != 2) {
@@ -559,7 +560,7 @@ public class CommitAuthorEnrichmentService {
     private ProviderReply readActors(
             String queryString,
             long scopeId,
-            ActiveScm credential,
+            SourceAccess credential,
             List<String> batch,
             Map<String, List<CommitActor>> actors) {
         var exchange = new ProviderReply.Exchange();

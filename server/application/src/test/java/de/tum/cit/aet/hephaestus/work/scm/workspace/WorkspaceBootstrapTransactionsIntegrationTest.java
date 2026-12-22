@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
@@ -362,7 +362,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                 context.getBean(WorkspaceMemberships.class),
                 context.getBean(MembershipService.class),
                 List.of(new UnaskedSource(IntegrationKind.GITHUB, "https://github.com", connect, () -> {})),
-                context.getBean(ConnectionSources.class),
+                context.getBean(SourceConnections.class),
                 mock(ScmServerEndpointPolicy.class),
                 github,
                 List.of(),
@@ -410,7 +410,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                 context.getBean(WorkspaceMemberships.class),
                 context.getBean(MembershipService.class),
                 List.of(new UnaskedSource(IntegrationKind.GITLAB, origin, connector, calls::incrementAndGet)),
-                context.getBean(ConnectionSources.class),
+                context.getBean(SourceConnections.class),
                 endpoints,
                 context.getBean(WebClient.Builder.class),
                 List.of(),

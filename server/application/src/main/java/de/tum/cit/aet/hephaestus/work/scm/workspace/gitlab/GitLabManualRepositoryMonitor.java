@@ -1,10 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.GitLabProjectStops;
-import de.tum.cit.aet.hephaestus.connections.connection.GitLabSource;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ManualMonitorGrants;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryAlreadyMonitoredException;
@@ -30,20 +29,14 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class GitLabManualRepositoryMonitor {
     private final ManualMonitorGrants grants;
     private final WorkspaceRepositoryMonitors monitors;
-    private final ConnectionQueries connectionQueries;
-    private final ConnectionSources sources;
+    private final SourceConnections sources;
     private final GitLabProjectStops stops;
     private final GitLabRepositorySelectionService selection;
     private final TransactionTemplate transactionTemplate;
 
     public RepositoryToMonitor add(Workspace workspace, String nameWithOwner) {
         Long workspaceId = workspace.getId();
-        var connection = connectionQueries
-                .findActive(workspaceId, IntegrationKind.GITLAB)
-                .orElseThrow(() -> new RepositoryProviderNotConnectedException(workspace.getWorkspaceSlug()));
-        // Read after the version: a change between the two reads moves the version that the write compares.
-        String serverUrl = sources.findActiveGitLab(workspaceId)
-                .map(GitLabSource::serverUrl)
+        SourceConnection source = sources.findActive(workspaceId, IntegrationKind.GITLAB)
                 .orElseThrow(() -> new RepositoryProviderNotConnectedException(workspace.getWorkspaceSlug()));
         boolean selected = selection.storedSelection(workspaceId) == RepositorySelection.SELECTED;
         if (monitors.monitorsPath(workspaceId, nameWithOwner)) {
@@ -56,9 +49,9 @@ public class GitLabManualRepositoryMonitor {
                 .nativeId();
         RepositoryToMonitor monitor = transactionTemplate.execute(status -> {
             var current = grants.lockAnsweringConnection(
-                    workspaceId, IntegrationKind.GITLAB, connection.id(), workspace.getWorkspaceSlug());
-            if (sources.findActiveGitLab(workspaceId)
-                    .filter(source -> source.serverUrl().equals(serverUrl))
+                    workspaceId, IntegrationKind.GITLAB, source.connectionId(), workspace.getWorkspaceSlug());
+            if (sources.findActive(workspaceId, IntegrationKind.GITLAB)
+                    .filter(now -> now.serverUrl().equals(source.serverUrl()))
                     .isEmpty()) {
                 throw new RepositoryProviderNotConnectedException(workspace.getWorkspaceSlug());
             }
@@ -66,7 +59,7 @@ public class GitLabManualRepositoryMonitor {
                 throw new RepositorySelectionChangedException();
             }
             // A new token or a reconnect keeps the row; only its version shows that GitLab answered an earlier one.
-            if (current.version() != connection.version()) {
+            if (current.version() != source.version()) {
                 throw new RepositorySelectionChangedException();
             }
             if (!stops.include(workspaceId, nativeId)) {

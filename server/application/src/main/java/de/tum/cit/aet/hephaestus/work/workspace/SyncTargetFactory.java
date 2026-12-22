@@ -1,11 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.workspace;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
+import de.tum.cit.aet.hephaestus.connections.api.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
-import de.tum.cit.aet.hephaestus.connections.connection.GitHubSource;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
@@ -33,17 +31,14 @@ public final class SyncTargetFactory {
      * @return the SyncTarget, or empty when the workspace has no active SCM connection to authenticate with
      */
     public static Optional<SyncTarget> create(
-            Workspace workspace, RepositoryToMonitor rtm, ConnectionSources sources, SourceCredentials credentials) {
+            Workspace workspace, RepositoryToMonitor rtm, SourceConnections sources, SourceCredentials credentials) {
         long workspaceId = workspace.getId();
-        var github = sources.findActiveGitHub(workspaceId);
-        if (github.isEmpty() && sources.findActiveGitLab(workspaceId).isEmpty()) return Optional.empty();
+        var source = sources.findActive(workspaceId).orElse(null);
+        if (source == null) return Optional.empty();
 
-        AuthMode authMode = github.map(GitHubSource::authMode).orElse(AuthMode.PERSONAL_ACCESS_TOKEN);
-        Long installationId = github.map(GitHubSource::installationId).orElse(null);
-        String personalAccessToken = authMode == AuthMode.PERSONAL_ACCESS_TOKEN
+        String personalAccessToken = source.authMode() == AuthMode.PERSONAL_ACCESS_TOKEN
                 ? credentials
-                        .findActiveBearerToken(
-                                workspaceId, github.isPresent() ? IntegrationKind.GITHUB : IntegrationKind.GITLAB)
+                        .findActiveBearerToken(workspaceId, source.kind())
                         .map(BearerToken::token)
                         .orElse(null)
                 : null;
@@ -51,9 +46,9 @@ public final class SyncTargetFactory {
         return Optional.of(new SyncTarget(
                 rtm.getId(),
                 workspaceId,
-                installationId,
+                source.installationId(),
                 personalAccessToken,
-                authMode,
+                source.authMode(),
                 rtm.getNameWithOwner(),
                 rtm.getLabelsSyncedAt(),
                 rtm.getMilestonesSyncedAt(),
