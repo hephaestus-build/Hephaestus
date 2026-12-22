@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
 import de.tum.cit.aet.hephaestus.connections.api.ActiveScmCredentials;
 import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider.ScmConnection;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers;
@@ -110,7 +111,7 @@ class ScmDeliveryMarkersTest {
         var settings = kind == IntegrationKind.GITHUB
                 ? new ScmConnection(AuthMode.INSTALLATION_APP, 1L, origin)
                 : new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, origin);
-        var credential = new ActiveScm(1L, 0L, kind, settings, null);
+        var credential = new ActiveScm(new ConnectionGrant(1L, kind, 0L, 0L), settings, null);
         var connections = mock(ActiveScmCredentials.class);
         when(connections.withReadOnlyToken(42L)).thenReturn(Optional.of(credential));
         when(connections.isCurrent(42L, credential)).thenReturn(true);

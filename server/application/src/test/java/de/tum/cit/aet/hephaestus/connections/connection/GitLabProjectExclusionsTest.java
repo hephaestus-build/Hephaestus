@@ -44,10 +44,13 @@ class GitLabProjectExclusionsTest extends BaseUnitTest {
     void shouldKeepTheProjectExcludedWhenItsReceiptIsSpent() {
         var stopped = ConnectionConfig.GitLabProjectExclusions.empty().stop(7001L, FIRST);
 
-        var spent = stopped.withoutStopReceipt(7001L);
+        var spent = stopped.stopWithoutReceipt(7001L);
 
         assertThat(spent.excludes(7001L)).isTrue();
         assertThat(spent.stopReceipt(7001L)).isEmpty();
+        // A recovery can have no stop to spend.
+        assertThat(ConnectionConfig.GitLabProjectExclusions.empty().stopWithoutReceipt(7001L))
+                .isEqualTo(spent);
     }
 
     @Test

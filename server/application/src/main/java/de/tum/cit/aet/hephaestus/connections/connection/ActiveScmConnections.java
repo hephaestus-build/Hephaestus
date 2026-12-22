@@ -62,8 +62,7 @@ public class ActiveScmConnections implements ActiveScmCredentials {
     @Transactional(readOnly = true)
     public boolean isCurrent(long workspaceId, ActiveScm credential) {
         return activeForRequests(workspaceId)
-                .filter(connection -> connection.getId() == credential.connectionId()
-                        && connection.getCredentialsGeneration() == credential.credentialsGeneration())
+                .filter(connection -> connection.grant().equals(credential.grant()))
                 .isPresent();
     }
 
@@ -92,8 +91,7 @@ public class ActiveScmConnections implements ActiveScmCredentials {
                             .flatMap(b -> b instanceof BearerToken read ? Optional.of(read) : Optional.empty())
                             .orElse(null)
                     : null;
-            return new ActiveScm(
-                    connection.getId(), connection.getCredentialsGeneration(), connection.getKind(), settings, bearer);
+            return new ActiveScm(connection.grant(), settings, bearer);
         });
     }
 

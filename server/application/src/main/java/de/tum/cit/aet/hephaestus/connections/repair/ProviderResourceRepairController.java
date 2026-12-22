@@ -11,10 +11,14 @@ import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.util.UUID;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -37,6 +41,15 @@ public class ProviderResourceRepairController {
 
     @GetMapping
     @Operation(operationId = "listConnectionProviderRepairs")
+    @ApiResponse(responseCode = "200", description = "A page of provider repairs")
+    @ApiResponse(
+            responseCode = "403",
+            description = "The account is not an admin of this workspace",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "404",
+            description = "The workspace does not exist, or the account cannot open it",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public OffsetPageDTO<ProviderResourceRepairDTO> list(
             WorkspaceContext workspace,
             @PathVariable long connectionId,
@@ -50,6 +63,19 @@ public class ProviderResourceRepairController {
     @RequireInstanceAdmin
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "PROVIDER_RESOURCE_RELEASE")
     @Operation(operationId = "releaseConnectionProviderRepair")
+    @ApiResponse(responseCode = "204", description = "Hephaestus no longer tracks this resource at the provider")
+    @ApiResponse(
+            responseCode = "403",
+            description = "The account is not an instance admin, or must sign in again",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "404",
+            description = "The workspace does not exist, or the account cannot open it",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description = "The confirmation does not match, or an earlier step at the provider is not finished",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<Void> release(
             WorkspaceContext workspace,
             @PathVariable long connectionId,

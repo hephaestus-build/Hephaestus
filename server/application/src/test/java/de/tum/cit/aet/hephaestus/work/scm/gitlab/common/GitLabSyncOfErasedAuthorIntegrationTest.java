@@ -86,7 +86,7 @@ class GitLabSyncOfErasedAuthorIntegrationTest extends BaseIntegrationTest {
         repository.setPushedAt(Instant.parse(CREATED));
         repository.setCreatedAt(Instant.parse(CREATED));
         repository.setUpdatedAt(Instant.parse(CREATED));
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository = repositories.save(repository);
         workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("gitlab-erased-author"));
     }
@@ -182,7 +182,7 @@ class GitLabSyncOfErasedAuthorIntegrationTest extends BaseIntegrationTest {
     }
 
     private ProcessingContext context() {
-        return ProcessingContext.forSync(workspace.getId(), repository);
+        return ProcessingContext.forSync(workspace.getId(), repository, IdentityProviderType.GITLAB);
     }
 
     private static GitLabIssueProcessor.SyncIssueData issue(@Nullable String authorGlobalId) {

@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.workspaces.adapter;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.RecentWindow;
@@ -24,7 +23,7 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
     private static final Instant AT = Instant.parse("2026-12-18T10:00:00Z");
 
     private final RepositorySyncScope scope = mock(RepositorySyncScope.class);
-    private final RepositorySyncTargets targets = new RepositorySyncTargets(scope, mock(ConnectionService.class));
+    private final RepositorySyncTargets targets = new RepositorySyncTargets(scope, mock(), mock());
 
     @ParameterizedTest
     @EnumSource(SyncType.class)

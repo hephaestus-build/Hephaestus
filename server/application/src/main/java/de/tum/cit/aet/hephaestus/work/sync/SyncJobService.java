@@ -142,16 +142,14 @@ public class SyncJobService implements SmartLifecycle, ActiveSyncJobFence {
                         .orElseThrow(() -> new EntityNotFoundException("Workspace", String.valueOf(workspaceId)));
                 if (!workspace.active()) {
                     throw new SyncStateConflictException(
-                            "Cannot start sync for workspace " + workspaceId + " in status " + workspace.status(),
-                            Map.of("workspaceId", workspaceId, "workspaceStatus", workspace.status()));
+                            "Cannot start sync for workspace " + workspaceId + " in status " + workspace.status());
                 }
                 var connection = syncConnections
                         .holdForSync(workspaceId, connectionId)
                         .orElseThrow(() -> new EntityNotFoundException("Connection", connectionId));
                 if (connection.state() != IntegrationState.ACTIVE) {
                     throw new SyncStateConflictException(
-                            "Cannot start sync for connection " + connectionId + " in state " + connection.state(),
-                            Map.of("connectionId", connectionId, "connectionState", connection.state()));
+                            "Cannot start sync for connection " + connectionId + " in state " + connection.state());
                 }
                 Optional<SyncJob> active =
                         syncJobRepository.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
@@ -303,16 +301,14 @@ public class SyncJobService implements SmartLifecycle, ActiveSyncJobFence {
                     .findByIdAndWorkspaceId(jobId, workspaceId)
                     .orElseThrow(() -> new EntityNotFoundException("SyncJob", jobId));
             if (!SyncJobStatus.ACTIVE.contains(job.getStatus())) {
-                throw new SyncStateConflictException(
-                        "Cannot cancel sync job " + jobId + ". It already has the terminal status " + job.getStatus()
-                                + ".",
-                        Map.of("jobId", jobId, "jobStatus", job.getStatus()));
+                throw new SyncStateConflictException("Cannot cancel sync job " + jobId
+                        + ". It already has the terminal status " + job.getStatus() + ".");
             }
             // Targeted flag-only UPDATE (not a full-row save): a full save would write back this stale
             // snapshot's status column and could resurrect a job that the executor just completed.
             if (syncJobRepository.markCancelRequested(jobId, SyncJobStatus.ACTIVE) == 0) {
                 throw new SyncStateConflictException(
-                        "Cannot cancel sync job " + jobId + ". It completed at the same time.", Map.of("jobId", jobId));
+                        "Cannot cancel sync job " + jobId + ". It completed at the same time.");
             }
             publish(workspaceId, job.getConnectionId(), job.getKind(), SyncStateChangedEvent.Scope.JOB);
         });
@@ -437,9 +433,9 @@ public class SyncJobService implements SmartLifecycle, ActiveSyncJobFence {
                 // A live runner in THIS JVM still owns the job, so it is not abandoned — a stale lease
                 // here only means the heartbeat scheduler was briefly starved, never that the work died.
                 // Leave the row ACTIVE: the runner finishes on its own and connection teardown stays
-                // fenced on it (ConnectionService's lifecycle lock, not this sweep). Reaping it here would
+                // fenced on it (ConnectionLifecycle's lifecycle lock, not this sweep). Reaping it here would
                 // kill a healthy sync — e.g. a "Sync now" click running the inline reap first.
-                // Connection teardown does not deadlock behind this: ConnectionService's disconnect
+                // Connection teardown does not deadlock behind this: ConnectionLifecycle's disconnect
                 // fence requests cancellation and returns a retryable 409 (see
                 // {@link #requestCancelForTeardown}), and PURGE / vendor uninstall are not fenced at all.
                 continue;

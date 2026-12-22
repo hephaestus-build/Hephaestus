@@ -12,8 +12,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackRetentionSweeper;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -79,7 +79,7 @@ class ConversationRetentionIntegrationTest extends AbstractWorkspaceIntegrationT
     private ConnectionRepository connections;
 
     @Autowired
-    private ConnectionService connectionService;
+    private ConnectionLifecycle connectionLifecycle;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -136,35 +136,20 @@ class ConversationRetentionIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     private void connectSlack(Workspace connected) {
-        connectSlack(connected, IntegrationState.ACTIVE);
-    }
-
-    private void connectSlack(Workspace connected, IntegrationState state) {
         Connection connection = connections.saveAndFlush(new Connection(
                 connected,
                 IntegrationKind.SLACK,
                 "T-" + connected.getId(),
                 new ConnectionConfig.SlackConfig("T-" + connected.getId(), null, null, Set.of())));
-        connectionService.transition(
+        connectionLifecycle.transition(
                 connection,
-                new ConnectionService.TransitionRequest(
+                new ConnectionLifecycle.TransitionRequest(
                         IntegrationState.ACTIVE,
                         "TEST_CONNECTED",
                         "SYSTEM",
                         "T-" + connected.getId(),
                         UUID.randomUUID().toString(),
                         "Slack connected"));
-        if (state != IntegrationState.ACTIVE) {
-            connectionService.transition(
-                    connections.findById(connection.getId()).orElseThrow(),
-                    new ConnectionService.TransitionRequest(
-                            state,
-                            "TEST_SUSPENDED",
-                            "SYSTEM",
-                            "T-" + connected.getId(),
-                            UUID.randomUUID().toString(),
-                            "Slack suspended"));
-        }
     }
 
     /** A summary of the conversation over its entries so far, written now. */
@@ -664,16 +649,6 @@ class ConversationRetentionIntegrationTest extends AbstractWorkspaceIntegrationT
         assertThat(erased(otherRead))
                 .as("a workspace without Slack copies no channel message")
                 .isFalse();
-    }
-
-    @Test
-    void shouldEraseACopyingToolResultWhileTheSlackConnectionIsSuspended() {
-        connectSlack(workspace, IntegrationState.SUSPENDED);
-        UUID oldRead = entry(main, "TOOL_RESULT", "read", Duration.ofDays(24), "words-channel-message");
-
-        conversationRetention.sweepCopiesNow();
-
-        assertThat(erased(oldRead)).isTrue();
     }
 
     /**

@@ -13,4 +13,7 @@ public interface WorkspaceClosing {
      * @throws de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolationException if the workspace is purged
      */
     boolean close(long workspaceId);
+
+    /** Whether the uninstall of its GitHub App closed the workspace, until the App is installed again. */
+    boolean isClosed(long workspaceId);
 }

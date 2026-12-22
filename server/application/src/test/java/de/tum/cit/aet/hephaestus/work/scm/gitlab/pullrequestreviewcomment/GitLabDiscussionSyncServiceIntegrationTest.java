@@ -197,8 +197,8 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
             var pr = pullRequests.findById(prId).orElseThrow();
             var author = users.findById(authorId).orElseThrow();
             when(userService.findOrCreateReportedUser(2L, providerId)).thenReturn(author);
-            var context =
-                    ProcessingContext.forWebhook(workspaceId, Objects.requireNonNull(pr.getRepository()), "create");
+            var context = ProcessingContext.forWebhook(
+                    workspaceId, Objects.requireNonNull(pr.getRepository()), "create", IdentityProviderType.GITLAB);
             assertThat(processor.processDiffNote(note(30, at), context)).isNotNull();
             assertThat(processor.processDiffNote(note(31, at.plusSeconds(1)), context))
                     .isNotNull();
@@ -247,7 +247,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
         var write = new TransactionTemplate(transactions);
         long reviewId = Objects.requireNonNull(write.execute(status -> {
             var pr = pullRequests.findById(prId).orElseThrow();
-            var provider = Objects.requireNonNull(pr.getProvider());
+            var provider = pr.getProviderId();
             var editor = users.findById(editorId).orElseThrow();
             var review = Objects.requireNonNull(
                     reconciler.findOrCreateCommentedReview(pr, editor, discussion, at, provider, null));
@@ -320,7 +320,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                     users.findById(editorId).orElseThrow(),
                     "gid://gitlab/Discussion/fedcba0987654321",
                     at,
-                    Objects.requireNonNull(pr.getProvider()),
+                    pr.getProviderId(),
                     null);
             return Objects.requireNonNull(other).getId();
         }));
@@ -338,7 +338,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
             long prId,
             long note) {
         var pr = pullRequests.findById(prId).orElseThrow();
-        var provider = Objects.requireNonNull(pr.getProvider());
+        var provider = pr.getProviderId();
         assertThat(comments.findOrCreateComment(
                         diffNote(note),
                         new GitLabPullRequestReviewCommentProcessor.CommentContext(
@@ -541,11 +541,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
             when(request.execute()).thenReturn(Mono.just(page.getValue()));
         }
         var properties = new GitLabProperties(
-                "https://example.com",
-                Duration.ofSeconds(3),
-                Duration.ofSeconds(3),
-                Duration.ZERO,
-                Duration.ofMinutes(5));
+                "https://example.com", Duration.ofSeconds(3), Duration.ofSeconds(3), Duration.ZERO);
         var responses = new GitLabGraphQlResponseHandler(mock(GitLabExceptionClassifier.class));
         var discussions = new GitLabDiscussionSyncService(
                 clients, responses, mock(), mock(), mock(), mock(), properties, projectAdmission, pullRequests);
@@ -603,11 +599,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
         }));
         when(clients.getRateLimitRemaining(workspaceId)).thenReturn(5000);
         var properties = new GitLabProperties(
-                "https://example.com",
-                Duration.ofSeconds(3),
-                Duration.ofSeconds(3),
-                Duration.ZERO,
-                Duration.ofMinutes(5));
+                "https://example.com", Duration.ofSeconds(3), Duration.ofSeconds(3), Duration.ZERO);
         var responses = new GitLabGraphQlResponseHandler(mock(GitLabExceptionClassifier.class));
         var notes = new GitLabNoteSyncService(
                 clients,
@@ -790,7 +782,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
         var discussion = "gid://gitlab/Discussion/abcdef1234567890";
         long reviewId = Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
             var pr = pullRequests.findById(prId).orElseThrow();
-            var provider = Objects.requireNonNull(pr.getProvider());
+            var provider = pr.getProviderId();
             var editor = users.findById(editorId).orElseThrow();
             var review = Objects.requireNonNull(
                     reconciler.findOrCreateCommentedReview(pr, editor, discussion, at, provider, null));

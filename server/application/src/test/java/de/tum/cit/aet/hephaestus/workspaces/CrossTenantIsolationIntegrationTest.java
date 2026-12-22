@@ -205,7 +205,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         org.setNativeId(800_000L + ws.getId());
         org.setLogin(ws.getAccountLogin());
         org.setHtmlUrl("https://example.com/" + ws.getAccountLogin());
-        org.setProvider(provider);
+        org.setProviderId(Objects.requireNonNull(provider.getId()));
         org = organizationRepository.save(org);
         ws.setOrganizationId(org.getId());
         workspaceRepository.save(ws);
@@ -219,7 +219,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         team.setOrganization(organization);
         team.setHtmlUrl("https://example.com/teams/" + name);
         team.setPrivacy(Team.Privacy.VISIBLE);
-        team.setProvider(provider);
+        team.setProviderId(Objects.requireNonNull(provider.getId()));
         return teamRepository.save(team);
     }
 
@@ -743,7 +743,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
         var repository = new Repository();
         long nativeId = repositoryIds.incrementAndGet();
         repository.setNativeId(nativeId);
-        repository.setProvider(ensureGitHubProvider());
+        repository.setProviderId(Objects.requireNonNull(ensureGitHubProvider().getId()));
         repository.setName("activity-" + nativeId);
         repository.setNameWithOwner(SHARED_LOGIN + "/activity-" + nativeId);
         repository.setHtmlUrl("https://github.com/" + repository.getNameWithOwner());

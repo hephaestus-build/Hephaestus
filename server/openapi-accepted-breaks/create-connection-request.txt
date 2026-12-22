@@ -1,0 +1,2 @@
+# createConnection takes one typed body for each kind instead of a free map. The web app and our cluster test call it, and both change with the server.
+in API POST /workspaces/{workspaceSlug}/connections the request body was restructured into a oneOf, so a payload that was previously valid may no longer be accepted

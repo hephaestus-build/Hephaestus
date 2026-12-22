@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.common;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -66,7 +67,7 @@ public class GitLabWebhookContextResolver {
         if (!routeWrites.admitRepository(route.get(), repository)) {
             return null;
         }
-        return ProcessingContext.forWebhook(route.get().workspaceId(), repository, action);
+        return ProcessingContext.forWebhook(route.get().workspaceId(), repository, action, IdentityProviderType.GITLAB);
     }
 
     /**

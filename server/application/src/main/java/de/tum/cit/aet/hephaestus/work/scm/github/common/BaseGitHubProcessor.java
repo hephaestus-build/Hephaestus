@@ -109,7 +109,7 @@ public abstract class BaseGitHubProcessor {
 
         // Fall back to nativeId lookup if name lookup didn't find it (handles label renames)
         if (existingOpt.isEmpty() && dto.id() != null) {
-            Long providerId = Objects.requireNonNull(repository.getProvider().getId());
+            Long providerId = repository.getProviderId();
             existingOpt = labels.findByNativeIdAndProviderId(dto.id(), providerId);
         }
 
@@ -121,7 +121,7 @@ public abstract class BaseGitHubProcessor {
         // If another thread inserted first, this returns 0 and we fetch the winner.
         long nativeId =
                 dto.id() != null ? dto.id() : LabelIdUtils.generateDeterministicId(repository.getId(), dto.name());
-        Long providerId = Objects.requireNonNull(repository.getProvider().getId());
+        Long providerId = repository.getProviderId();
         labels.insertIfAbsent(nativeId, providerId, dto.name(), dto.color(), repository.getId());
 
         // Always fetch by business key — the PK is auto-generated and unknown here.
@@ -176,7 +176,7 @@ public abstract class BaseGitHubProcessor {
         int openIssuesCount = dto.openIssuesCount() != null ? dto.openIssuesCount() : 0;
         int closedIssuesCount = dto.closedIssuesCount() != null ? dto.closedIssuesCount() : 0;
 
-        Long providerId = Objects.requireNonNull(repository.getProvider().getId());
+        Long providerId = repository.getProviderId();
         int inserted = milestones.insertIfAbsent(
                 milestoneId,
                 providerId,

@@ -100,7 +100,7 @@ class ScmItemRecordTest extends BaseUnitTest {
         repository.setNameWithOwner("owner/repository");
         var provider = new IdentityProvider(IdentityProviderType.GITHUB, "https://github.example");
         provider.setId(5L);
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         var key = new RepositoryKey(1, 3);
         var entry = new ScmFileVersions.Entry("src/a.ts", "100644", BLOB);
         byte[] bytes = "insecure();\n".getBytes(StandardCharsets.UTF_8);
@@ -160,7 +160,7 @@ class ScmItemRecordTest extends BaseUnitTest {
         repository.setNameWithOwner("owner/repository");
         var provider = new IdentityProvider(IdentityProviderType.GITHUB, "https://github.example");
         provider.setId(5L);
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         var key = new RepositoryKey(1, 3);
         var entry = new ScmFileVersions.Entry("src/a.ts", "100644", BLOB);
         byte[] bytes = "insecure();\n".getBytes(StandardCharsets.UTF_8);
@@ -239,7 +239,7 @@ class ScmItemRecordTest extends BaseUnitTest {
         repository.setNameWithOwner("owner/repository");
         var provider = new IdentityProvider(IdentityProviderType.GITHUB, "https://github.example");
         provider.setId(5L);
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         when(items.parent(pinned.item(), ScmItemEvents.REPOSITORY))
                 .thenReturn(new ItemRef(1, 4, ScmItemEvents.REPOSITORY, 3L, null, null));
         when(repositories.findById(3L)).thenReturn(Optional.of(repository));

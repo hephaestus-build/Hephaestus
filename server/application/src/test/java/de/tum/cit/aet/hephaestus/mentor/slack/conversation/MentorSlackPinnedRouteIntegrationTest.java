@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
@@ -127,6 +128,9 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConnectionService connectionService;
+
+    @Autowired
+    private ConnectionLifecycle connectionLifecycle;
 
     @Autowired
     private CredentialReader credentialReader;
@@ -379,9 +383,9 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
         switch (change) {
             case "reinstalled" -> install(connection, team, account, "second-token-" + suffix);
             case "disconnected" -> {
-                connectionService.disconnect(
+                connectionLifecycle.disconnect(
                         connections.findById(connection).orElseThrow(),
-                        new ConnectionService.TransitionRequest(
+                        new ConnectionLifecycle.TransitionRequest(
                                 IntegrationState.UNINSTALLED,
                                 "DISCONNECT",
                                 "SYSTEM",

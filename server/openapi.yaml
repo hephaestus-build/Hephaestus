@@ -3345,8 +3345,21 @@ paths:
               $ref: "#/components/schemas/ReleaseProviderResourceRepairRequest"
         required: true
       responses:
-        "200":
-          description: OK
+        "204":
+          description: Hephaestus no longer tracks this resource at the provider
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The account is not an instance admin, or must sign in again"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The confirmation does not match, or an earlier step at the\
+            \ provider is not finished"
         "4XX":
           content:
             application/problem+json:
@@ -5178,18 +5191,48 @@ paths:
           additionalProperties:
             type: string
       responses:
-        "200":
-          content:
-            application/json:
+        "302":
+          description: The page that says whether the integration is connected
+          headers:
+            Location:
+              required: true
               schema:
-                type: object
-          description: OK
+                type: string
+                format: uri
+              style: simple
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The caller accepts only JSON, and the request or the provider\
+            \ ended the connection"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The caller accepts only JSON, and this server has no such\
+            \ integration or the workspace is gone"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The caller accepts only JSON, and the connection changed in\
+            \ the meantime or belongs to another workspace"
         "4XX":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The caller accepts only JSON, and Hephaestus is updating"
         "5XX":
           content:
             application/problem+json:
@@ -5214,18 +5257,48 @@ paths:
           additionalProperties:
             type: string
       responses:
-        "200":
-          content:
-            application/json:
+        "302":
+          description: The page that says whether the integration is connected
+          headers:
+            Location:
+              required: true
               schema:
-                type: object
-          description: OK
+                type: string
+                format: uri
+              style: simple
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The caller accepts only JSON, and the request or the provider\
+            \ ended the connection"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The caller accepts only JSON, and this server has no such\
+            \ integration or the workspace is gone"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The caller accepts only JSON, and the connection changed in\
+            \ the meantime or belongs to another workspace"
         "4XX":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The caller accepts only JSON, and Hephaestus is updating"
         "5XX":
           content:
             application/problem+json:
@@ -10057,7 +10130,19 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/ConnectionSummary"
-          description: OK
+          description: Each connection of the workspace
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace does not exist, or the account cannot open it"
         "4XX":
           content:
             application/problem+json:
@@ -10073,7 +10158,10 @@ paths:
       tags:
       - Connections
     post:
-      operationId: initiate
+      description: "A kind that takes a token answers with its active connection.\
+        \ For a kind that an admin approves at the provider, the answer has a next\
+        \ action. Open its page, then read the connections again."
+      operationId: createConnection
       parameters:
       - description: Workspace slug
         in: path
@@ -10088,27 +10176,90 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/InitiateConnectionRequest"
+              $ref: "#/components/schemas/CreateConnectionRequest"
         required: true
       responses:
         "200":
           content:
             application/json:
+              examples:
+                approveAtProvider:
+                  description: approveAtProvider
+                  value:
+                    nextAction:
+                      type: REDIRECT
+                      url: https://provider.example.com/authorize?state=example-state
+                      expiresAt: 2026-12-01T09:10:00Z
               schema:
-                $ref: "#/components/schemas/InitiateConnectionResponse"
-          description: OK
+                $ref: "#/components/schemas/CreateConnectionResult"
+          description: "An earlier connection is active again, or an admin must first\
+            \ approve at the provider. The answer has `connection` or `nextAction`."
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateConnectionResult"
+          description: The connection is new and active. The answer has `connection`.
+          headers:
+            Location:
+              description: The address of the connection
+              required: true
+              schema:
+                type: string
+                format: uri
+              style: simple
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The integration cannot connect this way, or the workspace\
+            \ is not ready for it. The answer says what to do."
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace does not exist, or the account cannot open it"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "An earlier connection to the same place is not cleaned up\
+            \ yet, or the workspace already has an Outline connection"
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The provider refused the token, or the token does not reach\
+            \ the work of this workspace"
         "4XX":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
+        "502":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The provider gave no answer that confirms or refuses the token
         "5XX":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
+      summary: Connect or reconnect an integration
       tags:
       - Connections
   /workspaces/{workspaceSlug}/connections/catalog:
@@ -10132,7 +10283,19 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/IntegrationCatalogEntry"
-          description: OK
+          description: "Each integration, with the connection that the workspace has"
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace does not exist, or the account cannot open it"
         "4XX":
           content:
             application/problem+json:
@@ -10173,6 +10336,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/OutlineTokenStatus"
           description: Token state returned
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
         "404":
           content:
             application/problem+json:
@@ -10192,62 +10361,6 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: Live state of the API token behind this workspace's Outline connection
-      tags:
-      - Connections
-    put:
-      description: "Keeps the connection, its collections and its mirrored documents.\
-        \ Outline must accept the key, and the key must belong to the connected Outline\
-        \ team."
-      operationId: replaceOutlineToken
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ReplaceOutlineTokenRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/OutlineTokenStatus"
-          description: Key replaced; the state of the new key returned
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "Outline does not accept the key, or the key belongs to another\
-            \ Outline team"
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The workspace has no ACTIVE Outline connection
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Replace the API key of this workspace's Outline connection
       tags:
       - Connections
   /workspaces/{workspaceSlug}/connections/{connectionId}/provider-repairs:
@@ -10292,7 +10405,19 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OffsetPageDTOProviderResourceRepair"
-          description: OK
+          description: A page of provider repairs
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace does not exist, or the account cannot open it"
         "4XX":
           content:
             application/problem+json:
@@ -10339,8 +10464,27 @@ paths:
               $ref: "#/components/schemas/ReleaseProviderResourceRepairRequest"
         required: true
       responses:
-        "200":
-          description: OK
+        "204":
+          description: Hephaestus no longer tracks this resource at the provider
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The account is not an instance admin, or must sign in again"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace does not exist, or the account cannot open it"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The confirmation does not match, or an earlier step at the\
+            \ provider is not finished"
         "4XX":
           content:
             application/problem+json:
@@ -10380,7 +10524,19 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ConnectionSyncStatus"
-          description: OK
+          description: The sync status
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The workspace has no connection with this ID
         "4XX":
           content:
             application/problem+json:
@@ -10435,7 +10591,19 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OffsetPageDTOSyncJob"
-          description: OK
+          description: A page of sync jobs
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The workspace has no connection with this ID
         "4XX":
           content:
             application/problem+json:
@@ -10498,6 +10666,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: Missing or invalid request body (e.g. absent sync type)
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
         "404":
           content:
             application/problem+json:
@@ -10576,6 +10750,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: The update does not request cancellation
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
         "404":
           content:
             application/problem+json:
@@ -10630,7 +10810,19 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/SyncResourceState"
-          description: OK
+          description: The state of each resource
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The workspace has no connection with this ID
         "4XX":
           content:
             application/problem+json:
@@ -10646,7 +10838,183 @@ paths:
       summary: Per-resource sync state (repos / channels / collections) for one connection
       tags:
       - Sync
+  /workspaces/{workspaceSlug}/connections/{connectionId}/token:
+    put:
+      description: "Hephaestus asks the provider about the new token first. If the\
+        \ provider does not confirm it, the stored token stays. The connection and\
+        \ the work that Hephaestus copied stay in each case."
+      operationId: replaceConnectionToken
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReplaceConnectionTokenRequest"
+        required: true
+      responses:
+        "204":
+          description: The new token is stored
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The token is missing or too long
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The workspace has no connection with this ID
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The connection takes no token or is not active, the integration\
+            \ is off on this server, or the connection or its token changed during\
+            \ the request"
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The provider refused the token, or the token does not reach\
+            \ the work of this connection"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "502":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The provider gave no answer that confirms or refuses the token
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Replace the token of a connection
+      tags:
+      - Connections
   /workspaces/{workspaceSlug}/connections/{id}:
+    delete:
+      description: "Erases the work that Hephaestus copied from the integration. If\
+        \ the erasure fails, the connection does not change. Hephaestus then asks\
+        \ the provider to remove what it installed there, and tries again later if\
+        \ the provider does not confirm. A later read shows the connection in the\
+        \ state `UNINSTALLED`."
+      operationId: disconnectConnection
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - description: The `etag` of the connection that the admin disconnects
+        in: header
+        name: If-Match
+        required: true
+        schema:
+          type: string
+      responses:
+        "204":
+          description: The integration is disconnected
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: If-Match is not an entity tag
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The workspace has no connection with this ID
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "A sync is running and was asked to stop, or the integration\
+            \ is off on this server"
+        "412":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The state of the connection changed after it was read
+        "428":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: If-Match is required
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The copied work could not be erased. The connection did not
+            change.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Disconnect an integration
+      tags:
+      - Connections
     get:
       operationId: read
       parameters:
@@ -10671,7 +11039,19 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ConnectionDetail"
-          description: OK
+          description: The connection
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The workspace has no connection with this ID
         "4XX":
           content:
             application/problem+json:
@@ -10684,61 +11064,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      tags:
-      - Connections
-  /workspaces/{workspaceSlug}/connections/{id}/status:
-    patch:
-      description: |-
-        Resource-oriented lifecycle transition: <code>ACTIVE</code> (reactivate), <code>SUSPENDED</code>
-         (suspend), or <code>UNINSTALLED</code> (disconnect). Disconnecting erases the integration's mirrored
-         data and then, best effort, removes what it installed at the provider; if the erase fails, the
-         connection is left unchanged. <code>PENDING</code> is internal to the OAuth handshake and rejected as
-         a bad request; illegal transitions surface as 409 via the state machine.
-      operationId: updateConnectionStatus
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: id
-        required: true
-        schema:
-          type: integer
-          format: int64
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/UpdateConnectionStatusRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ConnectionSummary"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: |-
-        Resource-oriented lifecycle transition: <code>ACTIVE</code> (reactivate), <code>SUSPENDED</code>
-         (suspend), or <code>UNINSTALLED</code> (disconnect).
       tags:
       - Connections
   /workspaces/{workspaceSlug}/conversation:
@@ -22167,47 +22492,6 @@ paths:
           description: A problem. Its type names the kind.
       tags:
       - Teams
-  /workspaces/{workspaceSlug}/token:
-    patch:
-      operationId: updateToken
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/UpdateWorkspaceTokenRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Workspace"
-          description: Workspace updated
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Update the workspace Personal Access Token
-      tags:
-      - workspace
   /workspaces/{workspaceSlug}/users:
     get:
       operationId: getUsersWithTeams
@@ -24130,6 +24414,58 @@ components:
       - ACTION_REQUIRED
       - NOT_CONFIGURED
       - NOT_APPLICABLE
+    ConnectGitHubRequest:
+      type: object
+      description: Connect GitHub. The answer is an address where a GitHub owner installs
+        the GitHub App.
+      example:
+        kind: GITHUB
+      properties:
+        kind:
+          type: string
+          enum:
+          - GITHUB
+      required:
+      - kind
+    ConnectOutlineRequest:
+      type: object
+      description: Connect or reconnect an Outline team
+      example:
+        kind: OUTLINE
+        serverUrl: https://wiki.example.com
+        token: example-token
+      properties:
+        kind:
+          type: string
+          enum:
+          - OUTLINE
+        serverUrl:
+          type: string
+          description: The address of Outline. The instance operator approves each
+            address.
+          minLength: 1
+        token:
+          type: string
+          description: Outline API key
+          maxLength: 512
+          minLength: 1
+      required:
+      - kind
+      - serverUrl
+      - token
+    ConnectSlackRequest:
+      type: object
+      description: Connect a Slack workspace. The answer is an address where a Slack
+        admin approves the app.
+      example:
+        kind: SLACK
+      properties:
+        kind:
+          type: string
+          enum:
+          - SLACK
+      required:
+      - kind
     ConnectionConfigWebhookFailure:
       type: string
       enum:
@@ -24137,30 +24473,10 @@ components:
       - HTTP_ERROR
     ConnectionDetail:
       type: object
-      description: |-
-        Detailed view of a single Connection — extends {@link ConnectionSummaryDTO ConnectionSummaryDTO} with the
-         sealed config serialized to a free-form JSON object (<code>Map&lt;String, Object&gt;</code> →
-         <code>type: object, additionalProperties: true</code> in the spec, so it round-trips through
-         client codegen). NEVER carries credentials: the encrypted credential blob stays inside the
-         entity, and every secret-bearing key of the config itself is stripped by
-         <code>redactSensitive</code> before serialization.
-
-         <p><b>Why redact here and not with <code>@JsonIgnore</code> on the record component?</b> The very
-         same <code>ObjectMapper</code> bean serializes <code>ConnectionConfig</code> into the JSONB
-         <code>connection.config</code> column (Hibernate's <code>json_format_mapper</code> is wired to it in
-         <code>HibernateJacksonFormatMapperConfig</code>). Annotating the component would therefore drop the
-         secret on write and destroy the stored value — the API-boundary filter below is the only place
-         the two concerns can be separated.
-
-         <p>Mirroring the summary fields (rather than embedding the summary record) keeps
-         the JSON shape flat — the API consumer sees one record, not a nested <code>summary</code>
-         object.
+      description: "A connection, with what is known about its token and its webhook"
       properties:
         attentionProblem:
           $ref: "#/components/schemas/IntegrationAttentionChangedEventProblem"
-        config:
-          type: object
-          additionalProperties: {}
         createdAt:
           type: string
           format: date-time
@@ -24169,6 +24485,10 @@ components:
           format: date-time
         displayName:
           type: string
+        etag:
+          type: string
+          description: Names the state of the connection. Send it in `If-Match` to
+            disconnect the connection
         family:
           $ref: "#/components/schemas/IntegrationFamily"
         id:
@@ -24189,6 +24509,14 @@ components:
           format: date-time
         webhookFailure:
           $ref: "#/components/schemas/ConnectionConfigWebhookFailure"
+      required:
+      - createdAt
+      - etag
+      - family
+      - id
+      - kind
+      - state
+      - updatedAt
     ConnectionHealth:
       type: string
       enum:
@@ -24196,13 +24524,36 @@ components:
       - HEALTHY
       - DEGRADED
       - FAILED
-      - SUSPENDED
+      - DISCONNECTED
+    ConnectionNextAction:
+      type: object
+      description: What an admin must do before the integration is connected
+      properties:
+        expiresAt:
+          type: string
+          format: date-time
+          description: When this request to connect ends. Send it again for a new
+            page.
+        type:
+          $ref: "#/components/schemas/ConnectionNextActionType"
+        url:
+          type: string
+          format: uri
+          description: The provider's page. Open it in the browser that sent this
+            request.
+      required:
+      - expiresAt
+      - type
+      - url
+    ConnectionNextActionType:
+      type: string
+      description: "Extensible enum: a client accepts a value that the examples do\
+        \ not name."
+      examples:
+      - REDIRECT
     ConnectionSummary:
       type: object
-      description: |-
-        Wire shape returned by the <code>GET /workspaces/{workspaceSlug</code>/connections}
-         list + by lifecycle endpoints (suspend, reactivate). Lightweight — no config, no
-         credentials, no audit.
+      description: A connection between a workspace and an integration
       properties:
         attentionProblem:
           $ref: "#/components/schemas/IntegrationAttentionChangedEventProblem"
@@ -24214,6 +24565,10 @@ components:
           format: date-time
         displayName:
           type: string
+        etag:
+          type: string
+          description: Names the state of the connection. Send it in `If-Match` to
+            disconnect the connection
         family:
           $ref: "#/components/schemas/IntegrationFamily"
         id:
@@ -24226,6 +24581,14 @@ components:
         updatedAt:
           type: string
           format: date-time
+      required:
+      - createdAt
+      - etag
+      - family
+      - id
+      - kind
+      - state
+      - updatedAt
     ConnectionSyncStatus:
       type: object
       description: Unified sync-observability status for one connection
@@ -25125,6 +25488,33 @@ components:
       - requestId
       - timeZone
       - weekday
+    CreateConnectionRequest:
+      discriminator:
+        mapping:
+          GITHUB: "#/components/schemas/ConnectGitHubRequest"
+          GITLAB: "#/components/schemas/ReconnectGitLabRequest"
+          OUTLINE: "#/components/schemas/ConnectOutlineRequest"
+          SLACK: "#/components/schemas/ConnectSlackRequest"
+        propertyName: kind
+      oneOf:
+      - $ref: "#/components/schemas/ConnectGitHubRequest"
+      - $ref: "#/components/schemas/ReconnectGitLabRequest"
+      - $ref: "#/components/schemas/ConnectSlackRequest"
+      - $ref: "#/components/schemas/ConnectOutlineRequest"
+    CreateConnectionResult:
+      type: object
+      description: "The active connection, or what an admin must do first. Exactly\
+        \ one of the two is present."
+      maxProperties: 1
+      minProperties: 1
+      properties:
+        connection:
+          $ref: "#/components/schemas/ConnectionSummary"
+          description: The active connection
+        nextAction:
+          $ref: "#/components/schemas/ConnectionNextAction"
+          description: What an admin must do first. The answer names no connection
+            until then.
     CreateFeedbackDecisionRequest:
       type: object
       properties:
@@ -28211,59 +28601,6 @@ components:
           type: string
         ruledOutBy:
           type: string
-    InitiateConnectionRequest:
-      type: object
-      description: |-
-        Inbound payload for <code>POST /workspaces/{workspaceSlug</code>/connections}.
-
-         <p><code>userInput</code> is intentionally a free-form map so per-kind ConnectionStrategy
-         implementations can dictate their own field schema (e.g. Outline needs <code>server_url</code>; GitHub
-         needs nothing because the install URL is server-configured).
-      properties:
-        kind:
-          $ref: "#/components/schemas/IntegrationKind"
-        userInput:
-          type: object
-          additionalProperties:
-            type: string
-      required:
-      - kind
-    InitiateConnectionResponse:
-      type: object
-      description: |-
-        Flat response for <code>POST /workspaces/{workspaceSlug</code>/connections}.
-
-         <p>Two outcomes, distinguished by <code>type</code>:
-         <ul>
-           <li><code>REDIRECT</code> — OAuth / App-install flows (GitHub, Slack). <code>vendorUrl</code> is the
-               URL to bounce the browser to; the signed OAuth state is already embedded in it.</li>
-           <li><code>LINKED</code> — inline-credential flows (GitLab PAT). <code>connectionId</code> is the
-               newly-created Connection; no further round-trip is needed.</li>
-         </ul>
-
-         <p>Deliberately a flat record (nullable per-variant fields) rather than a sealed
-         <code>oneOf</code> hierarchy: a discriminated union serialises to OpenAPI <code>oneOf +
-         discriminator</code>, which the webapp's hey-api react-query transformer mishandles. A flat shape
-         round-trips cleanly through code generation, so the webapp consumes the generated client
-         instead of a hand-rolled fetch wrapper.
-      properties:
-        connectionId:
-          type: integer
-          format: int64
-        type:
-          $ref: "#/components/schemas/InitiateConnectionResponseType"
-        vendorUrl:
-          type: string
-          format: uri
-      required:
-      - type
-    InitiateConnectionResponseType:
-      type: string
-      description: "Extensible enum: a client accepts a value that the examples do\
-        \ not name."
-      examples:
-      - REDIRECT
-      - LINKED
     InstallationUsage:
       type: object
       description: The current choice and the selected month's spend on instance model
@@ -28339,7 +28676,9 @@ components:
       - silentModeEngaged
     IntegrationAttentionChangedEventProblem:
       type: string
-      enum:
+      description: "Extensible enum: a client accepts a value that the examples do\
+        \ not name."
+      examples:
       - CREDENTIAL_EXPIRING
       - CREDENTIAL_REVOKED
       - PROVIDER_SUSPENDED
@@ -28364,6 +28703,10 @@ components:
           type: boolean
           description: Whether this workspace has a (non-UNINSTALLED) connection for
             this kind
+        connectionEtag:
+          type: string
+          description: Names the state of the connection that this entry names. Send
+            it in `If-Match` to disconnect the connection
         connectionId:
           type: integer
           format: int64
@@ -28416,10 +28759,11 @@ components:
       - FIGMA
     IntegrationState:
       type: string
-      enum:
+      description: "Extensible enum: a client accepts a value that the examples do\
+        \ not name."
+      examples:
       - PENDING
       - ACTIVE
-      - SUSPENDED
       - UNINSTALLED
     IntroducedBasis:
       allOf:
@@ -33926,6 +34270,26 @@ components:
       - HIGH
       - XHIGH
       - MAX
+    ReconnectGitLabRequest:
+      type: object
+      description: Reconnect the GitLab group that this workspace was created with.
+        Create a workspace to connect another group.
+      example:
+        kind: GITLAB
+        personalAccessToken: example-token
+      properties:
+        kind:
+          type: string
+          enum:
+          - GITLAB
+        personalAccessToken:
+          type: string
+          description: A GitLab access token that can read the group
+          maxLength: 512
+          minLength: 1
+      required:
+      - kind
+      - personalAccessToken
     RecordResearchRemovals:
       type: object
       properties:
@@ -34277,15 +34641,17 @@ components:
           minItems: 0
       required:
       - slugs
-    ReplaceOutlineTokenRequest:
+    ReplaceConnectionTokenRequest:
       type: object
-      description: A new API key of the connected Outline team
+      description: A new token for a connection that you connected with a token
       properties:
         token:
           type: string
-          description: Outline API key
+          description: A token of the same provider that reaches the work of this
+            connection
+          example: example-token
           maxLength: 512
-          minLength: 0
+          minLength: 1
       required:
       - token
     RepositoryCommitVersion:
@@ -38944,11 +39310,6 @@ components:
           format: int64
         channelMessagesAllowed:
           type: boolean
-        paused:
-          type: boolean
-          description: |-
-            whether an admin paused the workspace's Slack connection; a paused workspace is listed only while the
-                 person holds a personal context grant there, so the screen can turn it off
         personalContext:
           $ref: "#/components/schemas/SlackPersonalContext"
         slackAccountConnected:
@@ -38965,7 +39326,6 @@ components:
         workspaceSlug:
           type: string
       required:
-      - paused
       - personalContext
       - slackAccountConnected
       - slackTeamId
@@ -39431,9 +39791,8 @@ components:
           format: int32
           description: "Coarse progress: total items, if known"
         progress:
-          type: object
-          additionalProperties: {}
-          description: "Per-phase progress detail, integration-specific shape"
+          $ref: "#/components/schemas/SyncJobProgress"
+          description: "What the job does now, or did last"
         startedAt:
           type: string
           format: date-time
@@ -39458,6 +39817,32 @@ components:
       - status
       - trigger
       - type
+    SyncJobProgress:
+      type: object
+      description: "What a sync job does now, or did last"
+      properties:
+        currentRepository:
+          type: string
+          description: "The repository, channel or collection that the sync works\
+            \ on"
+        currentStep:
+          type: string
+          description: One sentence that says what the sync does
+        phase:
+          type: string
+          description: The part of the sync that runs. A client accepts a value that
+            it does not know
+          examples:
+          - issues
+          - pullRequests
+        unitsCompleted:
+          type: integer
+          format: int32
+          description: How many units of this phase are complete
+        unitsTotal:
+          type: integer
+          format: int32
+          description: "How many units this phase has, if known"
     SyncJobStatus:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do\
@@ -40811,19 +41196,6 @@ components:
       required:
       - revision
       - state
-    UpdateConnectionStatusRequest:
-      type: object
-      description: Request to update a connection's lifecycle status
-      properties:
-        reason:
-          type: string
-          description: Optional human-readable reason recorded on the audit trail
-        state:
-          $ref: "#/components/schemas/IntegrationState"
-          description: "Target lifecycle state. Admin-settable: ACTIVE, SUSPENDED,\
-            \ UNINSTALLED."
-      required:
-      - state
     UpdateInstanceLlmSettingsRequest:
       type: object
       description: Update instance-wide LLM governance settings (all fields optional)
@@ -41495,16 +41867,6 @@ components:
           - SUSPENDED
       required:
       - status
-    UpdateWorkspaceTokenRequest:
-      type: object
-      description: Request to update the workspace's SCM Personal Access Token
-      properties:
-        personalAccessToken:
-          type: string
-          description: SCM Personal Access Token for API access
-          minLength: 1
-      required:
-      - personalAccessToken
     UpdatedLaterCard:
       type: object
       description: |-

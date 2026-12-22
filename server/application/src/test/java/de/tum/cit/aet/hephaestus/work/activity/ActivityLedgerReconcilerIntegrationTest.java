@@ -237,7 +237,9 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
                     var event = new ScmDomainEvent.PullRequestCreated(
                             ScmEventPayload.PullRequestData.from(pr),
                             EventContext.from(ProcessingContext.forSync(
-                                    workspaceId, Objects.requireNonNull(pr.getRepository()))));
+                                    workspaceId,
+                                    Objects.requireNonNull(pr.getRepository()),
+                                    providers.findById(providerId).orElseThrow().getType())));
                     // Dispatch locally so the parent test context does not record the event a second time.
                     context.getBean("applicationEventMulticaster", ApplicationEventMulticaster.class)
                             .multicastEvent(new PayloadApplicationEvent<>(context, event));

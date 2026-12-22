@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
+import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -87,7 +88,7 @@ class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
         org.setName("Hephaestus Test");
         org.setAvatarUrl("https://avatars.githubusercontent.com/u/" + TEST_ORG_ID);
         org.setHtmlUrl("https://github.com/" + TEST_ORG_LOGIN);
-        org.setProvider(gitProvider);
+        org.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         org = organizationRepository.save(org);
 
         // Create repository
@@ -102,7 +103,7 @@ class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
         testRepository.setUpdatedAt(Instant.now());
         testRepository.setPushedAt(Instant.now());
         testRepository.setOrganization(org);
-        testRepository.setProvider(gitProvider);
+        testRepository.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         testRepository = repositoryRepository.save(testRepository);
 
         // Create workspace
@@ -118,7 +119,7 @@ class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
     }
 
     private ProcessingContext createContext() {
-        return ProcessingContext.forSync(testWorkspace.getId(), testRepository);
+        return ProcessingContext.forSync(testWorkspace.getId(), testRepository, IdentityProviderType.GITHUB);
     }
 
     @Test
@@ -126,13 +127,12 @@ class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
         var dto = new GitHubLabelDTO(123L, "LA_123", "triage", "Needs triage", "00ff00", null, null);
         transactions.executeWithoutResult(status -> {
             var outer = repositoryRepository.findById(testRepository.getId()).orElseThrow();
-            var context = ProcessingContext.forSync(testWorkspace.getId(), outer);
+            var context = ProcessingContext.forSync(testWorkspace.getId(), outer, IdentityProviderType.GITHUB);
 
             Label created = processor.process(dto, outer, context);
 
             assertNotNull(created);
-            assertThat(created.getProvider()).isNotSameAs(outer.getProvider());
-            assertThat(created.getProvider().getId()).isEqualTo(gitProviderId());
+            assertThat(created.getProviderId()).isEqualTo(gitProviderId());
             status.setRollbackOnly();
         });
 
@@ -188,7 +188,7 @@ class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
             Long labelId = 444555666L;
             Label existing = new Label();
             existing.setNativeId(labelId);
-            existing.setProvider(gitProvider);
+            existing.setProviderId(Objects.requireNonNull(gitProvider.getId()));
             existing.setName("old-name");
             existing.setColor("ffffff");
             existing.setDescription("Old description");
@@ -256,7 +256,7 @@ class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
             Long existingId = 999888777L;
             Label existingLabel = new Label();
             existingLabel.setNativeId(existingId);
-            existingLabel.setProvider(gitProvider);
+            existingLabel.setProviderId(Objects.requireNonNull(gitProvider.getId()));
             existingLabel.setName("existing-label");
             existingLabel.setColor("111111");
             existingLabel.setDescription("old description");
@@ -334,7 +334,7 @@ class GitHubLabelProcessorIntegrationTest extends BaseIntegrationTest {
             Long labelId = 555666777L;
             Label label = new Label();
             label.setNativeId(labelId);
-            label.setProvider(gitProvider);
+            label.setProviderId(Objects.requireNonNull(gitProvider.getId()));
             label.setName("to-delete");
             label.setColor("ff0000");
             label.setRepository(testRepository);

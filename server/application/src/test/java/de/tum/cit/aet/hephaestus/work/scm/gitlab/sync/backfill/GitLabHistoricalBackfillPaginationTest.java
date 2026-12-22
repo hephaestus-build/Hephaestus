@@ -435,11 +435,7 @@ class GitLabHistoricalBackfillPaginationTest extends BaseUnitTest {
 
             var handler = new GitLabGraphQlResponseHandler(mock(GitLabExceptionClassifier.class));
             var properties = new GitLabProperties(
-                    "https://gitlab.example.test",
-                    Duration.ofSeconds(30),
-                    Duration.ofSeconds(60),
-                    Duration.ZERO,
-                    Duration.ofMinutes(5));
+                    "https://gitlab.example.test", Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ZERO);
             services = () -> new GitLabHistoricalBackfillService(
                     targets,
                     repositories,

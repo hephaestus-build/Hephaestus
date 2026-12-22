@@ -1,22 +1,10 @@
 package de.tum.cit.aet.hephaestus.connections.outline;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService.CredentialFence;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiClient.OutlineIdentity;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import java.util.Objects;
-import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 /**
@@ -34,80 +22,11 @@ public class OutlineConnectionAdminService {
     private static final Logger log = LoggerFactory.getLogger(OutlineConnectionAdminService.class);
 
     private final OutlineConnectionResolver resolver;
-    private final ConnectionService connectionService;
-    private final ConnectionCommands connectionCommands;
     private final OutlineTokenClient apiClient;
-    private final TransactionTemplate transactionTemplate;
 
-    public OutlineConnectionAdminService(
-            OutlineConnectionResolver resolver,
-            ConnectionService connectionService,
-            ConnectionCommands connectionCommands,
-            OutlineTokenClient apiClient,
-            TransactionTemplate transactionTemplate) {
+    public OutlineConnectionAdminService(OutlineConnectionResolver resolver, OutlineTokenClient apiClient) {
         this.resolver = resolver;
-        this.connectionService = connectionService;
-        this.connectionCommands = connectionCommands;
         this.apiClient = apiClient;
-        this.transactionTemplate = transactionTemplate;
-    }
-
-    /**
-     * Stores a new API key on the workspace's existing Outline connection. The collections, the mirrored documents,
-     * the configuration and the change subscription stay. Outline must accept the key, and the key must belong to the
-     * connected team: a key of another team would read another wiki into this mirror. The key is checked before the
-     * write, outside its transaction, because the check calls Outline.
-     */
-    public OutlineTokenStatusDTO replaceToken(long workspaceId, String token, long actorAccountId) {
-        Connection connection = resolver.requireActiveConnection(workspaceId);
-        String serverUrl =
-                Objects.requireNonNull(((ConnectionConfig.OutlineConfig) connection.getConfig()).serverUrl());
-        OutlineIdentity identity;
-        try {
-            identity = apiClient.validateToken(serverUrl, token);
-        } catch (OutlineApiException e) {
-            int status = e.getCause() instanceof WebClientResponseException wire
-                    ? wire.getStatusCode().value()
-                    : 0;
-            if (status == 401) {
-                throw new InvalidInputException(
-                        "Outline does not accept this key. Check that you copied all of it.", e);
-            }
-            if (status == 403) {
-                throw new InvalidInputException(
-                        "Outline refused this key for reading. Give the key read access to the API.", e);
-            }
-            throw e;
-        }
-        if (!identity.teamId().equals(connection.getInstanceKey())) {
-            throw new InvalidInputException(
-                    "This key belongs to another Outline team. Use a key of the connected team.");
-        }
-        // The key was checked against the connection read before the call to Outline. The fence stores it only on that
-        // connection and credential: another admin's reconnect or replacement in between stores nothing.
-        var fence = new CredentialFence(
-                Objects.requireNonNull(connection.getId()),
-                connection.getCredentialsGeneration(),
-                connection.getLifecycleGeneration());
-        transactionTemplate.executeWithoutResult(status -> {
-            Connection replaced = connectionService
-                    .rotateBearerToken(workspaceId, IntegrationKind.OUTLINE, new BearerToken(token, null), fence)
-                    .orElseThrow(
-                            () -> new InvalidInputException(
-                                    "The Outline connection changed while Hephaestus checked the key. Reload the page and try again."))
-                    .connection();
-            connectionCommands.recordAdministrativeChange(
-                    replaced,
-                    "REPLACE_CREDENTIALS",
-                    actorAccountId,
-                    // The idempotency index treats an absent correlation id as one value, so each change carries its
-                    // own.
-                    UUID.randomUUID().toString(),
-                    "Outline API key replaced");
-        });
-        log.info("outline.admin: replaced the API key of workspaceId={}", workspaceId);
-        // Outline accepted the key a moment ago; a second probe could only turn a passing outage into "refused".
-        return acceptedTokenStatus(workspaceId, serverUrl, token);
     }
 
     /**

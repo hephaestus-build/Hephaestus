@@ -13,8 +13,8 @@ import org.hibernate.type.StandardBasicTypes;
  *
  * <ul>
  *   <li>the monitor's native id is the repository's, and
- *   <li>the repository's provider is the one registered for the workspace's active or paused GitHub
- *       or GitLab connection: the same kind and the connection's configured server URL, or {@link
+ *   <li>the repository's provider is the one registered for the workspace's active GitHub or
+ *       GitLab connection: the same kind and the connection's configured server URL, or {@link
  *       PersonSourceNamespace}'s default for that kind when it configures none. {@code
  *       SourceProviderNamespaces} registers exactly that spelling, so it is compared as stored.
  * </ul>
@@ -22,7 +22,7 @@ import org.hibernate.type.StandardBasicTypes;
  * A workspace without such a connection has no source provider, and its monitors cover nothing.
  *
  * <p>JPQL calls {@value #FUNCTION}{@code (monitor.workspace.id, monitor.nativeId,
- * repository.nativeId, repository.provider.id) = true}; native SQL appends {@link #NATIVE_RTM_R}.
+ * repository.nativeId, repository.providerId) = true}; native SQL appends {@link #NATIVE_RTM_R}.
  * Keep the join's name match: it is what the indexes serve.
  */
 public final class MonitoredRepositoryScope implements FunctionContributor {
@@ -30,7 +30,7 @@ public final class MonitoredRepositoryScope implements FunctionContributor {
     public static final String FUNCTION = "monitor_covers_repository";
 
     private static final String SOURCE_PROVIDER =
-            " FROM connection monitor_connection JOIN identity_provider monitor_provider ON monitor_provider.type = monitor_connection.kind AND monitor_provider.server_url = monitor_connection.config ->> 'serverUrl' WHERE monitor_connection.kind IN ('GITHUB', 'GITLAB') AND monitor_connection.state IN ('ACTIVE', 'SUSPENDED')";
+            " FROM connection monitor_connection JOIN identity_provider monitor_provider ON monitor_provider.type = monitor_connection.kind AND monitor_provider.server_url = monitor_connection.config ->> 'serverUrl' WHERE monitor_connection.kind IN ('GITHUB', 'GITLAB') AND monitor_connection.state = 'ACTIVE'";
 
     /**
      * The predicate over {@code ?1} monitor workspace id, {@code ?2} monitor native id, {@code ?3}

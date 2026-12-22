@@ -152,12 +152,16 @@ public class GitHubRepositorySyncService {
 
     /** Resolves a renamed repository through its stable REST id using this scope's credential. */
     public String resolveRepositoryNameById(Long scopeId, long nativeId) {
+        return resolveRepositoryNameById(graphQlClientProvider.getToken(scopeId), nativeId);
+    }
+
+    String resolveRepositoryNameById(String token, long nativeId) {
         try {
             var identity = restClient
                     .get()
                     .uri("/repositories/{id}", nativeId)
                     .headers(ScmApiVersion::applyToGitHub)
-                    .headers(headers -> headers.setBearerAuth(graphQlClientProvider.getToken(scopeId)))
+                    .headers(headers -> headers.setBearerAuth(token))
                     .retrieve()
                     .bodyToMono(RepositoryIdentity.class)
                     .timeout(syncProperties.graphqlTimeout(), timeouts)

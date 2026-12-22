@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
@@ -19,14 +20,16 @@ import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabResourceAdapter;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
+import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookClient;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookClient.WebhookInfo;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.connect.GitLabResourceAdapter;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -125,6 +128,8 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
                 connections,
                 credentials,
                 adapters.getBeanProvider(ProviderResourceAdapter.class),
+                new PublicApiUrls(AuthPropertiesFixture.defaults()),
+                mock(WorkspaceSummaryQuery.class),
                 Clock.systemUTC());
         ReflectionTestUtils.setField(coordination, "entityManager", Objects.requireNonNull(entities));
         var transactionsAdvice = new TransactionInterceptor();
@@ -230,7 +235,7 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
                 IntegrationKind.GITLAB,
                 ORIGIN,
                 ResourceType.PROJECT_HOOK,
-                GitLabResourceAdapter.projectParent(groupId, projectId),
+                ProviderResourceAdapter.gitLabProjectParent(groupId, projectId),
                 Long.toString(hookId),
                 HASH);
     }
@@ -239,12 +244,9 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
     void shouldRemoveTheHookOfEveryProjectOnDisconnect() {
         Connection owner = owner(Map.of(7L, 40L, 8L, 41L));
 
-        transactions.executeWithoutResult(status -> registrations.requestRemoval(
-                connections
-                        .findByIdAndWorkspaceId(
-                                owner.getId(), owner.getWorkspace().getId())
-                        .orElseThrow(),
-                false));
+        transactions.executeWithoutResult(status -> registrations.requestRemoval(connections
+                .findByIdAndWorkspaceId(owner.getId(), owner.getWorkspace().getId())
+                .orElseThrow()));
         List<Captured> pending = repairsOf(owner);
         pending.forEach(repair -> dispatcher.dispatch(repair.id()));
 
@@ -285,7 +287,7 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
                 IntegrationKind.GITLAB,
                 ORIGIN,
                 ResourceType.REGISTRATION,
-                GitLabResourceAdapter.projectParent(groupId, 8L),
+                ProviderResourceAdapter.gitLabProjectParent(groupId, 8L),
                 MARKER,
                 HASH);
         long repairs = rows.count();
@@ -307,7 +309,7 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
                 IntegrationKind.GITLAB,
                 ORIGIN,
                 ResourceType.REGISTRATION,
-                GitLabResourceAdapter.projectParent(groupId, 8L),
+                ProviderResourceAdapter.gitLabProjectParent(groupId, 8L),
                 MARKER,
                 HASH);
         UUID intent = registrations.beginRegistration(owner.getWorkspace().getId(), owner.getId(), registration);
@@ -375,7 +377,7 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
             Connection stored = connections
                     .findByIdAndWorkspaceId(owner.getId(), owner.getWorkspace().getId())
                     .orElseThrow();
-            ConnectionFixtures.reachState(stored, IntegrationState.SUSPENDED);
+            ConnectionFixtures.reachState(stored, IntegrationState.UNINSTALLED);
             connections.saveAndFlush(stored);
         });
 

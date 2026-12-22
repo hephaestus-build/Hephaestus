@@ -15,4 +15,7 @@ rules:
   no-unused-components: error
   path-parameters-defined: error
   no-identical-paths: error
+  no-invalid-media-type-examples: error
+  no-invalid-schema-examples: error
+  no-invalid-parameter-examples: error
   hephaestus/deprecation-header: error

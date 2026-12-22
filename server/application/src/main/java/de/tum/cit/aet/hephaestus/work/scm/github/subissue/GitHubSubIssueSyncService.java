@@ -584,8 +584,8 @@ public class GitHubSubIssueSyncService {
         if (storedParent == null) {
             return;
         }
-        Long providerId = repository.getProvider().getId();
-        Long parentProviderId = storedParent.getProvider().getId();
+        Long providerId = repository.getProviderId();
+        Long parentProviderId = storedParent.getProviderId();
         if (providerId != null && parentProviderId != null && !providerId.equals(parentProviderId)) {
             subIssue.setParentIssue(null);
             issueRepository.save(subIssue);
@@ -626,7 +626,7 @@ public class GitHubSubIssueSyncService {
             return null;
         }
 
-        ProcessingContext context = ProcessingContext.forSync(scopeId, repo);
+        ProcessingContext context = ProcessingContext.forSync(scopeId, repo, IdentityProviderType.GITHUB);
         return issueProcessor.processStub(dto, context);
     }
 
@@ -676,7 +676,7 @@ public class GitHubSubIssueSyncService {
             return null;
         }
 
-        ProcessingContext context = ProcessingContext.forSync(scopeId, parentRepo);
+        ProcessingContext context = ProcessingContext.forSync(scopeId, parentRepo, IdentityProviderType.GITHUB);
         return issueProcessor.processStub(dto, context);
     }
 
@@ -694,9 +694,7 @@ public class GitHubSubIssueSyncService {
         }
 
         return repositoryRepository
-                .findByNameWithOwnerAndProviderId(
-                        nameWithOwner,
-                        Objects.requireNonNull(childRepository.getProvider().getId()))
+                .findByNameWithOwnerAndProviderId(nameWithOwner, childRepository.getProviderId())
                 .orElse(null);
     }
 

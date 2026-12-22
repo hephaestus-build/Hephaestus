@@ -50,7 +50,10 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connections;
 
     @Autowired
-    private ConnectionService connectionService;
+    private ConnectionLifecycle connectionLifecycle;
+
+    @Autowired
+    private ConnectionSettings connectionSettings;
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -105,9 +108,9 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                 writer = executor.submit(() -> new TransactionTemplate(transactions).execute(status -> {
                     writerPid.set(
                             Objects.requireNonNull(jdbc.queryForObject("SELECT" + " pg_backend_pid()", Integer.class)));
-                    return connectionService.transition(
+                    return connectionLifecycle.transition(
                             source,
-                            new ConnectionService.TransitionRequest(
+                            new ConnectionLifecycle.TransitionRequest(
                                     IntegrationState.ACTIVE,
                                     "SOURCE_REGISTERED",
                                     "SYSTEM",
@@ -181,8 +184,8 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         String moved = "https://" + host;
         assertNoConnectionRowWhileTheWriterWaits(
                 Objects.requireNonNull(source.getId()),
-                () -> connectionService
-                        .updateConfig(
+                () -> connectionSettings
+                        .update(
                                 workspaceId,
                                 IntegrationKind.OUTLINE,
                                 config -> new ConnectionConfig.OutlineConfig(moved, null, null, Set.of()))
@@ -393,9 +396,9 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
     }
 
     private Connection activate(Connection connection) {
-        return connectionService.transition(
+        return connectionLifecycle.transition(
                 connection,
-                new ConnectionService.TransitionRequest(
+                new ConnectionLifecycle.TransitionRequest(
                         IntegrationState.ACTIVE,
                         "SOURCE_REGISTERED",
                         "SYSTEM",

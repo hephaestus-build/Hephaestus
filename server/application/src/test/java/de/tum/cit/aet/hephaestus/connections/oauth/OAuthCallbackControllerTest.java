@@ -133,6 +133,22 @@ class OAuthCallbackControllerTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldCompleteAFirstConnectionThatHasNoRowYet() {
+        String state = "signed-state-token";
+        StateBinding binding = new StateBinding(42L, IntegrationKind.SLACK, Instant.now(), 42L);
+        when(oauthStateService.consume(state)).thenReturn(binding);
+        var completed = new ConnectFinalization.Completed("T123", new BearerToken("tok", null), "Acme Workspace");
+        slackStrategy.nextFinalization = completed;
+
+        ResponseEntity<?> response = controller.handleCallback(
+                "slack", state, null, Map.of("code", "c", "state", state), htmlRequest(), servletResponse);
+
+        assertThat(response.getHeaders().getLocation()).hasToString(PROPS.successRedirect() + "&workspaceSlug=team");
+        verify(callbackService).completeFirstConnection(binding, completed);
+        verify(callbackService, never()).completeConnection(any(), any(), any());
+    }
+
+    @Test
     void happyPath_nullActorRef_passedThrough() {
         String state = "signed-state-token";
         StateBinding binding = new StateBinding(42L, IntegrationKind.SLACK, Instant.now(), null);

@@ -41,7 +41,6 @@ import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRepository
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
@@ -135,12 +134,12 @@ class SyncStatusServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void getStatus_suspendedConnection_healthIsSuspended() {
+    void getStatus_disconnectedConnection_healthIsDisconnected() {
         when(syncConnections.findForSync(WORKSPACE_ID, CONNECTION_ID))
                 .thenReturn(Optional.of(new SyncConnections.Source(
-                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, IntegrationState.SUSPENDED, "100")));
+                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, IntegrationState.UNINSTALLED, "100")));
 
-        assertThat(service.getStatus(WORKSPACE_ID, CONNECTION_ID).health()).isEqualTo(ConnectionHealth.SUSPENDED);
+        assertThat(service.getStatus(WORKSPACE_ID, CONNECTION_ID).health()).isEqualTo(ConnectionHealth.DISCONNECTED);
     }
 
     @Test
@@ -394,7 +393,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
     void triggerSync_notActiveConnection_throwsStateConflict() {
         when(syncConnections.findForSync(WORKSPACE_ID, CONNECTION_ID))
                 .thenReturn(Optional.of(new SyncConnections.Source(
-                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, IntegrationState.SUSPENDED, "100")));
+                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, IntegrationState.UNINSTALLED, "100")));
 
         assertThatThrownBy(() -> service.triggerSync(WORKSPACE_ID, CONNECTION_ID, SyncJobType.RECONCILIATION, null))
                 .isInstanceOf(SyncStateConflictException.class);
@@ -589,7 +588,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
     void cancelJob_terminalJob_propagatesStateConflictFromEngine() {
         SyncJob job = jobOnConnection(CONNECTION_ID);
         when(syncJobRepository.findByIdAndWorkspaceId(JOB_ID, WORKSPACE_ID)).thenReturn(Optional.of(job));
-        doThrow(new SyncStateConflictException("already terminal", Map.of()))
+        doThrow(new SyncStateConflictException("already terminal"))
                 .when(syncJobService)
                 .requestCancel(WORKSPACE_ID, JOB_ID);
 

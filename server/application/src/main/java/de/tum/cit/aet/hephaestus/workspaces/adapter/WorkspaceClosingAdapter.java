@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces.adapter;
 
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceClosing;
 import lombok.RequiredArgsConstructor;
@@ -19,5 +20,10 @@ public class WorkspaceClosingAdapter implements WorkspaceClosing {
         boolean changed = workspace.close();
         workspaces.save(workspace);
         return changed;
+    }
+
+    @Override
+    public boolean isClosed(long workspaceId) {
+        return workspaces.findById(workspaceId).map(Workspace::getClosingAt).isPresent();
     }
 }

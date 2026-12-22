@@ -1,0 +1,2 @@
+# createConnection answers with the connection or the next action. The web app and our cluster test call it, and both change with the server.
+in API POST /workspaces/{workspaceSlug}/connections removed the required property `type` from the response with the `200` status

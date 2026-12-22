@@ -417,7 +417,7 @@ public class GitHubCollaboratorSyncService {
         }
         // Claim the generation before writing any user or collaborator.
         if (!observations.readersListed(repositoryId, listedFrom, generation)) return new CollaboratorWrite(0, 0);
-        long providerId = Objects.requireNonNull(repository.getProvider().getId());
+        long providerId = repository.getProviderId();
         Set<Long> syncedUserIds = new HashSet<>();
         int synced = 0;
         for (ListedCollaborator entry : fetched) {

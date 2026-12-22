@@ -208,7 +208,7 @@ public class IssueContentSource {
         meta.put("repository_id", metadata.repositoryId());
         var repository = issue.getRepository();
         if (repository != null && Objects.equals(repository.getId(), metadata.repositoryId()))
-            meta.put("provider_id", repository.getProvider().getId());
+            meta.put("provider_id", repository.getProviderId());
         meta.put("author", issue.getAuthor() != null ? issue.getAuthor().getLogin() : null);
         meta.put("author_id", issue.getAuthor() != null ? issue.getAuthor().getNativeId() : null);
         meta.put(

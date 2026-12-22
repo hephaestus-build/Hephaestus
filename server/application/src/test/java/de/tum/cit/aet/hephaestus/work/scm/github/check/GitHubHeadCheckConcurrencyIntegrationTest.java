@@ -62,7 +62,8 @@ class GitHubHeadCheckConcurrencyIntegrationTest extends BaseIntegrationTest {
     @CsvSource({"FAILURE, CANCELLED", "CANCELLED, FAILURE"})
     void shouldKeepTheWorstStateWhenCheckEventsOverlap(CheckState first, CheckState second) throws Exception {
         PullRequest pr = pullRequest(repository, 11, HEAD);
-        ProcessingContext context = ProcessingContext.forWebhook(1L, repository, "completed");
+        ProcessingContext context =
+                ProcessingContext.forWebhook(1L, repository, "completed", IdentityProviderType.GITHUB);
 
         try (var threads = Executors.newSingleThreadExecutor()) {
             var waiting = Objects.requireNonNull(transactions.execute(status -> {
@@ -99,11 +100,13 @@ class GitHubHeadCheckConcurrencyIntegrationTest extends BaseIntegrationTest {
         PullRequest first = pullRequest(repository, 11, HEAD);
         PullRequest sameHead = pullRequest(repository, 12, HEAD);
         PullRequest otherHead = pullRequest(repository, 13, OTHER_HEAD);
-        Repository sibling = repository(repository.getProvider(), 2L, "fixture/sibling");
+        Repository sibling =
+                repository(providers.findById(repository.getProviderId()).orElseThrow(), 2L, "fixture/sibling");
         PullRequest otherRepository = pullRequest(sibling, 21, HEAD);
         Repository otherInstance = repository(provider("https://github.example"), 1L, "fixture/checks");
         PullRequest otherProvider = pullRequest(otherInstance, 11, HEAD);
-        ProcessingContext context = ProcessingContext.forWebhook(1L, repository, "completed");
+        ProcessingContext context =
+                ProcessingContext.forWebhook(1L, repository, "completed", IdentityProviderType.GITHUB);
 
         processor.observe(HEAD, CheckState.FAILURE, context);
         processor.observe(HEAD, CheckState.CANCELLED, context);
@@ -129,7 +132,7 @@ class GitHubHeadCheckConcurrencyIntegrationTest extends BaseIntegrationTest {
 
     private Repository repository(IdentityProvider provider, long nativeId, String name) {
         Repository result = new Repository();
-        result.setProvider(provider);
+        result.setProviderId(Objects.requireNonNull(provider.getId()));
         result.setNativeId(nativeId);
         result.setName(name.substring(name.indexOf('/') + 1));
         result.setNameWithOwner(name);
@@ -141,7 +144,7 @@ class GitHubHeadCheckConcurrencyIntegrationTest extends BaseIntegrationTest {
 
     private PullRequest pullRequest(Repository owner, int number, String head) {
         PullRequest result = new PullRequest();
-        result.setProvider(owner.getProvider());
+        result.setProviderId(owner.getProviderId());
         result.setNativeId((long) number);
         result.setNumber(number);
         result.setRepository(owner);

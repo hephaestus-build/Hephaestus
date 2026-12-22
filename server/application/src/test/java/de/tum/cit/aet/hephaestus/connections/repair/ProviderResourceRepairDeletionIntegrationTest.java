@@ -2,7 +2,9 @@ package de.tum.cit.aet.hephaestus.connections.repair;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
@@ -14,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
+import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.SecurityRetentionDeletionProof;
@@ -22,6 +25,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -115,6 +119,8 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
                 connections,
                 credentials,
                 beans.getBeanProvider(ProviderResourceAdapter.class),
+                new PublicApiUrls(AuthPropertiesFixture.defaults()),
+                mock(WorkspaceSummaryQuery.class),
                 clock);
         ReflectionTestUtils.setField(repairs, "entityManager", Objects.requireNonNull(entities));
         registrations = new ProviderResourceRegistrations(rows, references, connections, repairs, event -> {}, clock);
@@ -291,8 +297,6 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
                                 .getConfig())
                         .webhookSubscriptionId())
                 .isNull();
-        transactions.executeWithoutResult(status -> registrations.captureSuspendedHook(
-                owner.getId(), ref.getConnection().getId()));
         assertThat(references.findByWorkspaceIdAndConnection_Id(
                         owner.getId(), ref.getConnection().getId()))
                 .isEmpty();
@@ -432,7 +436,7 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
     }
 
     @Test
-    void shouldCaptureALegacySuspendedHookBeforeCredentialCompletionReplacesItsConfig() {
+    void shouldCaptureTheHookOfAnEarlierDisconnectBeforeCredentialCompletionReplacesItsConfig() {
         UUID seed = pending();
         var reference = references.findByRepair_Id(seed).getFirst();
         long connectionId = reference.getConnection().getId();
@@ -441,12 +445,16 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
             references.deleteAll(references.findByRepair_Id(seed));
             rows.deleteById(seed);
         });
-        jdbc.update("UPDATE connection SET provider_repair_capture_generation = NULL WHERE id = ?", connectionId);
+        jdbc.update(
+                "UPDATE connection SET provider_repair_capture_generation = NULL,"
+                        + " provider_teardown_requested_at = now() WHERE id = ?",
+                connectionId);
         UUID captured = transactions.execute(status -> {
             Connection owner = connections.findById(connectionId).orElseThrow();
             var fresh = new ConnectionConfig.OutlineConfig("https://outline.example.test", null, null, Set.of());
             Connection locked = registrations.prepareCredentialCompletion(owner, fresh, null);
             locked.setConfig(fresh);
+            ReflectionTestUtils.setField(locked, "providerTeardownRequestedAt", null);
             return references
                     .findByWorkspaceIdAndConnection_Id(owner.getWorkspace().getId(), connectionId)
                     .getFirst()
@@ -590,10 +598,13 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
                     new ConnectionConfig.OutlineConfig("https://outline.example.test", suffix, "key/route", Set.of()));
             provider.upstream.put(suffix, "owned old subscription");
             ConnectionFixtures.reachState(
-                    owner, earlierCallUntracked ? IntegrationState.SUSPENDED : IntegrationState.ACTIVE);
+                    owner, earlierCallUntracked ? IntegrationState.UNINSTALLED : IntegrationState.ACTIVE);
+            if (earlierCallUntracked)
+                ReflectionTestUtils.setField(owner, "providerTeardownRequestedAt", clock.instant());
             owner = connections.saveAndFlush(owner);
-            registrations.requestRemoval(owner, true);
-            ConnectionFixtures.reachState(owner, IntegrationState.SUSPENDED);
+            registrations.requestRemoval(owner);
+            ConnectionFixtures.reachState(owner, IntegrationState.UNINSTALLED);
+            ReflectionTestUtils.setField(owner, "providerTeardownRequestedAt", null);
             return references
                     .findByWorkspaceIdAndConnection_Id(workspace.getId(), owner.getId())
                     .getFirst()
@@ -612,20 +623,6 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
         @Override
         public IntegrationKind kind() {
             return IntegrationKind.OUTLINE;
-        }
-
-        @Override
-        public List<Resource> resources(
-                IntegrationRef ref, ConnectionConfig config, @Nullable CredentialBundle credential) {
-            if (!(config instanceof ConnectionConfig.OutlineConfig outline) || outline.webhookSubscriptionId() == null)
-                return List.of();
-            return List.of(new Resource(
-                    kind(),
-                    "https://outline.example.test",
-                    ResourceType.SUBSCRIPTION,
-                    "",
-                    outline.webhookSubscriptionId(),
-                    "ownership"));
         }
 
         @Override

@@ -126,7 +126,7 @@ public class GitLabMergeRequestReadiness {
                                     pr, facts.headSha(), facts.approvers(), facts.approvalRows(), requestedAt))
                     || filled;
         }
-        Long providerId = Objects.requireNonNull(repository.getProvider().getId());
+        Long providerId = repository.getProviderId();
         boolean settling = isSettling(facts.detailedMergeStatus());
         facts.headPipeline().observeOn(pr, requestedAt);
         if (pr.takesReviewSnapshotAt(requestedAt)) {
@@ -235,20 +235,19 @@ public class GitLabMergeRequestReadiness {
         }
         var dates = rows.datesFor(repository.getNativeId(), pr.getNativeId(), pr.getNumber(), approvers);
         if (dates == null) return false;
-        Long providerId = Objects.requireNonNull(repository.getProvider().getId());
+        Long providerId = repository.getProviderId();
         // Only after the whole provider answer is verified: an erased approver, or one whose erasure is running, is
         // left out on both sides. Its row, attributed or not, is no one's proof and is never dated (#6209).
         Map<Long, PullRequestReview> standing = new HashMap<>();
         for (var review : pr.getReviews()) {
             if (review.getState() != PullRequestReview.State.APPROVED || review.isDismissed()) continue;
-            if (review.getProvider() == null
-                    || !providerId.equals(review.getProvider().getId())) return false;
+            if (review.getProviderId() == null || !providerId.equals(review.getProviderId())) return false;
             var author = review.getAuthor();
             if (author == null) continue;
             long authorId = author.getNativeId();
             if (erased(providerId, authorId)) continue;
-            if (author.getProvider() == null
-                    || !providerId.equals(author.getProvider().getId())
+            if (author.getProviderId() == null
+                    || !providerId.equals(author.getProviderId())
                     || review.getNativeId() != generateApprovalNativeId(pr.getNativeId(), authorId)
                     || standing.put(authorId, review) != null) return false;
         }
@@ -405,12 +404,7 @@ public class GitLabMergeRequestReadiness {
             log.debug("Skipped merge facts: prId={}, reason={}", pr.getId(), reason);
             return false;
         }
-        return fillUnknownMerge(
-                pr,
-                merge.user(),
-                merge.mergedAt(),
-                merge.commitSha(),
-                Objects.requireNonNull(repository.getProvider().getId()));
+        return fillUnknownMerge(pr, merge.user(), merge.mergedAt(), merge.commitSha(), repository.getProviderId());
     }
 
     /** Keeps readiness unknown after a review event until an authoritative snapshot is read. */
@@ -557,7 +551,7 @@ public class GitLabMergeRequestReadiness {
     private PullRequestReview createApprovalReview(long approvalNativeId, PullRequest pr, User approver) {
         PullRequestReview review = new PullRequestReview();
         review.setNativeId(approvalNativeId);
-        review.setProvider(pr.getProvider());
+        review.setProviderId(pr.getProviderId());
         review.setState(PullRequestReview.State.APPROVED);
         review.setHtmlUrl(pr.getHtmlUrl() + "#approvals");
         // approvedBy names the approver, but proves neither the approved head nor its date.
@@ -581,8 +575,7 @@ public class GitLabMergeRequestReadiness {
         // The packed key truncates both IDs. Only the stored author can attribute an approval to an approver.
         Set<Long> expectedApprovers = new HashSet<>();
         Map<Long, PullRequestReview> existingReviewsByNativeId = pr.getReviews().stream()
-                .filter(r -> r.getProvider() != null
-                        && Objects.requireNonNull(r.getProvider().getId()).equals(providerId))
+                .filter(r -> r.getProviderId() != null && r.getProviderId().equals(providerId))
                 .collect(Collectors.toMap(PullRequestReview::getNativeId, r -> r, (a, b) -> a));
 
         for (SyncUserData approver : syncApprovers) {
@@ -661,8 +654,7 @@ public class GitLabMergeRequestReadiness {
 
         var staleReviews = pr.getReviews().stream()
                 .filter(r -> r.getState() == PullRequestReview.State.APPROVED)
-                .filter(r -> r.getProvider() != null
-                        && Objects.requireNonNull(r.getProvider().getId()).equals(providerId))
+                .filter(r -> r.getProviderId() != null && r.getProviderId().equals(providerId))
                 .filter(r -> ReviewAttribution.withdrawnFrom(r, expectedApprovers, id -> erased(providerId, id)))
                 .toList();
 

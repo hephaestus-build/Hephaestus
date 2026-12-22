@@ -313,7 +313,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
         @Test
         void tokenServicesInSecurityPackages() {
             ArchCondition<JavaClass> beInTokenAppropriatePackage =
-                    new ArchCondition<>("be in security, credentials, auth, app, common, or github package") {
+                    new ArchCondition<>("be in security, credentials, auth, app, common, or connections.scm package") {
                         @Override
                         public void check(JavaClass javaClass, ConditionEvents events) {
                             String packageName = javaClass.getPackageName();
@@ -322,14 +322,14 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                                     || packageName.contains(".security")
                                     || packageName.contains(".credentials")
                                     || packageName.contains(".common")
-                                    || packageName.contains(".github");
+                                    || packageName.contains(".connections.scm");
 
                             if (!isInAppropriatePackage) {
                                 events.add(SimpleConditionEvent.violated(
                                         javaClass,
                                         String.format(
                                                 "%s handles tokens but is not in"
-                                                        + " app/auth/security/credentials/common/github package",
+                                                        + " app/auth/security/credentials/common/connections.scm package",
                                                 javaClass.getSimpleName())));
                             }
                         }
@@ -466,7 +466,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "ElevationRefusingRoutes", // The workspace filter is built before the handler mapping.
                     "ProviderSyncLocks", // A provider sync's callers exist on every role; PeopleRegistryService is
                     // server-only.
-                    "WorkspaceOrganizationMembershipAdapter", // Exists on every role; PeopleRegistryService is
+                    "OtherLinks", // Exists on every role; PeopleRegistryService is
                     // server-only.
                     "MembershipAudit", // MemberRemovalContributor is implemented by project, which is server-only; on
                     // another role no module keeps an admin's removal
@@ -520,13 +520,12 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // it contributes origins to is built on every runtime role
                     "ProviderResourceRepairs", // Adapters are server-role beans; migration mode does not dispatch
                     // provider operations.
-                    "GitLabResourceAdapter", // The client is conditional on GitLab runtime; resource identities remain
-                    // capturable when disabled.
-                    "SlackResourceAdapter", // SlackOAuthClient is conditional on Slack being enabled; identities
-                    // remain capturable when disabled.
-                    "OutlineResourceAdapter", // The client is conditional on Outline runtime; resource identities
-                    // remain
-                    // capturable when disabled.
+                    "GitLabResourceAdapter", // The client is conditional on GitLab runtime; without it a removal waits
+                    // for authorization.
+                    "SlackResourceAdapter", // SlackOAuthClient is conditional on Slack being enabled; without it a
+                    // removal waits for authorization.
+                    "OutlineResourceAdapter", // The client is conditional on Outline runtime; without it a removal
+                    // waits for authorization.
                     "TurnContextLoads", // Context loaders are optional beans of each integration; a server
                     // without one, or with Git mirrors off, still serves the folder's documents
                     "MentorEffectProofs", // MentorEvidenceBasis has no implementation yet; an absent port proves no

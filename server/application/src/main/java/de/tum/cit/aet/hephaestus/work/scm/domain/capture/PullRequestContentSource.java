@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
 import static de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCaptureContext.OUTPUT_PREFIX;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
@@ -202,7 +203,10 @@ public class PullRequestContentSource {
         }
         if (selectedKinds.contains(COMMENTS)) {
             CommentCapture comments = loadComments(capture.workspaceId(), pullRequestId);
-            storeComments(files, comments);
+            storeComments(
+                    files,
+                    comments,
+                    Objects.requireNonNull(capture.pinned().integration()).kind());
             var limitation = capture.discussionLimitation(pullRequest);
             completeness.put(COMMENTS, limitation == null ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL);
             if (limitation != null) limitations.put(COMMENTS, List.of(limitation));
@@ -353,8 +357,8 @@ public class PullRequestContentSource {
         return record;
     }
 
-    private void storeComments(Map<String, byte[]> files, CommentCapture comments) {
-        JsonNode serialized = buildReviewComments(comments.comments(), comments.delivered());
+    private void storeComments(Map<String, byte[]> files, CommentCapture comments, IntegrationKind kind) {
+        JsonNode serialized = buildReviewComments(comments.comments(), comments.delivered(), kind);
         try {
             files.put(
                     OUTPUT_PREFIX + "comments.json",
@@ -387,7 +391,7 @@ public class PullRequestContentSource {
         result.put("repository_id", work.repositoryId());
         var repository = pullRequest.getRepository();
         if (repository != null && Objects.equals(repository.getId(), work.repositoryId()))
-            result.put("provider_id", repository.getProvider().getId());
+            result.put("provider_id", repository.getProviderId());
         result.put("source_branch", work.sourceBranch());
         result.put("target_branch", work.targetBranch());
         String reviewedHead = Objects.requireNonNull(work.head(), "Pinned pull request has no head");
@@ -464,7 +468,8 @@ public class PullRequestContentSource {
         return new CommentCapture(comments, postedComments);
     }
 
-    private JsonNode buildReviewComments(List<PullRequestReviewComment> comments, Set<Long> delivered) {
+    private JsonNode buildReviewComments(
+            List<PullRequestReviewComment> comments, Set<Long> delivered, IntegrationKind kind) {
         var commentsArray = objectMapper.createArrayNode();
         for (var comment : comments) {
             var commentNode = objectMapper.createObjectNode();
@@ -498,7 +503,7 @@ public class PullRequestContentSource {
                 commentNode.put("outdated", true);
             }
             commentNode.put("native_id", comment.getNativeId());
-            String reviewedRevision = comment.reviewedRevision();
+            String reviewedRevision = comment.reviewedRevision(kind);
             if (reviewedRevision != null) {
                 commentNode.put("commit_id", reviewedRevision);
             }

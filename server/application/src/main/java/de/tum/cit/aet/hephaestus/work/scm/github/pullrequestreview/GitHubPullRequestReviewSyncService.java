@@ -11,6 +11,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstan
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_RETRIES;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.adaptPageSize;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
@@ -408,7 +409,7 @@ public class GitHubPullRequestReviewSyncService {
 
     private int processReviewPage(
             List<GHPullRequestReview> reviews, Long pullRequestId, Long scopeId, Repository repository) {
-        ProcessingContext context = ProcessingContext.forSync(scopeId, repository);
+        ProcessingContext context = ProcessingContext.forSync(scopeId, repository, IdentityProviderType.GITHUB);
         int synced = 0;
         for (var graphQlReview : reviews) {
             GitHubReviewDTO dto = GitHubReviewDTO.fromPullRequestReview(graphQlReview);

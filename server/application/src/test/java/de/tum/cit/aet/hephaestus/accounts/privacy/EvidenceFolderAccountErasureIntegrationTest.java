@@ -607,7 +607,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         var provider =
                 providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://late.example"));
         var developer = new User();
-        developer.setProvider(provider);
+        developer.setProviderId(Objects.requireNonNull(provider.getId()));
         developer.setNativeId(77L);
         developer.setLogin("late-developer");
         developer.setType(User.Type.USER);
@@ -1599,7 +1599,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         var provider =
                 providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://git-folder.example"));
         var target = new User();
-        target.setProvider(provider);
+        target.setProviderId(Objects.requireNonNull(provider.getId()));
         target.setNativeId(42L);
         target.setLogin("not-a-matching-key");
         target.setType(User.Type.USER);

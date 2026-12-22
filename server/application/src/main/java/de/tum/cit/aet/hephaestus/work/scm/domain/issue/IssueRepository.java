@@ -130,7 +130,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             nativeQuery = true)
     Optional<Long> lockByRepositoryIdAndNumber(@Param("repositoryId") long repositoryId, @Param("number") int number);
 
-    @Query("SELECT i FROM Issue i WHERE TYPE(i) = Issue AND i.provider.id = :providerId AND i.nativeId IN :nativeIds")
+    @Query("SELECT i FROM Issue i WHERE TYPE(i) = Issue AND i.providerId = :providerId AND i.nativeId IN :nativeIds")
     List<Issue> findAllIssuesByProviderIdAndNativeIdIn(
             @Param("providerId") Long providerId, @Param("nativeIds") Collection<Long> nativeIds);
 
@@ -155,12 +155,12 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
         i.deletedAt IS NULL AND EXISTS (
             SELECT 1 FROM Repository r, RepositoryToMonitor m
             WHERE r.id = i.repository.id AND m.workspace.id = :workspaceId AND m.nameWithOwner = r.nameWithOwner
-                AND monitor_covers_repository(m.workspace.id, m.nativeId, r.nativeId, r.provider.id) = true
+                AND monitor_covers_repository(m.workspace.id, m.nativeId, r.nativeId, r.providerId) = true
         )
         """;
 
     @Query("""
-        SELECT i FROM Issue i LEFT JOIN FETCH i.author JOIN FETCH i.repository repo JOIN FETCH repo.provider
+        SELECT i FROM Issue i LEFT JOIN FETCH i.author JOIN FETCH i.repository repo
         WHERE i.id = :id AND
         """ + MONITORED_DISCUSSION)
     Optional<Issue> findDiscussionTarget(@Param("workspaceId") long workspaceId, @Param("id") long id);
@@ -215,7 +215,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
                 SELECT 1 FROM RepositoryToMonitor m
                 WHERE m.workspace.id = :workspaceId AND m.nameWithOwner = i.repository.nameWithOwner
                     AND monitor_covers_repository(m.workspace.id, m.nativeId,
-                        i.repository.nativeId, i.repository.provider.id) = true
+                        i.repository.nativeId, i.repository.providerId) = true
             )
         """)
     boolean existsUnknownCommentCount(@Param("workspaceId") long workspaceId, @Param("repositoryId") long repositoryId);
@@ -335,7 +335,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
         UPDATE Issue i SET i.deletedAt = COALESCE(i.deletedAt, :deletedAt), i.hiddenAsConfidential = true,
             i.updatedAt = COALESCE(:updatedAt, i.updatedAt)
         WHERE TYPE(i) = Issue AND i.repository.id = :repositoryId AND i.number = :number
-            AND i.retired = false AND i.provider.id = :providerId AND i.nativeId = :nativeId
+            AND i.retired = false AND i.providerId = :providerId AND i.nativeId = :nativeId
             AND (i.updatedAt IS NULL OR COALESCE(:updatedAt, i.updatedAt) >= i.updatedAt)
             AND (i.hiddenAsConfidential = false OR i.updatedAt < :updatedAt
                 OR (i.updatedAt IS NULL AND CAST(:updatedAt AS Instant) IS NOT NULL))

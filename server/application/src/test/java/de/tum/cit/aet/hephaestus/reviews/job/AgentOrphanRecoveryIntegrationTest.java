@@ -583,7 +583,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                         "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind) VALUES"
                                 + " (?,?,?,'','ERASED')",
                         UUID.randomUUID(),
-                        requireNonNull(developer.getProvider()).getId(),
+                        developer.getProviderId(),
                         "100");
             }
             case "receipt not indexing its copies" -> keepOriginalInputs(jobId, 0, "READY", "UNKNOWN", fresh);
@@ -801,7 +801,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                     + " a replayed package stores nothing twice")
     void shouldReadPrivateProgressPerDestinationAndReplayALostReceipt() {
         TestUserFactory.ensureAccountForUser(privateAccounts, privateIdentities, developer);
-        long providerId = requireNonNull(requireNonNull(developer.getProvider()).getId());
+        long providerId = requireNonNull(developer.getProviderId());
         long accountId = requireNonNull(privateIdentities
                 .findActiveByProviderSubject(providerId, "100", null)
                 .orElseThrow()
@@ -920,7 +920,6 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     private ItemRef privateRecoveryWork() {
-        var provider = requireNonNull(developer.getProvider());
         var now = Instant.now();
         var connection = new Connection(
                 workspace,
@@ -931,7 +930,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         privateConnections.saveAndFlush(connection);
         var repository = new Repository();
         repository.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        repository.setProvider(provider);
+        repository.setProviderId(developer.getProviderId());
         repository.setName("private-recovery");
         repository.setNameWithOwner("private-recovery/work");
         repository.setHtmlUrl("https://github.com/private-recovery/work");
@@ -946,7 +945,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         privateMonitors.saveAndFlush(monitor);
         var pull = new PullRequest();
         pull.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        pull.setProvider(provider);
+        pull.setProviderId(developer.getProviderId());
         pull.setRepository(repository);
         pull.setNumber(17);
         pull.setTitle("Preserve failure context");

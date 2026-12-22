@@ -13,6 +13,6 @@ public enum ConnectionHealth {
     DEGRADED,
     /** ACTIVE but the last job failed outright. */
     FAILED,
-    /** Vendor revoked / admin paused / disconnected. */
-    SUSPENDED,
+    /** No longer connected: nothing syncs. */
+    DISCONNECTED,
 }

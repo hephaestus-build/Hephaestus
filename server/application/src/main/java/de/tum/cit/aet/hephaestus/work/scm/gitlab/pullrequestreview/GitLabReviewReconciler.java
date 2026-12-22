@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreview;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -80,7 +79,7 @@ public class GitLabReviewReconciler {
      * @param author the note author (must have a non-null native ID)
      * @param discussionGlobalId the GitLab Discussion GID (hex-hash string)
      * @param earliestNoteCreatedAt earliest non-system note createdAt for this author in the discussion
-     * @param provider the GitLab provider
+     * @param providerId the GitLab provider
      * @param ctx processing context for event emission (may be null during webhook paths)
      * @return the reconciled review, or {@code null} when inputs are invalid
      */
@@ -90,7 +89,7 @@ public class GitLabReviewReconciler {
             User author,
             String discussionGlobalId,
             @Nullable Instant earliestNoteCreatedAt,
-            IdentityProvider provider,
+            Long providerId,
             @Nullable ProcessingContext ctx) {
         if (pr == null || author == null || author.getNativeId() == null || discussionGlobalId == null) {
             log.warn(
@@ -111,7 +110,6 @@ public class GitLabReviewReconciler {
             return null;
         }
 
-        Long providerId = Objects.requireNonNull(provider.getId());
         long authorId = author.getNativeId();
         if (erased(providerId, authorId)) return null;
         long reviewNativeId = generateCommentedReviewNativeId(discussionGlobalId, authorId);
@@ -120,7 +118,7 @@ public class GitLabReviewReconciler {
                 .findByNativeIdAndProviderId(reviewNativeId, providerId)
                 .orElse(null);
         if (existing == null)
-            return createReview(reviewNativeId, managedParent(pr), author, provider, earliestNoteCreatedAt, ctx);
+            return createReview(reviewNativeId, managedParent(pr), author, providerId, earliestNoteCreatedAt, ctx);
         // A row under this key that is not this author's review of this merge request is a foreign key hit: no
         // update and no event, and no new row, whose key would collide (#6209).
         if (!ReviewAttribution.reviewOf(existing, author, pr, PullRequestReview.State.COMMENTED)) {
@@ -155,7 +153,7 @@ public class GitLabReviewReconciler {
      * @return whether the note requires a new readiness read
      */
     @Transactional(propagation = Propagation.REQUIRED)
-    public boolean recordSystemNote(PullRequest pr, User author, SystemNote note, IdentityProvider provider) {
+    public boolean recordSystemNote(PullRequest pr, User author, SystemNote note, Long providerId) {
         Long authorNativeId = author.getNativeId();
         if (authorNativeId == null) {
             return false;
@@ -163,8 +161,8 @@ public class GitLabReviewReconciler {
         return switch (note.body().strip()) {
             case APPROVED_SYSTEM_NOTE, UNAPPROVED_SYSTEM_NOTE -> note.live();
             case REQUESTED_CHANGES_SYSTEM_NOTE -> {
-                boolean recorded = changesRequestedReview(author, note.globalId(), provider) != null;
-                yield recordChangesRequested(pr, author, note.globalId(), note.at(), provider) != null && !recorded;
+                boolean recorded = changesRequestedReview(author, note.globalId(), providerId) != null;
+                yield recordChangesRequested(pr, author, note.globalId(), note.at(), providerId) != null && !recorded;
             }
             default -> false;
         };
@@ -186,14 +184,13 @@ public class GitLabReviewReconciler {
      */
     @Nullable
     PullRequestReview recordChangesRequested(
-            PullRequest pr, User reviewer, String noteGlobalId, Instant requestedAt, IdentityProvider provider) {
+            PullRequest pr, User reviewer, String noteGlobalId, Instant requestedAt, Long providerId) {
         Long reviewerId = reviewer.getNativeId();
-        Long providerId = provider.getId();
         if (reviewerId == null || providerId == null || erased(providerId, reviewerId)) {
             return null;
         }
         long nativeId = generateChangesRequestedNativeId(noteGlobalId, reviewerId);
-        PullRequestReview existing = changesRequestedReview(reviewer, noteGlobalId, provider);
+        PullRequestReview existing = changesRequestedReview(reviewer, noteGlobalId, providerId);
         // A row under this key that is not this reviewer's request of this merge request is a foreign key hit: no
         // update, and no new row, whose key would collide (#6209). The caller's first lookup changes nothing.
         if (existing != null
@@ -208,7 +205,7 @@ public class GitLabReviewReconciler {
         PullRequestReview review = Optional.ofNullable(existing).orElseGet(() -> {
             PullRequestReview created = new PullRequestReview();
             created.setNativeId(nativeId);
-            created.setProvider(provider);
+            created.setProviderId(providerId);
             created.setState(PullRequestReview.State.CHANGES_REQUESTED);
             created.setHtmlUrl(parent.getHtmlUrl() != null ? parent.getHtmlUrl() : "");
             created.setCreatedAt(requestedAt);
@@ -223,14 +220,13 @@ public class GitLabReviewReconciler {
         return saved;
     }
 
-    private @Nullable PullRequestReview changesRequestedReview(
-            User reviewer, String noteGlobalId, IdentityProvider provider) {
-        if (reviewer.getNativeId() == null || provider.getId() == null) {
+    private @Nullable PullRequestReview changesRequestedReview(User reviewer, String noteGlobalId, Long providerId) {
+        if (reviewer.getNativeId() == null || providerId == null) {
             return null;
         }
         return reviewRepository
                 .findByNativeIdAndProviderId(
-                        generateChangesRequestedNativeId(noteGlobalId, reviewer.getNativeId()), provider.getId())
+                        generateChangesRequestedNativeId(noteGlobalId, reviewer.getNativeId()), providerId)
                 .orElse(null);
     }
 
@@ -261,7 +257,7 @@ public class GitLabReviewReconciler {
             long reviewNativeId,
             PullRequest pr,
             User author,
-            IdentityProvider provider,
+            Long providerId,
             @Nullable Instant earliestNoteCreatedAt,
             @Nullable ProcessingContext ctx) {
         Instant submittedAt = earliestNoteCreatedAt != null
@@ -270,7 +266,7 @@ public class GitLabReviewReconciler {
 
         PullRequestReview review = new PullRequestReview();
         review.setNativeId(reviewNativeId);
-        review.setProvider(provider);
+        review.setProviderId(providerId);
         review.setState(PullRequestReview.State.COMMENTED);
         review.setHtmlUrl(pr.getHtmlUrl() != null ? pr.getHtmlUrl() + "#discussion" : "");
         review.setSubmittedAt(submittedAt);

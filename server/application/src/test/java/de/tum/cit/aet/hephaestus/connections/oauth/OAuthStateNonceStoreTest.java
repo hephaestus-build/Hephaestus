@@ -8,8 +8,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -38,9 +36,6 @@ class OAuthStateNonceStoreTest extends BaseUnitTest {
     @Mock
     private ConnectionRepository connections;
 
-    @Mock
-    private Connection pending;
-
     @InjectMocks
     private OAuthStateNonceStore store;
 
@@ -48,10 +43,7 @@ class OAuthStateNonceStoreTest extends BaseUnitTest {
     void issuePersistsRow() {
         when(repository.existsById("abc")).thenReturn(false);
         when(workspaces.beginConnection(7L)).thenReturn(new Workspace());
-        when(connections.findByWorkspaceId(7L)).thenReturn(List.of(pending));
-        when(pending.getKind()).thenReturn(IntegrationKind.GITHUB);
-        when(pending.getState()).thenReturn(IntegrationState.PENDING);
-        when(pending.getId()).thenReturn(9L);
+        when(connections.findByWorkspaceId(7L)).thenReturn(List.of());
 
         store.issue("abc", 7L, IntegrationKind.GITHUB, Instant.parse("2025-01-01T00:00:00Z"));
 

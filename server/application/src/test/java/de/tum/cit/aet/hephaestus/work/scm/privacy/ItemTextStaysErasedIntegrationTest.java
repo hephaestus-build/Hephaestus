@@ -128,7 +128,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
         organization.setCreatedAt(CREATED);
         organization.setUpdatedAt(CREATED);
         organization.setHtmlUrl("https://github.com/erased-text-org");
-        organization.setProvider(gitHub);
+        organization.setProviderId(Objects.requireNonNull(gitHub.getId()));
         organization = organizations.save(organization);
 
         repository = new Repository();
@@ -142,7 +142,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
         repository.setUpdatedAt(CREATED);
         repository.setPushedAt(CREATED);
         repository.setOrganization(organization);
-        repository.setProvider(gitHub);
+        repository.setProviderId(Objects.requireNonNull(gitHub.getId()));
         repository = repositories.save(repository);
 
         workspace = new Workspace();
@@ -773,7 +773,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
     }
 
     private ProcessingContext context() {
-        return ProcessingContext.forSync(workspace.getId(), repository);
+        return ProcessingContext.forSync(workspace.getId(), repository, IdentityProviderType.GITHUB);
     }
 
     /** Installs the restriction an admitted erasure writes, then runs the erasure's own stores of the given names. */

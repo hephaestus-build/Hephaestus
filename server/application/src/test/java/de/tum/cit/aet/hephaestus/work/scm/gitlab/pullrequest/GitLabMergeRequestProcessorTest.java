@@ -120,11 +120,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         GitLabProperties properties = new GitLabProperties(
-                "https://gitlab.com",
-                Duration.ofSeconds(30),
-                Duration.ofSeconds(60),
-                Duration.ofMillis(200),
-                Duration.ofMinutes(5));
+                "https://gitlab.com", Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ofMillis(200));
 
         readiness = new GitLabMergeRequestReadiness(
                 pullRequestRepository,
@@ -154,7 +150,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
         testRepo = new Repository();
         testRepo.setId(REPO_ID);
         testRepo.setNameWithOwner("gitlab-org/gitlab");
-        testRepo.setProvider(gitLabProvider);
+        testRepo.setProviderId(Objects.requireNonNull(gitLabProvider.getId()));
         testRepo.setDefaultBranch("main");
 
         // Default: upsertCore succeeds
@@ -330,7 +326,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
             PullRequest result = processor.process(event, createContext());
 
             assertThat(result).isNotNull();
-            assertThat(result.getProvider()).isEqualTo(gitLabProvider);
+            assertThat(result.getProviderId()).isEqualTo(gitLabProvider.getId());
 
             ArgumentCaptor<ScmDomainEvent.PullRequestCreated> eventCaptor =
                     ArgumentCaptor.forClass(ScmDomainEvent.PullRequestCreated.class);
@@ -986,7 +982,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
             when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
                     .thenReturn(Optional.of(other));
 
-            var result = processor.processFromSync(createSyncData(), ProcessingContext.forSync(1L, testRepo));
+            var result = processor.processFromSync(
+                    createSyncData(), ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
 
             assertThat(result).isInstanceOf(GitLabItemWrite.HeldByAnother.class);
             assertThat(other.getTitle()).isEqualTo("The deleted merge request");
@@ -1017,7 +1014,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                     .thenReturn(Optional.of(anotherMergeRequest("2024-01-15T10:00:00Z")));
             whenTheGuardedWriteIsRefused();
 
-            var result = processor.processFromSync(createSyncData(), ProcessingContext.forSync(1L, testRepo));
+            var result = processor.processFromSync(
+                    createSyncData(), ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
 
             assertThat(result).isInstanceOf(GitLabItemWrite.HeldByAnother.class);
             verifyNoInteractions(eventPublisher);
@@ -1039,7 +1037,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
             when(pullRequestRepository.findByRepositoryIdAndNumber(REPO_ID, MR_IID))
                     .thenReturn(Optional.of(createPullRequestEntity()));
 
-            processor.processFromSync(createSyncData(), ProcessingContext.forSync(1L, testRepo));
+            processor.processFromSync(
+                    createSyncData(), ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
             processor.process(createEvent("open", "opened", false), createContext());
 
             verify(pullRequestRepository, times(2))
@@ -1176,11 +1175,11 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
 
             var syncData = createSyncData();
             PullRequest result = processor
-                    .processFromSync(syncData, ProcessingContext.forSync(1L, testRepo))
+                    .processFromSync(syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB))
                     .item();
 
             assertThat(result).isNotNull();
-            assertThat(result.getProvider()).isEqualTo(gitLabProvider);
+            assertThat(result.getProviderId()).isEqualTo(gitLabProvider.getId());
 
             verify(pullRequestRepository)
                     .upsertCore(
@@ -1229,7 +1228,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                     .thenReturn(Optional.of(pr));
 
             var syncData = createSyncData();
-            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo));
+            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
 
             ArgumentCaptor<ScmDomainEvent.PullRequestCreated> eventCaptor =
                     ArgumentCaptor.forClass(ScmDomainEvent.PullRequestCreated.class);
@@ -1246,7 +1245,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                     .thenReturn(Optional.of(pr));
 
             var syncData = createSyncData();
-            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo));
+            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
 
             var captor = ArgumentCaptor.forClass(Object.class);
             verify(eventPublisher, atLeastOnce()).publishEvent(captor.capture());
@@ -1274,7 +1273,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
             when(pullRequestRepository.findByRepositoryIdAndNumber(REPO_ID, MR_IID))
                     .thenReturn(Optional.of(existingDraft));
 
-            processor.processFromSync(createSyncData(false), ProcessingContext.forSync(1L, testRepo));
+            processor.processFromSync(
+                    createSyncData(false), ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
 
             assertThat(publishedEvents()).anyMatch(e -> e instanceof ScmDomainEvent.PullRequestReady);
         }
@@ -1288,7 +1288,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
             when(pullRequestRepository.findByRepositoryIdAndNumber(REPO_ID, MR_IID))
                     .thenReturn(Optional.of(existingReady));
 
-            processor.processFromSync(createSyncData(true), ProcessingContext.forSync(1L, testRepo));
+            processor.processFromSync(
+                    createSyncData(true), ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
 
             assertThat(publishedEvents()).anyMatch(e -> e instanceof ScmDomainEvent.PullRequestDrafted);
         }
@@ -1302,7 +1303,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
             when(pullRequestRepository.findByRepositoryIdAndNumber(REPO_ID, MR_IID))
                     .thenReturn(Optional.of(existingReady));
 
-            processor.processFromSync(createSyncData(false), ProcessingContext.forSync(1L, testRepo));
+            processor.processFromSync(
+                    createSyncData(false), ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
 
             assertThat(publishedEvents())
                     .noneMatch(e -> e instanceof ScmDomainEvent.PullRequestReady
@@ -1318,7 +1320,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
             when(pullRequestRepository.findByRepositoryIdAndNumber(REPO_ID, MR_IID))
                     .thenReturn(Optional.of(createPullRequestEntity()));
 
-            processor.processFromSync(createSyncData(false), ProcessingContext.forSync(1L, testRepo));
+            processor.processFromSync(
+                    createSyncData(false), ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
 
             assertThat(publishedEvents())
                     .noneMatch(e -> e instanceof ScmDomainEvent.PullRequestReady
@@ -1349,7 +1352,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
 
             processor.processFromSync(
                     syncDataWith(GitLabHeadPipeline.reported("FAILED", "d".repeat(40)), List.of(41, 42)),
-                    ProcessingContext.forSync(1L, testRepo));
+                    ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
 
             assertThat(pr.getHeadCheckState()).isEqualTo(CheckState.FAILURE);
             assertThat(pr.getHeadCheckSha()).isEqualTo("d".repeat(40));
@@ -1371,7 +1374,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                     .thenReturn(createUserEntity());
 
             processor.processFromSync(
-                    syncDataWith(GitLabHeadPipeline.NOT_CAPTURED, null), ProcessingContext.forSync(1L, testRepo));
+                    syncDataWith(GitLabHeadPipeline.NOT_CAPTURED, null),
+                    ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
 
             assertThat(pr.getClosingIssues()).containsExactly(earlier);
             // A head pipeline the read did not capture is not an observation of no pipeline.
@@ -1392,7 +1396,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
             when(pullRequestRepository.save(pr)).thenReturn(pr);
 
             processor.processFromSync(
-                    syncDataWith(GitLabHeadPipeline.NO_PIPELINE, null), ProcessingContext.forSync(1L, testRepo));
+                    syncDataWith(GitLabHeadPipeline.NO_PIPELINE, null),
+                    ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
 
             assertThat(pr.getHeadCheckState()).isEqualTo(CheckState.NO_PIPELINE);
             assertThat(pr.getHeadCheckSha()).isEqualTo("abc123");
@@ -1518,7 +1523,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                     null // closingIssueNumbers
                     ,
                     null);
-            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo));
+            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
 
             verify(pullRequestRepository)
                     .upsertCore(
@@ -1622,7 +1627,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                     null // closingIssueNumbers
                     ,
                     null);
-            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo));
+            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
 
             verify(pullRequestRepository)
                     .upsertCore(
@@ -1671,7 +1676,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                     .thenReturn(Optional.of(pr));
 
             var syncData = createSyncData();
-            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo));
+            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
 
             verify(milestoneRepository, never()).findByNumberAndRepositoryId(anyInt(), anyLong());
         }
@@ -1729,7 +1734,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                     null // closingIssueNumbers
                     ,
                     null);
-            var result = processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo));
+            var result = processor.processFromSync(
+                    syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
 
             assertThat(result).isInstanceOf(GitLabItemWrite.Skipped.class);
         }
@@ -1748,7 +1754,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
             long staleNativeId = GitLabMergeRequestReadiness.generateApprovalNativeId(RAW_MR_ID, 99999L);
             PullRequestReview staleReview = new PullRequestReview();
             staleReview.setNativeId(staleNativeId);
-            staleReview.setProvider(gitLabProvider);
+            staleReview.setProviderId(Objects.requireNonNull(gitLabProvider.getId()));
             staleReview.setState(PullRequestReview.State.APPROVED);
             staleReview.setHtmlUrl("https://gitlab.com/gitlab-org/gitlab/-/merge_requests/5#approvals");
             staleReview.setSubmittedAt(Instant.now());
@@ -1838,7 +1844,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                     null // closingIssueNumbers
                     ,
                     null);
-            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo));
+            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
 
             // and stale review was dismissed (save called for stale review)
             verify(reviewRepository, atLeast(2)).save(any(PullRequestReview.class));
@@ -1856,7 +1862,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
             Instant notedAt = Instant.parse("2026-10-05T12:56:28.794Z");
             PullRequestReview noted = new PullRequestReview();
             noted.setNativeId(GitLabMergeRequestReadiness.generateApprovalNativeId(RAW_MR_ID, RAW_APPROVER_ID));
-            noted.setProvider(gitLabProvider);
+            noted.setProviderId(Objects.requireNonNull(gitLabProvider.getId()));
             noted.setState(PullRequestReview.State.APPROVED);
             noted.setHtmlUrl("https://gitlab.com/gitlab-org/gitlab/-/merge_requests/5#approvals");
             noted.setSubmittedAt(notedAt);
@@ -1941,7 +1947,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                     null // closingIssueNumbers
                     ,
                     null);
-            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo));
+            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
 
             // Open-merge-request approvals identify neither a date nor an approved commit.
             assertThat(noted.getState()).isEqualTo(PullRequestReview.State.APPROVED);
@@ -2016,12 +2022,12 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
             pr.setHeadRefOid(APPROVAL_HEAD);
             pr.setUpdatedAt(materialVersion);
             var approver = createApproverEntity();
-            approver.setProvider(gitLabProvider);
+            approver.setProviderId(Objects.requireNonNull(gitLabProvider.getId()));
             pr.setBody("Why this change is needed");
             review = new PullRequestReview();
             review.setId(500L);
             review.setNativeId(GitLabMergeRequestReadiness.generateApprovalNativeId(RAW_MR_ID, RAW_APPROVER_ID));
-            review.setProvider(gitLabProvider);
+            review.setProviderId(Objects.requireNonNull(gitLabProvider.getId()));
             review.setAuthor(approver);
             review.setState(PullRequestReview.State.APPROVED);
             review.setPullRequest(pr);
@@ -2082,7 +2088,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                             MR_IID,
                             facts(snapshot(materialVersion), "b".repeat(40), materialVersion),
                             readAt,
-                            ProcessingContext.forSync(1L, testRepo)))
+                            ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB)))
                     .isFalse();
             assertThat(readiness.applyReadiness(
                             testRepo,
@@ -2092,7 +2098,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                                     APPROVAL_HEAD,
                                     materialVersion.minusSeconds(1)),
                             readAt,
-                            ProcessingContext.forSync(1L, testRepo)))
+                            ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB)))
                     .isFalse();
             read(null, readAt);
             read(snapshot(materialVersion), readAt.minusSeconds(1));
@@ -2110,7 +2116,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                             MR_IID,
                             facts(snapshot(actualApproval), APPROVAL_HEAD, seconds),
                             readAt,
-                            ProcessingContext.forSync(1L, testRepo)))
+                            ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB)))
                     .isTrue();
             assertThat(review.getSubmittedAt()).isEqualTo(actualApproval);
             assertThat(review.getCommitId()).isNull();
@@ -2122,7 +2128,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                             MR_IID,
                             facts(snapshot(materialVersion), APPROVAL_HEAD, seconds),
                             readAt.minusSeconds(1),
-                            ProcessingContext.forSync(1L, testRepo)))
+                            ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB)))
                     .isFalse();
             assertThat(review.getSubmittedAt()).isEqualTo(actualApproval);
             assertThat(read(snapshot(actualApproval), readAt.plusSeconds(1))).isTrue();
@@ -2153,7 +2159,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                             MR_IID,
                             facts(rows, APPROVAL_HEAD, materialVersion.truncatedTo(ChronoUnit.SECONDS)),
                             readAt,
-                            ProcessingContext.forSync(1L, testRepo)))
+                            ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB)))
                     .isFalse();
             assertThat(review.getSubmittedAt()).isNull();
             assertThat(pr.getReviewersObservedAt()).isNull();
@@ -2198,7 +2204,11 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                     "version".equals(mismatch) ? materialVersion.minusSeconds(1) : materialVersion);
 
             assertThat(readiness.applyReadiness(
-                            testRepo, MR_IID, facts, readAt, ProcessingContext.forSync(1L, testRepo)))
+                            testRepo,
+                            MR_IID,
+                            facts,
+                            readAt,
+                            ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB)))
                     .isFalse();
 
             assertThat(pr.getBaseRefOid()).isEqualTo("e".repeat(40));
@@ -2230,7 +2240,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                     MR_IID,
                     pairFacts(pair, project, head, materialVersion),
                     requestedAt,
-                    ProcessingContext.forSync(1L, testRepo));
+                    ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
         }
 
         private GitLabMergeRequestReadinessReader.Facts pairFacts(
@@ -2268,7 +2278,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                     MR_IID,
                     facts(rows, APPROVAL_HEAD, materialVersion),
                     observedAt,
-                    ProcessingContext.forSync(1L, testRepo));
+                    ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
         }
 
         private GitLabMergeRequestReadinessReader.Facts facts(
@@ -2409,7 +2419,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                     null // closingIssueNumbers
                     ,
                     null);
-            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo));
+            processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo, IdentityProviderType.GITLAB));
 
             // Recorded with the review snapshot the page was read at, not through the upsert.
             MergeStateStatus recorded = pr.getMergeStateStatus();
@@ -2458,7 +2468,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
     }
 
     private ProcessingContext createContext() {
-        return ProcessingContext.forWebhook(1L, testRepo, "open");
+        return ProcessingContext.forWebhook(1L, testRepo, "open", IdentityProviderType.GITLAB);
     }
 
     @ParameterizedTest

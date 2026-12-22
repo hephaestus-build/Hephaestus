@@ -107,8 +107,6 @@ public class SlackRetentionSweeper implements CopyingSourceRetention {
         Set<Long> workspaceIds = new TreeSet<>(slackMessageRepository.findDistinctWorkspaceIds());
         workspaceIds.addAll(
                 connectionQueries.findWorkspaceIdsByKindAndState(IntegrationKind.SLACK, IntegrationState.ACTIVE));
-        workspaceIds.addAll(
-                connectionQueries.findWorkspaceIdsByKindAndState(IntegrationKind.SLACK, IntegrationState.SUSPENDED));
         Map<Long, Duration> retention = new TreeMap<>();
         workspaceIds.forEach(workspaceId -> retention.put(workspaceId, retentionWindow(workspaceId)));
         return retention;

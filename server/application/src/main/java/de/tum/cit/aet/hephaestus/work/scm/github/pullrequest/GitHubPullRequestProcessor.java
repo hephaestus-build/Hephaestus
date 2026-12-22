@@ -366,7 +366,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
      * The existing provider-native-id constraint refuses collisions without merging internal rows.
      */
     private static boolean adoptCanonicalNativeId(PullRequest pr, long canonicalId, Long providerId) {
-        if (!providerId.equals(pr.getProvider().getId())) {
+        if (!providerId.equals(pr.getProviderId())) {
             throw new IllegalStateException("Pull request belongs to another provider: prId=" + pr.getId());
         }
         if (Objects.equals(pr.getNativeId(), canonicalId)) {
@@ -647,7 +647,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
 
         boolean isNew = !commitRepository.existsByShaAndRepositoryId(info.sha(), repository.getId());
 
-        Long providerId = repository.getProvider().getId();
+        Long providerId = repository.getProviderId();
         Long authorId = commitAuthorResolver.resolveByLogin(info.authorLogin(), providerId);
         Long committerId = commitAuthorResolver.resolveByLogin(info.committerLogin(), providerId);
 

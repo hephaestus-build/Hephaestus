@@ -25,6 +25,7 @@ const connected = {
 	scopeCheck: { status: "ready", missingScopes: [] },
 	onReconnect,
 	reconnectPending: false,
+	disconnectTarget: { connectionId: 7, etag: '"3"' },
 	onDisconnect,
 	disconnectPending: false,
 } as const;
@@ -115,7 +116,7 @@ export const DisconnectRejected = meta.story({
 
 /** The server has not named the connection, so there is nothing a disconnect could act on. */
 export const WithoutConnectionId = meta.story({
-	args: { ...connected, onDisconnect: undefined },
+	args: { ...connected, disconnectTarget: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: /Disconnect/u })).not.toBeInTheDocument();
 		await expect(canvas.getByRole("button", { name: "Reconnect Slack" })).toBeEnabled();

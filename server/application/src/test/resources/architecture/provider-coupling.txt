@@ -102,7 +102,6 @@ de/tum/cit/aet/hephaestus/connections/connection/ConnectionConfig.java FIGMA x1 
 de/tum/cit/aet/hephaestus/connections/connection/ConnectionConfig.java GITLAB x1
 de/tum/cit/aet/hephaestus/connections/connection/ConnectionConfig.java OUTLINE x1
 de/tum/cit/aet/hephaestus/connections/connection/ConnectionConfig.java SLACK x1
-de/tum/cit/aet/hephaestus/connections/connection/ConnectionMaintenanceQueries.java GITLAB x1
 de/tum/cit/aet/hephaestus/connections/connection/ConnectionPurgeContributor.java FIGMA x1 | Name the provider in the existing exhaustive purge failure message.
 de/tum/cit/aet/hephaestus/connections/connection/ConnectionPurgeContributor.java GITHUB x1
 de/tum/cit/aet/hephaestus/connections/connection/ConnectionPurgeContributor.java GITLAB x1
@@ -111,9 +110,8 @@ de/tum/cit/aet/hephaestus/connections/connection/ConnectionPurgeContributor.java
 de/tum/cit/aet/hephaestus/connections/connection/ConnectionRepository.java GITHUB x3
 de/tum/cit/aet/hephaestus/connections/connection/ConnectionRepository.java GITLAB x2
 de/tum/cit/aet/hephaestus/connections/connection/ConnectionRepository.java OUTLINE x2
-de/tum/cit/aet/hephaestus/connections/connection/ConnectionService.java GITHUB x6
-de/tum/cit/aet/hephaestus/connections/connection/ConnectionService.java GITLAB x5
-de/tum/cit/aet/hephaestus/connections/connection/ConnectionService.java OUTLINE x1
+de/tum/cit/aet/hephaestus/connections/connection/ConnectionService.java GITHUB x2
+de/tum/cit/aet/hephaestus/connections/connection/ConnectionService.java GITLAB x1
 de/tum/cit/aet/hephaestus/connections/connection/CredentialReader.java SLACK x2
 de/tum/cit/aet/hephaestus/accounts/identity/IdentityProvider.java OUTLINE x1
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java FIGMA x2 | Map the persisted identity type to its submission kind.
@@ -136,17 +134,13 @@ de/tum/cit/aet/hephaestus/connections/connection/WorkspaceSourceConnectionAdapte
 de/tum/cit/aet/hephaestus/connections/connection/WorkspaceSourceConnectionAdapter.java GITLAB x5 | Moved from the workspace services: the source connection status reads the SCM connections.
 de/tum/cit/aet/hephaestus/connections/connection/WorkspaceSourceConnectionAdapter.java OUTLINE x1 | Moved from WorkspaceActivationService: the exhaustive switch names the non-SCM kinds.
 de/tum/cit/aet/hephaestus/connections/connection/WorkspaceSourceConnectionAdapter.java SLACK x1 | Moved from WorkspaceActivationService: the exhaustive switch names the non-SCM kinds.
-de/tum/cit/aet/hephaestus/connections/connection/PatWorkspaceService.java GITHUB x3 | Moved with the PAT flow from WorkspaceService and WorkspaceSettingsService; a PAT connects GitHub or GitLab.
-de/tum/cit/aet/hephaestus/connections/connection/PatWorkspaceService.java GITLAB x8 | Moved with the PAT flow from WorkspaceService and WorkspaceSettingsService; a PAT connects GitHub or GitLab.
+de/tum/cit/aet/hephaestus/connections/connection/PatWorkspaceService.java GITHUB x1 | Moved with the PAT flow from WorkspaceService and WorkspaceSettingsService; a PAT connects GitHub or GitLab.
+de/tum/cit/aet/hephaestus/connections/connection/PatWorkspaceService.java GITLAB x6 | Moved with the PAT flow from WorkspaceService and WorkspaceSettingsService; a PAT connects GitHub or GitLab.
 de/tum/cit/aet/hephaestus/connections/connection/GitLabWorkspaceInstance.java GITLAB x1
 de/tum/cit/aet/hephaestus/connections/repair/ProviderOAuthExchangeRepairs.java SLACK x5
-de/tum/cit/aet/hephaestus/connections/repair/ProviderResourceRegistrations.java GITLAB x3
-de/tum/cit/aet/hephaestus/connections/repair/ProviderResourceRegistrations.java OUTLINE x4
 de/tum/cit/aet/hephaestus/connections/repair/ProviderResourceRepairDispatcher.java GITHUB x1
 de/tum/cit/aet/hephaestus/connections/repair/ProviderResourceRepairRepository.java SLACK x1
 de/tum/cit/aet/hephaestus/connections/repair/ProviderResourceRepairs.java GITHUB x2
-de/tum/cit/aet/hephaestus/connections/repair/ProviderResourceRepairs.java GITLAB x1
-de/tum/cit/aet/hephaestus/connections/repair/ProviderResourceRepairs.java OUTLINE x1
 de/tum/cit/aet/hephaestus/connections/repair/ProviderResourceRepairs.java SLACK x3
 de/tum/cit/aet/hephaestus/connections/inbox/ConsumerSubjectMath.java FIGMA x2 | This build has no installation events or subject parser for queued versions.
 de/tum/cit/aet/hephaestus/connections/inbox/ConsumerSubjectMath.java GITHUB x4
@@ -160,11 +154,6 @@ de/tum/cit/aet/hephaestus/work/itemevent/ItemEventLedgerProperties.java scm.pull
 de/tum/cit/aet/hephaestus/connections/oauth/OAuthCallbackController.java SLACK x2
 de/tum/cit/aet/hephaestus/connections/oauth/OAuthCallbackService.java GITHUB x2
 de/tum/cit/aet/hephaestus/connections/oauth/OAuthCallbackService.java SLACK x1
-de/tum/cit/aet/hephaestus/connections/oauth/OAuthStateNonceStore.java FIGMA x1 | Member consent cannot create a workspace OAuth installation.
-de/tum/cit/aet/hephaestus/connections/oauth/OAuthStateNonceStore.java GITHUB x1
-de/tum/cit/aet/hephaestus/connections/oauth/OAuthStateNonceStore.java GITLAB x1
-de/tum/cit/aet/hephaestus/connections/oauth/OAuthStateNonceStore.java OUTLINE x1
-de/tum/cit/aet/hephaestus/connections/oauth/OAuthStateNonceStore.java SLACK x1
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java FIGMA x2 | Declare the submission provider and restrict it to reading stored rows until an adapter is available.
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java GITHUB x1
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java GITLAB x1
@@ -241,3 +230,7 @@ de/tum/cit/aet/hephaestus/workspaces/dto/WorkspaceDTO.java GITLAB x1
 de/tum/cit/aet/hephaestus/workspaces/dto/WorkspaceListItemDTO.java GITHUB x1
 de/tum/cit/aet/hephaestus/workspaces/dto/WorkspaceListItemDTO.java GITLAB x1
 de/tum/cit/aet/hephaestus/workspaces/onboarding/WorkspaceOnboardingLinks.java SLACK x1
+de/tum/cit/aet/hephaestus/connections/connection/SourceCredentialReader.java GITHUB x1 | Moved from the source readers in Work, which asked for one provider each.
+de/tum/cit/aet/hephaestus/connections/connection/StoredGitLabProjectStops.java GITLAB x1 | Moved from the GitLab stops in Work, which read the stored settings.
+de/tum/cit/aet/hephaestus/connections/connection/WorkspaceConnector.java GITHUB x3 | Moved from ConnectionService, PatWorkspaceService and Work, which each built the settings.
+de/tum/cit/aet/hephaestus/connections/connection/WorkspaceConnector.java GITLAB x1 | Moved from PatWorkspaceService and Work, which each built the settings.

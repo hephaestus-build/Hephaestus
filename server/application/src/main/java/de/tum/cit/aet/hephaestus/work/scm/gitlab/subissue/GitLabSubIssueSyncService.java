@@ -362,9 +362,7 @@ public class GitLabSubIssueSyncService {
     @Nullable
     private Issue findCrossRepoIssue(String namespacePath, int iid, Repository currentRepo) {
         Repository crossRepo = repositoryRepository
-                .findByNameWithOwnerAndProviderId(
-                        namespacePath,
-                        Objects.requireNonNull(currentRepo.getProvider().getId()))
+                .findByNameWithOwnerAndProviderId(namespacePath, currentRepo.getProviderId())
                 .orElse(null);
         if (crossRepo == null || crossRepo.getId().equals(currentRepo.getId())) {
             return null;

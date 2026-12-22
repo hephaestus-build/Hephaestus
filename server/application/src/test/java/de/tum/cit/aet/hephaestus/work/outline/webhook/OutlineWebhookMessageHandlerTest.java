@@ -13,11 +13,12 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionModeConflictException;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService.OutlineSubscription;
+import de.tum.cit.aet.hephaestus.connections.connection.OutlineSource;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineDocumentModel;
@@ -50,20 +51,18 @@ class OutlineWebhookMessageHandlerTest extends BaseUnitTest {
 
     private static final String ROUTE = "key/route";
 
-    private static final IntegrationRef REF = new IntegrationRef(IntegrationKind.OUTLINE, 42L, "team-1", 71L);
-
     @Mock
     private OutlineAccess access;
 
     @Mock
-    private ConnectionService connectionService;
+    private ConnectionSources sources;
 
     @Mock
     private OutlineDocumentSyncScheduler syncScheduler;
 
     private OutlineWebhookMessageHandler handler() {
         return new OutlineWebhookMessageHandler(
-                connectionService,
+                sources,
                 access,
                 syncScheduler,
                 JsonMapper.builder().build(),
@@ -105,21 +104,22 @@ class OutlineWebhookMessageHandlerTest extends BaseUnitTest {
         return msg;
     }
 
-    private static final Grant GRANT = new Grant(REF, "https://wiki.example.com", 2L, 4L);
+    private static final Grant GRANT = new Grant(
+            42L, "team-1", "https://wiki.example.com", new ConnectionGrant(71L, IntegrationKind.OUTLINE, 2L, 4L));
 
     private void resolves(String subscriptionId, long workspaceId) {
         var install = Optional.of(new OutlineAccess.Install(GRANT, Optional::empty));
         when(access.find(new IntegrationRef(IntegrationKind.OUTLINE, workspaceId, null)))
                 .thenReturn(install);
         when(access.current(GRANT)).thenReturn(install);
-        when(connectionService.findOutlineSubscription(subscriptionId))
-                .thenReturn(Optional.of(new OutlineSubscription(workspaceId, "https://wiki.example.com", ROUTE)));
+        when(sources.findOutlineSubscription(subscriptionId, ROUTE))
+                .thenReturn(Optional.of(
+                        new OutlineSource(1L, workspaceId, true, "https://wiki.example.com", null, null, true)));
     }
 
     @Test
     void aDeliveryOnAnotherRouteIsNotPersistedOrRefreshed() {
-        when(connectionService.findOutlineSubscription("sub-1"))
-                .thenReturn(Optional.of(new OutlineSubscription(42L, "https://wiki.example.com", "key/other-route")));
+        when(sources.findOutlineSubscription("sub-1", ROUTE)).thenReturn(Optional.empty());
 
         handler().onMessage(message("sub-1", "documents.update", "doc-9"));
 
@@ -128,8 +128,9 @@ class OutlineWebhookMessageHandlerTest extends BaseUnitTest {
 
     @Test
     void shouldDropAnEarlierDeletionEvenWhenTheSubscriptionStillResolvesToOneWorkspace() {
-        when(connectionService.findOutlineSubscription("sub-1"))
-                .thenReturn(Optional.of(new OutlineSubscription(42L, "https://wiki.example.com", ROUTE)));
+        when(sources.findOutlineSubscription("sub-1", ROUTE))
+                .thenReturn(
+                        Optional.of(new OutlineSource(1L, 42L, true, "https://wiki.example.com", null, null, true)));
         var workspace = new IntegrationRef(IntegrationKind.OUTLINE, 42L, null);
         when(access.find(workspace)).thenReturn(Optional.empty());
         var deletion = message("sub-1", "documents.delete", "doc-9");
@@ -142,11 +143,12 @@ class OutlineWebhookMessageHandlerTest extends BaseUnitTest {
 
     @Test
     void shouldDiscardADeletionWhenTheWorkspaceNowPointsToAnotherOrigin() {
-        when(connectionService.findOutlineSubscription("sub-1"))
-                .thenReturn(Optional.of(new OutlineSubscription(42L, "https://wiki.example.com", ROUTE)));
+        when(sources.findOutlineSubscription("sub-1", ROUTE))
+                .thenReturn(
+                        Optional.of(new OutlineSource(1L, 42L, true, "https://wiki.example.com", null, null, true)));
         when(access.find(new IntegrationRef(IntegrationKind.OUTLINE, 42L, null)))
                 .thenReturn(Optional.of(new OutlineAccess.Install(
-                        new Grant(REF, "https://other.example.com", 2L, 4L), Optional::empty)));
+                        new Grant(42L, "team-1", "https://other.example.com", GRANT.connection()), Optional::empty)));
 
         handler().onMessage(message("sub-1", "documents.delete", "doc-9"));
 
@@ -155,8 +157,9 @@ class OutlineWebhookMessageHandlerTest extends BaseUnitTest {
 
     @Test
     void removedOriginIsNotPersistedOrRefreshed() {
-        when(connectionService.findOutlineSubscription("sub-1"))
-                .thenReturn(Optional.of(new OutlineSubscription(42L, "https://removed.example.com", ROUTE)));
+        when(sources.findOutlineSubscription("sub-1", ROUTE))
+                .thenReturn(
+                        Optional.of(new OutlineSource(1L, 42L, true, "https://removed.example.com", null, null, true)));
 
         handler().onMessage(message("sub-1", "documents.update", "doc-9"));
 
@@ -236,7 +239,7 @@ class OutlineWebhookMessageHandlerTest extends BaseUnitTest {
 
     @Test
     void unresolvableSubscription_isNoOp() {
-        when(connectionService.findOutlineSubscription("gone")).thenReturn(Optional.empty());
+        when(sources.findOutlineSubscription("gone", ROUTE)).thenReturn(Optional.empty());
 
         handler().onMessage(message("gone", "documents.update", "doc-9"));
 

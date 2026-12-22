@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -67,8 +68,7 @@ class PullRequestBackfillCountIntegrationTest extends BaseIntegrationTest {
         Repository repository = repository();
         pullRequest(repository);
         var actors = mock(WorkspaceActorSelector.class);
-        when(actors.connectedProviderId(SCOPE_ID))
-                .thenReturn(Optional.ofNullable(repository.getProvider().getId()));
+        when(actors.connectedProviderId(SCOPE_ID)).thenReturn(Optional.ofNullable(repository.getProviderId()));
         var repair = new GitHubBackfillRepair(
                 repositories,
                 pullRequests,
@@ -112,7 +112,7 @@ class PullRequestBackfillCountIntegrationTest extends BaseIntegrationTest {
         created.setNameWithOwner("backfill/" + name);
         created.setHtmlUrl("https://github.com/backfill/" + name);
         created.setVisibility(Repository.Visibility.PRIVATE);
-        created.setProvider(provider);
+        created.setProviderId(Objects.requireNonNull(provider.getId()));
         return repositories.save(created);
     }
 
@@ -123,6 +123,6 @@ class PullRequestBackfillCountIntegrationTest extends BaseIntegrationTest {
                 INSERT INTO issue(issue_type,native_id,provider_id,repository_id,number,
                     created_at,state,comments_count,is_locked,is_merged,title,is_draft,additions,deletions,changed_files,commits)
                 VALUES ('PULL_REQUEST',?,?,?,?,now(),'OPEN',0,false,false,'Work',false,0,0,0,0)
-                """, nativeId, repository.getProvider().getId(), repository.getId(), nativeId % 1_000_000_000L);
+                """, nativeId, repository.getProviderId(), repository.getId(), nativeId % 1_000_000_000L);
     }
 }
