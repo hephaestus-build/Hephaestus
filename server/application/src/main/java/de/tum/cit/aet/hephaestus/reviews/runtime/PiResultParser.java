@@ -294,7 +294,7 @@ public class PiResultParser {
             reviewSessions = reviewSessions == null ? null : Map.copyOf(reviewSessions);
         }
 
-        /** An admitted practice the report does not name: the runner lists every admitted practice, finished or not. */
+        /** An admitted practice for which no valid entry says how its program ended. */
         static PracticeScriptRunReport notFinished(String practiceSlug, ScriptKind programKind) {
             return new PracticeScriptRunReport(
                     practiceSlug, ScriptRunStatus.NOT_FINISHED, programKind, null, null, null, null, null, null, null);
@@ -353,7 +353,8 @@ public class PiResultParser {
      * The program runs of one attempt, exactly one per admitted practice. A practice gets {@link
      * ScriptRunStatus#NOT_FINISHED} when no valid entry says how its program ended: the report is missing, unreadable or
      * truncated before it, or does not name it, or its entry is a duplicate or outside the contract. An entry of a
-     * practice that the job did not admit is dropped. Each defect of a report that exists is counted.
+     * practice that the job did not admit is dropped. Each unreadable or invalid report and each dropped, duplicate or
+     * invalid entry is counted as a parse failure. A missing or empty report and an unnamed practice are not.
      *
      * <p>A report never creates a verdict: it only explains execution.
      *

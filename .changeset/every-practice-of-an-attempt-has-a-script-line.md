@@ -2,7 +2,8 @@
 "hephaestus": patch
 ---
 
-When the last sandbox of a review stops before it writes its report, an admin now sees a script line for each practice that the sandbox received.
+When the last result that a review's sandbox sends has no script report, an admin now sees a script line for each practice that the sandbox received.
 Before, the review showed no script line for these practices, and did not say that something was missing.
 The line says that the review has no record of how the script ended. It replaces "did not finish".
+A sandbox that is lost, is cancelled, or ends because the model provider stays unavailable still leaves no script line.
 The metric `agent.review.practice_scripts` counts these practices with the status `not_finished`, so that share can grow after the upgrade.
