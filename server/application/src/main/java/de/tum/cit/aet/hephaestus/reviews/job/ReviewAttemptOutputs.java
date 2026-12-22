@@ -109,17 +109,17 @@ public class ReviewAttemptOutputs {
     }
 
     private static String failure(int exitCode, AgentResult agentResult, AttemptFacts facts) {
-        String failure;
-        if (exitCode == 0) failure = "The runner did not return a valid result.";
-        else if (exitCode == SandboxLayout.EXIT_WORKSPACE_UNPREPARED)
-            failure = "The sandbox could not prepare the attempt's workspace.";
-        else if (exitCode == SandboxLayout.EXIT_SERVER_ERROR)
-            failure = Objects.requireNonNullElse(
-                    facts.serverError(), "The server answered the review's results with its own error.");
-        else {
-            String why = RunnerEnd.describe(exitCode, agentResult.output());
-            failure = "The container exited with code " + exitCode + "." + (why == null ? "" : " " + why);
-        }
+        String failure = switch (exitCode) {
+            case 0 -> "The runner did not return a valid result.";
+            case SandboxLayout.EXIT_WORKSPACE_UNPREPARED -> "The sandbox could not prepare the attempt's workspace.";
+            case SandboxLayout.EXIT_SERVER_ERROR ->
+                Objects.requireNonNullElse(
+                        facts.serverError(), "The server answered the review's results with its own error.");
+            default -> {
+                String why = RunnerEnd.describe(exitCode, agentResult.output());
+                yield "The container exited with code " + exitCode + "." + (why == null ? "" : " " + why);
+            }
+        };
         return facts.nothingRan() ? failure + " No practice was evaluated, and no model was called." : failure;
     }
 
