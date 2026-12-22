@@ -330,7 +330,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 workspace,
                 IntegrationKind.OUTLINE,
                 team,
-                new ConnectionConfig.OutlineConfig("https://other.example.test", null, null, Set.of()));
+                new ConnectionConfig.OutlineConfig(SERVER_URL, null, null, Set.of()));
         ConnectionFixtures.reachState(former, IntegrationState.ACTIVE);
         ConnectionFixtures.reachState(former, IntegrationState.UNINSTALLED);
         return connectionRepository.saveAndFlush(former).getId();
