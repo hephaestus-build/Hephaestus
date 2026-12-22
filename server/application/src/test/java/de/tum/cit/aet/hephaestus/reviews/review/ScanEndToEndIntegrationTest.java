@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewedItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.SetupReviewRequest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -38,6 +39,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -50,6 +53,8 @@ import tools.jackson.databind.JsonNode;
  */
 @Tag("integration")
 class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
+
+    private static final Logger log = LoggerFactory.getLogger(ScanEndToEndIntegrationTest.class);
 
     @Autowired
     private WebTestClient http;
@@ -107,6 +112,42 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
             assertThat(result.path("properties").path("problemId").asString()).isEqualTo("problemId");
             assertThat(result.path("properties").path("resultId").asString()).isEqualTo("resultId");
         });
+    }
+
+    /**
+     * The export reads the scan in batches inside one transaction. A scan of the most files that one scan reviews still
+     * exports each problem once.
+     */
+    @Test
+    void shouldExportEachProblemOnceWhenTheScanReviewedTheMostFiles() throws Exception {
+        int copies = 1_999;
+        int problemsPerCopy = 10;
+        var upstream = upstream(Map.of("src/Util.java", "class Util {}\n"));
+        var practice = practice(upstream.workspace(), "clear-files", List.of("src/**"), List.of());
+        sandbox.judgeFiles((slug, path) -> Judgement.notMet("Name what the helper is for"));
+        var scan = scan(upstream, false, practice);
+        assertThat(awaitClosed(scan)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
+        copyJudgedFile(scan, "src/Util.java", copies, problemsPerCopy);
+
+        long started = System.nanoTime();
+        byte[] sarif = rawSarif(scan);
+        var elapsed = Duration.ofNanos(System.nanoTime() - started);
+
+        var exported = mapper.readTree(sarif).path("runs").path(0).path("results");
+        log.info("Scan export problems={} bytes={} elapsed={}", exported.size(), sarif.length, elapsed);
+        assertThat(exported)
+                .extracting(result ->
+                        result.path("properties").path("problemId").asString())
+                .hasSize(1 + copies * problemsPerCopy)
+                .doesNotHaveDuplicates();
+        assertThat(exported)
+                .extracting(result -> result.path("locations")
+                        .path(0)
+                        .path("physicalLocation")
+                        .path("artifactLocation")
+                        .path("uri")
+                        .asString())
+                .contains("src/Util.java", "copies/00001.java", "copies/01999.java");
     }
 
     @Test
