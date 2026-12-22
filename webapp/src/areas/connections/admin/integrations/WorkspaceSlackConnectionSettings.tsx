@@ -154,7 +154,7 @@ function SlackDisconnected({
 					</ErasureDateNotice>
 				</CardContent>
 			)}
-			<CardFooter className="gap-2">
+			<CardFooter className="flex-wrap gap-2">
 				<Button
 					pending={pending}
 					onClick={onConnect}

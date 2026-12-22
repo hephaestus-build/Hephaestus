@@ -8,7 +8,7 @@ import {
 	standInRequest,
 } from "@/stories/confirm-by-keyboard";
 import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
-import { expectNoPageOverflow } from "@/stories/reflow";
+import { expectNoOverflowingElement } from "@/stories/reflow";
 import { daysAfter } from "@/stories/story-clock";
 import { expectGenuinelyDisabled } from "@/test/controls";
 
@@ -212,13 +212,14 @@ export const Erasing = meta.story({
 	},
 });
 
+/** The card cuts off what does not fit, so the page itself never gets too wide: each element is measured. */
 export const RemovedInSlackNarrow = meta.story({
 	args: removed,
 	globals: { viewport: { value: "reflow" } },
 	parameters: { layout: "padded", chromatic: { viewports: [320] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Erase now…" })).toBeVisible();
-		await expectNoPageOverflow();
+		await expectNoOverflowingElement();
 	},
 });
 
