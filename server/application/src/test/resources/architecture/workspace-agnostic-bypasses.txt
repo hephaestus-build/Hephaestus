@@ -578,6 +578,7 @@ de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamAttemptRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamOwnerRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamQuestionRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorWorkPlaceRepository
+de.tum.cit.aet.hephaestus.delivery.notification.ClosedWorkspaceEmails
 de.tum.cit.aet.hephaestus.delivery.notification.NotificationRedeliveryJob
 de.tum.cit.aet.hephaestus.delivery.notification.OverduePublicationMeter
 de.tum.cit.aet.hephaestus.delivery.notification.email.EmailUnsubscribeController
@@ -668,6 +669,7 @@ de.tum.cit.aet.hephaestus.workspaces.project.ProjectTeamMemberRepository.absorbA
 de.tum.cit.aet.hephaestus.workspaces.project.ProjectTeamMemberRepository.findStandingTeamsOfAccount(long)
 de.tum.cit.aet.hephaestus.workspaces.project.ProjectTeamMemberRepository.findStandingWorkspaceOf(long, java.util.UUID)
 de.tum.cit.aet.hephaestus.workspaces.project.TeamJoinBlockRepository.absorbAccount(long, long)
+de.tum.cit.aet.hephaestus.workspaces.ClosedWorkspaceOwnersMeter
 de.tum.cit.aet.hephaestus.workspaces.MembershipRepository.absorbAccount(long, long)
 de.tum.cit.aet.hephaestus.workspaces.MembershipRepository.deleteByAccountId(long)
 de.tum.cit.aet.hephaestus.workspaces.MembershipRepository.findById_AccountId(java.lang.Long)

@@ -62,6 +62,7 @@ class ScheduledJobLockTest {
             Map.entry("OverduePublicationMeter#measure", "LOCAL"),
             Map.entry("RepositoryReadersMeter#measure", "LOCAL"),
             Map.entry("WorkspaceErasureOverdueMeter#measure", "LOCAL"),
+            Map.entry("ClosedWorkspaceOwnersMeter#measure", "LOCAL"),
             Map.entry("FeedbackDeliveryFreshness#sample", "LOCAL"),
             Map.entry("AgentRunReaper#reap", "ROW"),
             Map.entry("ConversationTurnQueueSampler#sample", "LOCAL"),

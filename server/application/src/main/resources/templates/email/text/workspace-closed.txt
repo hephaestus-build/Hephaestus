@@ -1,0 +1,14 @@
+[(#{email.workspace-closed.subject})]
+
+[(${summary})]
+
+Hephaestus stopped its work there and keeps the workspace’s data until an owner decides.
+
+[(${reopen})]
+
+To remove its data, delete the workspace in its settings, or have it erased in 30 days. Until then, each owner gets this email again every 30 days.
+
+Open the workspace settings: [(${workspaceAddress})]/admin/settings
+
+--
+[(#{email.footer(${webappUrl})})]

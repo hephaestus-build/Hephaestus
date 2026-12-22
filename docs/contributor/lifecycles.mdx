@@ -178,6 +178,11 @@ Three pauses hold a workspace `SUSPENDED`, and each pause has its own time colum
 
 A workspace becomes `ACTIVE` again only when all three times are empty.
 
+While a closed workspace has no erasure date, `ClosedWorkspaceEmails` emails every owner with a verified address once in each 30 days.
+Its hourly pass asks for every email that is due, and the outbox drops the ones that it already has.
+Thus, the pass needs no event, and an owner who verifies an address later gets the email too.
+It asks for nothing in silent mode or without a mail server, because a withheld email keeps its key for the whole period.
+
 A closed workspace can also carry an erasure date (`erase_after`).
 Only an owner sets it (`scheduleErasure`), 30 days ahead, and cancels it (`cancelErasure`).
 `reopen` and `markPurged` clear it, and a CHECK constraint permits it only while `closing_at` is set.

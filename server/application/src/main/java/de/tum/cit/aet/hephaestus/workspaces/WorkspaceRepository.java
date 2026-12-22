@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaceErasure.DueErasure;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaces;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
 import java.time.Instant;
@@ -368,4 +369,17 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
           AND w.closingAt IS NOT NULL
         """)
     Optional<Instant> findEarliestErasureDate();
+
+    /** The closed workspaces without an erasure date. */
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaces$Undecided(
+            w.id, w.closingAt,
+            CASE WHEN w.accountType = de.tum.cit.aet.hephaestus.workspaces.AccountType.ORG THEN TRUE ELSE FALSE END)
+        FROM Workspace w
+        WHERE w.status = de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.SUSPENDED
+          AND w.closingAt IS NOT NULL
+          AND w.eraseAfter IS NULL
+        ORDER BY w.id
+        """)
+    List<ClosedWorkspaces.Undecided> findClosedUndecided();
 }

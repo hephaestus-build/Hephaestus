@@ -126,6 +126,15 @@ groups:
         annotations:
           summary: A closed workspace has waited more than two days past its erasure date
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # An hour leaves time to reopen a workspace after a short uninstall.
+      - alert: HephaestusClosedWorkspaceOwnersUnreachable
+        expr: max(workspace_closed_owners_unreachable{job="hephaestus"}) > 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: A closed workspace has no owner that Hephaestus can email
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # The inbox row gives the time, so a restart, a scrape gap or a second server does not change the answer. The short
       # range covers a new process, whose gauge is 0 until its first pass. The 6 hours keep a dead letter from just before
       # an outage visible after it.

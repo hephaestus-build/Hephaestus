@@ -14,6 +14,8 @@ public enum EmailKind {
     ACCOUNT_SECURITY_CHANGED("account-security-changed", false),
     /** Instance admin, or a workspace OWNER or ADMIN role, was granted or removed. */
     ROLE_CHANGED("role-changed", false),
+    /** The app was uninstalled at the provider, and an owner decides what happens to the workspace's data. */
+    WORKSPACE_CLOSED("workspace-closed", false),
     PRODUCT_FEEDBACK("product-feedback", true),
     PRODUCT_FEEDBACK_UPDATE("product-feedback-update", true);
 
