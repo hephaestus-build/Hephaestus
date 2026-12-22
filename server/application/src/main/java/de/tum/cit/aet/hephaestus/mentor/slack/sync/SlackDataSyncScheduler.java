@@ -154,7 +154,7 @@ public class SlackDataSyncScheduler {
         syncJobService.run(
                 new SyncJobRequest(
                         workspaceId,
-                        Objects.requireNonNull(connection.get().connectionId()),
+                        connection.get().connectionId(),
                         IntegrationKind.SLACK,
                         SyncJobType.RECONCILIATION,
                         SyncJobTrigger.SCHEDULED,
