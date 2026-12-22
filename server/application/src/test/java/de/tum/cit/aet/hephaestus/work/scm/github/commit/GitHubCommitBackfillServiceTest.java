@@ -13,7 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.spi.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
@@ -180,7 +180,7 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
     private static Repository createMockRepository(Long id, String nameWithOwner, @Nullable String defaultBranch) {
         Repository repo = TestEntities.repository(id, nameWithOwner, "main");
         repo.setDefaultBranch(defaultBranch);
-        repo.setProvider(TestEntities.gitProvider(1L, IdentityProviderType.GITHUB));
+        repo.setProviderId(1L);
         return repo;
     }
 
@@ -300,8 +300,10 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
     void shouldHandAGraphqlSyncOriginToThePersisterWhenWalking() {
         stubWalkableRepository();
         when(persister.persist(any(), any(), any())).thenReturn(Outcome.CAPTURED);
-        when(authorResolver.resolveByEmail("author@test.com", 1L)).thenReturn(10L);
-        when(authorResolver.resolveByEmail("nobody@test.com", 1L)).thenReturn(null);
+        when(authorResolver.resolveByEmail("author@test.com", 1L, IdentityProviderType.GITHUB))
+                .thenReturn(10L);
+        when(authorResolver.resolveByEmail("nobody@test.com", 1L, IdentityProviderType.GITHUB))
+                .thenReturn(null);
         CommitDetails commitInfo = createCommitInfo("commit1", "Commit");
         stubCommits(List.of(commitInfo));
         Repository repo = createMockRepository(1L, "owner/repo", "main");

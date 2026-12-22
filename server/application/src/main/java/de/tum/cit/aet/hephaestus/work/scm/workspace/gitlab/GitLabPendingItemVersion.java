@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventVersionRequested;
@@ -61,7 +62,8 @@ class GitLabPendingItemVersion {
             return;
         }
         if (facts == null || facts.diffRefs() == null) return;
-        var context = ProcessingContext.forSync(workspaceId, repository).withObservedAt(requestedAt);
+        var context = ProcessingContext.forSync(workspaceId, repository, IdentityProviderType.GITLAB)
+                .withObservedAt(requestedAt);
         admission.runWrite(
                 project,
                 () -> readiness.completeDiffBase(

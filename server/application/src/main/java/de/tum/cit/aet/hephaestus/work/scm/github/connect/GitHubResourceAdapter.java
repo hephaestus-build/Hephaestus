@@ -1,15 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.connect;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.CredentialBundle;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderResourceAdapter;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
-import java.util.List;
 import java.util.function.BooleanSupplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -26,27 +22,6 @@ public class GitHubResourceAdapter implements ProviderResourceAdapter {
     @Override
     public IntegrationKind kind() {
         return IntegrationKind.GITHUB;
-    }
-
-    @Override
-    public List<Resource> resources(
-            IntegrationRef ref, ConnectionConfig config, @Nullable CredentialBundle credential) {
-        if (!(config instanceof ConnectionConfig.GitHubAppConfig installation) || installation.installationId() == null)
-            return List.of();
-        return List.of(new Resource(
-                kind(),
-                ScmOrigin.of(installation.serverUrl()).orElseThrow(),
-                ResourceType.INSTALLATION,
-                installation.appId() == null
-                                || (ref.instanceKey() != null
-                                        && !ref.instanceKey()
-                                                .equals(installation
-                                                        .installationId()
-                                                        .toString()))
-                        ? "*"
-                        : installation.appId().toString(),
-                installation.installationId().toString(),
-                null));
     }
 
     @Override

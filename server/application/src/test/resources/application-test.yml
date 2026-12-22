@@ -102,7 +102,7 @@ hephaestus:
     security:
         # 32-char (256-bit) AES key for CredentialBundleConverter under test.
         # Encrypted credential blobs only persist when a key is configured; without
-        # this, integration tests that go through ConnectionService.rotateBearerToken
+        # this, integration tests that go through ReplaceToken.replace
         # fail at the boot stage where the converter requires a key.
         encryption-key: test-encryption-key-32-bytes-aes
         credential-encryption-key: test-encryption-key-32-bytes-aes

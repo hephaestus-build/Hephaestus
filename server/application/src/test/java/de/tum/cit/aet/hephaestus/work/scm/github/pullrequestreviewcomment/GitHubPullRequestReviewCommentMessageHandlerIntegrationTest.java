@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -98,7 +99,7 @@ class GitHubPullRequestReviewCommentMessageHandlerIntegrationTest extends BaseIn
         org.setUpdatedAt(Instant.now());
         org.setName("Hephaestus Test");
         org.setAvatarUrl("https://avatars.githubusercontent.com/u/215361191?v=4");
-        org.setProvider(gitProvider);
+        org.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         org = organizationRepository.save(org);
 
         // Create repository
@@ -113,7 +114,7 @@ class GitHubPullRequestReviewCommentMessageHandlerIntegrationTest extends BaseIn
         testRepository.setUpdatedAt(Instant.now());
         testRepository.setPushedAt(Instant.now());
         testRepository.setOrganization(org);
-        testRepository.setProvider(gitProvider);
+        testRepository.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         testRepository = repositoryRepository.save(testRepository);
 
         // Create workspace
@@ -137,7 +138,7 @@ class GitHubPullRequestReviewCommentMessageHandlerIntegrationTest extends BaseIn
         testPullRequest.setRepository(testRepository);
         testPullRequest.setCreatedAt(Instant.now());
         testPullRequest.setUpdatedAt(Instant.now());
-        testPullRequest.setProvider(gitProvider);
+        testPullRequest.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         testPullRequest = pullRequestRepository.save(testPullRequest);
     }
 

@@ -158,7 +158,10 @@ class ProcessingContextFactoryTest {
     class ForRelatedIssue {
 
         private final ProcessingContext delivering = ProcessingContext.forWebhook(
-                7L, TestEntities.repository(1L, "ls1intum/Hephaestus"), "blocked_by_added");
+                7L,
+                TestEntities.repository(1L, "ls1intum/Hephaestus"),
+                "blocked_by_added",
+                IdentityProviderType.GITHUB);
 
         @Test
         void shouldKeepTheDeliveringRepositoryWhenThePayloadNamesNone() {

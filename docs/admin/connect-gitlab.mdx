@@ -100,8 +100,8 @@ The workspace integration page shows the expiry date from the last successful ch
 
 Only one server at a time checks the token of a workspace, and it holds no database transaction during GitLab calls.
 A server that stops responding keeps that lock until its database connection closes, so no other server can rotate the token in the meantime.
-The server stores a rotated token only if nobody paused, resumed or replaced the token during the call.
-It discards a late answer after a token replacement, a pause or a resume.
+The server stores a rotated token only if nobody replaced the token or disconnected GitLab during the call.
+It discards a late answer after a token replacement or a disconnect, also if the workspace is connected again.
 The connection audit records each rotation as `PAT_ROTATED`, and an uncertain attempt as `GITLAB_TOKEN_ROTATION_UNCERTAIN`.
 
 While silent mode is on, the server does not rotate a token. The workspace shows the token as expiring instead.

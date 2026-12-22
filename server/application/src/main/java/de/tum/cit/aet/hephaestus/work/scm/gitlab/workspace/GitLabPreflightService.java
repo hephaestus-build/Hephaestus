@@ -5,9 +5,9 @@ import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstan
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.identity.GitLabWorkspaceInstance;
-import de.tum.cit.aet.hephaestus.connections.spi.RepositoryIdentityLookup.RepositoryIdentity;
-import de.tum.cit.aet.hephaestus.connections.spi.SelectedRepositoryVerifier;
+import de.tum.cit.aet.hephaestus.connections.connection.GitLabInstance;
+import de.tum.cit.aet.hephaestus.connections.provider.RepositoryIdentityLookup.RepositoryIdentity;
+import de.tum.cit.aet.hephaestus.connections.provider.SelectedRepositoryVerifier;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
@@ -60,16 +60,16 @@ public class GitLabPreflightService implements SelectedRepositoryVerifier {
     private static final int VERIFY_CONCURRENCY = 4;
     private static final String NEXT_PAGE_HEADER = "X-Next-Page";
     /** Group verification needs no project bodies; project discovery uses its paginated endpoint below. */
-    private static final String GROUP_IDENTITY_PATH = "/api/v4/groups/{groupPath}?with_projects=false";
+    static final String GROUP_IDENTITY_PATH = "/api/v4/groups/{groupPath}?with_projects=false";
 
     /** The group's own and its subgroups' projects, without those only shared into it. */
     private static final String GROUP_PROJECTS_PATH = "/api/v4/groups/{group}/projects?include_subgroups=true"
             + "&with_shared=false&simple=true&order_by=path&sort=asc&per_page={perPage}&page={page}";
 
     private final ScmServerEndpointPolicy endpoints;
-    private final GitLabWorkspaceInstance instance;
+    private final GitLabInstance instance;
 
-    public GitLabPreflightService(ScmServerEndpointPolicy endpoints, GitLabWorkspaceInstance instance) {
+    public GitLabPreflightService(ScmServerEndpointPolicy endpoints, GitLabInstance instance) {
         this.endpoints = endpoints;
         this.instance = instance;
     }

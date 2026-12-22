@@ -67,11 +67,7 @@ class GitLabTeamSyncServiceMembershipLookupTest extends BaseUnitTest {
                 mock(GitLabUserService.class),
                 mock(GitLabWorkspaceLinkService.class),
                 new GitLabProperties(
-                        "https://gitlab.com",
-                        Duration.ofSeconds(30),
-                        Duration.ofSeconds(60),
-                        Duration.ofMillis(1),
-                        Duration.ofMinutes(5)),
+                        "https://gitlab.com", Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ofMillis(1)),
                 mock(RepositoryCollaboratorRepository.class),
                 new TransactionTemplate(mock(PlatformTransactionManager.class)),
                 null);

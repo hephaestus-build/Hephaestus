@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -199,7 +200,8 @@ class GitLabIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
                 .put("noteable_id", 422_297L)
                 .put("note", "Rewritten body");
         var event = objectMapper.treeToValue(payload, GitLabNoteEventDTO.class);
-        var context = ProcessingContext.forWebhook(testWorkspace.getId(), testRepository, "create");
+        var context = ProcessingContext.forWebhook(
+                testWorkspace.getId(), testRepository, "create", IdentityProviderType.GITLAB);
 
         transactions.executeWithoutResult(
                 status -> assertThat(processor.resolveParent(event, context)).isNull());
@@ -245,7 +247,7 @@ class GitLabIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         org.setName("HephaestusTest");
         org.setAvatarUrl("");
         org.setHtmlUrl("https://gitlab.lrz.de/hephaestustest");
-        org.setProvider(gitlabProvider);
+        org.setProviderId(Objects.requireNonNull(gitlabProvider.getId()));
         org = organizationRepository.save(org);
 
         Repository repo = new Repository();
@@ -259,12 +261,12 @@ class GitLabIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         repo.setUpdatedAt(Instant.parse(CREATED_AT));
         repo.setPushedAt(Instant.parse(CREATED_AT));
         repo.setOrganization(org);
-        repo.setProvider(gitlabProvider);
+        repo.setProviderId(Objects.requireNonNull(gitlabProvider.getId()));
         testRepository = repositoryRepository.save(repo);
 
         Issue issue = new Issue();
         issue.setNativeId(422_296L);
-        issue.setProvider(gitlabProvider);
+        issue.setProviderId(Objects.requireNonNull(gitlabProvider.getId()));
         issue.setNumber(5);
         issue.setTitle("Feature: Add user authentication");
         issue.setBody("Implement OAuth2 authentication flow");

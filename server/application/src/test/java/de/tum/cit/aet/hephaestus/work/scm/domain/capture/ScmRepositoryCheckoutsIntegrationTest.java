@@ -19,8 +19,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -423,7 +423,7 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
     private Repository repository(long nativeId, String nameWithOwner) {
         var repository = new Repository();
         repository.setNativeId(nativeId);
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName(nameWithOwner.substring(nameWithOwner.indexOf('/') + 1));
         repository.setNameWithOwner(nameWithOwner);
         repository.setHtmlUrl(SERVER_URL + "/" + nameWithOwner);
@@ -451,7 +451,7 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
     private void hide(Repository repository) {
         var team = new Team();
         team.setNativeId(301L);
-        team.setProvider(provider);
+        team.setProviderId(Objects.requireNonNull(provider.getId()));
         team.setName("Hidden work");
         team.setSlug("hidden-work");
         team.setOrganization("owner");
@@ -465,7 +465,7 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
     private void pullRequest(int number, String head) {
         var pr = new PullRequest();
         pr.setNativeId(400L + number);
-        pr.setProvider(provider);
+        pr.setProviderId(Objects.requireNonNull(provider.getId()));
         pr.setRepository(monitored);
         pr.setNumber(number);
         pr.setTitle("Reviewed change");

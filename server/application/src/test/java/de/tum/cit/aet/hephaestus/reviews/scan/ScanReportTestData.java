@@ -60,6 +60,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.RequiredArgsConstructor;
@@ -99,7 +100,8 @@ public class ScanReportTestData {
     public Scenario scenarioWithSource(String nameWithOwner) {
         var row = new Repository();
         row.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        row.setProvider(IdentityProviderFixtures.gitHub(providers));
+        row.setProviderId(Objects.requireNonNull(
+                IdentityProviderFixtures.gitHub(providers).getId()));
         row.setName("scanned");
         row.setNameWithOwner(nameWithOwner);
         row.setHtmlUrl("https://github.com/" + nameWithOwner);

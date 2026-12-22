@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.sql.Timestamp;
+import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -95,7 +96,7 @@ class FeedbackRestoreTargetIntegrationTest extends AbstractFeedbackIntegrationTe
         connectActivitySource(workspace, provider);
         var repository = new Repository();
         repository.setNativeId(5151L);
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName("restore");
         repository.setNameWithOwner("feedback-org/restore");
         repository.setHtmlUrl(provider.getServerUrl() + "/" + repository.getNameWithOwner());
@@ -107,7 +108,7 @@ class FeedbackRestoreTargetIntegrationTest extends AbstractFeedbackIntegrationTe
 
         Issue work = pullRequest ? new PullRequest() : new Issue();
         work.setNativeId(8720L);
-        work.setProvider(provider);
+        work.setProviderId(Objects.requireNonNull(provider.getId()));
         work.setRepository(stored);
         work.setTitle("Work restored from the mirror");
         work.setNumber(23);

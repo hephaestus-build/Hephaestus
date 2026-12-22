@@ -385,7 +385,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
 
         service.resolveOrProvision("github", "777", principal(), AuthIntentCookie.Intent.login(null, null));
 
-        verify(gitProviderRegistry, never()).actor(anyLong());
+        verify(gitProviderRegistry, never()).actors(any());
         verify(gitProviderRegistry, never()).accountActors(anyLong());
     }
 

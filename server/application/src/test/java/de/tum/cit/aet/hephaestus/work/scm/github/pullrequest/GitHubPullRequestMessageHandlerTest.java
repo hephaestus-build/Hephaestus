@@ -7,8 +7,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.handler.EventPayloadDeserializer;
-import de.tum.cit.aet.hephaestus.connections.handler.ProviderEvent;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -57,7 +58,8 @@ class GitHubPullRequestMessageHandlerTest extends BaseUnitTest {
         when(msg.receivedAt()).thenReturn(storedAt.toInstant());
         when(deserializer.deserialize(msg, GitHubPullRequestEventDTO.class)).thenReturn(event);
         when(contextFactory.forWebhookEvent(event))
-                .thenReturn(Optional.of(ProcessingContext.forWebhook(1L, new Repository(), "review_requested")));
+                .thenReturn(Optional.of(ProcessingContext.forWebhook(
+                        1L, new Repository(), "review_requested", IdentityProviderType.GITHUB)));
         when(transactionTemplate.execute(any()))
                 .thenAnswer(invocation -> invocation
                         .<TransactionCallback<?>>getArgument(0)

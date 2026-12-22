@@ -132,8 +132,10 @@ export function WorkspaceScmTokenSettings({
 							required
 						/>
 						<FieldDescription>
-							Use a token that can reach the same repositories and has the permissions that your
-							integration needs. Hephaestus never shows the current token.
+							Use a token of the same {providerLabel} account that can reach the same repositories
+							and has the permissions that your integration needs. With another account, Hephaestus
+							may be unable to change or remove comments that it already posted. Hephaestus never
+							shows the current token.
 						</FieldDescription>
 						{error != null && (
 							<FieldError match>

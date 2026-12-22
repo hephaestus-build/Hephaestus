@@ -9,18 +9,18 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineApiException;
-import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineClientModels;
-import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineContentClient;
-import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineWebhookClient;
-import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineWebhookTestFixtures;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiException;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineClientModels;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineContentClient;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookClient;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookTestFixtures;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -55,7 +55,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
  * End-to-end tests for {@link OutlineCollectionAdminController} and
- * {@link de.tum.cit.aet.hephaestus.connections.outline.connect.OutlineConnectionAdminController} — the
+ * {@link de.tum.cit.aet.hephaestus.connections.outline.OutlineConnectionAdminController} — the
  * Outline admin surface. The guarded controllers and services run against a real Postgres via
  * {@link WebTestClient}; {@link OutlineApiClient} is mocked so live verification, candidates, and the
  * registration sync kick are observable without an Outline server.

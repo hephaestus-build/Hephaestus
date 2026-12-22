@@ -24,6 +24,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -78,7 +79,7 @@ class GeneralReviewCommentContentSourceIntegrationTest extends BaseIntegrationTe
 
         repository = new Repository();
         repository.setNativeId(nextNativeId());
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName("repo");
         repository.setNameWithOwner("acme/repo");
         repository.setHtmlUrl("https://github.com/acme/repo");
@@ -152,7 +153,7 @@ class GeneralReviewCommentContentSourceIntegrationTest extends BaseIntegrationTe
         provider = gitProviderRepository
                 .findByTypeAndServerUrl(type, serverUrl)
                 .orElseGet(() -> gitProviderRepository.save(new IdentityProvider(type, serverUrl)));
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repositoryRepository.saveAndFlush(repository);
         PullRequest pr = persistPullRequest(15);
         persistComment(pr, persistUser("reviewer"), "Retained discussion", at("10:00"));
@@ -195,7 +196,7 @@ class GeneralReviewCommentContentSourceIntegrationTest extends BaseIntegrationTe
     private PullRequest persistPullRequest(int number) {
         PullRequest pr = new PullRequest();
         pr.setNativeId(nextNativeId());
-        pr.setProvider(provider);
+        pr.setProviderId(Objects.requireNonNull(provider.getId()));
         pr.setNumber(number);
         pr.setTitle("PR #" + number);
         pr.setState(PullRequest.State.OPEN);
@@ -209,7 +210,7 @@ class GeneralReviewCommentContentSourceIntegrationTest extends BaseIntegrationTe
     private User persistUser(String login) {
         User user = new User();
         user.setNativeId(nextNativeId());
-        user.setProvider(provider);
+        user.setProviderId(Objects.requireNonNull(provider.getId()));
         user.setLogin(login);
         user.setAvatarUrl("https://github.com/" + login + ".png");
         user.setHtmlUrl("https://github.com/" + login);
@@ -222,7 +223,7 @@ class GeneralReviewCommentContentSourceIntegrationTest extends BaseIntegrationTe
     private void persistComment(PullRequest pullRequest, User author, String body, Instant createdAt) {
         IssueComment comment = new IssueComment();
         comment.setNativeId(nextNativeId());
-        comment.setProvider(provider);
+        comment.setProviderId(Objects.requireNonNull(provider.getId()));
         comment.setBody(body);
         comment.setHtmlUrl(
                 "https://github.com/acme/repo/pull/" + pullRequest.getNumber() + "#c" + comment.getNativeId());

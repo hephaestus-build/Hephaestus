@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.check;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.consumer.DeliveryInbox;
-import de.tum.cit.aet.hephaestus.connections.handler.AbstractIntegrationMessageHandler;
-import de.tum.cit.aet.hephaestus.connections.handler.EventPayloadDeserializer;
-import de.tum.cit.aet.hephaestus.connections.scm.github.common.GitHubEventAction;
-import de.tum.cit.aet.hephaestus.connections.scm.github.common.GitHubEventType;
+import de.tum.cit.aet.hephaestus.connections.inbox.AbstractIntegrationMessageHandler;
+import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventAction;
+import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRunsRecorder;

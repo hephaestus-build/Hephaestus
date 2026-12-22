@@ -38,7 +38,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
@@ -180,7 +180,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
 
         var correct = repository(github, nativeId + 1, targetPath);
         var organization = new Organization();
-        organization.setProvider(github);
+        organization.setProviderId(Objects.requireNonNull(github.getId()));
         organization.setNativeId(nativeId + 6);
         organization.setLogin(owner);
         organization.setName(owner);
@@ -199,13 +199,13 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
         var detachedCorrect = Objects.requireNonNull(transactions.execute(status -> repositories
                 .findByNameWithOwnerAndProviderId(targetPath, Objects.requireNonNull(github.getId()))
                 .orElseThrow()));
-        assertThat(detachedCorrect.getProvider().getServerUrl()).isEqualTo("https://github.com");
+        assertThat(detachedCorrect.getProviderId()).isEqualTo(github.getId());
         assertThat(Objects.requireNonNull(detachedCorrect.getOrganization()).getLogin())
                 .isEqualTo(owner);
         var detachedSibling = Objects.requireNonNull(transactions.execute(status -> repositories
                 .findByNameWithOwnerAndProviderId(siblingPath, Objects.requireNonNull(github.getId()))
                 .orElseThrow()));
-        assertThat(detachedSibling.getProvider().getServerUrl()).isEqualTo("https://github.com");
+        assertThat(detachedSibling.getProviderId()).isEqualTo(github.getId());
         assertThat(detachedSibling.getOrganization()).isNull();
 
         assertSoftly(softly -> {
@@ -221,7 +221,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
             softly.assertThat(recovered)
                     .as("GitHub stub created from the scope page")
                     .hasValueSatisfying(stored -> {
-                        assertThat(stored.getProvider().getId()).isEqualTo(github.getId());
+                        assertThat(stored.getProviderId()).isEqualTo(github.getId());
                         assertThat(stored.getNativeId()).isEqualTo(nativeId + 5);
                         assertThat(stored.getSubIssuesTotal()).isEqualTo(42);
                     });
@@ -355,7 +355,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
 
     private Repository repository(IdentityProvider provider, long nativeId, String path) {
         var repository = new Repository();
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setNativeId(nativeId);
         repository.setName(path.substring(path.lastIndexOf('/') + 1));
         repository.setNameWithOwner(path);
@@ -365,7 +365,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
 
     private Issue issue(Repository repository, long nativeId, int number) {
         var issue = new Issue();
-        issue.setProvider(repository.getProvider());
+        issue.setProviderId(repository.getProviderId());
         issue.setNativeId(nativeId);
         issue.setRepository(repository);
         issue.setNumber(number);

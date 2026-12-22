@@ -1,8 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -14,8 +15,11 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -28,20 +32,37 @@ public class ScmRepositoryAccess {
     private final RepositoryRepository repositories;
     private final List<ScmTokenSource> tokens;
     private final GitRepositoryManager git;
+    private final IdentityProviderLookup providers;
 
     public IntegrationRef authorize(long workspaceId, Repository repository) {
-        var provider = repository.getProvider();
-        if (provider.kind() != IntegrationKind.GITHUB && provider.kind() != IntegrationKind.GITLAB)
+        return authorize(workspaceId, repository, provider(repository));
+    }
+
+    Map<Long, IdentityProviderLookup.Provider> providersFor(Collection<Repository> rows) {
+        return providers.requireByIds(
+                rows.stream().map(Repository::getProviderId).collect(Collectors.toSet()));
+    }
+
+    IdentityProviderLookup.Provider provider(Repository repository) {
+        return providers
+                .findById(repository.getProviderId())
+                .orElseThrow(() -> unavailable("Repository provider is unavailable"));
+    }
+
+    IntegrationRef authorize(long workspaceId, Repository repository, IdentityProviderLookup.Provider provider) {
+        if (provider.id() != repository.getProviderId()) throw unavailable("Repository provider changed");
+        var kind = provider.kind();
+        if (kind != IntegrationKind.GITHUB && kind != IntegrationKind.GITLAB)
             throw unavailable("Repository does not belong to an SCM provider");
         if (!repositories.isMonitored(workspaceId, repository.getId()))
             throw unavailable("Workspace does not monitor this repository identity");
         var connection = connections
-                .findActiveSource(workspaceId, provider.kind())
+                .findActiveSource(workspaceId, kind)
                 .orElseThrow(() -> unavailable("SCM connection is unavailable"));
         var origin = connection.origin();
-        if (origin.isEmpty() || !origin.equals(ScmOrigin.of(provider.getServerUrl())))
+        if (origin.isEmpty() || !origin.equals(ScmOrigin.of(provider.serverUrl())))
             throw unavailable("Repository belongs to another provider instance");
-        return new IntegrationRef(provider.kind(), workspaceId, connection.instanceKey(), connection.connectionId());
+        return new IntegrationRef(kind, workspaceId, connection.instanceKey(), connection.connectionId());
     }
 
     /** A mirror that an authorized workspace reads: its key, its clone URL and the credentials that fetch it. */
@@ -66,7 +87,8 @@ public class ScmRepositoryAccess {
 
     /** The mirror of {@code repository} behind the same checks as {@link #authorize}; reads only the database. */
     public Remote remote(long workspaceId, Repository repository) {
-        var integration = authorize(workspaceId, repository);
+        var provider = provider(repository);
+        var integration = authorize(workspaceId, repository, provider);
         if (!git.isEnabled())
             throw new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "Git capture is disabled");
         var sources =
@@ -76,7 +98,7 @@ public class ScmRepositoryAccess {
                     ItemCaptureCode.SOURCE_NOT_READY, "SCM credentials are unavailable or ambiguous");
         var source = sources.getFirst();
         String origin = source.serverUrl(workspaceId).orElseThrow(() -> unavailable("SCM origin is unavailable"));
-        if (!ScmOrigin.of(origin).equals(ScmOrigin.of(repository.getProvider().getServerUrl())))
+        if (!ScmOrigin.of(origin).equals(ScmOrigin.of(provider.serverUrl())))
             throw unavailable("SCM credential origin changed");
         String clone = GitCloneUrl.of(origin, repository.getNameWithOwner())
                 .orElseThrow(() -> unavailable("Repository path is invalid"));

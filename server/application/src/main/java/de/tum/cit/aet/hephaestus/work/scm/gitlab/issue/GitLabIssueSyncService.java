@@ -2,7 +2,8 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.issue;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderReply;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -603,7 +604,8 @@ public class GitLabIssueSyncService {
                         read,
                         () -> issueProcessor.processFromSync(
                                 syncData,
-                                ProcessingContext.forSync(scopeId, repository).withObservedAt(observedAt)))
+                                ProcessingContext.forSync(scopeId, repository, IdentityProviderType.GITLAB)
+                                        .withObservedAt(observedAt)))
                 .orElse(null);
         // A refused issue is not synced and has no notes to read: its number holds another issue.
         Issue issue = write instanceof GitLabItemWrite.Stored<Issue> stored ? stored.item() : null;

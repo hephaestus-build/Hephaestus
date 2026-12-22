@@ -6,7 +6,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstan
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants.extractNumericId;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
@@ -133,9 +133,7 @@ public class GitLabCollaboratorSyncService {
         Long repositoryId = repository.getId();
         String safeProjectPath = Objects.requireNonNullElse(sanitizeForLog(projectPath), "<unknown>");
         // The scope's client reads its own instance, so its answer belongs only on a repository row of that instance.
-        Long providerId = repository.getProvider() == null
-                ? null
-                : repository.getProvider().getId();
+        Long providerId = repository.getProviderId();
         // Collaborator rows are shared by every workspace monitoring the project and decide project-only team
         // membership, so only the scope whose reading of the project is authoritative replaces them.
         if (providerId == null || !workspaceLinkService.mayWriteRepository(scopeId, repository)) {

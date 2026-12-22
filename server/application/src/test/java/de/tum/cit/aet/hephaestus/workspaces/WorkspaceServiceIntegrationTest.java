@@ -230,8 +230,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldLeaveTheCallersTransactionCommittableWhenItCatchesARefusedIdentity() {
         User erased = persistUser("refused-" + UUID.randomUUID());
-        databaseTestUtils.erase(
-                Objects.requireNonNull(erased.getProvider().getId()), Long.toString(erased.getNativeId()), null);
+        databaseTestUtils.erase(erased.getProviderId(), Long.toString(erased.getNativeId()), null);
 
         Boolean committable = new TransactionTemplate(transactionManager).execute(status -> {
             assertThatThrownBy(

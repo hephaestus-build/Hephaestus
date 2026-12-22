@@ -10,14 +10,13 @@ This repair removes upstream resources. It does not replace that admission check
 
 ## Capture before the lifecycle change commits
 
-`ConnectionService` captures immutable provider targets before it clears credentials or changes state.
+`ConnectionLifecycle` captures immutable provider targets before it clears credentials or changes state.
 `provider_resource_repair` keeps the pseudonymous identity without a workspace or person pointer.
 `connection_provider_repair` holds each workspace's authorization reference and cascades on workspace deletion.
 The [personal-data map](/admin/dsms/personal-data-map#security-retention) owns retention and its legal basis.
 
 Every adoption and removal takes the same identity advisory locks, sorted by identity hash, before the connection row lock.
 The removal does not start while another ACTIVE connection holds the resource.
-A SUSPENDED GitHub or Slack connection also keeps its installation or bot identity. Suspended GitLab and Outline hooks must be removed.
 Slack ownership includes the bot user, because revocation can affect a replacement token for that user.
 A reconnect uses a fresh resource when the old identity remains fenced.
 
@@ -26,7 +25,9 @@ A returned resource is adopted only by the connection version and lifecycle gene
 A late result becomes a removal target.
 An unknown creation remains visible while discovery looks for its marker.
 
-OAuth state similarly binds the connection and its lifecycle generation before redirect.
+Before the redirect, OAuth state similarly binds the active connection and its lifecycle generation.
+If no connection of that kind is active, the state binds none, also when a disconnected one exists. It then binds the sum of the generations of the workspace's connections of that kind.
+A Slack exchange without an active connection therefore has evidence without an owner, and only an instance admin sees and releases it.
 A Slack exchange commits intent before dispatch and stores the returned team, bot-user ID and token fingerprint before `auth.test`.
 A crash or ambiguous error keeps that attempt for admin repair. A deterministic refusal creates no resource fence.
 Successful adoption removes the attempt in the same transaction.
@@ -56,7 +57,7 @@ A GitHub App-scoped not-found result resolves an undispatched removal. After a p
 Replacing a connection credential wakes its NEEDS_AUTHORIZATION repairs without waiting for the backoff.
 If an earlier provider call is still in flight, the credential publication stays unfinished until its outcome is recorded.
 
-An uncertain Slack exchange does not block reauthorization by the existing ACTIVE or SUSPENDED team holder. It never dispatches revocation.
+An uncertain Slack exchange does not block reauthorization by the existing ACTIVE team holder. It never dispatches revocation.
 Before DELETE or revocation, a short transaction records that this attempt can reach the provider.
 An epoch prevents an old inspection from acquiring a new dispatch permit after a competing claim or release.
 A crash after the permit is uncertain even if no request left the process.
@@ -78,13 +79,12 @@ Unreadable ownership, a hidden `404` and credential expiry never prove completio
 
 The Modulith publication wakes the dispatcher. Persisted intent is authoritative.
 The scheduled dispatcher revisits due targets and discovers late registrations.
-GitLab and Outline also scan suspended connections to capture a target whose lifecycle wake was lost.
 A successful terminal deletion clears matching inactive hook metadata.
 It leaves an ACTIVE replacement unchanged.
 
 Credentials expire independently of the fence.
 The capture receipt prevents an old teardown wake from recreating an already resolved or manually released fence.
-A pre-cutover removal or suspended-hook cleanup without that receipt counts as an earlier uncertain call.
+A pre-cutover removal without that receipt counts as an earlier uncertain call.
 A later absence cannot release its fence.
 [Provider removals](/admin/instance-admin#provider-removals) describes confirmation and release.
 [Metrics](/admin/metrics) and the [alert responses](/admin/production-operations-runbook#alert-response) describe unresolved work.

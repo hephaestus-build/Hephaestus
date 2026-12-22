@@ -227,7 +227,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
         // Set nativeId and provider for new comments
         if (isNew) {
             comment.setNativeId(commentId);
-            comment.setProvider(Objects.requireNonNull(context.provider()));
+            comment.setProviderId(Objects.requireNonNull(context.providerId()));
         }
 
         // Update body if changed
@@ -362,13 +362,13 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
     private @Nullable Issue findParent(Repository repository, int number, ProcessingContext context) {
         Optional<PullRequest> pullRequest = pullRequestRepository
                 .findByRepositoryIdAndNumber(repository.getId(), number)
-                .filter(pr -> Objects.equals(pr.getProvider().getId(), context.providerId()));
-        if (repository.getProvider().getType() == IdentityProviderType.GITHUB && pullRequest.isPresent()) {
+                .filter(pr -> Objects.equals(pr.getProviderId(), context.providerId()));
+        if (context.providerType() == IdentityProviderType.GITHUB && pullRequest.isPresent()) {
             return pullRequest.get();
         }
         return issueRepository
                 .findByRepositoryIdAndNumber(repository.getId(), number)
-                .filter(issue -> Objects.equals(issue.getProvider().getId(), context.providerId()))
+                .filter(issue -> Objects.equals(issue.getProviderId(), context.providerId()))
                 .orElseGet(() -> pullRequest.orElse(null));
     }
 
@@ -510,7 +510,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
     private void populateBaseIssueFields(
             Issue issue, GitHubIssueDTO dto, Repository repository, ProcessingContext context) {
         issue.setNativeId(Objects.requireNonNull(dto.getDatabaseId()));
-        issue.setProvider(Objects.requireNonNull(context.provider()));
+        issue.setProviderId(Objects.requireNonNull(context.providerId()));
         issue.setNumber(dto.number());
         issue.setTitle(Objects.requireNonNullElse(sanitize(dto.title()), "Issue " + dto.number()));
         issue.setBody(sanitize(dto.body()));

@@ -2,16 +2,16 @@ package de.tum.cit.aet.hephaestus.connections.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.consumer.ConsumerSubjectMath;
-import de.tum.cit.aet.hephaestus.connections.consumer.EventTraceContext;
-import de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventStore;
-import de.tum.cit.aet.hephaestus.connections.handler.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderEventSubscriptions;
-import de.tum.cit.aet.hephaestus.connections.spi.VerifiedWebhookHandoff;
+import de.tum.cit.aet.hephaestus.connections.inbox.ConsumerSubjectMath;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTraceContext;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventSubscriptions;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedWebhookHandoff;
 import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
@@ -192,7 +192,7 @@ public class ProviderEventReceiver {
                     remaining.remove();
                     continue;
                 }
-                // Selection may have loaded this entity before a concurrent suspension committed.
+                // Selection may have loaded this entity before a concurrent disconnect committed.
                 Objects.requireNonNull(entityManager).refresh(connection);
             }
             if (!installation
@@ -217,7 +217,7 @@ public class ProviderEventReceiver {
                     continue;
                 }
                 ConnectionConfig configured = Objects.requireNonNull(configurations.get(candidate.connectionId()));
-                if (connection.getKind() != kind || !admits(connection.getState(), subject)) {
+                if (connection.getKind() != kind || connection.getState() != IntegrationState.ACTIVE) {
                     rejected(provider, "connection-not-active");
                     continue;
                 }
@@ -251,12 +251,6 @@ public class ProviderEventReceiver {
             return handled + store.store(arrivals);
         });
         return count == null ? 0 : count;
-    }
-
-    /** A suspended connection still holds its data, so it takes the notice that ends it, and nothing else. */
-    private static boolean admits(IntegrationState state, String subject) {
-        return state == IntegrationState.ACTIVE
-                || (state == IntegrationState.SUSPENDED && ConsumerSubjectMath.isRemovalNotice(subject));
     }
 
     private void rejected(String provider, String reason) {

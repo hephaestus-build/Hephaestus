@@ -28,8 +28,9 @@ import de.tum.cit.aet.hephaestus.work.spi.BackfillStateProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -100,7 +101,7 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
         var provider = IdentityProviderFixtures.gitHub(providers);
         var repository = new Repository();
         repository.setNativeId(Integer.toUnsignedLong(UUID.randomUUID().hashCode()));
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName("project");
         repository.setNameWithOwner(workspace.getAccountLogin() + "/project");
         repository.setHtmlUrl("https://github.com/" + repository.getNameWithOwner());
@@ -111,7 +112,7 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
         var savedRepository = repositories.saveAndFlush(repository);
         var issue = new Issue();
         issue.setNativeId(repository.getNativeId());
-        issue.setProvider(provider);
+        issue.setProviderId(Objects.requireNonNull(provider.getId()));
         issue.setRepository(savedRepository);
         issue.setNumber(1);
         issue.setState(Issue.State.OPEN);

@@ -156,7 +156,7 @@ public class AccountProviderRegistry implements GitProviderRegistry {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<ActorProfile> actor(long actorId) {
-        return users.actor(actorId);
+    public Map<Long, ActorProfile> actors(Collection<Long> actorIds) {
+        return users.actors(actorIds);
     }
 }

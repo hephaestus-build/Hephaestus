@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * A personal account's installation that no admin adopted is the person's data alone, so erasure removes it. An
+ * A personal account's installation that got no workspace is the person's data alone, so erasure removes it. An
  * adopted one stays, because it stops a replayed event from creating another workspace, but erasure clears the
  * person's login and id from it, as the workspace purge does. Export lists both. The admin who decided keeps the
  * decision, without the reference to their account.
