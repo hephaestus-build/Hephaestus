@@ -172,6 +172,31 @@ describe("workspace failed events route", () => {
 		await screen.findByText("Failed again");
 	});
 
+	it("stops reading the list after a replay when the reader loses access", async () => {
+		serveEvents(WORKSPACE_API, { first: { content: [event] } });
+		renderRouteAt(WORKSPACE_PAGE);
+		const replay = await replayButton(4821);
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		onTestFinished(() => {
+			vi.useRealTimers();
+		});
+		await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(replay);
+		await screen.findByText("Replayed", { exact: true });
+		let refusedReads = 0;
+		server.use(
+			http.get(WORKSPACE_API, () => {
+				refusedReads += 1;
+				return HttpResponse.json({ status: 404 }, { status: 404 });
+			}),
+		);
+
+		await act(async () => vi.advanceTimersByTimeAsync(15_000));
+		await waitFor(() => expect(screen.queryByRole("table")).toBeNull());
+		await act(async () => vi.advanceTimersByTimeAsync(45_000));
+
+		expect(refusedReads).toBe(1);
+	});
+
 	it("reads the next page with the cursor of the page before", async () => {
 		const served = serveEvents(WORKSPACE_API, {
 			first: { content: [event], nextCursor: "4821" },
@@ -248,6 +273,28 @@ describe("integrations overview", () => {
 
 		await screen.findByRole("link", { name: "Review failed events" });
 		expect(screen.queryByText("We could not check for failed events")).toBeNull();
+	});
+
+	it("keeps the warning through an outage, but not after a refusal", async () => {
+		const answer = (status: number) =>
+			server.use(http.get(WORKSPACE_API, () => HttpResponse.json({ status }, { status })));
+		serveEvents(WORKSPACE_API, { first: { content: [event] } });
+		const queryClient = testQueryClient();
+		renderRouteAt(OVERVIEW_PAGE, queryClient);
+		await screen.findByRole("link", { name: "Review failed events" }, ROUTE_RENDER_WAIT);
+
+		answer(503);
+		await act(async () => queryClient.invalidateQueries());
+		screen.getByRole("link", { name: "Review failed events" });
+
+		answer(404);
+		await act(async () => queryClient.invalidateQueries());
+		expect(screen.queryByRole("link", { name: "Review failed events" })).toBeNull();
+
+		answer(503);
+		await act(async () => queryClient.invalidateQueries());
+		await screen.findByText("We could not check for failed events");
+		expect(screen.queryByRole("link", { name: "Review failed events" })).toBeNull();
 	});
 
 	it("ends the warning on the overview after the replay", async () => {

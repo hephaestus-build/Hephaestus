@@ -17,6 +17,7 @@ import type { FailedEventsProps } from "@/areas/connections/admin/integrations/F
 import { filedUnder, pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import {
 	problemDetailOf,
+	problemIsRetryable,
 	problemStatusOf,
 	type StepUpChallenge,
 	stepUpChallengeOf,
@@ -51,7 +52,7 @@ export function useWorkspaceFailedEvents(workspaceSlug: string): FailedEventsPro
 		...options,
 		initialPageParam: { path: workspace, query: { cursor: undefined } },
 		getNextPageParam: nextCursorOf,
-		refetchInterval: replays.pollInterval,
+		refetchInterval: ({ state }) => replays.pollIntervalAfter(state.error),
 	});
 	const replay = useMutation({
 		...filedUnder(REPLAY_MUTATION_KEY, replayConsumerDeadLetterMutation()),
@@ -76,7 +77,7 @@ export function useInstallationFailedEvents() {
 		...options,
 		initialPageParam: { query: { cursor: undefined } },
 		getNextPageParam: nextCursorOf,
-		refetchInterval: replays.pollInterval,
+		refetchInterval: ({ state }) => replays.pollIntervalAfter(state.error),
 	});
 	const replay = useMutation({
 		...filedUnder(REPLAY_MUTATION_KEY, replayInstallationDeadLetterMutation()),
@@ -102,7 +103,10 @@ function useReplays() {
 	const [replayed, setReplayed] = useState<readonly ConsumerDeadLetter[]>([]);
 	return {
 		replayed,
-		pollInterval: replayed.length > 0 ? AFTER_REPLAY_POLL_MS : (false as const),
+		pollIntervalAfter: (error: unknown) =>
+			replayed.length > 0 && (error === null || problemIsRetryable(error))
+				? AFTER_REPLAY_POLL_MS
+				: false,
 		onSuccess: (event: ConsumerDeadLetter) => {
 			setReplayed((current) => [...current.filter(({ id }) => id !== event.id), event]);
 			toast.success(`Event ${event.id} waits to be handled again`, {
