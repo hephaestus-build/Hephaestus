@@ -1268,6 +1268,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         ExecutorService threads = Executors.newFixedThreadPool(2);
         try {
             var holder = threads.submit(() -> transactionTemplate.execute(status -> {
+                // The workspace first, as the Add and the narrowing do; the other order deadlocks.
+                assertThat(workspaceRepository.findByIdForUpdate(workspaceId)).isPresent();
                 connectionRepository.acquireLifecycleLock(connectionId, workspaceId);
                 lockedBy.complete(
                         Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
@@ -1279,7 +1281,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
             assertThat(holderPid).isPositive();
             Future<?> add = threads.submit(() ->
                     workspaceRepositoryMonitorService.addRepositoryToMonitor(connected.getWorkspaceSlug(), target));
-            // The Add has read ALL and waits on the lifecycle lock the holder owns.
+            // The Add has read ALL and waits on the workspace that the holder locked.
             await().atMost(Duration.ofSeconds(20))
                     .until(() -> Objects.requireNonNull(jdbc.queryForObject(
                                     "SELECT count(*) FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid))",

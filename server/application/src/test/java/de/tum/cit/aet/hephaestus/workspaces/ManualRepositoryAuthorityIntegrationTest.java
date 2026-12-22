@@ -491,7 +491,7 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
         Connection connection = new Connection(
                 workspace.getId(),
                 IntegrationKind.GITHUB,
-                null,
+                "pat",
                 new GitHubPatConfig(workspace.getAccountLogin(), serverUrl));
         connection.setCredentials(new BearerToken(tokenOf(workspace), null), credentialConverter);
         connection.setDisplayName(workspace.getAccountLogin());
