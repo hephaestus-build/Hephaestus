@@ -2,7 +2,9 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.accounts.auth.OAuthLoginPaths;
 import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.HostScope;
 import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitFilter;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -22,6 +24,8 @@ import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
+import org.springframework.security.oauth2.client.web.OAuth2LoginAuthenticationFilter;
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
@@ -122,20 +126,66 @@ class SecurityFilterChainRuntimeIntegrationTest extends BaseIntegrationTest {
                 .anyMatch(route -> route.startsWith("POST /api/workspaces/"));
     }
 
-    private boolean allows(RequestMethod method, String path, Authentication token) {
+    @Test
+    void shouldHoldTheRateLimitFilterOnEveryChainThatServesADeclaredBudget() {
+        var unlimited = new ArrayList<String>();
+        var checked = new HashSet<String>();
+        handlers.getHandlerMethods().forEach((mapping, handler) -> {
+            if (!handler.hasMethodAnnotation(RateLimited.class)) return;
+            for (String pattern : mapping.getPatternValues()) {
+                String path = pattern.replaceAll("\\{[^}]+}", "budget-probe");
+                for (RequestMethod method : mapping.getMethodsCondition().getMethods()) {
+                    checked.add(pattern);
+                    if (chainOf(request(method, path)).getFilters().stream()
+                            .noneMatch(AuthRateLimitFilter.class::isInstance)) {
+                        unlimited.add(method + " " + pattern);
+                    }
+                }
+            }
+        });
+        assertThat(unlimited).isEmpty();
+        assertThat(checked).contains("/api/oauth/callback/{kind}", "/api/host/pairings", "/api/auth/login");
+    }
+
+    @Test
+    void shouldLimitASignInBeforeAFilterAnswersIt() {
+        var filters = chainOf(request(RequestMethod.GET, OAuthLoginPaths.AUTHORIZATION + "/github"))
+                .getFilters();
+        assertThat(chainOf(request(RequestMethod.GET, OAuthLoginPaths.CALLBACK + "/github"))
+                        .getFilters())
+                .isEqualTo(filters);
+
+        assertThat(filters.stream()
+                        .filter(filter -> filter instanceof AuthRateLimitFilter
+                                || filter instanceof OAuth2AuthorizationRequestRedirectFilter
+                                || filter instanceof OAuth2LoginAuthenticationFilter)
+                        .map(Object::getClass))
+                .containsExactly(
+                        AuthRateLimitFilter.class,
+                        OAuth2AuthorizationRequestRedirectFilter.class,
+                        OAuth2LoginAuthenticationFilter.class);
+    }
+
+    private static MockHttpServletRequest request(RequestMethod method, String path) {
         var request = new MockHttpServletRequest(method.name(), path);
         request.setServletPath(path);
-        var authorization =
-                filterChains.stream()
-                        .filter(chain -> chain.matches(request))
-                        .findFirst()
-                        .orElseThrow()
-                        .getFilters()
-                        .stream()
-                        .filter(AuthorizationFilter.class::isInstance)
-                        .map(AuthorizationFilter.class::cast)
-                        .findFirst()
-                        .orElseThrow();
+        return request;
+    }
+
+    private SecurityFilterChain chainOf(MockHttpServletRequest request) {
+        return filterChains.stream()
+                .filter(chain -> chain.matches(request))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private boolean allows(RequestMethod method, String path, Authentication token) {
+        var request = request(method, path);
+        var authorization = chainOf(request).getFilters().stream()
+                .filter(AuthorizationFilter.class::isInstance)
+                .map(AuthorizationFilter.class::cast)
+                .findFirst()
+                .orElseThrow();
         var result = authorization.getAuthorizationManager().authorize(() -> token, request);
         return result == null || result.isGranted();
     }
