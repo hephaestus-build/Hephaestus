@@ -85,7 +85,7 @@ public class GitHubAppTokenService {
         Resource privateKeyRes = gitHubProperties.app().privateKeyLocation();
         String privateKeyPem = gitHubProperties.app().privateKey();
         this.appId = appId;
-        this.credentialsConfigured = isKeyMaterialPresent(appId, privateKeyRes, privateKeyPem);
+        this.credentialsConfigured = appId > 0 && gitHubProperties.app().hasSigningKey();
         this.privateKey = credentialsConfigured ? loadKey(privateKeyRes, privateKeyPem) : generateEphemeralRsaKey();
         // An uninstall runs while a disconnect holds the connection's lifecycle lock, so no call may wait without
         // bound.
@@ -359,24 +359,6 @@ public class GitHubAppTokenService {
                 baos.write(array);
             }
             return baos.toByteArray();
-        }
-    }
-
-    private static boolean isKeyMaterialPresent(
-            long appId, @Nullable Resource privateKeyRes, @Nullable String privateKeyPem) {
-        if (appId <= 0) {
-            return false;
-        }
-        if (privateKeyPem != null && !privateKeyPem.isBlank()) {
-            return true;
-        }
-        if (privateKeyRes == null) {
-            return false;
-        }
-        try {
-            return privateKeyRes.exists() && privateKeyRes.contentLength() > 0;
-        } catch (IOException ignored) {
-            return false;
         }
     }
 

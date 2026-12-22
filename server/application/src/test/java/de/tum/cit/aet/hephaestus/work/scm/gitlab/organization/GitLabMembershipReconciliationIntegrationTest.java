@@ -53,7 +53,9 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabDescendantGroupResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupMemberResponse;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.dto.GitLabMemberEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.collaborator.GitLabCollaboratorSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.collaborator.GitLabProjectUsersClient;
@@ -192,6 +194,12 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     private UserRepository users;
 
     @Autowired
+    private GitLabTeamProcessor teamProcessor;
+
+    @Autowired
+    private GitLabGroupProcessor groupProcessor;
+
+    @Autowired
     private TeamRepository teams;
 
     @Autowired
@@ -324,7 +332,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 repositories,
                 clients,
                 responseHandler,
-                new GitLabTeamProcessor(teams),
+                teamProcessor,
                 gitLabUserService,
                 workspaceLinkService,
                 gitLabProperties,
@@ -356,6 +364,181 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 providerSyncLocks,
                 transactionTemplate,
                 snapshots);
+    }
+
+    @Test
+    void shouldKeepGroupAndTeamWritesSeparateForMatchingGitLabPathsAndNativeIds() {
+        String otherUrl = "https://gitlab.teams.example.test";
+        var other = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, otherUrl));
+        long otherId = Objects.requireNonNull(other.getId());
+        var root = new GitLabGroupResponse(
+                "gid://gitlab/Group/" + COURSE_ID,
+                COURSE,
+                "Second root",
+                null,
+                otherUrl + "/" + COURSE,
+                null,
+                "private",
+                null);
+        var child = new GitLabDescendantGroupResponse(
+                "gid://gitlab/Group/" + TEAM_1,
+                COURSE + "/alpha",
+                "Second child",
+                null,
+                otherUrl + "/" + COURSE + "/alpha",
+                "private",
+                null);
+        var original = teams.saveAndFlush(team(TEAM_1, "alpha", null));
+
+        Long groupId = groupProcessor.processId(root, otherId);
+        teamProcessor.processRoot(root, COURSE, otherId);
+        var inserted = Objects.requireNonNull(teamProcessor.process(child, COURSE, otherId));
+        var replay = Objects.requireNonNull(teamProcessor.process(child, COURSE, otherId));
+
+        assertThat(groupId).isNotNull().isNotEqualTo(course.getId());
+        assertThat(organizations
+                        .findByNativeIdAndProviderId(COURSE_ID, otherId)
+                        .orElseThrow()
+                        .getName())
+                .isEqualTo("Second root");
+        assertThat(teams.findByNativeIdAndProviderId(COURSE_ID, otherId)
+                        .orElseThrow()
+                        .getName())
+                .isEqualTo("Second root");
+        assertThat(replay.getId()).isEqualTo(inserted.getId()).isNotEqualTo(original.getId());
+        assertThat(teams.findByNativeIdAndProviderId(TEAM_1, otherId)
+                        .orElseThrow()
+                        .getName())
+                .isEqualTo("Second child");
+        assertThat(teams.findById(original.getId()).orElseThrow().getName()).isEqualTo(original.getName());
+    }
+
+    @Test
+    void shouldKeepMembershipsWithTheOriginalGroupWhenAnotherGroupReusesItsPath() {
+        long providerId = Objects.requireNonNull(gitLab.getId());
+        Team original = teams.saveAndFlush(team(TEAM_1, "alpha", null));
+        teamMemberships.saveAndFlush(new TeamMembership(original, owner, TeamMembership.Role.MAINTAINER));
+        var replacement = new GitLabDescendantGroupResponse(
+                "gid://gitlab/Group/" + TEAM_2,
+                COURSE + "/alpha",
+                "New group",
+                null,
+                GITLAB_URL + "/" + COURSE + "/alpha",
+                "private",
+                null);
+        var moved = new GitLabDescendantGroupResponse(
+                "gid://gitlab/Group/" + TEAM_1,
+                COURSE + "/beta",
+                "Moved group",
+                null,
+                GITLAB_URL + "/" + COURSE + "/beta",
+                "private",
+                null);
+
+        teamProcessor.process(replacement, COURSE, providerId);
+        teamProcessor.process(moved, COURSE, providerId);
+
+        Team current = teams.findByNativeIdAndProviderId(TEAM_2, providerId).orElseThrow();
+        Team previous = teams.findByNativeIdAndProviderId(TEAM_1, providerId).orElseThrow();
+        assertThat(previous.getId()).isEqualTo(original.getId());
+        assertThat(previous.getSlug()).isEqualTo("beta");
+        assertThat(current.getId()).isNotEqualTo(original.getId());
+        assertThat(current.getSlug()).isEqualTo("alpha");
+        assertThat(teamMemberships.existsByTeam_IdAndUser_Id(previous.getId(), owner.getId()))
+                .isTrue();
+        assertThat(teamMemberships.existsByTeam_IdAndUser_Id(current.getId(), owner.getId()))
+                .isFalse();
+    }
+
+    @Test
+    void shouldNotEnrollAnUnlistedTeamsMemberWhenAnotherRosterIsUnreadable() {
+        User former = users.save(TestUserFactory.createUser(STUDENT, "former", gitLab));
+        User current = users.save(TestUserFactory.createUser(TUTOR, "current", gitLab));
+        Team unlisted = teams.save(team(TEAM_2, "gone", null));
+        Team listed = teams.save(team(TEAM_1, "team-1", null));
+        teamMemberships.save(new TeamMembership(unlisted, former, TeamMembership.Role.MEMBER));
+        teamMemberships.save(new TeamMembership(listed, current, TeamMembership.Role.MEMBER));
+        assertThat(workspaceRoleOf(former)).isEmpty();
+        answerTeamSync(page(false), "{\"data\":{\"group\":null}}");
+
+        assertThat(teamSync.syncTeamsForGroup(workspace.getId(), COURSE).complete())
+                .isFalse();
+
+        assertThat(teams.findById(unlisted.getId())).isEmpty();
+        assertThat(workspaceRoleOf(former)).isEmpty();
+        assertThat(workspaceRoleOf(current)).contains(WorkspaceRole.MEMBER);
+    }
+
+    @Test
+    void shouldKeepTheReplacementTeamWhenItsPathChangesHandsDuringTheMemberRead() {
+        String path = COURSE + "/team-1";
+        long providerId = Objects.requireNonNull(gitLab.getId());
+        User former = users.save(TestUserFactory.createUser(STUDENT, "former", gitLab));
+        Team previous = teams.save(team(TEAM_1, "team-1", null));
+        teamMemberships.save(new TeamMembership(previous, former, TeamMembership.Role.MEMBER));
+        answerTeamSync(page(false), TEAM_2, page(false));
+        whileAnswering.put("GetGroupMembers " + path, () -> {
+            var group = new GitLabDescendantGroupResponse(
+                    "gid://gitlab/Group/" + TEAM_2,
+                    path,
+                    "Replacement",
+                    null,
+                    GITLAB_URL + "/" + path,
+                    "private",
+                    null);
+            Team replacement = Objects.requireNonNull(teamProcessor.process(group, COURSE, providerId));
+            teamMemberships.save(new TeamMembership(replacement, owner, TeamMembership.Role.MAINTAINER));
+        });
+
+        assertThat(teamSync.syncTeamsForGroup(workspace.getId(), COURSE).complete())
+                .isFalse();
+
+        Team current = teams.findByNativeIdAndProviderId(TEAM_2, providerId).orElseThrow();
+        assertThat(current.getSlug()).isEqualTo("team-1");
+        assertThat(workspaceRoleOf(former)).isEmpty();
+        assertThat(teamMemberships.existsByTeam_IdAndUser_Id(current.getId(), owner.getId()))
+                .isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {TEAM_1, TEAM_2})
+    void shouldUseProjectGrantsOnlyForTheGroupThatOwnsTheProject(long projectGroupId) {
+        String path = COURSE + "/team-1";
+        Organization subgroup = new Organization();
+        subgroup.setProvider(gitLab);
+        subgroup.setNativeId(projectGroupId);
+        subgroup.setLogin(path);
+        subgroup.setName("team-1");
+        subgroup.setHtmlUrl(GITLAB_URL + "/" + path);
+        Repository project = new Repository();
+        project.setOrganization(organizations.save(subgroup));
+        project.setNativeId(7001L);
+        project.setProvider(gitLab);
+        project.setName("demo");
+        project.setNameWithOwner(path + "/demo");
+        project.setHtmlUrl(GITLAB_URL + "/" + path + "/demo");
+        project.setDefaultBranch("main");
+        project = repositories.save(project);
+        User student = users.save(TestUserFactory.createUser(STUDENT, "student", gitLab));
+        collaborators.save(new RepositoryCollaborator(project, student, RepositoryCollaborator.Permission.WRITE));
+        answerTeamSync(page(false), page(false));
+
+        assertThat(teamSync.syncTeamsForGroup(workspace.getId(), COURSE).complete())
+                .isTrue();
+
+        long providerId = Objects.requireNonNull(gitLab.getId());
+        var team = teams.findByNativeIdAndProviderId(TEAM_1, providerId).orElseThrow();
+        assertThat(teamMemberships.existsByTeam_IdAndUser_Id(team.getId(), student.getId()))
+                .isEqualTo(projectGroupId == TEAM_1);
+        var permissions =
+                teams.findWithRepoPermissionsById(team.getId()).orElseThrow().getRepoPermissions();
+        if (projectGroupId == TEAM_1) {
+            assertThat(permissions)
+                    .extracting(permission -> permission.getRepository().getId())
+                    .containsExactly(project.getId());
+        } else {
+            assertThat(permissions).isEmpty();
+        }
     }
 
     @Test
@@ -1835,6 +2018,10 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     }
 
     private void answerTeamSync(String courseMembers, String teamOneMembers) {
+        answerTeamSync(courseMembers, TEAM_1, teamOneMembers);
+    }
+
+    private void answerTeamSync(String courseMembers, long listedGroupId, String teamOneMembers) {
         answer("GetGroup " + COURSE, """
             {"data":{"group":{%s,"parent":null}}}
             """.formatted(group(COURSE_ID, COURSE)));
@@ -1842,8 +2029,12 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
             {"data":{"group":{"descendantGroups":{"pageInfo":{"hasNextPage":false,"endCursor":null},
              "nodes":[{%s,"parent":{"id":"gid://gitlab/Group/%d","fullPath":"%s"}}]}}}}
             """.formatted(group(TEAM_1, COURSE + "/team-1"), COURSE_ID, COURSE));
-        answer("GetGroupMembers " + COURSE, courseMembers);
-        answer("GetGroupMembers " + COURSE + "/team-1", teamOneMembers);
+        answer("GetGroupMembers " + COURSE, groupPage(COURSE_ID, courseMembers));
+        answer("GetGroupMembers " + COURSE + "/team-1", groupPage(listedGroupId, teamOneMembers));
+    }
+
+    private static String groupPage(long nativeId, String page) {
+        return page.replace("\"groupMembers\":", "\"id\":\"gid://gitlab/Group/" + nativeId + "\",\"groupMembers\":");
     }
 
     private static String group(long id, String fullPath) {

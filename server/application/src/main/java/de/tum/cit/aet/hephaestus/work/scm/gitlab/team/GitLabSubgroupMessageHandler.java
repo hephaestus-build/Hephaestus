@@ -2,10 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.team;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.connections.handler.AbstractIntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.connections.handler.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.common.GitLabEventType;
@@ -15,8 +12,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabDescendant
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.team.dto.GitLabSubgroupEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteWrites;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
-import java.util.Objects;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -38,15 +33,11 @@ public class GitLabSubgroupMessageHandler extends AbstractIntegrationMessageHand
     private static final Logger log = LoggerFactory.getLogger(GitLabSubgroupMessageHandler.class);
 
     private final GitLabTeamProcessor teamProcessor;
-    private final SourceProviderNamespaces providerNamespaces;
-    private final GitLabProperties gitLabProperties;
     private final GitLabRouteWrites routeWrites;
     private final TeamRepository teamRepository;
 
     GitLabSubgroupMessageHandler(
             GitLabTeamProcessor teamProcessor,
-            SourceProviderNamespaces providerNamespaces,
-            GitLabProperties gitLabProperties,
             GitLabRouteWrites routeWrites,
             TeamRepository teamRepository,
             EventPayloadDeserializer deserializer,
@@ -58,8 +49,6 @@ public class GitLabSubgroupMessageHandler extends AbstractIntegrationMessageHand
                 deserializer,
                 transactionTemplate);
         this.teamProcessor = teamProcessor;
-        this.providerNamespaces = providerNamespaces;
-        this.gitLabProperties = gitLabProperties;
         this.routeWrites = routeWrites;
         this.teamRepository = teamRepository;
     }
@@ -74,21 +63,12 @@ public class GitLabSubgroupMessageHandler extends AbstractIntegrationMessageHand
                 event.groupId(),
                 event.parentGroupId());
 
-        IdentityProvider provider = providerNamespaces
-                .findForMirror(IdentityProviderType.GITLAB, gitLabProperties.defaultServerUrl())
-                .orElse(null);
-
-        if (provider == null) {
-            log.warn("IdentityProvider not found for GITLAB, skipping subgroup event");
-            return;
-        }
-
         Optional<GitLabRouteAdmission.AdmittedRoute> route = GitLabRouteAdmission.current();
         if (route.isEmpty()) {
             log.warn("Skipped subgroup event: reason=noAdmittedRoute, groupId={}", event.groupId());
             return;
         }
-        applyReportedGroup(route.get(), event.groupId(), provider);
+        applyReportedGroup(route.get(), event.groupId());
     }
 
     /**
@@ -98,7 +78,7 @@ public class GitLabSubgroupMessageHandler extends AbstractIntegrationMessageHand
      * it is gone, so a deleted subgroup's team stays until the next full team sync, which removes teams GitLab no longer
      * lists.
      */
-    private void applyReportedGroup(GitLabRouteAdmission.AdmittedRoute route, long groupId, IdentityProvider provider) {
+    private void applyReportedGroup(GitLabRouteAdmission.AdmittedRoute route, long groupId) {
         GitLabDescendantGroupResponse reported =
                 GitLabRouteAdmission.reportedGroup().orElse(null);
         if (reported == null
@@ -109,12 +89,12 @@ public class GitLabSubgroupMessageHandler extends AbstractIntegrationMessageHand
             return;
         }
         Team existing = teamRepository
-                .findByNativeIdAndProviderId(groupId, Objects.requireNonNull(provider.getId()))
+                .findByNativeIdAndProviderId(groupId, route.providerId())
                 .orElse(null);
         if (existing != null && !route.groupPath().equalsIgnoreCase(existing.getOrganization())) {
             log.info("Skipped subgroup event: reason=teamOfAnotherGroup, groupId={}", groupId);
             return;
         }
-        teamProcessor.process(reported, route.groupPath(), provider);
+        teamProcessor.process(reported, route.groupPath(), route.providerId());
     }
 }

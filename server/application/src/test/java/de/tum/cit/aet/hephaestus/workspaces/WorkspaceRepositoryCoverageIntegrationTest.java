@@ -360,8 +360,8 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         repositoryEnumerator.returns(List.of());
         githubTrigger.syncOnStartup(workspace.getId(), true);
-        var job = syncJobs.findFirstByConnection_IdAndStatusInOrderByCreatedAtDesc(
-                        connection.getId(), Set.of(SyncJobStatus.SUCCEEDED_WITH_WARNINGS))
+        var job = syncJobs.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
+                        workspace.getId(), connection.getId(), Set.of(SyncJobStatus.SUCCEEDED_WITH_WARNINGS))
                 .orElseThrow();
         assertThat(job.getProgress())
                 .containsEntry(SyncProgress.KEY_CURRENT_STEP, "Repository discovery did not finish.");
@@ -483,8 +483,8 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         var connection = connectionRepository
                 .findActive(workspace.getId(), IntegrationKind.GITHUB)
                 .orElseThrow();
-        return syncJobs.findFirstByConnection_IdAndStatusInOrderByCreatedAtDesc(
-                        connection.getId(), SyncJobStatus.TERMINAL)
+        return syncJobs.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
+                        workspace.getId(), connection.getId(), SyncJobStatus.TERMINAL)
                 .orElseThrow();
     }
 

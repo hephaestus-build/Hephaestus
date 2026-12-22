@@ -61,10 +61,9 @@ class ExternalFeedbackPersonDataStoreTest {
                         List.of()),
                 "copies",
                 "feedback_copy",
-                "true",
+                "t.feedback_id",
+                "SELECT id FROM feedback",
                 "id",
-                "id",
-                "",
                 1);
         var selection = new PersonDataSelection(List.of(new PersonDataSelection.RowKey(Map.of("id", "1"))));
         if (readback == FeedbackCopyReadback.ABSENT)

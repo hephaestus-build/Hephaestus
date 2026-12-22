@@ -1,6 +1,6 @@
 ---
 name: ui-sdk-expert-review
-description: Reviews a webapp change with UI SDK's React expert, on the files in `webapp/src/` that import `@ui-sdk`. Use before merging a branch that touches such a file, or when asked for an expert review. Pass a base ref or nothing.
+description: Reviews a webapp change with UI SDK's React expert, on the files in `webapp/src/` that import `@ui-sdk`. Use before you open the pull request for a change to such a file, after a later edit to one, or when asked for an expert review. Pass a base ref, files, or nothing.
 license: Apache-2.0
 metadata:
   github-repo: https://github.com/vercel-labs/ui
@@ -25,8 +25,11 @@ You orchestrate; the experts review.
 
 ## 1. Find the scope (Hephaestus)
 
-The scope is every file in `webapp/src/` that the change touches and that imports `@ui-sdk`.
+If you are given files, they are the scope. Leave the `git diff` out of the prompt in § 2, so the expert reads them whole.
+Otherwise, the scope is every file in `webapp/src/` that the change touches and that imports `@ui-sdk`.
 The base is `origin/main` unless you are given a ref.
+The command and the expert's worktree read commits.
+If you may commit, commit your own change on its branch before this review. If not, give the changed files that import `@ui-sdk`.
 
 ```sh
 git diff --name-only --diff-filter=d <base>...HEAD -- webapp/src | xargs grep -l "@ui-sdk"
@@ -34,7 +37,7 @@ git diff --name-only --diff-filter=d <base>...HEAD -- webapp/src | xargs grep -l
 
 An empty list means no expert is needed: say so and stop.
 
-Then run the lint rules on what changed, so the expert spends its review on what a linter can't catch:
+If they did not run since the last edit, run the lint rules, so the expert spends its review on what a linter can't catch:
 
 ```sh
 cd webapp && vp lint .
@@ -50,13 +53,13 @@ Your files: <files>.
 Don't report anything hephaestus-decisions.md lists, or these lint findings: <findings, or none>.
 ```
 
-The expert works in its own worktree when it writes throwaway tests (`git worktree add ../ui-sdk-expert-react HEAD`), with its own ports.
+The expert works in its own worktree when it writes throwaway tests (`git worktree add ../ui-sdk-expert-react HEAD`), with its own ports. If a file that you were given has uncommitted work, copy it there first.
 
 ## 3. Collect
 
 1. One table: framework, verdict, proven findings by rank, suspected, revisit.
 2. Dedupe across experts: a finding in core that several experts report is one item, listed once, with every framework it reaches.
-3. Hand the table to the user. Don't fix anything unless asked.
+3. **(Hephaestus)** If you own the change, decide each finding yourself (§ 4). If not, give the table to the person who asked, and change nothing.
 
 ## 4. After triage
 

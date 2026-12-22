@@ -191,7 +191,7 @@ export async function rebaseGenerated(
 	// A reset here could discard edits made while the build was running.
 	await regenerate();
 	console.log(
-		"Review the regenerated diff, commit it, then run format, check and the affected tests before a leased push.",
+		"Review the regenerated diff, commit it, then run format and the affected tests before a leased push.",
 	);
 }
 

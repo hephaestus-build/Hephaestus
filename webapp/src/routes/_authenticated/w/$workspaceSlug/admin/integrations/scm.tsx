@@ -208,7 +208,10 @@ function ScmIntegrationPage() {
 			/>
 
 			{(isConnectionActive || scm.canReconnectGitLab) && kind && !isAppInstallationWorkspace && (
-				<WorkspaceScmTokenSettings {...scm.tokenSettingsProps} />
+				<WorkspaceScmTokenSettings
+					key={`${slug}/${kind}/${scm.repairConnectionId ?? "new"}/${scm.canReconnectGitLab}`}
+					{...scm.tokenSettingsProps}
+				/>
 			)}
 
 			{hasConnection && (

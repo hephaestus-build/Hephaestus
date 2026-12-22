@@ -170,6 +170,7 @@ export const StatusErrorForbidden = meta.story({
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText(/not an admin of this workspace/iu);
+		await expect(canvas.queryByRole("button", { name: /sync now/iu })).not.toBeInTheDocument();
 		await expect(canvas.queryByRole("button", { name: /retry/iu })).not.toBeInTheDocument();
 	},
 });
@@ -255,7 +256,7 @@ export const ConnectionUninstalled = meta.story({
 		entry: {
 			kind: "SLACK",
 			displayName: "Slack",
-			connected: true,
+			connected: false,
 			connectable: true,
 			appInstallation: false,
 			credentialsStored: false,
@@ -265,8 +266,29 @@ export const ConnectionUninstalled = meta.story({
 		status: undefined,
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText(/the app was removed/iu);
+		canvas.getByText(/not connected/iu);
+		canvas.getByRole("link", { name: /connect slack/iu });
 		await expect(canvas.queryByText(/slack is uninstalled/iu)).not.toBeInTheDocument();
+	},
+});
+
+export const DisconnectedGitLab = meta.story({
+	args: {
+		entry: {
+			kind: "GITLAB",
+			displayName: "GitLab",
+			connected: false,
+			connectable: true,
+			appInstallation: false,
+			credentialsStored: false,
+			connectionId: 9,
+			connectionState: "UNINSTALLED",
+		},
+		status: undefined,
+	},
+	play: async ({ canvas }) => {
+		canvas.getByRole("link", { name: "Reconnect GitLab" });
+		await expect(canvas.queryByRole("button", { name: "Sync now" })).not.toBeInTheDocument();
 	},
 });
 

@@ -29,8 +29,7 @@ public class SyncJobConflictException extends RuntimeException {
 
     public SyncJobConflictException(SyncJob activeJob, @Nullable Throwable cause) {
         super(
-                "Connection " + activeJob.getConnection().getId() + " already has an active sync job: "
-                        + activeJob.getId(),
+                "Connection " + activeJob.getConnectionId() + " already has an active sync job: " + activeJob.getId(),
                 cause);
         this.activeJob = activeJob;
     }

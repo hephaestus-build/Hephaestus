@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
@@ -22,7 +23,6 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
-import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -146,6 +146,14 @@ class GitHubDispatchScopeIntegrationTest extends BaseIntegrationTest {
     void shouldKeepTeamEventsInTheDispatchWorkspaceWhenAnAccountLoginIsShared() throws Exception {
         var target = workspace("dispatch-a", LOGIN);
         workspace("dispatch-b", LOGIN);
+        Team team = new Team();
+        team.setProvider(repository.getProvider());
+        team.setNativeId(14170707L);
+        team.setOrganization(LOGIN);
+        team.setName("Moved");
+        team.setSlug("moved");
+        team.setHtmlUrl("https://github.com/orgs/" + LOGIN + "/teams/moved");
+        long teamId = teams.saveAndFlush(team).getId();
 
         assertThat(StoredEventHandling.handle(
                         store,
@@ -153,14 +161,11 @@ class GitHubDispatchScopeIntegrationTest extends BaseIntegrationTest {
                         jdbc,
                         target.getId(),
                         "github.HephaestusTest.?.team",
-                        new ClassPathResource("github/team.org.created.json").getContentAsByteArray()))
+                        new ClassPathResource("github/team.org.deleted.json").getContentAsByteArray()))
                 .isEqualTo("DONE");
 
-        var team = teams.findByNativeIdAndProviderId(
-                        14170707L,
-                        Objects.requireNonNull(repository.getProvider().getId()))
-                .orElseThrow();
-        assertThat(events.of(ScmDomainEvent.TeamCreated.class, ScmDomainEvent.TeamCreated::teamId, team.getId()))
+        assertThat(teams.findById(teamId)).isEmpty();
+        assertThat(events.of(ScmDomainEvent.TeamDeleted.class, ScmDomainEvent.TeamDeleted::teamId, teamId))
                 .singleElement()
                 .satisfies(event -> assertThat(event.context().scopeId()).isEqualTo(target.getId()));
     }

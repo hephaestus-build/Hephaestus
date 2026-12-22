@@ -26,31 +26,29 @@ public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
      */
     String UNCLAIMED = "OR (status = 'PENDING' AND created_at < now() - interval '2 minutes')";
 
-    Optional<SyncJob> findByIdAndWorkspace_Id(Long id, long workspaceId);
+    Optional<SyncJob> findByIdAndWorkspaceId(Long id, long workspaceId);
 
     /** Job history page. Callers supply the sort (see {@code SyncStatusService}, {@code createdAt} desc). */
-    Page<SyncJob> findByConnection_IdAndWorkspace_Id(long connectionId, long workspaceId, Pageable pageable);
-
-    Page<SyncJob> findByWorkspace_Id(long workspaceId, Pageable pageable);
+    Page<SyncJob> findByConnectionIdAndWorkspaceId(long connectionId, long workspaceId, Pageable pageable);
 
     /** For the removal of a workspace. A disconnect keeps the runs. */
     @Modifying
-    @Query("DELETE FROM SyncJob j WHERE j.workspace.id = :workspaceId")
+    @Query("DELETE FROM SyncJob j WHERE j.workspaceId = :workspaceId")
     void deleteAllByWorkspaceId(@Param("workspaceId") long workspaceId);
 
-    boolean existsByWorkspace_IdAndStatusIn(long workspaceId, Collection<SyncJobStatus> statuses);
+    boolean existsByWorkspaceIdAndStatusIn(long workspaceId, Collection<SyncJobStatus> statuses);
 
     /** The one-active-job guard's read: present result means the connection already has a job in flight. */
-    Optional<SyncJob> findFirstByConnection_IdAndStatusInOrderByCreatedAtDesc(
-            long connectionId, Collection<SyncJobStatus> statuses);
+    Optional<SyncJob> findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
+            long workspaceId, long connectionId, Collection<SyncJobStatus> statuses);
 
     /** Most recent job that has actually finished — the source for connection health derivation. */
-    Optional<SyncJob> findFirstByConnection_IdAndStatusInOrderByFinishedAtDesc(
-            long connectionId, Collection<SyncJobStatus> statuses);
+    Optional<SyncJob> findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByFinishedAtDesc(
+            long workspaceId, long connectionId, Collection<SyncJobStatus> statuses);
 
     /** Most recent finished job of one of {@code types}. */
-    Optional<SyncJob> findFirstByConnection_IdAndTypeInAndStatusInOrderByFinishedAtDesc(
-            long connectionId, Collection<SyncJobType> types, Collection<SyncJobStatus> statuses);
+    Optional<SyncJob> findFirstByWorkspaceIdAndConnectionIdAndTypeInAndStatusInOrderByFinishedAtDesc(
+            long workspaceId, long connectionId, Collection<SyncJobType> types, Collection<SyncJobStatus> statuses);
 
     /**
      * Zombie sweep across every workspace: {@code PENDING}/{@code RUNNING} jobs whose lease
@@ -69,15 +67,16 @@ public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
      * one-active-job guard rejects a manual trigger, so a crashed prior run never blocks
      * "Sync now" for the full sweep interval.
      */
-    @WorkspaceAgnostic("ID-based inline reap; connectionId comes from a workspace-scoped caller")
     @Query(
-            value = "SELECT * FROM sync_job WHERE connection_id = :connectionId "
+            value = "SELECT * FROM sync_job WHERE workspace_id = :workspaceId AND connection_id = :connectionId "
                     + "AND status IN ('PENDING', 'RUNNING') "
                     + "AND (COALESCE(heartbeat_at, created_at) < now() - make_interval(secs => :leaseTtlSeconds) "
                     + UNCLAIMED + ")",
             nativeQuery = true)
     List<SyncJob> findAbandonedForConnection(
-            @Param("connectionId") long connectionId, @Param("leaseTtlSeconds") long leaseTtlSeconds);
+            @Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId,
+            @Param("leaseTtlSeconds") long leaseTtlSeconds);
 
     /** Flag-only cancel write, guarded so it never touches a job that already reached a terminal status. */
     @WorkspaceAgnostic("ID-based cancel flag; jobId is validated against the workspace by the caller first")
@@ -152,19 +151,19 @@ public interface SyncJobRepository extends JpaRepository<SyncJob, Long> {
     @Query("SELECT j.id AS id, j.cancelRequested AS cancelRequested FROM SyncJob j WHERE j.id IN :ids")
     List<CancelFlagProjection> findCancelFlags(@Param("ids") Collection<Long> ids);
 
-    /**
-     * Retention: keep only the newest {@code limit} rows per connection, pruning the rest right
-     * after insert. This is a live-operations view, not an audit trail — no separate sweeper needed.
-     */
-    @WorkspaceAgnostic(
-            "ID-based retention prune; connectionId comes from the job just created in a workspace-scoped call")
+    /** Keep the newest jobs in the same order as the history page. */
     @Modifying
-    @Query(
-            value =
-                    "DELETE FROM sync_job WHERE connection_id = :connectionId AND id NOT IN "
-                            + "(SELECT id FROM sync_job WHERE connection_id = :connectionId ORDER BY created_at DESC LIMIT :limit)",
-            nativeQuery = true)
-    int pruneOldJobs(@Param("connectionId") long connectionId, @Param("limit") int limit);
+    @Query(value = """
+            DELETE FROM sync_job WHERE workspace_id = :workspaceId AND connection_id = :connectionId
+              AND id NOT IN (
+                SELECT id FROM sync_job WHERE workspace_id = :workspaceId AND connection_id = :connectionId
+                ORDER BY created_at DESC, id DESC LIMIT :limit)
+            """, nativeQuery = true)
+    int pruneOldJobs(
+            @Param("workspaceId") long workspaceId,
+            @Param("connectionId") long connectionId,
+            @Param("limit") int limit);
+
     /** The state transaction has committed; this short transaction sends only an invalidation hint. */
     @WorkspaceAgnostic("Sends a notification and reads no table; the payload names its workspace")
     @Transactional(propagation = Propagation.REQUIRES_NEW)

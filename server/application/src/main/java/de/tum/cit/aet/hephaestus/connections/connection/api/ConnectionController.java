@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.connections.connection.api;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionBusyException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
@@ -28,7 +27,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -75,27 +73,20 @@ public class ConnectionController {
     private final ConnectionAdminService admin;
     private final ConnectionService connectionService;
     private final ObjectMapper objectMapper;
-    private final Map<IntegrationKind, ConnectionStrategy> strategies;
+    private final ConnectionStrategies strategies;
     private final OAuthBrowserBinding browserBinding;
 
     public ConnectionController(
             ConnectionAdminService admin,
             ConnectionService connectionService,
             ObjectMapper objectMapper,
-            List<ConnectionStrategy> strategyBeans,
+            ConnectionStrategies strategies,
             OAuthBrowserBinding browserBinding) {
         this.admin = admin;
         this.browserBinding = browserBinding;
         this.connectionService = connectionService;
         this.objectMapper = objectMapper;
-        this.strategies = strategyBeans.stream()
-                .collect(Collectors.toUnmodifiableMap(ConnectionStrategy::kind, s -> s, (a, b) -> {
-                    throw new IllegalStateException("Duplicate ConnectionStrategy for kind=" + a.kind()
-                            + ": "
-                            + a.getClass()
-                            + " vs "
-                            + b.getClass());
-                }));
+        this.strategies = strategies;
     }
 
     @GetMapping
@@ -104,6 +95,12 @@ public class ConnectionController {
                 .map(c -> ConnectionSummaryDTO.from(c))
                 .toList();
         return ResponseEntity.ok(summaries);
+    }
+
+    @GetMapping("/catalog")
+    @Operation(summary = "Every integration kind this workspace could connect, joined against existing connections")
+    public ResponseEntity<List<IntegrationCatalogEntryDTO>> getIntegrationCatalog(WorkspaceContext workspace) {
+        return ResponseEntity.ok(admin.catalog(workspace.id(), strategies.connectable()));
     }
 
     @GetMapping("/{id}")
@@ -124,7 +121,7 @@ public class ConnectionController {
             throw new InvalidInputException("Choose an integration to connect.");
         }
 
-        ConnectionStrategy strategy = strategies.get(body.kind());
+        ConnectionStrategy strategy = strategies.forKind(body.kind());
         if (strategy == null) {
             throw new InvalidInputException("This instance cannot connect that integration.");
         }
@@ -176,7 +173,7 @@ public class ConnectionController {
         TransitionRequest request = TransitionRequest.byAccount(
                 target, eventType, "ADMIN", CurrentAccount.requireId(), correlationId, body.reason());
         Connection updated = target == IntegrationState.UNINSTALLED
-                ? connectionService.disconnect(connection, request, strategies.get(connection.getKind()))
+                ? connectionService.disconnect(connection, request, strategies.forKind(connection.getKind()))
                 : connectionService.transition(connection, request);
         return ResponseEntity.ok(ConnectionSummaryDTO.from(updated));
     }
