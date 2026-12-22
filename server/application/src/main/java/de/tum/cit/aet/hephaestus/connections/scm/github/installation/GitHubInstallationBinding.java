@@ -74,6 +74,11 @@ public class GitHubInstallationBinding {
         return bind(installation, selection, null);
     }
 
+    /** GitHub listed the installation for the configured App, so a connection without an App ID gets the one of this App. */
+    public void recordApp(long installationId) {
+        connector.recordApp(installationId, appTokens.appId());
+    }
+
     /**
      * A person connects the workspace to the installation. The organization filter does not apply to their decision.
      * The workspace takes the account and its organization before {@code connection} stores the connection row, and the

@@ -135,6 +135,7 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
                         "Processed GitHub App installation: installationId={}, selection={}",
                         installation.id(),
                         installation.repositorySelection());
+                recordApp(installation.id());
                 try {
                     synchronizeInstallation(installation);
                 } catch (RuntimeException e) {
@@ -160,6 +161,15 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
                     .block(WebClientConnectors.READ_TIMEOUT));
             installations.addAll(found);
             if (found.size() < INSTALLATIONS_PAGE_SIZE) return installations;
+        }
+    }
+
+    /** A failure here must not keep the installation from its sync, which also pauses a suspended one. */
+    private void recordApp(long installationId) {
+        try {
+            binding.recordApp(installationId);
+        } catch (RuntimeException e) {
+            log.warn("Failed to record the App of a GitHub installation: installationId={}", installationId, e);
         }
     }
 

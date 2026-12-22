@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -98,7 +99,17 @@ class GitHubInstallationReconcilerTest extends BaseUnitTest {
         verify(appTokens).markInstallationSuspended(5001L);
         verify(work).onInstallationSuspended(5001L);
         verifyNoMoreInteractions(work);
-        verifyNoInteractions(binding, workspaceService);
+        verify(binding, never()).report(any(), any());
+        verifyNoInteractions(workspaceService);
+    }
+
+    @Test
+    void shouldStillPauseTheWorkspaceWhenTheAppCannotBeRecorded() {
+        doThrow(new IllegalStateException("fixture")).when(binding).recordApp(5001L);
+
+        start("\"2026-11-01T00:00:00Z\"");
+
+        verify(work).onInstallationSuspended(5001L);
     }
 
     @Test

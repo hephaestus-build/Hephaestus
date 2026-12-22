@@ -4,14 +4,17 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs;
 import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.scm.github.connect.GitHubPatConfig;
 import java.util.List;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -23,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class InstallationConnector {
     private final ConnectionRepository connectionRepository;
     private final ConnectionLifecycle connectionLifecycle;
+    private final ConnectionSettings connectionSettings;
     private final SourceProviderNamespaces sourceNamespaces;
     private final ProviderResourceRepairs resourceRepairs;
 
@@ -79,7 +83,9 @@ public class InstallationConnector {
                 && !accountLogin.isBlank()
                 && connection.getConfig() instanceof GitHubAppConfig current
                 && !accountLogin.equals(current.orgLogin())) {
-            connection.setConfig(new GitHubAppConfig(installationId, appId, accountLogin, current.serverUrl()));
+            // The caller can have no proof that the installation belongs to the configured App, so recordApp stores it.
+            connection.setConfig(
+                    new GitHubAppConfig(installationId, current.appId(), accountLogin, current.serverUrl()));
             connection.setDisplayName(accountLogin);
             connection = connectionRepository.save(connection);
         }
@@ -97,6 +103,31 @@ public class InstallationConnector {
             return true;
         }
         return false;
+    }
+
+    /**
+     * Records {@code appId} on the active connection to {@code installationId} that has no App ID. The caller proved
+     * that the installation belongs to this App. Another App can be configured since the connection was made, and a
+     * removal that asks with the wrong App reads the installation as absent. An App ID that is set stays.
+     */
+    @Transactional
+    public void recordApp(long installationId, long appId) {
+        for (Connection connection : connectionRepository.findAllByKindAndInstanceKeyAndStateIn(
+                IntegrationKind.GITHUB, Long.toString(installationId), List.of(IntegrationState.ACTIVE))) {
+            if (!lacksApp(connection.getConfig(), installationId)) continue;
+            connectionSettings.update(
+                    connection.getWorkspaceId(),
+                    IntegrationKind.GITHUB,
+                    current -> current instanceof GitHubAppConfig app && lacksApp(app, installationId)
+                            ? new GitHubAppConfig(installationId, appId, app.orgLogin(), app.serverUrl())
+                            : current);
+        }
+    }
+
+    private static boolean lacksApp(ConnectionConfig config, long installationId) {
+        return config instanceof GitHubAppConfig app
+                && app.appId() == null
+                && Objects.equals(app.installationId(), installationId);
     }
 
     /** Whether the workspace reads GitHub with a stored token. An installation does not replace that. */
