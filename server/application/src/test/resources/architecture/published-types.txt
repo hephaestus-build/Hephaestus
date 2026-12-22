@@ -223,8 +223,6 @@ de.tum.cit.aet.hephaestus.aimodels.proxy.LlmModelProbeGateway is a Spring bean
 de.tum.cit.aet.hephaestus.aimodels.proxy.ModelEgressConfig is a Spring bean
 de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyAccounting is a Spring bean
 de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyCallsInFlight is a Spring bean
-de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventIntake is a Spring bean
-de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore is a Spring bean
 de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer is a Spring bean
 de.tum.cit.aet.hephaestus.connections.inbox.IntegrationMessageHandlerRegistry is a Spring bean
 de.tum.cit.aet.hephaestus.connections.outline.OutlineRateLimitTracker is a Spring bean

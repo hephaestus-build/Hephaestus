@@ -5,8 +5,9 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
@@ -53,7 +54,7 @@ class SlackWorkspaceContentEraserTest extends BaseUnitTest {
     private AgentActions actions;
 
     @Mock
-    private ProviderEventStore events;
+    private StoredEvents events;
 
     @Mock
     private MentorWorkspaceErasure mentorRows;
@@ -68,7 +69,7 @@ class SlackWorkspaceContentEraserTest extends BaseUnitTest {
     void eraseWorkspace_dropsAllIngestedContentConsentAndDerivedFeedback() {
         eraser.eraseWorkspace(42L);
 
-        verify(events).deleteQueuedAndHandledByHeader(42L, "slack", ProviderEvent.PRODUCER, "MENTOR");
+        verify(events).deleteQueuedAndHandledByHeader(42L, IntegrationKind.SLACK, ProviderEvent.PRODUCER, "MENTOR");
 
         // The Slack notices, joins and consent announcements of the workspace.
         verify(actions)
@@ -109,7 +110,8 @@ class SlackWorkspaceContentEraserTest extends BaseUnitTest {
         order.verify(actions).eraseKinds(eq(42L), anyList());
         order.verify(slackMonitoredChannelRepository).lockByWorkspaceId(42L);
         order.verify(contextFence).exclude(List.of(42L));
-        order.verify(events).deleteQueuedAndHandledByHeader(42L, "slack", ProviderEvent.PRODUCER, "MENTOR");
+        order.verify(events)
+                .deleteQueuedAndHandledByHeader(42L, IntegrationKind.SLACK, ProviderEvent.PRODUCER, "MENTOR");
         order.verify(conversationFeedbackErasure).eraseAllConversationForWorkspace(42L);
     }
 }

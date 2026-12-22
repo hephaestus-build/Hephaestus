@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake.Arrival;
 import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -14,7 +16,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
-import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,8 +30,7 @@ import tools.jackson.databind.ObjectMapper;
  */
 @Component
 @ConditionalOnServerRole
-@NamedInterface(name = "api", propagate = false)
-public class ProviderEventStore {
+public class ProviderEventStore implements StoredEvents {
 
     private static final TypeReference<Map<String, String>> HEADERS = new TypeReference<>() {};
 
@@ -52,17 +52,6 @@ public class ProviderEventStore {
         this.notifications = notifications;
         this.copyFence = copyFence;
     }
-
-    /** A delivery for one workspace, or for the installation when {@code workspaceId} is null. */
-    @SuppressWarnings("ArrayRecordComponent") // Written once into the row; no caller compares arrivals.
-    @NamedInterface(name = "api", propagate = false)
-    public record Arrival(
-            @Nullable Long workspaceId,
-            String provider,
-            String subject,
-            String deliveryKey,
-            Map<String, String> headers,
-            byte[] payload) {}
 
     /**
      * A leased event: what the handler reads, and the epoch that fences its outcome. {@code attempt} counts its claims, also the ones that failed for an operational reason;
@@ -412,25 +401,20 @@ public class ProviderEventStore {
         return erased.size();
     }
 
-    /**
-     * Deletes every event of one provider resource, including leased events, in the caller's transaction.
-     * Later write steps and completion are fenced by the event row and its lease epoch.
-     */
+    @Override
     @Transactional
-    public int deleteResource(long workspaceId, String provider, String resource) {
+    public int deleteResource(long workspaceId, IntegrationKind provider, String resource) {
         if (DeliveryInbox.current().isDispatching()) holdCopyFence();
-        List<ProviderEventRepository.ErasedRow> erased = events.deleteResource(workspaceId, provider, resource);
+        List<ProviderEventRepository.ErasedRow> erased =
+                events.deleteResource(workspaceId, ProviderEventIntake.stored(provider), resource);
         ProviderEventDispatch.erasedByHandler(erased);
         return erased.size();
     }
 
-    /**
-     * Erases one provider's events that wait for a handler, and one producer's terminal copies. In a suspended workspace
-     * the first ones would wait until its resume.
-     */
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public int deleteQueuedAndHandledByHeader(long workspaceId, String provider, String key, String value) {
-        return events.deleteQueuedAndHandledByHeader(workspaceId, provider, key, value);
+    public int deleteQueuedAndHandledByHeader(long workspaceId, IntegrationKind provider, String key, String value) {
+        return events.deleteQueuedAndHandledByHeader(workspaceId, ProviderEventIntake.stored(provider), key, value);
     }
 
     /** The dead letters of one workspace, or of the installation when {@code workspaceId} is null, after {@code idAfter}. */

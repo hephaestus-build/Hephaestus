@@ -4,9 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetadataQuery;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventIntake;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.Arrival;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake.Arrival;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedWebhookHandoff;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.spi.Admission;
@@ -24,7 +23,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -54,8 +52,7 @@ class SlackMentorHandoff implements VerifiedWebhookHandoff {
      */
     private static final Duration LOCK_WAIT = Duration.ofMillis(100);
 
-    private final ProviderEventStore queue;
-    private final ProviderEventIntake intake;
+    private final EventIntake intake;
     private final ConnectionMetadataQuery connections;
     private final SlackConversationIdentityResolver identities;
     private final MentorIngress mentor;
@@ -73,7 +70,7 @@ class SlackMentorHandoff implements VerifiedWebhookHandoff {
                 ? SlackMentorEvent.from(mapper.readTree(arrival.payload()), config)
                         .orElse(null)
                 : null;
-        if (event == null) return queue.store(List.of(arrival));
+        if (event == null) return intake.store(arrival);
         var binding = new Binding(Objects.requireNonNull(arrival.workspaceId()), connection.id(), event.teamId());
         var audience = new Audience(Transport.SLACK, connection.id(), event.channelId(), event.threadRoot());
         return event.kind() == IngressKind.MESSAGE
@@ -82,7 +79,7 @@ class SlackMentorHandoff implements VerifiedWebhookHandoff {
     }
 
     private int message(Binding binding, Audience audience, SlackMentorEvent event, Arrival arrival) {
-        if (mentor.route(binding, audience) != Producer.MENTOR) return queue.store(List.of(arrival));
+        if (mentor.route(binding, audience) != Producer.MENTOR) return intake.store(arrival);
         // Hephaestus and other apps post in the DM too, and none of them asks the mentor.
         if (event.fromApp()) return 0;
         intake.boundLocks(LOCK_WAIT);
@@ -144,7 +141,7 @@ class SlackMentorHandoff implements VerifiedWebhookHandoff {
             Audience audience,
             SlackMentorEvent event,
             VerifiedActor actor,
-            ProviderEventIntake.Receipt receipt) {
+            EventIntake.Receipt receipt) {
         return mentor.admit(new IngressEnvelope(
                 event.kind(),
                 new ProviderEventKey(binding.connectionId(), event.eventId()),

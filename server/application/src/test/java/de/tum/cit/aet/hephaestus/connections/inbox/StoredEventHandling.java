@@ -1,9 +1,11 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.SubjectParser;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -41,9 +43,9 @@ public final class StoredEventHandling {
     /** Stores one event for a workspace, or an installation event, and returns its id. */
     public static long stored(ProviderEventStore store, JdbcTemplate jdbc, @Nullable Long workspaceId, String subject) {
         String delivery = UUID.randomUUID().toString();
-        String provider = subject.substring(0, subject.indexOf('.'));
-        store.store(List.of(
-                new ProviderEventStore.Arrival(workspaceId, provider, subject, delivery, Map.of(), new byte[0])));
+        var provider = IntegrationKind.valueOf(
+                subject.substring(0, subject.indexOf('.')).toUpperCase(Locale.ROOT));
+        store.store(List.of(new EventIntake.Arrival(workspaceId, provider, subject, delivery, Map.of(), new byte[0])));
         Long id = jdbc.queryForObject("SELECT id FROM provider_event WHERE delivery_key = ?", Long.class, delivery);
         if (id == null) throw new IllegalStateException("The event was not stored");
         return id;
@@ -67,9 +69,9 @@ public final class StoredEventHandling {
             String subject,
             byte[] payload) {
         String delivery = UUID.randomUUID().toString();
-        String provider = subject.substring(0, subject.indexOf('.'));
-        store.store(
-                List.of(new ProviderEventStore.Arrival(workspaceId, provider, subject, delivery, Map.of(), payload)));
+        var provider = IntegrationKind.valueOf(
+                subject.substring(0, subject.indexOf('.')).toUpperCase(Locale.ROOT));
+        store.store(List.of(new EventIntake.Arrival(workspaceId, provider, subject, delivery, Map.of(), payload)));
         for (int attempt = 0; attempt < 100; attempt++) {
             String state = jdbc.queryForObject(
                     "SELECT state FROM provider_event WHERE delivery_key = ?", String.class, delivery);

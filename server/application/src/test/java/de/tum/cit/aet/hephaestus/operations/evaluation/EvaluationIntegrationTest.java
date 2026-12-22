@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
@@ -207,9 +208,9 @@ class EvaluationIntegrationTest {
         long workspace = newWorkspace();
         long item = newItem(workspace);
         String delivery = UUID.randomUUID().toString();
-        assertThat(events.store(List.of(new ProviderEventStore.Arrival(
+        assertThat(events.store(List.of(new EventIntake.Arrival(
                         workspace,
-                        "github",
+                        IntegrationKind.GITHUB,
                         "github.evaluation.repo.scenario",
                         delivery,
                         Map.of("workspace", Long.toString(workspace), "item", Long.toString(item)),
@@ -291,8 +292,13 @@ class EvaluationIntegrationTest {
     @Test
     void shouldReportAProviderEventWithoutAWorkspace() {
         String delivery = UUID.randomUUID().toString();
-        assertThat(events.store(List.of(new ProviderEventStore.Arrival(
-                        null, "github", "github.evaluation.installation.scenario", delivery, Map.of(), new byte[0]))))
+        assertThat(events.store(List.of(new EventIntake.Arrival(
+                        null,
+                        IntegrationKind.GITHUB,
+                        "github.evaluation.installation.scenario",
+                        delivery,
+                        Map.of(),
+                        new byte[0]))))
                 .isEqualTo(1);
         long id = jdbc.sql("SELECT id FROM provider_event WHERE delivery_key = :delivery")
                 .param("delivery", delivery)

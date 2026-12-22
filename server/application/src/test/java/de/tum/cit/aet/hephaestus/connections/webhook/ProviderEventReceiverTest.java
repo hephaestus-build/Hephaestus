@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTraceContext;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventSubscriptions;
@@ -82,9 +83,9 @@ class ProviderEventReceiverTest extends BaseUnitTest {
         assertThat(receiver().receive(kind, subject(kind), "delivery", headers, BODY))
                 .isOne();
 
-        ProviderEventStore.Arrival arrival = onlyArrival();
+        EventIntake.Arrival arrival = onlyArrival();
         assertThat(arrival.workspaceId()).isEqualTo(WORKSPACE);
-        assertThat(arrival.provider()).isEqualTo(kind.name().toLowerCase(Locale.ROOT));
+        assertThat(arrival.provider()).isEqualTo(kind);
         assertThat(arrival.subject()).isEqualTo(subject(kind));
         assertThat(arrival.deliveryKey()).isEqualTo("delivery");
         assertThat(arrival.payload()).isEqualTo(BODY);
@@ -361,7 +362,7 @@ class ProviderEventReceiverTest extends BaseUnitTest {
 
         int stored = receiver(List.of(handoff)).receive(kind, subject(kind), "delivery", headers(kind), BODY);
 
-        var arrival = ArgumentCaptor.forClass(ProviderEventStore.Arrival.class);
+        var arrival = ArgumentCaptor.forClass(EventIntake.Arrival.class);
         var ordered = inOrder(connections, handoff);
         ordered.verify(connections).findAndLockLifecycleConnection(CONNECTION, WORKSPACE);
         ordered.verify(handoff)
@@ -443,14 +444,14 @@ class ProviderEventReceiverTest extends BaseUnitTest {
                 });
     }
 
-    private ProviderEventStore.Arrival onlyArrival() {
+    private EventIntake.Arrival onlyArrival() {
         var captor = arrivals();
         verify(store).store(captor.capture());
         assertThat(captor.getValue()).hasSize(1);
         return captor.getValue().getFirst();
     }
 
-    private static ArgumentCaptor<List<ProviderEventStore.Arrival>> arrivals() {
+    private static ArgumentCaptor<List<EventIntake.Arrival>> arrivals() {
         return ArgumentCaptor.captor();
     }
 

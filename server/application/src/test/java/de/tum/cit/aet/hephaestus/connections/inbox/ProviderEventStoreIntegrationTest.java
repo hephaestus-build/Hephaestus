@@ -4,8 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.Arrival;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake.Arrival;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.Claimed;
 import de.tum.cit.aet.hephaestus.connections.provider.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
@@ -78,7 +79,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     private static Arrival arrival(String subject, String delivery) {
         return new Arrival(
                 null,
-                "github",
+                IntegrationKind.GITHUB,
                 subject,
                 delivery,
                 Map.of("X-GitHub-Event", "issues"),
@@ -278,7 +279,7 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void leavesAnUnsupportedProviderQueuedWithoutBlockingOtherProviders() {
-        var version = new Arrival(null, "figma", "figma.file.version", "version", Map.of(), new byte[0]);
+        var version = new Arrival(null, IntegrationKind.FIGMA, "figma.file.version", "version", Map.of(), new byte[0]);
         store.store(List.of(version, arrival("github.?.?.installation", "installation")));
 
         assertThat(claim()).map(ProviderEventStoreIntegrationTest::delivery).contains("installation");

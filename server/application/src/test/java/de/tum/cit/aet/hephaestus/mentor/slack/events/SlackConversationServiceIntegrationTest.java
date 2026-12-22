@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationMessageDispatcher;
 import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationPoisonHandler;
@@ -389,9 +390,9 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 {"team_id":"T1","event":{"type":"message","channel_type":"im","channel":"D9",
                  "user":"U1","text":"How is my review practice?","ts":"100.1"}}
                 """.getBytes(StandardCharsets.UTF_8);
-        var arrival = new ProviderEventStore.Arrival(
+        var arrival = new EventIntake.Arrival(
                 workspace.getId(),
-                "slack",
+                IntegrationKind.SLACK,
                 "slack.T1.D9.message_im",
                 "slack-notice-" + UUID.randomUUID(),
                 Map.of(),
@@ -706,8 +707,8 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 {"team_id":"T1","event":{"type":"message","channel_type":"im","channel":"D9",
                  "user":"U1","text":"How is my review practice?","ts":"100.1"}}
                 """.getBytes(StandardCharsets.UTF_8);
-        var arrival = new ProviderEventStore.Arrival(
-                workspace.getId(), "slack", "slack.T1.D9.message_im", delivery, Map.of(), payload);
+        var arrival = new EventIntake.Arrival(
+                workspace.getId(), IntegrationKind.SLACK, "slack.T1.D9.message_im", delivery, Map.of(), payload);
         assertThat(providerEvents.store(List.of(arrival))).isOne();
         assertThat(providerEvents.store(List.of(arrival))).isZero();
 

@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.inbox.ConsumerSubjectMath;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTraceContext;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventSubscriptions;
@@ -136,7 +137,7 @@ public class ProviderEventReceiver {
         String provider = kind.name().toLowerCase(Locale.ROOT);
         Integer count = transactions.execute(status -> {
             store.boundStatements(STATEMENT_TIMEOUT);
-            List<ProviderEventStore.Arrival> arrivals = new ArrayList<>();
+            List<EventIntake.Arrival> arrivals = new ArrayList<>();
             boolean installation =
                     kind == IntegrationKind.GITHUB && ConsumerSubjectMath.isInstallationControlSubject(subject);
             String installationId =
@@ -148,8 +149,7 @@ public class ProviderEventReceiver {
             if (installation) {
                 var installationHeaders = new LinkedHashMap<>(stored);
                 installationHeaders.put(ProviderEvent.SOURCE_SERVER_URL, PersonSourceNamespace.GITHUB_DEFAULT_URL);
-                arrivals.add(new ProviderEventStore.Arrival(
-                        null, provider, subject, deliveryKey, installationHeaders, body));
+                arrivals.add(new EventIntake.Arrival(null, kind, subject, deliveryKey, installationHeaders, body));
             } else if (kind == IntegrationKind.GITHUB
                     && ConsumerSubjectMath.matchesFilter(
                             ConsumerSubjectMath.installationAwareSubjectFilter(kind), subject)) {
@@ -237,8 +237,7 @@ public class ProviderEventReceiver {
                                 .serverUrl();
                 var workspaceHeaders = new LinkedHashMap<>(stored);
                 workspaceHeaders.put(ProviderEvent.SOURCE_SERVER_URL, source);
-                var arrival = new ProviderEventStore.Arrival(
-                        workspaceId, provider, subject, deliveryKey, workspaceHeaders, body);
+                var arrival = new EventIntake.Arrival(workspaceId, kind, subject, deliveryKey, workspaceHeaders, body);
                 if (handoff == null) arrivals.add(arrival);
                 else {
                     long id = candidate.connectionId();

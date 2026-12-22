@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -158,9 +159,9 @@ class DeliveryInboxIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private long event(@Nullable Long workspaceId) {
         String delivery = UUID.randomUUID().toString();
-        store.store(List.of(new ProviderEventStore.Arrival(
+        store.store(List.of(new EventIntake.Arrival(
                 workspaceId,
-                "github",
+                IntegrationKind.GITHUB,
                 "github.acme.repo-" + delivery + ".issues",
                 delivery,
                 Map.of(),
