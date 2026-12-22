@@ -9,5 +9,5 @@ The new limits are fixed, and the chart has no value that changes them:
 - Requests that need no sign-in: 1200 a minute from one account or one address. The start of a sign-in and the return from the provider count too.
 - Requests that ask a connected provider: 300 in 10 minutes for each account.
 - Changes and checks of an AI model: 120 in 10 minutes for each account.
-- Starts of background work, such as reviews of past work and scans: 60 in 10 minutes for each account. Pausing or cancelling a review of past work does not count.
+- Background work, such as scans and estimates for reviews of past work: 60 in 10 minutes for each account. Confirming, pausing, resuming or cancelling a review of past work does not count.
 - Exports of files: 30 in 10 minutes for each account.

@@ -29,7 +29,9 @@ public class WellKnownController {
         this.keyService = keyService;
     }
 
-    @RateLimitExempt(reason = "answers public keys from a copy that each replica reads again at most once a minute")
+    @RateLimitExempt(
+            reason =
+                    "answers from a copy in memory, and reads the keys only when that copy is a minute old or was cleared")
     @GetMapping(value = "/.well-known/jwks.json", produces = MediaType.APPLICATION_JSON_VALUE)
     @PreAuthorize("permitAll()")
     @Operation(summary = "JWK set (public keys only)", operationId = "getJwks")

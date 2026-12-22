@@ -87,7 +87,7 @@ public class ReviewBatchController {
     }
 
     @RateLimitExempt(
-            reason = "a stop must always work, and a batch that resumes keeps the items and the budget of its creation")
+            reason = "a stop must always work, and a batch that starts or resumes keeps the items of its creation")
     @PatchMapping("/{batchId}/status")
     @Operation(operationId = "updateReviewBatchStatus", summary = "Pause, resume or cancel a review batch")
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "REVIEW_BATCH")

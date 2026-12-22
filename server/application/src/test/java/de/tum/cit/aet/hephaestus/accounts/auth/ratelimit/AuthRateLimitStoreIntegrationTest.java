@@ -42,7 +42,7 @@ class AuthRateLimitStoreIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldShareOneLimitAcrossReplicasThroughThePostgresStore() throws Exception {
-        // The test profile turns the filter off; this test turns it on with a small sign-in budget.
+        // The test profile turns the filter off; this test turns it on with a small budget for client approval.
         var properties = new AuthRateLimitProperties(
                 true,
                 new AuthRateLimitProperties.Limit(2, Duration.ofHours(1)),
