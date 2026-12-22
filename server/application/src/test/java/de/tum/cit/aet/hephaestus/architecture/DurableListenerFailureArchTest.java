@@ -156,17 +156,12 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                     "reviews.review.ReviewCommandListener.on(reviews.events.BotCommandReceivedEvent)",
                     new Escape(
                             Set.of(
-                                    "connections.spi.CredentialUnreadableException",
-                                    "connections.spi.FeedbackDeliveryException",
                                     "work.scm.domain.workdir.GitRepositoryManager$GitOperationException",
-                                    "work.scm.domain.common.exception.InstallationNotFoundException",
-                                    "work.scm.domain.common.exception.InstallationSuspendedException",
-                                    "connections.egress.OutboundEgressSuppressedException",
                                     "work.scm.domain.workdir.GitRepositoryManager$RepositoryFetchException",
                                     "reviews.review.ReviewRequestRefused"),
-                            "#5196: kept on purpose. The walk sees only catches in this class. Each"
-                                    + " ScmCommentReplySink catches its own failures, so a reply is sent once or is"
-                                    + " logged. ReviewRequestService turns ReviewRequestRefused into an answer."
+                            "#5196: kept on purpose. The walk sees only catches in this class. The"
+                                    + " listener only queues the reply: ActionExecutor retries, reads back or ends a send"
+                                    + " that fails. ReviewRequestService turns ReviewRequestRefused into an answer."
                                     + " RepositoryFetchException comes from the repository and file items that the walk"
                                     + " follows, and a comment never asks for those. Not settled yet:"
                                     + " GitOperationException, when the server cannot read its local mirror")),
