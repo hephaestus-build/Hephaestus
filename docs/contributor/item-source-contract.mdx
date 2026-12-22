@@ -486,8 +486,8 @@ Version 3.1.0 declares 3.0.0.
   A practice that pins the predecessor and reads that source is withheld as `source_contract_unsupported`.
 - The [review digest](./practice-catalog.mdx#review-identity) covers the pin.
   Thus, a pin that moves without a changed source makes earlier results stale.
-- A new version of a practice keeps the accepted pin of its current version while the sources and their needs stay the same.
-  This applies to an edit, a proposal, a reset, an accepted catalog release and a sync, whatever pin they send.
+- A new version keeps the accepted pin of the current version if the sources and needs are unchanged.
+  Edits, proposals, resets, accepted catalog releases and syncs follow this rule, whatever pin they send.
   `reads` and `scan.reads` each keep their own pin.
 - Changed sources pin the current version. A reset or an accepted release takes the pin of the catalog instead.
 - A bundled or customized catalog definition keeps its pin when a workspace installs or adopts it.
