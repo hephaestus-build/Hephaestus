@@ -43,7 +43,7 @@ public class SlackIngestService {
 
     /**
      * Fleet-wide capability flag, available by default, bound from
-     * {@code hephaestus.integration.slack.conversation-ingest.enabled}. The first fail-closed layer in front of the
+     * {@code hephaestus.integration.slack.channel-messages.enabled}. The first fail-closed layer in front of the
      * per-channel consent gate and the per-person firewall: while {@code false}, channel/group messages are never
      * ingested at all and the conversation review and feedback downstream stays completely dormant.
      */
@@ -62,8 +62,7 @@ public class SlackIngestService {
             SlackThreadRepository threadRepository,
             SlackRosterIdentityResolver identityResolver,
             SlackChannelErasure channelErasure,
-            @Value("${hephaestus.integration.slack.conversation-ingest.enabled:true}")
-                    boolean conversationIngestEnabled,
+            @Value("${hephaestus.integration.slack.channel-messages.enabled:true}") boolean conversationIngestEnabled,
             TransactionTemplate transactionTemplate,
             PrivacyJournal journal) {
         this.journal = journal;

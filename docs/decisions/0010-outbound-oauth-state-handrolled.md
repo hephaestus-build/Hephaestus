@@ -188,3 +188,7 @@ The question is decided after the 1.0 release. Until then the decision above sta
 The fallback of the state key to the webhook secret is removed.
 The state key is `HEPHAESTUS_INTEGRATION_OAUTH_STATE_SECRET`, and production refuses to start without it.
 This answers the remaining input of the open question above.
+
+## Update — 2026-12-22: the state key has the name of its owner
+
+The setting is now `HEPHAESTUS_CONNECTIONS_OAUTH_STATE_KEY`.

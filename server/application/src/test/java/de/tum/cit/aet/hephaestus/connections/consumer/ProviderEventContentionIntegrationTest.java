@@ -325,7 +325,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         String subject = "github.fixture." + unique + ".message";
         long id = StoredEventHandling.stored(store, jdbc, target.getId(), subject);
         // The claim counts one more attempt.
-        int earlierAttempts = recurring ? properties.poison().maxAttempts() - 1 : 0;
+        int earlierAttempts = recurring ? properties.retry().maxAttempts() - 1 : 0;
         jdbc.update(
                 "UPDATE provider_event SET available_at='-infinity'::timestamptz, attempt=? WHERE id=?",
                 earlierAttempts,

@@ -9,13 +9,13 @@ import javax.crypto.spec.SecretKeySpec;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The keys of {@code hephaestus.webhook.routing.secret} for one purpose: the current key signs, and the previous key is
+ * The keys of {@code hephaestus.connections.webhook.signing-key} for one purpose: the current key signs, and the previous key is
  * still accepted while a rotation completes. A key id names a key in a URL without revealing it, and each purpose
  * derives its own ids, so a GitLab hook's key id never names an Outline route's key.
  */
 public final class RoutingKeys {
 
-    /** One routing key and the id that names it. */
+    /** One signing key and the id that names it. */
     @SuppressWarnings("ArrayRecordComponent") // HMAC key bytes; never compared, hashed or printed
     public record Key(String id, byte[] secret) {
 
@@ -33,12 +33,12 @@ public final class RoutingKeys {
     private final @Nullable Key current;
     private final @Nullable Key previous;
 
-    public RoutingKeys(WebhookProperties.Routing routing, String purpose) {
-        this.current = key(routing.secret(), purpose);
-        this.previous = key(routing.previousSecret(), purpose);
+    public RoutingKeys(WebhookProperties properties, String purpose) {
+        this.current = key(properties.signingKey(), purpose);
+        this.previous = key(properties.signingKeyPrevious(), purpose);
     }
 
-    /** The key that signs new routes; empty when no routing secret is configured. */
+    /** The key that signs new routes; empty when no signing key is configured. */
     public Optional<Key> current() {
         return Optional.ofNullable(current);
     }

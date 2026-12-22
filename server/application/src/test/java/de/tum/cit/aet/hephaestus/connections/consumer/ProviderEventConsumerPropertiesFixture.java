@@ -12,7 +12,7 @@ final class ProviderEventConsumerPropertiesFixture {
     static ProviderEventConsumerProperties defaults() {
         return build(
                 SHIPPED_HANDLER_TIMEOUT,
-                new ProviderEventConsumerProperties.Poison(
+                new ProviderEventConsumerProperties.Retry(
                         10, Duration.ofSeconds(2), Duration.ofMinutes(5), Duration.ofHours(6)));
     }
 
@@ -20,17 +20,17 @@ final class ProviderEventConsumerPropertiesFixture {
     static ProviderEventConsumerProperties withFastPoisonBackoff() {
         return build(
                 SHIPPED_HANDLER_TIMEOUT,
-                new ProviderEventConsumerProperties.Poison(
+                new ProviderEventConsumerProperties.Retry(
                         10, Duration.ofMillis(1), Duration.ofSeconds(1), Duration.ofHours(6)));
     }
 
     /** The shipped defaults with a handler timeout that a test can wait out. */
     static ProviderEventConsumerProperties withHandlerTimeout(Duration handlerTimeout) {
-        return build(handlerTimeout, defaults().poison());
+        return build(handlerTimeout, defaults().retry());
     }
 
     private static ProviderEventConsumerProperties build(
-            Duration handlerTimeout, ProviderEventConsumerProperties.Poison poison) {
-        return new ProviderEventConsumerProperties(handlerTimeout, 2, Duration.ofDays(3), Duration.ofDays(30), poison);
+            Duration handlerTimeout, ProviderEventConsumerProperties.Retry retry) {
+        return new ProviderEventConsumerProperties(handlerTimeout, 2, Duration.ofDays(3), Duration.ofDays(30), retry);
     }
 }

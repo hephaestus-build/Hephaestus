@@ -71,7 +71,7 @@ public class IntegrationPoisonHandler {
         String subject = claimed.event().subject();
         FailureKind kind = classify(failure);
         var since = claimed.transientSince();
-        var budget = properties.poison();
+        var budget = properties.retry();
         String reason = switch (kind) {
             case PERMANENT -> "parse";
             case UNKNOWN -> budget.isLastCountedAttempt(claimed.failures()) ? "unknown-budget" : null;
@@ -129,8 +129,8 @@ public class IntegrationPoisonHandler {
         // The attempt is 1-based, so the first retry waits the base delay.
         long delayMs = exponentialBackoffMillis(
                 claimed.attempt() - 1,
-                properties.poison().baseDelay().toMillis(),
-                properties.poison().maxDelay().toMillis());
+                properties.retry().baseDelay().toMillis(),
+                properties.retry().maxDelay().toMillis());
         if (store.retry(claimed.id(), claimed.leaseEpoch(), Duration.ofMillis(delayMs), kind)) {
             retryCounter(claimed.event().subject()).increment();
         }

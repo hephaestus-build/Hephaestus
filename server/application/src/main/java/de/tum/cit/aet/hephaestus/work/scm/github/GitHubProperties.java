@@ -78,7 +78,7 @@ public record GitHubProperties(@Valid App app) {
             @Nullable String installationUrl,
             @Nullable String clientId,
             @Nullable String clientSecret) {
-        // application.yml binds `${GH_APP_INSTALLATION_URL:}` and its siblings, so an install that configured
+        // application.yml binds `${GITHUB_APP_INSTALLATION_URL:}` and its siblings, so an install that configured
         // nothing arrives as "" rather than null — treat blank as absent, or GitHubWorkspaceProviderAvailability
         // offers a wizard option whose link is the empty string.
         public App {

@@ -75,15 +75,15 @@ hephaestus:
     # SCM + SLACK + OUTLINE INTEGRATION (Production)
     #
     # Slack: per-workspace bot tokens are issued via OAuth and encrypted at rest in the
-    # `connection` table — there is no global bot token. HEPHAESTUS_INTEGRATION_SLACK_SIGNING_SECRET
+    # `connection` table — there is no global bot token. SLACK_SIGNING_SECRET
     # verifies Events API deliveries and interactivity requests; the server commits a button's consent change before Slack is acknowledged.
     #
     # Outline: per-workspace API key, pasted by a workspace admin and encrypted at rest in the
     # same `connection` table (Outline keys are session-scoped and cannot self-rotate, so there
     # is no refresh flow — a lapsed key is re-entered by hand). Each subscription's webhook secret
-    # is derived from WEBHOOK_ROUTING_SECRET and the subscription's route, so there is
+    # is derived from HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY and the subscription's route, so there is
     # NO Outline signing secret env var.
-    # HEPHAESTUS_INTEGRATION_OUTLINE_ENABLED gates every Outline bean (matchIfMissing=false), the receiver endpoint
+    # OUTLINE_ENABLED gates every Outline bean (matchIfMissing=false), the receiver endpoint
     # included.
     # OUTLINE_OAUTH_* additionally seeds the link-only login provider; OUTLINE_OAUTH_BASE_URL is
     # required whenever OUTLINE_OAUTH_CLIENT_ID is set (a blank base URL logs an ERROR and skips the seed).
@@ -93,9 +93,9 @@ hephaestus:
         github:
             app:
                 # Set to 0 to disable GitHub App mode and use Personal Access Tokens instead
-                id: ${GH_APP_ID:0}
-                privateKeyLocation: ${GH_APP_PRIVATE_KEY_LOCATION:}
-                privateKey: ${GH_APP_PRIVATE_KEY:}
+                id: ${GITHUB_APP_ID:0}
+                privateKeyLocation: ${GITHUB_APP_PRIVATE_KEY_LOCATION:}
+                privateKey: ${GITHUB_APP_PRIVATE_KEY:}
 
     sync:
         run-on-startup: ${SYNC_RUN_ON_STARTUP:true}

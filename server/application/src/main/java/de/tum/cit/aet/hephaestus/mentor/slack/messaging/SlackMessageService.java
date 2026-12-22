@@ -160,7 +160,7 @@ public class SlackMessageService implements CapabilityImplementation, AutoClosea
     static SlackConfig nativeConfig(SlackProperties properties) {
         SlackConfig config = new SlackConfig();
         config.setHttpClientCallTimeoutMillis(NATIVE_CALL_TIMEOUT_MS);
-        config.setMethodsEndpointUrlPrefix(properties.apiBase() + "/api/");
+        config.setMethodsEndpointUrlPrefix(properties.apiBaseUrl() + "/api/");
         // SDK statistics can issue auth.test before a method call. An admitted post must make only its own request.
         config.getMethodsConfig().setStatsEnabled(false);
         return config;

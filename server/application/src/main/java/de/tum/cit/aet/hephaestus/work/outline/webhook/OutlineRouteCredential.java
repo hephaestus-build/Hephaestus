@@ -12,12 +12,12 @@ import org.springframework.stereotype.Component;
 
 /**
  * The signing secret of an Outline change-notification subscription, derived from
- * {@code hephaestus.webhook.routing.secret} and a random route id instead of stored. The subscription posts to
+ * {@code hephaestus.connections.webhook.signing-key} and a random route id instead of stored. The subscription posts to
  * {@code /webhooks/outline/{keyId}/{routeId}}, so the receiver recomputes the secret from the URL and verifies a
  * delivery without a database. The server stores only the route ({@code keyId/routeId}, not a secret) and drops a
  * delivery whose route is not the one its subscription registered.
  *
- * <p>A route id is random, so every registration gets a new secret. The key id names the routing key, so rotating
+ * <p>A route id is random, so every registration gets a new secret. The key id names the signing key, so rotating
  * the key (with the old one kept as {@code previous-secret}) keeps existing subscriptions verifiable until the
  * reconcile registers them again under the new key.
  */
@@ -45,7 +45,7 @@ public class OutlineRouteCredential {
     private final RoutingKeys keys;
 
     public OutlineRouteCredential(WebhookProperties properties) {
-        this.keys = new RoutingKeys(properties.routing(), "hephaestus-outline-route-key");
+        this.keys = new RoutingKeys(properties, "hephaestus-outline-route-key");
     }
 
     /** Whether new subscriptions can be registered. */
@@ -61,7 +61,8 @@ public class OutlineRouteCredential {
     /** A new route under the current key. */
     public Issued issue() {
         RoutingKeys.Key key = keys.current()
-                .orElseThrow(() -> new IllegalStateException("hephaestus.webhook.routing.secret is not configured"));
+                .orElseThrow(() ->
+                        new IllegalStateException("hephaestus.connections.webhook.signing-key is not configured"));
         byte[] random = new byte[16];
         SECURE_RANDOM.nextBytes(random);
         String routeId = Base64.getUrlEncoder().withoutPadding().encodeToString(random);

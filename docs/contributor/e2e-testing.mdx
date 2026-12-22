@@ -101,7 +101,7 @@ curl -fsS -X POST -H "Authorization: Bearer $JWT" -H 'content-type: application/
 ```
 
 To test webhook ingestion too, set the canonical API issuer origin to the trusted tunnel address.
-Configure webhook and routing secrets of at least 32 characters, then expose the receiver at that origin.
+Configure a GitHub webhook secret and a webhook signing key of at least 32 characters, then expose the receiver at that origin.
 The receiver paths do not include the API prefix. GitLab group-hook registration
 requires the appropriate group role and license.
 
@@ -144,7 +144,7 @@ The drill uses two stand-ins in the pod network, and it runs the product's own p
 
 - The capacity benchmark's fake model provider (`scripts/capacity-provider.ts`) answers the model calls.
 - `scripts/slack-fake.ts` is a Slack Web API. The server installs the app through its own OAuth callback against it, and it takes the posted messages.
-  The server reaches it through `hephaestus.integration.slack.api-base`.
+  The server reaches it through `hephaestus.integration.slack.api-base-url`.
 - The drill releases Silent Mode through the instance-admin API before the Slack message, because a release starts with it on.
   The release has no real provider, so only the fakes receive what it posts.
 - The drill signs the Events API request.

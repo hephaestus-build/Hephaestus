@@ -61,7 +61,7 @@ public class SlackOAuthClient implements SlackTokenCheck {
         requests.setReadTimeout(TIMEOUT);
         this.restClient = restClients
                 .requestFactory(requests)
-                .baseUrl(properties.apiBase())
+                .baseUrl(properties.apiBaseUrl())
                 .build();
     }
 

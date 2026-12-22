@@ -7,7 +7,7 @@ import java.util.Map;
 /**
  * Per-kind signing-secret resolution.
  *
- * <p>GitHub uses it with {@link Scope#APP_GLOBAL}: one shared {@code hephaestus.webhook.secret}, and
+ * <p>GitHub uses it with {@link Scope#APP_GLOBAL}: one shared {@code hephaestus.integration.github.webhook-secret}, and
  * the previous one during a rotation. GitLab and Outline verify a route credential on their connection endpoints
  * instead.
  */

@@ -1,10 +1,10 @@
 /**
- * Shared webhook configuration properties bound to {@code hephaestus.webhook.*}, consumed by
+ * Shared webhook configuration properties bound to {@code hephaestus.connections.webhook.*}, consumed by
  * both sides of the contract:
  * <ul>
  *   <li>{@code workspace.GitLabWebhookService} — auto-registers webhooks with GitLab using the
- *       {@code routing} key; rotates PATs per {@code tokenRotation}.</li>
- *   <li>{@code connections.webhook.*} — verifies incoming bodies against {@code secret} and
+ *       signing key.</li>
+ *   <li>{@code connections.webhook.*} — verifies the route credentials that the key signed and
  *       stores verified deliveries in the provider inbox.</li>
  * </ul>
  *

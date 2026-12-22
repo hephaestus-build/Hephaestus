@@ -130,9 +130,9 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("requestReview", "review-request"),
                         Map.entry("requestHostReview", "review-request"),
                         Map.entry("triggerSyncJob", "sync-trigger"),
-                        Map.entry("listGitLabGroups", "gitlab-preflight"),
-                        Map.entry("gitLabPreflight", "gitlab-preflight"),
-                        Map.entry("listGitLabProjects", "gitlab-preflight"),
+                        Map.entry("listGitLabGroups", "gitlab-token-validation"),
+                        Map.entry("gitLabPreflight", "gitlab-token-validation"),
+                        Map.entry("listGitLabProjects", "gitlab-token-validation"),
                         Map.entry("getPublicUsage", "public-usage"),
                         Map.entry("getPublicUsagePeriod", "public-usage"),
                         Map.entry("getPublicActivity", "public-activity"),
@@ -315,7 +315,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                 defaults.conversationTurns(),
                 defaults.reviewRequest(),
                 defaults.syncTrigger(),
-                defaults.gitlabPreflight(),
+                defaults.gitlabTokenValidation(),
                 defaults.mcpCall(),
                 new AuthRateLimitProperties.Limit(1, Duration.ofHours(1)),
                 defaults.publicUsage(),
@@ -683,7 +683,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                     new MockHttpServletRequest("POST", path), new MockHttpServletResponse(), mock(FilterChain.class));
         }
 
-        assertThat(store).containsOnlyKeys("gitlab-preflight:acct:42");
+        assertThat(store).containsOnlyKeys("gitlab-token-validation:acct:42");
     }
 
     @Test

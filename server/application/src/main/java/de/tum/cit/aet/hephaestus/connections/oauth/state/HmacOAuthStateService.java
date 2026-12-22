@@ -70,7 +70,7 @@ public class HmacOAuthStateService implements OAuthStateService {
      * {@link OAuthStateProperties}; the {@code nonceStore} provides the single-use guarantee on
      * top of HMAC + TTL.
      *
-     * <p>Production ({@code prod} profile) fails fast without {@code hephaestus.integration.oauth-state.secret};
+     * <p>Production ({@code prod} profile) fails fast without {@code hephaestus.connections.oauth-state.key};
      * outside production an ephemeral random secret is generated with a WARN so local development boots
      * without OAuth config — mirroring the {@code AttemptSigningKey} dev-vs-prod contract.
      *
@@ -88,20 +88,20 @@ public class HmacOAuthStateService implements OAuthStateService {
     }
 
     private static String resolveSecret(OAuthStateProperties properties, Environment environment) {
-        String configured = properties.secret();
+        String configured = properties.key();
         if (configured != null && !configured.isBlank()) {
             return configured;
         }
         if (environment.matchesProfiles("prod")) {
             throw new IllegalStateException(
-                    "Set hephaestus.integration.oauth-state.secret. Production needs it for the OAuth state HMAC.");
+                    "Set hephaestus.connections.oauth-state.key. Production needs it for the OAuth state HMAC.");
         }
         if (environment.matchesProfiles("specs", "cds-training")) {
-            log.debug("Created an ephemeral OAuth-state secret for artifact generation");
+            log.debug("Created an ephemeral OAuth state key for artifact generation");
         } else {
             log.warn(
-                    "hephaestus.integration.oauth-state.secret is not configured. "
-                            + "Hephaestus generates a temporary dev-only OAuth-state secret. State tokens do not survive a restart.");
+                    "hephaestus.connections.oauth-state.key is not configured. "
+                            + "Hephaestus generates a temporary dev-only OAuth state key. State tokens do not survive a restart.");
         }
         byte[] ephemeral = new byte[32];
         RANDOM.nextBytes(ephemeral);
@@ -119,7 +119,7 @@ public class HmacOAuthStateService implements OAuthStateService {
             Clock clock) {
         if (configuredSecret == null || configuredSecret.isBlank()) {
             throw new IllegalStateException(
-                    "Set hephaestus.integration.oauth-state.secret. The OAuth state HMAC needs it.");
+                    "Set hephaestus.connections.oauth-state.key. The OAuth state HMAC needs it.");
         }
         this.secret = configuredSecret.getBytes(StandardCharsets.UTF_8);
         this.ttl = ttl == null ? DEFAULT_TTL : ttl;

@@ -159,7 +159,7 @@ class SlackThreadEventSchedulerTest extends BaseUnitTest {
                 .withPropertyValues(
                         RuntimeRole.SERVER_PROPERTY + "=true",
                         "hephaestus.integration.slack.enabled=true",
-                        "hephaestus.integration.slack.conversation-ingest.enabled=false")
+                        "hephaestus.integration.slack.channel-messages.enabled=false")
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     assertThat(context).doesNotHaveBean(SlackThreadEventScheduler.class);

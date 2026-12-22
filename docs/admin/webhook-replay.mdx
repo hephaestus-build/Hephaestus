@@ -8,11 +8,11 @@ Replay a provider event after you fix the cause that made it a dead letter.
 An event becomes a dead letter in three cases:
 
 - Its parser fails.
-- An unknown failure repeats 10 times (`hephaestus.integration.consumer.poison.max-attempts`). An expired lease counts as one such failure.
-- A temporary failure, such as a provider that is down, happens again 6 hours or more after the first one (`hephaestus.integration.consumer.poison.transient-window`).
+- An unknown failure repeats 10 times (`hephaestus.connections.inbox.retry.max-attempts`). An expired lease counts as one such failure.
+- A temporary failure, such as a provider that is down, happens again 6 hours or more after the first one (`hephaestus.connections.inbox.retry.transient-window`).
 
 After a provider outage, replay its dead letters when the provider answers again.
-A dead letter keeps its payload in the provider event inbox for 30 days (`hephaestus.integration.consumer.dead-retention`).
+A dead letter keeps its payload in the provider event inbox for 30 days (`hephaestus.connections.inbox.dead-letter-retention`).
 [How long the inbox keeps an event](./webhook-ingestion-operations#how-long-the-inbox-keeps-an-event) has every retention time.
 The 10 times, the 6 hours and the 30 days are defaults.
 

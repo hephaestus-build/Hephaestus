@@ -109,11 +109,15 @@ hephaestus:
     workspace:
         init-default: false # Disable PAT workspace bootstrap
         creation-policy: SELF_SERVICE
-    # OAuth state HMAC secret + webhook secret — required by HmacOAuthStateService
-    # at boot. Without these the integration framework can't construct.
-    integration:
+    # The state key is required by HmacOAuthStateService at boot. Without it the integration framework can't construct.
+    connections:
         oauth-state:
-            secret: test-oauth-state-hmac-secret-not-real
+            key: test-oauth-state-hmac-secret-not-real
+        webhook:
+            signing-key: test-gitlab-routing-key-not-real-0123456789
+    integration:
+        github:
+            webhook-secret: test-github-webhook-secret-not-real-0123456789
         slack:
             enabled: true
             signing-secret: test-slack-signing-secret-not-real
@@ -122,16 +126,6 @@ hephaestus:
         gitlab:
             enabled: true
             default-server-url: https://gitlab.lrz.de
-    webhook:
-        # Test brokers share the runner's disk with application and image builds.
-        stream:
-            max-bytes: 128MB
-            max-bytes-by-stream:
-                github: 128MB
-            storage-budget: 512MB
-        secret: test-github-webhook-secret-not-real-0123456789
-        routing:
-            secret: test-gitlab-routing-key-not-real-0123456789
     cors:
         allowed-origins:
             - http://localhost:4200

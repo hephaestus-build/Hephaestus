@@ -10,6 +10,7 @@ import {
 	ensureGeneratedValues,
 	ensurePorts,
 	portsOf,
+	renameVariables,
 	resetLocalDatabase,
 } from "./dev-env.ts";
 import { readEnvFile } from "./lib/env.ts";
@@ -61,6 +62,34 @@ await describe("the settings file of a checkout", async () => {
 		});
 	});
 
+	await test("a variable with an old name moves to its new name as it was written, once", async () => {
+		await checkout(async ({ envFile }) => {
+			await writeFile(
+				envFile,
+				'# app\nGH_APP_ID=1\nGH_APP_ID="12 # 3"\nGITHUB_APP_ID=\nWEBHOOK_SECRET=same\nGITHUB_WEBHOOK_SECRET=same\nSLACK_CLIENT_ID=\nGH_AUTH_TOKEN=\n',
+			);
+			assert.deepEqual(await renameVariables(envFile), ["GITHUB_APP_ID"]);
+			const renamed =
+				'# app\nGITHUB_APP_ID="12 # 3"\nGITHUB_WEBHOOK_SECRET=same\nSLACK_CLIENT_ID=\n';
+			assert.equal(await readFile(envFile, "utf8"), renamed);
+			assert.deepEqual(await renameVariables(envFile), []);
+			assert.equal(await readFile(envFile, "utf8"), renamed);
+		});
+	});
+
+	await test("two different values for one variable stop the rename and show no value", async () => {
+		await checkout(async ({ envFile }) => {
+			const before = "GH_APP_ID=1\nWEBHOOK_SECRET=first\nGITHUB_WEBHOOK_SECRET=second\n";
+			await writeFile(envFile, before);
+			await assert.rejects(renameVariables(envFile), (error: Error) => {
+				assert.match(error.message, /WEBHOOK_SECRET and its new name GITHUB_WEBHOOK_SECRET/u);
+				assert.doesNotMatch(error.message, /first|second/u);
+				return true;
+			});
+			assert.equal(await readFile(envFile, "utf8"), before);
+		});
+	});
+
 	await test("the template's blank lines receive the generated values, and a second run changes nothing", async () => {
 		await checkout(async (paths) => {
 			const template = path.join(paths.checkout, ".env.example");
@@ -87,8 +116,8 @@ await describe("the generated values of a checkout", async () => {
 				"SPRING_LIQUIBASE_PASSWORD",
 				"SPRING_DATASOURCE_PASSWORD",
 				...keyNames,
-				"WEBHOOK_SECRET",
-				"HEPHAESTUS_INTEGRATION_OAUTH_STATE_SECRET",
+				"GITHUB_WEBHOOK_SECRET",
+				"HEPHAESTUS_CONNECTIONS_OAUTH_STATE_KEY",
 			]);
 			const values = await readEnvFile(paths.envFile);
 			assert.match(values.POSTGRES_PASSWORD ?? "", /^[0-9a-f]{48}$/u);
@@ -102,8 +131,8 @@ await describe("the generated values of a checkout", async () => {
 				values.HEPHAESTUS_SECURITY_ENCRYPTION_KEY,
 				values.HEPHAESTUS_SECURITY_CREDENTIAL_ENCRYPTION_KEY,
 			);
-			assert.match(values.WEBHOOK_SECRET ?? "", /^[0-9a-f]{64}$/u);
-			assert.match(values.HEPHAESTUS_INTEGRATION_OAUTH_STATE_SECRET ?? "", /^[0-9a-f]{64}$/u);
+			assert.match(values.GITHUB_WEBHOOK_SECRET ?? "", /^[0-9a-f]{64}$/u);
+			assert.match(values.HEPHAESTUS_CONNECTIONS_OAUTH_STATE_KEY ?? "", /^[0-9a-f]{64}$/u);
 			assert.equal(values.POSTGRES_PORT, "15432");
 		});
 	});
@@ -112,14 +141,14 @@ await describe("the generated values of a checkout", async () => {
 		await checkout(async (paths) => {
 			await writeFile(
 				paths.envFile,
-				"WEBHOOK_SECRET=mine\nPOSTGRES_PASSWORD=chosen\nWEBHOOK_SECRET=\n",
+				"GITHUB_WEBHOOK_SECRET=mine\nPOSTGRES_PASSWORD=chosen\nGITHUB_WEBHOOK_SECRET=\n",
 				{ mode: 0o644 },
 			);
 			await ensureGeneratedValues({ ...paths, environment: {} });
 			const first = await readFile(paths.envFile, "utf8");
 			assert.match(
 				first,
-				/^WEBHOOK_SECRET=mine\nPOSTGRES_PASSWORD=chosen\nWEBHOOK_SECRET=[0-9a-f]{64}\n/u,
+				/^GITHUB_WEBHOOK_SECRET=mine\nPOSTGRES_PASSWORD=chosen\nGITHUB_WEBHOOK_SECRET=[0-9a-f]{64}\n/u,
 			);
 			assert.deepEqual(await ensureGeneratedValues({ ...paths, environment: {} }), []);
 			assert.equal(await readFile(paths.envFile, "utf8"), first);
@@ -157,8 +186,8 @@ await describe("the generated values of a checkout", async () => {
 				SPRING_DATASOURCE_PASSWORD: "app-from-shell",
 				HEPHAESTUS_SECURITY_ENCRYPTION_KEY: "from-shell",
 				HEPHAESTUS_SECURITY_CREDENTIAL_ENCRYPTION_KEY: "from-shell",
-				WEBHOOK_SECRET: "from-shell",
-				HEPHAESTUS_INTEGRATION_OAUTH_STATE_SECRET: "from-shell",
+				GITHUB_WEBHOOK_SECRET: "from-shell",
+				HEPHAESTUS_CONNECTIONS_OAUTH_STATE_KEY: "from-shell",
 			};
 			assert.deepEqual(await ensureGeneratedValues({ ...paths, environment }), []);
 			await assert.rejects(readFile(paths.envFile, "utf8"));
@@ -203,8 +232,8 @@ await describe("the generated values of a checkout", async () => {
 			assert.deepEqual(await ensureGeneratedValues({ ...paths, environment: {} }), [
 				"SPRING_LIQUIBASE_PASSWORD",
 				"SPRING_DATASOURCE_PASSWORD",
-				"WEBHOOK_SECRET",
-				"HEPHAESTUS_INTEGRATION_OAUTH_STATE_SECRET",
+				"GITHUB_WEBHOOK_SECRET",
+				"HEPHAESTUS_CONNECTIONS_OAUTH_STATE_KEY",
 			]);
 			const values = await readEnvFile(paths.envFile);
 			assert.equal(values.POSTGRES_PASSWORD, "chosen");

@@ -41,7 +41,7 @@ import org.springframework.util.Assert;
  * delivery failures. Each registration gets a new route ({@link OutlineRouteCredential}); the subscription id and
  * the route are stored on the Connection, and the signing secret is derived from the route, never stored.
  *
- * <p>Best-effort and never throws: without a routing key or token, or on any Outline-side failure, the
+ * <p>Best-effort and never throws: without a signing key or token, or on any Outline-side failure, the
  * periodic reconcile remains the source of truth and a missing subscription only costs freshness.
  *
  * <p>The single seam through which a subscription id changes. The receiver reads the id from the connection when a
@@ -95,7 +95,7 @@ public class OutlineWebhookRegistrar {
 
     /**
      * Registers the subscription of every ACTIVE connection that has none on a current route: after an upgrade, a
-     * routing key rotation, or a registration that failed. Runs at start and every 5 minutes until none is left, so no
+     * signing key rotation, or a registration that failed. Runs at start and every 5 minutes until none is left, so no
      * full sync is needed. It cannot register while the workspace is not active or has a second connection that is not
      * disconnected. {@code outline.webhook.subscription.unrouted} counts what is left.
      */
@@ -128,10 +128,10 @@ public class OutlineWebhookRegistrar {
 
     /**
      * Ensures the workspace has a live change-notification subscription. Without a stored id this
-     * registers one (a quiet no-op when the integration has no routing key, no single usable Outline
+     * registers one (a quiet no-op when the integration has no signing key, no single usable Outline
      * connection, or no token). With a stored id it verifies the subscription upstream: gone,
      * {@code enabled=false} (Outline disables a subscription whose deliveries fail too often), posting to
-     * another URL, or on a route of a retired routing key is replaced: the old one is marked for
+     * another URL, or on a route of a retired signing key is replaced: the old one is marked for
      * removal, then a new one is registered and stored. An unverifiable upstream (listing failed) changes nothing.
      *
      * <p>Serialized per workspace on every server ({@link ClusterLock}): the heal, the activation listener and the

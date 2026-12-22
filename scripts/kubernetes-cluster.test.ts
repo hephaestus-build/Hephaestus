@@ -123,9 +123,9 @@ await test("the generated Secret holds every key that the chart reads", () => {
 		"HEPHAESTUS_SECURITY_ENCRYPTION_KEY",
 		"HEPHAESTUS_SECURITY_CREDENTIAL_ENCRYPTION_KEY",
 		"HEPHAESTUS_AUTH_STATE_COOKIE_KEY",
-		"WEBHOOK_SECRET",
-		"WEBHOOK_ROUTING_SECRET",
-		"HEPHAESTUS_INTEGRATION_OAUTH_STATE_SECRET",
+		"GITHUB_WEBHOOK_SECRET",
+		"HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY",
+		"HEPHAESTUS_CONNECTIONS_OAUTH_STATE_KEY",
 	]) {
 		assert.ok((first[key] ?? "").length > 0, key);
 	}
@@ -137,12 +137,12 @@ await test("a second run keeps every value of the Secret and adds only the keys 
 	const second = mergeSecret(first.data, applicationSecret());
 	assert.deepEqual(second, { data: first.data, added: [] });
 	// A cluster from before a key existed, with a value that the generator does not make.
-	const { WEBHOOK_ROUTING_SECRET: _missing, ...older } = first.data;
+	const { HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY: _missing, ...older } = first.data;
 	const third = mergeSecret({ ...older, GITHUB_OAUTH_CLIENT_SECRET: "kept" }, applicationSecret());
-	assert.deepEqual(third.added, ["WEBHOOK_ROUTING_SECRET"]);
+	assert.deepEqual(third.added, ["HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY"]);
 	assert.equal(third.data.DATABASE_APP_PASSWORD, first.data.DATABASE_APP_PASSWORD);
 	assert.equal(third.data.GITHUB_OAUTH_CLIENT_SECRET, "kept");
-	assert.ok((third.data.WEBHOOK_ROUTING_SECRET ?? "").length > 0);
+	assert.ok((third.data.HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY ?? "").length > 0);
 });
 
 /** `helm template` of the dev profile with the values that `prepare` writes. */
@@ -709,7 +709,7 @@ await test("the sign-in Pod's extra variables replace the template's own", () =>
 			containers: [
 				{
 					env: [
-						{ name: "HEPHAESTUS_INTEGRATION_SLACK_API_BASE", value: "https://slack.com" },
+						{ name: "SLACK_API_BASE_URL", value: "https://slack.com" },
 						{ name: "KEEP", value: "1" },
 					],
 				},
@@ -717,7 +717,7 @@ await test("the sign-in Pod's extra variables replace the template's own", () =>
 		},
 	};
 	const pod = signInPod({ metadata: { namespace: "hephaestus" }, spec: { template } }, "p", {
-		HEPHAESTUS_INTEGRATION_SLACK_API_BASE: "http://slack.fake:8080",
+		SLACK_API_BASE_URL: "http://slack.fake:8080",
 	});
 	const container = asRecord(
 		asArray(asRecord(pod.spec, "Pod spec").containers, "containers")[0],
@@ -725,8 +725,8 @@ await test("the sign-in Pod's extra variables replace the template's own", () =>
 	);
 	const env = asArray(container.env, "env").map((variable) => asRecord(variable, "variable"));
 	assert.deepEqual(
-		env.filter((variable) => variable.name === "HEPHAESTUS_INTEGRATION_SLACK_API_BASE"),
-		[{ name: "HEPHAESTUS_INTEGRATION_SLACK_API_BASE", value: "http://slack.fake:8080" }],
+		env.filter((variable) => variable.name === "SLACK_API_BASE_URL"),
+		[{ name: "SLACK_API_BASE_URL", value: "http://slack.fake:8080" }],
 	);
 	assert.ok(env.some((variable) => variable.name === "KEEP"));
 });

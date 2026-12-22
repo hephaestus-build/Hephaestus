@@ -160,7 +160,7 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
         var properties = ProviderEventConsumerPropertiesFixture.defaults();
         var store = mock(ProviderEventStore.class);
         String subject = "github.private.repository.message";
-        when(store.reapExpired(properties.poison().maxAttempts()))
+        when(store.reapExpired(properties.retry().maxAttempts()))
                 .thenReturn(List.of(
                         new ProviderEventStore.Reaped(1L, 41L, subject, 3, false),
                         new ProviderEventStore.Reaped(2L, 41L, subject, 10, true)));

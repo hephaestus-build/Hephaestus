@@ -94,7 +94,7 @@ An instance admin can add a provider or change its credentials under **Instance 
 
 When a workspace connects, Hephaestus registers a webhook subscription in Outline.
 Its address is `https://<host>/webhooks/outline/…`, so Outline must reach your host.
-`WEBHOOK_ROUTING_SECRET` signs each subscription, and you set nothing for it.
+`HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY` signs each subscription, and you set nothing for it.
 
 If Outline refuses an API token, check the key for that workspace.
 Other workspaces can continue to sync.

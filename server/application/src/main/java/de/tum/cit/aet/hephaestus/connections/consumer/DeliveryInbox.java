@@ -154,7 +154,7 @@ public class DeliveryInbox {
                 claimed.id(),
                 claimed.leaseEpoch(),
                 claimed.event().receivedAt(),
-                properties.poison().isLastCountedAttempt(claimed.failures()),
+                properties.retry().isLastCountedAttempt(claimed.failures()),
                 work);
     }
 

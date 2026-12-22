@@ -144,7 +144,7 @@ public class GitLabWebhookService {
     }
 
     /**
-     * Registers the connection's own group hook for the current routing key, idempotently.
+     * Registers the connection's own group hook for the current signing key, idempotently.
      *
      * <p>The hook URL names the connection, the key and the signed route, and its token is the deterministic
      * {@link GitLabRouteCredential} for them, so every registration of one route produces the same hook. A hook is

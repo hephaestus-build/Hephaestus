@@ -147,7 +147,7 @@ public class ProviderEventConsumer {
     @Scheduled(fixedDelayString = "PT30S", initialDelayString = "PT30S")
     @WorkspaceAgnostic("The reaper takes back the expired leases of every workspace")
     public void reap() {
-        var reaped = store.reapExpired(properties.poison().maxAttempts());
+        var reaped = store.reapExpired(properties.retry().maxAttempts());
         if (!reaped.isEmpty()) {
             log.warn("Took back expired provider event leases: count={}", reaped.size());
             notifications.queued();
@@ -162,8 +162,8 @@ public class ProviderEventConsumer {
     public void deleteEnded() {
         Instant now = clock.instant();
         try {
-            int deleted =
-                    store.deleteEnded(now.minus(properties.replayWindow()), now.minus(properties.deadRetention()));
+            int deleted = store.deleteEnded(
+                    now.minus(properties.handledRetention()), now.minus(properties.deadLetterRetention()));
             log.debug("Deleted ended provider events: count={}", deleted);
         } catch (RuntimeException failure) {
             meters.retentionFailed();
@@ -324,7 +324,7 @@ public class ProviderEventConsumer {
             // Contention, not a handler fault, so it spends no poison budget. A lock cycle that PostgreSQL cannot see,
             // such as one thread that waits on its own other connection, recurs on every attempt: it warns once the
             // event has been claimed as often as a failing handler may fail.
-            boolean recurring = claimed.attempt() >= properties.poison().maxAttempts();
+            boolean recurring = claimed.attempt() >= properties.retry().maxAttempts();
             (recurring ? log.atWarn() : log.atDebug())
                     .addKeyValue("event.name", "integration.message.retry")
                     .addKeyValue("reason", "lock_contention")

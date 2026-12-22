@@ -104,7 +104,7 @@ import tools.jackson.databind.node.ObjectNode;
  *
  * Ingest requires timestamps after consent, but review requires a settled thread.
  * The review fixture therefore uses aged timestamps independently of the live-ingest fixture. */
-@TestPropertySource(properties = "hephaestus.integration.slack.conversation-ingest.enabled=true")
+@TestPropertySource(properties = "hephaestus.integration.slack.channel-messages.enabled=true")
 class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
 
     private static final String TEAM = "T1";

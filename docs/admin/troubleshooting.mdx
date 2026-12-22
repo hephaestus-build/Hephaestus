@@ -190,14 +190,14 @@ Get the stable account identifier from the provider.
 
 ## GitHub deliveries return `401`
 
-**Cause:** The secret of the GitHub webhook matches neither `WEBHOOK_SECRET` nor `WEBHOOK_PREVIOUS_SECRET` in the release Secret, or a proxy changes the body or the signature header.
+**Cause:** The secret of the GitHub webhook matches neither `GITHUB_WEBHOOK_SECRET` nor `GITHUB_WEBHOOK_SECRET_PREVIOUS` in the release Secret, or a proxy changes the body or the signature header.
 The previous secret also fails after its [end time](./secret-custody#end-time-of-a-previous-secret).
 
 **Fix:**
 
 1. Compare the configured webhook secret through a protected process.
    Do not put either value in logs.
-2. Set the secret of the App or of the manual webhook to the value of `WEBHOOK_SECRET`.
+2. Set the secret of the App or of the manual webhook to the value of `GITHUB_WEBHOOK_SECRET`.
 3. Make sure that each proxy keeps the body and the `X-Hub-Signature-256` header.
 4. Deliver the rejected event again, as [Failed GitHub deliveries](./webhook-ingestion-operations#failed-github-deliveries) describes.
 

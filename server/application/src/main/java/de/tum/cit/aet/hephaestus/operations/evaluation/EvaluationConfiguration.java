@@ -19,11 +19,11 @@ class EvaluationConfiguration {
 
     private static final String FAKE_CREDENTIAL = "hephaestus-evaluation";
     private static final List<String> PROVIDER_SECRETS = List.of(
-            "hephaestus.contributors.github.auth-token",
+            "hephaestus.contributors.github.token",
             "hephaestus.integration.github.app.client-secret",
             "hephaestus.integration.slack.client-secret",
             "hephaestus.integration.slack.signing-secret",
-            "hephaestus.integration.slack.previous-signing-secret",
+            "hephaestus.integration.slack.signing-secret-previous",
             "hephaestus.workspace.default.token",
             "hephaestus.workspace.gitlab-default.token",
             "spring.mail.password");

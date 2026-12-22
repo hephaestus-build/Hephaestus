@@ -194,7 +194,7 @@ public class OutlineDocumentSyncService {
                 reportCollectionDone(handle, done, total, collection.getName());
             }
             retention.enforceSizeCap(grant);
-            long stale = mirrorWriter.dropStaleTombstones(grant, now.minus(properties.staleness()));
+            long stale = mirrorWriter.dropStaleTombstones(grant, now.minus(properties.removedDocumentRetention()));
             log.info(
                     "outline.sync: workspaceId={} collections={} synced={} budgetLeft={} staleDropped={}",
                     workspaceId,

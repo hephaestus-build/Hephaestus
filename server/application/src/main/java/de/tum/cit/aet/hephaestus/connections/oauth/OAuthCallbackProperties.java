@@ -10,7 +10,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * receive 4xx JSON. {@code failureRedirect} defaults to the {@code successRedirect}
  * host with a {@code ?status=error} query when unset.
  */
-@ConfigurationProperties(prefix = "hephaestus.integration.oauth")
+@ConfigurationProperties(prefix = "hephaestus.connections.oauth")
 public record OAuthCallbackProperties(
         String successRedirect, @Nullable String failureRedirect) {
     public OAuthCallbackProperties {

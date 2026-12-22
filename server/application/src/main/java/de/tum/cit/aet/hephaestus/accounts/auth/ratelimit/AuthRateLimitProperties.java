@@ -55,7 +55,7 @@ public record AuthRateLimitProperties(
         @Valid @NotNull Limit conversationTurns,
         @Valid @NotNull Limit reviewRequest,
         @Valid @NotNull Limit syncTrigger,
-        @Valid @NotNull Limit gitlabPreflight,
+        @Valid @NotNull Limit gitlabTokenValidation,
         @Valid @NotNull Limit mcpCall,
         @Valid @NotNull Limit publicActivity,
         @Valid @NotNull Limit publicUsage,

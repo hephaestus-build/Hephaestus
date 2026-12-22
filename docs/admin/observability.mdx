@@ -136,7 +136,7 @@ A slow or missing dependency therefore never restarts a Pod, and never takes eve
 A server serves its API whether or not it may start sandboxes, and its readiness does not qualify sandbox isolation. Run the platform isolation gate before enabling work.
 They stay in `/actuator/health` and the metrics, which the alerts read.
 
-One state inside the process breaks liveness: a provider event handler that ran past `hephaestus.integration.consumer.handler-timeout` and did not stop within 30 seconds of its interrupt.
+One state inside the process breaks liveness: a provider event handler that ran past `hephaestus.connections.inbox.handler-timeout` and did not stop within 30 seconds of its interrupt.
 Kubernetes then restarts the server Pod, so the stuck handler ends before another server handles its event.
 
 With the chart's probes, Kubernetes checks the liveness of a starting server every 2 seconds, for up to 12 minutes.

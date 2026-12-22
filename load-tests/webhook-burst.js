@@ -12,7 +12,7 @@ const duration = __ENV.DURATION ?? "2m";
 const preAllocatedVUs = integer("PRE_ALLOCATED_VUS", 40);
 const event = "capacity_test";
 const target = `${baseUrl()}/webhooks/github`;
-const webhookSecret = required("WEBHOOK_SECRET");
+const webhookSecret = required("GITHUB_WEBHOOK_SECRET");
 
 export const options = {
 	discardResponseBodies: true,

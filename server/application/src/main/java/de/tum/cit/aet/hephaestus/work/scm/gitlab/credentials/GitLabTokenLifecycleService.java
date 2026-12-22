@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerTok
 import de.tum.cit.aet.hephaestus.connections.spi.Capability;
 import de.tum.cit.aet.hephaestus.connections.spi.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenRotationClient;
@@ -52,7 +51,7 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
     private final GitLabTokenRotationClient rotationClient;
     private final GitLabTokenService tokenService;
     private final GitLabCredentialHealth health;
-    private final WebhookProperties properties;
+    private final GitLabAccessTokenRotationProperties rotation;
     private final Clock clock;
     private final ClusterLock locks;
     private final OutboundEgressGuard egress;
@@ -68,7 +67,7 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
             GitLabTokenRotationClient rotationClient,
             GitLabTokenService tokenService,
             GitLabCredentialHealth health,
-            WebhookProperties properties,
+            GitLabAccessTokenRotationProperties rotation,
             Clock clock,
             ClusterLock locks,
             OutboundEgressGuard egress,
@@ -78,7 +77,7 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
         this.rotationClient = rotationClient;
         this.tokenService = tokenService;
         this.health = health;
-        this.properties = properties;
+        this.rotation = rotation;
         this.clock = clock;
         this.locks = locks;
         this.egress = egress;
@@ -130,7 +129,7 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
     private void inspect(Check check) {
         long workspaceId = check.credentials().workspaceId();
         LocalDate today = LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC);
-        int threshold = properties.tokenRotation().thresholdDays();
+        int threshold = rotation.thresholdDays();
         boolean expiring = check.config().tokenMetadata() != null
                 && isExpiring(check.config().tokenMetadata().expiresAt(), today, threshold);
         boolean attempted = false;
@@ -148,9 +147,7 @@ public class GitLabTokenLifecycleService implements CapabilityImplementation {
                 if (!Boolean.TRUE.equals(
                         reads.execute(status -> current(check, false).isPresent()))) return;
                 attempted = true;
-                rotated = rotationClient.rotateToken(
-                        check.credentials(),
-                        today.plusDays(properties.tokenRotation().validityDays()));
+                rotated = rotationClient.rotateToken(check.credentials(), today.plusDays(rotation.validityDays()));
             } else if (expiring && threshold > 0) {
                 log.info(
                         "GitLab token rotation held back, outbound writes are not allowed: workspaceId={}",

@@ -30,15 +30,15 @@ public class SlackSignatureVerifier {
 
     public SlackSignatureVerifier(
             @Value("${hephaestus.integration.slack.signing-secret:}") String signingSecret,
-            @Value("${hephaestus.integration.slack.previous-signing-secret:}") String previousSigningSecret,
-            @Value("${hephaestus.integration.slack.previous-signing-secret-until:}") String previousSigningSecretUntil,
+            @Value("${hephaestus.integration.slack.signing-secret-previous:}") String previousSigningSecret,
+            @Value("${hephaestus.integration.slack.signing-secret-previous-until:}") String previousSigningSecretUntil,
             Clock clock) {
         if (signingSecret.isBlank()) {
             throw new IllegalStateException(
                     "Slack integration is enabled but hephaestus.integration.slack.signing-secret is blank");
         }
         this.signingSecrets = new SigningSecrets(
-                "HEPHAESTUS_INTEGRATION_SLACK_PREVIOUS_SIGNING_SECRET",
+                "SLACK_SIGNING_SECRET_PREVIOUS",
                 signingSecret,
                 previousSigningSecret,
                 previousSigningSecretUntil,

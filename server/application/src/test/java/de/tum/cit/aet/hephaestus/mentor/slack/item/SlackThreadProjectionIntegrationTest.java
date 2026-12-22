@@ -38,7 +38,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import tools.jackson.databind.node.ObjectNode;
 
-@TestPropertySource(properties = "hephaestus.integration.slack.conversation-ingest.enabled=true")
+@TestPropertySource(properties = "hephaestus.integration.slack.channel-messages.enabled=true")
 class SlackThreadProjectionIntegrationTest extends BaseIntegrationTest {
 
     @Autowired

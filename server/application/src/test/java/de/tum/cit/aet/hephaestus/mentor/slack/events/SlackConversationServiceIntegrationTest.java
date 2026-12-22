@@ -547,7 +547,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         assertQueuedForRetry(claimed, 1);
         jdbc.update(
                 "UPDATE provider_event SET failures = ? WHERE id = ?",
-                consumerProperties.poison().maxAttempts() - 1,
+                consumerProperties.retry().maxAttempts() - 1,
                 claimed.id());
 
         var last = claimRetry(claimed.id());
@@ -569,7 +569,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 .isPresent();
         jdbc.update(
                 "UPDATE provider_event SET failures = ? WHERE id = ?",
-                consumerProperties.poison().maxAttempts() - 1,
+                consumerProperties.retry().maxAttempts() - 1,
                 claimed.id());
         failMembershipLookup(claimRetry(claimed.id()));
         assertThat(ephemeralReplies).hasSize(1);

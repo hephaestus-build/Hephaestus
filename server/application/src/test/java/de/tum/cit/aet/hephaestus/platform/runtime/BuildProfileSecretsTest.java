@@ -19,13 +19,14 @@ class BuildProfileSecretsTest extends BaseUnitTest {
                         .getPropertySources()
                         .remove(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME))
                 .withInitializer(new ConfigDataApplicationContextInitializer())
-                .withPropertyValues("spring.config.import=", "spring.profiles.active=" + profile, "WEBHOOK_SECRET=")
+                .withPropertyValues(
+                        "spring.config.import=", "spring.profiles.active=" + profile, "GITHUB_WEBHOOK_SECRET=")
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     var environment = context.getEnvironment();
-                    assertThat(environment.getProperty("hephaestus.webhook.secret"))
+                    assertThat(environment.getProperty("hephaestus.integration.github.webhook-secret"))
                             .isNullOrEmpty();
-                    assertThat(environment.getProperty("hephaestus.integration.oauth-state.secret"))
+                    assertThat(environment.getProperty("hephaestus.connections.oauth-state.key"))
                             .isNullOrEmpty();
                     if (profile.equals("specs")) {
                         assertThat(environment.getProperty("hephaestus.integration.slack.enabled", Boolean.class))

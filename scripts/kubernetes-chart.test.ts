@@ -404,7 +404,7 @@ await test("the schema refuses settings the chart does not own", () => {
 		["a negative server count", { server: { replicas: -1 } }],
 		["a fractional server count", { server: { replicas: 0.5 } }],
 		["the retired worker role", { worker: { replicas: 1 } }],
-		["an inline secret value", { secret: { name: "hephaestus", WEBHOOK_SECRET: "x" } }],
+		["an inline secret value", { secret: { name: "hephaestus", GITHUB_WEBHOOK_SECRET: "x" } }],
 		["an sslmode the chart does not offer", { postgresql: { external: { sslmode: "allow" } } }],
 		["network policy turned off", { networkPolicy: { enabled: false } }],
 		["no Gateway to attach to", { route: { parentRefs: [] } }],

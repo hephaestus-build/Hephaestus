@@ -43,7 +43,7 @@ public class ContributorService {
                 .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
                 .defaultHeader("X-GitHub-Api-Version", "2022-11-28")
                 .build();
-        this.githubAuthToken = contributorProperties.authToken();
+        this.githubAuthToken = contributorProperties.token();
     }
 
     /**
@@ -57,7 +57,7 @@ public class ContributorService {
         log.info("Fetching global contributors from GitHub.");
 
         if (githubAuthToken == null || githubAuthToken.isBlank()) {
-            log.warn("Contributor endpoint requires hephaestus.contributors.github.auth-token to be configured.");
+            log.warn("Contributor endpoint requires hephaestus.contributors.github.token to be configured.");
             return new ArrayList<>();
         }
 

@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.connections.consumer.IntegrationMessageDispatch
 import de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.webhook.GitLabConnectionWebhookController;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.webhook.GitLabRouteCredential;
-import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -240,7 +239,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
             if (kind == IntegrationKind.GITHUB) {
                 var mac = Mac.getInstance("HmacSHA256");
                 var secret = Objects.requireNonNull(
-                        context.getBean(WebhookProperties.class).secret());
+                        context.getEnvironment().getProperty("hephaestus.integration.github.webhook-secret"));
                 mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
                 String signature = HexFormat.of().formatHex(mac.doFinal(valid ? body : new byte[0]));
                 signed = post.uri(ApiWebTestClient.root(context, "/webhooks/github"))

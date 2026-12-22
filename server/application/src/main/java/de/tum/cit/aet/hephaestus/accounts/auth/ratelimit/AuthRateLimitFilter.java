@@ -85,7 +85,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         REVIEW_REQUEST("review-request", true, false),
         SYNC_TRIGGER("sync-trigger", true, false),
         // Checks a token that the caller gives, or lists its groups or projects: each call is a request to GitLab.
-        GITLAB_PREFLIGHT("gitlab-preflight", true, false),
+        GITLAB_TOKEN_VALIDATION("gitlab-token-validation", true, false),
         // Workspace MCP endpoint calls, keyed by the account that approved the client (ADR 0110).
         MCP_CALL("mcp-call", true, false),
         PUBLIC_ACTIVITY("public-activity", false, false),
@@ -260,7 +260,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
                 && (path.equals("/workspaces/gitlab/preflight")
                         || path.equals("/workspaces/gitlab/groups")
                         || path.equals("/workspaces/gitlab/projects"))) {
-            return Endpoint.GITLAB_PREFLIGHT;
+            return Endpoint.GITLAB_TOKEN_VALIDATION;
         }
         if ("POST".equals(method) && path.equals("/host/pairings")) {
             return Endpoint.HOST_PAIRING;
@@ -297,7 +297,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             case CONVERSATION_TURNS -> properties.conversationTurns();
             case REVIEW_REQUEST -> properties.reviewRequest();
             case SYNC_TRIGGER -> properties.syncTrigger();
-            case GITLAB_PREFLIGHT -> properties.gitlabPreflight();
+            case GITLAB_TOKEN_VALIDATION -> properties.gitlabTokenValidation();
             case MCP_CALL -> properties.mcpCall();
             case PUBLIC_ACTIVITY -> properties.publicActivity();
             case PUBLIC_USAGE -> properties.publicUsage();

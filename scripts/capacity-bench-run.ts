@@ -84,7 +84,7 @@ const env = {
 	AUTH_TOKEN: sessions[0],
 	AUTH_TOKENS: sessions.join(","),
 	ARTIFACT_IDS: "1,2",
-	WEBHOOK_SECRET: "synthetic-unused-in-s3",
+	GITHUB_WEBHOOK_SECRET: "synthetic-unused-in-s3",
 	THREADS_PER_DEVELOPER: "0",
 	COURSE_SCENARIO: values.scenario,
 	LOAD_SUMMARY_PATH: path.join(directory, "summary.json"),

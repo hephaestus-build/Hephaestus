@@ -13,11 +13,11 @@ import org.springframework.validation.annotation.Validated;
  *
  * <p>Prefix: {@code hephaestus.contributors.github}
  *
- * @param authToken Use a personal access token or fine-grained token to read this application's contributor list from GitHub.
+ * @param token Use a personal access token or fine-grained token to read this application's contributor list from GitHub.
  */
 @Validated
 @ConfigurationProperties(prefix = "hephaestus.contributors.github")
-public record ContributorProperties(@Nullable String authToken) {
+public record ContributorProperties(@Nullable String token) {
     public ContributorProperties {
         // record is shape-only; null means "no token configured, endpoint will short-circuit"
     }

@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -21,14 +20,15 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 
 class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     @Autowired
     private RepositoryToMonitorRepository monitors;
 
-    @Autowired
-    private WebhookProperties webhookProperties;
+    @Value("${hephaestus.integration.github.webhook-secret}")
+    private String webhookSecret;
 
     @Override
     IntegrationKind kind() {
@@ -77,7 +77,7 @@ class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
                         "X-GitHub-Delivery",
                         id,
                         signatureHeader(),
-                        "sha256=" + hmac(Objects.requireNonNull(webhookProperties.secret()), body)),
+                        "sha256=" + hmac(webhookSecret, body)),
                 body);
     }
 

@@ -337,7 +337,7 @@ class ConsumerDeadLetterIntegrationTest extends AbstractWorkspaceIntegrationTest
         long kept = dead(null, "kept");
         jdbc.update(
                 "UPDATE provider_event SET ended_at = now() - CAST(? AS interval) WHERE id = ?",
-                properties.deadRetention().plus(Duration.ofDays(1)).toSeconds() + " seconds",
+                properties.deadLetterRetention().plus(Duration.ofDays(1)).toSeconds() + " seconds",
                 expired);
 
         ScheduledLocks.free(jdbc, ProviderEventConsumer.class, "deleteEnded");

@@ -257,9 +257,9 @@ export function applicationSecret(): Record<string, string> {
 		HEPHAESTUS_SECURITY_ENCRYPTION_KEY: key,
 		HEPHAESTUS_SECURITY_CREDENTIAL_ENCRYPTION_KEY: key,
 		HEPHAESTUS_AUTH_STATE_COOKIE_KEY: randomBytes(32).toString("base64"),
-		WEBHOOK_SECRET: secretValue(32),
-		WEBHOOK_ROUTING_SECRET: secretValue(32),
-		HEPHAESTUS_INTEGRATION_OAUTH_STATE_SECRET: secretValue(32),
+		GITHUB_WEBHOOK_SECRET: secretValue(32),
+		HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY: secretValue(32),
+		HEPHAESTUS_CONNECTIONS_OAUTH_STATE_KEY: secretValue(32),
 	};
 }
 
@@ -320,8 +320,23 @@ async function secret(
 	});
 }
 
+/** Runs the key script of the release bundle on the release Secret. */
+export async function releaseKeys(mode: "--rename-keys" | "--remove-old-keys"): Promise<void> {
+	await run("sh", [
+		path.join(ROOT, "deploy", "platform", "hephaestus-keys.sh"),
+		"--namespace",
+		NAMESPACE,
+		"--secret",
+		`${RELEASE}-app`,
+		mode,
+	]);
+}
+
 /** A Secret's values, decoded; empty when it does not exist. A failed kubectl call throws. */
-async function secretData(name: string, namespaceName: string): Promise<Record<string, string>> {
+export async function secretData(
+	name: string,
+	namespaceName: string,
+): Promise<Record<string, string>> {
 	const found = await kubectl([
 		"-n",
 		namespaceName,
@@ -849,6 +864,10 @@ export async function prepare(options: PrepareOptions): Promise<{ rotated: boole
 	if (renewed && (await succeeds("kubectl", ["-n", NAMESPACE, "get", statefulSet]))) {
 		// PostgreSQL reads its certificate at start.
 		await kubectl(["-n", NAMESPACE, "rollout", "restart", statefulSet]);
+	}
+	if (Object.keys(await secretData(`${RELEASE}-app`, NAMESPACE)).length > 0) {
+		// As an operator does before an upgrade: without it, a renamed key would get a new random value.
+		await releaseKeys("--rename-keys");
 	}
 	const current = await secretData(`${RELEASE}-app`, NAMESPACE);
 	const { data } = mergeSecret(current, applicationSecret());
@@ -2208,7 +2227,7 @@ async function sandboxClaimIdentity(name: string, sandboxId: string): Promise<st
  */
 export const SLACK_API_BASE = `http://slack.${ROLL_PROVIDER}.svc.cluster.local:8080`;
 const SLACK_DM = "D0TURNROLL";
-export const SLACK_API_BASE_ENV = "HEPHAESTUS_INTEGRATION_SLACK_API_BASE";
+export const SLACK_API_BASE_ENV = "SLACK_API_BASE_URL";
 /** What the fake model says once the drill released it and no `bash` result is left to repeat. */
 const SLACK_ANSWER = "The commands printed";
 
@@ -2501,8 +2520,8 @@ async function withTurnDrill(
 		// New for this run and kept in the release's Secret, which the Pods of the install read. Both turn drills
 		// write them under one field manager, so the second drill on a release replaces the first's secrets.
 		const slackSecrets = {
-			HEPHAESTUS_INTEGRATION_SLACK_SIGNING_SECRET: randomBytes(32).toString("hex"),
-			HEPHAESTUS_INTEGRATION_SLACK_CLIENT_SECRET: randomBytes(32).toString("hex"),
+			SLACK_SIGNING_SECRET: randomBytes(32).toString("hex"),
+			SLACK_CLIENT_SECRET: randomBytes(32).toString("hex"),
 		};
 		await kubectl(
 			["apply", "--server-side", "--field-manager=hephaestus-turn-roll", "-f", "-"],
@@ -2585,7 +2604,7 @@ async function withTurnDrill(
 			base,
 			signIn,
 			token,
-			slackSigningSecret: slackSecrets.HEPHAESTUS_INTEGRATION_SLACK_SIGNING_SECRET,
+			slackSigningSecret: slackSecrets.SLACK_SIGNING_SECRET,
 		});
 	} finally {
 		forward?.stop();

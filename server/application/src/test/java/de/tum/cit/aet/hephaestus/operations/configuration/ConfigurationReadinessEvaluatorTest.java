@@ -40,7 +40,7 @@ class ConfigurationReadinessEvaluatorTest extends BaseUnitTest {
         properties.put("spring.datasource.password", SECRET_MARKER);
         properties.put("hephaestus.security.encryption-key", SECRET_MARKER);
         properties.put("hephaestus.security.credential-encryption-key", SECRET_MARKER);
-        properties.put("hephaestus.webhook.secret", "PLANTED");
+        properties.put("hephaestus.integration.github.webhook-secret", "PLANTED");
         properties.put("hephaestus.auth.state-cookie-key", SECRET_MARKER);
         properties.put("hephaestus.auth.login-providers.github.client-secret", "");
         properties.put("hephaestus.auth.issuer", "http://localhost:8080");
@@ -54,7 +54,7 @@ class ConfigurationReadinessEvaluatorTest extends BaseUnitTest {
                         "database.url",
                         "security.credential-encryption",
                         "security.value-encryption",
-                        "webhook.shared-secret",
+                        "github.webhook-secret",
                         "auth.state-cookie-key",
                         "auth.login-provider",
                         "external.api-origin");
@@ -80,27 +80,34 @@ class ConfigurationReadinessEvaluatorTest extends BaseUnitTest {
     @Test
     void shouldRequireARoutingSecretOfItsOwn() {
         Map<String, Object> missing = validProperties();
-        missing.remove("hephaestus.webhook.routing.secret");
+        missing.remove("hephaestus.connections.webhook.signing-key");
         Map<String, Object> reused = validProperties();
-        reused.put("hephaestus.webhook.routing.secret", reused.get("hephaestus.webhook.secret"));
+        reused.put(
+                "hephaestus.connections.webhook.signing-key",
+                reused.get("hephaestus.integration.github.webhook-secret"));
 
-        assertStatus(evaluateReadiness(missing, true), "webhook.routing-secret", ConfigurationStatus.ACTION_REQUIRED);
-        assertStatus(evaluateReadiness(reused, true), "webhook.routing-secret", ConfigurationStatus.ACTION_REQUIRED);
+        assertStatus(
+                evaluateReadiness(missing, true),
+                "connections.webhook-signing-key",
+                ConfigurationStatus.ACTION_REQUIRED);
+        assertStatus(
+                evaluateReadiness(reused, true),
+                "connections.webhook-signing-key",
+                ConfigurationStatus.ACTION_REQUIRED);
     }
 
     @Test
     void shouldRequireAnOAuthStateSecretOfItsOwn() {
         Map<String, Object> missing = validProperties();
-        missing.remove("hephaestus.integration.oauth-state.secret");
+        missing.remove("hephaestus.connections.oauth-state.key");
         Map<String, Object> reused = validProperties();
-        reused.put("hephaestus.integration.oauth-state.secret", reused.get("hephaestus.webhook.secret"));
+        reused.put(
+                "hephaestus.connections.oauth-state.key", reused.get("hephaestus.integration.github.webhook-secret"));
 
         assertStatus(
-                evaluateReadiness(missing, true),
-                "integration.oauth-state-secret",
-                ConfigurationStatus.ACTION_REQUIRED);
+                evaluateReadiness(missing, true), "connections.oauth-state-key", ConfigurationStatus.ACTION_REQUIRED);
         assertStatus(
-                evaluateReadiness(reused, true), "integration.oauth-state-secret", ConfigurationStatus.ACTION_REQUIRED);
+                evaluateReadiness(reused, true), "connections.oauth-state-key", ConfigurationStatus.ACTION_REQUIRED);
     }
 
     @Test
@@ -212,7 +219,7 @@ class ConfigurationReadinessEvaluatorTest extends BaseUnitTest {
         environment.setProperty("spring.datasource.url", SECRET_MARKER);
         environment.setProperty("hephaestus.security.encryption-key", SECRET_MARKER);
         environment.setProperty("hephaestus.security.credential-encryption-key", SECRET_MARKER);
-        environment.setProperty("hephaestus.webhook.secret", "short-secret");
+        environment.setProperty("hephaestus.integration.github.webhook-secret", "short-secret");
 
         assertThatThrownBy(() -> new ProductionConfigurationEnvironmentPostProcessor()
                         .postProcessEnvironment(environment, new SpringApplication(Object.class)))
@@ -220,7 +227,7 @@ class ConfigurationReadinessEvaluatorTest extends BaseUnitTest {
                 .hasMessageContaining("database.url")
                 .hasMessageContaining("security.credential-encryption")
                 .hasMessageContaining("security.value-encryption")
-                .hasMessageContaining("webhook.shared-secret")
+                .hasMessageContaining("github.webhook-secret")
                 .hasMessageNotContaining(SECRET_MARKER);
         assertThat(output).doesNotContain(SECRET_MARKER).doesNotContain("short-secret");
     }
@@ -233,13 +240,13 @@ class ConfigurationReadinessEvaluatorTest extends BaseUnitTest {
         // reading it must not end the report. The second problem proves the report continues past
         // the one it could not read, rather than stopping at it.
         environment.setProperty("spring.datasource.url", "jdbc:${DATABASE_URL}");
-        environment.setProperty("hephaestus.webhook.secret", "short-secret");
+        environment.setProperty("hephaestus.integration.github.webhook-secret", "short-secret");
 
         assertThatThrownBy(() -> new ProductionConfigurationEnvironmentPostProcessor()
                         .postProcessEnvironment(environment, new SpringApplication(Object.class)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("database.url")
-                .hasMessageContaining("webhook.shared-secret");
+                .hasMessageContaining("github.webhook-secret");
     }
 
     @Test
@@ -304,13 +311,13 @@ class ConfigurationReadinessEvaluatorTest extends BaseUnitTest {
         Map<String, Object> properties = validProperties();
         properties.put("hephaestus.security.encryption-key", " ".repeat(32));
         properties.put("hephaestus.security.credential-encryption-key", " ".repeat(32));
-        properties.put("hephaestus.webhook.secret", "a".repeat(31) + "\t");
+        properties.put("hephaestus.integration.github.webhook-secret", "a".repeat(31) + "\t");
 
         List<ConfigurationFactDTO> facts = evaluateReadiness(properties, true);
 
         assertStatus(facts, "security.credential-encryption", ConfigurationStatus.ACTION_REQUIRED);
         assertStatus(facts, "security.value-encryption", ConfigurationStatus.ACTION_REQUIRED);
-        assertStatus(facts, "webhook.shared-secret", ConfigurationStatus.ACTION_REQUIRED);
+        assertStatus(facts, "github.webhook-secret", ConfigurationStatus.ACTION_REQUIRED);
     }
 
     private static Set<String> guideSections() throws IOException {
@@ -352,9 +359,9 @@ class ConfigurationReadinessEvaluatorTest extends BaseUnitTest {
         properties.put("hephaestus.security.credential-encryption-key", "0123456789abcdef0123456789abcdef");
         properties.put("hephaestus.host-url", "https://hephaestus.example.com");
         properties.put("hephaestus.auth.issuer", "https://hephaestus.example.com");
-        properties.put("hephaestus.webhook.secret", "0123456789abcdef0123456789abcdef");
-        properties.put("hephaestus.webhook.routing.secret", "fedcba9876543210fedcba9876543210");
-        properties.put("hephaestus.integration.oauth-state.secret", "abcdef0123456789abcdef0123456789");
+        properties.put("hephaestus.integration.github.webhook-secret", "0123456789abcdef0123456789abcdef");
+        properties.put("hephaestus.connections.webhook.signing-key", "fedcba9876543210fedcba9876543210");
+        properties.put("hephaestus.connections.oauth-state.key", "abcdef0123456789abcdef0123456789");
         properties.put("hephaestus.auth.state-cookie-key", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=");
         properties.put("hephaestus.llm.egress.allow-loopback", false);
         properties.put("hephaestus.agent.image.require-digest", true);

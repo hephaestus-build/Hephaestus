@@ -194,7 +194,8 @@ One command writes it: `vp run dev:env`.
 It is safe to run again: it never replaces a value that is set.
 
 1. If `server/.env` does not exist, the command creates it from `server/.env.example`.
-2. It adds each of these values that the file and your shell do not set:
+2. If the file has a connection setting under an old name, the command gives it the new name and keeps the value.
+3. It adds each of these values that the file and your shell do not set:
 
    | Value | Added | Why |
    |---|---|---|
@@ -203,7 +204,7 @@ It is safe to run again: it never replaces a value that is set.
    | `SPRING_LIQUIBASE_PASSWORD` | Always | Liquibase uses it to connect as the database owner. |
    | `SPRING_DATASOURCE_PASSWORD` | Always | The server uses it to connect as the application role. |
    | `HEPHAESTUS_SECURITY_ENCRYPTION_KEY`, `HEPHAESTUS_SECURITY_CREDENTIAL_ENCRYPTION_KEY` | For a new database | The server encrypts stored secrets with them and does not start without them. |
-   | `WEBHOOK_SECRET` | Always | GitHub signs its webhooks with it ([Webhook receiver](#webhook-receiver)). |
+   | `GITHUB_WEBHOOK_SECRET` | Always | GitHub signs its webhooks with it ([Webhook receiver](#webhook-receiver)). |
 
 Edit `server/.env` to add your own settings. Do not copy `server/.env.example` over it.
 A copy removes the generated values that your database needs.
@@ -559,15 +560,15 @@ The webhook receiver lives in the Java server (`connections.webhook` package).
 Production runs the receiver in the server too — [Server runtime](../admin/runtime-roles#reception-during-a-restart).
 
 GitHub signature checks need the webhook secret.
-In the native stack, `vp run dev:env` writes a random `WEBHOOK_SECRET` to `server/.env` ([Local settings](#local-settings)).
+In the native stack, `vp run dev:env` writes a random `GITHUB_WEBHOOK_SECRET` to `server/.env` ([Local settings](#local-settings)).
 To use a secret of your own, replace the value in the file.
 
 `vp run dev:kubernetes` generates it in the release Secret.
 
 The value must match the secret configured on your GitHub webhooks, which `X-Hub-Signature-256` validates.
-GitLab group hooks use `WEBHOOK_ROUTING_SECRET` instead — see [Routing secret](../admin/secret-custody#routing-secret).
+GitLab group hooks use `HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY` instead — see [Webhook signing key](../admin/secret-custody#webhook-signing-key).
 
-Before enabling GitLab or Outline registration with a routing secret, set `HEPHAESTUS_AUTH_ISSUER` to your public HTTPS tunnel's root origin.
+Before enabling GitLab or Outline registration with a webhook signing key, set `HEPHAESTUS_AUTH_ISSUER` to your public HTTPS tunnel's root origin.
 Forward `/webhooks/` to the local receiver.
 Registration uses the issuer even outside production.
 The default loopback issuer cannot receive provider deliveries through that tunnel.

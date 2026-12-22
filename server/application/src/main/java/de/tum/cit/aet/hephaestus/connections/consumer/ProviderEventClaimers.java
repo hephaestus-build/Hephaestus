@@ -39,7 +39,7 @@ public class ProviderEventClaimers implements SmartLifecycle {
             ProviderEventNotifications notifications,
             ProviderEventConsumerProperties properties) {
         this.consumer = consumer;
-        this.count = properties.claimers();
+        this.count = properties.concurrency();
         notifications.subscribe(this::wake);
     }
 

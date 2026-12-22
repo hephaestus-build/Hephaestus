@@ -1,4 +1,5 @@
 {{- include "hephaestus.databaseSecretCheck" . }}
+{{- include "hephaestus.renamedKeyCheck" . }}
 {{- $name := include "hephaestus.name" (dict "root" . "component" "server") }}
 {{- $config := .Values.config }}
 {{- $journal := include "hephaestus.privacyJournal.storage" . | fromJson }}
@@ -127,7 +128,7 @@ spec:
             - name: HEPHAESTUS_WORKSPACE_PUBLIC_HOSTS_BASE_DOMAIN
               value: {{ .Values.host | quote }}
             {{- include "hephaestus.env.databasePool" (dict "maximumPoolSize" $connections.serverPool "minimumIdle" .Values.server.databasePool.minimumIdle) | nindent 12 }}
-            - name: HEPHAESTUS_INTEGRATION_CONSUMER_CLAIMERS
+            - name: HEPHAESTUS_CONNECTIONS_INBOX_CONCURRENCY
               value: {{ .Values.server.inboxClaimers | quote }}
             {{- include "hephaestus.env.pod" . | nindent 12 }}
             {{- include "hephaestus.env.release" . | nindent 12 }}
@@ -248,10 +249,10 @@ spec:
             - name: GITHUB_OAUTH_CLIENT_ID
               value: {{ $config.github.oauthClientId | quote }}
             {{- include "hephaestus.secretEnv" (dict "root" . "env" "GITHUB_OAUTH_CLIENT_SECRET" "optional" true) | nindent 12 }}
-            - name: GH_APP_CLIENT_ID
+            - name: GITHUB_APP_CLIENT_ID
               value: {{ $config.github.appClientId | quote }}
-            {{- include "hephaestus.secretEnv" (dict "root" . "env" "GH_APP_CLIENT_SECRET" "optional" true) | nindent 12 }}
-            - name: GH_APP_INSTALLATION_URL
+            {{- include "hephaestus.secretEnv" (dict "root" . "env" "GITHUB_APP_CLIENT_SECRET" "optional" true) | nindent 12 }}
+            - name: GITHUB_APP_INSTALLATION_URL
               value: {{ $config.github.appInstallationUrl | quote }}
             {{- with $config.figma.oauthClientId | trim }}
             - name: FIGMA_OAUTH_ALLOW_ACCOUNT_CREATION
@@ -296,9 +297,9 @@ spec:
               value: {{ $config.mcpEnabled | quote }}
             - name: HEPHAESTUS_MENTOR_REVIEW_ENABLED
               value: {{ $config.mentorReviewEnabled | quote }}
-            - name: HEPHAESTUS_INTEGRATION_SLACK_CLIENT_ID
+            - name: SLACK_CLIENT_ID
               value: {{ $config.slack.clientId | quote }}
-            {{- include "hephaestus.secretEnv" (dict "root" . "env" "HEPHAESTUS_INTEGRATION_SLACK_CLIENT_SECRET" "optional" true) | nindent 12 }}
+            {{- include "hephaestus.secretEnv" (dict "root" . "env" "SLACK_CLIENT_SECRET" "optional" true) | nindent 12 }}
             - name: OUTLINE_OAUTH_BASE_URL
               value: {{ $config.outline.oauthBaseUrl | quote }}
             - name: OUTLINE_OAUTH_DISPLAY_NAME

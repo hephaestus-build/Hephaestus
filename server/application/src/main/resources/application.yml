@@ -389,8 +389,8 @@ hephaestus:
             slack:
                 type: SLACK
                 display-name: ${SLACK_OAUTH_DISPLAY_NAME:Slack}
-                client-id: ${HEPHAESTUS_INTEGRATION_SLACK_CLIENT_ID:}
-                client-secret: ${HEPHAESTUS_INTEGRATION_SLACK_CLIENT_SECRET:}
+                client-id: ${SLACK_CLIENT_ID:}
+                client-secret: ${SLACK_CLIENT_SECRET:}
             figma:
                 type: FIGMA
                 base-url: ${FIGMA_OAUTH_BASE_URL:https://www.figma.com}
@@ -451,9 +451,9 @@ hephaestus:
                 capacity: ${HEPHAESTUS_RATE_LIMIT_SYNC_TRIGGER_CAPACITY:10}
                 period: ${HEPHAESTUS_RATE_LIMIT_SYNC_TRIGGER_PERIOD:1h}
             # POST /workspaces/gitlab/{preflight,groups,projects} — each call sends a caller-given token to GitLab; keyed by account
-            gitlab-preflight:
-                capacity: ${HEPHAESTUS_RATE_LIMIT_GITLAB_PREFLIGHT_CAPACITY:30}
-                period: ${HEPHAESTUS_RATE_LIMIT_GITLAB_PREFLIGHT_PERIOD:10m}
+            gitlab-token-validation:
+                capacity: ${HEPHAESTUS_RATE_LIMIT_GITLAB_TOKEN_VALIDATION_CAPACITY:30}
+                period: ${HEPHAESTUS_RATE_LIMIT_GITLAB_TOKEN_VALIDATION_PERIOD:10m}
             # POST /workspaces/{slug}/mcp — workspace MCP endpoint calls, keyed by account (ADR 0110)
             mcp-call:
                 capacity: ${HEPHAESTUS_RATE_LIMIT_MCP_CALL_CAPACITY:120}
@@ -512,22 +512,6 @@ hephaestus:
             rate-limit-threshold: 500
             # A cycle holds its replica lock for 30s (HistoricalBackfillScheduler), so a value below 30 runs every 30s.
             interval-seconds: 60
-        # Nightly Slack reconciliation (SlackSyncProperties): heal channel metadata and replay
-        # conversations.history for ACTIVE monitored channels through the consent-gated ingest stack
-        # (Slack retries a dropped event only 3x within ~6 minutes; this closes longer outages).
-        # Budgets/pacing assume Slack's non-Marketplace clamp of 1 request/minute and 15 objects per
-        # request on conversations.history/replies (May 2025); Marketplace-approved and internal apps
-        # keep the old tiers — raise the budgets and shrink the interval for those installs.
-        slack:
-            cron: "0 0 4 * * *" # offset from the SCM sync (3:00) and the Slack retention sweep (3:30)
-            history-request-budget: 120
-            history-page-limit: 15
-            history-request-interval: 60s
-            replies-enabled: true
-            replies-request-budget: 30
-            # Requests each night to check older stored messages for deletions and edits whose events were lost.
-            reconcile-request-budget: 30
-            metadata-enabled: true
         # filters.allowed-organizations / allowed-repositories are intentionally unset here so
         # each profile can override; set them in application-local.yml to scope dev syncs.
     cors:
@@ -770,33 +754,28 @@ hephaestus:
             retention: ${HEPHAESTUS_LLM_USAGE_RETENTION:P400D}
 
     # ═══════════════════════════════════════════════════════════════════════════
-    # WEBHOOK CONFIGURATION
+    # CONNECTIONS
     # ═══════════════════════════════════════════════════════════════════════════
-    # Single `hephaestus.webhook` block consumed by both webhook sides (ADR 0008):
-    #   - workspace.GitLabWebhookService reads routing.* and token-rotation.* to
-    #     register each connection's group hook.
-    #   - connections.webhook.* reads secret (GitHub HMAC verification), routing.* (GitLab and
-    #     Outline route credentials) and the nested publish/stream/http blocks for the receiver.
-    # The server receives provider deliveries.
-    webhook:
-        secret: ${WEBHOOK_SECRET:}
-        # Stays accepted beside the current one until the end time, which it needs.
-        previous-secret: ${WEBHOOK_PREVIOUS_SECRET:}
-        previous-secret-until: ${WEBHOOK_PREVIOUS_SECRET_UNTIL:}
-        # Signs each GitLab connection's own hook token; independent of WEBHOOK_SECRET. The previous key stays
-        # accepted while its hooks are replaced during a rotation.
-        routing:
-            secret: ${WEBHOOK_ROUTING_SECRET:}
-            previous-secret: ${WEBHOOK_ROUTING_PREVIOUS_SECRET:}
-        token-rotation:
-            threshold-days: ${WEBHOOK_TOKEN_ROTATION_THRESHOLD_DAYS:7}
-            validity-days: ${WEBHOOK_TOKEN_ROTATION_VALIDITY_DAYS:90}
-        # ─── Inbound receiver (connections.webhook.*) ───
-        http:
+    # What serves more than one provider. A setting of one provider is under `integration.<provider>` below.
+    connections:
+        webhook:
+            # Signs each GitLab connection's own hook token and derives each Outline subscription's signing secret;
+            # independent of GITHUB_WEBHOOK_SECRET. The previous key stays accepted while its hooks are replaced during
+            # a rotation.
+            signing-key: ${HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY:}
+            signing-key-previous: ${HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY_PREVIOUS:}
             # Hard cap enforced by WebhookPayloadSizeFilter (Content-Length check before
             # Spring buffers the body). Tomcat's max-http-post-size only enforces on
             # form-encoded bodies, so we can't rely on it for JSON webhooks.
             max-payload-bytes: 26214400
+        # Signs the state of each integration connection in progress; independent of every webhook secret.
+        oauth-state:
+            key: ${HEPHAESTUS_CONNECTIONS_OAUTH_STATE_KEY:}
+        # The provider event inbox (ProviderEventConsumerProperties). A handled event stays for its retention,
+        # so a provider that sends it again finds it; a dead letter stays for its own.
+        inbox:
+            handled-retention: ${HEPHAESTUS_CONNECTIONS_INBOX_HANDLED_RETENTION:3d}
+            dead-letter-retention: ${HEPHAESTUS_CONNECTIONS_INBOX_DEAD_LETTER_RETENTION:30d}
 
     # ═══════════════════════════════════════════════════════════════════════════
     # CONTRIBUTORS (Hephaestus meta — who built the app)
@@ -804,7 +783,7 @@ hephaestus:
     # Separate prefix so SCM-integration code never carries this PAT. Blank disables contributor credits.
     contributors:
         github:
-            auth-token: ${GH_AUTH_TOKEN:}
+            token: ${GITHUB_CONTRIBUTORS_TOKEN:}
 
     # ═══════════════════════════════════════════════════════════════════════════
     # INTEGRATION FEATURE FLAGS + SCM/SLACK CONFIG
@@ -814,38 +793,35 @@ hephaestus:
     # pure helper/subject classes may still load because they do no external work.
     # Flip `enabled` to `true` once credentials and redirect URLs are configured.
     integration:
-        # Signs the state of each integration connection in progress; independent of every webhook secret.
-        oauth-state:
-            secret: ${HEPHAESTUS_INTEGRATION_OAUTH_STATE_SECRET:}
-        # The provider event inbox (ProviderEventConsumerProperties). A handled event stays for the replay
-        # window, so a provider that sends it again finds it; a dead letter stays for its retention.
-        consumer:
-            replay-window: ${HEPHAESTUS_INTEGRATION_CONSUMER_REPLAY_WINDOW:3d}
-            dead-retention: ${HEPHAESTUS_INTEGRATION_CONSUMER_DEAD_RETENTION:30d}
         # ─── GitHub authentication (GitHubProperties) ───
         # Can be any OAuth token, such as the PAT.
         github:
             app:
                 # Set to 0 to disable GitHub App mode and use Personal Access Tokens instead
-                id: ${GH_APP_ID:0}
-                privateKeyLocation: ${GH_APP_PRIVATE_KEY_LOCATION:}
-                privateKey: ${GH_APP_PRIVATE_KEY:}
+                id: ${GITHUB_APP_ID:0}
+                privateKeyLocation: ${GITHUB_APP_PRIVATE_KEY_LOCATION:}
+                privateKey: ${GITHUB_APP_PRIVATE_KEY:}
                 # URL where users install the GitHub App (shown in workspace creation UI)
-                installation-url: ${GH_APP_INSTALLATION_URL:}
+                installation-url: ${GITHUB_APP_INSTALLATION_URL:}
                 # The App's own client credentials (not the login OAuth App's). Connecting an installation to a
                 # workspace exchanges the code GitHub returns with them, to prove the admin controls it.
-                client-id: ${GH_APP_CLIENT_ID:}
-                client-secret: ${GH_APP_CLIENT_SECRET:}
+                client-id: ${GITHUB_APP_CLIENT_ID:}
+                client-secret: ${GITHUB_APP_CLIENT_SECRET:}
+            # Verifies the signature of each GitHub webhook. GitHub calls it the Webhook secret of the App.
+            webhook-secret: ${GITHUB_WEBHOOK_SECRET:}
+            # Stays accepted beside the current one until the end time, which it needs.
+            webhook-secret-previous: ${GITHUB_WEBHOOK_SECRET_PREVIOUS:}
+            webhook-secret-previous-until: ${GITHUB_WEBHOOK_SECRET_PREVIOUS_UNTIL:}
             # GitHub-specific sync tuning (GitHubSyncProperties). Provider-agnostic scheduler
             # knobs (run-on-startup, cron, cooldown, backfill, filters, …) stay under
             # hephaestus.sync (SyncSchedulerProperties).
             sync:
-                graphql-timeout: ${HEPHAESTUS_SYNC_GRAPHQL_TIMEOUT:60s}
-                extended-graphql-timeout: ${HEPHAESTUS_SYNC_EXTENDED_GRAPHQL_TIMEOUT:120s}
-                pagination-throttle: ${HEPHAESTUS_SYNC_PAGINATION_THROTTLE:200ms}
-                incremental-sync-buffer: ${HEPHAESTUS_SYNC_INCREMENTAL_BUFFER:5m}
-                backfill-graphql-timeout: ${HEPHAESTUS_SYNC_BACKFILL_TIMEOUT:120s}
-                backfill-pr-page-size: ${HEPHAESTUS_SYNC_BACKFILL_PR_PAGE_SIZE:10}
+                graphql-timeout: ${GITHUB_SYNC_GRAPHQL_TIMEOUT:60s}
+                extended-graphql-timeout: ${GITHUB_SYNC_EXTENDED_GRAPHQL_TIMEOUT:120s}
+                pagination-throttle: ${GITHUB_SYNC_PAGINATION_THROTTLE:200ms}
+                incremental-sync-buffer: ${GITHUB_SYNC_INCREMENTAL_SYNC_BUFFER:5m}
+                backfill-graphql-timeout: ${GITHUB_SYNC_BACKFILL_GRAPHQL_TIMEOUT:120s}
+                backfill-pr-page-size: ${GITHUB_SYNC_BACKFILL_PR_PAGE_SIZE:10}
         # GitLab is opt-in (default off). Flip GITLAB_ENABLED=true to load the GitLab beans +
         # manifest. The gated beans and GitLabManifest both read the `enabled` gate; the
         # sibling url/timeout/throttle keys bind GitLabProperties via @ConfigurationProperties.
@@ -864,53 +840,72 @@ hephaestus:
             # Delay between pagination requests (default: 200ms)
             pagination-throttle: ${GITLAB_PAGINATION_THROTTLE:200ms}
             # Cache duration for token validation results (default: 5m)
-            token-validation-cache-duration: ${GITLAB_TOKEN_CACHE_DURATION:5m}
+            token-validation-cache-duration: ${GITLAB_TOKEN_VALIDATION_CACHE_DURATION:5m}
+            access-token-rotation:
+                threshold-days: ${GITLAB_ACCESS_TOKEN_ROTATION_THRESHOLD_DAYS:7}
+                validity-days: ${GITLAB_ACCESS_TOKEN_ROTATION_VALIDITY_DAYS:90}
         slack:
-            enabled: ${HEPHAESTUS_INTEGRATION_SLACK_ENABLED:false}
+            enabled: ${SLACK_ENABLED:false}
             # OAuth client-id/client-secret drive the per-workspace install flow. Slack also
             # verifies inbound Events API and interactivity requests.
-            client-id: ${HEPHAESTUS_INTEGRATION_SLACK_CLIENT_ID:}
-            client-secret: ${HEPHAESTUS_INTEGRATION_SLACK_CLIENT_SECRET:}
-            api-base: ${HEPHAESTUS_INTEGRATION_SLACK_API_BASE:https://slack.com}
+            client-id: ${SLACK_CLIENT_ID:}
+            client-secret: ${SLACK_CLIENT_SECRET:}
+            api-base-url: ${SLACK_API_BASE_URL:https://slack.com}
             # App signing secret — verifies inbound Events API POSTs to /webhooks/slack and interactivity POSTs to /webhooks/slack/interactivity (v0 HMAC over
             # "v0:{ts}:{rawBody}", 300s replay window). Inbound (conversation DM + channel ingest) is inert without it.
-            signing-secret: ${HEPHAESTUS_INTEGRATION_SLACK_SIGNING_SECRET:}
+            signing-secret: ${SLACK_SIGNING_SECRET:}
             # Stays accepted beside the current one until the end time, which it needs.
-            previous-signing-secret: ${HEPHAESTUS_INTEGRATION_SLACK_PREVIOUS_SIGNING_SECRET:}
-            previous-signing-secret-until: ${HEPHAESTUS_INTEGRATION_SLACK_PREVIOUS_SIGNING_SECRET_UNTIL:}
-            conversation-ingest:
+            signing-secret-previous: ${SLACK_SIGNING_SECRET_PREVIOUS:}
+            signing-secret-previous-until: ${SLACK_SIGNING_SECRET_PREVIOUS_UNTIL:}
+            channel-messages:
                 # Channel/group message ingestion (the channel-ingest → conversation-review →
                 # conversation-feedback subsystem). The capability is AVAILABLE by default so each workspace can
                 # self-serve, but availability alone reads nothing: actual ingestion still requires a workspace
                 # admin to activate a channel (consent_state=ACTIVE) AND is gated per-person by the opt-out
                 # firewall. Nothing is read until a channel
                 # is deliberately activated. Set to false to hard-disable the whole subsystem fleet-wide.
-                enabled: ${HEPHAESTUS_INTEGRATION_SLACK_CONVERSATION_INGEST_ENABLED:true}
+                enabled: ${SLACK_CHANNEL_MESSAGES_ENABLED:true}
                 # Slack Events API ingest rides the core /webhooks/slack receiver and the provider event inbox
                 # (subjects slack.<team>.<scope>.<event>, delivery key slack-<event_id>).
                 # The conversation response stream itself is direct Slack Web API output.
+            # Nightly Slack reconciliation (SlackSyncProperties): heal channel metadata and replay
+            # conversations.history for ACTIVE monitored channels through the consent-gated ingest stack
+            # (Slack retries a dropped event only 3x within ~6 minutes; this closes longer outages).
+            # Budgets/pacing assume Slack's non-Marketplace clamp of 1 request/minute and 15 objects per
+            # request on conversations.history/replies (May 2025); Marketplace-approved and internal apps
+            # keep the old tiers — raise the budgets and shrink the interval for those installs.
+            sync:
+                cron: "0 0 4 * * *" # offset from the SCM sync (3:00) and the Slack retention sweep (3:30)
+                history-request-budget: 120
+                history-page-limit: 15
+                history-request-interval: 60s
+                replies-enabled: true
+                replies-request-budget: 30
+                # Requests each night to check older stored messages for deletions and edits whose events were lost.
+                reconcile-request-budget: 30
+                metadata-enabled: true
         outline:
             # Master switch for the Outline documentation integration (install, sync, content projection).
             # Off by default; a workspace admin still installs per-workspace with a base URL + token.
-            enabled: ${HEPHAESTUS_INTEGRATION_OUTLINE_ENABLED:false}
-            allowed-origins: ${HEPHAESTUS_INTEGRATION_OUTLINE_ALLOWED_ORIGINS:}
+            enabled: ${OUTLINE_ENABLED:false}
+            allowed-origins: ${OUTLINE_ALLOWED_ORIGINS:}
             sync:
                 # Reconcile schedule for the per-workspace document mirror (default every six hours).
-                cron: ${HEPHAESTUS_INTEGRATION_OUTLINE_SYNC_CRON:0 0 */6 * * *}
+                cron: ${OUTLINE_SYNC_CRON:0 0 */6 * * *}
                 # Max document exports one workspace reconcile pass may spend; bounds the cost of a huge
                 # corpus's first sync. A collection that ran out of budget stays PENDING (no watermark, no
                 # tombstones) and the catch-up tick resumes it. 500 covers most corpora in one pass.
-                export-budget: ${HEPHAESTUS_INTEGRATION_OUTLINE_SYNC_EXPORT_BUDGET:500}
+                export-budget: ${OUTLINE_SYNC_EXPORT_BUDGET:500}
                 # How often the catch-up tick sweeps collections still awaiting a clean pass. Five minutes
                 # converges a freshly registered large collection quickly; a caught-up fleet has no pending
                 # rows, so a tick then costs zero API calls.
-                catch-up-delay: ${HEPHAESTUS_INTEGRATION_OUTLINE_SYNC_CATCH_UP_DELAY:PT5M}
+                catch-up-delay: ${OUTLINE_SYNC_CATCH_UP_DELAY:PT5M}
             cache:
                 # Per-workspace cap on the total size of mirrored Markdown bodies; least-recently-materialized
                 # bodies are evicted (the row survives as a directory marker) once the mirror grows past it.
-                max-size-mb: ${HEPHAESTUS_INTEGRATION_OUTLINE_CACHE_MAX_SIZE_MB:200}
+                max-size-mb: ${OUTLINE_CACHE_MAX_SIZE_MB:200}
             # How long a document that has vanished upstream is kept as a tombstone before its row is dropped.
-            staleness: ${HEPHAESTUS_INTEGRATION_OUTLINE_STALENESS:30d}
+            removed-document-retention: ${OUTLINE_REMOVED_DOCUMENT_RETENTION:30d}
 
 # Protects against cascading failures when GitHub API is unavailable; defaults in ResilienceConfig.java.
 resilience4j:

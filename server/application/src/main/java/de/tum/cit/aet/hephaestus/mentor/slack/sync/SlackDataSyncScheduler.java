@@ -111,7 +111,7 @@ public class SlackDataSyncScheduler {
         }
     }
 
-    @Scheduled(cron = "${hephaestus.sync.slack.cron}")
+    @Scheduled(cron = "${hephaestus.integration.slack.sync.cron}")
     @SchedulerLock(name = "slack-data-sync", lockAtMostFor = "PT4H", lockAtLeastFor = "PT1M")
     public void syncDataCron() {
         List<Long> workspaceIds = monitoredChannelRepository.findDistinctWorkspaceIdsByConsentState("ACTIVE");

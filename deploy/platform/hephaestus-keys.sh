@@ -6,12 +6,17 @@
 #   sh hephaestus-keys.sh [--namespace …] [--secret …] --export-keys FILE
 #   sh hephaestus-keys.sh [--namespace …] [--secret …] --check-keys FILE
 #   sh hephaestus-keys.sh [--namespace …] [--secret …] --rotate KEY
+#   sh hephaestus-keys.sh [--namespace …] [--secret …] --rename-keys
+#   sh hephaestus-keys.sh [--namespace …] [--secret …] --remove-old-keys
 #
 # --export-keys writes the keys that a restore needs to a new file that only you can read, and
 # --check-keys tells for each key whether that file still matches the Secret. Both change nothing.
 # --rotate replaces a key and restarts the roles that read it: HEPHAESTUS_AUTH_STATE_COOKIE_KEY, or
-# WEBHOOK_ROUTING_SECRET or WEBHOOK_SECRET, which keep their previous value. The previous
-# WEBHOOK_SECRET ends after seven days. After WEBHOOK_SECRET, set the new value at GitHub.
+# HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY or GITHUB_WEBHOOK_SECRET, which keep their previous value. The previous
+# GITHUB_WEBHOOK_SECRET ends after seven days. After GITHUB_WEBHOOK_SECRET, set the new value at GitHub.
+# --rename-keys copies each key with an old name to its new name and changes nothing else. A run without a
+# mode does this too, before it adds a key. The old keys stay, because the previous release reads only them.
+# --remove-old-keys removes them when the new release runs.
 #
 # It uses the current kubectl context. It creates the Secret, or adds only the keys that the Secret
 # lacks. An explicitly supplied GitHub OAuth client secret replaces its stored value.
@@ -36,6 +41,8 @@ NEW_KEYS=false
 EXPORT=
 CHECK=
 ROTATE=
+RENAME=
+REMOVE=
 
 die() {
 	printf 'hephaestus-keys: %s\n' "$*" >&2
@@ -54,13 +61,15 @@ while [ $# -gt 0 ]; do
 	--export-keys) [ $# -ge 2 ] && [ -n "$2" ] || die "--export-keys needs a file"; EXPORT=$2; shift 2 ;;
 	--check-keys) [ $# -ge 2 ] && [ -n "$2" ] || die "--check-keys needs a file"; CHECK=$2; shift 2 ;;
 	--rotate) [ $# -ge 2 ] && [ -n "$2" ] || die "--rotate needs a key name"; ROTATE=$2; shift 2 ;;
+	--rename-keys) RENAME=true; shift ;;
+	--remove-old-keys) REMOVE=true; shift ;;
 	*) die "unknown argument: $1" ;;
 	esac
 done
 modes=0
-for mode in "$EXPORT" "$CHECK" "$ROTATE"; do [ -z "$mode" ] || modes=$((modes + 1)); done
+for mode in "$EXPORT" "$CHECK" "$ROTATE" "$RENAME" "$REMOVE"; do [ -z "$mode" ] || modes=$((modes + 1)); done
 if [ "$modes" -gt 0 ] && { [ "$modes" -gt 1 ] || [ "$BACKUPS$METRICS$EXTERNAL_DATABASE$NEW_KEYS" != falsefalsefalsefalse ]; }; then
-	die "--export-keys, --check-keys and --rotate each run alone, with at most --namespace and --secret"
+	die "--export-keys, --check-keys, --rotate, --rename-keys and --remove-old-keys each run alone, with at most --namespace and --secret"
 fi
 [ "$NEW_KEYS" = false ] || [ "$EXTERNAL_DATABASE" = true ] || die "--new-keys needs --external-database: for the bundled PostgreSQL, the script decides from its volume"
 printf '%s\n' "$NAMESPACE" | grep -Eq '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$' || die "not a namespace name: $NAMESPACE"
@@ -84,6 +93,58 @@ has() { printf '%s\n' "$existing" | grep -qx "$1"; }
 # The keys that a restore needs: docs/admin/secret-custody.mdx § Keep the required keys outside the cluster.
 RESTORE_KEYS='^(HEPHAESTUS_SECURITY_(CREDENTIAL_|PRIOR_CREDENTIAL_|PRIOR_)?ENCRYPTION_KEY|DATABASE_ADMIN_USERNAME|BACKUP_CIPHER_PASS)$'
 value_of() { printf '%s' "$secret_json" | jq -r --arg key "$1" '.data[$key] // empty | @base64d' | tr -d '\r'; }
+
+# The keys with a new name in this release, as OLD=NEW. The chart has the same list, and the server refuses to start
+# when an old name has a value that its new name does not have.
+RENAMED_KEYS='GH_APP_CLIENT_SECRET=GITHUB_APP_CLIENT_SECRET
+GH_APP_PRIVATE_KEY=GITHUB_APP_PRIVATE_KEY
+WEBHOOK_SECRET=GITHUB_WEBHOOK_SECRET
+WEBHOOK_PREVIOUS_SECRET=GITHUB_WEBHOOK_SECRET_PREVIOUS
+WEBHOOK_PREVIOUS_SECRET_UNTIL=GITHUB_WEBHOOK_SECRET_PREVIOUS_UNTIL
+WEBHOOK_ROUTING_SECRET=HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY
+WEBHOOK_ROUTING_PREVIOUS_SECRET=HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY_PREVIOUS
+HEPHAESTUS_INTEGRATION_OAUTH_STATE_SECRET=HEPHAESTUS_CONNECTIONS_OAUTH_STATE_KEY
+GH_AUTH_TOKEN=GITHUB_CONTRIBUTORS_TOKEN
+HEPHAESTUS_INTEGRATION_SLACK_CLIENT_SECRET=SLACK_CLIENT_SECRET
+HEPHAESTUS_INTEGRATION_SLACK_SIGNING_SECRET=SLACK_SIGNING_SECRET
+HEPHAESTUS_INTEGRATION_SLACK_PREVIOUS_SIGNING_SECRET=SLACK_SIGNING_SECRET_PREVIOUS
+HEPHAESTUS_INTEGRATION_SLACK_PREVIOUS_SIGNING_SECRET_UNTIL=SLACK_SIGNING_SECRET_PREVIOUS_UNTIL'
+# Each pair whose old key is there: "same OLD NEW", "copy OLD NEW" when only the old key has a value, or
+# "differs OLD NEW". The encoded values compare exactly, so a key with line breaks compares and copies as it is.
+renamed=$(printf '%s' "$secret_json" | jq -r --arg pairs "$RENAMED_KEYS" '
+	(.data // {}) as $data | $pairs | split("\n")[] | split("=") as [$old, $new] | select($data | has($old)) |
+	($data[$new] // "") as $now |
+	(if $data[$old] == $now then "same" elif $now == "" then "copy" else "differs" end) + " \($old) \($new)"' | tr -d '\r')
+pairs() { printf '%s\n' "$renamed" | sed -n "s/^$1 //p"; }
+# Neither value can be called the right one here, so the operator decides. Nothing changes before that.
+refuse_differing() {
+	[ -z "$(pairs differs)" ] || die "these keys of the Secret $NAMESPACE/$SECRET have different values under their old and new names, so nothing was changed:
+$(pairs differs | sed 's/^\([^ ]*\) \(.*\)$/  \1 (old) and \2 (new)/')
+Remove the key with the wrong value, and run this again: kubectl -n $NAMESPACE patch secret $SECRET --type=json -p '[{\"op\":\"remove\",\"path\":\"/data/KEY\"}]'"
+}
+
+if [ -n "$REMOVE" ]; then
+	[ -n "$secret_json" ] || die "the Secret $NAMESPACE/$SECRET does not exist"
+	refuse_differing
+	[ -z "$(pairs copy)" ] || die "these keys of the Secret $NAMESPACE/$SECRET have only their old name, so nothing was changed: $(pairs copy | cut -d ' ' -f 1 | paste -sd ' ' -). Run --rename-keys first"
+	if [ -z "$renamed" ]; then
+		echo "The Secret $NAMESPACE/$SECRET has no key with an old name: nothing changed"
+		exit 0
+	fi
+	# A server of the previous release cannot start again without the old keys.
+	server=$(kubectl -n "$NAMESPACE" get deployment -l app.kubernetes.io/component=server -o json)
+	printf '%s' "$server" | jq -e '(.items | length) == 1 and
+		([.items[0].spec.template.spec.containers[].env[]?.name] | index("GITHUB_WEBHOOK_SECRET") != null)' >/dev/null ||
+		die "the server of the namespace $NAMESPACE does not read the new names yet, so nothing was changed: upgrade the release first"
+	kubectl -n "$NAMESPACE" rollout status "$(printf '%s' "$server" | jq -r '"deployment/" + .items[0].metadata.name' | tr -d '\r')" --timeout=10s >/dev/null ||
+		die "the server of the new release is not ready, so nothing was changed: remove the old keys when it runs"
+	printf '%s' "$secret_json" | jq --arg old "$(pairs same | cut -d ' ' -f 1)" \
+		'{metadata: {resourceVersion: .metadata.resourceVersion}, data: ($old | split("\n") | map({(.): null}) | add)}' >"$TEMP/secret-patch.json"
+	kubectl -n "$NAMESPACE" patch secret "$SECRET" --type merge --patch-file "$TEMP/secret-patch.json" >/dev/null
+	pairs same | sed 's/^\([^ ]*\) \(.*\)$/Removed \1, which is now \2/'
+	echo "The previous release cannot run with this Secret any more."
+	exit 0
+fi
 
 if [ -n "$EXPORT" ]; then
 	[ -n "$secret_json" ] || die "the Secret $NAMESPACE/$SECRET does not exist: there is nothing to back up"
@@ -178,10 +239,12 @@ if [ -n "$ROTATE" ]; then
 		add HEPHAESTUS_AUTH_STATE_COOKIE_KEY "$(random -base64 32)"
 		roles=server
 		;;
-	WEBHOOK_ROUTING_SECRET | WEBHOOK_SECRET)
+	HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY | GITHUB_WEBHOOK_SECRET)
+		# An old key would keep the value of before the rotation, and the server refuses two different values.
+		[ -z "$renamed" ] || die "the Secret still has keys with old names, so nothing was changed: run --remove-old-keys when the new release runs, and then rotate"
 		case $ROTATE in
-		WEBHOOK_ROUTING_SECRET) previous=WEBHOOK_ROUTING_PREVIOUS_SECRET section="Retire the previous routing secret" ;;
-		*) previous=WEBHOOK_PREVIOUS_SECRET section="Retire the previous webhook secret" ;;
+		HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY) previous=HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY_PREVIOUS section="Retire the previous webhook signing key" ;;
+		*) previous=GITHUB_WEBHOOK_SECRET_PREVIOUS section="Retire the previous webhook secret" ;;
 		esac
 		has "$ROTATE" || die "the Secret has no $ROTATE to rotate: run this without --rotate first"
 		# The receiver accepts the current and one previous value. A second rotation would drop the
@@ -190,13 +253,13 @@ if [ -n "$ROTATE" ]; then
 			die "$previous is set, so a rotation would drop it and stop the hooks that it signed: retire it first, as the $section section of Secret custody describes"
 		add "$previous" "$(value_of "$ROTATE")"
 		# The server refuses a previous webhook secret without an end time, or with one more than 14 days ahead.
-		[ "$ROTATE" != WEBHOOK_SECRET ] ||
-			add WEBHOOK_PREVIOUS_SECRET_UNTIL "$(jq -nr 'now + 7 * 86400 | floor | todate' | tr -d '\r')"
+		[ "$ROTATE" != GITHUB_WEBHOOK_SECRET ] ||
+			add GITHUB_WEBHOOK_SECRET_PREVIOUS_UNTIL "$(jq -nr 'now + 7 * 86400 | floor | todate' | tr -d '\r')"
 		add "$ROTATE" "$(random -hex 32)"
 		# The server both signs hooks and verifies their deliveries, so it reads both values at its start.
 		roles=server
 		;;
-	*) die "--rotate takes HEPHAESTUS_AUTH_STATE_COOKIE_KEY, WEBHOOK_ROUTING_SECRET or WEBHOOK_SECRET: the Rotate a value section of Secret custody gives the procedure for $ROTATE" ;;
+	*) die "--rotate takes HEPHAESTUS_AUTH_STATE_COOKIE_KEY, HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY or GITHUB_WEBHOOK_SECRET: the Rotate a value section of Secret custody gives the procedure for $ROTATE" ;;
 	esac
 	# A role reads the Secret only at its start, so each role must restart. Find each one before the
 	# Secret changes: a selector that matches nothing restarts nothing and still succeeds.
@@ -222,8 +285,36 @@ if [ -n "$ROTATE" ]; then
 			die "$deployment restarted, but it is not ready after 10 minutes. Check it with kubectl -n $NAMESPACE rollout status $deployment${remaining:+, then restart what did not restart yet:$remaining}. Do not run --rotate again"
 		echo "Restarted $deployment"
 	done
-	[ "$ROTATE" != WEBHOOK_SECRET ] ||
-		echo "Now set the new WEBHOOK_SECRET at GitHub within three days, as the Webhook secret section of Secret custody describes. The server refuses the previous one after seven days"
+	[ "$ROTATE" != GITHUB_WEBHOOK_SECRET ] ||
+		echo "Now set the new GITHUB_WEBHOOK_SECRET at GitHub within three days, as the Webhook secret section of Secret custody describes. The server refuses the previous one after seven days"
+	exit 0
+fi
+
+# Before a missing key gets a random value: a new GITHUB_WEBHOOK_SECRET that GitHub does not have stops every webhook.
+refuse_differing
+copied=$(pairs copy)
+existing=$(printf '%s\n' "$existing"; printf '%s\n' "$copied" | cut -d ' ' -f 2)
+# Writes the copies and the added keys in one patch. The resourceVersion refuses it when the Secret has changed since.
+write_secret() {
+	{ [ -n "$copied" ] || [ -s "$TEMP/secret.env" ]; } || return 0
+	jq -Rn '[inputs | capture("^(?<key>[^=]+)=(?<value>.*)$")] | map({(.key): .value}) | add // {}' \
+		<"$TEMP/secret.env" >"$TEMP/added.json"
+	printf '%s' "$secret_json" | jq --arg copied "$copied" --slurpfile added "$TEMP/added.json" '
+		.data as $data | {
+			metadata: {resourceVersion: .metadata.resourceVersion},
+			data: ([$copied | split("\n")[] | select(. != "") | split(" ") as [$old, $new] | {($new): $data[$old]}] | add // {}),
+			stringData: $added[0]
+		}' >"$TEMP/secret-patch.json"
+	kubectl -n "$NAMESPACE" patch secret "$SECRET" --type merge --patch-file "$TEMP/secret-patch.json" >/dev/null
+	[ -z "$copied" ] || {
+		printf '%s\n' "$copied" | sed 's/^\([^ ]*\) \(.*\)$/Copied \1 to \2/'
+		echo "The old keys stay for the previous release. When the new release runs, remove them with --remove-old-keys"
+	}
+}
+if [ -n "$RENAME" ]; then
+	[ -n "$secret_json" ] || die "the Secret $NAMESPACE/$SECRET does not exist"
+	write_secret
+	[ -n "$copied" ] || echo "Every key of the Secret $NAMESPACE/$SECRET has its new name: nothing changed"
 	exit 0
 fi
 
@@ -257,9 +348,9 @@ heph_random() { suffix=$(random -hex 16) && [ -n "$suffix" ] && printf 'heph%s' 
 has HEPHAESTUS_SECURITY_ENCRYPTION_KEY || add HEPHAESTUS_SECURITY_ENCRYPTION_KEY "$(random -hex 16)"
 has HEPHAESTUS_SECURITY_CREDENTIAL_ENCRYPTION_KEY || add HEPHAESTUS_SECURITY_CREDENTIAL_ENCRYPTION_KEY "$(random -hex 16)"
 has HEPHAESTUS_AUTH_STATE_COOKIE_KEY || add HEPHAESTUS_AUTH_STATE_COOKIE_KEY "$(random -base64 32)"
-has WEBHOOK_SECRET || add WEBHOOK_SECRET "$(random -hex 32)"
-has WEBHOOK_ROUTING_SECRET || add WEBHOOK_ROUTING_SECRET "$(random -hex 32)"
-has HEPHAESTUS_INTEGRATION_OAUTH_STATE_SECRET || add HEPHAESTUS_INTEGRATION_OAUTH_STATE_SECRET "$(random -hex 32)"
+has GITHUB_WEBHOOK_SECRET || add GITHUB_WEBHOOK_SECRET "$(random -hex 32)"
+has HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY || add HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY "$(random -hex 32)"
+has HEPHAESTUS_CONNECTIONS_OAUTH_STATE_KEY || add HEPHAESTUS_CONNECTIONS_OAUTH_STATE_KEY "$(random -hex 32)"
 if [ "$BACKUPS" = true ]; then
 	has BACKUP_CIPHER_PASS || add BACKUP_CIPHER_PASS "$(random -base64 48)"
 	has DATABASE_BACKUP_REPORTER_PASSWORD || add DATABASE_BACKUP_REPORTER_PASSWORD "$(random -hex 24)"
@@ -284,10 +375,8 @@ fi
 
 if [ -z "$secret_json" ]; then
 	kubectl -n "$NAMESPACE" create secret generic "$SECRET" --from-env-file="$TEMP/secret.env" >/dev/null
-elif [ -s "$TEMP/secret.env" ]; then
-	jq -Rn '[inputs | capture("^(?<key>[^=]+)=(?<value>.*)$")] | {stringData: (map({(.key): .value}) | add)}' \
-		<"$TEMP/secret.env" >"$TEMP/secret-patch.json"
-	kubectl -n "$NAMESPACE" patch secret "$SECRET" --type merge --patch-file "$TEMP/secret-patch.json" >/dev/null
+else
+	write_secret
 fi
 
 for key in $added; do
@@ -297,7 +386,7 @@ for key in $added; do
 		echo "Added $key"
 	fi
 done
-[ -n "$added" ] || echo "The Secret $NAMESPACE/$SECRET has every key: nothing changed"
+[ -n "$added$copied" ] || echo "The Secret $NAMESPACE/$SECRET has every key: nothing changed"
 
 if [ -n "$changed" ]; then
 	warn "GITHUB_OAUTH_CLIENT_SECRET changed in Kubernetes. A login provider that already exists keeps its database credential."

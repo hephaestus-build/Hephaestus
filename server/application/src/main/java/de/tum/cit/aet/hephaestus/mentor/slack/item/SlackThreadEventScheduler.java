@@ -36,7 +36,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Component
 @ConditionalOnServerRole
-@ConditionalOnBooleanProperty(value = "hephaestus.integration.slack.conversation-ingest.enabled", matchIfMissing = true)
+@ConditionalOnBooleanProperty(value = "hephaestus.integration.slack.channel-messages.enabled", matchIfMissing = true)
 @ConditionalOnBooleanProperty("hephaestus.integration.slack.enabled")
 public class SlackThreadEventScheduler {
     private static final Logger log = LoggerFactory.getLogger(SlackThreadEventScheduler.class);

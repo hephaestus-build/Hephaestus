@@ -577,7 +577,7 @@ Use one of these composite annotations on the test class (or method) rather than
 | Annotation        | Gate                                 | Use for                                                                                                                                                                                                         |
 | --------------------------------------------------------------------------------------------------------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `@LiveLlmTest`    | `HEPHAESTUS_LIVE_LLM_API_KEY`        | Tests that drive a real OpenAI-compatible endpoint. Set `HEPHAESTUS_LIVE_LLM_BASE_URL`, `HEPHAESTUS_LIVE_LLM_API_KEY`, and `HEPHAESTUS_LIVE_LLM_MODEL` explicitly. Read through `LiveLlmCredentials.fromEnv()`. |
-| `@LiveGitHubTest` | `GH_APP_INSTALLATION_ID`             | Tests that hit github.com through the installed GitHub App. `BaseGitHubLiveIntegrationTest` runs an extra runtime check on private-key material.                                                                |
+| `@LiveGitHubTest` | `GITHUB_LIVE_TEST_INSTALLATION_ID`             | Tests that hit github.com through the installed GitHub App. `BaseGitHubLiveIntegrationTest` runs an extra runtime check on private-key material.                                                                |
 | `@LiveGitLabTest` | `HEPHAESTUS_LIVE_GITLAB_TOKEN_FILE`       | GitLab CE commit identity re-resolution, and real webhook delivery into the provider event inbox.                                                                                                       |
 
 The annotations use `Execution(SAME_THREAD)`. Gradle also runs one test JVM at a time.
@@ -787,14 +787,14 @@ We ship a focused suite that exercises the live GitHub App installation and veri
    Alternatively, export the matching environment variables:
 
    ```bash
-   export GH_APP_ID=2250297
-   export GH_APP_INSTALLATION_ID=93512943
-   export GH_APP_PRIVATE_KEY="$(cat /path/to/private-key.pem)"
-   export GH_APP_PAT=ghp_xxx...             # PAT with the scopes above
-   export GH_APP_ORGANIZATION=HephaestusTest
+   export GITHUB_APP_ID=2250297
+   export GITHUB_LIVE_TEST_INSTALLATION_ID=93512943
+   export GITHUB_APP_PRIVATE_KEY="$(cat /path/to/private-key.pem)"
+   export GITHUB_LIVE_TEST_TOKEN=ghp_xxx...             # PAT with the scopes above
+   export GITHUB_LIVE_TEST_ORGANIZATION=HephaestusTest
    ```
 
-   `GH_APP_INSTALLATION_ID` must be exported even when the other credentials come from the local
+   `GITHUB_LIVE_TEST_INSTALLATION_ID` must be exported even when the other credentials come from the local
    file: `@LiveGitHubTest` checks the environment before Spring loads that file. Missing credentials
    skip the suite. A successful Gradle exit alone does not prove live tests executed.
 
@@ -810,7 +810,7 @@ The run prints the GitHub artifacts it provisions. Clean-up is handled automatic
 
 ### Troubleshooting
 
-- **Skipping because of missing credentials** – export `GH_APP_INSTALLATION_ID`, then check the console for the base class's App id, private-key and PAT checks.
+- **Skipping because of missing credentials** – export `GITHUB_LIVE_TEST_INSTALLATION_ID`, then check the console for the base class's App id, private-key and PAT checks.
 - **GitHub API rate-limit failures** – the suite creates several entities per run. Prefer a dedicated sandbox organization so you do not clash with production automation limits.
 - **Longer runtimes** – each suite bootstraps a Testcontainers PostgreSQL instance and provisions GitHub resources. Expect higher runtimes than the pure Testcontainers integration tests. Avoid running them on every PR and instead use them before releases or when touching the GitHub sync layer.
 

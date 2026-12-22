@@ -175,7 +175,7 @@ The [readers metric](./metrics) shows which projects wait, and `HephaestusReposi
 
 ## GitLab without group webhooks
 
-Hephaestus registers a webhook on the GitLab group of each workspace, with a token that `WEBHOOK_ROUTING_SECRET` signs.
+Hephaestus registers a webhook on the GitLab group of each workspace, with a token that `HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY` signs.
 `hephaestus-keys.sh` generates that key, and you set nothing for it.
 A group webhook needs the Owner role on the group, and a GitLab tier with group webhooks.
 GitLab Community Edition and the Free tier have no group webhooks.
@@ -187,7 +187,7 @@ Hephaestus manages project webhooks as it manages the group webhook:
 - A project that Hephaestus starts to monitor gets its webhook at the next sync.
 - A project that Hephaestus no longer monitors loses its webhook at the next sync.
 - A deleted project loses its webhook with it.
-- A new routing key replaces every project webhook.
+- A new webhook signing key replaces every project webhook.
 - Every 6 hours, Hephaestus replaces a project webhook that GitLab deleted or disabled.
 - A disconnect or a workspace removal removes the webhooks of the connection.
 

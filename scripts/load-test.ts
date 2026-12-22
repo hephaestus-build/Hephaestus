@@ -29,7 +29,7 @@ const inputs = [
 	"COURSE_TURNS",
 	"COURSE_THINK_SECONDS",
 	"BASE_URL",
-	"WEBHOOK_SECRET",
+	"GITHUB_WEBHOOK_SECRET",
 	"AUTH_TOKEN",
 	"AUTH_TOKENS",
 	"WORKSPACE_SLUG",
@@ -54,7 +54,7 @@ const inputs = [
 	"FIRST_PARTIAL_P95_MS",
 	"QUESTION",
 ];
-const secrets = new Set(["WEBHOOK_SECRET", "AUTH_TOKEN", "AUTH_TOKENS"]);
+const secrets = new Set(["GITHUB_WEBHOOK_SECRET", "AUTH_TOKEN", "AUTH_TOKENS"]);
 const limits = ["SANDBOX_API_MAX_REQUEST_BYTES", "SANDBOX_API_REQUESTS_PER_MINUTE"];
 
 // Only the detection+conversation workload reaches the sandbox gateway, so only its result depends on the
@@ -67,10 +67,10 @@ function workloadInputs(
 	env: NodeJS.ProcessEnv,
 ): string[] {
 	if (scenario === "course") {
-		return ["AUTH_TOKENS", "AUTH_TOKEN", "WORKSPACE_SLUG", "ARTIFACT_IDS", "WEBHOOK_SECRET"];
+		return ["AUTH_TOKENS", "AUTH_TOKEN", "WORKSPACE_SLUG", "ARTIFACT_IDS", "GITHUB_WEBHOOK_SECRET"];
 	}
 	if (scenario === "webhook-burst") {
-		return ["WEBHOOK_SECRET"];
+		return ["GITHUB_WEBHOOK_SECRET"];
 	}
 	if (scenario === "conversation") {
 		// One token for every simulated developer, or one shared token.
@@ -163,7 +163,7 @@ async function checkScenarios(root: string) {
 		"-e",
 		"BASE_URL=http://example.test",
 		"-e",
-		"WEBHOOK_SECRET=test",
+		"GITHUB_WEBHOOK_SECRET=test",
 		"-e",
 		"AUTH_TOKEN=test",
 		"-e",

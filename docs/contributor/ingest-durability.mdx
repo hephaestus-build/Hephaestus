@@ -35,7 +35,7 @@ No consumer has to start or attach first, so a new repository or connection miss
 The unique index `uq_provider_event_delivery` is (workspace, provider, delivery key) with NULLS NOT DISTINCT.
 `INSERT … ON CONFLICT DO NOTHING` makes a provider's retry or redelivery add no row.
 `SubjectKeyDeriver` owns the key of each provider.
-A handled row stays for `hephaestus.integration.consumer.replay-window` (default `3d`), the time in which GitHub can redeliver.
+A handled row stays for `hephaestus.connections.inbox.handled-retention` (default `3d`), the time in which GitHub can redeliver.
 The commit wakes the claimers of the receiving server through `ProviderEventNotifications`. Claimers of other servers find the row at their next poll, every 5 seconds.
 The inbox opens no `LISTEN` connection, so the chart's connection budget stays as it is.
 
@@ -77,7 +77,7 @@ A session advisory lock would pin a pooled connection for that time and end with
 Database and provider transport failures retry with bounded exponential delay (`poison.base-delay` 2 s to `poison.max-delay` 5 min).
 A provider's rate limit, a read that the provider does not answer in time, and an open circuit breaker count as such failures too.
 They do not count against the unknown-failure budget.
-The first transient failure sets `transient_since` and starts a 6-hour window (`hephaestus.integration.consumer.poison.transient-window`).
+The first transient failure sets `transient_since` and starts a 6-hour window (`hephaestus.connections.inbox.retry.transient-window`).
 Time in the queue before that failure does not count.
 The first transient failure after the window expires makes the event DEAD and keeps its payload for replay.
 A counted failure, an expired lease or a replay clears the start time.
@@ -89,14 +89,14 @@ A renewal or a workspace operation can briefly hold a required row. Person erasu
 This expected contention has outcome `retried` and increments `integration_consumer_retry_total`.
 The inbox logs it at DEBUG. Provider fallbacks rethrow a rejected inbox write before logging or trying another source.
 A missing row or a changed lease still drops the work through the erasure or epoch fence.
-Unknown exceptions retry up to `hephaestus.integration.consumer.poison.max-attempts` (default 10), then the row becomes DEAD.
+Unknown exceptions retry up to `hephaestus.connections.inbox.retry.max-attempts` (default 10), then the row becomes DEAD.
 Only a `PayloadParsingException` in the cause chain proves a permanent failure and makes the row DEAD on its first attempt.
 Stack overflows use the unknown-failure budget.
 Sanitized cause types and stack frames are logged on the first attempt and when a row becomes DEAD.
 
 A DEAD row keeps its payload, headers, subject and arrival time, and records its error class and end time.
 It stores no exception message or routing credential.
-It stays for `hephaestus.integration.consumer.dead-retention` (default `30d`).
+It stays for `hephaestus.connections.inbox.dead-letter-retention` (default `30d`).
 Workspace deletion cascades to its rows. Installation rows use NULL and separate instance-admin queries.
 All workspace list and replay queries bind the workspace.
 

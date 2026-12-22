@@ -27,8 +27,8 @@ The requirement is `REQUIRED`, `RECOMMENDED`, or `OPTIONAL`.
 | `database.url`, `database.username`, `database.password` | Required | [Database](#database) |
 | `security.credential-encryption`, `security.value-encryption` | Required | [Credential encryption](#credential-encryption) |
 | `external.base-url`, `external.api-origin` | Required | [External URL](#external-url) |
-| `webhook.shared-secret`, `webhook.routing-secret` | Required | [Webhooks](#webhooks) |
-| `integration.oauth-state-secret` | Required | [Integration connections](#integration-connections) |
+| `github.webhook-secret`, `connections.webhook-signing-key` | Required | [Webhooks](#webhooks) |
+| `connections.oauth-state-key` | Required | [Integration connections](#integration-connections) |
 | `auth.state-cookie-key`, `auth.login-provider` | Required | [Login](#login) |
 | `llm.proxy-egress` | Required with `sandbox.enabled` | [LLM proxy](#llm-proxy) |
 | `agent.image-contract` | Required with `sandbox.enabled` | [Agent image](#agent-image) |
@@ -72,18 +72,18 @@ Provider webhooks and the Slack callback use the issuer. The chart sets both fro
 
 ## Webhooks
 
-`webhook.shared-secret` checks `WEBHOOK_SECRET`.
+`github.webhook-secret` checks `GITHUB_WEBHOOK_SECRET`.
 It needs at least 32 printable, non-space ASCII characters. Never reuse another application key.
 
-`webhook.routing-secret` checks `WEBHOOK_ROUTING_SECRET`, also on a deployment without GitLab.
+`connections.webhook-signing-key` checks `HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY`, also on a deployment without GitLab.
 GitLab group hooks and Outline subscriptions use it.
-It needs at least 32 printable, non-space ASCII characters, and must differ from `WEBHOOK_SECRET`.
+It needs at least 32 printable, non-space ASCII characters, and must differ from `GITHUB_WEBHOOK_SECRET`.
 
 ## Integration connections
 
-`integration.oauth-state-secret` checks `HEPHAESTUS_INTEGRATION_OAUTH_STATE_SECRET`.
+`connections.oauth-state-key` checks `HEPHAESTUS_CONNECTIONS_OAUTH_STATE_KEY`.
 It signs the state of each integration connection in progress.
-It needs at least 32 printable, non-space ASCII characters, and must differ from `WEBHOOK_SECRET` and `WEBHOOK_ROUTING_SECRET`.
+It needs at least 32 printable, non-space ASCII characters, and must differ from `GITHUB_WEBHOOK_SECRET` and `HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY`.
 
 ## Login
 

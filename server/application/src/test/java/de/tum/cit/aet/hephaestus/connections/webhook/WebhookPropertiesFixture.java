@@ -8,21 +8,10 @@ public final class WebhookPropertiesFixture {
     private WebhookPropertiesFixture() {}
 
     public static WebhookProperties properties() {
-        return withRouting(new WebhookProperties.Routing(null, null));
+        return withSigningKeys(null, null);
     }
 
-    public static WebhookProperties withRouting(WebhookProperties.Routing routing) {
-        return configured(null, routing);
-    }
-
-    /** Receiver and routing settings as a deployment that registers provider hooks has them. */
-    public static WebhookProperties configured(@Nullable String secret, WebhookProperties.Routing routing) {
-        return new WebhookProperties(
-                secret,
-                null,
-                null,
-                new WebhookProperties.TokenRotation(7, 90),
-                new WebhookProperties.Http(26_214_400L),
-                routing);
+    public static WebhookProperties withSigningKeys(@Nullable String current, @Nullable String previous) {
+        return new WebhookProperties(current, previous, 26_214_400L);
     }
 }

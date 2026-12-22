@@ -140,8 +140,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
     private long nextHookId = 100L;
 
     private static GitLabRouteCredential credential(@Nullable String secret, @Nullable String previous) {
-        return new GitLabRouteCredential(
-                WebhookPropertiesFixture.configured(SECRET, new WebhookProperties.Routing(secret, previous)));
+        return new GitLabRouteCredential(WebhookPropertiesFixture.withSigningKeys(secret, previous));
     }
 
     private GitLabWebhookService service(GitLabRouteCredential credential) {
@@ -630,8 +629,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
 
         @Test
         void shouldSkipWithoutRoutingCredentials() {
-            WebhookProperties unconfigured =
-                    WebhookPropertiesFixture.configured("", new WebhookProperties.Routing(null, null));
+            WebhookProperties unconfigured = WebhookPropertiesFixture.withSigningKeys(null, null);
             var service = new GitLabWebhookService(
                     webhookClientProvider,
                     new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create(API_ORIGIN))),

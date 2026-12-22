@@ -10,7 +10,6 @@ import com.nimbusds.jose.crypto.MACSigner;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.PlainJWT;
 import com.nimbusds.jwt.SignedJWT;
-import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookPropertiesFixture;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -31,8 +30,7 @@ class GitLabRouteCredentialTest {
             new GitLabRouteCredential.Route(7L, 3L, ORIGIN, 42L, "course.fixture.invalid/workshop");
 
     private static GitLabRouteCredential credential(@Nullable String secret, @Nullable String previous) {
-        return new GitLabRouteCredential(
-                WebhookPropertiesFixture.withRouting(new WebhookProperties.Routing(secret, previous)));
+        return new GitLabRouteCredential(WebhookPropertiesFixture.withSigningKeys(secret, previous));
     }
 
     @Test

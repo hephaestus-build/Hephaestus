@@ -32,8 +32,7 @@ public class SlackChannelMessagePublishGate implements WebhookPublishGate {
     public SlackChannelMessagePublishGate(
             SlackBindings connections,
             SlackMonitoredChannelRepository channels,
-            @Value("${hephaestus.integration.slack.conversation-ingest.enabled:true}")
-                    boolean conversationIngestEnabled) {
+            @Value("${hephaestus.integration.slack.channel-messages.enabled:true}") boolean conversationIngestEnabled) {
         this.connections = connections;
         this.channels = channels;
         this.conversationIngestEnabled = conversationIngestEnabled;

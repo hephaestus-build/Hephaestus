@@ -56,7 +56,7 @@ import reactor.core.publisher.Mono;
 class ProviderWaitRetryTest extends BaseUnitTest {
 
     private static final int MAX_ATTEMPTS =
-            ProviderEventConsumerPropertiesFixture.defaults().poison().maxAttempts();
+            ProviderEventConsumerPropertiesFixture.defaults().retry().maxAttempts();
 
     private final ProviderEventStore store = mock(ProviderEventStore.class);
     private final IntegrationPoisonHandler handler = new IntegrationPoisonHandler(

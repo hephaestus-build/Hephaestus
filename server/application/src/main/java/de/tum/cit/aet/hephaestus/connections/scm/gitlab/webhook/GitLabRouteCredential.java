@@ -25,7 +25,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * The bearer token a connection-scoped GitLab group hook sends as {@code X-Gitlab-Token}: an HS256 JWS signed with
- * {@code hephaestus.webhook.routing.secret} that binds one connection, its workspace, the configured GitLab origin and
+ * {@code hephaestus.connections.webhook.signing-key} that binds one connection, its workspace, the configured GitLab origin and
  * the connected group. The receiver verifies it without a database, so a token can only ever route to the connection
  * it names; the server re-checks every bound claim against the active connection after the delivery is durable.
  *
@@ -95,8 +95,7 @@ public class GitLabRouteCredential {
     private final RoutingKeys keys;
 
     public GitLabRouteCredential(WebhookProperties properties) {
-        WebhookProperties.Routing routing = properties.routing();
-        this.keys = new RoutingKeys(routing, "hephaestus-gitlab-route-key");
+        this.keys = new RoutingKeys(properties, "hephaestus-gitlab-route-key");
     }
 
     /** Whether new connection-scoped hooks can be registered. */
@@ -112,7 +111,8 @@ public class GitLabRouteCredential {
     /** The token for {@code route} under the current key. */
     public Issued issue(Route route) {
         RoutingKeys.Key key = keys.current()
-                .orElseThrow(() -> new IllegalStateException("hephaestus.webhook.routing.secret is not configured"));
+                .orElseThrow(() ->
+                        new IllegalStateException("hephaestus.connections.webhook.signing-key is not configured"));
         if (!isWellFormed(route)) {
             throw new IllegalArgumentException("GitLab route cannot be signed: connectionId=" + route.connectionId());
         }

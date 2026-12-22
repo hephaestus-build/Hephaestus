@@ -19,7 +19,7 @@ import org.springframework.core.env.SystemEnvironmentPropertySource;
 import org.springframework.core.io.ClassPathResource;
 
 /**
- * Compose forwards {@code GH_APP_INSTALLATION_URL} unconditionally, so an install that configured
+ * Compose forwards {@code GITHUB_APP_INSTALLATION_URL} unconditionally, so an install that configured
  * no URL still reaches the container with the variable set to the empty string. Availability has to
  * agree with the operator that they configured nothing, or the workspace wizard offers a GitHub
  * option whose link goes nowhere.
@@ -37,7 +37,7 @@ class GitHubPropertiesEnvBindingTest {
     @ParameterizedTest
     @ValueSource(strings = {"", " "})
     void shouldHideGitHubAppWhenInstallationUrlIsBlank(String url) throws IOException {
-        var properties = bindWith(Map.of("GH_APP_ID", "123456", "GH_APP_INSTALLATION_URL", url));
+        var properties = bindWith(Map.of("GITHUB_APP_ID", "123456", "GITHUB_APP_INSTALLATION_URL", url));
 
         assertThat(properties.app().id()).isEqualTo(123456);
         assertThat(properties.app().installationUrl()).isNull();
@@ -47,7 +47,7 @@ class GitHubPropertiesEnvBindingTest {
 
     @Test
     void shouldHideGitHubAppWhenInstallationUrlIsMissing() throws IOException {
-        var properties = bindWith(Map.of("GH_APP_ID", "123456"));
+        var properties = bindWith(Map.of("GITHUB_APP_ID", "123456"));
 
         assertThat(properties.app().installationUrl()).isNull();
         assertThat(new GitHubWorkspaceProviderAvailability(properties).hintUrl())
@@ -66,7 +66,7 @@ class GitHubPropertiesEnvBindingTest {
 
     @Test
     void shouldHideGitHubAppWhenAppIdIsMissing() throws IOException {
-        var properties = bindWith(Map.of("GH_APP_INSTALLATION_URL", INSTALLATION_URL));
+        var properties = bindWith(Map.of("GITHUB_APP_INSTALLATION_URL", INSTALLATION_URL));
 
         assertThat(properties.app().id()).isZero();
         assertThat(properties.app().installationUrl()).isEqualTo(INSTALLATION_URL);
@@ -76,21 +76,21 @@ class GitHubPropertiesEnvBindingTest {
 
     @Test
     void shouldHideGitHubAppWhenAppIdIsDisabled() throws IOException {
-        var properties = bindWith(Map.of("GH_APP_ID", "0", "GH_APP_INSTALLATION_URL", INSTALLATION_URL));
+        var properties = bindWith(Map.of("GITHUB_APP_ID", "0", "GITHUB_APP_INSTALLATION_URL", INSTALLATION_URL));
 
         assertThat(new GitHubWorkspaceProviderAvailability(properties).hintUrl())
                 .isEmpty();
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"GH_APP_CLIENT_ID", "GH_APP_CLIENT_SECRET"})
+    @ValueSource(strings = {"GITHUB_APP_CLIENT_ID", "GITHUB_APP_CLIENT_SECRET"})
     void shouldHideInstallationWhenOnlyOneSignInValueIsPresent(String configured) throws IOException {
         var properties = bindWith(Map.of(
-                "GH_APP_ID",
+                "GITHUB_APP_ID",
                 "123456",
-                "GH_APP_INSTALLATION_URL",
+                "GITHUB_APP_INSTALLATION_URL",
                 INSTALLATION_URL,
-                "GH_APP_PRIVATE_KEY",
+                "GITHUB_APP_PRIVATE_KEY",
                 "configured",
                 configured,
                 "configured"));
@@ -104,17 +104,17 @@ class GitHubPropertiesEnvBindingTest {
     @ValueSource(strings = {"", " "})
     void shouldHideInstallationWhenTheAppHasNoSigningKey(String key) throws IOException {
         var properties = bindWith(Map.of(
-                "GH_APP_ID",
+                "GITHUB_APP_ID",
                 "123456",
-                "GH_APP_INSTALLATION_URL",
+                "GITHUB_APP_INSTALLATION_URL",
                 INSTALLATION_URL,
-                "GH_APP_CLIENT_ID",
+                "GITHUB_APP_CLIENT_ID",
                 "Iv1.client",
-                "GH_APP_CLIENT_SECRET",
+                "GITHUB_APP_CLIENT_SECRET",
                 "secret",
-                "GH_APP_PRIVATE_KEY",
+                "GITHUB_APP_PRIVATE_KEY",
                 key,
-                "GH_APP_PRIVATE_KEY_LOCATION",
+                "GITHUB_APP_PRIVATE_KEY_LOCATION",
                 key.trim()));
 
         assertThat(new GitHubWorkspaceProviderAvailability(properties).hintUrl())
@@ -125,11 +125,11 @@ class GitHubPropertiesEnvBindingTest {
     void shouldOfferInstallationWhenTheSigningKeyIsAFile(@TempDir Path directory) throws IOException {
         var key = Files.writeString(directory.resolve("app.pem"), "configured");
         var properties = bindWith(Map.of(
-                "GH_APP_ID", "123456",
-                "GH_APP_INSTALLATION_URL", INSTALLATION_URL,
-                "GH_APP_CLIENT_ID", "Iv1.client",
-                "GH_APP_CLIENT_SECRET", "secret",
-                "GH_APP_PRIVATE_KEY_LOCATION", key.toUri().toString()));
+                "GITHUB_APP_ID", "123456",
+                "GITHUB_APP_INSTALLATION_URL", INSTALLATION_URL,
+                "GITHUB_APP_CLIENT_ID", "Iv1.client",
+                "GITHUB_APP_CLIENT_SECRET", "secret",
+                "GITHUB_APP_PRIVATE_KEY_LOCATION", key.toUri().toString()));
 
         assertThat(new GitHubWorkspaceProviderAvailability(properties).hintUrl())
                 .contains(INSTALLATION_URL);
@@ -140,11 +140,11 @@ class GitHubPropertiesEnvBindingTest {
             strings = {INSTALLATION_URL, "https://github.example.com/apps/hephaestus/installations/new?target_id=42"})
     void shouldExposeUnchangedInstallationUrlWhenGitHubAppIsConfigured(String url) throws IOException {
         var properties = bindWith(Map.of(
-                "GH_APP_ID", "123456",
-                "GH_APP_INSTALLATION_URL", url,
-                "GH_APP_CLIENT_ID", "Iv1.client",
-                "GH_APP_CLIENT_SECRET", "secret",
-                "GH_APP_PRIVATE_KEY", "configured"));
+                "GITHUB_APP_ID", "123456",
+                "GITHUB_APP_INSTALLATION_URL", url,
+                "GITHUB_APP_CLIENT_ID", "Iv1.client",
+                "GITHUB_APP_CLIENT_SECRET", "secret",
+                "GITHUB_APP_PRIVATE_KEY", "configured"));
         var availability = new GitHubWorkspaceProviderAvailability(properties);
 
         assertThat(properties.app().installationUrl()).isEqualTo(url);
@@ -153,11 +153,11 @@ class GitHubPropertiesEnvBindingTest {
 
     @Test
     void shouldBindTheAppsClientCredentialsAndTreatBlankOnesAsAbsent() throws IOException {
-        assertThat(bindWith(Map.of("GH_APP_CLIENT_ID", "Iv1.client", "GH_APP_CLIENT_SECRET", "secret"))
+        assertThat(bindWith(Map.of("GITHUB_APP_CLIENT_ID", "Iv1.client", "GITHUB_APP_CLIENT_SECRET", "secret"))
                         .app())
                 .extracting(GitHubProperties.App::clientId, GitHubProperties.App::clientSecret)
                 .containsExactly("Iv1.client", "secret");
-        assertThat(bindWith(Map.of("GH_APP_CLIENT_ID", " ", "GH_APP_CLIENT_SECRET", ""))
+        assertThat(bindWith(Map.of("GITHUB_APP_CLIENT_ID", " ", "GITHUB_APP_CLIENT_SECRET", ""))
                         .app())
                 .extracting(GitHubProperties.App::clientId, GitHubProperties.App::clientSecret)
                 .containsOnlyNulls();

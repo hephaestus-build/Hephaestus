@@ -8,11 +8,11 @@
 #   ./gradlew :application:liveTest
 #
 # Alternatively, use environment variables instead of this file:
-#   export GH_APP_ID=2250297
-#   export GH_APP_INSTALLATION_ID=93512943
-#   export GH_APP_PRIVATE_KEY="$(cat path/to/private-key.pem)"
-#   export GH_APP_PAT=github_pat_xxx
-#   export GH_APP_ORGANIZATION=HephaestusTest
+#   export GITHUB_APP_ID=2250297
+#   export GITHUB_LIVE_TEST_INSTALLATION_ID=93512943
+#   export GITHUB_APP_PRIVATE_KEY="$(cat path/to/private-key.pem)"
+#   export GITHUB_LIVE_TEST_TOKEN=github_pat_xxx
+#   export GITHUB_LIVE_TEST_ORGANIZATION=HephaestusTest
 #   ./gradlew :application:liveTest
 
 github:

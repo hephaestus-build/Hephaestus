@@ -30,7 +30,7 @@ Replace these names if your release uses other names.
 8. Show the webhook secret of the release:
 
    ```bash
-   kubectl -n hephaestus get secret hephaestus-app -o jsonpath='{.data.WEBHOOK_SECRET}' | base64 -d; echo
+   kubectl -n hephaestus get secret hephaestus-app -o jsonpath='{.data.GITHUB_WEBHOOK_SECRET}' | base64 -d; echo
    ```
 
 9. Enter that value in **Secret**.
@@ -48,25 +48,25 @@ Replace these names if your release uses other names.
 GitHub does not follow a redirect when it delivers an event.
 Thus, the **Webhook URL** must reach the server directly, on the host of the instance.
 
-`WEBHOOK_SECRET` also verifies each GitHub webhook that you create by hand.
+`GITHUB_WEBHOOK_SECRET` also verifies each GitHub webhook that you create by hand.
 Thus, use the value that the release Secret holds, and do not make a new one.
 To replace the value, follow [Webhook secret](./secret-custody#webhook-secret).
-If the Secret has no `WEBHOOK_SECRET`, run `hephaestus-keys.sh` again, as [Create the Secret](./kubernetes#create-the-secret) describes.
+If the Secret has no `GITHUB_WEBHOOK_SECRET`, run `hephaestus-keys.sh` again, as [Create the Secret](./kubernetes#create-the-secret) describes.
 
 ## Set the Helm values and Secret keys [#install-and-configure]
 
 1. Type the client secret of the App. The shell does not show it:
 
    ```bash
-   read -rs GH_APP_CLIENT_SECRET && export GH_APP_CLIENT_SECRET
+   read -rs GITHUB_APP_CLIENT_SECRET && export GITHUB_APP_CLIENT_SECRET
    ```
 
 2. Add the private key and the client secret to the release Secret.
    Replace the file name with the name of your `.pem` file:
 
    ```bash
-   jq -n --rawfile key acme-hephaestus.private-key.pem --arg secret "$GH_APP_CLIENT_SECRET" \
-     '{stringData: {GH_APP_PRIVATE_KEY: $key, GH_APP_CLIENT_SECRET: $secret}}' |
+   jq -n --rawfile key acme-hephaestus.private-key.pem --arg secret "$GITHUB_APP_CLIENT_SECRET" \
+     '{stringData: {GITHUB_APP_PRIVATE_KEY: $key, GITHUB_APP_CLIENT_SECRET: $secret}}' |
      kubectl -n hephaestus patch secret hephaestus-app --type merge --patch-file /dev/stdin
    ```
 
@@ -200,7 +200,7 @@ A workspace that reads its work through another connection now does not change.
 
    ```bash
    kubectl -n hephaestus patch secret hephaestus-app --type json \
-     -p '[{"op":"remove","path":"/data/GH_APP_PRIVATE_KEY"},{"op":"remove","path":"/data/GH_APP_CLIENT_SECRET"}]'
+     -p '[{"op":"remove","path":"/data/GITHUB_APP_PRIVATE_KEY"},{"op":"remove","path":"/data/GITHUB_APP_CLIENT_SECRET"}]'
    ```
 
 5. Apply `site.yaml` as in [Set the Helm values and Secret keys](./github-integration.mdx#install-and-configure).

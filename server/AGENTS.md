@@ -200,9 +200,9 @@ The pipeline selects that adapter's `WebhookSignatureVerifier` and `SubjectKeyDe
 It stores the verified envelope in the provider event inbox (`provider_event`), one row for each subscribing workspace, in the request's transaction.
 `ProviderEventConsumer` claims and handles the rows: `docs/contributor/ingest-durability.mdx`.
 
-Configuration binds to
-`hephaestus.webhook.*` through `connections.webhook.WebhookProperties`, shared with auto-registration in
+The key that signs the hooks of Hephaestus is `hephaestus.connections.webhook.signing-key` (`connections.webhook.WebhookProperties`), shared with auto-registration in
 `work/scm/gitlab/workspace/GitLabWebhookService`.
+The secret of GitHub is `hephaestus.integration.github.webhook-secret`, which only the GitHub adapter reads.
 GitLab and Outline each have a connection endpoint in the adapter's `webhook` package.
 That endpoint verifies a route credential and calls `WebhookIngestPipeline#publishAuthenticated`.
 

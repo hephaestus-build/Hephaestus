@@ -30,7 +30,6 @@ import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries.ConnectionVie
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.spi.ProviderResourceAdapter.Resource;
-import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookPropertiesFixture;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLocks;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
@@ -70,7 +69,7 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
     private static final String ROUTING_SECRET = "outline-route-test-routing-secret-0123456789";
     private static final OutlineRouteCredential CREDENTIAL = credential(ROUTING_SECRET);
 
-    /** A route the current routing key issued. */
+    /** A route the current signing key issued. */
     private static final String ROUTE = CREDENTIAL.issue().route();
 
     @Mock
@@ -126,8 +125,7 @@ class OutlineWebhookRegistrarTest extends BaseUnitTest {
     }
 
     private static OutlineRouteCredential credential(String routingSecret) {
-        return new OutlineRouteCredential(
-                WebhookPropertiesFixture.withRouting(new WebhookProperties.Routing(routingSecret, null)));
+        return new OutlineRouteCredential(WebhookPropertiesFixture.withSigningKeys(routingSecret, null));
     }
 
     private static ConnectionConfig.OutlineConfig config(@Nullable String subscriptionId, @Nullable String route) {

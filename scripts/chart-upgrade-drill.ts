@@ -21,8 +21,10 @@ import {
 	portForward,
 	psql,
 	RELEASE,
+	releaseKeys,
 	revision,
 	SANDBOXES,
+	secretData,
 	signInPod,
 } from "./kubernetes-cluster.ts";
 import { syntheticApi, syntheticSession } from "./lib/capacity-seed.ts";
@@ -31,6 +33,7 @@ import { asArray, asRecord, asString, parseJson } from "./lib/json.ts";
 import { stopEveryRoleEntries } from "./lib/migration-guide.ts";
 import { latestReleaseOf } from "./lib/previous-release.ts";
 import { output, run } from "./lib/process.ts";
+import { renamedVariables } from "./lib/renamed-settings.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 /** The candidate's review fixture, and the review it seeds with its practice and item. */
@@ -132,6 +135,7 @@ try {
 		commit,
 		"--gateway",
 	);
+	await keepsRenamedKeys();
 
 	// server.stopped stops the servers and keeps the count that sizes PostgreSQL.
 	const phase1 = ["server.stopped=true", "migration.enabled=false"];
@@ -221,9 +225,23 @@ try {
 		await cluster(ROOT, firstApplyCommand, "--work", candidateWork, "--profile", profile);
 		await cluster(ROOT, "verify");
 	}
+	// The last step of the operator, when no rollback is left.
+	await releaseKeys("--remove-old-keys");
 } finally {
 	await run("git", ["worktree", "remove", "--force", checkout], { cwd: ROOT });
 	await rm(checkout, { recursive: true, force: true });
+}
+
+/** Fails unless each key that the previous release has under an old name has the same value under its new name. */
+async function keepsRenamedKeys() {
+	const data = await secretData(`${RELEASE}-app`, NAMESPACE);
+	const pairs = await renamedVariables();
+	const changed = pairs.filter(([before, after]) => before in data && data[before] !== data[after]);
+	if (changed.length > 0) {
+		throw new Error(
+			`The upgrade gave a new value to ${changed.map(([, after]) => after).join(", ")}`,
+		);
+	}
 }
 
 /**

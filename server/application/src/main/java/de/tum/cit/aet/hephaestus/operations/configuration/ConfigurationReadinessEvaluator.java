@@ -98,37 +98,39 @@ public final class ConfigurationReadinessEvaluator {
                 "external-url");
         add(
                 facts,
-                "webhook.shared-secret",
-                "hephaestus.webhook.secret",
+                "github.webhook-secret",
+                "hephaestus.integration.github.webhook-secret",
                 roles(RuntimeRole.SERVER),
                 ConfigurationRequirement.REQUIRED,
                 server,
                 this::validWebhookSecret,
-                "A webhook secret of at least 32 printable ASCII characters is required.",
+                "A GitHub webhook secret of at least 32 printable ASCII characters is required.",
                 "webhooks");
         add(
                 facts,
-                "webhook.routing-secret",
-                "hephaestus.webhook.routing.secret",
-                roles(RuntimeRole.SERVER),
-                ConfigurationRequirement.REQUIRED,
-                server,
-                value -> validWebhookSecret(value) && !Objects.equals(value, property("hephaestus.webhook.secret")),
-                "A routing secret is required to register and verify GitLab group hooks and Outline subscriptions. "
-                        + "It must have at least 32 printable ASCII characters and differ from the webhook secret.",
-                "webhooks");
-        add(
-                facts,
-                "integration.oauth-state-secret",
-                "hephaestus.integration.oauth-state.secret",
+                "connections.webhook-signing-key",
+                "hephaestus.connections.webhook.signing-key",
                 roles(RuntimeRole.SERVER),
                 ConfigurationRequirement.REQUIRED,
                 server,
                 value -> validWebhookSecret(value)
-                        && !Objects.equals(value, property("hephaestus.webhook.secret"))
-                        && !Objects.equals(value, property("hephaestus.webhook.routing.secret")),
-                "An OAuth state secret is required to sign each integration connection in progress. "
-                        + "It must have at least 32 printable ASCII characters and differ from both webhook secrets.",
+                        && !Objects.equals(value, property("hephaestus.integration.github.webhook-secret")),
+                "A webhook signing key is required to register and verify GitLab group hooks and Outline subscriptions. "
+                        + "It must have at least 32 printable ASCII characters and differ from the GitHub webhook secret.",
+                "webhooks");
+        add(
+                facts,
+                "connections.oauth-state-key",
+                "hephaestus.connections.oauth-state.key",
+                roles(RuntimeRole.SERVER),
+                ConfigurationRequirement.REQUIRED,
+                server,
+                value -> validWebhookSecret(value)
+                        && !Objects.equals(value, property("hephaestus.integration.github.webhook-secret"))
+                        && !Objects.equals(value, property("hephaestus.connections.webhook.signing-key")),
+                "An OAuth state key is required to sign each integration connection in progress. "
+                        + "It must have at least 32 printable ASCII characters and differ from the GitHub webhook secret "
+                        + "and the webhook signing key.",
                 "integration-connections");
         add(
                 facts,

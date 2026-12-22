@@ -27,13 +27,7 @@ class WebhookPayloadSizeFilterTest extends BaseUnitTest {
 
     private static final long MAX = 1024;
 
-    private final WebhookProperties properties = new WebhookProperties(
-            null,
-            null,
-            null,
-            new WebhookProperties.TokenRotation(7, 90),
-            new WebhookProperties.Http(MAX),
-            new WebhookProperties.Routing(null, null));
+    private final WebhookProperties properties = new WebhookProperties(null, null, MAX);
 
     private final MeterRegistry meters = new SimpleMeterRegistry();
     private final WebhookPayloadSizeFilter filter = new WebhookPayloadSizeFilter(
@@ -44,13 +38,7 @@ class WebhookPayloadSizeFilterTest extends BaseUnitTest {
     /** A body above the size that is not counted, inside a limit that admits it. */
     private static final int LARGE = (int) WebhookInFlightBudget.SMALL_BODY_BYTES + 1024;
 
-    private final WebhookProperties roomy = new WebhookProperties(
-            null,
-            null,
-            null,
-            new WebhookProperties.TokenRotation(7, 90),
-            new WebhookProperties.Http(10L * LARGE),
-            new WebhookProperties.Routing(null, null));
+    private final WebhookProperties roomy = new WebhookProperties(null, null, 10L * LARGE);
 
     private static MockHttpServletRequest delivery(int bytes) {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/webhooks/github");

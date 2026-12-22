@@ -124,15 +124,15 @@ class SlackSignatureVerifierTest extends BaseUnitTest {
         slackEnabled()
                 .withPropertyValues(
                         "hephaestus.integration.slack.signing-secret=" + SECRET,
-                        "hephaestus.integration.slack.previous-signing-secret=")
+                        "hephaestus.integration.slack.signing-secret-previous=")
                 .run(context -> assertThat(context.getBean(SlackSignatureVerifier.class)
                                 .verify(ts, sign(SECRET, ts, body), body, NOW))
                         .isTrue());
         slackEnabled()
                 .withPropertyValues(
                         "hephaestus.integration.slack.signing-secret=" + SECRET,
-                        "hephaestus.integration.slack.previous-signing-secret=" + PREVIOUS,
-                        "hephaestus.integration.slack.previous-signing-secret-until=" + UNTIL)
+                        "hephaestus.integration.slack.signing-secret-previous=" + PREVIOUS,
+                        "hephaestus.integration.slack.signing-secret-previous-until=" + UNTIL)
                 .run(context -> assertThat(context.getBean(SlackSignatureVerifier.class)
                                 .verify(ts, sign(PREVIOUS, ts, body), body, NOW))
                         .isTrue());
@@ -143,7 +143,7 @@ class SlackSignatureVerifierTest extends BaseUnitTest {
     void anUnchangedSecretFailsFast() {
         assertThatThrownBy(() -> rotating(SECRET))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("PREVIOUS_SIGNING_SECRET must differ")
+                .hasMessageContaining("SLACK_SIGNING_SECRET_PREVIOUS must differ")
                 .hasMessageNotContaining(SECRET);
     }
 

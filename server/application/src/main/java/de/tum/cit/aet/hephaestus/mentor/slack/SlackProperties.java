@@ -17,32 +17,32 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * It is for tests: a server that another address replaces sends every workspace's bot token and all its Slack
  * traffic there.
  *
- * @param apiBase the origin of the Slack API: an absolute {@code http} or {@code https} URL with a host and without
+ * @param apiBaseUrl the origin of the Slack API: an absolute {@code http} or {@code https} URL with a host and without
  *     user information, query or fragment. A trailing slash is dropped.
  */
 @ConfigurationProperties(prefix = "hephaestus.integration.slack")
 public record SlackProperties(
-        @DefaultValue(SlackProperties.SLACK) String apiBase) {
+        @DefaultValue(SlackProperties.SLACK) String apiBaseUrl) {
     /** The Slack API of every real installation. */
     public static final String SLACK = "https://slack.com";
 
     private static final Logger log = LoggerFactory.getLogger(SlackProperties.class);
 
     public SlackProperties {
-        apiBase = validated(apiBase);
-        if (!SLACK.equals(apiBase)) {
+        apiBaseUrl = validated(apiBaseUrl);
+        if (!SLACK.equals(apiBaseUrl)) {
             // Only the origin: the path of a proxy can hold a token.
             log.warn(
-                    "hephaestus.integration.slack.api-base is {}, not {}: every workspace's Slack bot token and all"
+                    "hephaestus.integration.slack.api-base-url is {}, not {}: every workspace's Slack bot token and all"
                             + " Slack traffic go to that host. Set it only in tests.",
-                    origin(apiBase),
+                    origin(apiBaseUrl),
                     SLACK);
         }
     }
 
     /** The scheme, host and port of a validated base. */
-    private static String origin(String apiBase) {
-        URI uri = URI.create(apiBase);
+    private static String origin(String apiBaseUrl) {
+        URI uri = URI.create(apiBaseUrl);
         return uri.getScheme().toLowerCase(Locale.ROOT) + "://" + uri.getHost()
                 + (uri.getPort() < 0 ? "" : ":" + uri.getPort());
     }
@@ -77,7 +77,7 @@ public record SlackProperties(
     /** The message never repeats the value: it can carry user information. */
     private static IllegalArgumentException refused() {
         return new IllegalArgumentException(
-                "hephaestus.integration.slack.api-base must be an absolute http or https URL with a host and without"
+                "hephaestus.integration.slack.api-base-url must be an absolute http or https URL with a host and without"
                         + " user information, query or fragment");
     }
 }
