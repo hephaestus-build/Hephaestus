@@ -41,6 +41,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -335,9 +336,9 @@ class IssueContentSourceTest extends BaseUnitTest {
         repo.setNameWithOwner("owner/repo");
         IdentityProvider capturedProvider = new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com");
         capturedProvider.setId(2L);
-        repo.setProvider(capturedProvider);
+        repo.setProviderId(Objects.requireNonNull(capturedProvider.getId()));
         issue.setRepository(repo);
-        issue.setProvider(capturedProvider);
+        issue.setProviderId(Objects.requireNonNull(capturedProvider.getId()));
 
         Milestone milestone = new Milestone();
         milestone.setTitle("v1.0");

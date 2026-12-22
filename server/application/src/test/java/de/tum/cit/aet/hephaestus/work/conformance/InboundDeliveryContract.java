@@ -161,7 +161,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
     @ParameterizedTest
     @EnumSource(
             value = IntegrationState.class,
-            names = {"PENDING", "SUSPENDED", "UNINSTALLED"})
+            names = {"PENDING", "UNINSTALLED"})
     void shouldStoreADeliveryOnlyWhenItsConnectionIsActive(IntegrationState inactive) {
         var connection = connect(inactive);
         var delivery = delivery(connection, handledEvent(), UUID.randomUUID().toString());

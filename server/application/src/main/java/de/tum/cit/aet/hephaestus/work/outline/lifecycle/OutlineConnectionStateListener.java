@@ -19,7 +19,7 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * Reacts to a Connection crossing the ACTIVE boundary (published by {@code ConnectionService.transition}):
+ * Reacts to a Connection crossing the ACTIVE boundary (published in the transaction of the change):
  * activation registers the change-notification subscription and kicks an initial recency sync the moment
  * an admin connects — instead of waiting for the next scheduler tick — and deactivation tears the
  * upstream subscription down.

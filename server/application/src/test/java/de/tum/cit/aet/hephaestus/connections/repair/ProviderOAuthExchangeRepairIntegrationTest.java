@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.connection.EncryptionContext;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthCallbackService;
+import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService.StateBinding;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
@@ -32,11 +33,18 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.Serial;
 import java.time.Clock;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -97,6 +105,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
     private String team;
     private String token;
     private Long actorAccountId;
+    private final List<UUID> unowned = new ArrayList<>();
 
     @BeforeEach
     void ownAttempt() {
@@ -123,6 +132,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
                 references.delete(reference);
                 rows.deleteById(id);
             }
+            unowned.stream().filter(rows::existsById).forEach(rows::deleteById);
         });
     }
 
@@ -229,18 +239,9 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
     }
 
     @ParameterizedTest
-    @CsvSource({
-        "true,true,ACTIVE",
-        "true,false,ACTIVE",
-        "false,true,ACTIVE",
-        "false,false,ACTIVE",
-        "true,true,SUSPENDED",
-        "true,false,SUSPENDED",
-        "false,true,SUSPENDED",
-        "false,false,SUSPENDED"
-    })
+    @CsvSource({"true,true", "true,false", "false,true", "false,false"})
     void shouldLetTheLiveTeamHolderReauthorizeAfterAnExchangeWasSuperseded(
-            boolean otherWorkspace, boolean legacyMetadata, IntegrationState heldState) {
+            boolean otherWorkspace, boolean legacyMetadata) {
         var heldConfig = new ConnectionConfig.SlackConfig(
                 team,
                 legacyMetadata ? null : "U-BOT",
@@ -259,7 +260,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
             holder = owner;
             holder.setConfig(heldConfig);
         }
-        ConnectionFixtures.reachState(holder, heldState);
+        ConnectionFixtures.reachState(holder, IntegrationState.ACTIVE);
         holder.setCredentials(new BearerToken(token, null), converter);
         holder = connections.saveAndFlush(holder);
         if (!otherWorkspace) owner = holder;
@@ -343,6 +344,213 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
         assertThat(rows.existsById(attempt)).isFalse();
         assertThat(references.findByWorkspaceIdAndConnection_Id(workspace.getId(), active.getId()))
                 .isEmpty();
+    }
+
+    @Test
+    void shouldCreateTheFirstConnectionWhenSlackHasConfirmedTheTeam() {
+        var fresh = workspaces.save(WorkspaceTestFixtures.activeWorkspace("first-" + UUID.randomUUID()));
+        var completed = firstExchange(fresh, team);
+        UUID attempt = Objects.requireNonNull(completed.exchangeAttemptId());
+        assertThat(connections.findByWorkspaceId(fresh.getId())).isEmpty();
+        assertThat(rows.existsById(attempt)).isTrue();
+        assertThat(references.findByRepair_Id(attempt)).isEmpty();
+
+        Connection active = callbacks.completeFirstConnection(firstAttempt(fresh), completed);
+
+        assertThat(active.getState()).isEqualTo(IntegrationState.ACTIVE);
+        assertThat(active.getInstanceKey()).isEqualTo(team);
+        assertThat(connections.findByWorkspaceId(fresh.getId()))
+                .extracting(Connection::getId)
+                .containsExactly(active.getId());
+        assertThat(rows.existsById(attempt)).isFalse();
+    }
+
+    @Test
+    void shouldFinishAFirstConnectionOnTheRowThatAnEarlierVersionLeft() {
+        Connection active = callbacks.completeFirstConnection(firstAttempt(workspace), firstExchange(workspace, team));
+
+        assertThat(active.getId()).isEqualTo(owner.getId());
+        assertThat(active.getState()).isEqualTo(IntegrationState.ACTIVE);
+        assertThat(active.getInstanceKey()).isEqualTo(team);
+    }
+
+    @Test
+    void shouldKeepTheEvidenceOfAFirstExchangeWhenAnotherConnectionEndedMeanwhile() {
+        var fresh = workspaces.save(WorkspaceTestFixtures.activeWorkspace("ended-" + UUID.randomUUID()));
+        var attempt = firstAttempt(fresh);
+        var completed = firstExchange(fresh, team);
+        var other = new Connection(
+                fresh,
+                IntegrationKind.SLACK,
+                team,
+                new ConnectionConfig.SlackConfig(team, "U-BOT", null, "Team", null, Set.of()));
+        ConnectionFixtures.reachState(other, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(other, IntegrationState.UNINSTALLED);
+        connections.saveAndFlush(other);
+
+        assertThatThrownBy(() -> callbacks.completeFirstConnection(attempt, completed))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("superseded");
+
+        assertThat(connections.findByWorkspaceId(fresh.getId()))
+                .extracting(Connection::getState)
+                .containsExactly(IntegrationState.UNINSTALLED);
+        assertEvidenceStays(completed);
+    }
+
+    @Test
+    void shouldConnectOneTeamWhenTwoFirstConnectionsFinishAtOnce() throws Exception {
+        var fresh = workspaces.save(WorkspaceTestFixtures.activeWorkspace("race-" + UUID.randomUUID()));
+        var attempt = firstAttempt(fresh);
+        var completions = List.of(firstExchange(fresh, team), firstExchange(fresh, team + "B"));
+        var start = new CountDownLatch(1);
+        var outcomes = new HashMap<ConnectFinalization.Completed, Boolean>();
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var running = new HashMap<ConnectFinalization.Completed, Future<Boolean>>();
+            for (var completed : completions) {
+                running.put(completed, pool.submit(() -> {
+                    start.await();
+                    try {
+                        callbacks.completeFirstConnection(attempt, completed);
+                        return true;
+                    } catch (IllegalStateException refused) {
+                        return false;
+                    }
+                }));
+            }
+            start.countDown();
+            for (var entry : running.entrySet())
+                outcomes.put(entry.getKey(), entry.getValue().get(30, TimeUnit.SECONDS));
+        }
+
+        assertThat(outcomes.values()).containsExactlyInAnyOrder(true, false);
+        for (var completed : completions) {
+            if (Boolean.TRUE.equals(outcomes.get(completed))) {
+                assertThat(connections.findByWorkspaceId(fresh.getId()))
+                        .extracting(Connection::getInstanceKey)
+                        .containsExactly(completed.instanceKey());
+            } else {
+                assertEvidenceStays(completed);
+            }
+        }
+    }
+
+    @Test
+    void shouldRefuseAFirstGitHubConnectionWhenGitLabWasConnectedMeanwhile() {
+        var fresh = workspaces.save(WorkspaceTestFixtures.activeWorkspace("gitlab-" + UUID.randomUUID()));
+        long installation = Math.floorMod(UUID.randomUUID().getMostSignificantBits(), Long.MAX_VALUE - 1) + 1;
+        var gitLab = new Connection(
+                fresh,
+                IntegrationKind.GITLAB,
+                "https://gitlab.com",
+                new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, null, Set.of(), null));
+        ConnectionFixtures.reachState(gitLab, IntegrationState.ACTIVE);
+        connections.saveAndFlush(gitLab);
+
+        assertThatThrownBy(() -> callbacks.completeFirstConnection(
+                        new StateBinding(fresh.getId(), IntegrationKind.GITHUB, clock.instant(), actorAccountId),
+                        new ConnectFinalization.Completed(
+                                Long.toString(installation), null, "GitHub", installationConfig(installation))))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("The workspace was connected in the meantime.");
+
+        assertThat(connections.findByWorkspaceId(fresh.getId()))
+                .extracting(Connection::getKind)
+                .containsExactly(IntegrationKind.GITLAB);
+    }
+
+    @Test
+    void shouldNotFinishAFirstConnectionWithTheExchangeOfAnotherConnection() {
+        var fresh = workspaces.save(WorkspaceTestFixtures.activeWorkspace("foreign-" + UUID.randomUUID()));
+        var completed = (ConnectFinalization.Completed) strategy.finalizeConnect(ref(), Map.of("code", "code"));
+
+        assertThatThrownBy(() -> callbacks.completeFirstConnection(firstAttempt(fresh), completed))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("does not match its exchange attempt");
+
+        assertThat(connections.findByWorkspaceId(fresh.getId())).isEmpty();
+        assertEvidenceStays(completed);
+    }
+
+    @Test
+    void shouldNotConnectAWorkspaceThatWasRemovedAfterThePersonStarted() {
+        var removed = workspaces.save(WorkspaceTestFixtures.activeWorkspace("removed-" + UUID.randomUUID()));
+        var attempt = firstAttempt(removed);
+        var completed = firstExchange(removed, team);
+        jdbc.update("UPDATE workspace SET status = 'PURGED' WHERE id = ?", removed.getId());
+
+        assertThatThrownBy(() -> callbacks.completeFirstConnection(attempt, completed))
+                .isInstanceOf(IllegalStateException.class);
+
+        assertThat(connections.findByWorkspaceId(removed.getId())).isEmpty();
+        assertEvidenceStays(completed);
+    }
+
+    @Test
+    void shouldConnectTheOlderOfTwoDisconnectedInstallationsAgain() {
+        var fresh = workspaces.save(WorkspaceTestFixtures.activeWorkspace("older-" + UUID.randomUUID()));
+        long installation = Math.floorMod(UUID.randomUUID().getMostSignificantBits(), Long.MAX_VALUE - 2) + 1;
+        Connection older = disconnectedInstallation(fresh, installation);
+        Connection newer = disconnectedInstallation(fresh, installation + 1);
+        var attempt = new StateBinding(
+                fresh.getId(),
+                IntegrationKind.GITHUB,
+                clock.instant(),
+                actorAccountId,
+                null,
+                older.getLifecycleGeneration() + newer.getLifecycleGeneration());
+
+        Connection active = callbacks.completeFirstConnection(
+                attempt,
+                new ConnectFinalization.Completed(
+                        Long.toString(installation), null, "GitHub", installationConfig(installation)));
+
+        assertThat(active.getId()).isEqualTo(older.getId());
+        assertThat(active.getState()).isEqualTo(IntegrationState.ACTIVE);
+        assertThat(connections.findById(newer.getId()).orElseThrow().getState())
+                .isEqualTo(IntegrationState.UNINSTALLED);
+    }
+
+    private Connection disconnectedInstallation(Workspace target, long installation) {
+        var connection = new Connection(
+                target, IntegrationKind.GITHUB, Long.toString(installation), installationConfig(installation));
+        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
+        return connections.saveAndFlush(connection);
+    }
+
+    private static ConnectionConfig installationConfig(long installation) {
+        return new ConnectionConfig.GitHubAppConfig(installation, 77L, "org", "https://github.com", Set.of());
+    }
+
+    /** What the state of an attempt holds when the workspace has never changed a Slack connection. */
+    private StateBinding firstAttempt(Workspace target) {
+        return new StateBinding(target.getId(), IntegrationKind.SLACK, clock.instant(), actorAccountId);
+    }
+
+    private ConnectFinalization.Completed firstExchange(Workspace target, String chosenTeam) {
+        String issued = "token-" + UUID.randomUUID();
+        when(client.exchangeCode(anyString(), anyString()))
+                .thenReturn(new SlackOAuthClient.OAuthV2Access(
+                        true,
+                        null,
+                        issued,
+                        new SlackOAuthClient.OAuthV2Access.Team(chosenTeam, "Team"),
+                        null,
+                        null,
+                        "U-BOT"));
+        when(client.botIdentity(issued)).thenReturn(new SlackOAuthClient.BotIdentity(true, chosenTeam, "U-BOT", null));
+        var completed = (ConnectFinalization.Completed) strategy.finalizeConnect(
+                new IntegrationRef(IntegrationKind.SLACK, target.getId(), null), Map.of("code", "code"));
+        unowned.add(Objects.requireNonNull(completed.exchangeAttemptId()));
+        return completed;
+    }
+
+    private void assertEvidenceStays(ConnectFinalization.Completed completed) {
+        assertThat(rows.findById(Objects.requireNonNull(completed.exchangeAttemptId()))
+                        .orElseThrow()
+                        .getState())
+                .isEqualTo(ProviderResourceRepair.State.AWAITING_CONFIRMATION);
     }
 
     @Test

@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.math.BigInteger;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -106,7 +107,7 @@ class GitHubSubIssueSyncServiceTest extends BaseUnitTest {
         repository.setNameWithOwner("acme/web");
         var provider = new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com");
         provider.setId(1L);
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         parent = new Issue();
         parent.setId(PARENT_ROW_ID);
         parent.setNativeId(PARENT_GITHUB_ID.longValue());

@@ -358,7 +358,7 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
 
     private Repository repository(IdentityProvider provider, long nativeId) {
         Repository repository = new Repository();
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setNativeId(nativeId);
         repository.setName("shared-repo");
         repository.setNameWithOwner(NAME);

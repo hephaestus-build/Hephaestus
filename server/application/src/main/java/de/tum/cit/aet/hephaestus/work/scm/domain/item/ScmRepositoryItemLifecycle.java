@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -9,6 +10,8 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
 import java.time.Clock;
+import java.util.ArrayList;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
@@ -47,6 +50,7 @@ public class ScmRepositoryItemLifecycle {
     @EventListener
     @Transactional
     public void onMonitoringChanged(RepositoryMonitoringChangedEvent event) {
+        var monitored = new ArrayList<Repository>();
         for (long repositoryId :
                 event.repositoryIds().stream().distinct().sorted().toList()) {
             if (!repositories.isMonitored(event.workspaceId(), repositoryId)) {
@@ -56,9 +60,16 @@ public class ScmRepositoryItemLifecycle {
                 continue;
             }
             repositories.claimForIndex(repositoryId);
-            var repository = repositories.findById(repositoryId).orElseThrow();
+            monitored.add(repositories.findById(repositoryId).orElseThrow());
+        }
+        var providers = access.providersFor(monitored);
+        for (var repository : monitored) {
+            long repositoryId = repository.getId();
             try {
-                access.authorize(event.workspaceId(), repository);
+                access.authorize(
+                        event.workspaceId(),
+                        repository,
+                        Objects.requireNonNull(providers.get(repository.getProviderId())));
             } catch (ItemCaptureException denied) {
                 if (denied.code() == ItemCaptureCode.ITEM_NOT_VISIBLE) continue;
                 throw denied;

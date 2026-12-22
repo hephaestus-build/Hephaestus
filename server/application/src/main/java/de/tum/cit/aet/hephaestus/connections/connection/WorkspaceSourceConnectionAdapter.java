@@ -18,9 +18,9 @@ import org.springframework.stereotype.Component;
 
 @Component
 class WorkspaceSourceConnectionAdapter implements WorkspaceSourceConnection {
-    /** A connection that syncs now, or syncs again once its setup ends or it is resumed. */
+    /** A connection that syncs now, or syncs once its setup ends. */
     private static final Set<IntegrationState> SYNCING_STATES =
-            Set.of(IntegrationState.PENDING, IntegrationState.ACTIVE, IntegrationState.SUSPENDED);
+            Set.of(IntegrationState.PENDING, IntegrationState.ACTIVE);
 
     private final ConnectionService connections;
     private final IdentityProviderLookup identityProviders;

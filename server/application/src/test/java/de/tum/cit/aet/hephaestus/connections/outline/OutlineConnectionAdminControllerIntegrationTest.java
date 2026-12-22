@@ -11,8 +11,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAudit;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAuditRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -39,13 +37,12 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
@@ -88,7 +85,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     private ConnectionService connectionService;
 
     @Autowired
-    private ConnectionAuditRepository connectionAuditRepository;
+    private JdbcTemplate jdbc;
 
     private Workspace workspace;
 
@@ -156,16 +153,8 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         lenient()
                 .when(outlineApiClient.validateToken(SERVER_URL, "outline-new-token"))
                 .thenReturn(new OutlineIdentity("team-1", "Acme", "user-1"));
-        lenient()
-                .when(outlineApiClient.describeToken(SERVER_URL, "outline-new-token"))
-                .thenReturn(Optional.empty());
 
-        replaceRequest("outline-new-token")
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.accepted")
-                .isEqualTo(true);
+        replaceRequest("outline-new-token").expectStatus().isNoContent().expectBody(Void.class);
 
         assertThat(connectionService.findActiveBearerToken(workspace.getId(), IntegrationKind.OUTLINE))
                 .map(BearerToken::token)
@@ -173,10 +162,12 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         Connection stored = connectionRepository.findById(connection.getId()).orElseThrow();
         assertThat(stored.getConfig())
                 .isEqualTo(new ConnectionConfig.OutlineConfig(SERVER_URL, "subscription-1", "route-1", Set.of()));
-        assertThat(connectionAuditRepository.findByWorkspaceIdAndConnectionIdOrderByOccurredAtDesc(
-                        workspace.getId(), connection.getId()))
-                .extracting(ConnectionAudit::getEventType)
-                .contains("REPLACE_CREDENTIALS");
+        assertThat(jdbc.queryForList(
+                        "SELECT new_value::json ->> 'providerKind' FROM config_audit_event"
+                                + " WHERE workspace_id = ? AND entity_type = 'WORKSPACE_TOKEN'",
+                        String.class,
+                        workspace.getId()))
+                .containsExactly("OUTLINE");
     }
 
     @Test
@@ -189,7 +180,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
 
         replaceRequest("outline-foreign-token")
                 .expectStatus()
-                .isBadRequest()
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
                 .expectBody()
                 .jsonPath("$.detail")
                 .isEqualTo("This key belongs to another Outline team. Use a key of the connected team.");
@@ -212,18 +203,10 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 .contains("outline-token");
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IntegrationState.class,
-            names = {"ACTIVE", "SUSPENDED"})
+    @Test
     @WithAdminUser
-    void shouldRefuseAnotherTeamWhileTheWorkspaceHoldsAConnection(IntegrationState held) {
+    void shouldRefuseAnotherTeamWhileTheWorkspaceHoldsAConnection() {
         ensureAdminMembership(workspace);
-        if (held == IntegrationState.SUSPENDED) {
-            var suspended = connectionRepository.findById(connection.getId()).orElseThrow();
-            ConnectionFixtures.reachState(suspended, held);
-            connectionRepository.saveAndFlush(suspended);
-        }
         acceptTeam("team-2");
 
         connectRequest("team-2")
@@ -236,7 +219,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
 
         assertThat(connectionRepository.findByWorkspaceId(workspace.getId()))
                 .extracting(Connection::getInstanceKey, Connection::getState)
-                .containsExactly(tuple("team-1", held));
+                .containsExactly(tuple("team-1", IntegrationState.ACTIVE));
     }
 
     /** The row of a former team is written again, not inserted, so the index answers at a later write. */
@@ -268,7 +251,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         disconnect();
         acceptTeam("team-2");
 
-        connectRequest("team-2").expectStatus().isOk().expectBody(Void.class);
+        connectRequest("team-2").expectStatus().isCreated().expectBody(Void.class);
 
         assertThat(connectionRepository.findByWorkspaceId(workspace.getId()))
                 .extracting(Connection::getInstanceKey, Connection::getState)
@@ -302,7 +285,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
             answers = List.of(second.get(60, TimeUnit.SECONDS), third.get(60, TimeUnit.SECONDS));
         }
 
-        assertThat(answers).containsExactlyInAnyOrder(HttpStatus.OK, HttpStatus.CONFLICT);
+        assertThat(answers).containsExactlyInAnyOrder(HttpStatus.CREATED, HttpStatus.CONFLICT);
         assertThat(connectionRepository.findByWorkspaceId(workspace.getId()))
                 .filteredOn(row -> row.getState() != IntegrationState.UNINSTALLED)
                 .singleElement()
@@ -364,15 +347,17 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 .uri("/workspaces/{slug}/connections", workspace.getWorkspaceSlug())
                 .headers(headers)
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of(
-                        "kind", "OUTLINE", "userInput", Map.of("server_url", SERVER_URL, "token", team + "-key")))
+                .bodyValue(Map.of("kind", "OUTLINE", "serverUrl", SERVER_URL, "token", team + "-key"))
                 .exchange();
     }
 
     private WebTestClient.ResponseSpec replaceRequest(String token) {
         return webTestClient
                 .put()
-                .uri("/workspaces/{slug}/connections/outline/token", workspace.getWorkspaceSlug())
+                .uri(
+                        "/workspaces/{slug}/connections/{connectionId}/token",
+                        workspace.getWorkspaceSlug(),
+                        connection.getId())
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(Map.of("token", token))

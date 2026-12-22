@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.context;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextPaths;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
@@ -284,7 +285,7 @@ public class MergeReadinessContentSource implements ContentSource {
     private ObjectNode describe(
             long workspaceId, ScmConversationWorkQuery.Actors actors, PullRequest pr, boolean change) {
         // Only a whole provider read can establish what is absent from a discussion.
-        var kind = pr.getProvider().kind();
+        var kind = Objects.requireNonNull(actors.kind());
         boolean notReadWhole =
                 ScmDiscussionSource.limitation(kind, pr.getDiscussionReadWhole(), pr.getDiscussionUnstoredNotes())
                         != null;
@@ -325,11 +326,14 @@ public class MergeReadinessContentSource implements ContentSource {
         Instant checkedAt = pr.getHeadCheckObservedAt();
         node.put("checksObservedAt", checkedAt == null ? "UNKNOWN" : checkedAt.toString());
         if (change) {
-            putChange(node, pr);
+            putChange(node, pr, kind);
         }
 
         List<PullRequestReview> recent = reviewRepository.findRecentByPullRequestIdWithAuthor(
-                pr.getId(), Set.of(PullRequestReview.State.PENDING), PageRequest.of(0, MAX_REVIEWS_READ));
+                pr.getId(),
+                kind == IntegrationKind.GITLAB,
+                Set.of(PullRequestReview.State.PENDING),
+                PageRequest.of(0, MAX_REVIEWS_READ));
         ArrayNode reviews = node.putArray("latestReviews");
         Set<Long> seen = new HashSet<>();
         boolean reviewsCut = recent.size() == MAX_REVIEWS_READ;
@@ -504,7 +508,7 @@ public class MergeReadinessContentSource implements ContentSource {
      * says whether the list can be whole; an absent file is never inferred. Sums per file over the commits, not the
      * provider's diff, and no code.
      */
-    private void putChange(ObjectNode node, PullRequest pr) {
+    private void putChange(ObjectNode node, PullRequest pr, IntegrationKind kind) {
         RecentAuthoredWorkContentSource.putRepository(node, pr);
         node.put("baseRef", pr.getBaseRefName());
         node.put("headRef", pr.getHeadRefName());
@@ -519,7 +523,8 @@ public class MergeReadinessContentSource implements ContentSource {
                     entry.put("login", request.getUser().getLogin());
                     entry.put(
                             "awaitingVerdict",
-                            awaiting.contains(request.getUser().getId()));
+                            (kind != IntegrationKind.GITLAB && request.getReviewState() == null)
+                                    || awaiting.contains(request.getUser().getId()));
                     RequestedReviewer.ReviewState state = request.getReviewState();
                     if (state != null) {
                         entry.put("reviewState", state.name());

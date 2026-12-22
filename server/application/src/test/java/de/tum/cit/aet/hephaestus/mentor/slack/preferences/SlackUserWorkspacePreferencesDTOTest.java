@@ -10,7 +10,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class SlackUserWorkspacePreferencesDTOTest extends BaseUnitTest {
 
     @ParameterizedTest
-    @ValueSource(strings = {"paused", "slackAccountConnected"})
+    @ValueSource(strings = "slackAccountConnected")
     void shouldMarkTheFlagRequiredSoTheGeneratedClientsTypeItAsABoolean(String flag) throws NoSuchFieldException {
         Schema schema =
                 SlackUserWorkspacePreferencesDTO.class.getDeclaredField(flag).getAnnotation(Schema.class);

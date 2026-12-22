@@ -10,7 +10,9 @@ import {
 } from "@/areas/connections/admin/integrations/sync-format";
 import { WorkspaceIntegrationCardHeading } from "@/areas/connections/admin/integrations/WorkspaceIntegrationCardHeading";
 import { WorkspaceIntegrationNotEnabled } from "@/areas/connections/admin/integrations/WorkspaceIntegrationNotEnabled";
+import type { DisconnectTarget } from "@/areas/connections/lib/disconnect-target";
 import { RelativeTime } from "@/components/common/RelativeTime";
+import { definitionFor } from "@/components/common/status-def";
 import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import { useNow } from "@/components/common/use-now";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -40,8 +42,8 @@ export interface OutlineConnectInput {
 export interface OutlineConnectCardProps {
 	connected: boolean;
 	/**
-	 * The connection's lifecycle state. Typed to the wire union rather than `string` so the copy for
-	 * each state is a lookup the compiler checks, instead of whatever `toLowerCase()` happens to emit.
+	 * The connection's lifecycle state, shown through `CONNECTION_STATE_LABEL`. A newer server can name a
+	 * state that this build does not know: the card then says that the status is unknown.
 	 */
 	connectionState?: ConnectionState;
 	connectionLabel?: string;
@@ -53,7 +55,9 @@ export interface OutlineConnectCardProps {
 	/** This instance has not enabled Outline, so the card offers no connect form and says so instead. */
 	notEnabled?: boolean;
 	onConnect: (input: OutlineConnectInput) => void;
-	onDisconnect: () => void;
+	/** Absent while there is nothing to disconnect. */
+	disconnectTarget?: DisconnectTarget;
+	onDisconnect: (target: DisconnectTarget) => void;
 	replaceTokenPending?: boolean;
 	/** Why the last key replacement failed, in the server's words. */
 	replaceTokenError?: string;
@@ -95,6 +99,7 @@ export function OutlineConnectCard({
 	errorMessage,
 	notEnabled = false,
 	onConnect,
+	disconnectTarget,
 	onDisconnect,
 	replaceTokenPending = false,
 	replaceTokenError,
@@ -103,7 +108,11 @@ export function OutlineConnectCard({
 	const [serverUrl, setServerUrl] = useState("");
 	const [token, setToken] = useState("");
 	const isConnectionActive = connectionState === "ACTIVE";
-	const [disconnectOpen, setDisconnectOpen] = useState(false);
+	const stateLabel =
+		connectionState === undefined
+			? "connected"
+			: definitionFor(CONNECTION_STATE_LABEL, connectionState, "status unknown");
+	const [confirming, setConfirming] = useState<DisconnectTarget>();
 	const keepFocusOnPage = useFocusOnLeave(OUTLINE_HEADING_ID);
 
 	const serverUrlInvalid = serverUrl.length > 0 && !HTTPS_URL.test(serverUrl.trim());
@@ -138,7 +147,7 @@ export function OutlineConnectCard({
 									<CircleAlertIcon className="size-4 text-muted-foreground" aria-hidden />
 								)}
 								<span>
-									Outline {connectionState ? CONNECTION_STATE_LABEL[connectionState] : "connected"}
+									Outline {stateLabel}
 									{hasText(connectionLabel) ? ` · ${connectionLabel}` : ""}
 								</span>
 							</div>
@@ -157,7 +166,7 @@ export function OutlineConnectCard({
 							) : (
 								// The server stores a key only on an active connection.
 								<p className="text-sm text-muted-foreground">
-									To replace the API key, resume the Outline connection first.
+									You can replace the API key only while the Outline connection is active.
 								</p>
 							)}
 						</>
@@ -218,7 +227,7 @@ export function OutlineConnectCard({
 						))}
 				</CardContent>
 
-				{connected && (
+				{disconnectTarget && (
 					// Disconnect is a destructive lifecycle action, so it stands alone in its own footer —
 					// never on the same row as Sync-now, which lives in the header above.
 					<CardFooter className="justify-end">
@@ -226,7 +235,7 @@ export function OutlineConnectCard({
 							ref={keepFocusOnPage}
 							variant="destructive-outline"
 							size="sm"
-							onClick={() => setDisconnectOpen(true)}
+							onClick={() => setConfirming(disconnectTarget)}
 							pending={disconnectPending}
 						>
 							{disconnectPending ? "Disconnecting…" : "Disconnect Outline…"}
@@ -235,7 +244,14 @@ export function OutlineConnectCard({
 				)}
 			</Card>
 
-			<AlertDialog open={disconnectOpen} onOpenChange={setDisconnectOpen}>
+			<AlertDialog
+				open={confirming !== undefined}
+				onOpenChange={(open) => {
+					if (!open) {
+						setConfirming(undefined);
+					}
+				}}
+			>
 				<AlertDialogContent>
 					<AlertDialogHeader>
 						<AlertDialogTitle>Disconnect Outline?</AlertDialogTitle>
@@ -252,8 +268,10 @@ export function OutlineConnectCard({
 							variant="destructive"
 							pending={disconnectPending}
 							onClick={() => {
-								setDisconnectOpen(false);
-								onDisconnect();
+								setConfirming(undefined);
+								if (confirming) {
+									onDisconnect(confirming);
+								}
 							}}
 						>
 							{disconnectPending ? "Disconnecting…" : "Disconnect Outline"}

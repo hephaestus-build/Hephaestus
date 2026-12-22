@@ -52,7 +52,7 @@ public class GitLabWorkspaceLinkService {
     @Transactional(readOnly = true)
     public boolean mayWriteRepository(long scopeId, Repository repository) {
         String path = repository.getNameWithOwner();
-        Long providerId = repository.getProvider().getId();
+        Long providerId = repository.getProviderId();
         if (path == null || providerId == null || !monitors(scopeId, repository)) {
             return false;
         }
@@ -112,7 +112,7 @@ public class GitLabWorkspaceLinkService {
     }
 
     private boolean ownsGroup(long scopeId, Organization organization) {
-        Long providerId = organization.getProvider().getId();
+        Long providerId = organization.getProviderId();
         if (providerId == null || !Optional.of(providerId).equals(actorSelector.connectedProviderId(scopeId))) {
             return false;
         }

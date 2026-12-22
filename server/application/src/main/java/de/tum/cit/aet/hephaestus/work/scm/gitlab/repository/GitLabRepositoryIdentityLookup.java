@@ -3,8 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.repository;
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants.extractNumericId;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.RepositoryIdentityLookup;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryOriginNotSupportedException;
@@ -18,7 +17,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
 public class GitLabRepositoryIdentityLookup implements RepositoryIdentityLookup {
     private final GitLabProjectSyncService projects;
-    private final ConnectionService connections;
+    private final SourceCredentials connections;
     private final GitLabTokenService tokens;
 
     @Override
@@ -36,12 +35,7 @@ public class GitLabRepositoryIdentityLookup implements RepositoryIdentityLookup 
     @Override
     public Optional<RepositoryIdentity> resolve(long workspaceId, String fullPath) {
         var connection = connections
-                .findActiveBearerConnection(
-                        workspaceId,
-                        IntegrationKind.GITLAB,
-                        config -> config instanceof ConnectionConfig.GitLabConfig gitLab
-                                ? tokens.serverUrlOf(gitLab.serverUrl())
-                                : null)
+                .findActiveBearerConnection(workspaceId, IntegrationKind.GITLAB, tokens::serverUrlOf)
                 .orElse(null);
         if (connection == null || connection.bearer().token().isBlank()) return Optional.empty();
         var bearer = connection.bearer();

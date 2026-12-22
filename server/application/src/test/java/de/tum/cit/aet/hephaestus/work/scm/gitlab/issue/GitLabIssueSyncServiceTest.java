@@ -89,11 +89,7 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
                 issueProcessor,
                 noteSyncService,
                 new GitLabProperties(
-                        "https://gitlab.lrz.de",
-                        Duration.ofSeconds(30),
-                        Duration.ofSeconds(60),
-                        Duration.ZERO,
-                        Duration.ofMinutes(5)),
+                        "https://gitlab.lrz.de", Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ZERO),
                 projectAdmission);
         when(graphQlClientProvider.forScope(SCOPE_ID)).thenReturn(client);
         when(graphQlClientProvider.getRateLimitRemaining(SCOPE_ID)).thenReturn(100);

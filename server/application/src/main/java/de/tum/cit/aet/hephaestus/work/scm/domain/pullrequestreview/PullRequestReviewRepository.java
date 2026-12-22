@@ -54,7 +54,7 @@ public interface PullRequestReviewRepository extends JpaRepository<PullRequestRe
         SELECT prr FROM PullRequestReview prr LEFT JOIN FETCH prr.author
         WHERE prr.pullRequest.id = :pullRequestId AND prr.state NOT IN :excludedStates
         ORDER BY CASE WHEN
-            prr.provider.type = de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType.GITLAB
+            :gitLab = true
             AND prr.state = de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview$State.APPROVED
             AND prr.isDismissed = false
             THEN 0 ELSE 1 END,
@@ -62,6 +62,7 @@ public interface PullRequestReviewRepository extends JpaRepository<PullRequestRe
         """)
     List<PullRequestReview> findRecentByPullRequestIdWithAuthor(
             @Param("pullRequestId") Long pullRequestId,
+            @Param("gitLab") boolean gitLab,
             @Param("excludedStates") Collection<PullRequestReview.State> excludedStates,
             Pageable pageable);
 
@@ -71,7 +72,7 @@ public interface PullRequestReviewRepository extends JpaRepository<PullRequestRe
      */
     @Query("""
         SELECT prr.id FROM PullRequestReview prr
-        WHERE prr.id IN :ids AND prr.author IS NULL AND prr.provider.id IN :providers
+        WHERE prr.id IN :ids AND prr.author IS NULL AND prr.providerId IN :providers
         """)
     List<Long> findAuthorlessIds(@Param("ids") Collection<Long> ids, @Param("providers") Collection<Long> providers);
 

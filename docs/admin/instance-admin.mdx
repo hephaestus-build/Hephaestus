@@ -310,7 +310,12 @@ Include only information you can share with them.
 When a connection ends, Hephaestus removes what it created at the provider.
 That is a GitHub App installation, a GitLab group webhook or project webhook, a Slack bot token, or an Outline webhook subscription.
 If Hephaestus cannot be sure that a removal finished, it blocks the old resource, so that a new connection cannot use it.
-Workspace admins see the blocks on their integration page, and only instance admins can release them.
+Workspace admins see the blocks of their connections on the integration page, and only instance admins can release them.
+
+A workspace can also connect Slack while it has no active Slack connection: for the first time, or again after a disconnect.
+If Slack's answer then stays unclear, the block belongs to no connection.
+That block appears only under **Instance administration → Provider removals**, and no workspace audit log records its release.
+The server log names the workspace of the block in the line that starts with `Started a first Slack authorization`.
 
 A workspace removal sends these removals before it erases the credentials, for up to 30 seconds. A removal in progress then finishes.
 A GitHub uninstall only closes the workspace that uses the installation. It removes no Slack or Outline resource.
@@ -323,7 +328,7 @@ A removal that is not complete keeps its block. Its credential is gone, so its r
 4. Select **I confirmed that the old resource is gone and its removal is complete.**
 5. Select **Release block**.
 
-The audit log of each workspace that used the resource records the release.
+If the block belongs to a connection, the audit log of each workspace that used the resource records the release.
 Releasing does not restore erased work. Start the connection again afterwards.
 For Slack, release a waiting token removal before the block of its bot user.
 A block stays under **Instance administration → Provider removals** after its connection or workspace is deleted.

@@ -2,11 +2,9 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.connect;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.GitLabWorkspaceInstance;
+import de.tum.cit.aet.hephaestus.connections.connection.GitLabInstance;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -14,6 +12,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabPreflightServic
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import java.util.Map;
+import java.util.Objects;
 import org.springframework.stereotype.Component;
 
 /**
@@ -35,19 +34,19 @@ import org.springframework.stereotype.Component;
 public class GitLabConnectionStrategy implements ConnectionStrategy {
 
     private final ScmWorkspaceContentEraser contentEraser;
-    private final ConnectionQueries connections;
+    private final ConnectionSources sources;
     private final WorkspaceProviderAccounts providerAccounts;
-    private final GitLabWorkspaceInstance instance;
+    private final GitLabInstance instance;
     private final GitLabPreflightService preflight;
 
     public GitLabConnectionStrategy(
             ScmWorkspaceContentEraser contentEraser,
-            ConnectionQueries connections,
+            ConnectionSources sources,
             WorkspaceProviderAccounts providerAccounts,
-            GitLabWorkspaceInstance instance,
+            GitLabInstance instance,
             GitLabPreflightService preflight) {
         this.contentEraser = contentEraser;
-        this.connections = connections;
+        this.sources = sources;
         this.providerAccounts = providerAccounts;
         this.instance = instance;
         this.preflight = preflight;
@@ -60,39 +59,20 @@ public class GitLabConnectionStrategy implements ConnectionStrategy {
 
     @Override
     public ConnectInitiation.ReconnectSource initiate(InitiateRequest request) {
-        String token = request.userInput().get("personalAccessToken");
-        if (token == null || token.isBlank()) {
-            throw new InvalidInputException("Enter a personal access token to reconnect GitLab.");
-        }
+        String token = Objects.requireNonNull(request.token());
         String serverUrl = instance.require(null);
-        var previous = connections
-                .findReferenced(new IntegrationRef(IntegrationKind.GITLAB, request.workspaceId(), serverUrl))
-                .filter(connection -> connection.state() == IntegrationState.UNINSTALLED)
+        long previousGroup = sources.findDisconnectedGitLabGroup(request.workspaceId(), serverUrl)
                 .orElseThrow(
                         () -> new InvalidInputException(
                                 "This workspace has no disconnected GitLab connection. Create a GitLab workspace to connect one."));
-        var config = groupConfig(previous.config());
         var account = providerAccounts
                 .providerAccount(request.workspaceId())
                 .orElseThrow(() -> new InvalidInputException("This workspace no longer exists."));
         long groupId = preflight.resolveAccountId(token, serverUrl, account.accountLogin());
-        if (groupId != config.gitlabGroupId()) {
+        if (groupId != previousGroup) {
             throw new InvalidInputException("The GitLab group has changed. Create a workspace for the new group.");
         }
-        return new ConnectInitiation.ReconnectSource(
-                new BearerToken(token, null), serverUrl, GitLabConnectionStrategy::reconnectConfig);
-    }
-
-    /** The new token has no health history and must not take over a group hook pending removal. */
-    public static ConnectionConfig.GitLabConfig reconnectConfig(ConnectionConfig current) {
-        return groupConfig(current).withTokenMetadata(null).withGitlabWebhookId(null);
-    }
-
-    private static ConnectionConfig.GitLabConfig groupConfig(ConnectionConfig current) {
-        if (!(current instanceof ConnectionConfig.GitLabConfig gitlab)) {
-            throw new IllegalStateException("The disconnected GitLab connection has no group configuration.");
-        }
-        return gitlab;
+        return new ConnectInitiation.ReconnectSource(new BearerToken(token, null), serverUrl);
     }
 
     @Override

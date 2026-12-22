@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.OrganizationScope;
-import java.util.Objects;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,7 +34,6 @@ public class WorkspaceTeamScopeResolver {
         if (login == null) return Optional.empty();
         return organizations
                 .find(scope.organizationId())
-                .map(organization -> new WorkspaceTeamScope(
-                        login, Objects.requireNonNull(organization.getProvider().getId())));
+                .map(organization -> new WorkspaceTeamScope(login, organization.getProviderId()));
     }
 }

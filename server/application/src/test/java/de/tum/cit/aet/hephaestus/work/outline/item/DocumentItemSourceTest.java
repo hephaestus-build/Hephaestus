@@ -10,12 +10,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
+import de.tum.cit.aet.hephaestus.connections.connection.OutlineSource;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
@@ -34,7 +30,6 @@ import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -50,13 +45,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
 
 class DocumentItemSourceTest extends BaseUnitTest {
     private final OutlineDocumentRepository documents = mock(OutlineDocumentRepository.class);
     private final OutlineDocumentProjector projection = mock(OutlineDocumentProjector.class);
-    private final ConnectionService connections = mock(ConnectionService.class);
+    private final ConnectionSources connections = mock(ConnectionSources.class);
     private final OutlineDocumentPermission permission = mock(OutlineDocumentPermission.class);
     private final ItemRef item = new ItemRef(7L, 41L, DocumentEvents.DOCUMENT, 19L, null, null);
     private final OutlineDocument document = new OutlineDocument();
@@ -74,16 +68,9 @@ class DocumentItemSourceTest extends BaseUnitTest {
     }
 
     private void readyDocument() {
-        var workspace = new Workspace();
-        workspace.setId(7L);
-        var connection = new Connection(
-                workspace,
-                IntegrationKind.OUTLINE,
-                "team-a",
-                new ConnectionConfig.OutlineConfig("https://wiki.example.com", null, null, Set.of()));
-        ReflectionTestUtils.setField(connection, "id", 21L);
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
-        when(connections.findInWorkspace(7L, 21L)).thenReturn(Optional.of(connection));
+        String url = "https://wiki.example.com";
+        var connection = new OutlineSource(21L, 7L, true, url, url, "team-a", false);
+        when(connections.findOutline(7L, 21L)).thenReturn(Optional.of(connection));
         document.setId(19L);
         document.setWorkspaceId(7L);
         document.setConnectionId(21L);
@@ -183,7 +170,7 @@ class DocumentItemSourceTest extends BaseUnitTest {
     @Test
     void shouldSayADocumentOfADisconnectedOutlineIsNotVisible() {
         readyDocument();
-        when(connections.findInWorkspace(7L, 21L)).thenReturn(Optional.empty());
+        when(connections.findOutline(7L, 21L)).thenReturn(Optional.empty());
         assertCode(item, ItemCaptureCode.ITEM_NOT_VISIBLE);
     }
 

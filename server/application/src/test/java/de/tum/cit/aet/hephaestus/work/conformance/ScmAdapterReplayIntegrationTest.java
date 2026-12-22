@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationMessageDispatcher;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
@@ -166,7 +166,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                             WorkspaceTestFixtures.gitLabPatWorkspace(OWNER),
                             gitLabProperties.defaultServerUrl());
             var project = new Repository();
-            project.setProvider(provider);
+            project.setProviderId(Objects.requireNonNull(provider.getId()));
             project.setNativeId(702L);
             project.setName("sample");
             project.setNameWithOwner(PROJECT);
@@ -285,7 +285,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                     if (kind == IntegrationKind.GITLAB) {
                         new GitLabRouteTestFixtures.Deliveries(
                                         connections,
-                                        context.getBean(ConnectionService.class),
+                                        context.getBean(ConnectionSettings.class),
                                         context.getBean(GitLabProjectAdmission.class),
                                         mapper,
                                         transactions,

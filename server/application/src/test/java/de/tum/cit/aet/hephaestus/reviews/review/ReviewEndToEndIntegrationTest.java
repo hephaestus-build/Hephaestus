@@ -1425,7 +1425,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private Work work(IdentityProviderType type) {
         var provider = type == IdentityProviderType.GITHUB ? ensureGitHubProvider() : ensureGitLabProvider();
         User persisted = persistUser("review-end-to-end-" + UUID.randomUUID());
-        persisted.setProvider(provider);
+        persisted.setProviderId(Objects.requireNonNull(provider.getId()));
         User developer = users.saveAndFlush(persisted);
         Workspace workspace = workspace(developer, provider);
         Repository repository = repository(workspace, provider);
@@ -1593,7 +1593,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private Repository repository(Workspace workspace, IdentityProvider provider) {
         var repository = new Repository();
         repository.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName("quiet");
         repository.setNameWithOwner(workspace.getAccountLogin() + "/quiet");
         repository.setHtmlUrl(provider.getServerUrl() + "/" + workspace.getAccountLogin() + "/quiet");
@@ -1608,7 +1608,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private PullRequest pullRequest(Repository repository, User author) {
         var issue = new Issue();
         issue.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        issue.setProvider(repository.getProvider());
+        issue.setProviderId(repository.getProviderId());
         issue.setRepository(repository);
         issue.setNumber(31);
         issue.setTitle("A linked issue");
@@ -1621,7 +1621,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         issue = issues.saveAndFlush(issue);
         var pull = new PullRequest();
         pull.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        pull.setProvider(repository.getProvider());
+        pull.setProviderId(repository.getProviderId());
         pull.setRepository(repository);
         pull.setNumber(32);
         pull.setTitle("A quiet change");
@@ -1648,7 +1648,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 VALUES (?,?,?,?,?,'MEMBER',?,?)
                 """,
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
-                pull.getProvider().getId(),
+                pull.getProviderId(),
                 pull.getId(),
                 body,
                 pull.getHtmlUrl() + "#" + UUID.randomUUID(),

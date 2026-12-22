@@ -1,14 +1,9 @@
-import {
-	CircleAlertIcon,
-	CircleDashedIcon,
-	KeyRoundIcon,
-	PlugZapIcon,
-	WebhookOffIcon,
-} from "lucide-react";
+import { CircleDashedIcon, KeyRoundIcon, PlugZapIcon, WebhookOffIcon } from "lucide-react";
 import type * as React from "react";
 
 import type { ConnectionDetail } from "@/api/types.gen";
 import { DocLink } from "@/components/common/DocLink";
+import { definitionFor } from "@/components/common/status-def";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 
 import type { ConnectionState } from "./sync-format";
@@ -36,20 +31,13 @@ interface StateCopy {
  * ACTIVE is absent: the lookup returning `undefined` is what makes {@link WorkspaceConnectionStateNotice}
  * render nothing for the steady state.
  */
-const STATE_COPY: Partial<Record<ConnectionState, StateCopy>> = {
+const STATE_COPY: Readonly<Record<string, StateCopy>> = {
 	PENDING: {
 		icon: <CircleDashedIcon />,
 		title: "Finishing setup",
 		describe: (name) => `${name} is not live yet. Sync controls unlock once setup completes.`,
 		// Benign and self-resolving — no action is owed, so this must not shout.
 		variant: "default",
-	},
-	SUSPENDED: {
-		icon: <CircleAlertIcon />,
-		title: "Syncing is paused",
-		describe: (name) =>
-			`${name} was suspended by the provider, so nothing is syncing. Reconnect to resume.`,
-		variant: "warning",
 	},
 	UNINSTALLED: {
 		icon: <PlugZapIcon />,
@@ -87,8 +75,8 @@ export interface WorkspaceConnectionStateNoticeProps {
 
 /**
  * The one place a non-ACTIVE connection state is explained to an admin. Every integration renders it,
- * so a suspended Slack and a suspended Outline read identically. Severity tracks consequence:
- * SUSPENDED/UNINSTALLED mean sync is stopped, so they warn; PENDING resolves on its own and stays quiet.
+ * so a removed Slack and a removed Outline read identically. Severity tracks consequence:
+ * UNINSTALLED means sync is stopped, so it warns; PENDING resolves on its own and stays quiet.
  *
  * A credential the server's key cannot read is explained here too, on top of whatever state the
  * connection is in: it is the one condition that leaves a connection ACTIVE while everything that
@@ -106,7 +94,10 @@ export function WorkspaceConnectionStateNotice({
 	displayName,
 	className,
 }: WorkspaceConnectionStateNoticeProps) {
-	const copy = connectionState ? STATE_COPY[connectionState] : undefined;
+	const copy =
+		connectionState === undefined
+			? undefined
+			: definitionFor(STATE_COPY, connectionState, undefined);
 	return (
 		<AlertRegion className={className}>
 			{credentialsUnreadableSince && (

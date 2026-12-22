@@ -68,6 +68,7 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -259,7 +260,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
 
         var repository = new Repository();
         repository.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        repository.setProvider(github);
+        repository.setProviderId(Objects.requireNonNull(github.getId()));
         repository.setName("scanned");
         repository.setNameWithOwner(workspace.getAccountLogin() + "/scanned");
         repository.setHtmlUrl(github.getServerUrl() + "/" + repository.getNameWithOwner());

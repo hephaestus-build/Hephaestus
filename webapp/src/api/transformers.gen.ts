@@ -49,6 +49,7 @@ import type {
 	ClearOwnFeedbackResponseResponse,
 	CompareTeamReviewResponse,
 	CreateCheckInResponse,
+	CreateConnectionResponse,
 	CreateFeedbackDecisionResponse,
 	CreateHostPairingResponse,
 	CreatePracticeGroupResponse,
@@ -205,7 +206,6 @@ import type {
 	RemoveLabelFromTeamResponse,
 	RemoveResultMarkResponse,
 	ReorderPracticeGroupsResponse,
-	ReplaceOutlineTokenResponse,
 	ReplaceOwnFeedbackResponseResponse,
 	ReplayConsumerDeadLetterResponse,
 	ReplayInstallationDeadLetterResponse,
@@ -237,7 +237,6 @@ import type {
 	TriggerSyncJobResponse,
 	UpdateAccountAiChoiceResponse,
 	UpdateCheckInResponse,
-	UpdateConnectionStatusResponse,
 	UpdateConnectionSyncJobResponse,
 	UpdateConversationTurnStatusResponse,
 	UpdatedLaterCard,
@@ -252,7 +251,6 @@ import type {
 	UpdateSlackChannelConsentResponse,
 	UpdateSlackUserPreferencesResponse,
 	UpdateStatusResponse,
-	UpdateTokenResponse,
 	WithdrawnCard,
 	WithheldCard,
 	WithheldScanReportItem,
@@ -1733,20 +1731,38 @@ export const listWorkspaceConfigAuditEventsResponseTransformer = async (
 };
 
 const connectionSummarySchemaResponseTransformer = (data: any) => {
-	if (data.createdAt) {
-		data.createdAt = new Date(data.createdAt);
-	}
+	data.createdAt = new Date(data.createdAt);
 	if (data.credentialsUnreadableSince) {
 		data.credentialsUnreadableSince = new Date(data.credentialsUnreadableSince);
 	}
-	if (data.updatedAt) {
-		data.updatedAt = new Date(data.updatedAt);
-	}
+	data.updatedAt = new Date(data.updatedAt);
 	return data;
 };
 
 export const listResponseTransformer = async (data: any): Promise<ListResponse> => {
 	data = data.map((item: any) => connectionSummarySchemaResponseTransformer(item));
+	return data;
+};
+
+const connectionNextActionSchemaResponseTransformer = (data: any) => {
+	data.expiresAt = new Date(data.expiresAt);
+	return data;
+};
+
+const createConnectionResultSchemaResponseTransformer = (data: any) => {
+	if (data.connection) {
+		data.connection = connectionSummarySchemaResponseTransformer(data.connection);
+	}
+	if (data.nextAction) {
+		data.nextAction = connectionNextActionSchemaResponseTransformer(data.nextAction);
+	}
+	return data;
+};
+
+export const createConnectionResponseTransformer = async (
+	data: any,
+): Promise<CreateConnectionResponse> => {
+	data = createConnectionResultSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -1777,13 +1793,6 @@ const outlineTokenStatusSchemaResponseTransformer = (data: any) => {
 export const getOutlineTokenStatusResponseTransformer = async (
 	data: any,
 ): Promise<GetOutlineTokenStatusResponse> => {
-	data = outlineTokenStatusSchemaResponseTransformer(data);
-	return data;
-};
-
-export const replaceOutlineTokenResponseTransformer = async (
-	data: any,
-): Promise<ReplaceOutlineTokenResponse> => {
 	data = outlineTokenStatusSchemaResponseTransformer(data);
 	return data;
 };
@@ -1898,9 +1907,7 @@ export const listConnectionSyncResourcesResponseTransformer = async (
 };
 
 const connectionDetailSchemaResponseTransformer = (data: any) => {
-	if (data.createdAt) {
-		data.createdAt = new Date(data.createdAt);
-	}
+	data.createdAt = new Date(data.createdAt);
 	if (data.credentialsUnreadableSince) {
 		data.credentialsUnreadableSince = new Date(data.credentialsUnreadableSince);
 	}
@@ -1910,21 +1917,12 @@ const connectionDetailSchemaResponseTransformer = (data: any) => {
 	if (data.tokenExpiryCheckedAt) {
 		data.tokenExpiryCheckedAt = new Date(data.tokenExpiryCheckedAt);
 	}
-	if (data.updatedAt) {
-		data.updatedAt = new Date(data.updatedAt);
-	}
+	data.updatedAt = new Date(data.updatedAt);
 	return data;
 };
 
 export const readResponseTransformer = async (data: any): Promise<ReadResponse> => {
 	data = connectionDetailSchemaResponseTransformer(data);
-	return data;
-};
-
-export const updateConnectionStatusResponseTransformer = async (
-	data: any,
-): Promise<UpdateConnectionStatusResponse> => {
-	data = connectionSummarySchemaResponseTransformer(data);
 	return data;
 };
 
@@ -4802,10 +4800,5 @@ export const addLabelToTeamResponseTransformer = async (
 	data: any,
 ): Promise<AddLabelToTeamResponse> => {
 	data = teamInfoSchemaResponseTransformer(data);
-	return data;
-};
-
-export const updateTokenResponseTransformer = async (data: any): Promise<UpdateTokenResponse> => {
-	data = workspaceSchemaResponseTransformer(data);
 	return data;
 };

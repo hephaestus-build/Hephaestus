@@ -67,7 +67,7 @@ public class GitHubHeadCheckRunsReread {
                     && !runs.finished()
                     && runs.observedAt().isAfter(since)) heads.add(runs.sha());
         }
-        var context = ProcessingContext.forSync(scopeId, repository);
+        var context = ProcessingContext.forSync(scopeId, repository, IdentityProviderType.GITHUB);
         for (String sha : heads) {
             checkRuns
                     .read(scopeId, nameWithOwner, sha)

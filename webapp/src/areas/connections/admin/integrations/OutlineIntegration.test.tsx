@@ -85,6 +85,7 @@ const activeOutlineConnection = {
 	state: "ACTIVE",
 	family: "DOCUMENTATION",
 	displayName: "Acme Wiki",
+	etag: '"1"',
 };
 
 const engineering = {
@@ -193,7 +194,7 @@ describe("Outline integration — connect happy path", () => {
 			http.post("*/workspaces/demo/connections", async ({ request }) => {
 				connectBody = await request.json();
 				connections = [activeOutlineConnection];
-				return HttpResponse.json({ connectionId: activeOutlineConnection.id, mode: "LINKED" });
+				return HttpResponse.json({ connection: activeOutlineConnection }, { status: 201 });
 			}),
 			http.get("*/workspaces/demo/connections/7/sync", () =>
 				HttpResponse.json({
@@ -234,10 +235,8 @@ describe("Outline integration — connect happy path", () => {
 		await waitFor(() =>
 			expect(connectBody).toStrictEqual({
 				kind: "OUTLINE",
-				userInput: {
-					server_url: "https://wiki.acme.dev",
-					token: "ol_api_secret",
-				},
+				serverUrl: "https://wiki.acme.dev",
+				token: "ol_api_secret",
 			}),
 		);
 
@@ -464,9 +463,9 @@ describe("Outline integration — token lifecycle", () => {
 		const collectionsRef = { current: [engineering] as unknown[] };
 		useConnectedHandlers(collectionsRef);
 		const replaced: unknown[] = [];
-		const statusChanges: unknown[] = [];
+		let disconnects = 0;
 		server.use(
-			http.put("*/workspaces/demo/connections/outline/token", async ({ request }) => {
+			http.put("*/workspaces/demo/connections/7/token", async ({ request }) => {
 				replaced.push(await request.json());
 				const replacedToken = { ...healthyToken, last4: "c0de" };
 				server.use(
@@ -474,11 +473,11 @@ describe("Outline integration — token lifecycle", () => {
 						HttpResponse.json(replacedToken),
 					),
 				);
-				return HttpResponse.json(replacedToken);
+				return new HttpResponse(null, { status: 204 });
 			}),
-			http.patch("*/workspaces/demo/connections/7/status", async ({ request }) => {
-				statusChanges.push(await request.json());
-				return HttpResponse.json(activeOutlineConnection);
+			http.delete("*/workspaces/demo/connections/7", () => {
+				disconnects += 1;
+				return new HttpResponse(null, { status: 204 });
 			}),
 		);
 
@@ -489,22 +488,53 @@ describe("Outline integration — token lifecycle", () => {
 
 		await screen.findByText(/…c0de/u);
 		expect(replaced).toStrictEqual([{ token: "ol_api_new" }]);
-		expect(statusChanges).toStrictEqual([]);
+		expect(disconnects).toBe(0);
 		expect(screen.getByLabelText<HTMLInputElement>("Replace API key").value).toBe("");
+	});
+
+	it("shows the answer about the new key when the first answer about the old one comes late", async () => {
+		useConnectedHandlers({ current: [engineering] as unknown[] });
+		const oldAnswer = deferred();
+		server.use(
+			http.get("*/workspaces/demo/connections/outline/token", async () => {
+				await oldAnswer.promise;
+				return HttpResponse.json(healthyToken);
+			}),
+			http.put("*/workspaces/demo/connections/7/token", () => {
+				server.use(
+					http.get("*/workspaces/demo/connections/outline/token", () =>
+						HttpResponse.json({ ...healthyToken, last4: "c0de" }),
+					),
+				);
+				return new HttpResponse(null, { status: 204 });
+			}),
+		);
+
+		renderContainer();
+
+		await userEvent.type(await screen.findByLabelText("Replace API key"), "ol_api_new");
+		await userEvent.click(screen.getByRole("button", { name: "Replace key" }));
+
+		await screen.findByText(/…c0de/u);
+		oldAnswer.resolve();
+		await waitFor(() =>
+			expect(screen.getByLabelText<HTMLInputElement>("Replace API key").value).toBe(""),
+		);
+		screen.getByText(/…c0de/u);
 	});
 
 	it("keeps the key it has and says why when the server refuses the new one", async () => {
 		const collectionsRef = { current: [engineering] as unknown[] };
 		useConnectedHandlers(collectionsRef);
 		server.use(
-			http.put("*/workspaces/demo/connections/outline/token", () =>
+			http.put("*/workspaces/demo/connections/7/token", () =>
 				HttpResponse.json(
 					{
-						title: "Bad Request",
-						status: 400,
+						title: "Unprocessable Content",
+						status: 422,
 						detail: "This key belongs to another Outline team. Use a key of the connected team.",
 					},
-					{ status: 400 },
+					{ status: 422 },
 				),
 			),
 		);

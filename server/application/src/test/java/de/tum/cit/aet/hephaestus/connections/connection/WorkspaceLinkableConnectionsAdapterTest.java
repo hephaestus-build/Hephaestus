@@ -33,7 +33,7 @@ class WorkspaceLinkableConnectionsAdapterTest extends BaseUnitTest {
                         new ConnectionView(
                                 8L,
                                 IntegrationKind.SLACK,
-                                IntegrationState.SUSPENDED,
+                                IntegrationState.UNINSTALLED,
                                 new ConnectionConfig.SlackConfig("T123", "Engineering", null, Set.of()),
                                 "ignored",
                                 "Team chat"),

@@ -629,9 +629,52 @@ export const zConfigurationRequirement = z.string();
  */
 export const zConfigurationStatus = z.string();
 
+/**
+ * Connect GitHub. The answer is an address where a GitHub owner installs the GitHub App.
+ */
+export const zConnectGitHubRequest = z.object({
+	kind: z.enum(["GITHUB"]),
+});
+
+/**
+ * Connect or reconnect an Outline team
+ */
+export const zConnectOutlineRequest = z.object({
+	kind: z.enum(["OUTLINE"]),
+	serverUrl: z.string().min(1),
+	token: z.string().min(1).max(512),
+});
+
+/**
+ * Connect a Slack workspace. The answer is an address where a Slack admin approves the app.
+ */
+export const zConnectSlackRequest = z.object({
+	kind: z.enum(["SLACK"]),
+});
+
 export const zConnectionConfigWebhookFailure = z.enum(["CONNECTION_ERROR", "HTTP_ERROR"]);
 
-export const zConnectionHealth = z.enum(["PENDING", "HEALTHY", "DEGRADED", "FAILED", "SUSPENDED"]);
+export const zConnectionHealth = z.enum([
+	"PENDING",
+	"HEALTHY",
+	"DEGRADED",
+	"FAILED",
+	"DISCONNECTED",
+]);
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export const zConnectionNextActionType = z.string();
+
+/**
+ * What an admin must do before the integration is connected
+ */
+export const zConnectionNextAction = z.object({
+	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	type: zConnectionNextActionType,
+	url: z.url(),
+});
 
 export const zConsentStatus = z.object({
 	completed: z.boolean(),
@@ -1986,34 +2029,6 @@ export const zInapplicabilityWarrant = z.object({
 	ruledOutBy: z.string().optional(),
 });
 
-/**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
-export const zInitiateConnectionResponseType = z.string();
-
-/**
- * Flat response for <code>POST /workspaces/{workspaceSlug</code>/connections}.
- *
- * <p>Two outcomes, distinguished by <code>type</code>:
- * <ul>
- * <li><code>REDIRECT</code> — OAuth / App-install flows (GitHub, Slack). <code>vendorUrl</code> is the
- * URL to bounce the browser to; the signed OAuth state is already embedded in it.</li>
- * <li><code>LINKED</code> — inline-credential flows (GitLab PAT). <code>connectionId</code> is the
- * newly-created Connection; no further round-trip is needed.</li>
- * </ul>
- *
- * <p>Deliberately a flat record (nullable per-variant fields) rather than a sealed
- * <code>oneOf</code> hierarchy: a discriminated union serialises to OpenAPI <code>oneOf +
- * discriminator</code>, which the webapp's hey-api react-query transformer mishandles. A flat shape
- * round-trips cleanly through code generation, so the webapp consumes the generated client
- * instead of a hand-rolled fetch wrapper.
- */
-export const zInitiateConnectionResponse = z.object({
-	connectionId: z.int().optional(),
-	type: zInitiateConnectionResponseType,
-	vendorUrl: z.url().optional(),
-});
-
 export const zInstalledClientKind = z.enum(["BROWSER_EXTENSION", "MCP_CLIENT", "FIGMA_PLUGIN"]);
 
 /**
@@ -2054,12 +2069,10 @@ export const zInstanceSettings = z.object({
 	silentModeReason: z.string().optional(),
 });
 
-export const zIntegrationAttentionChangedEventProblem = z.enum([
-	"CREDENTIAL_EXPIRING",
-	"CREDENTIAL_REVOKED",
-	"PROVIDER_SUSPENDED",
-	"WEBHOOK_UNAVAILABLE",
-]);
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export const zIntegrationAttentionChangedEventProblem = z.string();
 
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
@@ -2072,69 +2085,51 @@ export const zIntegrationFamily = z.string();
 export const zIntegrationKind = z.string();
 
 /**
- * Inbound payload for <code>POST /workspaces/{workspaceSlug</code>/connections}.
- *
- * <p><code>userInput</code> is intentionally a free-form map so per-kind ConnectionStrategy
- * implementations can dictate their own field schema (e.g. Outline needs <code>server_url</code>; GitHub
- * needs nothing because the install URL is server-configured).
+ * Extensible enum: a client accepts a value that the examples do not name.
  */
-export const zInitiateConnectionRequest = z.object({
-	kind: zIntegrationKind,
-	userInput: z.record(z.string(), z.string()).optional(),
-});
-
-export const zIntegrationState = z.enum(["PENDING", "ACTIVE", "SUSPENDED", "UNINSTALLED"]);
+export const zIntegrationState = z.string();
 
 /**
- * Detailed view of a single Connection — extends {@link ConnectionSummaryDTO ConnectionSummaryDTO} with the
- * sealed config serialized to a free-form JSON object (<code>Map&lt;String, Object&gt;</code> →
- * <code>type: object, additionalProperties: true</code> in the spec, so it round-trips through
- * client codegen). NEVER carries credentials: the encrypted credential blob stays inside the
- * entity, and every secret-bearing key of the config itself is stripped by
- * <code>redactSensitive</code> before serialization.
- *
- * <p><b>Why redact here and not with <code>@JsonIgnore</code> on the record component?</b> The very
- * same <code>ObjectMapper</code> bean serializes <code>ConnectionConfig</code> into the JSONB
- * <code>connection.config</code> column (Hibernate's <code>json_format_mapper</code> is wired to it in
- * <code>HibernateJacksonFormatMapperConfig</code>). Annotating the component would therefore drop the
- * secret on write and destroy the stored value — the API-boundary filter below is the only place
- * the two concerns can be separated.
- *
- * <p>Mirroring the summary fields (rather than embedding the summary record) keeps
- * the JSON shape flat — the API consumer sees one record, not a nested <code>summary</code>
- * object.
+ * A connection, with what is known about its token and its webhook
  */
 export const zConnectionDetail = z.object({
 	attentionProblem: zIntegrationAttentionChangedEventProblem.optional(),
-	config: z.record(z.string(), z.unknown()).optional(),
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	credentialsUnreadableSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	displayName: z.string().optional(),
-	family: zIntegrationFamily.optional(),
-	id: z.int().optional(),
-	kind: zIntegrationKind.optional(),
-	state: zIntegrationState.optional(),
+	etag: z.string(),
+	family: zIntegrationFamily,
+	id: z.int(),
+	kind: zIntegrationKind,
+	state: zIntegrationState,
 	tokenExpiresAt: z.iso.date().pipe(z.coerce.date()).optional(),
 	tokenExpiryCheckedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	webhookFailure: zConnectionConfigWebhookFailure.optional(),
 });
 
 /**
- * Wire shape returned by the <code>GET /workspaces/{workspaceSlug</code>/connections}
- * list + by lifecycle endpoints (suspend, reactivate). Lightweight — no config, no
- * credentials, no audit.
+ * A connection between a workspace and an integration
  */
 export const zConnectionSummary = z.object({
 	attentionProblem: zIntegrationAttentionChangedEventProblem.optional(),
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	credentialsUnreadableSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	displayName: z.string().optional(),
-	family: zIntegrationFamily.optional(),
-	id: z.int().optional(),
-	kind: zIntegrationKind.optional(),
-	state: zIntegrationState.optional(),
-	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	etag: z.string(),
+	family: zIntegrationFamily,
+	id: z.int(),
+	kind: zIntegrationKind,
+	state: zIntegrationState,
+	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+});
+
+/**
+ * The active connection, or what an admin must do first. Exactly one of the two is present.
+ */
+export const zCreateConnectionResult = z.object({
+	connection: zConnectionSummary.optional(),
+	nextAction: zConnectionNextAction.optional(),
 });
 
 /**
@@ -2145,6 +2140,7 @@ export const zIntegrationCatalogEntry = z.object({
 	attentionProblem: zIntegrationAttentionChangedEventProblem.optional(),
 	connectable: z.boolean(),
 	connected: z.boolean(),
+	connectionEtag: z.string().optional(),
 	connectionId: z.int().optional(),
 	connectionState: zIntegrationState.optional(),
 	credentialsStored: z.boolean(),
@@ -4242,6 +4238,21 @@ export const zCreateWorkspaceLlmModelRequest = z.object({
 	upstreamModelId: z.string().min(0).max(256),
 });
 
+/**
+ * Reconnect the GitLab group that this workspace was created with. Create a workspace to connect another group.
+ */
+export const zReconnectGitLabRequest = z.object({
+	kind: z.enum(["GITLAB"]),
+	personalAccessToken: z.string().min(1).max(512),
+});
+
+export const zCreateConnectionRequest = z.discriminatedUnion("kind", [
+	zConnectGitHubRequest.extend({ kind: z.literal("GITHUB") }),
+	zReconnectGitLabRequest.extend({ kind: z.literal("GITLAB") }),
+	zConnectSlackRequest.extend({ kind: z.literal("SLACK") }),
+	zConnectOutlineRequest.extend({ kind: z.literal("OUTLINE") }),
+]);
+
 export const zRecordResearchRemovals = z.object({
 	participantKeys: z.array(z.string().min(1)).min(1),
 });
@@ -4439,10 +4450,10 @@ export const zReorderRequest = z.object({
 });
 
 /**
- * A new API key of the connected Outline team
+ * A new token for a connection that you connected with a token
  */
-export const zReplaceOutlineTokenRequest = z.object({
-	token: z.string().min(0).max(512),
+export const zReplaceConnectionTokenRequest = z.object({
+	token: z.string().min(1).max(512),
 });
 
 /**
@@ -6318,7 +6329,6 @@ export const zSlackScopes = z.object({
 export const zSlackUserWorkspacePreferences = z.object({
 	activeMonitoredChannelCount: z.int().optional(),
 	channelMessagesAllowed: z.boolean().optional(),
-	paused: z.boolean(),
 	personalContext: zSlackPersonalContext,
 	slackAccountConnected: z.boolean(),
 	slackTeamId: z.string(),
@@ -6589,6 +6599,25 @@ export const zSupportShareReceived = z.object({
 });
 
 /**
+ * What a sync job does now, or did last
+ */
+export const zSyncJobProgress = z.object({
+	currentRepository: z.string().optional(),
+	currentStep: z.string().optional(),
+	phase: z.string().optional(),
+	unitsCompleted: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	unitsTotal: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+});
+
+/**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export const zSyncJobStatus = z.string();
@@ -6622,7 +6651,7 @@ export const zSyncJob = z.object({
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
 		.optional(),
-	progress: z.record(z.string(), z.unknown()).optional(),
+	progress: zSyncJobProgress.optional(),
 	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	status: zSyncJobStatus,
 	trigger: zSyncJobTrigger,
@@ -7777,14 +7806,6 @@ export const zUpdateCheckInRequest = z.object({
 });
 
 /**
- * Request to update a connection's lifecycle status
- */
-export const zUpdateConnectionStatusRequest = z.object({
-	reason: z.string().optional(),
-	state: zIntegrationState,
-});
-
-/**
  * Update instance-wide LLM governance settings (all fields optional)
  */
 export const zUpdateInstanceLlmSettingsRequest = z.object({
@@ -8059,13 +8080,6 @@ export const zUpdateWorkspacePublicActivityRequest = z.object({
 	allowSearchEngines: z.boolean().nullish(),
 	contributorsWithoutAccount: z.boolean().nullish(),
 	publicActivityEnabled: z.boolean().nullish(),
-});
-
-/**
- * Request to update the workspace's SCM Personal Access Token
- */
-export const zUpdateWorkspaceTokenRequest = z.object({
-	personalAccessToken: z.string().min(1),
 });
 
 /**

@@ -96,7 +96,7 @@ class ErasedGitLabReviewReadersIntegrationTest extends BaseIntegrationTest {
     void shouldLeaveAnErasedGitLabReviewOutOfTheReviewsThatTheCaptureReads() {
         var read = transactions.execute(status -> erasedReviews
                 .without(reviews.findRecentByPullRequestIdWithAuthor(
-                        PULL_REQUEST, List.of(PullRequestReview.State.PENDING), Pageable.unpaged()))
+                        PULL_REQUEST, true, List.of(PullRequestReview.State.PENDING), Pageable.unpaged()))
                 .stream()
                 .map(PullRequestReview::getId)
                 .toList());

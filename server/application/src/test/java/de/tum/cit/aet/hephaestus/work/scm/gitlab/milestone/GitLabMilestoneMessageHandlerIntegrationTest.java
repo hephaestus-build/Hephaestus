@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -51,7 +52,7 @@ import tools.jackson.databind.ObjectMapper;
 class GitLabMilestoneMessageHandlerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
-    private ConnectionService routeConnectionService;
+    private ConnectionSettings routeSettings;
 
     @Autowired
     private GitLabProjectAdmission routeAdmissionReads;
@@ -271,7 +272,7 @@ class GitLabMilestoneMessageHandlerIntegrationTest extends BaseIntegrationTest {
         org.setName("HephaestusTest");
         org.setAvatarUrl("");
         org.setHtmlUrl("https://gitlab.lrz.de/hephaestustest");
-        org.setProvider(provider);
+        org.setProviderId(Objects.requireNonNull(provider.getId()));
         org = organizationRepository.save(org);
 
         Repository repo = new Repository();
@@ -285,7 +286,7 @@ class GitLabMilestoneMessageHandlerIntegrationTest extends BaseIntegrationTest {
         repo.setUpdatedAt(Instant.now());
         repo.setPushedAt(Instant.now());
         repo.setOrganization(org);
-        repo.setProvider(provider);
+        repo.setProviderId(Objects.requireNonNull(provider.getId()));
         savedRepo = repositoryRepository.save(repo);
 
         Workspace workspace = new Workspace();
@@ -316,7 +317,7 @@ class GitLabMilestoneMessageHandlerIntegrationTest extends BaseIntegrationTest {
     private <T> @Nullable T onRoute(Object event, Supplier<@Nullable T> handling) {
         return new GitLabRouteTestFixtures.Deliveries(
                         connections,
-                        routeConnectionService,
+                        routeSettings,
                         routeAdmissionReads,
                         objectMapper,
                         routeTransactions,

@@ -163,7 +163,7 @@ class WorkspaceInstallationTokenProviderIntegrationTest extends AbstractWorkspac
     void shouldResolveNoConnectionWhenTheWorkspaceHasNoActiveOne() {
         Workspace workspace = workspace("token-none");
         Connection ended = gitLab(workspace);
-        ConnectionFixtures.reachState(ended, IntegrationState.SUSPENDED);
+        ConnectionFixtures.reachState(ended, IntegrationState.UNINSTALLED);
         connections.saveAndFlush(ended);
 
         assertThat(tokens.access(workspace.getId(), IntegrationKind.GITLAB))

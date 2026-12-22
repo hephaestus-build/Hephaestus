@@ -98,7 +98,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         created.setNameWithOwner("enrichment/" + name);
         created.setHtmlUrl("https://github.com/enrichment/" + name);
         created.setVisibility(Repository.Visibility.PRIVATE);
-        created.setProvider(provider);
+        created.setProviderId(Objects.requireNonNull(provider.getId()));
         repository = repositories.save(created);
 
         when(clients.forScope(SCOPE_ID)).thenReturn(client);

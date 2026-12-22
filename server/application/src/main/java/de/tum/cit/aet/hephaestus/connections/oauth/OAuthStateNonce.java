@@ -56,9 +56,12 @@ public class OAuthStateNonce {
     @Nullable
     private Long actorAccountId;
 
-    @Column(name = "connection_id", nullable = false, updatable = false)
-    private long connectionId;
+    /** The active connection that the person reconnects; null for a first connection, which has no row yet. */
+    @Column(name = "connection_id", updatable = false)
+    @Nullable
+    private Long connectionId;
 
+    /** Of that connection. Without one, the sum over the workspace's connections of the kind. */
     @Column(name = "lifecycle_generation", nullable = false, updatable = false)
     private long lifecycleGeneration;
 
@@ -70,7 +73,7 @@ public class OAuthStateNonce {
             String kind,
             Instant issuedAt,
             @Nullable Long actorAccountId,
-            long connectionId,
+            @Nullable Long connectionId,
             long lifecycleGeneration) {
         this.nonce = nonce;
         this.workspaceId = workspaceId;
@@ -86,7 +89,8 @@ public class OAuthStateNonce {
         return actorAccountId;
     }
 
-    public long getConnectionId() {
+    @Nullable
+    public Long getConnectionId() {
         return connectionId;
     }
 

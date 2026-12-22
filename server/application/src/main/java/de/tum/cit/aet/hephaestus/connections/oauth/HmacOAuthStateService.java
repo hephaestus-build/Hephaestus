@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.oauth;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.SignedState;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.nio.charset.StandardCharsets;
 import java.security.InvalidKeyException;
@@ -128,7 +129,7 @@ public class HmacOAuthStateService implements OAuthStateService {
     }
 
     @Override
-    public String issue(long workspaceId, IntegrationKind kind) {
+    public SignedState issue(long workspaceId, IntegrationKind kind) {
         return issue(workspaceId, kind, null);
     }
 
@@ -140,7 +141,7 @@ public class HmacOAuthStateService implements OAuthStateService {
      * {@link #consume(String)} — preserving the binding-field nullability contract.
      */
     @Override
-    public String issue(long workspaceId, IntegrationKind kind, @Nullable Long actorAccountId) {
+    public SignedState issue(long workspaceId, IntegrationKind kind, @Nullable Long actorAccountId) {
         long issuedAt = clock.instant().getEpochSecond();
         byte[] nonceBytes = new byte[12];
         RANDOM.nextBytes(nonceBytes);
@@ -153,9 +154,10 @@ public class HmacOAuthStateService implements OAuthStateService {
         if (nonceStore != null) {
             nonceStore.issue(nonce, workspaceId, kind, Instant.ofEpochSecond(issuedAt), actorAccountId);
         }
-        return Base64.getUrlEncoder()
+        String state = Base64.getUrlEncoder()
                 .withoutPadding()
                 .encodeToString((payload + "|" + sig).getBytes(StandardCharsets.UTF_8));
+        return new SignedState(state, Instant.ofEpochSecond(issuedAt).plus(ttl));
     }
 
     @Override

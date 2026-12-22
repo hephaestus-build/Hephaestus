@@ -3,15 +3,11 @@ package de.tum.cit.aet.hephaestus.connections.oauth;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.time.Instant;
-import java.util.Comparator;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -81,34 +77,29 @@ public class OAuthStateNonceStore implements WorkspacePurgeContributor {
         if (repository.existsById(nonce)) {
             throw new IllegalStateException("OAuth state nonce collision");
         }
-        // Serialize initiation before choosing or creating the workspace's null-instance attempt.
-        Workspace workspace = workspaces.beginConnection(workspaceId);
-        var candidates = connections.findByWorkspaceId(workspaceId).stream()
+        // Serialize initiation with a purge, which ends all attempts.
+        workspaces.beginConnection(workspaceId);
+        var sameKind = connections.findByWorkspaceId(workspaceId).stream()
                 .filter(connection -> connection.getKind() == kind)
-                .sorted(Comparator.comparing(Connection::getCreatedAt).reversed())
                 .toList();
-        Connection owner = candidates.stream()
-                .filter(connection -> connection.getState() == IntegrationState.ACTIVE
-                        || connection.getState() == IntegrationState.PENDING)
+        Connection active = sameKind.stream()
+                .filter(connection -> connection.getState() == IntegrationState.ACTIVE)
                 .findFirst()
-                .orElseGet(() -> candidates.stream().findFirst().orElseGet(() -> {
-                    ConnectionConfig config = switch (kind) {
-                        case GITHUB -> new ConnectionConfig.GitHubAppConfig(null, null, null, Set.of());
-                        case SLACK -> new ConnectionConfig.SlackConfig(null, null, null, Set.of());
-                        case GITLAB, OUTLINE, FIGMA ->
-                            throw new IllegalArgumentException("This provider does not use OAuth callbacks");
-                    };
-                    return connections.save(new Connection(workspace, kind, null, config));
-                }));
-        connections.acquireLifecycleLock(owner.getId(), workspaceId);
+                .orElse(null);
+        // A first connection gets its row when the provider has confirmed, so an attempt that nobody finishes leaves
+        // none.
         repository.save(new OAuthStateNonce(
                 nonce,
                 workspaceId,
                 kind.name(),
                 issuedAt,
                 actorAccountId,
-                owner.getId(),
-                owner.getLifecycleGeneration()));
+                active == null ? null : active.getId(),
+                active == null
+                        ? sameKind.stream()
+                                .mapToLong(Connection::getLifecycleGeneration)
+                                .sum()
+                        : active.getLifecycleGeneration()));
     }
 
     @Transactional(readOnly = true)

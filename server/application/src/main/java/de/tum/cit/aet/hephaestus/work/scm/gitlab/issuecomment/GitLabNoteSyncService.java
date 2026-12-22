@@ -95,10 +95,7 @@ public class GitLabNoteSyncService {
             GitLabProjectAdmission.ProjectRead read) {
         String projectPath = repository.getNameWithOwner();
         String safeContext = sanitizeForLog(projectPath) + "#" + iidValue;
-        Long providerId = Objects.requireNonNull(
-                repository.getProvider() != null
-                        ? Objects.requireNonNull(repository.getProvider().getId())
-                        : null);
+        Long providerId = Objects.requireNonNull(repository.getProviderId());
 
         if (providerId == null) {
             log.warn("Skipping note sync: reason=nullProviderId, context={}", safeContext);

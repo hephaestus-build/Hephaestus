@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import jakarta.persistence.EntityManagerFactory;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
@@ -34,6 +35,13 @@ class EnumColumnConstraintIntegrationTest extends BaseIntegrationTest {
     /** What is left of a CHECK that is only a list for one column, once the list is taken out. */
     private static final String WHOLE_CHECK_REST = "CHECK[\\s()]*(?:::text(?:\\[\\])?)?[\\s()]*";
 
+    /**
+     * Values that a history column still accepts after the enum lost them. Released rows hold them, and nothing maps
+     * these rows to entities. Do not add a column that the server reads through its entity.
+     */
+    private static final Map<String, Set<String>> HISTORY = Map.of(
+            "connection_audit.from_state", Set.of("SUSPENDED"), "connection_audit.to_state", Set.of("SUSPENDED"));
+
     @Autowired
     private EntityManagerFactory entities;
 
@@ -59,11 +67,12 @@ class EnumColumnConstraintIntegrationTest extends BaseIntegrationTest {
                                 ? ((Enum<?>) constant).name()
                                 : String.valueOf(mapping.convertToRelationalValue(constant)))
                         .collect(Collectors.toCollection(TreeSet::new));
+                expected.addAll(HISTORY.getOrDefault(table + "." + column, Set.of()));
                 checked.add(table + "." + column);
                 Set<String> accepted = accepted(table, column);
                 if (!accepted.equals(expected)) {
                     mismatches.add(table + "." + column + " (" + type.getSimpleName() + "): accepts " + accepted
-                            + ", the enum has " + expected);
+                            + ", expected " + expected);
                 }
             };
             visit(entity.getIdentifierMapping(), check);

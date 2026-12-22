@@ -365,7 +365,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 .findByIdWithOrganization(repositoryId)
                 .orElseThrow();
         var pull = new PullRequest();
-        pull.setProvider(repository.getProvider());
+        pull.setProviderId(repository.getProviderId());
         pull.setRepository(repository);
         pull.setNativeId(base);
         pull.setNumber(NUMBER);
@@ -578,7 +578,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         var issues = context.getBean(IssueRepository.class);
         var issue = new Issue();
-        issue.setProvider(repository.getProvider());
+        issue.setProviderId(repository.getProviderId());
         issue.setRepository(repository);
         issue.setNativeId(base);
         issue.setNumber(NUMBER);

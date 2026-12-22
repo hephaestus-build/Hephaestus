@@ -126,7 +126,7 @@ class SlackInteractivityHandlerTest extends BaseUnitTest {
 
     /**
      * The signed team names the workspace. When it names none, because no connection holds it or more than one does,
-     * no action writes anything: the resolver answers empty for both (ConnectionServiceTest).
+     * no action writes anything: the resolver answers empty for both.
      */
     @ParameterizedTest
     @ValueSource(

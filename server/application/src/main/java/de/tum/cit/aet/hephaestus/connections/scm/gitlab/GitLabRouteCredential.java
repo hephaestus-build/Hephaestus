@@ -109,6 +109,11 @@ public class GitLabRouteCredential {
         return keys.accepted(keyId).isPresent();
     }
 
+    /** The route id that names {@code route} under the accepted key {@code keyId}, or empty for any other key. */
+    public Optional<String> acceptedRouteId(String keyId, Route route) {
+        return keys.accepted(keyId).map(key -> routeId(key, route));
+    }
+
     /** The token for {@code route} under the current key. */
     public Issued issue(Route route) {
         RoutingKeys.Key key = keys.current()

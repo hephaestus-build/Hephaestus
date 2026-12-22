@@ -170,7 +170,7 @@ public class GitLabGroupMemberSyncService {
                     safeGroupPath);
             return -1;
         }
-        Long providerId = Objects.requireNonNull(organization.getProvider().getId());
+        Long providerId = organization.getProviderId();
 
         // The whole roster is read before any membership is written: a later page that fails or cannot be read must
         // leave every stored role as it was, including one an earlier page lists at a lower level.

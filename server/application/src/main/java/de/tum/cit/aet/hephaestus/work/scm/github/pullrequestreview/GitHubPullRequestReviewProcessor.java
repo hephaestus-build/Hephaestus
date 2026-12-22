@@ -275,7 +275,7 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
             GitHubPullRequestReviewEventDTO.GitHubReviewDTO dto, PullRequest pr, @NonNull ProcessingContext context) {
         PullRequestReview review = new PullRequestReview();
         review.setNativeId(Objects.requireNonNull(dto.id()));
-        review.setProvider(Objects.requireNonNull(context.provider()));
+        review.setProviderId(Objects.requireNonNull(context.providerId()));
         review.setBody(dto.body());
         PullRequestReview.State newState = mapState(Objects.requireNonNullElse(dto.state(), "COMMENTED"));
         if (newState == PullRequestReview.State.DISMISSED) {
@@ -377,7 +377,7 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
 
         PullRequest pr = new PullRequest();
         pr.setNativeId(prId);
-        pr.setProvider(Objects.requireNonNull(context.provider()));
+        pr.setProviderId(Objects.requireNonNull(context.providerId()));
         pr.setNumber(dto.number());
         pr.setTitle(Objects.requireNonNullElse(sanitize(dto.title()), ""));
         pr.setBody(sanitize(dto.body()));

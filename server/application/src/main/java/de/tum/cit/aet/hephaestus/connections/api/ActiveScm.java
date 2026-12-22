@@ -8,8 +8,18 @@ import org.jspecify.annotations.Nullable;
 /** The active SCM connection and its personal access token, if any, from the same read. */
 @SourceControlContract
 public record ActiveScm(
-        long connectionId,
-        long credentialsGeneration,
-        IntegrationKind kind,
+        ConnectionGrant grant,
         ScmConnection connection,
-        @Nullable BearerToken bearer) {}
+        @Nullable BearerToken bearer) {
+    public IntegrationKind kind() {
+        return grant.kind();
+    }
+
+    public long connectionId() {
+        return grant.connectionId();
+    }
+
+    public long credentialsGeneration() {
+        return grant.credentialGeneration();
+    }
+}

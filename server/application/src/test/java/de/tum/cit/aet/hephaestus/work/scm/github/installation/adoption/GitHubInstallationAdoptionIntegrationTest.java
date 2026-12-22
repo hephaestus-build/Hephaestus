@@ -16,8 +16,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.InstallationNotFoundException;
@@ -142,7 +144,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(workspaces.findByInstallationId(installationId))
                 .map(Workspace::getId)
                 .contains(existing.getId());
-        assertThat(requests.findById(installationId)).isEmpty();
+        assertRecordedWithNothingToDecide(existing);
     }
 
     @Test
@@ -163,7 +165,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
                 .contains(organizations.getId());
         assertThat(connections.findActive(unrelated.getId(), IntegrationKind.GITHUB))
                 .isEmpty();
-        assertThat(requests.findById(installationId)).isEmpty();
+        assertRecordedWithNothingToDecide(organizations);
     }
 
     @Test
@@ -420,6 +422,29 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     @Test
+    void shouldSendTheInstallerToTheWorkspaceWhoseAdminDisconnectedGitHub() {
+        Account installer = linkedToGitHub("Installer", 4242L);
+        givenGitHubConfirms("User");
+        givenTheCodeProves(4242L, true);
+        long earlier = installationId + 1;
+        Workspace workspace =
+                createWorkspace(login, login, login, AccountType.USER, persistUser("holder-" + accountId));
+        Connection connection = new Connection(
+                workspace,
+                IntegrationKind.GITHUB,
+                Long.toString(earlier),
+                new ConnectionConfig.GitHubAppConfig(earlier, login, null, Set.of()));
+        ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
+        connections.save(connection);
+        transactions.executeWithoutResult(
+                status -> requests.recordBound(earlier, accountId, "USER", workspace.getId()));
+
+        claim(installer, HttpStatus.CONFLICT);
+
+        assertThat(requests.findById(installationId)).isEmpty();
+    }
+
+    @Test
     void shouldRefuseAClaimWhoseGitHubUserCannotAccessTheInstallation() {
         Account installer = linkedToGitHub("Outsider", 4242L);
         givenTheCodeProves(4242L, false);
@@ -470,6 +495,15 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
 
     private static long id(Account account) {
         return Objects.requireNonNull(account.getId());
+    }
+
+    private void assertRecordedWithNothingToDecide(Workspace workspace) {
+        assertThat(request().getStatus()).isEqualTo(GitHubInstallationRequestStatus.ADOPTED);
+        assertThat(request().getWorkspaceId()).isEqualTo(workspace.getId());
+        assertThat(requests.findAllViews())
+                .as("the list of the instance admins")
+                .extracting(GitHubInstallationRequestDTO::installationId)
+                .doesNotContain(installationId);
     }
 
     private void installationCreated(ProvisioningListener.AccountType type) {

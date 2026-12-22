@@ -212,11 +212,7 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
                 users,
                 workspaceLinkService,
                 new GitLabProperties(
-                        "https://gitlab.com",
-                        Duration.ofSeconds(30),
-                        Duration.ofSeconds(60),
-                        Duration.ofMillis(1),
-                        Duration.ofMinutes(5)),
+                        "https://gitlab.com", Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ofMillis(1)),
                 collaboratorRepository,
                 new TransactionTemplate(mock(PlatformTransactionManager.class)),
                 null);

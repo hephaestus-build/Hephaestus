@@ -397,9 +397,7 @@ de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider is 
 de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabItemIdentity is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenRotationClient is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookClient is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookContextResolver is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupMemberSyncService is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupProcessor is a Spring bean

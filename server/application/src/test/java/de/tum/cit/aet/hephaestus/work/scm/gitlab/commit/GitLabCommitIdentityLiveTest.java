@@ -11,8 +11,8 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerTok
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.core.database.GitLabCommitIdentityResolutionSeedChange;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -85,7 +85,7 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
     private ConnectionRepository connections;
 
     @Autowired
-    private ConnectionService connectionService;
+    private ConnectionLifecycle connectionLifecycle;
 
     @Autowired
     private CredentialBundleConverter converter;
@@ -221,9 +221,9 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
         var connection = new Connection(workspace, IntegrationKind.GITLAB, fixture.server(), config);
         connection.setCredentials(new BearerToken(fixture.token(), null), converter);
         connection = connections.saveAndFlush(connection);
-        connectionService.transition(
+        connectionLifecycle.transition(
                 connection,
-                new ConnectionService.TransitionRequest(
+                new ConnectionLifecycle.TransitionRequest(
                         IntegrationState.ACTIVE,
                         "CONNECT",
                         "SYSTEM",
@@ -236,7 +236,7 @@ class GitLabCommitIdentityLiveTest extends BaseIntegrationTest {
         var monitor = monitors.saveAndFlush(
                 WorkspaceTestFixtures.repositoryMonitor(workspace, repository.getNameWithOwner(), fixture.projectId()));
         var wrong = new User();
-        wrong.setProvider(provider);
+        wrong.setProviderId(Objects.requireNonNull(provider.getId()));
         wrong.setNativeId(1_000_000_000L + fixture.userId());
         wrong.setLogin("wrong-" + fixture.groupPath());
         wrong.setType(User.Type.USER);

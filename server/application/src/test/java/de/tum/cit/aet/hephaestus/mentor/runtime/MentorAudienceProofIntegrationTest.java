@@ -13,8 +13,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.mentor.spi.Admission;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
@@ -89,7 +89,7 @@ class MentorAudienceProofIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connections;
 
     @Autowired
-    private ConnectionService connectionService;
+    private ConnectionLifecycle connectionLifecycle;
 
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
     private final String suffix =
@@ -206,9 +206,9 @@ class MentorAudienceProofIntegrationTest extends BaseIntegrationTest {
         RequestRef opened = Objects.requireNonNull(ask(connection, team, "U3" + suffix, account));
         ScopeStamp admitted = storedStamp(opened);
 
-        connectionService.transition(
+        connectionLifecycle.transition(
                 connections.findById(connection).orElseThrow(),
-                new ConnectionService.TransitionRequest(
+                new ConnectionLifecycle.TransitionRequest(
                         IntegrationState.UNINSTALLED,
                         "SLACK_APP_UNINSTALLED",
                         "SYSTEM",
@@ -315,9 +315,9 @@ class MentorAudienceProofIntegrationTest extends BaseIntegrationTest {
                 IntegrationKind.SLACK,
                 team,
                 new ConnectionConfig.SlackConfig(team, "Engineering", null, Set.of())));
-        connectionService.transition(
+        connectionLifecycle.transition(
                 created,
-                new ConnectionService.TransitionRequest(
+                new ConnectionLifecycle.TransitionRequest(
                         IntegrationState.ACTIVE,
                         "TEST_CONNECTED",
                         "SYSTEM",

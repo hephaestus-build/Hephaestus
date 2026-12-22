@@ -58,4 +58,10 @@ public record IntegrationCatalogEntryDTO(
 
         @Schema(description = "A problem with the connection that an admin should act on; absent while there is none")
         @Nullable
-        Problem attentionProblem) {}
+        Problem attentionProblem,
+
+        @Schema(
+                description =
+                        "Names the state of the connection that this entry names. Send it in `If-Match` to disconnect the connection")
+        @Nullable
+        String connectionEtag) {}

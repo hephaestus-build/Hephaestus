@@ -3,9 +3,6 @@ package de.tum.cit.aet.hephaestus.connections.outline;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -17,13 +14,13 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionModeConflictException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiClient.OutlineTokenDescription;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -35,7 +32,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -43,8 +39,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.springframework.http.HttpHeaders;
-import org.springframework.transaction.TransactionStatus;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 class OutlineConnectionAdminServiceTest extends BaseUnitTest {
@@ -52,18 +46,10 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
     private static final long WS = 7L;
     private static final long CONNECTION_ID = 42L;
     private static final String SERVER_URL = "https://outline.example.test";
-
-    @Mock
-    private ConnectionService connectionService;
+    private static final ConnectionGrant CHECKED = new ConnectionGrant(CONNECTION_ID, IntegrationKind.OUTLINE, 2L, 3L);
 
     @Mock
     private OutlineApiClient apiClient;
-
-    @Mock
-    private ConnectionCommands connectionCommands;
-
-    @Mock
-    private TransactionTemplate transactionTemplate;
 
     @Mock
     private Connection connection;
@@ -75,22 +61,22 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
     private CredentialReader credentials;
 
     @Mock
+    private ConnectionGrants grants;
+
+    @Mock
     private WorkspaceLocks workspaces;
 
     private OutlineConnectionAdminService service() {
         lenient().when(connection.getInstanceKey()).thenReturn("team-1");
         lenient().when(connection.getState()).thenReturn(IntegrationState.ACTIVE);
         lenient().when(connection.getId()).thenReturn(CONNECTION_ID);
+        lenient().when(connection.grant()).thenReturn(CHECKED);
         lenient()
                 .when(connection.getConfig())
                 .thenReturn(new ConnectionConfig.OutlineConfig(SERVER_URL, null, null, Set.of()));
         lenient().when(connections.findConnected(WS, IntegrationKind.OUTLINE)).thenReturn(List.of(connection));
         return new OutlineConnectionAdminService(
-                new OutlineConnectionResolver(connections, credentials, workspaces),
-                connectionService,
-                connectionCommands,
-                apiClient,
-                transactionTemplate);
+                new OutlineConnectionResolver(connections, grants, credentials, workspaces), apiClient);
     }
 
     private void storedToken(String token) {
@@ -106,9 +92,8 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
                 .thenReturn(List.of(other, connection));
 
         assertThatThrownBy(() -> admin.tokenStatus(WS)).isInstanceOf(EntityNotFoundException.class);
-        assertThatThrownBy(() -> admin.replaceToken(WS, "ol_new", 1L)).isInstanceOf(EntityNotFoundException.class);
 
-        verifyNoInteractions(credentials, apiClient, transactionTemplate, connectionCommands, connectionService);
+        verifyNoInteractions(credentials, apiClient);
     }
 
     @ParameterizedTest
@@ -157,7 +142,7 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
         var admin = service();
         storedToken("ol_live_key");
         when(apiClient.validateToken(SERVER_URL, "ol_live_key")).thenAnswer(invocation -> {
-            when(connection.getCredentialsGeneration()).thenReturn(1L);
+            when(connection.grant()).thenReturn(new ConnectionGrant(CONNECTION_ID, IntegrationKind.OUTLINE, 2L, 4L));
             return new OutlineApiClient.OutlineIdentity("team-1", "Acme", "user-1");
         });
 
@@ -231,40 +216,5 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
         when(connections.findConnected(WS, IntegrationKind.OUTLINE)).thenReturn(List.of());
 
         assertThatThrownBy(() -> service.tokenStatus(WS)).isInstanceOf(EntityNotFoundException.class);
-    }
-
-    @Test
-    void shouldSayThatOutlineRefusedTheKeyAndStoreNothingWhenTheNewKeyIsRejected() {
-        OutlineConnectionAdminService service = service();
-        doThrow(wireFailure(401)).when(apiClient).validateToken(SERVER_URL, "ol_typo");
-
-        assertThatThrownBy(() -> service.replaceToken(WS, "ol_typo", 1L))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Outline does not accept this key. Check that you copied all of it.");
-        verify(connectionService, never()).rotateBearerToken(anyLong(), any(), any(), any());
-    }
-
-    @Test
-    void shouldStoreNothingWhenTheConnectionChangedWhileTheKeyWasChecked() {
-        OutlineConnectionAdminService service = service();
-        lenient().when(connection.getInstanceKey()).thenReturn("team-1");
-        when(apiClient.validateToken(SERVER_URL, "ol_new"))
-                .thenReturn(new OutlineApiClient.OutlineIdentity("team-1", "Acme", "user-1"));
-        // The fence no longer matches: another admin reconnected or replaced the key in between.
-        when(connectionService.rotateBearerToken(
-                        eq(WS), eq(IntegrationKind.OUTLINE), eq(new BearerToken("ol_new", null)), any()))
-                .thenReturn(Optional.empty());
-        doAnswer(invocation -> {
-                    Consumer<TransactionStatus> work = invocation.getArgument(0);
-                    work.accept(mock(TransactionStatus.class));
-                    return null;
-                })
-                .when(transactionTemplate)
-                .executeWithoutResult(any());
-
-        assertThatThrownBy(() -> service.replaceToken(WS, "ol_new", 1L))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageStartingWith("The Outline connection changed");
-        verify(connectionCommands, never()).recordAdministrativeChange(any(), any(), anyLong(), any(), any());
     }
 }

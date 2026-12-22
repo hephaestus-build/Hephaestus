@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredRepositoryRemovals;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.GitLabProjectStops;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
@@ -30,7 +30,7 @@ class RepositoryRemovalRecoveryAdapter implements RestoredRepositoryRemovals {
     private final RepositoryMonitorSources monitorSources;
     private final RepositoryRepository repositories;
     private final WorkspaceRepositoryMonitorService monitorService;
-    private final ConnectionService connections;
+    private final GitLabProjectStops stops;
     private final ApplicationEventPublisher events;
 
     @Override
@@ -57,8 +57,7 @@ class RepositoryRemovalRecoveryAdapter implements RestoredRepositoryRemovals {
         if (known == null) return false;
         long nativeId = known;
         // The stop, with its receipt spent: the live removal left the project excluded and kept no receipt.
-        connections.updateGitLabProjectExclusions(
-                workspaceId, exclusions -> exclusions.stop(nativeId, receipt).withoutStopReceipt(nativeId));
+        stops.stop(workspaceId, nativeId, null);
         monitorSources.monitorIdOf(workspaceId, nativeId).ifPresent(monitorId -> removeMonitor(workspaceId, monitorId));
         unindexAndDeleteOrphans(workspaceId, List.of(repositoryId));
         return true;

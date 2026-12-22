@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
@@ -85,7 +85,7 @@ class GitLabPushMessageHandlerIntegrationTest extends BaseIntegrationTest {
     private ObjectMapper objectMapper;
 
     @Autowired
-    private ConnectionService connectionService;
+    private ConnectionSettings connectionSettings;
 
     @Autowired
     private GitLabProjectAdmission admission;
@@ -120,7 +120,7 @@ class GitLabPushMessageHandlerIntegrationTest extends BaseIntegrationTest {
         organization.setHtmlUrl("https://gitlab.lrz.de/hephaestustest");
         organization.setCreatedAt(Instant.now());
         organization.setUpdatedAt(Instant.now());
-        organization.setProvider(provider);
+        organization.setProviderId(Objects.requireNonNull(provider.getId()));
         organization = organizations.save(organization);
 
         var repository = new Repository();
@@ -134,7 +134,7 @@ class GitLabPushMessageHandlerIntegrationTest extends BaseIntegrationTest {
         repository.setUpdatedAt(Instant.now());
         repository.setPushedAt(Instant.now());
         repository.setOrganization(organization);
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         Repository saved = repositories.save(repository);
         var workspace = new Workspace();
         workspace.setWorkspaceSlug("push-fixture");
@@ -169,7 +169,7 @@ class GitLabPushMessageHandlerIntegrationTest extends BaseIntegrationTest {
         }
         GitLabPushEventDTO push = event;
         new GitLabRouteTestFixtures.Deliveries(
-                        connections, connectionService, admission, objectMapper, transactions, "https://gitlab.lrz.de")
+                        connections, connectionSettings, admission, objectMapper, transactions, "https://gitlab.lrz.de")
                 .handle(workspace, repository, push, () -> handler.handleEvent(push));
 
         transactions.executeWithoutResult(status -> {
@@ -208,7 +208,7 @@ class GitLabPushMessageHandlerIntegrationTest extends BaseIntegrationTest {
                 .isOne();
 
         new GitLabRouteTestFixtures.Deliveries(
-                        connections, connectionService, admission, objectMapper, transactions, "https://gitlab.lrz.de")
+                        connections, connectionSettings, admission, objectMapper, transactions, "https://gitlab.lrz.de")
                 .handle(workspace, repository, push, () -> handler.handleEvent(push));
 
         transactions.executeWithoutResult(status -> {
@@ -244,7 +244,7 @@ class GitLabPushMessageHandlerIntegrationTest extends BaseIntegrationTest {
             return delegate.answer(call);
         });
         var deliveries = new GitLabRouteTestFixtures.Deliveries(
-                connections, connectionService, admission, objectMapper, transactions, "https://gitlab.lrz.de");
+                connections, connectionSettings, admission, objectMapper, transactions, "https://gitlab.lrz.de");
         long delivery =
                 StoredEventHandling.leased(eventStore, eventJdbc, workspace.getId(), "gitlab.?connection.1.push");
         Workspace target = workspace;

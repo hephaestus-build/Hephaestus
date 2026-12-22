@@ -126,7 +126,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
 
         var pull = new PullRequest();
         pull.setNativeId(randomId());
-        pull.setProvider(fixture.repository().getProvider());
+        pull.setProviderId(fixture.repository().getProviderId());
         pull.setRepository(fixture.repository());
         pull.setNumber(1);
         pull.setTitle("First pull request");
@@ -160,7 +160,12 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         long pullId = mirroredPull(fixture.repository(), 1);
         long issueId = mirroredIssue(fixture.repository(), 2, false);
         long deletedId = mirroredIssue(fixture.repository(), 3, true);
-        var other = connectedWorkspace(type, fixture.repository().getProvider().getServerUrl());
+        var other = connectedWorkspace(
+                type,
+                providers
+                        .findById(fixture.repository().getProviderId())
+                        .orElseThrow()
+                        .getServerUrl());
         var otherMonitor = monitor(other, fixture.repository());
 
         reconcile(otherMonitor, fixture.repository());
@@ -248,7 +253,12 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         var monitor = monitor(fixture.workspace(), fixture.repository());
         reconcile(monitor, fixture.repository());
         long itemId = repositoryItemId(fixture);
-        var other = connectedWorkspace(type, fixture.repository().getProvider().getServerUrl());
+        var other = connectedWorkspace(
+                type,
+                providers
+                        .findById(fixture.repository().getProviderId())
+                        .orElseThrow()
+                        .getServerUrl());
         reconcile(monitor(other, fixture.repository()), fixture.repository());
         long otherItemId = items.findSource(
                         other.getId(),
@@ -276,7 +286,12 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         var fixture = fixture(type);
         reconcile(monitor(fixture.workspace(), fixture.repository()), fixture.repository());
         long itemId = repositoryItemId(fixture);
-        var other = connectedWorkspace(type, fixture.repository().getProvider().getServerUrl());
+        var other = connectedWorkspace(
+                type,
+                providers
+                        .findById(fixture.repository().getProviderId())
+                        .orElseThrow()
+                        .getServerUrl());
         reconcile(monitor(other, fixture.repository()), fixture.repository());
 
         if (type == IdentityProviderType.GITHUB) {
@@ -377,7 +392,9 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         long pullId = mirroredPull(stopped, 1);
         reconcile(monitor(fixture.workspace(), stopped), stopped);
         long holder = repositoryItemId(fixture);
-        var sibling = repository(stopped.getProvider(), fixture.workspace().getAccountLogin() + "/sibling");
+        var sibling = repository(
+                providers.findById(stopped.getProviderId()).orElseThrow(),
+                fixture.workspace().getAccountLogin() + "/sibling");
         reconcile(monitor(fixture.workspace(), sibling), sibling);
         long siblingItem = items.findSource(
                         fixture.workspace().getId(), ScmItemEvents.REPOSITORY.value(), sibling.getId())
@@ -516,7 +533,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
     private Repository repository(IdentityProvider provider, String nameWithOwner) {
         var repository = new Repository();
         repository.setNativeId(randomId());
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName("empty");
         repository.setNameWithOwner(nameWithOwner);
         repository.setHtmlUrl(provider.getServerUrl() + "/" + nameWithOwner);
@@ -542,7 +559,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
     private long mirroredPull(Repository repository, int number) {
         var pull = new PullRequest();
         pull.setNativeId(randomId());
-        pull.setProvider(repository.getProvider());
+        pull.setProviderId(repository.getProviderId());
         pull.setRepository(repository);
         pull.setNumber(number);
         pull.setTitle("Mirrored pull request");
@@ -556,7 +573,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
     private long mirroredIssue(Repository repository, int number, boolean deleted) {
         var issue = new Issue();
         issue.setNativeId(randomId());
-        issue.setProvider(repository.getProvider());
+        issue.setProviderId(repository.getProviderId());
         issue.setRepository(repository);
         issue.setNumber(number);
         issue.setTitle("Mirrored issue");

@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.slack;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
@@ -11,6 +11,8 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
@@ -48,7 +50,7 @@ class SlackUninstallService implements SlackRemoval {
     static final Duration SETTLING = Duration.ofMinutes(1);
 
     private final ConnectionService connectionService;
-    private final ConnectionQueries queries;
+    private final ConnectionLifecycle connectionLifecycle;
     private final ConnectionCommands connectionCommands;
     private final CredentialReader credentials;
     private final SlackTokenCheck tokens;
@@ -60,7 +62,7 @@ class SlackUninstallService implements SlackRemoval {
 
     SlackUninstallService(
             ConnectionService connectionService,
-            ConnectionQueries queries,
+            ConnectionLifecycle connectionLifecycle,
             ConnectionCommands connectionCommands,
             CredentialReader credentials,
             SlackTokenCheck tokens,
@@ -70,7 +72,7 @@ class SlackUninstallService implements SlackRemoval {
             TransactionTemplate transactions,
             Clock clock) {
         this.connectionService = connectionService;
-        this.queries = queries;
+        this.connectionLifecycle = connectionLifecycle;
         this.connectionCommands = connectionCommands;
         this.credentials = credentials;
         this.tokens = tokens;
@@ -92,26 +94,23 @@ class SlackUninstallService implements SlackRemoval {
                 .flatMap(scope -> Optional.ofNullable(scope.workspaceId()))
                 .orElseThrow(() -> new IllegalStateException("A Slack removal requires the workspace of its event"));
         var ref = new IntegrationRef(IntegrationKind.SLACK, workspaceId, teamId);
-        // A suspended connection can return to ACTIVE, so it must not keep what the person granted or Slack mirrored.
         var live = connectionService
                 .findReferenced(ref)
-                .filter(connection -> connection.getState() == IntegrationState.ACTIVE
-                        || connection.getState() == IntegrationState.SUSPENDED);
+                .filter(connection -> connection.getState() == IntegrationState.ACTIVE);
         if (live.isEmpty()) {
             log.info("Slack {} for team {} — no live connection, nothing to tear down", eventType, teamId);
             return;
         }
         live.ifPresent(connection -> {
             // One row supplies the token and its generation, so the recheck compares the token that Slack judged.
-            var checked = new ConnectionService.CredentialFence(
-                    connection.getId(), connection.getCredentialsGeneration(), connection.getLifecycleGeneration());
+            var checked = connection.grant();
             BearerToken token = credentials
                     .credentialsOf(connection)
                     .filter(BearerToken.class::isInstance)
                     .map(BearerToken.class::cast)
                     .orElseThrow(() -> new IllegalStateException("No stored bot token to check with Slack"));
             if (tokens.isRevoked(teamId, token)) {
-                var request = new ConnectionService.TransitionRequest(
+                var request = new TransitionRequest(
                         IntegrationState.UNINSTALLED,
                         "app_uninstalled".equalsIgnoreCase(eventType) ? "APP_UNINSTALLED" : "TOKENS_REVOKED",
                         "SLACK",
@@ -125,33 +124,19 @@ class SlackUninstallService implements SlackRemoval {
         });
     }
 
-    private void remove(
-            IntegrationRef ref,
-            Connection connection,
-            ConnectionService.CredentialFence refused,
-            ConnectionService.TransitionRequest request) {
+    private void remove(IntegrationRef ref, Connection connection, ConnectionGrant refused, TransitionRequest request) {
         transactions.executeWithoutResult(status -> {
             if (!DeliveryInbox.claim(STEP)) return;
             // Slack sends both notices for one removal, in any order. Only the one that ends the connection reports it.
-            connectionService
+            connectionLifecycle
                     .uninstallFromProvider(connection, request, refused)
                     .ifPresent(ended -> {
                         long connectionId = ended.getId();
-                        requireUnambiguousErasure(ref.workspaceId(), connectionId);
                         connectionStrategy.eraseLocalData(ref);
                         ConnectionErasures.record(journal, connectionId, ref.workspaceId());
                         attention.report(connectionId, ref.workspaceId(), Problem.CREDENTIAL_REVOKED, false);
                     });
         });
-    }
-
-    /** The eraser cannot distinguish two installations in one workspace. Let the inbox retry the whole transaction. */
-    private void requireUnambiguousErasure(long workspaceId, long connectionId) {
-        boolean shared = queries.findByWorkspaceId(workspaceId).stream()
-                .anyMatch(view -> view.kind() == IntegrationKind.SLACK
-                        && view.id() != connectionId
-                        && (view.state() == IntegrationState.ACTIVE || view.state() == IntegrationState.SUSPENDED));
-        if (shared) throw new IllegalStateException("Cannot erase a workspace with multiple live Slack connections");
     }
 
     /** The notice is about an earlier installation: Slack accepts the token that the workspace uses now. */

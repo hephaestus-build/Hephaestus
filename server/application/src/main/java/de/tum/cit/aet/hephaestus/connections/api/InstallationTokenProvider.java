@@ -4,8 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Provides a scope's (workspace's) access to its source-control provider. Provider-specific token work (GitHub App
- * tokens, GitLab validation) stays in the token services that consume this SPI.
+ * Provides a workspace's access to its source-control provider. The GitHub App token service mints
+ * installation tokens from the installation ID.
  */
 @SourceControlContract
 public interface InstallationTokenProvider {
