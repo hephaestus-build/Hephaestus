@@ -4,14 +4,19 @@
 # Ask the tool's adapter, or let the tool declare what it can do, instead of adding a line.
 # Format: <file under src/main/java> <name> x<count> | <why the name must be there>.
 de/tum/cit/aet/hephaestus/connections/api/InstallationNotFoundException.java GITHUB x2 | Only a GitHub App has an installation. The class belongs in the GitHub folder.
-de/tum/cit/aet/hephaestus/connections/connection/Connection.java OUTLINE x6 | The released column outline_origin holds the origin that the settings of any tool give.
+de/tum/cit/aet/hephaestus/connections/connection/Connection.java GITHUB x2 | The schema comment of the column instance_key says what the key is for each tool.
+de/tum/cit/aet/hephaestus/connections/connection/Connection.java GITLAB x2 | The schema comment of the column instance_key says what the key is for each tool.
+de/tum/cit/aet/hephaestus/connections/connection/Connection.java OUTLINE x1 | The schema comment of the column instance_key says what the key is for each tool.
+de/tum/cit/aet/hephaestus/connections/connection/Connection.java SLACK x1 | The schema comment of the column instance_key says what the key is for each tool.
 de/tum/cit/aet/hephaestus/connections/connection/ConnectionConfig.java FIGMA x5 | The stored settings of this tool are a type inside the shared one.
 de/tum/cit/aet/hephaestus/connections/connection/ConnectionConfig.java GITHUB x12 | The stored settings of this tool are a type inside the shared one.
-de/tum/cit/aet/hephaestus/connections/connection/ConnectionConfig.java GITLAB x100 | The stored settings of this tool are a type inside the shared one.
-de/tum/cit/aet/hephaestus/connections/connection/ConnectionConfig.java OUTLINE x8 | The stored settings of this tool are a type inside the shared one.
+de/tum/cit/aet/hephaestus/connections/connection/ConnectionConfig.java GITLAB x60 | The stored settings of this tool are a type inside the shared one.
+de/tum/cit/aet/hephaestus/connections/connection/ConnectionConfig.java OUTLINE x5 | The stored settings of this tool are a type inside the shared one.
 de/tum/cit/aet/hephaestus/connections/connection/ConnectionConfig.java SLACK x8 | The stored settings of this tool are a type inside the shared one.
+de/tum/cit/aet/hephaestus/connections/connection/ConnectionConfigType.java GITHUB x2 | The columns that store the native IDs have these names. A new tool needs no column of its own.
+de/tum/cit/aet/hephaestus/connections/connection/ConnectionConfigType.java GITLAB x3 | The columns that store the native IDs have these names. A new tool needs no column of its own.
+de/tum/cit/aet/hephaestus/connections/connection/ConnectionConfigType.java SLACK x1 | The columns that store the native IDs have these names. A new tool needs no column of its own.
 de/tum/cit/aet/hephaestus/connections/connection/ConnectionRepository.java GITHUB x1 | The summary query reads the stored type name of a GitHub App connection, because it loads no settings.
-de/tum/cit/aet/hephaestus/connections/connection/ConnectionRepository.java SLACK x1 | The end of a connection locks the guard row of its Slack binding before it erases.
 de/tum/cit/aet/hephaestus/connections/connection/ConnectionService.java GITLAB x5 | It gives the GitLab settings to the hook service. It moves with these settings.
 de/tum/cit/aet/hephaestus/connections/connection/IntegrationCatalogEntryDTO.java GITHUB x3 | The published API describes its field for a GitHub App installation.
 de/tum/cit/aet/hephaestus/connections/provider/ProvisioningListener.java GITHUB x1 | The published API has this schema name. Only a GitHub App has an installation.

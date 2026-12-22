@@ -125,9 +125,8 @@ public class OutlineConnectionResolver implements OutlineAccess {
             return Optional.empty();
         }
         var grant = usable.getFirst();
-        // A reconnect, also at another address, forgets the subscription as it changes the grant. So the subscription
-        // is
-        // read after the grant: the new server must not receive work of the old one.
+        // A reconnect, also at another address, forgets the subscription as it changes the grant. So the
+        // subscription is read after the grant: the new server must not receive work of the old one.
         HookSet stored = hooks.find(grant.workspaceId(), grant.connectionId());
         boolean current = stored.single()
                 .filter(subscription -> subscription.nativeId().equals(subscriptionId))
