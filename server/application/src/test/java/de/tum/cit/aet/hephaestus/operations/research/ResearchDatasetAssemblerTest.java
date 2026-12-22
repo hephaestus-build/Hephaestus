@@ -591,11 +591,16 @@ class ResearchDatasetAssemblerTest extends BaseUnitTest {
                 .doesNotContain(CUSTOM_DIGEST);
 
         // An older or edited version of a shipped practice is not presumed public.
-        var olderBundle = snapshot();
-        olderBundle
-                .rows()
-                .withBundled(Map.of(
-                        "small-pull-requests", new ResearchRows.Standard("v6:" + "d".repeat(64), PUBLIC_CRITERIA)));
+        var current = snapshot();
+        var olderBundle = new ResearchSnapshot(
+                current.workspaceId(),
+                current.cutoff(),
+                current.question(),
+                current.grants(),
+                current.rows()
+                        .withBundled(Map.of(
+                                "small-pull-requests",
+                                new ResearchRows.Standard("v6:" + "d".repeat(64), PUBLIC_CRITERIA))));
         var drifted = ResearchDatasetAssembler.assemble(
                 olderBundle,
                 UUID.randomUUID(),

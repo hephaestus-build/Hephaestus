@@ -33,18 +33,8 @@ public record ResearchRows(
 
     /** The rows before the first part runs. */
     public static final ResearchRows NONE = new ResearchRows(
-            List.of(),
-            List.of(),
-            List.of(),
-            List.of(),
-            List.of(),
-            List.of(),
-            List.of(),
-            List.of(),
-            List.of(),
-            List.of(),
-            List.of(),
-            Map.of());
+            List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(),
+            List.of(), List.of(), Map.of());
 
     public ResearchRows {
         results = List.copyOf(results);

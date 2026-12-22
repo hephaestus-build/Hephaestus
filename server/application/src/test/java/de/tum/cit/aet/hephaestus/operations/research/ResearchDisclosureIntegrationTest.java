@@ -186,9 +186,14 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
         return authorize(snapshot, useUntil);
     }
 
-    private Released authorize(ResearchSnapshot snapshot, Instant useUntil) {
+    private Released authorize(ResearchSnapshot read, Instant useUntil) {
         // The export of these cases names no bundled standard, whichever this release ships.
-        snapshot.rows().bundled(Map.of());
+        var snapshot = new ResearchSnapshot(
+                read.workspaceId(),
+                read.cutoff(),
+                read.question(),
+                read.grants(),
+                read.rows().withBundled(Map.of()));
         UUID id = UUID.randomUUID();
         var assembled = ResearchDatasetAssembler.assemble(
                 snapshot,
