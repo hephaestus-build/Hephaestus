@@ -288,8 +288,8 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
                 result.getId(),
                 developer);
 
-        transactions.executeWithoutResult(status -> lineages.eraseBasedOn(
-                result.getWorkspaceId(), List.of(result.getId()), AdviceStaleCause.WITHDRAWAL));
+        transactions.executeWithoutResult(status ->
+                lineages.eraseBasedOn(result.getWorkspaceId(), List.of(result.getId()), AdviceStaleCause.WITHDRAWAL));
 
         assertThat(count("SELECT count(*) FROM feedback")).isZero();
         assertThat(listed(developer())).extracting(ExternalDelivery::locator).containsExactly(COMMENT);
@@ -320,11 +320,13 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
         var selected = asPerson(person, () -> copies().select(person));
 
         var erasure = HeldTransaction.holdIn(transactions, jdbc, () -> copies().erase(selected, person));
-        var claim = CompletableFuture.runAsync(
-                () -> people.absorbUnclaimed(verifiedClaim(claiming, developer, identity)));
-        erasure.commitAfter(claim, () -> assertThat(erasure.blockedStatements())
-                .as("the claim waits for the feedback")
-                .anySatisfy(statement -> assertThat(statement).containsIgnoringCase("update feedback ")));
+        var claim =
+                CompletableFuture.runAsync(() -> people.absorbUnclaimed(verifiedClaim(claiming, developer, identity)));
+        erasure.commitAfter(
+                claim,
+                () -> assertThat(erasure.blockedStatements())
+                        .as("the claim waits for the feedback")
+                        .anySatisfy(statement -> assertThat(statement).containsIgnoringCase("update feedback ")));
         claim.get(30, TimeUnit.SECONDS);
 
         assertThat(listed(account(claiming)))

@@ -390,8 +390,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
     @Test
     void shouldDeleteASlackReplyWhoseFeedbackRetentionDeletedBefore() {
         long mate = teammate("D0RETAINED");
-        Asked asked = deliveredTo(
-                conversations.findOrCreateMain(workspace.getId(), mate), "D0RETAINED", developer);
+        Asked asked = deliveredTo(conversations.findOrCreateMain(workspace.getId(), mate), "D0RETAINED", developer);
         retention.purgeWorkspace(workspace.getId(), Instant.now().plus(Duration.ofDays(1)));
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM feedback_copy WHERE workspace_id=?", Long.class, workspace.getId()))
@@ -400,8 +399,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         var preview = personData.preview(administrator, developer, List.of());
         assertThat(preview.copies())
                 .containsExactly(
-                        new ListedCopy(
-                                workspace.getId(), postedReply("D0RETAINED", asked), CopyHandler.HEPHAESTUS));
+                        new ListedCopy(workspace.getId(), postedReply("D0RETAINED", asked), CopyHandler.HEPHAESTUS));
         UUID request = preview.request().getId();
         personData.requestErasure(request, administrator, false, false);
         finishErasure(request);
