@@ -50,6 +50,16 @@ class SlackWebhookSignatureVerifierTest extends BaseUnitTest {
     }
 
     @Test
+    void aSignedBodyThatIsNoJsonIsNotARefusedSignature() {
+        byte[] body = "{not json".getBytes(StandardCharsets.UTF_8);
+
+        VerificationResult result = verifier.verify(
+                new WebhookRequest(body, signedHeaders(body, Instant.now().getEpochSecond())));
+
+        assertThat(result).isInstanceOf(VerificationResult.Verified.class);
+    }
+
+    @Test
     void invalidSignatureIsRejected() {
         byte[] body = "{\"type\":\"event_callback\",\"event_id\":\"Ev1\",\"event\":{\"type\":\"message\"}}"
                 .getBytes(StandardCharsets.UTF_8);

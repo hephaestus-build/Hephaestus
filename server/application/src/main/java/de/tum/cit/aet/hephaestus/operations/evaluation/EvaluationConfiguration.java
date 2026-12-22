@@ -23,6 +23,7 @@ class EvaluationConfiguration {
             "hephaestus.integration.github.app.client-secret",
             "hephaestus.integration.slack.client-secret",
             "hephaestus.integration.slack.signing-secret",
+            "hephaestus.integration.slack.previous-signing-secret",
             "hephaestus.workspace.default.token",
             "hephaestus.workspace.gitlab-default.token",
             "spring.mail.password");
