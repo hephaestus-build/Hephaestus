@@ -54,6 +54,9 @@ import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestRevi
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestState;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHTeam;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHTeamConnection;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHTeamMemberConnection;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHTeamMemberEdge;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHTeamMemberRole;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHTeamPrivacy;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHUser;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentProcessor;
@@ -79,6 +82,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -94,6 +98,9 @@ import org.springframework.graphql.client.ClientResponseField;
 import org.springframework.graphql.client.GraphQlClient.RequestSpec;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import reactor.core.publisher.Mono;
 
 /**
@@ -150,6 +157,9 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
 
     private final GitHubGraphQlClientProvider clients = mock(GitHubGraphQlClientProvider.class);
     private final HttpGraphQlClient client = mock(HttpGraphQlClient.class);
@@ -273,33 +283,9 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldStoreTheTeamsOnlyWhileTheWorkspaceIsConnected(boolean disconnects) {
-        String login = "late-teams-" + UUID.randomUUID();
-        var organization = new Organization();
-        organization.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        organization.setProviderId(repository.getProviderId());
-        organization.setLogin(login);
-        organization.setCreatedAt(Instant.now());
-        organization.setUpdatedAt(Instant.now());
-        organization.setAvatarUrl("");
-        organizations.saveAndFlush(organization);
-        var team = new GHTeam();
-        team.setId("T_late");
-        team.setDatabaseId(ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE));
-        team.setName("late");
-        team.setSlug("late");
-        team.setPrivacy(GHTeamPrivacy.VISIBLE);
-        team.setUrl(URI.create("https://github.com/orgs/" + login + "/teams/late"));
-        var page = new GHTeamConnection();
-        page.setNodes(List.of(team));
-        page.setTotalCount(1);
-        page.setPageInfo(lastPage());
-        answerAfter(
-                disconnects ? this::disconnect : () -> {},
-                "GetOrganizationTeams",
-                "organization.teams",
-                GHTeamConnection.class,
-                page);
-        var teamSync = teamSync();
+        String login = storedOrganization();
+        answerTeamsAfter(disconnects ? this::disconnect : () -> {}, List.of(team(login, "late")));
+        var teamSync = teamSync(context.getBean(GitHubUserProcessor.class));
 
         if (disconnects) {
             assertThatThrownBy(() -> teamSync.syncTeamsForOrganization(workspaceId, login))
@@ -312,15 +298,88 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
                 .hasSize(disconnects ? 0 : 1);
     }
 
-    private static GHOrganization organization() {
+    @Test
+    void shouldCommitTheMembersOfOneTeamBeforeItStoresTheNext() {
+        String login = storedOrganization();
+        answerTeamsAfter(() -> {}, List.of(teamWithMember(login, "first"), teamWithMember(login, "second")));
+        var separately = new TransactionTemplate(transactions);
+        separately.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        var users = context.getBean(GitHubUserProcessor.class);
+        var observed = mock(GitHubUserProcessor.class);
+        List<Long> committed = new ArrayList<>();
+        when(observed.ensureExists(any(), any())).thenAnswer(invocation -> {
+            committed.add(Objects.requireNonNull(separately.execute(status -> jdbc.queryForObject(
+                    "SELECT count(*) FROM team_membership m JOIN team t ON t.id = m.team_id WHERE t.organization = ?",
+                    Long.class,
+                    login))));
+            return users.ensureExists(invocation.getArgument(0), invocation.getArgument(1));
+        });
+
+        assertThat(teamSync(observed).syncTeamsForOrganization(workspaceId, login))
+                .isEqualTo(2);
+
+        // A disconnect waits for one team's write, not for those of the whole organization.
+        assertThat(committed).containsExactly(0L, 1L);
+    }
+
+    private String storedOrganization() {
+        String login = "late-teams-" + UUID.randomUUID();
+        var organization = new Organization();
+        organization.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
+        organization.setProviderId(repository.getProviderId());
+        organization.setLogin(login);
+        organization.setCreatedAt(Instant.now());
+        organization.setUpdatedAt(Instant.now());
+        organization.setAvatarUrl("");
+        organizations.saveAndFlush(organization);
+        return login;
+    }
+
+    private static GHTeam team(String login, String slug) {
+        var team = new GHTeam();
+        team.setId("T_" + slug);
+        team.setDatabaseId(ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE));
+        team.setName(slug);
+        team.setSlug(slug);
+        team.setPrivacy(GHTeamPrivacy.VISIBLE);
+        team.setUrl(URI.create("https://github.com/orgs/" + login + "/teams/" + slug));
+        return team;
+    }
+
+    private static GHTeam teamWithMember(String login, String slug) {
+        var edge = new GHTeamMemberEdge();
+        edge.setNode(member());
+        edge.setRole(GHTeamMemberRole.MEMBER);
+        var listed = new GHTeamMemberConnection();
+        listed.setEdges(List.of(edge));
+        listed.setTotalCount(1);
+        listed.setPageInfo(lastPage());
+        var team = team(login, slug);
+        team.setMembers(listed);
+        return team;
+    }
+
+    private void answerTeamsAfter(Runnable event, List<GHTeam> listed) {
+        var page = new GHTeamConnection();
+        page.setNodes(listed);
+        page.setTotalCount(listed.size());
+        page.setPageInfo(lastPage());
+        answerAfter(event, "GetOrganizationTeams", "organization.teams", GHTeamConnection.class, page);
+    }
+
+    private static GHUser member() {
         var member = new GHUser();
         int memberId = ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE);
         member.setDatabaseId(memberId);
         member.setLogin("member-" + memberId);
         member.setUrl(URI.create("https://github.com/member-" + memberId));
         member.setAvatarUrl(URI.create("https://github.com/member-" + memberId + ".png"));
+        return member;
+    }
+
+    private static GHOrganization organization() {
         var edge = new GHOrganizationMemberEdge();
-        edge.setNode(member);
+        edge.setNode(member());
         edge.setRole(GHOrganizationMemberRole.MEMBER);
         var listed = new GHOrganizationMemberConnection();
         listed.setEdges(List.of(edge));
@@ -355,7 +414,7 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
                 sourceWrites);
     }
 
-    private GitHubTeamSyncService teamSync() {
+    private GitHubTeamSyncService teamSync(GitHubUserProcessor users) {
         return new GitHubTeamSyncService(
                 teams,
                 context.getBean(TeamMembershipRepository.class),
@@ -363,7 +422,7 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
                 organizations,
                 clients,
                 context.getBean(GitHubTeamProcessor.class),
-                context.getBean(GitHubUserProcessor.class),
+                users,
                 context.getBean(ErasedScmPeople.class),
                 context.getBean(GitHubSyncProperties.class),
                 context.getBean(GitHubExceptionClassifier.class),

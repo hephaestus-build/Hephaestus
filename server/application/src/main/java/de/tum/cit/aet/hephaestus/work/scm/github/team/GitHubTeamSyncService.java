@@ -291,17 +291,22 @@ public class GitHubTeamSyncService {
                     logScopeId,
                     pagesProcessed);
         }
-        // GitHub has answered for every team. A database failure propagates, so the caller's transient-failure retry
-        // gets a fresh transaction.
-        TeamWrite written = sourceWrites.write(
-                grant, () -> store(organizationId, organizationLogin, scopeId, fetched, complete, logScopeId));
+        // GitHub has answered for every team. Each team's members and repositories take their own transaction: a
+        // disconnect waits for the write that holds the connection, and one write of a large organization outlasts
+        // its lock bound. A database failure propagates, so the caller's retry gets a fresh transaction.
+        List<StoredTeam> stored = sourceWrites.write(
+                grant, () -> storeTeams(organizationId, organizationLogin, scopeId, fetched, complete, logScopeId));
+        int permissions = 0;
+        for (StoredTeam team : stored) {
+            permissions += sourceWrites.write(grant, () -> storeAccess(team));
+        }
         log.info(
                 "Completed team sync: scopeId={}, teamCount={}, permissionCount={}, complete={}",
                 logScopeId,
-                written.teams(),
-                written.permissions(),
+                stored.size(),
+                permissions,
                 complete);
-        return written.teams();
+        return stored.size();
     }
 
     /** One team as GitHub listed it, with its member and repository edges; null where GitHub sent none. */
@@ -324,13 +329,11 @@ public class GitHubTeamSyncService {
         TEAM_CHANGED
     }
 
-    private record TeamWrite(int teams, int permissions) {}
+    /** A stored team, with the members and repositories that GitHub listed for it. */
+    private record StoredTeam(long teamId, FetchedTeam fetched) {}
 
-    /**
-     * Stores the teams that GitHub listed with their memberships and repository permissions, resolves parent teams, and
-     * removes deleted teams if the listing is complete.
-     */
-    private TeamWrite store(
+    /** Stores the teams that GitHub listed, resolves parent teams, and removes deleted teams if the listing is complete. */
+    private List<StoredTeam> storeTeams(
             Long organizationId,
             String organizationLogin,
             Long scopeId,
@@ -340,7 +343,7 @@ public class GitHubTeamSyncService {
         Organization organization =
                 organizationRepository.findById(organizationId).orElse(null);
         if (organization == null) {
-            return new TeamWrite(0, 0);
+            return List.of();
         }
         // No repository for org-level teams.
         ProcessingContext context =
@@ -350,8 +353,7 @@ public class GitHubTeamSyncService {
         Map<Long, Team> syncedTeamsByNativeId = new HashMap<>();
         // Child team's native ID -> parent team's native ID, from GraphQL.
         Map<Long, Long> parentNativeIdByChildNativeId = new HashMap<>();
-        int teams = 0;
-        int permissions = 0;
+        List<StoredTeam> stored = new ArrayList<>();
         for (FetchedTeam entry : fetched) {
             GHTeam graphQlTeam = entry.team();
             Team team = processTeam(graphQlTeam, organizationLogin, context);
@@ -366,13 +368,7 @@ public class GitHubTeamSyncService {
                         team.getNativeId(),
                         graphQlTeam.getParentTeam().getDatabaseId().longValue());
             }
-            if (entry.members() != null) {
-                syncTeamMemberships(team, entry.members());
-            }
-            if (entry.repositories() != null) {
-                permissions += syncTeamRepoPermissions(team, entry.repositories());
-            }
-            teams++;
+            stored.add(new StoredTeam(Objects.requireNonNull(team.getId()), entry));
         }
 
         // Parents resolve after every team is persisted, so a child listed before its parent still finds it.
@@ -383,7 +379,20 @@ public class GitHubTeamSyncService {
         if (complete) {
             removeDeletedTeams(organizationLogin, syncedTeamIds, context);
         }
-        return new TeamWrite(teams, permissions);
+        return stored;
+    }
+
+    /** Stores one team's memberships and repository permissions, unless the team was deleted meanwhile. */
+    private int storeAccess(StoredTeam stored) {
+        Team team = teamRepository.findById(stored.teamId()).orElse(null);
+        if (team == null) {
+            return 0;
+        }
+        FetchedTeam fetched = stored.fetched();
+        if (fetched.members() != null) {
+            syncTeamMemberships(team, fetched.members());
+        }
+        return fetched.repositories() == null ? 0 : syncTeamRepoPermissions(team, fetched.repositories());
     }
 
     /**
