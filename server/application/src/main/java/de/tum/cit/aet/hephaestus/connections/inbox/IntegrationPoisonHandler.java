@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
 import de.tum.cit.aet.hephaestus.connections.provider.PayloadParsingException;
@@ -16,7 +17,6 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -270,7 +270,7 @@ public class IntegrationPoisonHandler {
 
     static String kindTag(@Nullable String subject) {
         return EventSubject.kindFromSubjectPrefix(subject)
-                .map(k -> k.name().toLowerCase(Locale.ROOT))
+                .map(IntegrationKind::path)
                 .orElse(UNKNOWN_KIND_TAG);
     }
 }

@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
@@ -44,7 +46,8 @@ public class ProviderEventRow {
     private @Nullable Long workspaceId;
 
     @Column(name = "provider", nullable = false, length = 16)
-    private String provider;
+    @Convert(converter = ProviderEventKindConverter.class)
+    private IntegrationKind provider;
 
     @Column(name = "subject", nullable = false, length = 512)
     private String subject;

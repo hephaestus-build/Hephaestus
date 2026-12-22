@@ -8,7 +8,6 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.HashMap;
-import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
@@ -41,7 +40,7 @@ public class ProviderEventBacklogSampler {
         this.events = events;
         // Every series exists from the start, so an alert on a backlog that is still empty has a series to read.
         for (IntegrationKind kind : IntegrationKind.values()) {
-            String provider = kind.name().toLowerCase(Locale.ROOT);
+            String provider = kind.path();
             Map<String, AtomicLong> states = new HashMap<>();
             for (String state : STATES) {
                 AtomicLong count = new AtomicLong();

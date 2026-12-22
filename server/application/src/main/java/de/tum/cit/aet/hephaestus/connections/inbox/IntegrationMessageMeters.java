@@ -10,7 +10,6 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import java.time.Clock;
 import java.time.Duration;
-import java.util.Locale;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -67,7 +66,7 @@ public class IntegrationMessageMeters {
                 .register(registry);
         // A series that a timeout creates starts at 1, and increase() reads that first sample as no increase.
         for (IntegrationKind kind : IntegrationKind.values()) {
-            processTimer(kind.name().toLowerCase(Locale.ROOT), Outcome.TIMED_OUT);
+            processTimer(kind.path(), Outcome.TIMED_OUT);
         }
     }
 

@@ -166,7 +166,7 @@ public class ProviderResourceRepairDispatcher {
         metrics.counter(
                         ConnectionMetrics.INTEGRATION_PROVIDER_REPAIR_ATTEMPTS,
                         "kind",
-                        attempt.resource().kind().name().toLowerCase(Locale.ROOT),
+                        attempt.resource().kind().path(),
                         "outcome",
                         outcome)
                 .increment();

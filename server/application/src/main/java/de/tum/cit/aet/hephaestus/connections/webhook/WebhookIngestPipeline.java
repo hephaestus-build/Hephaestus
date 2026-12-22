@@ -114,11 +114,7 @@ public class WebhookIngestPipeline {
 
     private Counter unverified(IntegrationKind kind) {
         return meterRegistry.counter(
-                ConnectionMetrics.WEBHOOK_REJECTED,
-                "provider",
-                kind.name().toLowerCase(Locale.ROOT),
-                "reason",
-                UNVERIFIED_REASON);
+                ConnectionMetrics.WEBHOOK_REJECTED, "provider", kind.path(), "reason", UNVERIFIED_REASON);
     }
 
     /**
@@ -128,7 +124,7 @@ public class WebhookIngestPipeline {
     public Optional<IntegrationKind> servedAt(String path) {
         String name = path.toLowerCase(Locale.ROOT);
         return verifiersByKind.keySet().stream()
-                .filter(kind -> kind.name().toLowerCase(Locale.ROOT).equals(name))
+                .filter(kind -> kind.path().equals(name))
                 .findFirst();
     }
 
@@ -206,7 +202,7 @@ public class WebhookIngestPipeline {
         }
         try (WebhookInFlightBudget.Holding holding = budget.forPublishing()) {
             if (!holding.add(body.length * WebhookInFlightBudget.PUBLISH_HEAP_PER_BODY_BYTE)) {
-                String provider = kind.name().toLowerCase(Locale.ROOT);
+                String provider = kind.path();
                 meterRegistry
                         .counter(ConnectionMetrics.WEBHOOK_REJECTED, "provider", provider, "reason", BUSY_REASON)
                         .increment();
@@ -256,7 +252,7 @@ public class WebhookIngestPipeline {
                     .counter(
                             ConnectionMetrics.WEBHOOK_REJECTED,
                             "provider",
-                            kind.name().toLowerCase(Locale.ROOT),
+                            kind.path(),
                             "reason",
                             "invalid-event-route")
                     .increment();
@@ -264,7 +260,7 @@ public class WebhookIngestPipeline {
             return problem(HttpStatus.BAD_REQUEST, "invalid-event-route");
         }
 
-        String provider = kind.name().toLowerCase(Locale.ROOT);
+        String provider = kind.path();
         if (dispatcher.dispatch(subject).isEmpty()) {
             meterRegistry
                     .counter(

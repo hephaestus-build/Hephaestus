@@ -24,7 +24,6 @@ import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
@@ -137,7 +136,7 @@ public class ProviderEventReceiver {
 
     private int store(
             IntegrationKind kind, String subject, String deliveryKey, Map<String, String> stored, byte[] body) {
-        String provider = kind.name().toLowerCase(Locale.ROOT);
+        String provider = kind.path();
         Integer count = transactions.execute(status -> {
             store.boundStatements(STATEMENT_TIMEOUT);
             DeliveryRoute route = routes.get(kind);

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import java.util.Arrays;
-import java.util.Locale;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
@@ -138,9 +137,8 @@ public final class EventSubject {
      * The middle tokens name an owner, repository, team or channel, so they stay out of collected logs.
      */
     public static String routeLabel(@Nullable String fullSubject) {
-        String kind = kindFromSubjectPrefix(fullSubject)
-                .map(k -> k.name().toLowerCase(Locale.ROOT))
-                .orElse("unknown");
+        String kind =
+                kindFromSubjectPrefix(fullSubject).map(IntegrationKind::path).orElse("unknown");
         String event = fullSubject == null ? "" : fullSubject.substring(fullSubject.lastIndexOf('.') + 1);
         return event.matches("[A-Za-z0-9_~-]{1,64}") ? kind + "." + event : kind;
     }

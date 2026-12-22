@@ -124,7 +124,7 @@ public class OAuthCallbackController {
         this.oauthStateService = oauthStateService;
         this.callbackService = callbackService;
         this.strategies = strategyBeans.stream()
-                .collect(Collectors.toUnmodifiableMap(s -> s.kind().name().toLowerCase(Locale.ROOT), s -> s, (a, b) -> {
+                .collect(Collectors.toUnmodifiableMap(s -> s.kind().path(), s -> s, (a, b) -> {
                     throw new IllegalStateException("Duplicate RedirectConnectionStrategy for kind=" + a.kind()
                             + ": "
                             + a.getClass()

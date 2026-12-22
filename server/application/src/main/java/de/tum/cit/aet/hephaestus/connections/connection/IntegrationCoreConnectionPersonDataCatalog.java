@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.connections.api.PersonInDelivery;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
-import java.util.Locale;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -86,8 +85,7 @@ public class IntegrationCoreConnectionPersonDataCatalog implements PersonDataCat
 
     private String namedInDelivery() {
         return deliveries.stream()
-                .map(delivery ->
-                        " WHEN '" + delivery.kind().name().toLowerCase(Locale.ROOT) + "' THEN " + delivery.condition())
+                .map(delivery -> " WHEN '" + delivery.kind().path() + "' THEN " + delivery.condition())
                 .collect(Collectors.joining("", "CASE t.provider", " ELSE " + PersonInDelivery.WHOLE_ID + " END"));
     }
 }

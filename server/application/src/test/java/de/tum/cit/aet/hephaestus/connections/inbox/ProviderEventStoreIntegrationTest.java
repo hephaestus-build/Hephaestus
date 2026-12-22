@@ -38,9 +38,11 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.CannotAcquireLockException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
@@ -70,6 +72,41 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void clean() {
         databaseTestUtils.cleanDatabase();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"GITHUB,github", "GITLAB,gitlab", "SLACK,slack", "OUTLINE,outline", "FIGMA,figma"})
+    void shouldFindExistingLowercaseRowsByKindAndKeepTheDeliveryKeyUnique(IntegrationKind kind, String stored) {
+        assertThat(kind.path()).isEqualTo(stored);
+        long workspaceId = Objects.requireNonNull(workspaces
+                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("kind-test"))
+                .getId());
+        String subject = stored + ".acme.repo.issues";
+        jdbc.update("""
+                INSERT INTO provider_event
+                  (workspace_id, provider, subject, scope_key, delivery_key, payload, state, attempt, failures, lease_epoch)
+                VALUES (?, ?, ?, 'legacy', 'same', '{}'::bytea, 'QUEUED', 0, 0, 0)
+                """, workspaceId, stored, subject);
+        assertThat(events.findByWorkspaceIdAndProviderAndDeliveryKey(workspaceId, kind, "same"))
+                .isPresent();
+        assertThat(store.store(List.of(new Arrival(
+                        workspaceId, kind, subject, "same", Map.of(), "{}".getBytes(StandardCharsets.UTF_8)))))
+                .isZero();
+        jdbc.update(
+                "UPDATE provider_event SET state = 'DEAD', error_class = 'failure', ended_at = now() WHERE workspace_id = ?",
+                workspaceId);
+        assertThat(store.deadLetters(workspaceId, 0, 1))
+                .extracting(ProviderEventStore.DeadLetter::provider)
+                .containsExactly(kind);
+    }
+
+    @Test
+    void shouldRefuseAProviderThatIsNoIntegrationKind() {
+        store.store(List.of(arrival("github.?.?.installation", "valid")));
+        assertThatThrownBy(() ->
+                        jdbc.update("UPDATE provider_event SET provider = 'unknown' WHERE delivery_key = 'valid'"))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_provider_event_provider");
     }
 
     private Optional<Claimed> claim() {

@@ -88,7 +88,7 @@ class ConsumerDeadLetterIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .singleElement()
                 .satisfies(row -> {
                     assertThat(row.id()).isEqualTo(id);
-                    assertThat(row.provider()).isEqualTo("github");
+                    assertThat(row.provider()).isEqualTo(IntegrationKind.GITHUB);
                     assertThat(row.errorClass()).isEqualTo("com.example.Failure");
                 });
         assertThat(service.listWorkspace(other.getId(), null, 100).content()).isEmpty();
@@ -101,6 +101,8 @@ class ConsumerDeadLetterIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .expectBody()
                 .jsonPath("$.content[0].id")
                 .isEqualTo(id)
+                .jsonPath("$.content[0].provider")
+                .isEqualTo("GITHUB")
                 .jsonPath("$.content[0].payload")
                 .doesNotExist()
                 .jsonPath("$.content[0].subject")

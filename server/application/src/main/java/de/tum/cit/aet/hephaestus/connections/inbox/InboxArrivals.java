@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Duration;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -46,7 +45,7 @@ class InboxArrivals implements EventIntake {
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<String> handledHeader(
             long workspaceId, IntegrationKind provider, Map<String, String> match, String name) {
-        return events.handledHeader(workspaceId, stored(provider), mapper.writeValueAsString(match), name);
+        return events.handledHeader(workspaceId, provider.path(), mapper.writeValueAsString(match), name);
     }
 
     @Override
@@ -54,8 +53,7 @@ class InboxArrivals implements EventIntake {
     public Optional<Receipt> enqueue(long workspaceId, Arrival arrival) {
         requireWorkspace(workspaceId, arrival);
         if (queue.store(List.of(arrival)) == 0) return Optional.empty();
-        return events.findByWorkspaceIdAndProviderAndDeliveryKey(
-                        workspaceId, stored(arrival.provider()), arrival.deliveryKey())
+        return events.findByWorkspaceIdAndProviderAndDeliveryKey(workspaceId, arrival.provider(), arrival.deliveryKey())
                 .map(InboxArrivals::receipt);
     }
 
@@ -72,10 +70,5 @@ class InboxArrivals implements EventIntake {
 
     private static Receipt receipt(ProviderEventRepository.ReceiptRow row) {
         return new Receipt(row.getId(), row.getReceivedAt());
-    }
-
-    /** The name of a provider in the row. */
-    static String stored(IntegrationKind provider) {
-        return provider.name().toLowerCase(Locale.ROOT);
     }
 }

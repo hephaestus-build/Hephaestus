@@ -32,7 +32,7 @@ public final class ProviderResourceRepairMetrics {
                                 this,
                                 owner -> owner.open(kind, state))
                         .description("Provider resources whose removal or registration is unresolved")
-                        .tag("kind", kind.name().toLowerCase(Locale.ROOT))
+                        .tag("kind", kind.path())
                         .tag("state", state.name().toLowerCase(Locale.ROOT))
                         .register(meters);
             }

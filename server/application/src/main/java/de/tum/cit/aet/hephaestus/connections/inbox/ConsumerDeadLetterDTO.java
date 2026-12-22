@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import org.jspecify.annotations.NonNull;
@@ -8,7 +9,7 @@ import org.jspecify.annotations.Nullable;
 /** A provider event that failed for good: its provider, why, and whether someone replayed it. */
 public record ConsumerDeadLetterDTO(
         @NonNull Long id,
-        @NonNull String provider,
+        @NonNull IntegrationKind provider,
         @NonNull String errorClass,
         @NonNull Instant receivedAt,
         @NonNull Instant failedAt,

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationWork;
 import de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrier;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -145,7 +146,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
     }
 
     Optional<ReceiptRow> findByWorkspaceIdAndProviderAndDeliveryKey(
-            long workspaceId, String provider, String deliveryKey);
+            long workspaceId, IntegrationKind provider, String deliveryKey);
 
     @Query(value = """
             INSERT INTO provider_event

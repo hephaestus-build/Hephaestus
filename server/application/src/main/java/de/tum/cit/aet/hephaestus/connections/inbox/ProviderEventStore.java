@@ -13,7 +13,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -92,7 +91,7 @@ public class ProviderEventStore implements StoredEvents {
     public record DeadLetter(
             long id,
             @Nullable Long workspaceId,
-            String provider,
+            IntegrationKind provider,
             String errorClass,
             Instant receivedAt,
             Instant failedAt,
@@ -177,7 +176,7 @@ public class ProviderEventStore implements StoredEvents {
         var providers = handlers.stream()
                 .map(EventTypeKey::kind)
                 .distinct()
-                .map(kind -> kind.name().toLowerCase(Locale.ROOT))
+                .map(IntegrationKind::path)
                 .toList();
         if (providers.isEmpty()) return Optional.empty();
         var keys = handlers.stream().map(EventTypeKey::handlerKey).toList();
@@ -424,8 +423,7 @@ public class ProviderEventStore implements StoredEvents {
     @Transactional
     public int deleteResource(long workspaceId, IntegrationKind provider, String resource) {
         if (DeliveryInbox.current().isDispatching()) holdCopyFence();
-        List<ProviderEventRepository.ErasedRow> erased =
-                events.deleteResource(workspaceId, InboxArrivals.stored(provider), resource);
+        List<ProviderEventRepository.ErasedRow> erased = events.deleteResource(workspaceId, provider.path(), resource);
         ProviderEventDispatch.erasedByHandler(erased);
         return erased.size();
     }
@@ -433,7 +431,7 @@ public class ProviderEventStore implements StoredEvents {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public int deleteQueuedAndHandledByHeader(long workspaceId, IntegrationKind provider, String key, String value) {
-        return events.deleteQueuedAndHandledByHeader(workspaceId, InboxArrivals.stored(provider), key, value);
+        return events.deleteQueuedAndHandledByHeader(workspaceId, provider.path(), key, value);
     }
 
     /** The dead letters of one workspace, or of the installation when {@code workspaceId} is null, after {@code idAfter}. */
@@ -462,7 +460,7 @@ public class ProviderEventStore implements StoredEvents {
     ProviderEventRepository.NewEvent row(Arrival arrival, @Nullable String handlerKey) {
         return new ProviderEventRepository.NewEvent(
                 arrival.workspaceId(),
-                InboxArrivals.stored(arrival.provider()),
+                arrival.provider().path(),
                 arrival.subject(),
                 handlerKey,
                 scopeKey(arrival.workspaceId(), arrival.subject()),
@@ -488,7 +486,7 @@ public class ProviderEventStore implements StoredEvents {
         return new DeadLetter(
                 row.getId(),
                 row.getWorkspaceId(),
-                row.getProvider(),
+                ProviderEventKindConverter.read(row.getProvider()),
                 row.getErrorClass(),
                 row.getReceivedAt(),
                 row.getFailedAt(),

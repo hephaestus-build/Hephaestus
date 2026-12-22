@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.identity.spi;
 
+import java.util.Locale;
+
 /**
  * Identifies a specific external system Hephaestus integrates with.
  *
@@ -26,6 +28,14 @@ public enum IntegrationKind {
 
     IntegrationKind(IntegrationFamily family) {
         this.family = family;
+    }
+
+    /**
+     * The name in webhook paths and event subjects. The delivery key includes this text in
+     * {@code provider_event.provider}, so a provider must keep its name across upgrades.
+     */
+    public String path() {
+        return name().toLowerCase(Locale.ROOT);
     }
 
     public IntegrationFamily family() {
