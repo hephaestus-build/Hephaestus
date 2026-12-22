@@ -177,8 +177,8 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
                         RepositorySelection.SELECTED))
                 .as("a returned workspace starts a synchronization")
                 .isNull();
-        assertThatThrownBy(() -> service.transition(
-                        reload(connection), byAdmin(IntegrationState.ACTIVE, "INSTALL_BIND")))
+        assertThatThrownBy(
+                        () -> service.transition(reload(connection), byAdmin(IntegrationState.ACTIVE, "INSTALL_BIND")))
                 .as("an admin's suspension that commits after the check of the row")
                 .isInstanceOf(IllegalStateException.class);
         assertThat(state(connection)).isEqualTo(IntegrationState.SUSPENDED);

@@ -421,22 +421,17 @@ public class ConnectionService {
         sourceNamespaces.holdBeforeConnection();
         var ref = new IntegrationRef(IntegrationKind.GITHUB, workspace.getId(), instanceKey);
         resourceRepairs.requireAdoptable(
-                ref,
-                new ConnectionConfig.GitHubAppConfig(installationId, appId, accountLogin, null, Set.of()),
-                null);
+                ref, new ConnectionConfig.GitHubAppConfig(installationId, appId, accountLogin, null, Set.of()), null);
 
-        var suspended = connectionRepository
+        boolean suspended = connectionRepository
                 .findByWorkspaceIdAndKindAndInstanceKey(ref.workspaceId(), ref.kind(), instanceKey)
-                .filter(row -> row.getState() == IntegrationState.SUSPENDED);
-        if (suspended.isPresent()) {
-            followAccountName(suspended.get(), appId, installationId, accountLogin);
-            return false;
-        }
+                .filter(row -> row.getState() == IntegrationState.SUSPENDED)
+                .isPresent();
 
         // Invariant: one ACTIVE GitHub Connection per workspace.
         for (Connection existing : connectionRepository.findByWorkspaceIdAndStateAndKindIn(
                 workspace.getId(), IntegrationState.ACTIVE, List.of(IntegrationKind.GITHUB))) {
-            if (instanceKey.equals(existing.getInstanceKey())) {
+            if (suspended || instanceKey.equals(existing.getInstanceKey())) {
                 continue;
             }
             applyTransition(
@@ -463,7 +458,17 @@ public class ConnectionService {
                     return connectionRepository.save(fresh);
                 });
 
-        connection = followAccountName(connection, appId, installationId, accountLogin);
+        // Refresh accountLogin/orgLogin if renamed since first bind.
+        if (accountLogin != null
+                && !accountLogin.isBlank()
+                && connection.getConfig() instanceof ConnectionConfig.GitHubAppConfig current
+                && !accountLogin.equals(current.orgLogin())) {
+            connection.setConfig(new ConnectionConfig.GitHubAppConfig(
+                    installationId, appId, accountLogin, current.serverUrl(), current.enabledStreams()));
+            connection.setDisplayName(accountLogin);
+            connection = connectionRepository.save(connection);
+        }
+        if (suspended) return false;
 
         if (connection.getState() != IntegrationState.ACTIVE) {
             connection = applyTransition(
@@ -485,21 +490,6 @@ public class ConnectionService {
         }
 
         return true;
-    }
-
-    /** Refreshes the account's name in the row if GitHub renamed the account since the first bind. */
-    private Connection followAccountName(
-            Connection connection, long appId, long installationId, @Nullable String accountLogin) {
-        if (accountLogin == null
-                || accountLogin.isBlank()
-                || !(connection.getConfig() instanceof ConnectionConfig.GitHubAppConfig current)
-                || accountLogin.equals(current.orgLogin())) {
-            return connection;
-        }
-        connection.setConfig(new ConnectionConfig.GitHubAppConfig(
-                installationId, appId, accountLogin, current.serverUrl(), current.enabledStreams()));
-        connection.setDisplayName(accountLogin);
-        return connectionRepository.save(connection);
     }
 
     /**
