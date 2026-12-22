@@ -131,10 +131,13 @@ public class ConnectionAdminService {
                 && ofFamily.stream().anyMatch(row -> erasures.isDue(row.eraseAfter()));
     }
 
+    /** The live connection, then the ended one whose data is still stored, then the one that was created last. */
     private static SummaryRow preferred(SummaryRow current, SummaryRow candidate) {
         boolean currentLive = current.state() != ConnectionState.DISCONNECTED;
         boolean candidateLive = candidate.state() != ConnectionState.DISCONNECTED;
         if (currentLive != candidateLive) return currentLive ? current : candidate;
+        boolean currentWaits = current.eraseAfter() != null;
+        if (currentWaits != (candidate.eraseAfter() != null)) return currentWaits ? current : candidate;
         return candidate.createdAt().isAfter(current.createdAt()) ? candidate : current;
     }
 
