@@ -691,6 +691,7 @@ The server records a refused credential from the answers to its own calls:
 The Slack errors `token_revoked` and `account_inactive` mean that the token has ended.
 Hephaestus then asks Slack once more.
 If Slack gives one of these two answers again, or `invalid_auth`, Hephaestus disconnects Slack.
+If Slack accepts the token, the connection stops counting as refused.
 A disconnected connection does not count.
 If Hephaestus cannot finish this check, the next call with one of these two answers starts it again.
 

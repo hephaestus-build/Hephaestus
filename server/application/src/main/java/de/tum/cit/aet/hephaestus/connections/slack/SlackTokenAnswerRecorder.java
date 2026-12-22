@@ -47,7 +47,7 @@ class SlackTokenAnswerRecorder implements SlackTokenAnswers {
                     events.publishEvent(new SlackTokenEndedEvent(workspaceId, new BearerToken(token, null)));
             } catch (RuntimeException e) {
                 log.warn(
-                        "Could not record what Slack answered about a bot token: workspaceId={}, error={}",
+                        "Could not record or check what Slack answered about a bot token: workspaceId={}, error={}",
                         workspaceId,
                         e.getClass().getSimpleName());
             }

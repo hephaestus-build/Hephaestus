@@ -13,6 +13,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -271,6 +272,8 @@ class SlackUninstallServiceTest extends BaseUnitTest {
     @ValueSource(longs = {-1, 0})
     void shouldNotCheckAnEndedTokenFromBeforeARestore(long connectedAfterTheHold) {
         when(connectionService.findActive(WORKSPACE, IntegrationKind.SLACK)).thenReturn(Optional.of(connection));
+        // Not called while the restore is compared first. Without it, the missing team would end the check.
+        lenient().when(connection.getInstanceKey()).thenReturn(TEAM);
         when(restore.lastHeldSince()).thenReturn(Optional.of(NOW));
         when(connection.getActivatedAt())
                 .thenReturn(NOW.plusSeconds(connectedAfterTheHold))
@@ -299,7 +302,7 @@ class SlackUninstallServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldKeepTheConnectionWhenSlackAcceptsTheTokenThatACallCalledEnded() {
+    void shouldKeepTheConnectionAndTakeTheWarningBackWhenSlackAcceptsTheTokenThatACallCalledEnded() {
         when(connectionService.findActive(WORKSPACE, IntegrationKind.SLACK)).thenReturn(Optional.of(connection));
         when(connection.getInstanceKey()).thenReturn(TEAM);
         when(tokens.isRevoked(TEAM, TOKEN)).thenReturn(false);
@@ -307,7 +310,9 @@ class SlackUninstallServiceTest extends BaseUnitTest {
         service().onEndedToken(new SlackTokenEndedEvent(WORKSPACE, TOKEN));
 
         verifyNoInteractions(connectionCommands);
-        assertNothingEnded();
+        verify(attention).observeCredential(IntegrationKind.SLACK, WORKSPACE, TOKEN.token(), false);
+        verifyNoMoreInteractions(attention);
+        verify(connectionLifecycle, never()).uninstallFromProvider(any(), any(), any(), any());
     }
 
     @Test
@@ -330,7 +335,7 @@ class SlackUninstallServiceTest extends BaseUnitTest {
         service.onEndedToken(new SlackTokenEndedEvent(WORKSPACE, TOKEN));
 
         verify(connectionService, times(2)).findActive(WORKSPACE, IntegrationKind.SLACK);
-        assertNothingEnded();
+        verify(connectionLifecycle, never()).uninstallFromProvider(any(), any(), any(), any());
     }
 
     @Test

@@ -49,7 +49,10 @@ public class SlackUninstallService {
 
     private static final String STEP = "slack.uninstall";
 
-    /** Slack does not say how soon its token check follows a revocation, so an accepted token counts only after this. */
+    /**
+     * Slack does not say how soon its token check follows a revocation, so after a notice an accepted token counts only
+     * when this time has passed.
+     */
     static final Duration SETTLING = Duration.ofMinutes(1);
 
     /**
@@ -91,8 +94,7 @@ public class SlackUninstallService {
     }
 
     /**
-     * Ends the connection of the event's workspace and erases its data, only when Slack confirms that the stored bot
-     * token has ended.
+     * Ends the connection of the event's workspace, only when Slack confirms that the stored bot token has ended.
      */
     public void onUninstall(String teamId, String eventType, String eventId) {
         // The event's inbox row names the workspace, so this checks the token and ends the connection of that one only.
@@ -160,7 +162,11 @@ public class SlackUninstallService {
         active.ifPresent(connection -> {
             if (mayPredateARestore(connection)) return;
             String teamId = connection.getInstanceKey();
-            if (teamId == null || !tokens.isRevoked(teamId, refused)) return;
+            if (teamId == null) return;
+            if (!tokens.isRevoked(teamId, refused)) {
+                attention.observeCredential(IntegrationKind.SLACK, workspaceId, refused.token(), false);
+                return;
+            }
             var cause = new Cause(
                     "TOKENS_REVOKED",
                     "SLACK",

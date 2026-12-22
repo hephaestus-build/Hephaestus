@@ -190,8 +190,8 @@ public class SlackOAuthClient {
     }
 
     /**
-     * True only when Slack says that this token has ended, false only when Slack accepts it for {@code teamId}.
-     * Any other answer, or none, is an exception: it proves neither.
+     * True only when Slack refuses this token as ended or as invalid, false only when Slack accepts it for {@code
+     * teamId}. Any other answer, or none, is an exception: it proves neither.
      */
     public boolean isRevoked(String teamId, BearerToken token) {
         BotIdentity identity;
