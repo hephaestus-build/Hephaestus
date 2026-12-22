@@ -164,10 +164,8 @@ public class GitHubInstallationProvisioning {
             return null;
         }
         // An installation that an admin suspended stays with its workspace: only the activation below is left out.
-        if (workspace != null
-                && installationRequests.awaitsPerson(workspace.getId(), installationId)
-                && !installationRequests.appliesTo(workspace.getId(), installationId)) {
-            log.info("Skipped installation event: reason=awaitsPerson, installationId={}", installationId);
+        if (workspace != null && installationRequests.isOutOfUse(workspace.getId(), installationId)) {
+            log.info("Skipped installation event: reason=outOfUse, installationId={}", installationId);
             return null;
         }
 

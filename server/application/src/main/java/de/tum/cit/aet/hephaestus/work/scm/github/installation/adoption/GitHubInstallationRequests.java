@@ -76,10 +76,10 @@ public class GitHubInstallationRequests {
                 .isPresent();
     }
 
-    /** Whether GitHub's reports on the installation change the workspace, also while its connection waits for a person. */
+    /** Whether the installation waits for a person and GitHub's reports on it do not change the workspace meanwhile. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean appliesTo(long workspaceId, long installationId) {
-        return usage.appliesTo(workspaceId, installationId);
+    public boolean isOutOfUse(long workspaceId, long installationId) {
+        return awaitsPerson(workspaceId, installationId) && !usage.appliesTo(workspaceId, installationId);
     }
 
     /** An adopted installation got its one workspace from the admin; an event never creates another. */

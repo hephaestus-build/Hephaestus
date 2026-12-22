@@ -434,14 +434,13 @@ public class ConnectionService {
         String instanceKey = Long.toString(installationId);
         // It may retire one connection and then activate this one, which registers its namespace.
         sourceNamespaces.holdBeforeConnection();
+        var ref = new IntegrationRef(IntegrationKind.GITHUB, workspace.getId(), instanceKey);
         resourceRepairs.requireAdoptable(
-                new IntegrationRef(IntegrationKind.GITHUB, workspace.getId(), instanceKey),
+                ref,
                 new ConnectionConfig.GitHubAppConfig(installationId, appId, accountLogin, null, Set.of()),
                 null);
 
-        var suspended = connectionRepository
-                .findByWorkspaceIdAndKindAndInstanceKey(workspace.getId(), IntegrationKind.GITHUB, instanceKey)
-                .filter(row -> row.getState() == IntegrationState.SUSPENDED);
+        var suspended = findReferenced(ref).filter(row -> row.getState() == IntegrationState.SUSPENDED);
         if (suspended.isPresent()) {
             followAccountName(suspended.get(), appId, installationId, accountLogin);
             return false;

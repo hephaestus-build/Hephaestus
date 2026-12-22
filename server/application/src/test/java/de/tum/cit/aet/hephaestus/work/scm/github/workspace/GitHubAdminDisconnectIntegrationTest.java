@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.github.connect.GitHubConnectionStrategy;
+import de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationAccountKind;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationRequests;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationProvisioning;
@@ -158,6 +159,28 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
                         connection.getWorkspace().getId()))
                 .isEqualTo(renamed);
         assertThat(reload(connection).getDisplayName()).isEqualTo(renamed);
+    }
+
+    @Test
+    void shouldBindNoWorkspaceWhileAnAdminsSuspensionHolds() {
+        var installation = installation();
+        var connection = connectedByAPerson(installation);
+        end(connection, IntegrationState.SUSPENDED);
+
+        assertThat(provisioning.createOrUpdateFromInstallation(
+                        installation.id(),
+                        installation.accountId(),
+                        installation.login(),
+                        GitHubInstallationAccountKind.ORGANIZATION,
+                        null,
+                        RepositorySelection.SELECTED))
+                .as("a returned workspace starts a synchronization")
+                .isNull();
+        assertThatThrownBy(() -> service.transition(
+                        reload(connection), byAdmin(IntegrationState.ACTIVE, "INSTALL_BIND")))
+                .as("an admin's suspension that commits after the check of the row")
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(state(connection)).isEqualTo(IntegrationState.SUSPENDED);
     }
 
     @Test
