@@ -546,6 +546,7 @@ A focused migration test runs the seed and its expected disposition from both sc
 
 The release upgrade test answers every provider host in `PROVIDER_HOSTS` (`scripts/lib/release-upgrade-writes.ts`) with a recorder (`scripts/lib/release-upgrade-recorder.ts`).
 Each release in the test resolves these hosts to the recorder and trusts the recorder's CA, so no call leaves the test.
+The recorder names the account that `GET /users/{login}` of GitHub asks for, because the server creates a GitHub workspace only for an account that GitHub confirms.
 A migration run does not trust the CA, so a provider call from a migration fails.
 A seed that writes a connection uses one of these hosts. `outline.upgrade.test` stands for an Outline server.
 
