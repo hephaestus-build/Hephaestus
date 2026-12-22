@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.reviews.spi;
+package de.tum.cit.aet.hephaestus.operations.settings.spi;
 
 import java.time.Instant;
 
