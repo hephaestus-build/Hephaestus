@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ProviderStateVersion;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.OutlineProperties;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentSnapshot;
+import de.tum.cit.aet.hephaestus.work.sync.ProviderStateVersion;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;

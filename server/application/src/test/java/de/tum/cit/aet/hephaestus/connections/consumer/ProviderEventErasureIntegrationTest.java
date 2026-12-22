@@ -134,6 +134,11 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
         Map<String, String> headers = Map.of(ProviderEvent.SOURCE_SERVER_URL, origin);
         var held = leased(target, subject, headers, body);
         var samePersonElsewhere = leased(other, subject, headers, body);
+        var otherOrigin = leased(
+                other,
+                prefix + ".T1.another-source-" + unique + ".message",
+                Map.of(ProviderEvent.SOURCE_SERVER_URL, "https://other-" + unique + ".invalid"),
+                body);
         var unrelated = leased(other, prefix + ".T1.other-" + unique + ".message", headers, "{}");
         var scope = new PersonScope(
                 null,
@@ -177,6 +182,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                     assertThat(exists(held.id())).isFalse();
                     assertThat(exists(samePersonElsewhere.id())).isFalse();
                     assertThat(exists(unrelated.id())).isTrue();
+                    assertThat(exists(otherOrigin.id())).isTrue();
                 } finally {
                     finishPreparation.countDown();
                 }

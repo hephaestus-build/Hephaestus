@@ -276,7 +276,7 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldShowOnlyTheOwnerTheReasonWhileTheIncorrectMarkIsActive() {
-        var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var result = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.now());
         var reason = "The change already has a regression test.";
         var detailPath = "/practices/results/" + result.getId();
         var marksPath = root() + "/practices/reviews/results/" + result.getId() + "/marks";

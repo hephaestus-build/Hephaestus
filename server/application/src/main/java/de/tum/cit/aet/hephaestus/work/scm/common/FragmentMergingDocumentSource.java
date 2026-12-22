@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.graphql;
+package de.tum.cit.aet.hephaestus.work.scm.common;
 
 import java.io.IOException;
 import java.io.InputStream;

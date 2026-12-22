@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemLineageRecorded;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.result.ThreadEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkChanged;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -36,7 +36,7 @@ class FeedbackThreadResolver {
     static final String LANE = "feedback-thread:";
 
     private final FeedbackThreadResolutionRepository resolutions;
-    private final ResultRepository results;
+    private final ThreadEvidence results;
     private final FeedbackThreadEvidence evidence;
     private final ItemIndexService itemLocks;
     private final AgentActions actions;
@@ -62,12 +62,10 @@ class FeedbackThreadResolver {
      * reopens. A mark on a result that the note itself rests on reopens nothing: the note is retracted instead.
      */
     private void decide(long workspaceId, UUID resultId, @Nullable UUID withdrawnProof) {
-        var result = results.findById(resultId)
-                .filter(row -> row.getWorkspaceId() == workspaceId)
-                .orElse(null);
-        if (result == null || result.getDeveloperId() == null) return;
-        long developerId = result.getDeveloperId();
-        long itemId = result.getItemId();
+        var owner = results.owner(workspaceId, resultId).orElse(null);
+        if (owner == null || owner.developerId() == null) return;
+        long developerId = owner.developerId();
+        long itemId = owner.itemId();
         // The item lock is the seal's: standing is read and acted on while no newer lineage of the item can commit, and
         // while no other decision for the item runs, also for a thread that has no row yet.
         itemLocks.lock(workspaceId, itemId);

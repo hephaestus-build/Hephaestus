@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.events.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -18,7 +19,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 class IntegrationAttentionIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
-    private IntegrationAttentionService attention;
+    private IntegrationAttention attention;
 
     @Autowired
     private ConnectionRepository connections;

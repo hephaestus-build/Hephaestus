@@ -1,5 +1,6 @@
 query GetGroupMembers($fullPath: ID!, $relations: [GroupMemberRelation!]!, $first: Int!, $after: String) {
     group(fullPath: $fullPath) {
+        id
         groupMembers(first: $first, after: $after, relations: $relations) {
             pageInfo {
                 hasNextPage

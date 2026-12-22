@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.sync.activity;
 
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -30,15 +29,6 @@ public class ConnectionActivity {
     @Id
     @Column(name = "connection_id")
     private Long connectionId;
-
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(
-            name = "connection_id",
-            insertable = false,
-            updatable = false,
-            foreignKey = @ForeignKey(name = "fk_connection_activity_connection"))
-    @SuppressWarnings("UnusedVariable") // mapping-only: Hibernate reads it to declare fk_connection_activity_connection
-    private @Nullable Connection connection;
 
     @Column(name = "workspace_id", nullable = false)
     private Long workspaceId;

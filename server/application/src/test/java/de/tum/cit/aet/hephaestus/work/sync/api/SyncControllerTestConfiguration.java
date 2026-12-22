@@ -2,10 +2,7 @@ package de.tum.cit.aet.hephaestus.work.sync.api;
 
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.connections.connection.api.ConnectionAdminService;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy;
-import de.tum.cit.aet.hephaestus.work.framework.IntegrationManifestRegistry;
+import de.tum.cit.aet.hephaestus.connections.spi.SyncConnections;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
@@ -30,27 +27,21 @@ public class SyncControllerTestConfiguration {
     @Bean
     @Primary
     SyncStatusService testSyncStatusService(
-            ConnectionAdminService connectionAdminService,
-            ConnectionQueries connectionQueries,
+            SyncConnections syncConnections,
             SyncJobService syncJobService,
             SyncJobRepository syncJobRepository,
             ConnectionActivityRepository connectionActivityRepository,
             @Qualifier("syncJobExecutor") AsyncTaskExecutor taskExecutor,
-            SyncControllerTestDriver driver,
-            List<ConnectionStrategy> connectionStrategies,
-            IntegrationManifestRegistry manifests) {
+            SyncControllerTestDriver driver) {
         return new SyncStatusService(
-                connectionAdminService,
-                connectionQueries,
+                syncConnections,
                 syncJobService,
                 syncJobRepository,
                 connectionActivityRepository,
                 taskExecutor,
                 List.of(driver.stateProvider()),
                 List.of(driver.runner()),
-                mock(SyncTargetProvider.class),
-                connectionStrategies,
-                manifests);
+                mock(SyncTargetProvider.class));
     }
 
     public record SyncControllerTestDriver(ConnectionSyncStateProvider stateProvider, IntegrationSyncRunner runner) {}

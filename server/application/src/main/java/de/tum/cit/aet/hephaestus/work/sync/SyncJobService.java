@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.sync;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveSyncJobFence;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.spi.ActiveSyncJobFence;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.spi.SyncConnections;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
@@ -51,7 +51,7 @@ public class SyncJobService implements SmartLifecycle, ActiveSyncJobFence {
     private static final Set<SyncJobType> FORWARD_SYNC_TYPES = Set.of(SyncJobType.INITIAL, SyncJobType.RECONCILIATION);
 
     private final SyncJobRepository syncJobRepository;
-    private final ConnectionRepository connectionRepository;
+    private final SyncConnections syncConnections;
     private final WorkspaceSummaryQuery workspaceQueries;
     private final ApplicationEventPublisher eventPublisher;
     private final TransactionTemplate transactionTemplate;
@@ -93,13 +93,13 @@ public class SyncJobService implements SmartLifecycle, ActiveSyncJobFence {
     @Autowired
     public SyncJobService(
             SyncJobRepository syncJobRepository,
-            ConnectionRepository connectionRepository,
+            SyncConnections syncConnections,
             WorkspaceSummaryQuery workspaceQueries,
             ApplicationEventPublisher eventPublisher,
             TransactionTemplate transactionTemplate) {
         this(
                 syncJobRepository,
-                connectionRepository,
+                syncConnections,
                 workspaceQueries,
                 eventPublisher,
                 transactionTemplate,
@@ -108,13 +108,13 @@ public class SyncJobService implements SmartLifecycle, ActiveSyncJobFence {
 
     SyncJobService(
             SyncJobRepository syncJobRepository,
-            ConnectionRepository connectionRepository,
+            SyncConnections syncConnections,
             WorkspaceSummaryQuery workspaceQueries,
             ApplicationEventPublisher eventPublisher,
             TransactionTemplate transactionTemplate,
             Clock clock) {
         this.syncJobRepository = syncJobRepository;
-        this.connectionRepository = connectionRepository;
+        this.syncConnections = syncConnections;
         this.workspaceQueries = workspaceQueries;
         this.eventPublisher = eventPublisher;
         this.transactionTemplate = transactionTemplate;
@@ -125,11 +125,12 @@ public class SyncJobService implements SmartLifecycle, ActiveSyncJobFence {
 
     /** Creates a PENDING job after reaping a stale predecessor and enforcing the active-job guard. */
     public Started beginJob(SyncJobRequest request) {
+        long workspaceId = request.workspaceId();
         long connectionId = request.connectionId();
         // Before the reap reads the job table, which a migration may hold: the refusal does not wait for it.
         if (!Boolean.TRUE.equals(transactionTemplate.execute(status -> syncJobRepository.maintenanceBarrierLifted())))
             throw new MaintenanceInProgressException();
-        reapAbandonedForConnection(connectionId);
+        reapAbandonedForConnection(workspaceId, connectionId);
 
         SyncJob job;
         try {
@@ -137,46 +138,43 @@ public class SyncJobService implements SmartLifecycle, ActiveSyncJobFence {
                 // The PENDING row reserves the connection's one active slot, so none is reserved during a migration.
                 if (!syncJobRepository.maintenanceBarrierLifted()) throw new MaintenanceInProgressException();
                 var workspace = workspaceQueries
-                        .findStateForUpdate(request.workspaceId())
-                        .orElseThrow(
-                                () -> new EntityNotFoundException("Workspace", String.valueOf(request.workspaceId())));
+                        .findStateForUpdate(workspaceId)
+                        .orElseThrow(() -> new EntityNotFoundException("Workspace", String.valueOf(workspaceId)));
                 if (!workspace.active()) {
                     throw new SyncStateConflictException(
-                            "Cannot start sync for workspace " + request.workspaceId()
-                                    + " in status "
-                                    + workspace.status(),
-                            Map.of("workspaceId", request.workspaceId(), "workspaceStatus", workspace.status()));
+                            "Cannot start sync for workspace " + workspaceId + " in status " + workspace.status(),
+                            Map.of("workspaceId", workspaceId, "workspaceStatus", workspace.status()));
                 }
-                connectionRepository.acquireLifecycleLock(connectionId, request.workspaceId());
-                var connection = connectionRepository
-                        .findByIdAndWorkspaceId(connectionId, request.workspaceId())
+                var connection = syncConnections
+                        .holdForSync(workspaceId, connectionId)
                         .orElseThrow(() -> new EntityNotFoundException("Connection", connectionId));
-                if (connection.getState() != IntegrationState.ACTIVE) {
+                if (connection.state() != IntegrationState.ACTIVE) {
                     throw new SyncStateConflictException(
-                            "Cannot start sync for connection " + connectionId + " in state " + connection.getState(),
-                            Map.of("connectionId", connectionId, "connectionState", connection.getState()));
+                            "Cannot start sync for connection " + connectionId + " in state " + connection.state(),
+                            Map.of("connectionId", connectionId, "connectionState", connection.state()));
                 }
-                Optional<SyncJob> active = syncJobRepository.findFirstByConnection_IdAndStatusInOrderByCreatedAtDesc(
-                        connectionId, SyncJobStatus.ACTIVE);
+                Optional<SyncJob> active =
+                        syncJobRepository.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
+                                workspaceId, connectionId, SyncJobStatus.ACTIVE);
                 if (active.isPresent()) {
                     throw new SyncJobConflictException(active.get());
                 }
                 SyncJob created = syncJobRepository.saveAndFlush(new SyncJob(
-                        connection.getWorkspace(),
-                        connection,
-                        connection.getKind(),
+                        workspaceId,
+                        connectionId,
+                        connection.kind(),
                         request.type(),
                         request.trigger(),
                         request.triggeredByAccountId()));
                 // Must be published in-transaction for the AFTER_COMMIT listener.
-                publish(request.workspaceId(), connectionId, created.getKind(), SyncStateChangedEvent.Scope.JOB);
+                publish(workspaceId, connectionId, created.getKind(), SyncStateChangedEvent.Scope.JOB);
                 return created;
             });
         } catch (DataIntegrityViolationException e) {
             // Re-read the partial-index race winner in a fresh transaction; the insert transaction aborted.
-            Optional<SyncJob> raced = Optional.ofNullable(transactionTemplate.execute(
-                            status -> syncJobRepository.findFirstByConnection_IdAndStatusInOrderByCreatedAtDesc(
-                                    connectionId, SyncJobStatus.ACTIVE)))
+            Optional<SyncJob> raced = Optional.ofNullable(transactionTemplate.execute(status ->
+                            syncJobRepository.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
+                                    workspaceId, connectionId, SyncJobStatus.ACTIVE)))
                     .orElseGet(Optional::empty);
             if (raced.isPresent()) {
                 throw new SyncJobConflictException(raced.get(), e);
@@ -267,7 +265,7 @@ public class SyncJobService implements SmartLifecycle, ActiveSyncJobFence {
             if (registered) {
                 activeHandles.remove(jobId);
             }
-            pruneRetention(started.job().getConnection().getId());
+            pruneRetention(started.job().getWorkspaceId(), started.job().getConnectionId());
         }
     }
 
@@ -284,10 +282,10 @@ public class SyncJobService implements SmartLifecycle, ActiveSyncJobFence {
      * When the connection's last successful forward sync ({@code INITIAL} or {@code RECONCILIATION}) finished. A
      * {@code BACKFILL} reads only older history, so it does not bring the connection up to date.
      */
-    public Optional<Instant> lastForwardSyncSucceededAt(long connectionId) {
+    public Optional<Instant> lastForwardSyncSucceededAt(long workspaceId, long connectionId) {
         return syncJobRepository
-                .findFirstByConnection_IdAndTypeInAndStatusInOrderByFinishedAtDesc(
-                        connectionId, FORWARD_SYNC_TYPES, SyncJobStatus.SUCCESSFUL)
+                .findFirstByWorkspaceIdAndConnectionIdAndTypeInAndStatusInOrderByFinishedAtDesc(
+                        workspaceId, connectionId, FORWARD_SYNC_TYPES, SyncJobStatus.SUCCESSFUL)
                 .map(SyncJob::getFinishedAt);
     }
 
@@ -302,7 +300,7 @@ public class SyncJobService implements SmartLifecycle, ActiveSyncJobFence {
     public void requestCancel(long workspaceId, long jobId) {
         transactionTemplate.executeWithoutResult(status -> {
             SyncJob job = syncJobRepository
-                    .findByIdAndWorkspace_Id(jobId, workspaceId)
+                    .findByIdAndWorkspaceId(jobId, workspaceId)
                     .orElseThrow(() -> new EntityNotFoundException("SyncJob", jobId));
             if (!SyncJobStatus.ACTIVE.contains(job.getStatus())) {
                 throw new SyncStateConflictException(
@@ -316,7 +314,7 @@ public class SyncJobService implements SmartLifecycle, ActiveSyncJobFence {
                 throw new SyncStateConflictException(
                         "Cannot cancel sync job " + jobId + ". It completed at the same time.", Map.of("jobId", jobId));
             }
-            publish(workspaceId, job.getConnection().getId(), job.getKind(), SyncStateChangedEvent.Scope.JOB);
+            publish(workspaceId, job.getConnectionId(), job.getKind(), SyncStateChangedEvent.Scope.JOB);
         });
 
         notifyLocalRunner(jobId);
@@ -340,20 +338,17 @@ public class SyncJobService implements SmartLifecycle, ActiveSyncJobFence {
      * @return the id of the job still holding the connection, empty when the connection is free
      */
     @Override
-    public Optional<Long> requestCancelForTeardown(long connectionId) {
-        reapAbandonedForConnection(connectionId);
+    public Optional<Long> requestCancelForTeardown(long workspaceId, long connectionId) {
+        reapAbandonedForConnection(workspaceId, connectionId);
         Optional<Long> blockingJobId = Optional.ofNullable(transactionTemplate.execute(status -> syncJobRepository
-                        .findFirstByConnection_IdAndStatusInOrderByCreatedAtDesc(connectionId, SyncJobStatus.ACTIVE)
+                        .findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
+                                workspaceId, connectionId, SyncJobStatus.ACTIVE)
                         .flatMap(job -> {
                             if (syncJobRepository.markCancelRequested(job.getId(), SyncJobStatus.ACTIVE) == 0) {
                                 // Completed between the read and the write — the connection is free after all.
                                 return Optional.empty();
                             }
-                            publish(
-                                    job.getWorkspace().getId(),
-                                    connectionId,
-                                    job.getKind(),
-                                    SyncStateChangedEvent.Scope.JOB);
+                            publish(job.getWorkspaceId(), connectionId, job.getKind(), SyncStateChangedEvent.Scope.JOB);
                             return Optional.of(job.getId());
                         })))
                 .orElseGet(Optional::empty);
@@ -427,9 +422,9 @@ public class SyncJobService implements SmartLifecycle, ActiveSyncJobFence {
         return reaped == null ? 0 : reaped;
     }
 
-    private void reapAbandonedForConnection(long connectionId) {
-        transactionTemplate.executeWithoutResult(
-                status -> reapAbandoned(syncJobRepository.findAbandonedForConnection(connectionId, leaseTtlSeconds())));
+    private void reapAbandonedForConnection(long workspaceId, long connectionId) {
+        transactionTemplate.executeWithoutResult(status -> reapAbandoned(
+                syncJobRepository.findAbandonedForConnection(workspaceId, connectionId, leaseTtlSeconds())));
     }
 
     private int reapAbandoned(List<SyncJob> stale) {
@@ -457,11 +452,7 @@ public class SyncJobService implements SmartLifecycle, ActiveSyncJobFence {
                 continue;
             }
             reaped++;
-            publish(
-                    job.getWorkspace().getId(),
-                    job.getConnection().getId(),
-                    job.getKind(),
-                    SyncStateChangedEvent.Scope.JOB);
+            publish(job.getWorkspaceId(), job.getConnectionId(), job.getKind(), SyncStateChangedEvent.Scope.JOB);
         }
         // Only page when work was actually reaped: every candidate can be locally-owned or
         // heartbeat-refreshed, leaving reaped==0, and a WARN there would be a false alert
@@ -609,16 +600,8 @@ public class SyncJobService implements SmartLifecycle, ActiveSyncJobFence {
             if (job == null) {
                 return;
             }
-            publish(
-                    job.getWorkspace().getId(),
-                    job.getConnection().getId(),
-                    job.getKind(),
-                    SyncStateChangedEvent.Scope.JOB);
-            publish(
-                    job.getWorkspace().getId(),
-                    job.getConnection().getId(),
-                    job.getKind(),
-                    SyncStateChangedEvent.Scope.RESOURCES);
+            publish(job.getWorkspaceId(), job.getConnectionId(), job.getKind(), SyncStateChangedEvent.Scope.JOB);
+            publish(job.getWorkspaceId(), job.getConnectionId(), job.getKind(), SyncStateChangedEvent.Scope.RESOURCES);
         });
     }
 
@@ -637,8 +620,8 @@ public class SyncJobService implements SmartLifecycle, ActiveSyncJobFence {
                     }
                     syncJobRepository.save(job);
                     publish(
-                            job.getWorkspace().getId(),
-                            job.getConnection().getId(),
+                            job.getWorkspaceId(),
+                            job.getConnectionId(),
                             job.getKind(),
                             SyncStateChangedEvent.Scope.JOB);
                     // Publish RESOURCES on every progress tick, not just at terminal: a running sync writes
@@ -647,8 +630,8 @@ public class SyncJobService implements SmartLifecycle, ActiveSyncJobFence {
                     // already throttled, so the extra hint costs one refetch of a small DTO per tick per
                     // watching admin.
                     publish(
-                            job.getWorkspace().getId(),
-                            job.getConnection().getId(),
+                            job.getWorkspaceId(),
+                            job.getConnectionId(),
                             job.getKind(),
                             SyncStateChangedEvent.Scope.RESOURCES);
                 }));
@@ -681,10 +664,10 @@ public class SyncJobService implements SmartLifecycle, ActiveSyncJobFence {
         }
     }
 
-    private void pruneRetention(long connectionId) {
+    private void pruneRetention(long workspaceId, long connectionId) {
         try {
             transactionTemplate.executeWithoutResult(
-                    status -> syncJobRepository.pruneOldJobs(connectionId, RETENTION_LIMIT));
+                    status -> syncJobRepository.pruneOldJobs(workspaceId, connectionId, RETENTION_LIMIT));
         } catch (Exception e) {
             log.warn(
                     "Sync job retention prune failed for connection {}: {}",

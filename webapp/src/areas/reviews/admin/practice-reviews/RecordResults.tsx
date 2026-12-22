@@ -15,6 +15,7 @@ import {
 	EmptyMedia,
 	EmptyTitle,
 } from "@/components/ui/empty";
+import { hasText } from "@/lib/text";
 
 import { REVIEW_PAGE_SIZE } from "./review-search";
 
@@ -35,6 +36,8 @@ export interface RecordResultsWords {
 	filteredTitle: string;
 	/** Where the records come from, said while there are none yet. */
 	emptyDescription: string;
+	/** What the list leaves out whatever the filters are, said after the way out of them. */
+	filteredNote?: string;
 }
 
 export interface RecordResultsProps {
@@ -76,7 +79,11 @@ export function RecordResults({
 					</EmptyMedia>
 					<EmptyTitle>{state.filtered ? words.filteredTitle : words.emptyTitle}</EmptyTitle>
 					<EmptyDescription>
-						{state.filtered ? "Change or clear the filters to see more." : words.emptyDescription}
+						{state.filtered
+							? ["Change or clear the filters to see more.", words.filteredNote]
+									.filter(hasText)
+									.join(" ")
+							: words.emptyDescription}
 					</EmptyDescription>
 				</EmptyHeader>
 				{state.filtered && (

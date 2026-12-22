@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.graphql.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.spi.InstallationRepositoryEnumerator;
@@ -30,6 +29,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryEnumerator;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
@@ -360,8 +360,8 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         repositoryEnumerator.returns(List.of());
         githubTrigger.syncOnStartup(workspace.getId(), true);
-        var job = syncJobs.findFirstByConnection_IdAndStatusInOrderByCreatedAtDesc(
-                        connection.getId(), Set.of(SyncJobStatus.SUCCEEDED_WITH_WARNINGS))
+        var job = syncJobs.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
+                        workspace.getId(), connection.getId(), Set.of(SyncJobStatus.SUCCEEDED_WITH_WARNINGS))
                 .orElseThrow();
         assertThat(job.getProgress())
                 .containsEntry(SyncProgress.KEY_CURRENT_STEP, "Repository discovery did not finish.");
@@ -483,8 +483,8 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         var connection = connectionRepository
                 .findActive(workspace.getId(), IntegrationKind.GITHUB)
                 .orElseThrow();
-        return syncJobs.findFirstByConnection_IdAndStatusInOrderByCreatedAtDesc(
-                        connection.getId(), SyncJobStatus.TERMINAL)
+        return syncJobs.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
+                        workspace.getId(), connection.getId(), SyncJobStatus.TERMINAL)
                 .orElseThrow();
     }
 

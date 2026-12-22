@@ -12,6 +12,7 @@ query GetTeamMembers($orgLogin: String!, $teamSlug: String!, $first: Int!, $afte
     organization(login: $orgLogin) {
         team(slug: $teamSlug) {
             __typename
+            databaseId
             members(first: $first, after: $after) {
                 totalCount
                 pageInfo {
