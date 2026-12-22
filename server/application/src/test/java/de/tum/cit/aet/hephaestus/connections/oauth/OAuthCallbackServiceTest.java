@@ -276,9 +276,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
                         IntegrationKind.GITHUB, "4242", HOLDING_AN_INSTALLATION))
                 .thenReturn(List.of(heldBy(43L, IntegrationState.ACTIVE)));
         when(membershipQuery.isAdministrator(43L, 5L)).thenReturn(true);
-        when(workspaces.findById(43L))
-                .thenReturn(
-                        Optional.of(new WorkspaceSummaryQuery.WorkspaceSummary(43L, "acme-eng", "Acme Engineering")));
+        givenTheHoldingWorkspace();
 
         assertThatThrownBy(() -> service.completeConnection(unconnected, verifiedInstallation(4242L), 5L))
                 .isInstanceOf(OAuthCallbackService.InstanceConnectedElsewhereException.class)
@@ -295,6 +293,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
         when(connectionRepository.findAllByKindAndInstanceKeyAndStateIn(
                         IntegrationKind.GITHUB, "4242", HOLDING_AN_INSTALLATION))
                 .thenReturn(List.of(heldBy(43L, IntegrationState.ACTIVE)));
+        givenTheHoldingWorkspace();
 
         assertThatThrownBy(() -> service.completeConnection(unconnected, verifiedInstallation(4242L), 5L))
                 .isInstanceOf(OAuthCallbackService.InstanceConnectedElsewhereException.class)
@@ -309,6 +308,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
                         IntegrationKind.GITHUB, "4242", HOLDING_AN_INSTALLATION))
                 .thenReturn(List.of())
                 .thenReturn(List.of(heldBy(43L, IntegrationState.ACTIVE)));
+        givenTheHoldingWorkspace();
         when(connectionRepository.findByWorkspaceIdAndKindAndInstanceKey(42L, IntegrationKind.GITHUB, "4242"))
                 .thenReturn(Optional.empty());
         DataIntegrityViolationException violation = new DataIntegrityViolationException(
@@ -339,6 +339,12 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
 
         assertThatThrownBy(() -> service.completeConnection(unconnected, verifiedInstallation(4242L), 5L))
                 .isSameAs(violation);
+    }
+
+    private void givenTheHoldingWorkspace() {
+        when(workspaces.findById(43L))
+                .thenReturn(
+                        Optional.of(new WorkspaceSummaryQuery.WorkspaceSummary(43L, "acme-eng", "Acme Engineering")));
     }
 
     private void givenActiveSlackTeam(Connection... active) {
