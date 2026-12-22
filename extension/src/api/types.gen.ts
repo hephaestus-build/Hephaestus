@@ -456,6 +456,8 @@ export type AuthEventEventType =
 	| "SILENT_MODE_CHANGED"
 	| "RESTORE_CHECKS_STOPPED"
 	| "RESTORE_HOLD_RAISED"
+	| "PUBLIC_ADDRESS_CONFIRMED"
+	| "PROVIDER_CHANGES_HELD"
 	| "OPERATOR_STATEMENT_CHANGED"
 	| "PERSON_DATA_NAMESPACE_REMEDIED"
 	| "PUBLIC_ACTIVITY_CHANGED"
@@ -1052,6 +1054,13 @@ export type ConfigurationRequirement = string;
  */
 export type ConfigurationStatus = string;
 
+export type ConfirmPublicAddressRequest = {
+	/**
+	 * The configuredAddress as read
+	 */
+	address: string;
+};
+
 /**
  * Connect GitHub. The answer is an address where a GitHub owner installs the GitHub App.
  */
@@ -1081,15 +1090,11 @@ export type ConnectSlackRequest = {
 	kind: "SLACK";
 };
 
-export type ConnectionConfigWebhookFailure = "CONNECTION_ERROR" | "HTTP_ERROR";
-
 /**
- * A connection, with what is known about its token and its webhook
+ * A connection, with what is known about its token and what is wrong with it
  */
 export type ConnectionDetail = {
-	attentionProblem?: IntegrationAttentionChangedEventProblem;
 	createdAt: string;
-	credentialsUnreadableSince?: string;
 	displayName?: string;
 	/**
 	 * Names the state of the connection. Send it in `If-Match` to disconnect the connection
@@ -1098,11 +1103,14 @@ export type ConnectionDetail = {
 	family: IntegrationFamily;
 	id: number;
 	kind: IntegrationKind;
+	/**
+	 * The problem that an admin acts on first; absent when nothing is wrong
+	 */
+	problem?: ConnectionProblem;
 	state: IntegrationState;
 	tokenExpiresAt?: string;
 	tokenExpiryCheckedAt?: string;
 	updatedAt: string;
-	webhookFailure?: ConnectionConfigWebhookFailure;
 };
 
 export type ConnectionHealth = "HEALTHY" | "DEGRADED" | "FAILED" | "DISCONNECTED";
@@ -1128,12 +1136,32 @@ export type ConnectionNextAction = {
 export type ConnectionNextActionType = string;
 
 /**
+ * What is wrong with a connection, and what an admin does about it
+ */
+export type ConnectionProblem = {
+	action: ConnectionProblemAction;
+	/**
+	 * When Hephaestus found the problem; absent when it has no record of the time
+	 */
+	since?: string;
+	type: ConnectionProblemType;
+};
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type ConnectionProblemAction = string;
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type ConnectionProblemType = string;
+
+/**
  * A connection between a workspace and an integration
  */
 export type ConnectionSummary = {
-	attentionProblem?: IntegrationAttentionChangedEventProblem;
 	createdAt: string;
-	credentialsUnreadableSince?: string;
 	displayName?: string;
 	/**
 	 * When Hephaestus erases the stored data of a connection that ended. In the past while an erasure must be tried again. Absent for a live connection and after the erasure
@@ -1146,6 +1174,10 @@ export type ConnectionSummary = {
 	family: IntegrationFamily;
 	id: number;
 	kind: IntegrationKind;
+	/**
+	 * The problem that an admin acts on first; absent when nothing is wrong
+	 */
+	problem?: ConnectionProblem;
 	state: IntegrationState;
 	updatedAt: string;
 };
@@ -1174,6 +1206,10 @@ export type ConnectionSyncStatus = {
 	 * Raw connection lifecycle state
 	 */
 	connectionState: IntegrationState;
+	/**
+	 * How old lastSuccessfulSyncAt is, measured against the schedule
+	 */
+	freshness: SyncFreshness;
 	/**
 	 * Derived health
 	 */
@@ -1206,10 +1242,6 @@ export type ConnectionSyncStatus = {
 	 * Resource-level rollup
 	 */
 	resourceCounts: ResourceCounts;
-	/**
-	 * The periodic reconciliation's cadence in seconds, when the schedule has a regular one. This is what makes a resource's lastSyncedAt judgeable: "synced 4h ago" is only stale if the cadence is hourly, and a client cannot know that without this. Null when the schedule is irregular or unparseable — clients must then decline to judge staleness rather than assume a default, exactly as the server's own stale rollup does.
-	 */
-	syncIntervalSeconds?: number;
 	/**
 	 * Whether the vendor webhook registration is present; null if not applicable/unknown
 	 */
@@ -2387,6 +2419,39 @@ export type DeliveredWorkFeedbackItem = {
 export type DeliveryEvidence = {
 	deliveryStatus: PracticeDeliveryStatus;
 };
+
+/**
+ * What a disconnect of this connection does to its data. A client that meets a category that it does not know must say that the list is not complete
+ */
+export type DisconnectEffects = {
+	/**
+	 * What the admin must still do at the provider. Empty when nothing is left to do there
+	 */
+	atProvider: Array<DisconnectEffectsProviderStep>;
+	/**
+	 * What Hephaestus erases at once and cannot restore
+	 */
+	erased: Array<DisconnectEffectsErased>;
+	/**
+	 * What stays after the disconnect
+	 */
+	kept: Array<DisconnectEffectsKept>;
+};
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type DisconnectEffectsErased = string;
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type DisconnectEffectsKept = string;
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type DisconnectEffectsProviderStep = string;
 
 /**
  * The <code>restoredAt</code> of the notice that the person saw. A value of an older restore dismisses nothing.
@@ -3732,11 +3797,6 @@ export type InstanceSettings = {
 };
 
 /**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
-export type IntegrationAttentionChangedEventProblem = string;
-
-/**
  * Integration kind availability + connection status for this workspace
  */
 export type IntegrationCatalogEntry = {
@@ -3744,18 +3804,6 @@ export type IntegrationCatalogEntry = {
 	 * Whether the connection that this entry names is an installation of the GitHub App, which GitHub manages
 	 */
 	appInstallation: boolean;
-	/**
-	 * A problem with the connection that an admin should act on; absent while there is none
-	 */
-	attentionProblem?: IntegrationAttentionChangedEventProblem;
-	/**
-	 * Whether this deployment can connect this kind. False when the operator has not enabled it, so a connect request cannot succeed
-	 */
-	connectable: boolean;
-	/**
-	 * Whether this workspace has a (non-UNINSTALLED) connection for this kind
-	 */
-	connected: boolean;
 	/**
 	 * Names the state of the connection that this entry names. Send it in `If-Match` to disconnect the connection
 	 */
@@ -3773,9 +3821,9 @@ export type IntegrationCatalogEntry = {
 	 */
 	credentialsStored: boolean;
 	/**
-	 * When the stored credential was first found unreadable with the server's keys; absent while it reads
+	 * What a disconnect does to the data of this connection, or what an erasure before eraseAfter does; absent when no data is stored, or this instance has the kind turned off and cannot disconnect it
 	 */
-	credentialsUnreadableSince?: string;
+	disconnectEffects?: DisconnectEffects;
 	/**
 	 * Human-readable display name
 	 */
@@ -3788,6 +3836,18 @@ export type IntegrationCatalogEntry = {
 	 * Integration kind
 	 */
 	kind: IntegrationKind;
+	/**
+	 * What an admin of the workspace can do next with this integration
+	 */
+	nextAction: IntegrationNextAction;
+	/**
+	 * Why nextAction is NONE; absent with every other action
+	 */
+	noActionReason?: IntegrationNoActionReason;
+	/**
+	 * The problem that an admin acts on first; absent when nothing is wrong
+	 */
+	problem?: ConnectionProblem;
 };
 
 /**
@@ -3799,6 +3859,14 @@ export type IntegrationFamily = string;
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export type IntegrationKind = string;
+
+export type IntegrationNextAction = "CONNECT" | "RECONNECT" | "SYNC" | "NONE";
+
+export type IntegrationNoActionReason =
+	| "ERASING"
+	| "NOT_ENABLED"
+	| "CHOSEN_WITH_WORKSPACE"
+	| "PROBLEM";
 
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
@@ -6575,6 +6643,8 @@ export type ProfileReviewRef = {
 	status: ReviewStatus | null;
 };
 
+export type ProviderChangesState = "ALLOWED" | "ADDRESS_CHANGED" | "ADDRESS_UNKNOWN" | "HELD";
+
 export type ProviderIdentityRef = {
 	avatarUrl?: string;
 	displayName?: string;
@@ -6605,11 +6675,21 @@ export type ProviderResourceRepair = {
 	origin: string;
 	owners: Array<Owner>;
 	parentId: string;
+	/**
+	 * Whether the person who asks can release the removal here
+	 */
+	release: ProviderResourceRepairRelease;
 	replacementInUse: boolean;
 	resourceId?: string;
 	resourceType: ProviderResourceAdapterResourceType;
 	state: ProviderResourceRepairState;
 };
+
+export type ProviderResourceRepairRelease =
+	| "AVAILABLE"
+	| "REGISTERING"
+	| "INSTANCE_ADMIN_ONLY"
+	| "AT_CONNECTION";
 
 export type ProviderResourceRepairState =
 	| "REGISTERING"
@@ -6751,6 +6831,26 @@ export type PublicActivityWorkspaceSettings = {
 	 */
 	contributorsWithoutAccount: boolean;
 	enabled: boolean;
+};
+
+/**
+ * Both addresses with the revision that a confirmation must name in <code>If-Match</code>.
+ */
+export type PublicAddress = {
+	/**
+	 * The public address that this server is configured with
+	 */
+	configuredAddress: string;
+	/**
+	 * When an instance admin confirmed storedAddress; absent when a server stored it
+	 */
+	confirmedAt?: string;
+	etag: string;
+	state: ProviderChangesState;
+	/**
+	 * The public address that the database belongs to; absent when none is stored
+	 */
+	storedAddress?: string;
 };
 
 /**
@@ -9345,6 +9445,8 @@ export type SupportShareTurn = {
 	workspaceSlug: string;
 };
 
+export type SyncFreshness = "NEVER" | "UNKNOWN" | "FRESH" | "STALE" | "VERY_STALE";
+
 /**
  * One sync_job row — a single INITIAL/RECONCILIATION/BACKFILL pass for a connection
  */
@@ -9453,6 +9555,10 @@ export type SyncResourceCount = {
 	 */
 	count: number;
 	/**
+	 * How old lastSyncedAt is, measured against the schedule; absent without lastSyncedAt
+	 */
+	freshness?: SyncFreshness;
+	/**
 	 * Stable machine token for this class
 	 */
 	key:
@@ -9494,6 +9600,10 @@ export type SyncResourceState = {
 	 * Vendor-side identifier
 	 */
 	externalId: string;
+	/**
+	 * How old lastSyncedAt is, measured against the schedule of the connection
+	 */
+	freshness: SyncFreshness;
 	/**
 	 * The integration's own row id
 	 */
@@ -15317,6 +15427,125 @@ export type UpdatePublicActivityPolicyResponses = {
 
 export type UpdatePublicActivityPolicyResponse =
 	UpdatePublicActivityPolicyResponses[keyof UpdatePublicActivityPolicyResponses];
+
+export type AdminGetPublicAddressData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/admin/settings/public-address";
+};
+
+export type AdminGetPublicAddressErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminGetPublicAddressError =
+	AdminGetPublicAddressErrors[keyof AdminGetPublicAddressErrors];
+
+export type AdminGetPublicAddressResponses = {
+	/**
+	 * OK
+	 */
+	200: PublicAddress;
+};
+
+export type AdminGetPublicAddressResponse =
+	AdminGetPublicAddressResponses[keyof AdminGetPublicAddressResponses];
+
+export type AdminConfirmPublicAddressData = {
+	body: ConfirmPublicAddressRequest;
+	headers?: {
+		/**
+		 * The ETag of the state that the confirmation starts from
+		 */
+		"If-Match"?: string;
+	};
+	path?: never;
+	query?: never;
+	url: "/admin/settings/public-address";
+};
+
+export type AdminConfirmPublicAddressErrors = {
+	/**
+	 * This server is configured with another address than the one named
+	 */
+	409: ProblemDetail;
+	/**
+	 * The settings changed after they were loaded
+	 */
+	412: ProblemDetail;
+	/**
+	 * If-Match is required
+	 */
+	428: ProblemDetail;
+	/**
+	 * The audit trail is unavailable, and nothing changed
+	 */
+	503: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminConfirmPublicAddressError =
+	AdminConfirmPublicAddressErrors[keyof AdminConfirmPublicAddressErrors];
+
+export type AdminConfirmPublicAddressResponses = {
+	/**
+	 * Address confirmed
+	 */
+	200: PublicAddress;
+};
+
+export type AdminConfirmPublicAddressResponse =
+	AdminConfirmPublicAddressResponses[keyof AdminConfirmPublicAddressResponses];
+
+export type AdminHoldProviderChangesData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/admin/settings/public-address/hold";
+};
+
+export type AdminHoldProviderChangesErrors = {
+	/**
+	 * The audit trail is unavailable, and nothing changed
+	 */
+	503: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminHoldProviderChangesError =
+	AdminHoldProviderChangesErrors[keyof AdminHoldProviderChangesErrors];
+
+export type AdminHoldProviderChangesResponses = {
+	/**
+	 * Provider changes are held
+	 */
+	200: PublicAddress;
+};
+
+export type AdminHoldProviderChangesResponse =
+	AdminHoldProviderChangesResponses[keyof AdminHoldProviderChangesResponses];
 
 export type GetPublicUsagePolicyData = {
 	body?: never;
@@ -21411,7 +21640,7 @@ export type DisconnectConnectionErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * The integration is off on this server
+	 * The integration is off on this server, or another change holds the connection
 	 */
 	409: ProblemDetail;
 	/**

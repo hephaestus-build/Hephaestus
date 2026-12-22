@@ -5,6 +5,7 @@ import type {
 	AddLabelToTeamResponse,
 	AdminCheckReleaseResponse,
 	AdminCompleteLlmModelPriceResponse,
+	AdminConfirmPublicAddressResponse,
 	AdminCreateLlmCallPoolResponse,
 	AdminCreateLlmConnectionResponse,
 	AdminCreateLlmModelResponse,
@@ -14,8 +15,10 @@ import type {
 	AdminGetInstanceSettingsResponse,
 	AdminGetLlmUsageReportResponse,
 	AdminGetPersonDataRequestResponse,
+	AdminGetPublicAddressResponse,
 	AdminGetReleaseResponse,
 	AdminGetRestoreBarrierResponse,
+	AdminHoldProviderChangesResponse,
 	AdminListAuthEventsResponse,
 	AdminListConfigAuditEventsResponse,
 	AdminListIncompleteLlmModelPricesResponse,
@@ -800,6 +803,34 @@ export const adminGetInstanceSettingsResponseTransformer = async (
 	data: any,
 ): Promise<AdminGetInstanceSettingsResponse> => {
 	data = instanceSettingsSchemaResponseTransformer(data);
+	return data;
+};
+
+const publicAddressSchemaResponseTransformer = (data: any) => {
+	if (data.confirmedAt) {
+		data.confirmedAt = new Date(data.confirmedAt);
+	}
+	return data;
+};
+
+export const adminGetPublicAddressResponseTransformer = async (
+	data: any,
+): Promise<AdminGetPublicAddressResponse> => {
+	data = publicAddressSchemaResponseTransformer(data);
+	return data;
+};
+
+export const adminConfirmPublicAddressResponseTransformer = async (
+	data: any,
+): Promise<AdminConfirmPublicAddressResponse> => {
+	data = publicAddressSchemaResponseTransformer(data);
+	return data;
+};
+
+export const adminHoldProviderChangesResponseTransformer = async (
+	data: any,
+): Promise<AdminHoldProviderChangesResponse> => {
+	data = publicAddressSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -1737,13 +1768,20 @@ export const listWorkspaceConfigAuditEventsResponseTransformer = async (
 	return data;
 };
 
+const connectionProblemSchemaResponseTransformer = (data: any) => {
+	if (data.since) {
+		data.since = new Date(data.since);
+	}
+	return data;
+};
+
 const connectionSummarySchemaResponseTransformer = (data: any) => {
 	data.createdAt = new Date(data.createdAt);
-	if (data.credentialsUnreadableSince) {
-		data.credentialsUnreadableSince = new Date(data.credentialsUnreadableSince);
-	}
 	if (data.eraseAfter) {
 		data.eraseAfter = new Date(data.eraseAfter);
+	}
+	if (data.problem) {
+		data.problem = connectionProblemSchemaResponseTransformer(data.problem);
 	}
 	data.updatedAt = new Date(data.updatedAt);
 	return data;
@@ -1777,11 +1815,11 @@ export const createConnectionResponseTransformer = async (
 };
 
 const integrationCatalogEntrySchemaResponseTransformer = (data: any) => {
-	if (data.credentialsUnreadableSince) {
-		data.credentialsUnreadableSince = new Date(data.credentialsUnreadableSince);
-	}
 	if (data.eraseAfter) {
 		data.eraseAfter = new Date(data.eraseAfter);
+	}
+	if (data.problem) {
+		data.problem = connectionProblemSchemaResponseTransformer(data.problem);
 	}
 	return data;
 };
@@ -1921,8 +1959,8 @@ export const listConnectionSyncResourcesResponseTransformer = async (
 
 const connectionDetailSchemaResponseTransformer = (data: any) => {
 	data.createdAt = new Date(data.createdAt);
-	if (data.credentialsUnreadableSince) {
-		data.credentialsUnreadableSince = new Date(data.credentialsUnreadableSince);
+	if (data.problem) {
+		data.problem = connectionProblemSchemaResponseTransformer(data.problem);
 	}
 	if (data.tokenExpiresAt) {
 		data.tokenExpiresAt = new Date(data.tokenExpiresAt);

@@ -296,6 +296,8 @@ export const zAuthEventEventType = z.enum([
 	"SILENT_MODE_CHANGED",
 	"RESTORE_CHECKS_STOPPED",
 	"RESTORE_HOLD_RAISED",
+	"PUBLIC_ADDRESS_CONFIRMED",
+	"PROVIDER_CHANGES_HELD",
 	"OPERATOR_STATEMENT_CHANGED",
 	"PERSON_DATA_NAMESPACE_REMEDIED",
 	"PUBLIC_ACTIVITY_CHANGED",
@@ -633,6 +635,10 @@ export const zConfigurationRequirement = z.string();
  */
 export const zConfigurationStatus = z.string();
 
+export const zConfirmPublicAddressRequest = z.object({
+	address: z.string().min(0).max(512),
+});
+
 /**
  * Connect GitHub. The answer is an address where a GitHub owner installs the GitHub App.
  */
@@ -656,8 +662,6 @@ export const zConnectSlackRequest = z.object({
 	kind: z.enum(["SLACK"]),
 });
 
-export const zConnectionConfigWebhookFailure = z.enum(["CONNECTION_ERROR", "HTTP_ERROR"]);
-
 export const zConnectionHealth = z.enum(["HEALTHY", "DEGRADED", "FAILED", "DISCONNECTED"]);
 
 /**
@@ -672,6 +676,25 @@ export const zConnectionNextAction = z.object({
 	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	type: zConnectionNextActionType,
 	url: z.url(),
+});
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export const zConnectionProblemAction = z.string();
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export const zConnectionProblemType = z.string();
+
+/**
+ * What is wrong with a connection, and what an admin does about it
+ */
+export const zConnectionProblem = z.object({
+	action: zConnectionProblemAction,
+	since: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	type: zConnectionProblemType,
 });
 
 export const zConsentStatus = z.object({
@@ -958,6 +981,30 @@ export const zDataHandlingTier = z.enum(["IN_HOUSE", "CLOUD", "UNDECLARED"]);
 export const zDeliveredFeedbackPractice = z.object({
 	name: z.string(),
 	slug: z.string(),
+});
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export const zDisconnectEffectsErased = z.string();
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export const zDisconnectEffectsKept = z.string();
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export const zDisconnectEffectsProviderStep = z.string();
+
+/**
+ * What a disconnect of this connection does to its data. A client that meets a category that it does not know must say that the list is not complete
+ */
+export const zDisconnectEffects = z.object({
+	atProvider: z.array(zDisconnectEffectsProviderStep),
+	erased: z.array(zDisconnectEffectsErased),
+	kept: z.array(zDisconnectEffectsKept),
 });
 
 /**
@@ -2051,11 +2098,6 @@ export const zInstanceSettings = z.object({
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
-export const zIntegrationAttentionChangedEventProblem = z.string();
-
-/**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
 export const zIntegrationFamily = z.string();
 
 /**
@@ -2085,43 +2127,49 @@ export const zCursorPageDtoConsumerDeadLetter = z.object({
 	nextCursor: z.string().optional(),
 });
 
+export const zIntegrationNextAction = z.enum(["CONNECT", "RECONNECT", "SYNC", "NONE"]);
+
+export const zIntegrationNoActionReason = z.enum([
+	"ERASING",
+	"NOT_ENABLED",
+	"CHOSEN_WITH_WORKSPACE",
+	"PROBLEM",
+]);
+
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export const zIntegrationState = z.string();
 
 /**
- * A connection, with what is known about its token and its webhook
+ * A connection, with what is known about its token and what is wrong with it
  */
 export const zConnectionDetail = z.object({
-	attentionProblem: zIntegrationAttentionChangedEventProblem.optional(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	credentialsUnreadableSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	displayName: z.string().optional(),
 	etag: z.string(),
 	family: zIntegrationFamily,
 	id: z.int(),
 	kind: zIntegrationKind,
+	problem: zConnectionProblem.optional(),
 	state: zIntegrationState,
 	tokenExpiresAt: z.iso.date().pipe(z.coerce.date()).optional(),
 	tokenExpiryCheckedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	webhookFailure: zConnectionConfigWebhookFailure.optional(),
 });
 
 /**
  * A connection between a workspace and an integration
  */
 export const zConnectionSummary = z.object({
-	attentionProblem: zIntegrationAttentionChangedEventProblem.optional(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	credentialsUnreadableSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	displayName: z.string().optional(),
 	eraseAfter: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	etag: z.string(),
 	family: zIntegrationFamily,
 	id: z.int(),
 	kind: zIntegrationKind,
+	problem: zConnectionProblem.optional(),
 	state: zIntegrationState,
 	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 });
@@ -2139,17 +2187,17 @@ export const zCreateConnectionResult = z.object({
  */
 export const zIntegrationCatalogEntry = z.object({
 	appInstallation: z.boolean(),
-	attentionProblem: zIntegrationAttentionChangedEventProblem.optional(),
-	connectable: z.boolean(),
-	connected: z.boolean(),
 	connectionEtag: z.string().optional(),
 	connectionId: z.int().optional(),
 	connectionState: zIntegrationState.optional(),
 	credentialsStored: z.boolean(),
-	credentialsUnreadableSince: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	disconnectEffects: zDisconnectEffects.optional(),
 	displayName: z.string(),
 	eraseAfter: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	kind: zIntegrationKind,
+	nextAction: zIntegrationNextAction,
+	noActionReason: zIntegrationNoActionReason.optional(),
+	problem: zConnectionProblem.optional(),
 });
 
 export const zIntroducedBasis = zClaimBasis.and(
@@ -3819,6 +3867,13 @@ export const zProfileChange = z.object({
 	type: zProfileChangeType,
 });
 
+export const zProviderChangesState = z.enum([
+	"ALLOWED",
+	"ADDRESS_CHANGED",
+	"ADDRESS_UNKNOWN",
+	"HELD",
+]);
+
 export const zProviderIdentityRef = z.object({
 	avatarUrl: z.string().optional(),
 	displayName: z.string().optional(),
@@ -3870,6 +3925,13 @@ export const zProviderResourceAdapterResourceType = z.enum([
 	"REGISTRATION",
 ]);
 
+export const zProviderResourceRepairRelease = z.enum([
+	"AVAILABLE",
+	"REGISTERING",
+	"INSTANCE_ADMIN_ONLY",
+	"AT_CONNECTION",
+]);
+
 export const zProviderResourceRepairState = z.enum([
 	"REGISTERING",
 	"PENDING",
@@ -3891,6 +3953,7 @@ export const zProviderResourceRepair = z.object({
 	origin: z.string(),
 	owners: z.array(zOwner),
 	parentId: z.string(),
+	release: zProviderResourceRepairRelease,
 	replacementInUse: z.boolean(),
 	resourceId: z.string().optional(),
 	resourceType: zProviderResourceAdapterResourceType,
@@ -4022,6 +4085,17 @@ export const zPublicActivityWorkspaceSettings = z.object({
 	allowSearchEngines: z.boolean(),
 	contributorsWithoutAccount: z.boolean(),
 	enabled: z.boolean(),
+});
+
+/**
+ * Both addresses with the revision that a confirmation must name in <code>If-Match</code>.
+ */
+export const zPublicAddress = z.object({
+	configuredAddress: z.string(),
+	confirmedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	etag: z.string(),
+	state: zProviderChangesState,
+	storedAddress: z.string().optional(),
 });
 
 /**
@@ -6711,6 +6785,8 @@ export const zSupportShareReceived = z.object({
 	workspaceSlug: z.string(),
 });
 
+export const zSyncFreshness = z.enum(["NEVER", "UNKNOWN", "FRESH", "STALE", "VERY_STALE"]);
+
 /**
  * What a sync job does now, or did last
  */
@@ -6781,6 +6857,7 @@ export const zConnectionSyncStatus = z.object({
 	backfillSupported: z.boolean(),
 	connectionId: z.int(),
 	connectionState: zIntegrationState,
+	freshness: zSyncFreshness,
 	health: zConnectionHealth,
 	kind: zIntegrationKind,
 	lastEventProcessedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
@@ -6789,7 +6866,6 @@ export const zConnectionSyncStatus = z.object({
 	nextScheduledSyncAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	rateLimit: zRateLimitSnapshot.optional(),
 	resourceCounts: zResourceCounts,
-	syncIntervalSeconds: z.int().optional(),
 	webhookRegistered: z.boolean().optional(),
 });
 
@@ -6818,6 +6894,7 @@ export const zOffsetPageDtoSyncJob = z.object({
  */
 export const zSyncResourceCount = z.object({
 	count: z.int(),
+	freshness: zSyncFreshness.optional(),
 	key: z.enum([
 		"issues",
 		"pullRequests",
@@ -6846,6 +6923,7 @@ export const zSyncResourceState = z.object({
 		.optional(),
 	counts: z.array(zSyncResourceCount),
 	externalId: z.string(),
+	freshness: zSyncFreshness,
 	id: z.int(),
 	itemCount: z.int().optional(),
 	lastError: z.string().optional(),

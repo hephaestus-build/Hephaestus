@@ -86,6 +86,7 @@ export { addRepositoryToMonitorMutation } from "./react-query/addRepositoryToMon
 export { addTeamProjectMemberMutation } from "./react-query/addTeamProjectMember.gen.js";
 export { adminCheckReleaseMutation } from "./react-query/adminCheckRelease.gen.js";
 export { adminCompleteLlmModelPriceMutation } from "./react-query/adminCompleteLlmModelPrice.gen.js";
+export { adminConfirmPublicAddressMutation } from "./react-query/adminConfirmPublicAddress.gen.js";
 export {
 	adminCountAuthEventsOptions,
 	adminCountAuthEventsQueryKey,
@@ -138,6 +139,10 @@ export {
 	adminGetPersonDataRequestQueryKey,
 } from "./react-query/adminGetPersonDataRequest.gen.js";
 export {
+	adminGetPublicAddressOptions,
+	adminGetPublicAddressQueryKey,
+} from "./react-query/adminGetPublicAddress.gen.js";
+export {
 	adminGetReleaseOptions,
 	adminGetReleaseQueryKey,
 } from "./react-query/adminGetRelease.gen.js";
@@ -147,6 +152,7 @@ export {
 	adminGetRestoreBarrierOptions,
 	adminGetRestoreBarrierQueryKey,
 } from "./react-query/adminGetRestoreBarrier.gen.js";
+export { adminHoldProviderChangesMutation } from "./react-query/adminHoldProviderChanges.gen.js";
 export { adminHoldRestoreSendsMutation } from "./react-query/adminHoldRestoreSends.gen.js";
 export {
 	adminListAuthEventsInfiniteOptions,

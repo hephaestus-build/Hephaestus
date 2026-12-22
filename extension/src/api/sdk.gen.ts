@@ -40,6 +40,9 @@ import type {
 	AdminCompleteLlmModelPriceData,
 	AdminCompleteLlmModelPriceErrors,
 	AdminCompleteLlmModelPriceResponses,
+	AdminConfirmPublicAddressData,
+	AdminConfirmPublicAddressErrors,
+	AdminConfirmPublicAddressResponses,
 	AdminCountAuthEventsData,
 	AdminCountAuthEventsErrors,
 	AdminCountAuthEventsResponses,
@@ -103,12 +106,18 @@ import type {
 	AdminGetPersonDataRequestData,
 	AdminGetPersonDataRequestErrors,
 	AdminGetPersonDataRequestResponses,
+	AdminGetPublicAddressData,
+	AdminGetPublicAddressErrors,
+	AdminGetPublicAddressResponses,
 	AdminGetReleaseData,
 	AdminGetReleaseErrors,
 	AdminGetReleaseResponses,
 	AdminGetRestoreBarrierData,
 	AdminGetRestoreBarrierErrors,
 	AdminGetRestoreBarrierResponses,
+	AdminHoldProviderChangesData,
+	AdminHoldProviderChangesErrors,
+	AdminHoldProviderChangesResponses,
 	AdminHoldRestoreSendsData,
 	AdminHoldRestoreSendsErrors,
 	AdminHoldRestoreSendsResponses,
@@ -3827,6 +3836,84 @@ export const updatePublicActivityPolicy = <ThrowOnError extends boolean = false>
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * Get the public address of this server and whether provider changes are stopped
+ */
+export const adminGetPublicAddress = <ThrowOnError extends boolean = false>(
+	options?: Options<AdminGetPublicAddressData, ThrowOnError>,
+): RequestResult<AdminGetPublicAddressResponses, AdminGetPublicAddressErrors, ThrowOnError> =>
+	(options?.client ?? client).get<
+		AdminGetPublicAddressResponses,
+		AdminGetPublicAddressErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/settings/public-address",
+		...options,
+	});
+
+/**
+ * Confirm that this installation moved to its configured address
+ *
+ * Needs an instance admin with a recent sign-in. Hephaestus then changes webhooks and tokens at the providers again, and a hold ends.
+ */
+export const adminConfirmPublicAddress = <ThrowOnError extends boolean = false>(
+	options: Options<AdminConfirmPublicAddressData, ThrowOnError>,
+): RequestResult<
+	AdminConfirmPublicAddressResponses,
+	AdminConfirmPublicAddressErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).put<
+		AdminConfirmPublicAddressResponses,
+		AdminConfirmPublicAddressErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/settings/public-address",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Hold provider changes until the next confirmation
+ *
+ * Needs an instance admin with a recent sign-in. Changes that were already sent are not undone. A repeat keeps the hold.
+ */
+export const adminHoldProviderChanges = <ThrowOnError extends boolean = false>(
+	options?: Options<AdminHoldProviderChangesData, ThrowOnError>,
+): RequestResult<AdminHoldProviderChangesResponses, AdminHoldProviderChangesErrors, ThrowOnError> =>
+	(options?.client ?? client).post<
+		AdminHoldProviderChangesResponses,
+		AdminHoldProviderChangesErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/settings/public-address/hold",
+		...options,
 	});
 
 /**

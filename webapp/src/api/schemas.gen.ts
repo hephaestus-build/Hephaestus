@@ -966,6 +966,8 @@ export const AuthEventEventTypeSchema = {
 		"SILENT_MODE_CHANGED",
 		"RESTORE_CHECKS_STOPPED",
 		"RESTORE_HOLD_RAISED",
+		"PUBLIC_ADDRESS_CONFIRMED",
+		"PROVIDER_CHANGES_HELD",
 		"OPERATOR_STATEMENT_CHANGED",
 		"PERSON_DATA_NAMESPACE_REMEDIED",
 		"PUBLIC_ACTIVITY_CHANGED",
@@ -2234,6 +2236,19 @@ export const ConfigurationStatusSchema = {
 	examples: ["SATISFIED", "ACTION_REQUIRED", "NOT_CONFIGURED", "NOT_APPLICABLE"],
 } as const;
 
+export const ConfirmPublicAddressRequestSchema = {
+	type: "object",
+	properties: {
+		address: {
+			type: "string",
+			description: "The configuredAddress as read",
+			maxLength: 512,
+			minLength: 0,
+		},
+	},
+	required: ["address"],
+} as const;
+
 export const ConnectGitHubRequestSchema = {
 	type: "object",
 	description:
@@ -2295,23 +2310,11 @@ export const ConnectSlackRequestSchema = {
 	required: ["kind"],
 } as const;
 
-export const ConnectionConfigWebhookFailureSchema = {
-	type: "string",
-	enum: ["CONNECTION_ERROR", "HTTP_ERROR"],
-} as const;
-
 export const ConnectionDetailSchema = {
 	type: "object",
-	description: "A connection, with what is known about its token and its webhook",
+	description: "A connection, with what is known about its token and what is wrong with it",
 	properties: {
-		attentionProblem: {
-			$ref: "#/components/schemas/IntegrationAttentionChangedEventProblem",
-		},
 		createdAt: {
-			type: "string",
-			format: "date-time",
-		},
-		credentialsUnreadableSince: {
 			type: "string",
 			format: "date-time",
 		},
@@ -2333,6 +2336,10 @@ export const ConnectionDetailSchema = {
 		kind: {
 			$ref: "#/components/schemas/IntegrationKind",
 		},
+		problem: {
+			$ref: "#/components/schemas/ConnectionProblem",
+			description: "The problem that an admin acts on first; absent when nothing is wrong",
+		},
 		state: {
 			$ref: "#/components/schemas/IntegrationState",
 		},
@@ -2347,9 +2354,6 @@ export const ConnectionDetailSchema = {
 		updatedAt: {
 			type: "string",
 			format: "date-time",
-		},
-		webhookFailure: {
-			$ref: "#/components/schemas/ConnectionConfigWebhookFailure",
 		},
 	},
 	required: ["createdAt", "etag", "family", "id", "kind", "state", "updatedAt"],
@@ -2387,18 +2391,57 @@ export const ConnectionNextActionTypeSchema = {
 	examples: ["REDIRECT"],
 } as const;
 
+export const ConnectionProblemSchema = {
+	type: "object",
+	description: "What is wrong with a connection, and what an admin does about it",
+	properties: {
+		action: {
+			$ref: "#/components/schemas/ConnectionProblemAction",
+		},
+		since: {
+			type: "string",
+			format: "date-time",
+			description: "When Hephaestus found the problem; absent when it has no record of the time",
+		},
+		type: {
+			$ref: "#/components/schemas/ConnectionProblemType",
+		},
+	},
+	required: ["action", "type"],
+} as const;
+
+export const ConnectionProblemActionSchema = {
+	type: "string",
+	description: "Extensible enum: a client accepts a value that the examples do not name.",
+	examples: [
+		"REPLACE_TOKEN",
+		"RECONNECT",
+		"RESTORE_AT_PROVIDER",
+		"GRANT_WEBHOOK_ACCESS",
+		"ASK_OPERATOR",
+	],
+} as const;
+
+export const ConnectionProblemTypeSchema = {
+	type: "string",
+	description: "Extensible enum: a client accepts a value that the examples do not name.",
+	examples: [
+		"CREDENTIAL_UNREADABLE",
+		"PROVIDER_SUSPENDED",
+		"CREDENTIAL_REFUSED",
+		"CREDENTIAL_EXPIRING",
+		"WEBHOOK_UNAVAILABLE",
+		"WEBHOOK_AT_OTHER_ADDRESS",
+		"WEBHOOK_CONNECTION_ERROR",
+		"WEBHOOK_HTTP_ERROR",
+	],
+} as const;
+
 export const ConnectionSummarySchema = {
 	type: "object",
 	description: "A connection between a workspace and an integration",
 	properties: {
-		attentionProblem: {
-			$ref: "#/components/schemas/IntegrationAttentionChangedEventProblem",
-		},
 		createdAt: {
-			type: "string",
-			format: "date-time",
-		},
-		credentialsUnreadableSince: {
 			type: "string",
 			format: "date-time",
 		},
@@ -2425,6 +2468,10 @@ export const ConnectionSummarySchema = {
 		},
 		kind: {
 			$ref: "#/components/schemas/IntegrationKind",
+		},
+		problem: {
+			$ref: "#/components/schemas/ConnectionProblem",
+			description: "The problem that an admin acts on first; absent when nothing is wrong",
 		},
 		state: {
 			$ref: "#/components/schemas/IntegrationState",
@@ -2463,6 +2510,10 @@ export const ConnectionSyncStatusSchema = {
 			$ref: "#/components/schemas/IntegrationState",
 			description: "Raw connection lifecycle state",
 		},
+		freshness: {
+			$ref: "#/components/schemas/SyncFreshness",
+			description: "How old lastSuccessfulSyncAt is, measured against the schedule",
+		},
 		health: {
 			$ref: "#/components/schemas/ConnectionHealth",
 			description: "Derived health",
@@ -2498,12 +2549,6 @@ export const ConnectionSyncStatusSchema = {
 			$ref: "#/components/schemas/ResourceCounts",
 			description: "Resource-level rollup",
 		},
-		syncIntervalSeconds: {
-			type: "integer",
-			format: "int64",
-			description:
-				"The periodic reconciliation's cadence in seconds, when the schedule has a regular one. This is what makes a resource's lastSyncedAt judgeable: \"synced 4h ago\" is only stale if the cadence is hourly, and a client cannot know that without this. Null when the schedule is irregular or unparseable — clients must then decline to judge staleness rather than assume a default, exactly as the server's own stale rollup does.",
-		},
 		webhookRegistered: {
 			type: "boolean",
 			description:
@@ -2514,6 +2559,7 @@ export const ConnectionSyncStatusSchema = {
 		"backfillSupported",
 		"connectionId",
 		"connectionState",
+		"freshness",
 		"health",
 		"kind",
 		"resourceCounts",
@@ -4470,6 +4516,79 @@ export const DeliveryEvidenceSchema = {
 		},
 	},
 	required: ["deliveryStatus"],
+} as const;
+
+export const DisconnectEffectsSchema = {
+	type: "object",
+	description:
+		"What a disconnect of this connection does to its data. A client that meets a category that it does not know must say that the list is not complete",
+	properties: {
+		atProvider: {
+			type: "array",
+			description:
+				"What the admin must still do at the provider. Empty when nothing is left to do there",
+			items: {
+				$ref: "#/components/schemas/DisconnectEffectsProviderStep",
+			},
+		},
+		erased: {
+			type: "array",
+			description: "What Hephaestus erases at once and cannot restore",
+			items: {
+				$ref: "#/components/schemas/DisconnectEffectsErased",
+			},
+		},
+		kept: {
+			type: "array",
+			description: "What stays after the disconnect",
+			items: {
+				$ref: "#/components/schemas/DisconnectEffectsKept",
+			},
+		},
+	},
+	required: ["atProvider", "erased", "kept"],
+} as const;
+
+export const DisconnectEffectsErasedSchema = {
+	type: "string",
+	description: "Extensible enum: a client accepts a value that the examples do not name.",
+	examples: [
+		"WORK",
+		"REPOSITORIES",
+		"TEAMS",
+		"ACTIVITY",
+		"MESSAGES",
+		"CHANNELS",
+		"DIRECT_MESSAGES",
+		"CONTEXT_PERMISSIONS",
+		"DOCUMENTS",
+		"COLLECTIONS",
+		"PRACTICE_RESULTS",
+		"FEEDBACK",
+		"ANSWERS",
+	],
+} as const;
+
+export const DisconnectEffectsKeptSchema = {
+	type: "string",
+	description: "Extensible enum: a client accepts a value that the examples do not name.",
+	examples: [
+		"PROVIDER_CONTENT",
+		"WORKSPACE",
+		"CONVERSATIONS",
+		"MESSAGE_CHOICES",
+		"CHANNEL_HISTORY",
+		"OTHER_RESULTS",
+		"REVIEW_RECORDS",
+		"CONNECTION_HISTORY",
+		"SHARED_WORK",
+	],
+} as const;
+
+export const DisconnectEffectsProviderStepSchema = {
+	type: "string",
+	description: "Extensible enum: a client accepts a value that the examples do not name.",
+	examples: ["REVOKE_ACCESS_TOKEN", "REVOKE_API_KEY", "REMOVE_APP"],
 } as const;
 
 export const DismissRestoreNoticeRequestSchema = {
@@ -7205,18 +7324,6 @@ export const InstanceSettingsSchema = {
 	required: ["etag", "silentModeEngaged"],
 } as const;
 
-export const IntegrationAttentionChangedEventProblemSchema = {
-	type: "string",
-	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: [
-		"CREDENTIAL_EXPIRING",
-		"CREDENTIAL_REVOKED",
-		"PROVIDER_SUSPENDED",
-		"WEBHOOK_UNAVAILABLE",
-		"WEBHOOK_AT_OTHER_ADDRESS",
-	],
-} as const;
-
 export const IntegrationCatalogEntrySchema = {
 	type: "object",
 	description: "Integration kind availability + connection status for this workspace",
@@ -7225,20 +7332,6 @@ export const IntegrationCatalogEntrySchema = {
 			type: "boolean",
 			description:
 				"Whether the connection that this entry names is an installation of the GitHub App, which GitHub manages",
-		},
-		attentionProblem: {
-			$ref: "#/components/schemas/IntegrationAttentionChangedEventProblem",
-			description:
-				"A problem with the connection that an admin should act on; absent while there is none",
-		},
-		connectable: {
-			type: "boolean",
-			description:
-				"Whether this deployment can connect this kind. False when the operator has not enabled it, so a connect request cannot succeed",
-		},
-		connected: {
-			type: "boolean",
-			description: "Whether this workspace has a (non-UNINSTALLED) connection for this kind",
 		},
 		connectionEtag: {
 			type: "string",
@@ -7260,11 +7353,10 @@ export const IntegrationCatalogEntrySchema = {
 			description:
 				"Whether a credential is stored for the connection that this entry names. An installation of the GitHub App has none",
 		},
-		credentialsUnreadableSince: {
-			type: "string",
-			format: "date-time",
+		disconnectEffects: {
+			$ref: "#/components/schemas/DisconnectEffects",
 			description:
-				"When the stored credential was first found unreadable with the server's keys; absent while it reads",
+				"What a disconnect does to the data of this connection, or what an erasure before eraseAfter does; absent when no data is stored, or this instance has the kind turned off and cannot disconnect it",
 		},
 		displayName: {
 			type: "string",
@@ -7280,15 +7372,20 @@ export const IntegrationCatalogEntrySchema = {
 			$ref: "#/components/schemas/IntegrationKind",
 			description: "Integration kind",
 		},
+		nextAction: {
+			$ref: "#/components/schemas/IntegrationNextAction",
+			description: "What an admin of the workspace can do next with this integration",
+		},
+		noActionReason: {
+			$ref: "#/components/schemas/IntegrationNoActionReason",
+			description: "Why nextAction is NONE; absent with every other action",
+		},
+		problem: {
+			$ref: "#/components/schemas/ConnectionProblem",
+			description: "The problem that an admin acts on first; absent when nothing is wrong",
+		},
 	},
-	required: [
-		"appInstallation",
-		"connectable",
-		"connected",
-		"credentialsStored",
-		"displayName",
-		"kind",
-	],
+	required: ["appInstallation", "credentialsStored", "displayName", "kind", "nextAction"],
 } as const;
 
 export const IntegrationFamilySchema = {
@@ -7301,6 +7398,16 @@ export const IntegrationKindSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
 	examples: ["GITHUB", "GITLAB", "SLACK", "OUTLINE", "FIGMA"],
+} as const;
+
+export const IntegrationNextActionSchema = {
+	type: "string",
+	enum: ["CONNECT", "RECONNECT", "SYNC", "NONE"],
+} as const;
+
+export const IntegrationNoActionReasonSchema = {
+	type: "string",
+	enum: ["ERASING", "NOT_ENABLED", "CHOSEN_WITH_WORKSPACE", "PROBLEM"],
 } as const;
 
 export const IntegrationStateSchema = {
@@ -12789,6 +12896,7 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#pairing-unavailable",
 		"https://docs.hephaestus.build/contributor/api-error-handling#passkey-required",
 		"https://docs.hephaestus.build/contributor/api-error-handling#personal-model-unusable",
+		"https://docs.hephaestus.build/contributor/api-error-handling#public-address-not-confirmed",
 		"https://docs.hephaestus.build/contributor/api-error-handling#request-key-reused",
 		"https://docs.hephaestus.build/contributor/api-error-handling#research-too-few-participants",
 		"https://docs.hephaestus.build/contributor/api-error-handling#research-window-overlap",
@@ -13218,6 +13326,11 @@ export const ProfileReviewRefSchema = {
 	required: ["at", "item", "progress", "reviewId", "status"],
 } as const;
 
+export const ProviderChangesStateSchema = {
+	type: "string",
+	enum: ["ALLOWED", "ADDRESS_CHANGED", "ADDRESS_UNKNOWN", "HELD"],
+} as const;
+
 export const ProviderIdentityRefSchema = {
 	type: "object",
 	properties: {
@@ -13283,6 +13396,10 @@ export const ProviderResourceRepairSchema = {
 		parentId: {
 			type: "string",
 		},
+		release: {
+			$ref: "#/components/schemas/ProviderResourceRepairRelease",
+			description: "Whether the person who asks can release the removal here",
+		},
 		replacementInUse: {
 			type: "boolean",
 		},
@@ -13304,10 +13421,16 @@ export const ProviderResourceRepairSchema = {
 		"origin",
 		"owners",
 		"parentId",
+		"release",
 		"replacementInUse",
 		"resourceType",
 		"state",
 	],
+} as const;
+
+export const ProviderResourceRepairReleaseSchema = {
+	type: "string",
+	enum: ["AVAILABLE", "REGISTERING", "INSTANCE_ADMIN_ONLY", "AT_CONNECTION"],
 } as const;
 
 export const ProviderResourceRepairStateSchema = {
@@ -13719,6 +13842,34 @@ export const PublicActivityWorkspaceSettingsSchema = {
 		},
 	},
 	required: ["allowSearchEngines", "contributorsWithoutAccount", "enabled"],
+} as const;
+
+export const PublicAddressSchema = {
+	type: "object",
+	description:
+		"Both addresses with the revision that a confirmation must name in <code>If-Match</code>.",
+	properties: {
+		configuredAddress: {
+			type: "string",
+			description: "The public address that this server is configured with",
+		},
+		confirmedAt: {
+			type: "string",
+			format: "date-time",
+			description: "When an instance admin confirmed storedAddress; absent when a server stored it",
+		},
+		etag: {
+			type: "string",
+		},
+		state: {
+			$ref: "#/components/schemas/ProviderChangesState",
+		},
+		storedAddress: {
+			type: "string",
+			description: "The public address that the database belongs to; absent when none is stored",
+		},
+	},
+	required: ["configuredAddress", "etag", "state"],
 } as const;
 
 export const PublicUsageSchema = {
@@ -20721,6 +20872,11 @@ export const SupportShareTurnSchema = {
 	required: ["attempt", "queuedAt", "runId", "status", "surface", "turnId", "workspaceSlug"],
 } as const;
 
+export const SyncFreshnessSchema = {
+	type: "string",
+	enum: ["NEVER", "UNKNOWN", "FRESH", "STALE", "VERY_STALE"],
+} as const;
+
 export const SyncJobSchema = {
 	type: "object",
 	description: "One sync_job row — a single INITIAL/RECONCILIATION/BACKFILL pass for a connection",
@@ -20846,6 +21002,11 @@ export const SyncResourceCountSchema = {
 			format: "int64",
 			description: "Mirrored row count for this class",
 		},
+		freshness: {
+			$ref: "#/components/schemas/SyncFreshness",
+			description:
+				"How old lastSyncedAt is, measured against the schedule; absent without lastSyncedAt",
+		},
 		key: {
 			type: "string",
 			description: "Stable machine token for this class",
@@ -20902,6 +21063,10 @@ export const SyncResourceStateSchema = {
 			type: "string",
 			description: "Vendor-side identifier",
 		},
+		freshness: {
+			$ref: "#/components/schemas/SyncFreshness",
+			description: "How old lastSyncedAt is, measured against the schedule of the connection",
+		},
 		id: {
 			type: "integer",
 			format: "int64",
@@ -20939,7 +21104,7 @@ export const SyncResourceStateSchema = {
 			description: "Vendor-reported upstream count, if cheaply available",
 		},
 	},
-	required: ["counts", "externalId", "id", "name", "state", "type"],
+	required: ["counts", "externalId", "freshness", "id", "name", "state", "type"],
 } as const;
 
 export const SyncResourceStateTypeSchema = {

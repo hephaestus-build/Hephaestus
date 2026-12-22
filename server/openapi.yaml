@@ -3953,6 +3953,129 @@ paths:
       summary: Allow or stop public activity pages
       tags:
       - public-activity-settings
+  /admin/settings/public-address:
+    get:
+      operationId: adminGetPublicAddress
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicAddress"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Get the public address of this server and whether provider changes
+        are stopped
+      tags:
+      - Instance Settings
+    put:
+      description: "Needs an instance admin with a recent sign-in. Hephaestus then\
+        \ changes webhooks and tokens at the providers again, and a hold ends."
+      operationId: adminConfirmPublicAddress
+      parameters:
+      - description: The ETag of the state that the confirmation starts from
+        in: header
+        name: If-Match
+        required: false
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmPublicAddressRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicAddress"
+          description: Address confirmed
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: This server is configured with another address than the one
+            named
+        "412":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The settings changed after they were loaded
+        "428":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: If-Match is required
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The audit trail is unavailable, and nothing changed"
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Confirm that this installation moved to its configured address
+      tags:
+      - Instance Settings
+  /admin/settings/public-address/hold:
+    post:
+      description: Needs an instance admin with a recent sign-in. Changes that were
+        already sent are not undone. A repeat keeps the hold.
+      operationId: adminHoldProviderChanges
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicAddress"
+          description: Provider changes are held
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The audit trail is unavailable, and nothing changed"
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Hold provider changes until the next confirmation
+      tags:
+      - Instance Settings
   /admin/settings/public-usage:
     get:
       operationId: getPublicUsagePolicy
@@ -11219,7 +11342,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: The integration is off on this server
+          description: "The integration is off on this server, or another change holds\
+            \ the connection"
         "412":
           content:
             application/problem+json:
@@ -23816,6 +23940,8 @@ components:
       - SILENT_MODE_CHANGED
       - RESTORE_CHECKS_STOPPED
       - RESTORE_HOLD_RAISED
+      - PUBLIC_ADDRESS_CONFIRMED
+      - PROVIDER_CHANGES_HELD
       - OPERATOR_STATEMENT_CHANGED
       - PERSON_DATA_NAMESPACE_REMEDIED
       - PUBLIC_ACTIVITY_CHANGED
@@ -24897,6 +25023,16 @@ components:
       - ACTION_REQUIRED
       - NOT_CONFIGURED
       - NOT_APPLICABLE
+    ConfirmPublicAddressRequest:
+      type: object
+      properties:
+        address:
+          type: string
+          description: The configuredAddress as read
+          maxLength: 512
+          minLength: 0
+      required:
+      - address
     ConnectGitHubRequest:
       type: object
       description: Connect GitHub. The answer is an address where a GitHub owner installs
@@ -24950,21 +25086,12 @@ components:
           - SLACK
       required:
       - kind
-    ConnectionConfigWebhookFailure:
-      type: string
-      enum:
-      - CONNECTION_ERROR
-      - HTTP_ERROR
     ConnectionDetail:
       type: object
-      description: "A connection, with what is known about its token and its webhook"
+      description: "A connection, with what is known about its token and what is wrong\
+        \ with it"
       properties:
-        attentionProblem:
-          $ref: "#/components/schemas/IntegrationAttentionChangedEventProblem"
         createdAt:
-          type: string
-          format: date-time
-        credentialsUnreadableSince:
           type: string
           format: date-time
         displayName:
@@ -24980,6 +25107,10 @@ components:
           format: int64
         kind:
           $ref: "#/components/schemas/IntegrationKind"
+        problem:
+          $ref: "#/components/schemas/ConnectionProblem"
+          description: The problem that an admin acts on first; absent when nothing
+            is wrong
         state:
           $ref: "#/components/schemas/IntegrationState"
         tokenExpiresAt:
@@ -24991,8 +25122,6 @@ components:
         updatedAt:
           type: string
           format: date-time
-        webhookFailure:
-          $ref: "#/components/schemas/ConnectionConfigWebhookFailure"
       required:
       - createdAt
       - etag
@@ -25034,16 +25163,51 @@ components:
         \ not name."
       examples:
       - REDIRECT
+    ConnectionProblem:
+      type: object
+      description: "What is wrong with a connection, and what an admin does about\
+        \ it"
+      properties:
+        action:
+          $ref: "#/components/schemas/ConnectionProblemAction"
+        since:
+          type: string
+          format: date-time
+          description: When Hephaestus found the problem; absent when it has no record
+            of the time
+        type:
+          $ref: "#/components/schemas/ConnectionProblemType"
+      required:
+      - action
+      - type
+    ConnectionProblemAction:
+      type: string
+      description: "Extensible enum: a client accepts a value that the examples do\
+        \ not name."
+      examples:
+      - REPLACE_TOKEN
+      - RECONNECT
+      - RESTORE_AT_PROVIDER
+      - GRANT_WEBHOOK_ACCESS
+      - ASK_OPERATOR
+    ConnectionProblemType:
+      type: string
+      description: "Extensible enum: a client accepts a value that the examples do\
+        \ not name."
+      examples:
+      - CREDENTIAL_UNREADABLE
+      - PROVIDER_SUSPENDED
+      - CREDENTIAL_REFUSED
+      - CREDENTIAL_EXPIRING
+      - WEBHOOK_UNAVAILABLE
+      - WEBHOOK_AT_OTHER_ADDRESS
+      - WEBHOOK_CONNECTION_ERROR
+      - WEBHOOK_HTTP_ERROR
     ConnectionSummary:
       type: object
       description: A connection between a workspace and an integration
       properties:
-        attentionProblem:
-          $ref: "#/components/schemas/IntegrationAttentionChangedEventProblem"
         createdAt:
-          type: string
-          format: date-time
-        credentialsUnreadableSince:
           type: string
           format: date-time
         displayName:
@@ -25065,6 +25229,10 @@ components:
           format: int64
         kind:
           $ref: "#/components/schemas/IntegrationKind"
+        problem:
+          $ref: "#/components/schemas/ConnectionProblem"
+          description: The problem that an admin acts on first; absent when nothing
+            is wrong
         state:
           $ref: "#/components/schemas/IntegrationState"
         updatedAt:
@@ -25101,6 +25269,9 @@ components:
         connectionState:
           $ref: "#/components/schemas/IntegrationState"
           description: Raw connection lifecycle state
+        freshness:
+          $ref: "#/components/schemas/SyncFreshness"
+          description: "How old lastSuccessfulSyncAt is, measured against the schedule"
         health:
           $ref: "#/components/schemas/ConnectionHealth"
           description: Derived health
@@ -25129,16 +25300,6 @@ components:
         resourceCounts:
           $ref: "#/components/schemas/ResourceCounts"
           description: Resource-level rollup
-        syncIntervalSeconds:
-          type: integer
-          format: int64
-          description: "The periodic reconciliation's cadence in seconds, when the\
-            \ schedule has a regular one. This is what makes a resource's lastSyncedAt\
-            \ judgeable: \"synced 4h ago\" is only stale if the cadence is hourly,\
-            \ and a client cannot know that without this. Null when the schedule is\
-            \ irregular or unparseable — clients must then decline to judge staleness\
-            \ rather than assume a default, exactly as the server's own stale rollup\
-            \ does."
         webhookRegistered:
           type: boolean
           description: Whether the vendor webhook registration is present; null if
@@ -25147,6 +25308,7 @@ components:
       - backfillSupported
       - connectionId
       - connectionState
+      - freshness
       - health
       - kind
       - resourceCounts
@@ -26847,6 +27009,72 @@ components:
           $ref: "#/components/schemas/PracticeDeliveryStatus"
       required:
       - deliveryStatus
+    DisconnectEffects:
+      type: object
+      description: What a disconnect of this connection does to its data. A client
+        that meets a category that it does not know must say that the list is not
+        complete
+      properties:
+        atProvider:
+          type: array
+          description: What the admin must still do at the provider. Empty when nothing
+            is left to do there
+          items:
+            $ref: "#/components/schemas/DisconnectEffectsProviderStep"
+        erased:
+          type: array
+          description: What Hephaestus erases at once and cannot restore
+          items:
+            $ref: "#/components/schemas/DisconnectEffectsErased"
+        kept:
+          type: array
+          description: What stays after the disconnect
+          items:
+            $ref: "#/components/schemas/DisconnectEffectsKept"
+      required:
+      - atProvider
+      - erased
+      - kept
+    DisconnectEffectsErased:
+      type: string
+      description: "Extensible enum: a client accepts a value that the examples do\
+        \ not name."
+      examples:
+      - WORK
+      - REPOSITORIES
+      - TEAMS
+      - ACTIVITY
+      - MESSAGES
+      - CHANNELS
+      - DIRECT_MESSAGES
+      - CONTEXT_PERMISSIONS
+      - DOCUMENTS
+      - COLLECTIONS
+      - PRACTICE_RESULTS
+      - FEEDBACK
+      - ANSWERS
+    DisconnectEffectsKept:
+      type: string
+      description: "Extensible enum: a client accepts a value that the examples do\
+        \ not name."
+      examples:
+      - PROVIDER_CONTENT
+      - WORKSPACE
+      - CONVERSATIONS
+      - MESSAGE_CHOICES
+      - CHANNEL_HISTORY
+      - OTHER_RESULTS
+      - REVIEW_RECORDS
+      - CONNECTION_HISTORY
+      - SHARED_WORK
+    DisconnectEffectsProviderStep:
+      type: string
+      description: "Extensible enum: a client accepts a value that the examples do\
+        \ not name."
+      examples:
+      - REVOKE_ACCESS_TOKEN
+      - REVOKE_API_KEY
+      - REMOVE_APP
     DismissRestoreNoticeRequest:
       type: object
       description: The <code>restoredAt</code> of the notice that the person saw.
@@ -29173,16 +29401,6 @@ components:
       required:
       - etag
       - silentModeEngaged
-    IntegrationAttentionChangedEventProblem:
-      type: string
-      description: "Extensible enum: a client accepts a value that the examples do\
-        \ not name."
-      examples:
-      - CREDENTIAL_EXPIRING
-      - CREDENTIAL_REVOKED
-      - PROVIDER_SUSPENDED
-      - WEBHOOK_UNAVAILABLE
-      - WEBHOOK_AT_OTHER_ADDRESS
     IntegrationCatalogEntry:
       type: object
       description: Integration kind availability + connection status for this workspace
@@ -29191,18 +29409,6 @@ components:
           type: boolean
           description: "Whether the connection that this entry names is an installation\
             \ of the GitHub App, which GitHub manages"
-        attentionProblem:
-          $ref: "#/components/schemas/IntegrationAttentionChangedEventProblem"
-          description: A problem with the connection that an admin should act on;
-            absent while there is none
-        connectable:
-          type: boolean
-          description: "Whether this deployment can connect this kind. False when\
-            \ the operator has not enabled it, so a connect request cannot succeed"
-        connected:
-          type: boolean
-          description: Whether this workspace has a (non-UNINSTALLED) connection for
-            this kind
         connectionEtag:
           type: string
           description: Names the state of the connection that this entry names. Send
@@ -29220,11 +29426,11 @@ components:
           type: boolean
           description: Whether a credential is stored for the connection that this
             entry names. An installation of the GitHub App has none
-        credentialsUnreadableSince:
-          type: string
-          format: date-time
-          description: When the stored credential was first found unreadable with
-            the server's keys; absent while it reads
+        disconnectEffects:
+          $ref: "#/components/schemas/DisconnectEffects"
+          description: "What a disconnect does to the data of this connection, or\
+            \ what an erasure before eraseAfter does; absent when no data is stored,\
+            \ or this instance has the kind turned off and cannot disconnect it"
         displayName:
           type: string
           description: Human-readable display name
@@ -29237,13 +29443,22 @@ components:
         kind:
           $ref: "#/components/schemas/IntegrationKind"
           description: Integration kind
+        nextAction:
+          $ref: "#/components/schemas/IntegrationNextAction"
+          description: What an admin of the workspace can do next with this integration
+        noActionReason:
+          $ref: "#/components/schemas/IntegrationNoActionReason"
+          description: Why nextAction is NONE; absent with every other action
+        problem:
+          $ref: "#/components/schemas/ConnectionProblem"
+          description: The problem that an admin acts on first; absent when nothing
+            is wrong
       required:
       - appInstallation
-      - connectable
-      - connected
       - credentialsStored
       - displayName
       - kind
+      - nextAction
     IntegrationFamily:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do\
@@ -29263,6 +29478,20 @@ components:
       - SLACK
       - OUTLINE
       - FIGMA
+    IntegrationNextAction:
+      type: string
+      enum:
+      - CONNECT
+      - RECONNECT
+      - SYNC
+      - NONE
+    IntegrationNoActionReason:
+      type: string
+      enum:
+      - ERASING
+      - NOT_ENABLED
+      - CHOSEN_WITH_WORKSPACE
+      - PROBLEM
     IntegrationState:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do\
@@ -33757,6 +33986,7 @@ components:
       - https://docs.hephaestus.build/contributor/api-error-handling#pairing-unavailable
       - https://docs.hephaestus.build/contributor/api-error-handling#passkey-required
       - https://docs.hephaestus.build/contributor/api-error-handling#personal-model-unusable
+      - https://docs.hephaestus.build/contributor/api-error-handling#public-address-not-confirmed
       - https://docs.hephaestus.build/contributor/api-error-handling#request-key-reused
       - https://docs.hephaestus.build/contributor/api-error-handling#research-too-few-participants
       - https://docs.hephaestus.build/contributor/api-error-handling#research-window-overlap
@@ -34111,6 +34341,13 @@ components:
       - progress
       - reviewId
       - status
+    ProviderChangesState:
+      type: string
+      enum:
+      - ALLOWED
+      - ADDRESS_CHANGED
+      - ADDRESS_UNKNOWN
+      - HELD
     ProviderIdentityRef:
       type: object
       properties:
@@ -34165,6 +34402,9 @@ components:
             $ref: "#/components/schemas/Owner"
         parentId:
           type: string
+        release:
+          $ref: "#/components/schemas/ProviderResourceRepairRelease"
+          description: Whether the person who asks can release the removal here
         replacementInUse:
           type: boolean
         resourceId:
@@ -34181,9 +34421,17 @@ components:
       - origin
       - owners
       - parentId
+      - release
       - replacementInUse
       - resourceType
       - state
+    ProviderResourceRepairRelease:
+      type: string
+      enum:
+      - AVAILABLE
+      - REGISTERING
+      - INSTANCE_ADMIN_ONLY
+      - AT_CONNECTION
     ProviderResourceRepairState:
       type: string
       enum:
@@ -34505,6 +34753,31 @@ components:
       - allowSearchEngines
       - contributorsWithoutAccount
       - enabled
+    PublicAddress:
+      type: object
+      description: Both addresses with the revision that a confirmation must name
+        in <code>If-Match</code>.
+      properties:
+        configuredAddress:
+          type: string
+          description: The public address that this server is configured with
+        confirmedAt:
+          type: string
+          format: date-time
+          description: When an instance admin confirmed storedAddress; absent when
+            a server stored it
+        etag:
+          type: string
+        state:
+          $ref: "#/components/schemas/ProviderChangesState"
+        storedAddress:
+          type: string
+          description: The public address that the database belongs to; absent when
+            none is stored
+      required:
+      - configuredAddress
+      - etag
+      - state
     PublicUsage:
       type: object
       description: "Every released half-year of the public usage page, newest first\
@@ -40273,6 +40546,14 @@ components:
       - surface
       - turnId
       - workspaceSlug
+    SyncFreshness:
+      type: string
+      enum:
+      - NEVER
+      - UNKNOWN
+      - FRESH
+      - STALE
+      - VERY_STALE
     SyncJob:
       type: object
       description: One sync_job row — a single INITIAL/RECONCILIATION/BACKFILL pass
@@ -40394,6 +40675,10 @@ components:
           type: integer
           format: int64
           description: Mirrored row count for this class
+        freshness:
+          $ref: "#/components/schemas/SyncFreshness"
+          description: "How old lastSyncedAt is, measured against the schedule; absent\
+            \ without lastSyncedAt"
         key:
           type: string
           description: Stable machine token for this class
@@ -40445,6 +40730,10 @@ components:
         externalId:
           type: string
           description: Vendor-side identifier
+        freshness:
+          $ref: "#/components/schemas/SyncFreshness"
+          description: "How old lastSyncedAt is, measured against the schedule of\
+            \ the connection"
         id:
           type: integer
           format: int64
@@ -40476,6 +40765,7 @@ components:
       required:
       - counts
       - externalId
+      - freshness
       - id
       - name
       - state
