@@ -1,0 +1,87 @@
+import { type AppliesWhenDraft, clauseKind, clauseText } from "./applies-when";
+import type { PracticeDefinitionDraft } from "./practice-definition-draft";
+import { readNeedOf } from "./review-settings";
+import type { ReviewedByDraft } from "./reviewed-by";
+
+type Shown = (text: string) => string;
+
+/** A one-line input shows no line break, and gives none back. */
+const inInput: Shown = (text) => text.replaceAll(/[\r\n]/gu, "");
+/** A text area gives every line break back as a line feed. */
+const inTextArea: Shown = (text) => text.replaceAll(/\r\n?/gu, "\n");
+
+function restoreText(text: string, saved: string, shown: Shown): string {
+	return shown(text) === shown(saved) ? saved : text;
+}
+
+function sameLimit(left: { description: string }, right: { description: string }): boolean {
+	return inInput(left.description) === inInput(right.description);
+}
+
+function restoreReviewedBy(draft: ReviewedByDraft, saved: ReviewedByDraft): ReviewedByDraft {
+	return {
+		...draft,
+		humanReason: sameLimit(draft.humanReason, saved.humanReason)
+			? saved.humanReason
+			: draft.humanReason,
+		// A typed limit has no code. One that still has its code was not touched.
+		limits: draft.limits.map((limit) =>
+			limit.code === undefined
+				? (saved.limits.find((entry) => sameLimit(entry, limit)) ?? limit)
+				: limit,
+		),
+	};
+}
+
+function restoreAppliesWhen(draft: AppliesWhenDraft, saved: AppliesWhenDraft): AppliesWhenDraft {
+	return {
+		clauses: draft.clauses.map(
+			(clause) =>
+				saved.clauses.find(
+					(entry) =>
+						clauseKind(entry) === clauseKind(clause) &&
+						inTextArea(clauseText(entry)) === inTextArea(clauseText(clause)),
+				) ?? clause,
+		),
+		otherwise: restoreText(draft.otherwise, saved.otherwise, inInput),
+	};
+}
+
+/**
+ * The draft, with the saved value in each field that shows the same as the saved one. A control cannot show all of a
+ * stored value, such as the code of a review limit or a line break at its end. Without this, a change that
+ * is undone would still save a different definition and make earlier results old.
+ */
+export function restoreSaved(
+	draft: PracticeDefinitionDraft,
+	saved: PracticeDefinitionDraft,
+): PracticeDefinitionDraft {
+	const { reads } = draft.settings;
+	const savedReads = saved.settings.reads;
+	const sameReads =
+		reads.length === savedReads.length &&
+		savedReads.every((entry) => readNeedOf(reads, entry.source) === entry.need);
+	const area = (
+		field: "criteria" | "script" | "whyItMatters" | "whatGoodLooksLike" | "goingWell",
+	) => restoreText(draft[field], saved[field], inTextArea);
+	return {
+		...draft,
+		name: restoreText(draft.name, saved.name, inInput),
+		settings: sameReads ? { ...draft.settings, reads: savedReads } : draft.settings,
+		appliesWhen: restoreAppliesWhen(draft.appliesWhen, saved.appliesWhen),
+		reviewedBy: restoreReviewedBy(draft.reviewedBy, saved.reviewedBy),
+		criteria: area("criteria"),
+		script: area("script"),
+		whyItMatters: area("whyItMatters"),
+		whatGoodLooksLike: area("whatGoodLooksLike"),
+		goingWell: area("goingWell"),
+		visual: {
+			svg: restoreText(draft.visual.svg, saved.visual.svg, inTextArea),
+			alt: restoreText(draft.visual.alt, saved.visual.alt, inTextArea),
+		},
+		guide: {
+			...draft.guide,
+			markdown: restoreText(draft.guide.markdown, saved.guide.markdown, inTextArea),
+		},
+	};
+}

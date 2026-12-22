@@ -1,3 +1,5 @@
+import { useRef } from "react";
+
 import type { AppliesWhenClause, PracticeItemTypeOption } from "@/api/types.gen";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,7 +21,12 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { hasText } from "@/lib/text";
 
-import { type ApplicabilityClause, type AppliesWhenDraft, clauseKind } from "./applies-when";
+import {
+	type ApplicabilityClause,
+	type AppliesWhenDraft,
+	clauseKind,
+	clauseText,
+} from "./applies-when";
 
 const CONDITIONS = {
 	CHANGED_PATH: {
@@ -82,6 +89,15 @@ export function PracticeAppliesWhenEditor({
 	const available = (itemType?.applicabilityClauses ?? []).filter(
 		(kind) => kind !== "HAS_ITEMS" || sources.length > 0,
 	);
+	// What each condition held as another kind, by position, so that choosing that kind again brings it back.
+	const otherKinds = useRef<
+		(Partial<Record<ApplicabilityClause, AppliesWhenClause>> | undefined)[]
+	>([]);
+	const changeKind = (index: number, clause: AppliesWhenClause, next: ApplicabilityClause) => {
+		const held = { ...otherKinds.current[index], [clauseKind(clause)]: clause };
+		otherKinds.current[index] = held;
+		replace(index, held[next] ?? clauseOf(next));
+	};
 	const replace = (index: number, clause: AppliesWhenClause) =>
 		onChange({
 			...value,
@@ -107,8 +123,7 @@ export function PracticeAppliesWhenEditor({
 				const kind = clauseKind(clause);
 				const presentation = CONDITIONS[kind];
 				const controlId = `${id}-${index}`;
-				const text =
-					(clause.changedPath ?? clause.diffContains)?.join("\n") ?? clause.hasItems ?? "";
+				const text = clauseText(clause);
 				return (
 					<FieldGroup key={controlId}>
 						<Field orientation="responsive">
@@ -116,7 +131,7 @@ export function PracticeAppliesWhenEditor({
 							<Select
 								value={kind}
 								disabled={disabled}
-								onValueChange={(next) => replace(index, clauseOf(next))}
+								onValueChange={(next) => changeKind(index, clause, next)}
 								items={available.map((option) => ({
 									value: option,
 									label: CONDITIONS[option].label,
@@ -179,12 +194,13 @@ export function PracticeAppliesWhenEditor({
 							variant="outline"
 							size="sm"
 							disabled={disabled}
-							onClick={() =>
+							onClick={() => {
+								otherKinds.current.splice(index, 1);
 								onChange({
 									...value,
 									clauses: value.clauses.filter((_, position) => position !== index),
-								})
-							}
+								});
+							}}
 						>
 							Remove condition {index + 1}
 						</Button>

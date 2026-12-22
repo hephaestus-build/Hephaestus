@@ -49,7 +49,8 @@ public record PracticeDefinition(
     public static final int MAX_PRACTICE_SCRIPT_LENGTH = 100_000;
 
     public PracticeDefinition {
-        Objects.requireNonNull(name);
+        // A name is one line that people read, so the space around it says nothing. The longer texts keep theirs.
+        name = Objects.requireNonNull(name).strip();
         Objects.requireNonNull(reviewOn);
         Objects.requireNonNull(reads);
         Objects.requireNonNull(reviewedBy);

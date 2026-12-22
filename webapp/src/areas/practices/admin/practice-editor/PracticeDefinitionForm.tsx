@@ -62,6 +62,7 @@ import { PracticeGuideEditor, type PracticeGuideView } from "./PracticeGuideEdit
 import { PracticeReviewedByEditor } from "./PracticeReviewedByEditor";
 import { PracticeReviewSettingsEditor } from "./PracticeReviewSettingsEditor";
 import { PracticeVisualEditor } from "./PracticeVisualEditor";
+import { restoreSaved } from "./restore-saved";
 import { itemTypeFor, orderedItemTypes } from "./review-settings";
 
 // A choice is a string and `null` means nothing is selected, so "The work" needs a value of its own.
@@ -180,22 +181,26 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 		kindDraftsRef.current = new Map([[draft.kind, kindDraftOf(draft)]]);
 	}
 	const kindDrafts = kindDraftsRef.current;
-	const isDirty = !equalDraftValues(draft, initialDraft(definitionOptions, initialData));
+	const saved = initialDraft(definitionOptions, initialData);
+	const isDirty = !equalDraftValues(draft, saved);
 	const unsavedChanges = useUnsavedChanges({
 		isDirty,
 		disabled: formDisabled,
 	});
 	const update = (patch: Partial<PracticeDefinitionDraft>) =>
-		setDraft((previous) => ({ ...previous, ...patch }));
+		setDraft((previous) => restoreSaved({ ...previous, ...patch }, saved));
 
 	const handleNameChange = (name: string) => {
 		setDraft((previous) => {
 			const slugWasEdited = mode === "create" && previous.slug !== generateSlug(previous.name);
-			return {
-				...previous,
-				name,
-				...(mode === "create" && !slugWasEdited ? { slug: generateSlug(name) } : {}),
-			};
+			return restoreSaved(
+				{
+					...previous,
+					name,
+					...(mode === "create" && !slugWasEdited ? { slug: generateSlug(name) } : {}),
+				},
+				saved,
+			);
 		});
 	};
 
@@ -480,6 +485,7 @@ export function PracticeDefinitionForm(props: PracticeDefinitionFormProps) {
 								)}
 
 								<PracticeAppliesWhenEditor
+									key={draft.kind}
 									id={FIELD_IDS.appliesWhen}
 									value={draft.appliesWhen}
 									onChange={(appliesWhen) => update({ appliesWhen })}

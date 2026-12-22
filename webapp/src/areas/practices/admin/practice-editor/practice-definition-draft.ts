@@ -301,7 +301,7 @@ export function draftErrors(
 			? "Describe what the visual shows."
 			: undefined;
 	const entries: (FormError | false | undefined)[] = [
-		(name.length < 3 || draft.name.length > 128) && {
+		(name.length < 3 || name.length > 128) && {
 			fieldId: FIELD_IDS.name,
 			message: "Enter a name of 3 to 128 characters.",
 		},

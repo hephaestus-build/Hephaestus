@@ -39,6 +39,21 @@ class PracticeDefinitionTest extends BaseUnitTest {
         assertThat(json.path("script").isNull()).isTrue();
     }
 
+    /** An edit compares and stores this record, so a name with space around it is the same name. */
+    @Test
+    void shouldReadANameWithoutTheSpaceAroundItAndKeepTheSpaceOfTheLongerTexts() {
+        var mapper = JsonMapper.builder().build();
+        var definition = DefinitionTestFixtures.definition("Describe the change", "Explain the change.\n");
+        var json = (ObjectNode) mapper.valueToTree(definition);
+        json.put("name", " \tDescribe the change \n");
+
+        var read = mapper.treeToValue(json, PracticeDefinition.class);
+
+        assertThat(read).isEqualTo(definition);
+        assertThat(mapper.valueToTree(read).path("name").asString()).isEqualTo("Describe the change");
+        assertThat(read.criteria()).isEqualTo("Explain the change.\n");
+    }
+
     @Test
     void shouldAcceptEventFreeGuidanceAndExplicitNobodyWhenAuthored() {
         var definition = new PracticeDefinition(
