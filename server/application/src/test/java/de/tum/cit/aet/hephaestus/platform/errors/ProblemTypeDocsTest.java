@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * A problem's {@code type} URI ends in an anchor of the contributor guide, and the docs build refuses an address that
- * reaches no element. The pre-push hook runs this tier, so a new slug without its heading fails before CI does.
+ * reaches no element. Pull request CI runs this tier, also for a change to only that page.
  */
 @Tag("architecture")
 class ProblemTypeDocsTest {

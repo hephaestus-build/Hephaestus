@@ -30,17 +30,16 @@ public class GitLabWorkspaceInstance {
                 .filter(provider -> provider.kind() == IntegrationKind.GITLAB)
                 .findFirst()
                 .flatMap(WorkspaceProviderAvailability::hintUrl)
+                .filter(url -> ScmOrigin.serverUrl(url).isPresent())
                 .orElseThrow(() ->
                         new ResponseStatusException(HttpStatus.FORBIDDEN, "GitLab workspace creation is not enabled."));
         if (serverUrl == null || serverUrl.isBlank()) {
             return instance;
         }
-        Optional<String> requested = ScmOrigin.of(serverUrl);
-        if (requested.isEmpty() || !requested.equals(ScmOrigin.of(instance))) {
+        Optional<String> requested = ScmOrigin.serverUrl(serverUrl);
+        if (requested.isEmpty() || !requested.equals(ScmOrigin.serverUrl(instance))) {
             throw new ResponseStatusException(
-                    HttpStatus.UNPROCESSABLE_CONTENT,
-                    "Hephaestus reads GitLab only from " + instance + ". You cannot create a workspace on "
-                            + serverUrl.trim() + ".");
+                    HttpStatus.UNPROCESSABLE_CONTENT, "Use the configured GitLab server address " + instance + ".");
         }
         return instance;
     }

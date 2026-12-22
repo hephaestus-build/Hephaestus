@@ -325,8 +325,10 @@ function RequestCard({
 	const emptyStores = stores.filter((entry) => !holds(entry)).map(([store]) => store);
 	const rowCount = stores.reduce((sum, [, count]) => sum + count, 0);
 	const canErase = request.state === "PREVIEW" || request.state === "FAILED";
-	// Both waits are for Slack to delete Hephaestus's own messages: its replies, or the mentor's posts.
-	const waitingForSlack = request.state === "ERASING" && request.waitingFor !== undefined;
+	const waitingForWrites = request.state === "ERASING" && request.waitingFor === "OPEN_WRITES";
+	// The other waits are for Slack to delete Hephaestus's own messages: its replies, or the mentor's posts.
+	const waitingForSlack =
+		request.state === "ERASING" && request.waitingFor !== undefined && !waitingForWrites;
 	const adminCopies = request.externalDeliveries.filter(
 		(delivery) => delivery.handler !== "HEPHAESTUS",
 	);
@@ -339,9 +341,9 @@ function RequestCard({
 		<Card>
 			<CardHeader>
 				<CardTitle>
-					{waitingForSlack
-						? "Waiting for Slack to confirm deletion"
-						: REQUEST_STATE_TITLES[request.state]}
+					{waitingForWrites && "Waiting for earlier changes to finish"}
+					{waitingForSlack && "Waiting for Slack to confirm deletion"}
+					{!waitingForWrites && !waitingForSlack && REQUEST_STATE_TITLES[request.state]}
 				</CardTitle>
 				<CardDescription>
 					{rowCount} {rowCount === 1 ? "row" : "rows"} in {heldStores.length} of {stores.length}{" "}
@@ -352,10 +354,11 @@ function RequestCard({
 							preview expires <RelativeTime value={request.expiresAt} />.
 						</>
 					)}
-					{request.state === "ERASING" &&
-						(waitingForSlack
-							? "Hephaestus is deleting its own Slack replies. Slack can take up to 24 hours to answer every delete. This page refreshes until the job finishes."
-							: "This page refreshes until the job finishes.")}
+					{waitingForWrites &&
+						"Some changes that started before this erasure are still being saved. Hephaestus waits for them, because they can include data about this person. "}
+					{waitingForSlack &&
+						"Hephaestus is deleting its own Slack replies. Slack can take up to 24 hours to answer every delete. "}
+					{request.state === "ERASING" && "This page refreshes until the job finishes."}
 					{request.state === "FAILED" &&
 						`Stores already erased stay erased. Resume to finish the rest (failure code ${request.failureCode ?? "unknown"}).`}
 					{request.state === "COMPLETE" &&

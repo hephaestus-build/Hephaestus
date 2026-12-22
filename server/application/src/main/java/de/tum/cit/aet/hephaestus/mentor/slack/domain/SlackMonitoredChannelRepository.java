@@ -30,9 +30,11 @@ public interface SlackMonitoredChannelRepository extends JpaRepository<SlackMoni
      * gate: a message is only persisted when this is {@link ConsentState#ACTIVE}.
      */
     @Query("SELECT c.consentState FROM SlackMonitoredChannel c "
-            + "WHERE c.workspaceId = :workspaceId AND c.slackChannelId = :slackChannelId")
+            + "WHERE c.workspaceId = :workspaceId AND c.slackTeamId = :teamId AND c.slackChannelId = :slackChannelId")
     Optional<ConsentState> findConsentState(
-            @Param("workspaceId") Long workspaceId, @Param("slackChannelId") String slackChannelId);
+            @Param("workspaceId") Long workspaceId,
+            @Param("teamId") String teamId,
+            @Param("slackChannelId") String slackChannelId);
 
     /**
      * The consent-announcement timestamp of one allow-listed channel, if the row exists and was ever activated
@@ -205,5 +207,6 @@ public interface SlackMonitoredChannelRepository extends JpaRepository<SlackMoni
     long countByWorkspaceId(Long workspaceId);
 
     /** Scoped count by lifecycle state, used by App Home to show whether channel context is actually active. */
-    long countByWorkspaceIdAndConsentState(Long workspaceId, ConsentState consentState);
+    long countByWorkspaceIdAndSlackTeamIdAndConsentState(
+            Long workspaceId, String slackTeamId, ConsentState consentState);
 }

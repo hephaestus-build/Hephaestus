@@ -120,6 +120,8 @@ de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository.deleteExpired(j
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository.findAppliedInstanceModelId(java.util.UUID)
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository.findUnpriced(org.springframework.data.domain.Pageable)
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository.findUnpricedAfter(java.time.Instant, java.util.UUID, org.springframework.data.domain.Pageable)
+# The exact instance price ID selects verified calls across all workspaces that used that price.
+de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository.findUnpricedForPrice(long, org.springframework.data.domain.Pageable)
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository.insertPersonalOpen(de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder$PersonalOpenCall, java.math.BigDecimal)
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository.installationSpend(java.time.Instant, java.time.Instant)
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository.personalSpend(long, java.time.Instant, java.time.Instant)
@@ -210,7 +212,7 @@ de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierRepository.lockForLift()
 de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierRepository.lockIfHolds(java.time.Instant)
 de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierRepository.lockIfLifted(java.time.Instant, java.time.Instant)
 de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierRepository.mark(java.time.Instant, java.util.Collection, java.lang.String)
-de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierRepository.raise()
+de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierRepository.raise(java.time.Instant)
 de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierRepository.unknown(java.util.UUID, java.util.UUID, long)
 de.tum.cit.aet.hephaestus.delivery.action.RestoreChecks
 de.tum.cit.aet.hephaestus.accounts.audit.ConfigAuditEventRepository.countForAdmin(java.lang.Long, de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditFilter)

@@ -113,7 +113,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     private ConversationService conversations;
 
     @Autowired
-    private SlackBindings bindings;
+    private SlackBindings workspaceResolver;
 
     @Autowired
     private ConversationRepository conversationRepository;
@@ -247,7 +247,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
             when(admission.refusal(each.getId(), developerId)).thenReturn(Optional.empty());
         }
         service = new SlackConversationService(
-                new SlackWorkspaceResolver(bindings),
+                workspaceResolver,
                 slack,
                 new SlackInteractiveReplyAdapter(slack),
                 new SlackNoticeActions(actions, mapper, registry),
