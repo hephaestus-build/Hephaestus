@@ -2267,7 +2267,7 @@ export const ConnectOutlineRequestSchema = {
 			type: "string",
 			description: "The address of Outline. The instance operator approves each address.",
 			maxLength: 512,
-			minLength: 1,
+			minLength: 0,
 		},
 		token: {
 			type: "string",
@@ -2357,7 +2357,7 @@ export const ConnectionDetailSchema = {
 
 export const ConnectionHealthSchema = {
 	type: "string",
-	enum: ["PENDING", "HEALTHY", "DEGRADED", "FAILED", "DISCONNECTED"],
+	enum: ["HEALTHY", "DEGRADED", "FAILED", "DISCONNECTED"],
 } as const;
 
 export const ConnectionNextActionSchema = {
@@ -7290,7 +7290,7 @@ export const IntegrationKindSchema = {
 export const IntegrationStateSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: ["PENDING", "ACTIVE", "UNINSTALLED"],
+	examples: ["ACTIVE", "UNINSTALLED"],
 } as const;
 
 export const IntroducedBasisSchema = {

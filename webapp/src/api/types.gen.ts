@@ -1105,7 +1105,7 @@ export type ConnectionDetail = {
 	webhookFailure?: ConnectionConfigWebhookFailure;
 };
 
-export type ConnectionHealth = "PENDING" | "HEALTHY" | "DEGRADED" | "FAILED" | "DISCONNECTED";
+export type ConnectionHealth = "HEALTHY" | "DEGRADED" | "FAILED" | "DISCONNECTED";
 
 /**
  * What an admin must do before the integration is connected
@@ -16500,11 +16500,15 @@ export type CallbackGetErrors = {
 	 */
 	400: ProblemDetail;
 	/**
+	 * The caller accepts only JSON, and the person who started may not connect tools in the workspace
+	 */
+	403: ProblemDetail;
+	/**
 	 * The caller accepts only JSON, and this server has no such integration or the workspace is gone
 	 */
 	404: ProblemDetail;
 	/**
-	 * The caller accepts only JSON, and the connection changed in the meantime or belongs to another workspace
+	 * The caller accepts only JSON, and the workspace was busy, or the connection changed in the meantime or belongs to another workspace
 	 */
 	409: ProblemDetail;
 	/**
@@ -16542,11 +16546,15 @@ export type CallbackPostErrors = {
 	 */
 	400: ProblemDetail;
 	/**
+	 * The caller accepts only JSON, and the person who started may not connect tools in the workspace
+	 */
+	403: ProblemDetail;
+	/**
 	 * The caller accepts only JSON, and this server has no such integration or the workspace is gone
 	 */
 	404: ProblemDetail;
 	/**
-	 * The caller accepts only JSON, and the connection changed in the meantime or belongs to another workspace
+	 * The caller accepts only JSON, and the workspace was busy, or the connection changed in the meantime or belongs to another workspace
 	 */
 	409: ProblemDetail;
 	/**

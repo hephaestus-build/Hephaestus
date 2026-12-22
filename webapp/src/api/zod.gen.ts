@@ -645,7 +645,7 @@ export const zConnectGitHubRequest = z.object({
  */
 export const zConnectOutlineRequest = z.object({
 	kind: z.enum(["OUTLINE"]),
-	serverUrl: z.string().min(1).max(512),
+	serverUrl: z.string().min(0).max(512),
 	token: z.string().min(1).max(512),
 });
 
@@ -658,13 +658,7 @@ export const zConnectSlackRequest = z.object({
 
 export const zConnectionConfigWebhookFailure = z.enum(["CONNECTION_ERROR", "HTTP_ERROR"]);
 
-export const zConnectionHealth = z.enum([
-	"PENDING",
-	"HEALTHY",
-	"DEGRADED",
-	"FAILED",
-	"DISCONNECTED",
-]);
+export const zConnectionHealth = z.enum(["HEALTHY", "DEGRADED", "FAILED", "DISCONNECTED"]);
 
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
