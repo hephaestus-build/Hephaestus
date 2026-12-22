@@ -97,7 +97,7 @@ public class OutlineApiClient implements OutlineTokenClient, OutlineContentClien
                 || response.data() == null
                 || response.data().getTeam() == null
                 || response.data().getTeam().getId() == null) {
-            throw new OutlineApiException("Outline auth.info returned no team for this token");
+            throw new OutlineApiException("Outline auth.info returned no team for this API key");
         }
         OutlineTeam team = response.data().getTeam();
         OutlineUser user = response.data().getUser();
@@ -319,7 +319,7 @@ public class OutlineApiClient implements OutlineTokenClient, OutlineContentClien
     }
 
     /**
-     * Lists the change-notification subscriptions the token owns ({@code webhookSubscriptions.list}). The
+     * Lists the webhook subscriptions the token owns ({@code webhookSubscriptions.list}). The
      * registrar's self-heal pass diffs its stored subscription id against this.
      */
     @Override

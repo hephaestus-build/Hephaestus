@@ -4,7 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
-@Schema(description = "An Outline collection the token can see, offered in the add-collection picker")
+@Schema(description = "An Outline collection the API key can see, offered in the add-collection picker")
 public record OutlineCollectionCandidateDTO(
         @NonNull @Schema(description = "Outline collection id (UUID)")
         String collectionId,

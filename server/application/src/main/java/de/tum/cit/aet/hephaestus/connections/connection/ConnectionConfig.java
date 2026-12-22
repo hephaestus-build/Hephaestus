@@ -34,7 +34,7 @@ public interface ConnectionConfig {
 
     /**
      * The account that this connects, as the provider names it: an installation of the GitHub App, a GitLab group, or a
-     * Slack or Outline team. Null when the settings name none, as for a GitHub token.
+     * Slack or Outline workspace. Null when the settings name none, as for a GitHub token.
      */
     default @Nullable String providerAccountId() {
         return null;

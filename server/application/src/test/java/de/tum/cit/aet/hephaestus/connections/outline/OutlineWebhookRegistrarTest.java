@@ -64,7 +64,7 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 /**
- * Correctness of the change-notification subscription lifecycle: without a stored id a subscription is
+ * Correctness of the webhook subscription lifecycle: without a stored id a subscription is
  * registered on a new route and its id + route stored; a stored id is verified upstream and replaced when
  * Outline auto-disabled or lost it, or it is not on a current route (but never churned when the upstream
  * cannot be listed); revoke tears

@@ -668,7 +668,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 .jsonPath("$.errors.personalAccessToken")
                 .value(messages -> assertThat(messages)
                         .asInstanceOf(InstanceOfAssertFactories.LIST)
-                        .contains("Enter a personal access token to reconnect GitLab."));
+                        .contains("Enter an access token to reconnect GitLab."));
 
         Connection unchanged = connectionRepository.findById(id).orElseThrow();
         assertThat(unchanged.getState()).isEqualTo(IntegrationState.UNINSTALLED);

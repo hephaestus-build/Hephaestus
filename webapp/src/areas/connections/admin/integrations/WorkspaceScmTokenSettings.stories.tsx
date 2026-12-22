@@ -32,6 +32,8 @@ export const Empty = meta.story({
 export const ReconnectGitLab = meta.story({
 	args: { providerLabel: "GitLab", reconnect: true },
 	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { name: "Access token" })).toBeVisible();
+		await expect(canvas.getByLabelText("New access token")).toBeEnabled();
 		await expect(canvas.getByRole("button", { name: "Reconnect GitLab" })).toBeDisabled();
 		await expect(canvas.queryByText("The token expiry is not available yet.")).toBeNull();
 	},
@@ -79,7 +81,7 @@ export const UnreadableGitLabToken = meta.story({
 	),
 	play: async ({ canvas }) => {
 		canvas.getByText("The stored token cannot be read");
-		await expect(canvas.getByLabelText("New personal access token")).toBeEnabled();
+		await expect(canvas.getByLabelText("New access token")).toBeEnabled();
 	},
 });
 

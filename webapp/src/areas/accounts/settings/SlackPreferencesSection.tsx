@@ -200,7 +200,7 @@ export function SlackPreferencesSection({
 							<Badge variant="success">Connected</Badge>
 						</ItemTitle>
 						<ItemDescription>
-							No linked Hephaestus workspace currently has this Slack workspace installed.
+							None of your Hephaestus workspaces is connected to this Slack workspace.
 						</ItemDescription>
 					</ItemContent>
 				</Item>

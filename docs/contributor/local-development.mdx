@@ -565,7 +565,7 @@ To use a secret of your own, replace the value in the file.
 `vp run dev:kubernetes` generates it in the release Secret.
 
 The value must match the secret configured on your GitHub webhooks, which `X-Hub-Signature-256` validates.
-GitLab group hooks use `WEBHOOK_ROUTING_SECRET` instead — see [Routing secret](../admin/secret-custody#routing-secret).
+GitLab group webhooks use `WEBHOOK_ROUTING_SECRET` instead — see [Routing secret](../admin/secret-custody#routing-secret).
 
 Before enabling GitLab or Outline registration with a routing secret, set `HEPHAESTUS_AUTH_ISSUER` to your public HTTPS tunnel's root origin.
 Forward `/webhooks/` to the local receiver.

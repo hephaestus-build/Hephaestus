@@ -62,10 +62,10 @@ public record CreateWorkspaceRequestDTO(
                 example = "GITLAB")
         IntegrationKind kind,
 
-        @Size(max = 512, message = "Personal access token must not exceed 512 characters")
+        @Size(max = 512, message = "Access token must not exceed 512 characters")
         @Schema(
                 description =
-                        "Personal Access Token. Required for both kinds (GitLab API or GitHub PAT). Stored encrypted at rest.",
+                        "Access token. Required for both kinds: a GitLab access token or a GitHub personal access token. Stored encrypted at rest.",
                 example = "glpat-...")
         @Nullable
         String personalAccessToken,
@@ -91,7 +91,7 @@ public record CreateWorkspaceRequestDTO(
                 requiredMode = Schema.RequiredMode.NOT_REQUIRED)
         @Nullable
         List<@NotNull @Positive Long> selectedProjectIds) {
-    @AssertTrue(message = "Personal access token is required")
+    @AssertTrue(message = "Access token is required")
     @Schema(hidden = true)
     private boolean isTokenProvided() {
         return personalAccessToken != null && !personalAccessToken.isBlank();

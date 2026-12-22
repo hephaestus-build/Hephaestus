@@ -60,7 +60,7 @@ function DisconnectThatEnds(props: ComponentProps<typeof WorkspaceGitLabDisconne
 	return (
 		<div className="space-y-4">
 			<h2 id={SCM_TOKEN_HEADING_ID} tabIndex={-1} className="font-medium">
-				Personal access token
+				Access token
 			</h2>
 			{state !== "disconnected" && (
 				<WorkspaceGitLabDisconnect
@@ -97,7 +97,7 @@ export const DisconnectByKeyboard = meta.story({
 		await expectPendingKeepsFocus(canvasElement, "Disconnecting…");
 
 		await waitFor(async () =>
-			expect(canvas.getByRole("heading", { name: "Personal access token" })).toHaveFocus(),
+			expect(canvas.getByRole("heading", { name: "Access token" })).toHaveFocus(),
 		);
 	},
 });

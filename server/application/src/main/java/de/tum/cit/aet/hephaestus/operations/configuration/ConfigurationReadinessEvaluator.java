@@ -114,7 +114,7 @@ public final class ConfigurationReadinessEvaluator {
                 ConfigurationRequirement.REQUIRED,
                 server,
                 value -> validWebhookSecret(value) && !Objects.equals(value, property("hephaestus.webhook.secret")),
-                "A routing secret is required to register and verify GitLab group hooks and Outline subscriptions. "
+                "A routing secret is required to register and verify GitLab group webhooks and Outline webhook subscriptions. "
                         + "It must have at least 32 printable ASCII characters and differ from the webhook secret.",
                 "webhooks");
         add(

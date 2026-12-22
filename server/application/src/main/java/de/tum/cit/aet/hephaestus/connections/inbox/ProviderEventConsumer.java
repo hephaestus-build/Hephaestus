@@ -332,7 +332,7 @@ public class ProviderEventConsumer {
                     .addKeyValue("integration.operation", "write-fence")
                     .addKeyValue("reason", busy.reason().tag)
                     .addKeyValue("integration.event.id", claimed.id())
-                    .addKeyValue("integration.scope.id", claimed.workspaceId())
+                    .addKeyValue("workspace.id", claimed.workspaceId())
                     .log("Provider event waits for its write fence");
             return;
         }
@@ -346,7 +346,7 @@ public class ProviderEventConsumer {
                     .addKeyValue("event.name", "integration.message.retry")
                     .addKeyValue("reason", "lock_contention")
                     .addKeyValue("integration.event.id", claimed.id())
-                    .addKeyValue("integration.scope.id", claimed.workspaceId())
+                    .addKeyValue("workspace.id", claimed.workspaceId())
                     .addKeyValue("integration.delivery", claimed.attempt())
                     .log("Provider event waits for a lock");
             return;
@@ -360,7 +360,7 @@ public class ProviderEventConsumer {
                 .addKeyValue("integration.route", EventSubject.routeLabel(event.subject()))
                 .addKeyValue("integration.delivery", claimed.attempt())
                 .addKeyValue("error.type", thrown.getClass().getName());
-        if (claimed.workspaceId() != null) logged = logged.addKeyValue("integration.scope.id", claimed.workspaceId());
+        if (claimed.workspaceId() != null) logged = logged.addKeyValue("workspace.id", claimed.workspaceId());
         Throwable diagnostic = IntegrationPoisonHandler.diagnosticCause(thrown);
         String state = IntegrationPoisonHandler.sqlState(thrown);
         if (state != null) logged = logged.addKeyValue("db.response.status_code", state);
@@ -393,7 +393,7 @@ public class ProviderEventConsumer {
             log.atInfo()
                     .addKeyValue("event.name", "integration.message.dropped")
                     .addKeyValue("reason", fenced.reason().tag)
-                    .addKeyValue("integration.scope.id", claimed.workspaceId())
+                    .addKeyValue("workspace.id", claimed.workspaceId())
                     .addKeyValue("integration.event.id", claimed.id())
                     .log("Provider event work dropped");
             return true;
@@ -425,7 +425,7 @@ public class ProviderEventConsumer {
                         "integration.handler_timeout",
                         properties.handlerTimeout().toString())
                 .addKeyValue("integration.handler_stopped", stopped);
-        if (claimed.workspaceId() != null) logged = logged.addKeyValue("integration.scope.id", claimed.workspaceId());
+        if (claimed.workspaceId() != null) logged = logged.addKeyValue("workspace.id", claimed.workspaceId());
         if (stopped) {
             logged.log("Handler timed out; its event returns to the inbox");
             return;

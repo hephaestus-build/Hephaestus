@@ -202,7 +202,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
 
         assertThatThrownBy(() -> service.ingestChannelMessage("T1", "C1", "100.1", null, "U1", "hi"))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("changed workspace");
+                .hasMessageContaining("Another Hephaestus workspace owns the Slack workspace");
 
         verify(messageRepository, never()).insertIfAbsent(anyLong(), any(), any(), any(), any(), any(), any(), any());
     }

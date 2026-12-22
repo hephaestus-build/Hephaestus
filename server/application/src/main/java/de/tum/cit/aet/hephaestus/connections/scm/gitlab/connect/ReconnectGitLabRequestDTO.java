@@ -22,8 +22,8 @@ public record ReconnectGitLabRequestDTO(
                 description = "A GitLab access token that can read the group",
                 requiredMode = Schema.RequiredMode.REQUIRED)
         @NonNull
-        @NotBlank(message = "Enter a personal access token to reconnect GitLab.")
-        @Size(min = 1, max = 512, message = "A personal access token has 1 to 512 characters.")
+        @NotBlank(message = "Enter an access token to reconnect GitLab.")
+        @Size(min = 1, max = 512, message = "An access token has 1 to 512 characters.")
         String personalAccessToken)
         implements CreateConnectionRequest {
     public static final String KIND = "GITLAB";

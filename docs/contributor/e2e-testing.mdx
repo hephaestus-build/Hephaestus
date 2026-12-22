@@ -102,7 +102,7 @@ curl -fsS -X POST -H "Authorization: Bearer $JWT" -H 'content-type: application/
 
 To test webhook ingestion too, set the canonical API issuer origin to the trusted tunnel address.
 Configure webhook and routing secrets of at least 32 characters, then expose the receiver at that origin.
-The receiver paths do not include the API prefix. GitLab group-hook registration
+The receiver paths do not include the API prefix. GitLab group webhook registration
 requires the appropriate group role and license.
 
 The agent runs in a Kubernetes sandbox (`ghcr.io/hephaestus-build/agent`) and calls the LLM through

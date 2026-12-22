@@ -76,10 +76,10 @@ const OUTLINE_HEADING_ID = "outline-connection-heading";
 
 /**
  * The Outline lifecycle card — the one piece with no SCM/Slack analogue, because Outline is an
- * API-token paste rather than an OAuth install.
+ * API-key paste rather than an OAuth install.
  *
- * When disconnected it is the connect form (server URL + API token). When connected it names the
- * linked instance and shows the stored token's health plus a guarded disconnect; the connection plane
+ * When disconnected it is the connect form (server URL + API key). When connected it names the
+ * linked instance and shows the stored key's health plus a guarded disconnect; the connection plane
  * itself — health, freshness, webhook diagnostics, running-job progress and the Sync/Cancel controls —
  * lives in the shared `WorkspaceSyncStatusHeader` above this card, and which collections are mirrored is
  * managed in `OutlineCollectionsSection` below it. Pure presentation.
@@ -125,8 +125,8 @@ export function OutlineConnectCard({
 					{!connected && (
 						<CardDescription>
 							Mirror Outline collections so their design docs and decision records reach practice
-							reviews as context. Use a dedicated bot-user API token. After you connect, you choose
-							exactly which collections are mirrored.
+							reviews as context. Use an API key of a dedicated bot user. After you connect, you
+							choose exactly which collections are mirrored.
 						</CardDescription>
 					)}
 				</CardHeader>
@@ -189,7 +189,7 @@ export function OutlineConnectCard({
 										disabled={connectPending}
 										onChange={(e) => setServerUrl(e.target.value)}
 										// Placeholder, never a default value: a prefilled cloud URL would ship a
-										// self-hoster's token to Outline Cloud if they only pasted the token.
+										// self-hoster's key to Outline Cloud if they only pasted the key.
 										placeholder={CLOUD_SERVER_URL}
 										autoComplete="off"
 									/>
@@ -201,7 +201,7 @@ export function OutlineConnectCard({
 								</Field>
 
 								<Field>
-									<FieldLabel>API token</FieldLabel>
+									<FieldLabel>API key</FieldLabel>
 									<Input
 										type="password"
 										value={token}
@@ -211,7 +211,7 @@ export function OutlineConnectCard({
 										autoComplete="off"
 									/>
 									<FieldDescription>
-										Create it in Outline under <em>Settings → API Keys</em>.
+										Create it in Outline under <em>Settings → API keys</em>.
 									</FieldDescription>
 								</Field>
 
@@ -287,7 +287,7 @@ function OutlineTokenPanel({ tokenStatus, loading }: OutlineTokenPanelProps) {
 				<AlertTitle>Outline no longer accepts this key</AlertTitle>
 				<AlertDescription>
 					Syncing is stopped until you store a working API key. Create a new key in Outline under{" "}
-					<strong>Settings → API Keys</strong>, then enter it under <strong>Replace API key</strong>
+					<strong>Settings → API keys</strong>, then enter it under <strong>Replace API key</strong>
 					. Your collections and mirrored documents stay.
 				</AlertDescription>
 			</Alert>
@@ -297,7 +297,7 @@ function OutlineTokenPanel({ tokenStatus, loading }: OutlineTokenPanelProps) {
 	const expiresAt = asDate(tokenStatus.expiresAt);
 	const lastActiveAt = asDate(tokenStatus.lastActiveAt);
 	// A scoped key (or one owned by a user who cannot see it) cannot list itself, so Outline accepts
-	// the token while telling us nothing about it. Say only what we know.
+	// the key while telling us nothing about it. Say only what we know.
 	const hasMetadata =
 		tokenStatus.name != null ||
 		tokenStatus.last4 != null ||
@@ -344,7 +344,7 @@ function OutlineTokenPanel({ tokenStatus, loading }: OutlineTokenPanelProps) {
 					</AlertTitle>
 					<AlertDescription>
 						Outline API keys cannot be rotated through the API. Create a new key in Outline under{" "}
-						<strong>Settings → API Keys</strong> and enter it under <strong>Replace API key</strong>{" "}
+						<strong>Settings → API keys</strong> and enter it under <strong>Replace API key</strong>{" "}
 						before this one expires. The mirror stops the moment it expires.
 					</AlertDescription>
 				</Alert>
@@ -391,9 +391,9 @@ function ReplaceOutlineKeyForm({ pending, error, onReplace }: ReplaceOutlineKeyF
 					placeholder="ol_api_…"
 				/>
 				<FieldDescription>
-					Create the key in Outline under <em>Settings → API Keys</em>, with the same team as the
-					current one. The connection, its collections and mirrored documents stay. Revoke the old
-					key in Outline after Hephaestus accepts the new one.
+					Create the key in Outline under <em>Settings → API keys</em>, in the same Outline
+					workspace as the current one. The connection, its collections and mirrored documents stay.
+					Revoke the old key in Outline after Hephaestus accepts the new one.
 				</FieldDescription>
 				{hasText(error) && <FieldError match>{error}</FieldError>}
 			</Field>

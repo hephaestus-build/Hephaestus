@@ -248,7 +248,7 @@ public class GitLabIssueSyncService {
             log.atWarn()
                     .addKeyValue("event.name", "integration.mirror.write.conflict")
                     .addKeyValue("error.type", conflict.getClass().getName())
-                    .addKeyValue("integration.scope.id", scopeId)
+                    .addKeyValue("workspace.id", scopeId)
                     .log("Mirror write conflicts with another transaction");
             errorAborted = true;
         } catch (ProviderReply.ThrottleException throttle) {
@@ -446,7 +446,7 @@ public class GitLabIssueSyncService {
             log.atWarn()
                     .addKeyValue("event.name", "integration.mirror.write.conflict")
                     .addKeyValue("error.type", conflict.getClass().getName())
-                    .addKeyValue("integration.scope.id", scopeId)
+                    .addKeyValue("workspace.id", scopeId)
                     .log("Mirror write conflicts with another transaction");
             return BackfillBatchResult.abortedWithError();
         } catch (Exception e) {

@@ -275,7 +275,7 @@ export function useScmIntegration(
 			]);
 			await invalidateConnection();
 			sync.invalidateSyncActivity();
-			toast.success("Personal access token replaced");
+			toast.success("Token replaced");
 		},
 	});
 	const reconnectGitLab = useMutation({

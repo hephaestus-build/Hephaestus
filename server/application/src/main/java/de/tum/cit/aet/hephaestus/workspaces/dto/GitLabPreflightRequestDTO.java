@@ -11,10 +11,10 @@ import org.jspecify.annotations.Nullable;
  * <p>The PAT is sent in the request body (not a header) because this is a POST
  * endpoint and the body is encrypted in transit via TLS.
  */
-@Schema(description = "Request to validate a GitLab PAT or list accessible groups before workspace creation")
+@Schema(description = "Request to validate a GitLab access token or list accessible groups before workspace creation")
 public record GitLabPreflightRequestDTO(
-        @NotBlank(message = "Personal access token is required")
-        @Schema(description = "GitLab Personal Access Token to validate", example = "your-gitlab-token")
+        @NotBlank(message = "Access token is required")
+        @Schema(description = "GitLab access token to validate", example = "your-gitlab-token")
         String personalAccessToken,
 
         @Schema(

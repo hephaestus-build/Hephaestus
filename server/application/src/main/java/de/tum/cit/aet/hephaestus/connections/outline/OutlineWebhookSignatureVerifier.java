@@ -20,7 +20,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /**
- * Verifies an inbound Outline change-notification delivery against the secret of the route it was posted to
+ * Verifies an inbound Outline webhook delivery against the secret of the route it was posted to
  * ({@link OutlineRouteCredential}). Outline signs each delivery with
  * {@code HMAC_SHA256(secret, "<timestamp>." + rawBody)} and sends the result in the
  * {@code Outline-Signature: t=<ts>,s=<hex>} header, where {@code t} is epoch <em>milliseconds</em>. This class

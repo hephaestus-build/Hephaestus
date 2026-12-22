@@ -167,7 +167,7 @@ public class SlackIngestService {
         Long current = admittedWorkspace(teamId, channelId, ts, authorSlackUserId);
         // Another workspace owns the team now. The inbox retries under the current owner.
         if (current != null && current != workspaceId) {
-            throw new IllegalStateException("Slack team changed workspace during ingest");
+            throw new IllegalStateException("Another Hephaestus workspace owns the Slack workspace now");
         }
         return current != null;
     }

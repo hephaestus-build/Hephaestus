@@ -109,7 +109,7 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
                 .containsEntry("event.name", "integration.message.failed")
                 .containsEntry("integration.operation", "handle")
                 .containsEntry("integration.event.id", claimed.id())
-                .containsEntry("integration.scope.id", claimed.workspaceId());
+                .containsEntry("workspace.id", claimed.workspaceId());
         assertThat(fields.toString()).doesNotContain(CANARY, subject);
         if (sqlState.matches("[A-Z0-9]{5}")) {
             assertThat(fields).containsEntry("db.response.status_code", sqlState);
@@ -187,7 +187,7 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
             assertThat(records).hasSize(1);
             assertThat(records.getFirst())
                     .containsEntry("integration.event.id", "2")
-                    .containsEntry("integration.scope.id", "41")
+                    .containsEntry("workspace.id", "41")
                     .containsEntry("integration.route", "github.message")
                     .containsEntry("integration.dead_reason", "lease-expired");
             assertThat(records.toString()).doesNotContain(subject);

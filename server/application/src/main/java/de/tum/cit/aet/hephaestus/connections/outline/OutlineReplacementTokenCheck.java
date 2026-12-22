@@ -15,7 +15,7 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Outline must accept the key, and the key must belong to the connected team: a key of another team would read another
+ * Outline must accept the key, and the key must belong to the connected Outline workspace: a key of another one would read another
  * wiki into this mirror.
  */
 @Component
@@ -60,7 +60,9 @@ class OutlineReplacementTokenCheck implements ReplacementTokenCheck {
             }
         }
         if (!identity.teamId().equals(connection.providerAccountId())) {
-            throw refused("This key belongs to another Outline team. Use a key of the connected team.", null);
+            throw refused(
+                    "This key belongs to another Outline workspace. Use a key of the connected Outline workspace.",
+                    null);
         }
     }
 

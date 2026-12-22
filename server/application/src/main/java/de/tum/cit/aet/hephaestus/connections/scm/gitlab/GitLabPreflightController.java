@@ -58,7 +58,7 @@ public class GitLabPreflightController {
     }
 
     @PostMapping("/preflight")
-    @Operation(summary = "Validate a GitLab PAT before workspace creation")
+    @Operation(summary = "Validate a GitLab access token before workspace creation")
     @ApiResponse(
             responseCode = "200",
             description = "Validation result",
@@ -80,7 +80,7 @@ public class GitLabPreflightController {
     }
 
     @PostMapping("/groups")
-    @Operation(summary = "List GitLab groups accessible to a PAT")
+    @Operation(summary = "List GitLab groups accessible to an access token")
     @ApiResponse(
             responseCode = "200",
             description = "Accessible groups",
@@ -106,7 +106,8 @@ public class GitLabPreflightController {
     }
 
     @PostMapping("/projects")
-    @Operation(summary = "List one page of the projects in a GitLab group and its subgroups that a PAT can read")
+    @Operation(
+            summary = "List one page of the projects in a GitLab group and its subgroups that an access token can read")
     @ApiResponse(
             responseCode = "200",
             description = "One page of projects, ordered by path; nextCursor is absent on the last page")

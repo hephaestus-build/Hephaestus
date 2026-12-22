@@ -9,7 +9,7 @@ import org.jspecify.annotations.Nullable;
  * Pure subject helpers for inbox consumers. GitHub uses scoped wildcard filters such as
  * {@code github.owner.repo.>}; GitLab uses per-connection filters {@code gitlab.?connection.<connectionId>.>}; Slack Events API callbacks use per-workspace filters
  * {@code slack.<team>.>} (Slack interactivity/button postbacks stay on the separate signed HTTP
- * endpoint); Outline change notifications use per-subscription filters {@code outline.<subscriptionId>.>}.
+ * endpoint); Outline webhooks use per-subscription filters {@code outline.<subscriptionId>.>}.
  *
  * <p>{@link #kindFromSubjectPrefix(String)} is the single source of truth for provider inbox-subject routing. The first
  * token of a subject is the lower-case name of its {@link IntegrationKind}.
@@ -98,7 +98,7 @@ public final class EventSubject {
     /**
      * Wildcard subject filter matching every event for a single subscription-scoped stream. Format:
      * {@code <stream>.<subscriptionId>.>}. Used by the documentation family (Outline today), where a
-     * workspace subscribes to exactly one change-notification subscription whose id is a dot-free UUID.
+     * workspace subscribes to exactly one webhook subscription whose id is a dot-free UUID.
      */
     public static String subscriptionFilter(String streamName, String subscriptionId) {
         if (streamName == null || streamName.isBlank()) {

@@ -43,7 +43,7 @@ paths:
   /webhookSubscriptions.list:
     post:
       operationId: webhookSubscriptionsList
-      summary: List the change-notification subscriptions the token owns.
+      summary: List the webhook subscriptions the token owns.
       responses:
         "200":
           description: The webhook subscriptions, paginated.
@@ -59,7 +59,7 @@ paths:
   /webhookSubscriptions.create:
     post:
       operationId: webhookSubscriptionsCreate
-      summary: Register a change-notification subscription.
+      summary: Register a webhook subscription.
       responses:
         "200":
           description: The registered subscription.
@@ -73,7 +73,7 @@ paths:
   /webhookSubscriptions.delete:
     post:
       operationId: webhookSubscriptionsDelete
-      summary: Delete a change-notification subscription.
+      summary: Delete a webhook subscription.
       responses:
         "200":
           description: Empty success envelope.
@@ -116,7 +116,7 @@ components:
     WebhookSubscription:
       type: object
       description: >
-        A change-notification subscription. Outline auto-disables a subscription after repeated
+        A webhook subscription. Outline auto-disables a subscription after repeated
         delivery failures, so a missing or enabled=false entry means the stored id is dead and
         must be re-registered.
       properties:

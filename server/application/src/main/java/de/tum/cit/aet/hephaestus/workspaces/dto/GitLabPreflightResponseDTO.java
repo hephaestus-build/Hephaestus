@@ -7,7 +7,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * Response DTO for GitLab PAT pre-creation validation.
  */
-@Schema(description = "Result of GitLab PAT validation")
+@Schema(description = "Result of GitLab access token validation")
 public record GitLabPreflightResponseDTO(
         @Schema(description = "Whether the token is valid", requiredMode = RequiredMode.REQUIRED)
         boolean valid,

@@ -225,15 +225,15 @@ describe("Outline integration — connect happy path", () => {
 
 		renderContainer();
 
-		await screen.findByLabelText(/api token/iu);
+		await screen.findByLabelText("API key");
 		expect(screen.queryByLabelText(/allow-list/iu)).toBeNull();
 		expect(screen.queryByLabelText(/collections/iu)).toBeNull();
 
-		// The server URL starts EMPTY: a prefilled cloud URL would send a self-hoster's token to
-		// Outline Cloud if they only pasted the token. Connect stays disabled until it is typed.
+		// The server URL starts EMPTY: a prefilled cloud URL would send a self-hoster's key to
+		// Outline Cloud if they only pasted the key. Connect stays disabled until it is typed.
 		const serverUrl = screen.getByLabelText<HTMLInputElement>(/server url/iu);
 		expect(serverUrl.value).toBe("");
-		fireEvent.change(screen.getByLabelText(/api token/iu), {
+		fireEvent.change(screen.getByLabelText("API key"), {
 			target: { value: "ol_api_secret" },
 		});
 		expect(
@@ -575,7 +575,8 @@ describe("Outline integration — token lifecycle", () => {
 					{
 						title: "Unprocessable Content",
 						status: 422,
-						detail: "This key belongs to another Outline team. Use a key of the connected team.",
+						detail:
+							"This key belongs to another Outline workspace. Use a key of the connected Outline workspace.",
 					},
 					{ status: 422 },
 				),
@@ -588,7 +589,7 @@ describe("Outline integration — token lifecycle", () => {
 		await userEvent.click(screen.getByRole("button", { name: "Replace key" }));
 
 		await screen.findByText(
-			"This key belongs to another Outline team. Use a key of the connected team.",
+			"This key belongs to another Outline workspace. Use a key of the connected Outline workspace.",
 		);
 		screen.getByText(/…9f2c/u);
 	});

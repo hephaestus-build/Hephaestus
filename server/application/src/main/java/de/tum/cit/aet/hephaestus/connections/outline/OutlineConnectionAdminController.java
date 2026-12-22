@@ -45,11 +45,11 @@ public class OutlineConnectionAdminController {
     @GetMapping("/token")
     @Operation(
             operationId = "getOutlineTokenStatus",
-            summary = "Live state of the API token behind this workspace's Outline connection",
-            description = "Probes Outline directly. Reports whether the token is still accepted and, when the token "
-                    + "may list its own key, its name, expiry and last use. Outline cannot rotate a key from a key, so an "
-                    + "expiring token is renewed in Outline and re-entered here.")
-    @ApiResponse(responseCode = "200", description = "Token state returned")
+            summary = "Live state of the API key behind this workspace's Outline connection",
+            description = "Probes Outline directly. Reports whether the key is still accepted and, when the key "
+                    + "may list itself, its name, expiry and last use. Outline cannot rotate a key from a key, so an "
+                    + "expiring key is renewed in Outline and re-entered here.")
+    @ApiResponse(responseCode = "200", description = "API key state returned")
     @ApiResponse(
             responseCode = "404",
             description = "The workspace has no ACTIVE Outline connection",

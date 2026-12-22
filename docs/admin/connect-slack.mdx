@@ -86,9 +86,9 @@ After that, the server ignores the client ID and secret of the chart for account
    Slack returns you to Hephaestus.
    The Slack page shows **Connected**.
 4. In Slack, send the app a direct message.
-   Hephaestus checks full membership in the connected Slack team before it accepts a question.
+   Hephaestus checks full membership in the connected Slack workspace before it accepts a question.
    The member must also link their Slack account.
-   The workspace must have a ready **Ask Hephaestus** model ([Assign models](/user/ai-models#assign-models)).
+   The Hephaestus workspace must have a ready **Ask Hephaestus** model ([Assign models](/user/ai-models#assign-models)).
    Hephaestus refuses the question if Slack reports that the sender is ineligible.
    If the lookup fails, the provider event inbox keeps the question and tries again.
    If the retry budget runs out, Hephaestus tells the sender that it could not verify membership.
@@ -143,7 +143,7 @@ The manifest asks for these bot scopes, and Hephaestus uses no other scope:
 | `channels:history`, `groups:history` | Messages in the public and private channels that a workspace admin activates |
 | `channels:read`, `groups:read` | The channel list for the channel picker, and channel names |
 | `channels:join` | A workspace admin adds a public channel from the picker. |
-| `users:read` | A Slack user's display name and current team membership |
+| `users:read` | A Slack user's display name and current membership in the Slack workspace |
 
 Account linking uses the user scopes `openid`, `profile` and `email`.
 Hephaestus reads no reactions.

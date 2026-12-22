@@ -83,7 +83,7 @@ public class OutlineCollectionAdminController {
     @Operation(
             operationId = "listOutlineCollectionCandidates",
             summary = "List the Outline collections available to mirror (live proxy; doubles as connectivity probe)",
-            description = "Proxies Outline's collections.list with the stored token under a bounded interactive page "
+            description = "Proxies Outline's collections.list with the stored API key under a bounded interactive page "
                     + "budget. Served with Cache-Control: no-store — the live upstream view must not be cached.")
     @ApiResponse(responseCode = "200", description = "Candidate collections returned (Cache-Control: no-store)")
     @ApiResponse(

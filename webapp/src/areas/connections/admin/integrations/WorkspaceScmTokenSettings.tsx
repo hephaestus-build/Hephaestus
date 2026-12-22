@@ -43,6 +43,8 @@ export function WorkspaceScmTokenSettings({
 		buttonLabel = pending ? "Reconnecting…" : `Reconnect ${providerLabel}`;
 	}
 	const isGitLab = providerLabel === "GitLab";
+	// GitLab also takes a group or project access token, so only GitHub’s is always a personal one.
+	const tokenName = isGitLab ? "access token" : "personal access token";
 	const expiresAt = asDate(tokenExpiresAt);
 	// Only GitLab records a checked expiry, so a missing date proves "no expiry" for GitLab alone.
 	let expiryDescription = isGitLab
@@ -72,7 +74,7 @@ export function WorkspaceScmTokenSettings({
 		<Card>
 			<CardHeader>
 				<WorkspaceIntegrationCardHeading id={SCM_TOKEN_HEADING_ID} tabIndex={-1}>
-					Personal access token
+					{isGitLab ? "Access token" : "Personal access token"}
 				</WorkspaceIntegrationCardHeading>
 				<CardDescription>
 					{reconnect
@@ -95,7 +97,7 @@ export function WorkspaceScmTokenSettings({
 					}}
 				>
 					<Field invalid={error != null}>
-						<FieldLabel>New personal access token</FieldLabel>
+						<FieldLabel>New {tokenName}</FieldLabel>
 						<Input
 							id={id}
 							type="password"

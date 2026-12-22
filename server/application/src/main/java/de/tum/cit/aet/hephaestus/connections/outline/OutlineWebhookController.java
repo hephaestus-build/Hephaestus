@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Receives an Outline change notification on the route its subscription was registered with. The signing secret is
+ * Receives an Outline webhook delivery on the route its subscription was registered with. The signing secret is
  * derived from the route ({@link OutlineRouteCredential}). The receiver records the verified route in
  * {@link OutlineDeliveryRoute#ROUTE} and drops deliveries for subscriptions that registered another route.
  */

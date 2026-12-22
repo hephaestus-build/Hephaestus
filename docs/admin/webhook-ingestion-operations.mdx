@@ -48,9 +48,9 @@ A transaction that commits after a `503` adds no event when the provider sends t
 
 ## Failed GitLab deliveries
 
-Every six hours, Hephaestus checks the latest event that GitLab recorded for each registered group or project hook.
+Every six hours, Hephaestus checks the latest event that GitLab recorded for each registered group or project webhook.
 The workspace integration page shows a warning if a delivery failed.
-Check **Settings → Webhooks** in GitLab for the affected hook and test it after the repair.
+Check **Settings → Webhooks** in GitLab for the affected webhook and test it after the repair.
 Keep certificate verification on.
 If GitLab does not give a reason for a connection failure, check the address and certificate from the GitLab network.
 

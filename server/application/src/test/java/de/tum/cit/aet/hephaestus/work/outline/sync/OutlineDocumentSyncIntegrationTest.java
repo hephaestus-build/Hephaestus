@@ -1239,7 +1239,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         assertThat(job.getErrorSummary()).isNull();
         assertThat(job.getProgress())
                 .containsEntry("phase", "collections")
-                .containsEntry("currentStep", "Collection is no longer visible to the integration token.");
+                .containsEntry("currentStep", "Collection is no longer visible to the Outline API key.");
         List<OutlineDocument> rows = mirroredRows();
         assertThat(rows).hasSize(2);
         assertThat(rows).allSatisfy(r -> assertThat(r.isDeleted()).isFalse());

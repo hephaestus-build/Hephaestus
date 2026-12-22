@@ -11,7 +11,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /**
- * The signing secret of an Outline change-notification subscription, derived from
+ * The signing secret of an Outline webhook subscription, derived from
  * {@code hephaestus.webhook.routing.secret} and a random route id instead of stored. The subscription posts to
  * {@code /webhooks/outline/{keyId}/{routeId}}, so the receiver recomputes the secret from the URL and verifies a
  * delivery without a database. The server stores only the route ({@code keyId/routeId}, not a secret) and drops a

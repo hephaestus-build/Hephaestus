@@ -639,7 +639,7 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
                                     "integration.mirror.write.conflict",
                                     "error.type",
                                     PessimisticLockingFailureException.class.getName(),
-                                    "integration.scope.id",
+                                    "workspace.id",
                                     SCOPE_ID));
                     assertThat(event.getArgumentArray()).isNullOrEmpty();
                 });
@@ -909,7 +909,7 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
                                     "integration.mirror.write.refused",
                                     "error.type",
                                     "erased_reviewer",
-                                    "integration.scope.id",
+                                    "workspace.id",
                                     SCOPE_ID,
                                     "repository.id",
                                     7L,

@@ -241,7 +241,8 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
                 .expectBody()
                 .jsonPath("$.detail")
-                .isEqualTo("This key belongs to another Outline team. Use a key of the connected team.");
+                .isEqualTo(
+                        "This key belongs to another Outline workspace. Use a key of the connected Outline workspace.");
 
         assertThat(connectionService.findActiveBearerToken(workspace.getId(), IntegrationKind.OUTLINE))
                 .map(BearerToken::token)

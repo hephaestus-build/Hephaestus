@@ -76,7 +76,7 @@ export function DeleteWorkspaceAlertDialog({
 								messages and comments Hephaestus posted to external providers, including GitHub,
 								GitLab, and Slack
 							</li>
-							<li>GitHub, GitLab, and Outline access tokens at their providers</li>
+							<li>GitHub and GitLab access tokens, and Outline API keys, at their providers</li>
 							<li>the Slack app installation</li>
 							<li>security, audit, and accounting records for prior activity</li>
 							<li>

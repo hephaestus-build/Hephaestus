@@ -149,7 +149,7 @@ public class IntegrationPoisonHandler {
                 .addKeyValue("integration.operation", "capture-for-replay")
                 .addKeyValue("integration.event.id", eventId)
                 .addKeyValue("integration.route", EventSubject.routeLabel(subject))
-                .addKeyValue("integration.scope.id", workspaceId)
+                .addKeyValue("workspace.id", workspaceId)
                 .addKeyValue("integration.delivery", attempt);
     }
 

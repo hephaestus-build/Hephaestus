@@ -13,4 +13,4 @@ One request replaces the token for each tool:
 `GET /workspaces/{workspaceSlug}/connections` gives the `id` of each connection.
 
 The answer is 204 without a body. Before, it was the workspace or the state of the Outline key.
-A key that Outline refuses, or a key of another Outline team, now gets 422. Before, it got 400.
+A key that Outline refuses, or a key of another Outline workspace, now gets 422. Before, it got 400.

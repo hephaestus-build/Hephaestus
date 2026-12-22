@@ -126,7 +126,7 @@ class SlackConnectionStrategyTest extends BaseUnitTest {
         ConnectFinalization r = strategy.finalizeConnect(target(), Map.of("code", "c"));
 
         assertThat(r).isInstanceOf(ConnectFinalization.Failed.class);
-        assertThat(((ConnectFinalization.Failed) r).reason()).contains("has no team");
+        assertThat(((ConnectFinalization.Failed) r).reason()).contains("names no Slack workspace");
     }
 
     @Test

@@ -8,7 +8,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import org.jspecify.annotations.NonNull;
 
-@Schema(description = "Connect or reconnect an Outline team", example = ConnectOutlineRequestDTO.EXAMPLE)
+@Schema(description = "Connect or reconnect an Outline workspace", example = ConnectOutlineRequestDTO.EXAMPLE)
 public record ConnectOutlineRequestDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = ConnectOutlineRequestDTO.KIND)
         @NonNull

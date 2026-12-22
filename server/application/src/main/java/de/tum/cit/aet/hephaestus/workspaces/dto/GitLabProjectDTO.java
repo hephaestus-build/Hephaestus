@@ -5,7 +5,7 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 /** A project of a GitLab group, as GitLab reports it to a PAT before a workspace exists. */
-@Schema(description = "GitLab project of a group that the provided PAT can read")
+@Schema(description = "GitLab project of a group that the provided access token can read")
 public record GitLabProjectDTO(
         @NonNull @Schema(description = "GitLab project numeric ID")
         Long id,

@@ -30,7 +30,7 @@ public class OutlineConnectionAdminService {
     }
 
     /**
-     * Probes the stored API token against Outline: {@code auth.info} answers whether the token is still
+     * Probes the stored API key against Outline: {@code auth.info} answers whether the token is still
      * accepted at all, and {@code apiKeys.list} — when the token may see its own key — adds the name,
      * expiry and last-use Outline keeps for it. A rejected token yields {@code accepted=false} rather
      * than an error: "your token no longer works" is exactly the answer the admin card came to ask.

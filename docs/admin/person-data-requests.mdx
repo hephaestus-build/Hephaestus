@@ -26,7 +26,7 @@ A member can also delete their own account under [Danger zone](/user/user-settin
 1. Open **Instance administration → Person data**.
 2. Under **Find a person**, enter the **Account ID**, or select a **Provider instance** and enter the **Provider user ID**.
 3. For a Slack identity, also enter the **Slack workspace ID**.
-   For Outline, the provider instance and user ID cover every team on that Outline instance.
+   For Outline, the provider instance and user ID cover every Outline workspace on that instance.
 4. To add another verified identity of the same person, select **Add provider identity**.
 5. Select **Preview data**.
 6. Check the resolved identities and the row count of each store.
@@ -258,7 +258,7 @@ This happens when the erasure of its owner starts at the same moment.
 For Outline, erasure takes the person off each document: as its creator, its last editor and its collaborator.
 A document is the team's work, so its title and body stay.
 
-An Outline team can have more than one server address on your instance, for example before and after a move.
+An Outline workspace can have more than one server address on your instance, for example before and after a move.
 The same Outline user of the same team is one person at each of these addresses:
 
 - The erasure takes the person off the team's documents at each address.
@@ -278,7 +278,7 @@ While the request runs, Hephaestus reads no document that still names the person
 
 Before the request completes, erasure redacts the answers that read the person's documents, and the later answers built on them.
 An answer counts as a reader when Hephaestus opened the documents file that held the document, or ran a command.
-An answer written before Hephaestus recorded the documents it read is redacted by the person's Outline instance and team.
+An answer written before Hephaestus recorded the documents it read is redacted by the person's Outline instance and Outline workspace.
 
 The receipt keeps the acting instance admin, the state, the times and the counts.
 It keeps no erased content and no identity of the person.
@@ -354,8 +354,8 @@ This happens even if you confirmed them before the upgrade.
 ### An erasure from before 1.0.0-rc.20 left Outline rows
 
 **Cause:** Before 1.0.0-rc.20, an instance-only erasure of an Outline person could complete and leave rows of that person stored.
-Before 1.0.0-rc.17, it missed copies of the person that name a team, with their review items, results and feedback.
-Before 1.0.0-rc.20, it also missed the person's Outline documents in other teams and the conversation copies that read them.
+Before 1.0.0-rc.17, it missed copies of the person that name an Outline workspace, with their review items, results and feedback.
+Before 1.0.0-rc.20, it also missed the person's documents in other Outline workspaces and the conversation copies that read them.
 Hephaestus refuses to show those rows, because the person stays erased.
 The developer's own data export can still hold feedback that quotes such a result.
 Copies already posted on a provider stay there.
@@ -371,7 +371,7 @@ Copies already posted on a provider stay there.
    WHERE r.kind = 'ERASED' AND p.type = 'OUTLINE' AND r.team_key = '' AND r.active_request_id IS NULL;
    ```
 
-2. For each row, preview an erasure of that Outline identity, without a team.
+2. For each row, preview an erasure of that Outline identity, without an Outline workspace.
    The preview must name no account.
 3. If the preview lists only rows that the personal-data map keeps after an erasure, skip this identity.
    Otherwise, erase the rows as in [Erase the data](#erase-the-data).

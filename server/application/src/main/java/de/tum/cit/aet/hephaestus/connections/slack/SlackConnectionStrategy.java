@@ -126,7 +126,7 @@ public class SlackConnectionStrategy implements RedirectConnectionStrategy {
                     "Slack refused the connection. Start it again, and if Slack refuses it again, ask your instance operator to check the Slack app settings.");
         }
         if (response.team() == null || response.team().id() == null) {
-            return new ConnectFinalization.Failed("The Slack OAuth response has no team.");
+            return new ConnectFinalization.Failed("The Slack OAuth response names no Slack workspace.");
         }
         if (response.accessToken() == null || response.accessToken().isBlank()) {
             return new ConnectFinalization.Failed("The Slack OAuth response has no access_token.");
@@ -136,7 +136,7 @@ public class SlackConnectionStrategy implements RedirectConnectionStrategy {
         }
         SlackOAuthClient.BotIdentity identity = oauthClient.botIdentity(response.accessToken());
         if (!response.team().id().equals(identity.teamId())) {
-            return new ConnectFinalization.Failed("Slack returned a different team for the bot token.");
+            return new ConnectFinalization.Failed("Slack returned a different Slack workspace for the bot token.");
         }
         if (response.botUserId() != null && !response.botUserId().equals(identity.userId())) {
             return new ConnectFinalization.Failed("Slack returned conflicting bot identities.");

@@ -35,7 +35,7 @@ import org.springframework.util.Assert;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 /**
- * Registers and tears down a workspace's Outline change-notification subscription. Runs at connect time and
+ * Registers and tears down a workspace's Outline webhook subscription. Runs at connect time and
  * as a self-heal inside every full reconcile, because Outline auto-disables a subscription after repeated
  * delivery failures. Each registration gets a new route ({@link OutlineRouteCredential}); the subscription id and
  * the route are stored as the connection's hook, and the signing secret is derived from the route, never stored.
@@ -154,7 +154,7 @@ public class OutlineWebhookRegistrar implements OutlineSubscriptions {
     }
 
     /**
-     * Ensures the workspace has a live change-notification subscription. Without a stored id this
+     * Ensures the workspace has a live webhook subscription. Without a stored id this
      * registers one (a quiet no-op when the integration has no routing key, no single usable Outline
      * connection, or no token). With a stored id it first reads the subscription upstream: gone,
      * {@code enabled=false} (Outline disables a subscription whose deliveries fail too often), posting to

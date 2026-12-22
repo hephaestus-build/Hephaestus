@@ -158,7 +158,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     boolean existsByIdAndWorkspaceIdAndStateAndLifecycleGeneration(
             long id, long workspaceId, IntegrationState state, long lifecycleGeneration);
 
-    /** At most one row for an installation, or for a Slack or Outline team. The newest of a GitLab group. */
+    /** At most one row for an installation, or for a Slack or Outline workspace. The newest of a GitLab group. */
     @Query("""
             SELECT c FROM Connection c
             WHERE c.workspaceId = :workspaceId AND c.kind = :kind AND c.providerAccountId = :providerAccountId

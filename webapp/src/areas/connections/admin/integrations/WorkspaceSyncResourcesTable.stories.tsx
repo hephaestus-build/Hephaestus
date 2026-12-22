@@ -173,7 +173,7 @@ const collections: SyncResourceState[] = [
 		freshness: "VERY_STALE",
 		itemCount: 12,
 		upstreamCount: 40,
-		lastError: "401: the Outline API token was revoked",
+		lastError: "401: the Outline API key was revoked",
 	},
 ];
 
@@ -544,7 +544,7 @@ export const OutlineCollections = meta.story({
 		await expectSettledVisible(await screen.findByText("350 records"));
 
 		await userEvent.hover(canvas.getByRole("button", { name: /error for archived notes/iu }));
-		await expectSettledVisible(await screen.findByText(/api token was revoked/iu));
+		await expectSettledVisible(await screen.findByText(/api key was revoked/iu));
 	},
 });
 

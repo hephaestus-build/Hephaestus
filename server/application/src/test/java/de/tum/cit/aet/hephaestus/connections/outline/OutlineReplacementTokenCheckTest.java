@@ -53,7 +53,7 @@ class OutlineReplacementTokenCheckTest extends BaseUnitTest {
 
         assertRefused(
                 HttpStatus.UNPROCESSABLE_CONTENT,
-                "This key belongs to another Outline team. Use a key of the connected team.");
+                "This key belongs to another Outline workspace. Use a key of the connected Outline workspace.");
     }
 
     @ParameterizedTest

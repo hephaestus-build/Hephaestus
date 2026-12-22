@@ -18,17 +18,17 @@ import org.springframework.stereotype.Component;
 /**
  * Outline connection lifecycle strategy.
  *
- * <p>Outline uses an API-token paste flow (no OAuth round-trip). The admin enters:
+ * <p>Outline uses an API-key paste flow (no OAuth round-trip). The admin enters:
  * <ul>
  *   <li>the server address — Outline Cloud {@code https://app.getoutline.com} or a self-hosted host
- *   <li>the token — an Outline API token (a dedicated bot-user token is recommended)
+ *   <li>the token — an Outline API key (a key of a dedicated bot user is recommended)
  * </ul>
  *
  * <p>{@link #initiate} validates the token by calling {@code auth.info} through the SSRF-guarded
  * client and returns {@link ConnectInitiation.Install} immediately — the resolved team id
  * becomes the Connection's instance key. The database lets a workspace hold one Outline connection at a time.
  *
- * <p>After a disconnect the durable resource repair deletes the change-notification subscription. The Outline API token
+ * <p>After a disconnect the durable resource repair deletes the webhook subscription. The Outline API key
  * itself is revoked from the owner's settings.
  */
 @ConditionalOnServerRole

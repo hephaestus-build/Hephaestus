@@ -171,11 +171,11 @@ public class OutlineDocumentSyncService {
                 }
                 if (!live.containsKey(collection.getCollectionId())) {
                     // Visibility loss ≠ deletion: never tombstone documents we merely cannot see.
-                    recordCollectionError(ctx, collection, "Collection is no longer visible to the integration token");
+                    recordCollectionError(ctx, collection, "Collection is no longer visible to the Outline API key");
                     reportWarning(
                             handle,
                             SyncPhase.COLLECTIONS,
-                            "Collection is no longer visible to the integration token.",
+                            "Collection is no longer visible to the Outline API key.",
                             collection.getName());
                     done++;
                     reportCollectionDone(handle, done, total, collection.getName());
@@ -213,7 +213,7 @@ public class OutlineDocumentSyncService {
             failure = e;
             throw e;
         } finally {
-            // Self-heal the change-notification subscription each reconcile, also one that stopped early (Outline
+            // Self-heal the webhook subscription each reconcile, also one that stopped early (Outline
             // auto-disables a subscription after repeated delivery failures). Best-effort: a failed heal must not
             // replace the sync's own outcome, and the registrar's heal tries again within 5 minutes.
             try {

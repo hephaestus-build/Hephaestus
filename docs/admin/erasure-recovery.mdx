@@ -222,7 +222,7 @@ Rules for these kinds:
   A fact from an earlier release has no `endedBy`.
   It replays as the departure only, and the membership stays. End it by hand if the person must stay out.
 - `SLACK_PARTICIPANT_WITHDRAWN`: participants who opted out of channel ingestion. `scope` is `MONITORED_CHANNELS`.
-  `slackUserIds` lists the Slack users of one team that one decision withdrew.
+  `slackUserIds` lists the Slack users of one Slack workspace that one decision withdrew.
   A fact from an earlier release has `slackUserId` instead, with one Slack user.
   Recovery withdraws each listed Slack user again.
   A later opt-in that the restored database holds stays.
@@ -273,7 +273,7 @@ Rules for these kinds:
 For a native identity in `identities`:
 
 1. For GitHub and GitLab, use the numeric user ID.
-   For Slack, use the user ID and the team ID.
+   For Slack, use the user ID and the Slack workspace ID.
    For Outline, use the user UUID.
    Never use a login, a display name or an email address in place of these IDs.
 2. Give the exact provider type and server URL from the restored provider inventory.

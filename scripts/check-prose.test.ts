@@ -571,6 +571,21 @@ await test("user docs allow positive contractions and refuse negative ones, apol
 	}
 });
 
+await test("a workspace of Slack or Outline is not called a team, except in a decision record", async () => {
+	const vale = await prepareVale();
+	try {
+		const lines = (file: string) =>
+			(valeAlerts(vale, [file], "error").get(file) ?? [])
+				.filter(({ Check }) => Check === "ProductCopy.ProviderWords")
+				.map(({ Line }) => Line);
+		assert.deepEqual(lines(".vale/fixtures/ProviderWords-good.md"), []);
+		assert.deepEqual(lines(".vale/fixtures/ProviderWords-bad.md"), [1, 3, 5]);
+		assert.deepEqual(lines(".vale/fixtures/docs/decisions/provider-words.md"), []);
+	} finally {
+		await vale.dispose();
+	}
+});
+
 await test("catalog messages use the product voice, and only a support reply may say please", async () => {
 	assert.deepEqual(catalogProse("# note\n! note\n\na.b = Saved\nc:Done\n"), [
 		{ field: "a.b", text: "Saved" },
@@ -814,6 +829,8 @@ void test("retired terms fail on shipped docs, UI text, and server messages", as
 				"Hephaestus is your mentor.",
 				"",
 				"Hephaestus is an AI mentor. Read about your mentorship.",
+				"",
+				"Connect the Slack team.",
 			].join("\n"),
 			[ui]: [
 				"// View as user",
@@ -822,6 +839,8 @@ void test("retired terms fail on shipped docs, UI text, and server messages", as
 				'  <button aria-label={"Per-person " + "results for admins"} />',
 				"  <button>Send nudges</button>",
 				'  <button title="Hephaestus as mentor" />',
+				"  <button>Connect the Slack workspace</button>",
+				"  <button>Connect the Outline team</button>",
 				"</>;",
 			].join("\n"),
 			[server]: [
@@ -832,10 +851,11 @@ void test("retired terms fail on shipped docs, UI text, and server messages", as
 				'    String detail = "Per-person results for admins are off."; ',
 				'    String reason = "This nudge expired."; ',
 				'    String help = "Hephaestus is the mentor."; ',
+				'    String refusal = "This key belongs to another Outline team."; ',
 				"}",
 			].join("\n"),
 			[catalog]: "nudge.key=Get feedback.\ncontact.notice=Send a \\u006eudge.\n",
-			"docs/decisions/0001-example.md": "View as user",
+			"docs/decisions/0001-example.md": "View as user in a Slack team",
 			"webapp/src/components/FeedbackActions.test.tsx": 'const label = "View as user";',
 			"extension/src/api/types.gen.ts": 'const label = "View as user";',
 		};
@@ -845,9 +865,9 @@ void test("retired terms fail on shipped docs, UI text, and server messages", as
 		}
 		const findings = productCopyFindings(vale, root, productCopyPaths(root));
 		const expected = {
-			[docs]: [3, 6, 8, 10],
-			[ui]: [3, 4, 5, 6],
-			[server]: [4, 5, 6, 7],
+			[docs]: [3, 6, 8, 10, 14],
+			[ui]: [3, 4, 5, 6, 8],
+			[server]: [4, 5, 6, 7, 8],
 			[catalog]: ["contact.notice"],
 		};
 		assert.deepEqual(

@@ -58,6 +58,10 @@ beforeAll(
 // This route test owns credential HTTP requests; the SSE transport has its own hook suite.
 vi.mock("@/areas/connections/hooks/use-sync-events", () => ({ useSyncEvents: () => false }));
 
+const TOKEN_LABEL = {
+	GITHUB: "New personal access token",
+	GITLAB: "New access token",
+};
 const scmUrl = "/w/acme/admin/integrations/scm";
 const REFUSED_TOKEN = { type: "CREDENTIAL_REFUSED", action: "REPLACE_TOKEN" };
 
@@ -191,7 +195,7 @@ describe("source-control credential recovery", () => {
 		);
 		expect(screen.queryByRole("button", { name: "Sync now" })).toBeNull();
 		const user = userEvent.setup();
-		await user.type(screen.getByLabelText("New personal access token"), "  fresh-token  ");
+		await user.type(screen.getByLabelText("New access token"), "  fresh-token  ");
 		await user.click(reconnect);
 		await screen.findByRole("button", { name: "Sync now" }, ROUTE_RENDER_WAIT);
 		await screen.findByText("The token expires on 2 January 2031.");
@@ -222,7 +226,7 @@ describe("source-control credential recovery", () => {
 			{ name: "Reconnect GitLab" },
 			ROUTE_RENDER_WAIT,
 		);
-		const input = screen.getByLabelText("New personal access token");
+		const input = screen.getByLabelText("New access token");
 		const user = userEvent.setup();
 		await user.type(input, "refused-token");
 		await user.click(reconnect);
@@ -250,7 +254,7 @@ describe("source-control credential recovery", () => {
 			renderRouteAt(page);
 			await screen.findByRole("heading", { name: "GitLab" }, ROUTE_RENDER_WAIT);
 			expect(screen.queryByRole("link", { name: "Reconnect GitLab" })).toBeNull();
-			expect(screen.queryByLabelText("New personal access token")).toBeNull();
+			expect(screen.queryByLabelText("New access token")).toBeNull();
 		},
 	);
 
@@ -267,11 +271,7 @@ describe("source-control credential recovery", () => {
 				}),
 			);
 			renderRouteAt("/w/acme/admin/integrations/scm");
-			const input = await screen.findByLabelText(
-				"New personal access token",
-				undefined,
-				ROUTE_RENDER_WAIT,
-			);
+			const input = await screen.findByLabelText(TOKEN_LABEL[kind], undefined, ROUTE_RENDER_WAIT);
 			expect(screen.queryByRole("button", { name: "Sync now" })).toBeNull();
 
 			const user = userEvent.setup();
@@ -320,7 +320,7 @@ describe("source-control credential recovery", () => {
 		await screen.findByText("GitLab no longer accepts this token", undefined, ROUTE_RENDER_WAIT);
 		await screen.findByText("The token expires on 5 December 2026.");
 		const user = userEvent.setup();
-		await user.type(screen.getByLabelText("New personal access token"), "replacement-token");
+		await user.type(screen.getByLabelText("New access token"), "replacement-token");
 		await user.click(screen.getByRole("button", { name: "Replace token" }));
 		await waitFor(() =>
 			expect(screen.queryByText("GitLab no longer accepts this token")).toBeNull(),
@@ -356,10 +356,10 @@ describe("source-control credential recovery", () => {
 			const warning = `${entry.displayName} no longer accepts this token`;
 			await screen.findByText(warning, undefined, ROUTE_RENDER_WAIT);
 			const user = userEvent.setup();
-			await user.type(screen.getByLabelText("New personal access token"), "replacement-token");
+			await user.type(screen.getByLabelText(TOKEN_LABEL[kind]), "replacement-token");
 			await user.click(screen.getByRole("button", { name: "Replace token" }));
 			await waitFor(() =>
-				expect(saved.mock.calls).toContainEqual(["Personal access token replaced"]),
+				expect(saved.mock.calls).toContainEqual(["Token replaced"]),
 			);
 			saved.mockRestore();
 			screen.getByText(warning);
@@ -403,7 +403,7 @@ describe("source-control credential recovery", () => {
 		const user = userEvent.setup();
 		try {
 			await user.type(
-				await screen.findByLabelText("New personal access token", undefined, ROUTE_RENDER_WAIT),
+				await screen.findByLabelText("New access token", undefined, ROUTE_RENDER_WAIT),
 				"replacement-token",
 			);
 			await user.click(screen.getByRole("button", { name: "Replace token" }));
@@ -442,7 +442,7 @@ describe("source-control credential recovery", () => {
 			await screen.findByText(warning, undefined, ROUTE_RENDER_WAIT);
 			const user = userEvent.setup();
 			await user.type(
-				await screen.findByLabelText("New personal access token", undefined, ROUTE_RENDER_WAIT),
+				await screen.findByLabelText(TOKEN_LABEL[kind], undefined, ROUTE_RENDER_WAIT),
 				"replacement-token",
 			);
 			await user.click(screen.getByRole("button", { name: "Replace token" }));
@@ -459,11 +459,11 @@ describe("source-control credential recovery", () => {
 			await screen.findByText(`You do not have access to the ${entry.displayName} connection`);
 			expect(queryClient.getQueryData(key)).toBeUndefined();
 			await reread(queryClient, key);
-			expect(screen.queryByLabelText("New personal access token")).toBeNull();
+			expect(screen.queryByLabelText(TOKEN_LABEL[kind])).toBeNull();
 			catalog.answer({ status: 200, body: [{ ...entry, ...SYNCS }] });
 			metadata.answer({ status: 200, body: { ...detail, problem: undefined } });
 			await reread(queryClient, key);
-			await screen.findByLabelText("New personal access token");
+			await screen.findByLabelText(TOKEN_LABEL[kind]);
 			const detailKey = readQueryKey({ path: { workspaceSlug: "acme", id: 7 } });
 			await waitFor(() => expect(queryClient.isFetching({ queryKey: detailKey })).toBe(0));
 			expect(queryClient.getQueryData<ConnectionDetail>(detailKey)?.problem).toBeUndefined();
@@ -550,7 +550,7 @@ describe("source-control credential recovery", () => {
 		expect(screen.queryByText("The token has no expiry.")).toBeNull();
 		expect(screen.queryByText(/The token expires on/u)).toBeNull();
 		const user = userEvent.setup();
-		const input = screen.getByLabelText("New personal access token");
+		const input = screen.getByLabelText("New access token");
 		await user.type(input, "replacement-token");
 		await user.click(screen.getByRole("button", { name: "Replace token" }));
 		await waitFor(() => expect(requests).toStrictEqual([{ token: "replacement-token" }]));
@@ -574,11 +574,7 @@ describe("source-control credential recovery", () => {
 				),
 			);
 			renderRouteAt("/w/acme/admin/integrations/scm");
-			const input = await screen.findByLabelText(
-				"New personal access token",
-				undefined,
-				ROUTE_RENDER_WAIT,
-			);
+			const input = await screen.findByLabelText(TOKEN_LABEL[kind], undefined, ROUTE_RENDER_WAIT);
 			const user = userEvent.setup();
 			await user.type(input, "replacement-token");
 			await user.click(screen.getByRole("button", { name: "Replace token" }));
@@ -1527,7 +1523,7 @@ describe("source-control management reads", () => {
 				await screen.findByLabelText("Add a repository", undefined, ROUTE_RENDER_WAIT),
 				"acme/platform/web",
 			);
-			await user.type(screen.getByLabelText("New personal access token"), "draft-token");
+			await user.type(screen.getByLabelText("New access token"), "draft-token");
 			await user.click(screen.getByRole("button", { name: "Stop monitoring acme/platform/api" }));
 			await screen.findByRole("alertdialog", { name: "Stop monitoring acme/platform/api?" });
 			const catalogReads = catalog.reads.count;
@@ -1540,7 +1536,7 @@ describe("source-control management reads", () => {
 			expect(screen.queryByRole("alertdialog")).toBeNull();
 			expect(screen.queryByRole("button", { name: /^Stop monitoring/u })).toBeNull();
 			expect(screen.queryByLabelText("Add a repository")).toBeNull();
-			expect(screen.queryByLabelText("New personal access token")).toBeNull();
+			expect(screen.queryByLabelText("New access token")).toBeNull();
 			expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
 
 			catalog.answer({ status: 503 });
@@ -1551,7 +1547,7 @@ describe("source-control management reads", () => {
 			expect(screen.queryByRole("alertdialog")).toBeNull();
 			expect(screen.queryByText("acme/platform/api")).toBeNull();
 			expect(screen.queryByLabelText("Add a repository")).toBeNull();
-			expect(screen.queryByLabelText("New personal access token")).toBeNull();
+			expect(screen.queryByLabelText("New access token")).toBeNull();
 
 			repositories.answer({ status: 200, body: ["acme/platform/web"] });
 			catalog.answer({ status: 200, body: [entry] });
@@ -1560,7 +1556,7 @@ describe("source-control management reads", () => {
 			expect(screen.queryByText("acme/platform/api")).toBeNull();
 			expect(screen.queryByRole("alertdialog")).toBeNull();
 			expect(screen.getByLabelText("Add a repository")).toHaveProperty("value", "");
-			expect(screen.getByLabelText("New personal access token")).toHaveProperty("value", "");
+			expect(screen.getByLabelText("New access token")).toHaveProperty("value", "");
 			expect(screen.queryByText("We could not load the GitLab connection")).toBeNull();
 			expect(catalog.reads.count).toBe(catalogReads + 3);
 			expect(repositories.reads.count).toBe(repositoryReads + 1);
@@ -2528,7 +2524,7 @@ describe("Outline disconnect", () => {
 			await screen.findByLabelText("Server URL", undefined, ROUTE_RENDER_WAIT),
 			"https://outline.acme.test",
 		);
-		await user.type(screen.getByLabelText("API token"), "a-new-token");
+		await user.type(screen.getByLabelText("API key"), "a-new-token");
 		await user.click(screen.getByRole("button", { name: "Connect Outline" }));
 
 		await user.click(
@@ -2540,7 +2536,7 @@ describe("Outline disconnect", () => {
 });
 
 describe("Outline connection drafts", () => {
-	it("does not carry a server URL or token into another workspace", async () => {
+	it("does not carry a server URL or API key into another workspace", async () => {
 		mockConnection("GITHUB");
 		server.use(
 			http.get("*/workspaces", () =>
@@ -2560,7 +2556,7 @@ describe("Outline connection drafts", () => {
 			),
 		);
 		const { router } = renderRouteAtWithRouter("/w/acme/admin/integrations/outline");
-		const input = await screen.findByLabelText("API token", undefined, ROUTE_RENDER_WAIT);
+		const input = await screen.findByLabelText("API key", undefined, ROUTE_RENDER_WAIT);
 		const user = userEvent.setup();
 		await user.type(screen.getByLabelText("Server URL"), "https://outline.acme.test");
 		await user.type(input, "private-workspace-token");
@@ -2573,7 +2569,7 @@ describe("Outline connection drafts", () => {
 		);
 
 		await waitFor(() => {
-			expect(screen.getByLabelText("API token")).toHaveProperty("value", "");
+			expect(screen.getByLabelText("API key")).toHaveProperty("value", "");
 			expect(screen.getByLabelText("Server URL")).toHaveProperty("value", "");
 		});
 	});
@@ -3552,7 +3548,7 @@ describe("source-control owning workspace reads", () => {
 					await screen.findByLabelText("Add a repository", undefined, ROUTE_RENDER_WAIT),
 					"acme/platform/web",
 				);
-				await user.type(screen.getByLabelText("New personal access token"), "draft-token");
+				await user.type(screen.getByLabelText(TOKEN_LABEL[kind]), "draft-token");
 				await user.click(screen.getByRole("button", { name: "Stop monitoring acme/platform/api" }));
 				await screen.findByRole("alertdialog", { name: "Stop monitoring acme/platform/api?" });
 
@@ -3560,7 +3556,7 @@ describe("source-control owning workspace reads", () => {
 				await reread(queryClient, workspaceKey);
 				await screen.findByText(/You do not have access to the .+ connection/u);
 				await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-				expect(screen.queryByLabelText("New personal access token")).toBeNull();
+				expect(screen.queryByLabelText(TOKEN_LABEL[kind])).toBeNull();
 				expect(screen.queryByLabelText("Add a repository")).toBeNull();
 				expect(screen.queryByText("Repository sync state")).toBeNull();
 				expect(screen.queryByRole("button", { name: /^Stop monitoring/u })).toBeNull();
@@ -3569,7 +3565,7 @@ describe("source-control owning workspace reads", () => {
 				await reread(queryClient, workspaceKey);
 				await screen.findByText(/We could not load the .+ connection/u);
 				expect(screen.queryByRole("alertdialog")).toBeNull();
-				expect(screen.queryByLabelText("New personal access token")).toBeNull();
+				expect(screen.queryByLabelText(TOKEN_LABEL[kind])).toBeNull();
 				expect(screen.queryByLabelText("Add a repository")).toBeNull();
 				expect(screen.queryByText("acme/platform/api")).toBeNull();
 				expect(screen.queryByText("Repository sync state")).toBeNull();
@@ -3579,7 +3575,7 @@ describe("source-control owning workspace reads", () => {
 				await screen.findByRole("button", { name: "Stop monitoring acme/platform/api" });
 				expect(screen.queryByRole("alertdialog")).toBeNull();
 				expect(screen.getByLabelText("Add a repository")).toHaveProperty("value", "");
-				expect(screen.getByLabelText("New personal access token")).toHaveProperty("value", "");
+				expect(screen.getByLabelText(TOKEN_LABEL[kind])).toHaveProperty("value", "");
 				expect(recorded.writes).toStrictEqual([]);
 			} finally {
 				recorded.stop();
@@ -3597,7 +3593,7 @@ describe("source-control owning workspace reads", () => {
 			await screen.findByLabelText("Add a repository", undefined, ROUTE_RENDER_WAIT),
 			"acme/platform/web",
 		);
-		await user.type(screen.getByLabelText("New personal access token"), "draft-token");
+		await user.type(screen.getByLabelText("New access token"), "draft-token");
 		await user.click(screen.getByRole("button", { name: "Stop monitoring acme/platform/api" }));
 		const dialog = await screen.findByRole("alertdialog");
 
@@ -3610,10 +3606,7 @@ describe("source-control owning workspace reads", () => {
 			false,
 		);
 		expect(screen.getByLabelText("Add a repository")).toHaveProperty("value", "acme/platform/web");
-		expect(screen.getByLabelText("New personal access token")).toHaveProperty(
-			"value",
-			"draft-token",
-		);
+		expect(screen.getByLabelText("New access token")).toHaveProperty("value", "draft-token");
 	});
 
 	it.each([
@@ -3626,7 +3619,7 @@ describe("source-control owning workspace reads", () => {
 			serveScmRead("*/workspaces/acme", { status });
 			renderRouteAt("/w/acme/admin/integrations/scm");
 			await screen.findByText(message, undefined, ROUTE_RENDER_WAIT);
-			expect(screen.queryByLabelText("New personal access token")).toBeNull();
+			expect(screen.queryByLabelText(/access token/iu)).toBeNull();
 			expect(screen.queryByLabelText("Add a repository")).toBeNull();
 			expect(screen.queryByText("Repository sync state")).toBeNull();
 		},

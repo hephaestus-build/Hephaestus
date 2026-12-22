@@ -441,9 +441,9 @@ Each kind needs one, also a kind that holds nothing there. The bean has no featu
 
 - GitHub App and Slack redirect the administrator to the provider.
   The callback completes the connection.
-- Outline checks the token and supplies the verified server address and team ID.
+- Outline checks the API key and supplies the verified server address and Outline workspace ID.
 - GitLab checks the new token against the original group.
-  The connection then drops the old token metadata and group hook ID.
+  The connection then drops the old token metadata and group webhook ID.
 - The Figma plugin submits a selection.
   It does not install a workspace credential.
 
@@ -457,7 +457,7 @@ For a source reconnect, it checks that no other source remains connected.
 It checks resource ownership before it locks the connection.
 It then reads the connection again and rejects a change to its version or state.
 
-For GitLab, the service keeps the current configuration without the old token metadata and group hook ID.
+For GitLab, the service keeps the current configuration without the old token metadata and group webhook ID.
 The stopped projects are not part of the configuration. The module Workspaces stores them for each server.
 
 The service stores the encrypted credential and requests activation in the same transaction.

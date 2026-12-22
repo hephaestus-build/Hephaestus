@@ -15,11 +15,11 @@ import { DISCONNECT_EFFECTS } from "@/areas/connections/admin/integrations/disco
 import { OutlineConnectCard } from "./OutlineConnectCard";
 
 /**
- * Outline's token-paste lifecycle card — the one piece with no SCM/Slack analogue. When disconnected
- * it is the connect form (server URL + API token); when connected it names the linked instance and
- * shows the stored token's health plus a guarded disconnect. The connection plane (health, freshness,
+ * Outline's key-paste lifecycle card — the one piece with no SCM/Slack analogue. When disconnected
+ * it is the connect form (server URL + API key); when connected it names the linked instance and
+ * shows the stored key's health plus a guarded disconnect. The connection plane (health, freshness,
  * diagnostics, Sync/Cancel) lives in the shared `WorkspaceSyncStatusHeader` above this card on the real page, so
- * every story here is one immutable snapshot of connect / token / disconnect only.
+ * every story here is one immutable snapshot of connect / key / disconnect only.
  */
 const meta = preview.meta({
 	component: OutlineConnectCard,
@@ -37,7 +37,7 @@ const meta = preview.meta({
 
 const target = { connectionId: 7, etag: '"3"' };
 
-/** A token Outline accepts, whose key metadata it also lets us read. */
+/** A key Outline accepts, whose key metadata it also lets us read. */
 const healthyToken = {
 	accepted: true,
 	name: "Hephaestus mirror",
@@ -46,7 +46,7 @@ const healthyToken = {
 	expiresAt: daysAfter(120),
 };
 
-/** Cold start — no prefilled server URL (a prefill would ship a self-host token to Outline Cloud). */
+/** Cold start — no prefilled server URL (a prefill would ship a self-host key to Outline Cloud). */
 export const Disconnected = meta.story({
 	args: { connected: false },
 	play: async ({ canvas }) => {
@@ -55,11 +55,11 @@ export const Disconnected = meta.story({
 	},
 });
 
-/** Both fields have to be filled — the token alone leaves connect disabled. Enter then connects. */
+/** Both fields have to be filled — the key alone leaves connect disabled. Enter then connects. */
 export const DisconnectedReadyToConnect = meta.story({
 	args: { connected: false },
 	play: async ({ args, canvas }) => {
-		await userEvent.type(canvas.getByLabelText(/api token/iu), "ol_api_secret{Enter}");
+		await userEvent.type(canvas.getByLabelText("API key"), "ol_api_secret{Enter}");
 		await expect(canvas.getByRole("button", { name: /connect outline/iu })).toBeDisabled();
 		await expect(args.onConnect).not.toHaveBeenCalled();
 
@@ -87,10 +87,10 @@ export const InvalidServerUrl = meta.story({
 export const ConnectError = meta.story({
 	args: {
 		connected: false,
-		errorMessage: "The Outline API rejected the token (401).",
+		errorMessage: "The Outline API rejected the key (401).",
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/rejected the token/iu)).toBeVisible();
+		await expect(canvas.getByText(/rejected the key/iu)).toBeVisible();
 	},
 });
 
@@ -136,7 +136,7 @@ export const StillErasing = meta.story({
 });
 
 /**
- * Connected and healthy — the linked instance is named and the stored token is accepted, with its
+ * Connected and healthy — the linked instance is named and the stored key is accepted, with its
  * metadata and expiry. Health/freshness/webhook and the Sync controls are not here: they live in the
  * shared `WorkspaceSyncStatusHeader` above this card on the page.
  */
@@ -191,11 +191,11 @@ export const TokenExpiringSoon = meta.story({
 		await expect(canvas.getByText(/this api key expires in [45] days/iu)).toBeVisible();
 		const instructions = canvas.getByText(/cannot be rotated through the api/iu);
 		await expect(instructions).toBeVisible();
-		await expect(within(instructions).getByText("Settings → API Keys")).toBeVisible();
+		await expect(within(instructions).getByText("Settings → API keys")).toBeVisible();
 	},
 });
 
-/** Outline rejects the stored token: the mirror waits until an admin enters a new key, which keeps it. */
+/** Outline rejects the stored key: the mirror waits until an admin enters a new key, which keeps it. */
 export const TokenRejected = meta.story({
 	args: {
 		connected: true,
@@ -257,10 +257,11 @@ export const ReplaceKeyRefused = meta.story({
 		connectionState: "ACTIVE",
 		connectionLabel: "Acme Wiki",
 		tokenStatus: healthyToken,
-		replaceTokenError: "This key belongs to another Outline team. Use a key of the connected team.",
+		replaceTokenError:
+			"This key belongs to another Outline workspace. Use a key of the connected Outline workspace.",
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/belongs to another outline team/iu)).toBeVisible();
+		await expect(canvas.getByText(/belongs to another outline workspace/iu)).toBeVisible();
 		await expect(canvas.getByLabelText("Replace API key")).toHaveAttribute("aria-invalid", "true");
 	},
 });

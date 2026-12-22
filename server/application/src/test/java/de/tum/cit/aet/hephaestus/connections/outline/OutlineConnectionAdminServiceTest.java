@@ -123,7 +123,7 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
                 wireFailure(500),
                 wireFailure(404),
                 new OutlineApiException("Could not reach the Outline server", new IOException("timeout"), true),
-                new OutlineApiException("Outline auth.info returned no team for this token"),
+                new OutlineApiException("Outline auth.info returned no team for this API key"),
                 new OutlineRateLimitedException(Duration.ofSeconds(5), null));
     }
 

@@ -59,7 +59,8 @@ class SlackPersonalContextController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "404",
-            description = "Slack is not connected for this workspace, or the account has no Slack link for its team",
+            description =
+                    "Slack is not connected for this workspace, or the account has no link to its Slack workspace",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "409",
