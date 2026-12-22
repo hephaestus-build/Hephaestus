@@ -892,9 +892,11 @@ public class OutlineDocumentSyncService {
         int skipped = 0;
         List<OutlineDocumentModel> archived = read(
                 ctx,
-                token ->
-                        outlineApiClient.listArchivedDocuments(ctx.serverUrl(), token, collection.getCollectionId()));
-        archived.stream().map(OutlineDocumentModel::getId).filter(Objects::nonNull).forEach(pass.listed::add);
+                token -> outlineApiClient.listArchivedDocuments(ctx.serverUrl(), token, collection.getCollectionId()));
+        archived.stream()
+                .map(OutlineDocumentModel::getId)
+                .filter(Objects::nonNull)
+                .forEach(pass.listed::add);
         for (OutlineDocumentModel meta : archived) {
             if (cancelled.getAsBoolean()) {
                 return OptionalInt.of(skipped);

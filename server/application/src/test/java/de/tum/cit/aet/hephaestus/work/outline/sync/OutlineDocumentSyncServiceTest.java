@@ -1153,8 +1153,8 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         inMirror(vanished);
         if (invisible) {
             when(outlineApiClient.listCollections(SERVER_URL, "token"))
-                    .thenReturn(List.of(
-                            OutlineClientModels.collection(COLLECTION_ID_B, "Eng", "col2", null, null, null)));
+                    .thenReturn(
+                            List.of(OutlineClientModels.collection(COLLECTION_ID_B, "Eng", "col2", null, null, null)));
         } else {
             when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID))
                     .thenThrow(new OutlineApiException("Listing unavailable"));
