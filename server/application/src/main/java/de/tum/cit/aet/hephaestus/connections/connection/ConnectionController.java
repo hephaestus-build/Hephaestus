@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService.TransitionRequest;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthBrowserBinding;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
@@ -52,7 +52,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
  * connect and disconnect.
  *
  * <p>Thin HTTP adapter: all repository access lives in {@link ConnectionAdminService};
- * the state machine + audit invariants live in {@link ConnectionService}; per-kind
+ * the state machine + audit invariants live in {@link ConnectionLifecycle}; per-kind
  * vendor flows live in {@link ConnectionStrategy} implementations. The controller's
  * only jobs are HTTP wire mapping (DTO ↔ entity), strategy resolution, and exception
  * translation.
@@ -82,21 +82,21 @@ public class ConnectionController {
             + "\"expiresAt\":\"2026-12-01T09:10:00Z\"}}";
 
     private final ConnectionAdminService admin;
-    private final ConnectionService connectionService;
+    private final ConnectionLifecycle connectionLifecycle;
     private final ConnectionStrategies strategies;
     private final OAuthBrowserBinding browserBinding;
     private final PublicApiUrls publicApiUrls;
 
     public ConnectionController(
             ConnectionAdminService admin,
-            ConnectionService connectionService,
+            ConnectionLifecycle connectionLifecycle,
             ConnectionStrategies strategies,
             OAuthBrowserBinding browserBinding,
             PublicApiUrls publicApiUrls) {
         this.admin = admin;
         this.browserBinding = browserBinding;
         this.publicApiUrls = publicApiUrls;
-        this.connectionService = connectionService;
+        this.connectionLifecycle = connectionLifecycle;
         this.strategies = strategies;
     }
 
@@ -261,7 +261,7 @@ public class ConnectionController {
                     String ifMatch) {
         Connection connection = admin.findInWorkspaceOrThrow(workspace.id(), id);
         EntityTagPrecondition precondition = ifMatch == null ? null : EntityTagPrecondition.parse(ifMatch);
-        connectionService.disconnect(
+        connectionLifecycle.disconnect(
                 connection,
                 TransitionRequest.byAccount(
                         IntegrationState.UNINSTALLED,

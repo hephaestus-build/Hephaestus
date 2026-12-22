@@ -10,11 +10,12 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService.TransitionRequest;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthBrowserBinding;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService;
@@ -79,7 +80,10 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
     private ConnectionRepository connections;
 
     @Autowired
-    private ConnectionService service;
+    private ConnectWorkspace connect;
+
+    @Autowired
+    private ConnectionLifecycle connectionLifecycle;
 
     @Autowired
     private GitHubConnectionStrategy strategy;
@@ -327,12 +331,8 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
                             Boolean.class,
                             backend));
                 });
-                service.upsertGitHubAppConnection(
-                        workspaces.findById(workspace.getId()).orElseThrow(),
-                        1L,
-                        installation,
-                        account.login(),
-                        "connected-by-a-person-" + installation);
+                connect.toInstallation(
+                        workspace.getId(), 1L, installation, account.login(), "connected-by-a-person-" + installation);
                 installationRequests.bindRecorded(installation, workspace.getId());
                 return started;
             }));
@@ -379,7 +379,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
         var connection = connections
                 .findActive(workspace.getId(), IntegrationKind.GITHUB)
                 .orElseThrow();
-        service.disconnect(
+        connectionLifecycle.disconnect(
                 connection,
                 TransitionRequest.byAccount(
                         IntegrationState.UNINSTALLED,

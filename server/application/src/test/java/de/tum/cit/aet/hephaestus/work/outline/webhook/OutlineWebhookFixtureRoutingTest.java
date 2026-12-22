@@ -8,11 +8,11 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
 import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService.OutlineSubscription;
+import de.tum.cit.aet.hephaestus.connections.connection.OutlineSource;
 import de.tum.cit.aet.hephaestus.connections.inbox.ConsumerSubjectMath;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
@@ -78,7 +78,7 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
     private OutlineAccess access;
 
     @Mock
-    private ConnectionService connectionService;
+    private ConnectionSources sources;
 
     @Mock
     private OutlineDocumentSyncScheduler syncScheduler;
@@ -153,15 +153,12 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
         when(access.find(new IntegrationRef(IntegrationKind.OUTLINE, WORKSPACE_ID, null)))
                 .thenReturn(install);
         when(access.current(grant)).thenReturn(install);
-        when(connectionService.findOutlineSubscription(subscriptionId))
-                .thenReturn(Optional.of(new OutlineSubscription(WORKSPACE_ID, "https://wiki.example.com", ROUTE)));
+        when(sources.findOutlineSubscription(subscriptionId, ROUTE))
+                .thenReturn(Optional.of(
+                        new OutlineSource(1L, WORKSPACE_ID, true, "https://wiki.example.com", null, null, true)));
 
         OutlineWebhookMessageHandler handler = new OutlineWebhookMessageHandler(
-                connectionService,
-                access,
-                syncScheduler,
-                MAPPER,
-                new OutlineOriginPolicy(Set.of("https://wiki.example.com")));
+                sources, access, syncScheduler, MAPPER, new OutlineOriginPolicy(Set.of("https://wiki.example.com")));
 
         // Route the fixture bytes exactly as they arrive off the wire — the handler only trusts
         // event/payload.id for routing (never the document body), but feeding the

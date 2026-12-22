@@ -14,8 +14,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.GitLabWorkspaceInstance;
 import de.tum.cit.aet.hephaestus.connections.connection.PatWorkspaceService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -73,7 +73,7 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
     private ConnectionRepository activityConnections;
 
     @Autowired
-    private ConnectionService activityConnectionService;
+    private ConnectionLifecycle connectionLifecycle;
 
     @Autowired
     private PatWorkspaceService patWorkspaces;
@@ -100,9 +100,9 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
                 provider.getType() == IdentityProviderType.GITLAB ? IntegrationKind.GITLAB : IntegrationKind.GITHUB;
         Connection connection = activityConnections.saveAndFlush(
                 new Connection(workspace, kind, Long.toString(workspace.getId()), config));
-        activityConnectionService.transition(
+        connectionLifecycle.transition(
                 connection,
-                new ConnectionService.TransitionRequest(
+                new ConnectionLifecycle.TransitionRequest(
                         IntegrationState.ACTIVE,
                         "TEST_CONNECTED",
                         "SYSTEM",

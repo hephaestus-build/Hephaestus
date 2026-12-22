@@ -433,9 +433,9 @@ public class SyncJobService implements SmartLifecycle, ActiveSyncJobFence {
                 // A live runner in THIS JVM still owns the job, so it is not abandoned — a stale lease
                 // here only means the heartbeat scheduler was briefly starved, never that the work died.
                 // Leave the row ACTIVE: the runner finishes on its own and connection teardown stays
-                // fenced on it (ConnectionService's lifecycle lock, not this sweep). Reaping it here would
+                // fenced on it (ConnectionLifecycle's lifecycle lock, not this sweep). Reaping it here would
                 // kill a healthy sync — e.g. a "Sync now" click running the inline reap first.
-                // Connection teardown does not deadlock behind this: ConnectionService's disconnect
+                // Connection teardown does not deadlock behind this: ConnectionLifecycle's disconnect
                 // fence requests cancellation and returns a retryable 409 (see
                 // {@link #requestCancelForTeardown}), and PURGE / vendor uninstall are not fenced at all.
                 continue;

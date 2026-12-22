@@ -3,10 +3,9 @@ package de.tum.cit.aet.hephaestus.work.scm.github.lifecycle;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
@@ -55,7 +54,7 @@ public class GitHubInstallationProvisioning {
 
     private final GitHubAppTokenService gitHubAppTokenService;
     private final OrganizationService organizationService;
-    private final ConnectionService connectionService;
+    private final ConnectWorkspace connect;
     private final GitHubInstallationRequests installationRequests;
     private final PersonDataCopyFence copies;
 
@@ -69,7 +68,7 @@ public class GitHubInstallationProvisioning {
             PeopleRegistry people,
             GitHubAppTokenService gitHubAppTokenService,
             OrganizationService organizationService,
-            ConnectionService connectionService,
+            ConnectWorkspace connect,
             GitHubInstallationRequests installationRequests,
             PersonDataCopyFence copies) {
         this.workspaces = workspaces;
@@ -81,7 +80,7 @@ public class GitHubInstallationProvisioning {
         this.people = people;
         this.gitHubAppTokenService = gitHubAppTokenService;
         this.organizationService = organizationService;
-        this.connectionService = connectionService;
+        this.connect = connect;
         this.installationRequests = installationRequests;
         this.copies = copies;
     }
@@ -187,17 +186,7 @@ public class GitHubInstallationProvisioning {
             }
 
             if (existing != null) {
-                boolean isPatWorkspace = connectionService
-                        .findActiveGitHubPatConfig(existing.getId())
-                        .isPresent();
-                // Only a PAT workspace runs on a stored token; an App row's blob is not read here.
-                boolean hasPatToken = isPatWorkspace
-                        && connectionService
-                                .findActiveBearerToken(existing.getId(), IntegrationKind.GITHUB)
-                                .map(b -> b.token() != null && !b.token().isBlank())
-                                .orElse(false);
-
-                if (hasPatToken) {
+                if (connect.usesGitHubToken(existing.getId())) {
                     log.info(
                             "Skipped GitHub App installation linking, PAT workspace has stored token: workspaceId={}, installationId={}",
                             existing.getId(),
@@ -206,9 +195,7 @@ public class GitHubInstallationProvisioning {
                 }
 
                 log.info(
-                        isPatWorkspace
-                                ? "Promoted PAT workspace to GitHub App, no PAT token stored: workspaceId={}, installationId={}"
-                                : "Linked existing workspace to installation: workspaceId={}, installationId={}",
+                        "Linked existing workspace to installation: workspaceId={}, installationId={}",
                         existing.getId(),
                         installationId);
                 workspace = existing;
@@ -287,10 +274,8 @@ public class GitHubInstallationProvisioning {
             log.debug("Linked organization to workspace: orgId={}, workspaceId={}", org.getId(), workspaceId);
         }
 
-        // upsertGitHubAppConnection retires any non-matching GITHUB connection on this workspace
-        // (PAT or stale App) and reuses or creates the App row.
-        connectionService.upsertGitHubAppConnection(
-                workspace,
+        connect.toInstallation(
+                workspaceId,
                 gitHubAppTokenService.getConfiguredAppId(),
                 installationId,
                 accountLogin,

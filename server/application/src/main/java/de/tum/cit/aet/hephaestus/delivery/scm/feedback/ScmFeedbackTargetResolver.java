@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.delivery.scm.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.api.FeedbackNotSentException;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.WorkDeliveryTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.WorkRestoreTarget;
@@ -35,42 +35,35 @@ public class ScmFeedbackTargetResolver implements WorkRestoreTarget, WorkDeliver
     private final PullRequestRepository pullRequests;
     private final PullRequestReviewRepository reviews;
     private final RepositoryRepository repositories;
-    private final ConnectionService connections;
+    private final ConnectionQueries.ActiveSources connections;
     private final IdentityProviderLookup providers;
 
     @Transactional(readOnly = true)
     public String serverUrl(FeedbackTarget target, IntegrationKind provider) {
-        resolveSubject(target, provider);
-        var connection = connections
-                .findActive(target.item().workspaceId(), provider)
-                .orElseThrow(() -> new FeedbackNotSentException("SCM connection is unavailable"));
-        return connection
-                .getConfig()
-                .sourceNamespace(provider)
-                .orElseThrow(() -> new FeedbackNotSentException("SCM origin is unavailable"))
-                .serverUrl();
+        return resolveWork(target, provider).serverUrl();
     }
 
     @Transactional(readOnly = true)
     public String subject(FeedbackTarget target, IntegrationKind provider) {
-        return resolveSubject(target, provider);
+        return resolveWork(target, provider).subject();
     }
 
     /** The provider's own ID of the work at {@link #subject}, so that a writer can prove the number still names it. */
     @Transactional(readOnly = true)
     public long nativeId(FeedbackTarget target, IntegrationKind provider) {
-        return resolveWork(target, provider).getNativeId();
+        return resolveWork(target, provider).nativeId();
     }
 
-    private String resolveSubject(FeedbackTarget target, IntegrationKind provider) {
-        var work = resolveWork(target, provider);
+    private static String resolveSubject(Issue work, IntegrationKind provider) {
         String path = Objects.requireNonNull(work.getRepository()).getNameWithOwner();
         if (provider == IntegrationKind.GITHUB)
             return path + (work instanceof PullRequest ? "#" : "/issues/") + work.getNumber();
         return path + (work instanceof PullRequest ? "!" : "#") + work.getNumber();
     }
 
-    private Issue resolveWork(FeedbackTarget target, IntegrationKind provider) {
+    private record Resolved(String serverUrl, String subject, Long nativeId) {}
+
+    private Resolved resolveWork(FeedbackTarget target, IntegrationKind provider) {
         var item = target.item();
         try {
             items.require(item);
@@ -85,18 +78,17 @@ public class ScmFeedbackTargetResolver implements WorkRestoreTarget, WorkDeliver
         var instance = provider(repository);
         if (instance.kind() != provider) throw new FeedbackNotSentException("Workspace cannot access feedback target");
         var connection = connections
-                .findActive(item.workspaceId(), provider)
+                .findActiveSource(item.workspaceId(), provider)
                 .orElseThrow(() -> new FeedbackNotSentException("SCM connection is unavailable"));
         if ((target.integration().connectionId() != null
-                        && !target.integration().connectionId().equals(connection.getId()))
+                        && !target.integration().connectionId().equals(connection.connectionId()))
                 || (target.integration().instanceKey() != null
-                        && !target.integration().instanceKey().equals(connection.getInstanceKey())))
+                        && !target.integration().instanceKey().equals(connection.instanceKey())))
             throw new FeedbackNotSentException("SCM connection changed");
-        var namespace = connection.getConfig().sourceNamespace(provider);
-        if (namespace.isEmpty()
-                || !ScmOrigin.of(namespace.get().serverUrl()).equals(ScmOrigin.of(instance.serverUrl())))
+        var origin = connection.origin();
+        if (origin.isEmpty() || !origin.equals(ScmOrigin.of(instance.serverUrl())))
             throw new FeedbackNotSentException("Feedback target belongs to another provider instance");
-        return work;
+        return new Resolved(connection.serverUrl().orElseThrow(), resolveSubject(work, provider), work.getNativeId());
     }
 
     @Override

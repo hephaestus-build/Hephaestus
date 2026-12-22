@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService.TransitionRequest;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
@@ -42,7 +42,7 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connections;
 
     @Autowired
-    private ConnectionService service;
+    private ConnectionLifecycle service;
 
     @Autowired
     private List<ConnectionStrategy> strategies;

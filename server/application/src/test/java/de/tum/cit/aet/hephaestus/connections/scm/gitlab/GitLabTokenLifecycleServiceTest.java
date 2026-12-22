@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitLabC
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitLabTokenMetadata;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabTokenRotationClient.TokenInfo;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
@@ -55,6 +56,9 @@ class GitLabTokenLifecycleServiceTest extends BaseUnitTest {
 
     @Mock
     private ConnectionService connections;
+
+    @Mock
+    private ReplaceToken replaceToken;
 
     @Mock
     private ConnectionCommands commands;
@@ -184,6 +188,7 @@ class GitLabTokenLifecycleServiceTest extends BaseUnitTest {
     private GitLabTokenLifecycleService service(int thresholdDays, ClusterLock locks) {
         var service = new GitLabTokenLifecycleService(
                 connections,
+                replaceToken,
                 commands,
                 rotation,
                 health,

@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import java.util.EnumMap;
 import java.util.List;
@@ -22,15 +23,15 @@ import org.springframework.stereotype.Component;
 @Slf4j
 class RestoredConnectionErasure implements RestoredDisconnects {
     private final ConnectionRepository connections;
-    private final ConnectionService connectionService;
+    private final ConnectionLifecycle connectionLifecycle;
     private final Map<IntegrationKind, ConnectionStrategy> strategies = new EnumMap<>(IntegrationKind.class);
 
     RestoredConnectionErasure(
             ConnectionRepository connections,
-            ConnectionService connectionService,
+            ConnectionLifecycle connectionLifecycle,
             List<ConnectionStrategy> strategies) {
         this.connections = connections;
-        this.connectionService = connectionService;
+        this.connectionLifecycle = connectionLifecycle;
         for (ConnectionStrategy strategy : strategies) this.strategies.put(strategy.kind(), strategy);
     }
 
@@ -49,9 +50,9 @@ class RestoredConnectionErasure implements RestoredDisconnects {
         }
         // Without its strategy nothing can erase the connection's data, so recovery stops rather than skip it.
         if (strategy == null) throw new IllegalStateException("No strategy can erase this connection's data");
-        var disconnected = connectionService.disconnectForErasure(
+        var disconnected = connectionLifecycle.disconnectForErasure(
                 connection,
-                new ConnectionService.TransitionRequest(
+                new TransitionRequest(
                         IntegrationState.UNINSTALLED,
                         "ERASURE_RECOVERY",
                         "SYSTEM",

@@ -3,12 +3,9 @@ package de.tum.cit.aet.hephaestus.connections.scm.gitlab;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
@@ -31,37 +28,7 @@ public class GitLabResourceAdapter implements ProviderResourceAdapter {
         return IntegrationKind.GITLAB;
     }
 
-    @Override
-    public List<Resource> resources(
-            IntegrationRef ref, ConnectionConfig config, @Nullable CredentialBundle credential) {
-        if (!(config instanceof ConnectionConfig.GitLabConfig gitlab)) return List.of();
-        String origin = ScmOrigin.of(gitlab.serverUrl()).orElseThrow();
-        if (gitlab.gitlabWebhookId() == null) {
-            return gitlab.projectHooks().stream()
-                    .map(hook -> new Resource(
-                            kind(),
-                            origin,
-                            ResourceType.PROJECT_HOOK,
-                            projectParent(gitlab.gitlabGroupId(), hook.projectId()),
-                            Long.toString(hook.hookId()),
-                            gitlab.webhookOwnershipHash()))
-                    .toList();
-        }
-        return List.of(new Resource(
-                kind(),
-                origin,
-                ResourceType.GROUP_HOOK,
-                gitlab.gitlabGroupId().toString(),
-                gitlab.gitlabWebhookId().toString(),
-                gitlab.webhookOwnershipHash()));
-    }
-
-    /** The parent of a project hook: the group whose credential removes it, then the project that holds it. */
-    public static String projectParent(long groupId, long projectId) {
-        return groupId + "/" + projectId;
-    }
-
-    /** The project of a parent that {@link #projectParent} wrote, or empty for a group parent. */
+    /** The project of a parent that {@link ProviderResourceAdapter#gitLabProjectParent} wrote, or empty for a group parent. */
     private static Optional<Long> projectOf(String parentId) {
         int slash = parentId.indexOf('/');
         return slash < 0 ? Optional.empty() : Optional.of(Long.parseLong(parentId.substring(slash + 1)));

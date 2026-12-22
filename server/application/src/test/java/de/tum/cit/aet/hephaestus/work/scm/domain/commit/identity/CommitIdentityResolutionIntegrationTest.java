@@ -25,8 +25,12 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReplyTest;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReplyTest.ReplyCase;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.core.database.CommitIdentityResolutionSeedChange;
 import de.tum.cit.aet.hephaestus.core.database.GitLabCommitIdentityResolutionSeedChange;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -171,6 +175,15 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     private ConnectionService connections;
 
     @Autowired
+    private ConnectionRepository connectionRows;
+
+    @Autowired
+    private ConnectionLifecycle connectionLifecycle;
+
+    @Autowired
+    private ReplaceToken tokenReplacement;
+
+    @Autowired
     @Qualifier("gitHubGraphQlClient")
     private HttpGraphQlClient githubClient;
 
@@ -198,13 +211,28 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     }
 
     private void provisionPat(Workspace workspace, String instanceKey, String token) {
-        connections.provisionPatConnection(
+        connect(
                 workspace,
                 IntegrationKind.GITHUB,
                 instanceKey,
                 new ConnectionConfig.GitHubPatConfig("identity", "https://github.com", Set.of()),
-                token,
-                UUID.randomUUID().toString());
+                token);
+    }
+
+    private void connect(
+            Workspace workspace, IntegrationKind kind, String instanceKey, ConnectionConfig config, String token) {
+        var connection = connectionRows.saveAndFlush(new Connection(workspace, kind, instanceKey, config));
+        connectionLifecycle.transition(
+                connection,
+                new ConnectionLifecycle.TransitionRequest(
+                        IntegrationState.ACTIVE,
+                        "TEST_CONNECTED",
+                        "SYSTEM",
+                        "identity-fixture",
+                        UUID.randomUUID().toString(),
+                        "Source connected"));
+        assertThat(tokenReplacement.replace(workspace.getId(), kind, new BearerToken(token, null), null))
+                .isPresent();
     }
 
     static Stream<Arguments> providerReplies() {
@@ -699,14 +727,14 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 .contains(reset);
 
         if (replaceToken) {
-            assertThat(connections.rotateBearerToken(
+            assertThat(tokenReplacement.replace(
                             scope, IntegrationKind.GITHUB, new BearerToken("new-test-token", null), null))
                     .isPresent();
         } else {
             var previous = connections.findActive(scope, IntegrationKind.GITHUB).orElseThrow();
-            connections.transition(
+            connectionLifecycle.transition(
                     previous,
-                    new ConnectionService.TransitionRequest(
+                    new ConnectionLifecycle.TransitionRequest(
                             IntegrationState.UNINSTALLED, "DISCONNECT", "SYSTEM", null, null, null));
             provisionPat(workspaces.findById(scope).orElseThrow(), "other-connection", "new-test-token");
         }
@@ -763,7 +791,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
             when(request.execute()).thenReturn(Mono.defer(() -> {
                 int call = calls.incrementAndGet();
                 if (call == rotateOnRequest) {
-                    assertThat(connections.rotateBearerToken(
+                    assertThat(tokenReplacement.replace(
                                     scope, IntegrationKind.GITLAB, new BearerToken("new-test-token", null), null))
                             .isPresent();
                 }
@@ -876,7 +904,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         resolutions.defer(ids, first.connectionId(), first.credentialsGeneration(), reset);
         if (rotateAlternate) {
             pauses.pause(alternate, second.connectionId(), second.credentialsGeneration(), reset.plusSeconds(60));
-            assertThat(connections.rotateBearerToken(
+            assertThat(tokenReplacement.replace(
                             alternate, IntegrationKind.GITHUB, new BearerToken("healthy-replacement", null), null))
                     .isPresent();
         }
@@ -956,7 +984,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         var adapter = mock(CommitIdentityProvider.class);
         when(adapter.kind()).thenReturn(IntegrationKind.GITHUB);
         when(adapter.answer(any(), anyLong(), eq(scope), any(), any())).thenAnswer(call -> {
-            assertThat(connections.rotateBearerToken(
+            assertThat(tokenReplacement.replace(
                             scope, IntegrationKind.GITHUB, new BearerToken("paused-replacement", null), null))
                     .isPresent();
             var replacement = activeScm.withToken(scope).orElseThrow();
@@ -1070,7 +1098,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         run(50);
         long alternate = workspace();
         if (change == Change.ROTATED_CREDENTIAL) {
-            assertThat(connections.rotateBearerToken(
+            assertThat(tokenReplacement.replace(
                             scope, IntegrationKind.GITHUB, new BearerToken("new-test-token", null), null))
                     .isPresent();
         } else if (change == Change.NEW_MONITOR) {
@@ -1394,17 +1422,16 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     private void connectGitLab(String server) {
         var workspace = workspaces.findById(scope).orElseThrow();
         var original = connections.findActive(scope, IntegrationKind.GITHUB).orElseThrow();
-        connections.transition(
+        connectionLifecycle.transition(
                 original,
-                new ConnectionService.TransitionRequest(
+                new ConnectionLifecycle.TransitionRequest(
                         IntegrationState.UNINSTALLED, "DISCONNECT", "SYSTEM", null, null, null));
-        connections.provisionPatConnection(
+        connect(
                 workspace,
                 IntegrationKind.GITLAB,
                 "test-gitlab",
                 new ConnectionConfig.GitLabConfig(server, 1L, null, Set.of(), null),
-                "old-test-token",
-                UUID.randomUUID().toString());
+                "old-test-token");
     }
 
     private Repository repository(IdentityProvider provider) {

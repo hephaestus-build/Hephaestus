@@ -2,8 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.provider;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -16,8 +14,6 @@ import org.jspecify.annotations.Nullable;
 /** Exact provider targets, independent of a connection's subsequent configuration (ADR 0101). */
 public interface ProviderResourceAdapter {
     IntegrationKind kind();
-
-    List<Resource> resources(IntegrationRef ref, ConnectionConfig config, @Nullable CredentialBundle credential);
 
     /** Reads ownership before removal. A successful DELETE alone is not terminal proof. */
     Removal remove(Resource resource, @Nullable CredentialBundle credential, BooleanSupplier beforeDispatch);
@@ -40,7 +36,7 @@ public interface ProviderResourceAdapter {
     enum ResourceType {
         INSTALLATION,
         GROUP_HOOK,
-        /** A GitLab project hook. Its parent is {@code <groupId>/<projectId>}, so the group's credential removes it. */
+        /** A GitLab project hook. See {@link #gitLabProjectParent}. */
         PROJECT_HOOK,
         BOT_TOKEN,
         BOT_USER,
@@ -75,6 +71,11 @@ public interface ProviderResourceAdapter {
         } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException("SHA-256 is required by the Java platform", impossible);
         }
+    }
+
+    /** The parent of a project hook: the group whose credential removes it, then the project that holds it. */
+    static String gitLabProjectParent(long groupId, long projectId) {
+        return groupId + "/" + projectId;
     }
 
     static String slackTokenFingerprint(String token) {

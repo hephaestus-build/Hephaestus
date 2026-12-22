@@ -9,9 +9,9 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.OAuthExchangeRepair;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService.TransitionRequest;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService.StateBinding;
@@ -48,9 +48,9 @@ import org.springframework.web.server.ResponseStatusException;
  * {@code ArchitectureTest.controllersDoNotAccessRepositories} rule and the
  * {@code CodeQualityTest.controllersAreThin} 5-param ceiling.
  *
- * <p>This is intentionally a separate type from {@link ConnectionService}: that one
- * owns the state-machine + audit invariants and has many callers (credential
- * providers, lifecycle webhooks, purge contributor). This service owns the
+ * <p>This is intentionally a separate type from {@link ConnectionLifecycle}: that one
+ * owns the state-machine + audit invariants and has many callers (lifecycle
+ * webhooks, purge contributor). This service owns the
  * OAuth-finalization-specific orchestration: find or create the Connection of the verified provider
  * instance, stamp its instance_key + display_name, persist credentials placeholder, and activate it.
  */
@@ -86,7 +86,7 @@ public class OAuthCallbackService {
             "uq_connection");
 
     private final ConnectionRepository connectionRepository;
-    private final ConnectionService connectionService;
+    private final ConnectionLifecycle connectionLifecycle;
     private final ProviderResourceRegistrations registrations;
     private final OAuthExchangeRepair exchangeRepairs;
     private final SourceProviderNamespaces sourceNamespaces;
@@ -106,7 +106,7 @@ public class OAuthCallbackService {
 
     public OAuthCallbackService(
             ConnectionRepository connectionRepository,
-            ConnectionService connectionService,
+            ConnectionLifecycle connectionLifecycle,
             WorkspaceSummaryQuery workspaces,
             WorkspaceRoots workspaceRoots,
             CredentialBundleConverter credentialBundleConverter,
@@ -121,7 +121,7 @@ public class OAuthCallbackService {
         this.sourceNamespaces = sourceNamespaces;
         this.exchangeRepairs = exchangeRepairs;
         this.connectionRepository = connectionRepository;
-        this.connectionService = connectionService;
+        this.connectionLifecycle = connectionLifecycle;
         this.workspaces = workspaces;
         this.workspaceRoots = workspaceRoots;
         this.credentialBundleConverter = credentialBundleConverter;
@@ -294,7 +294,7 @@ public class OAuthCallbackService {
         connection = connectionRepository.save(connection);
 
         String correlationId = "oauth-" + completed.instanceKey() + "-" + UUID.randomUUID();
-        connection = connectionService.transition(
+        connection = connectionLifecycle.transition(
                 connection,
                 TransitionRequest.byAccount(
                         IntegrationState.ACTIVE,

@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.api.FeedbackNotSentException;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
@@ -147,8 +146,6 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
     void shouldRefuseToRepeatAnUnconfirmedEditThroughAReplacementConnection() {
         var original = activeConnection(11L);
         var repository = monitoredRepository(original);
-        var deliveryConnections = mock(ConnectionService.class);
-        when(deliveryConnections.findActive(WORKSPACE, manifest().kind())).thenReturn(Optional.of(original));
         var integration = access.authorize(WORKSPACE, repository);
         assertThat(integration).isEqualTo(new IntegrationRef(manifest().kind(), WORKSPACE, "T1", 11L));
         var pull = TestEntities.pullRequest(31L, 42, "Change");
@@ -164,8 +161,9 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
                 pulls,
                 mock(PullRequestReviewRepository.class),
                 repositories,
-                deliveryConnections,
+                connections,
                 providers);
+        assertThat(targets.serverUrl(target, manifest().kind())).isEqualTo(origin());
         var client = mock(HttpGraphQlClient.class);
         var request = mock(GraphQlClient.RequestSpec.class);
         when(client.documentName(any())).thenReturn(request);
@@ -180,8 +178,8 @@ abstract class ScmManifestContractTest extends ItemReadContractTest implements E
         assertThat(receipt.externalRef()).isNull();
 
         // Same workspace, provider, instance key and origin. Only the connection row changed.
-        when(deliveryConnections.findActive(WORKSPACE, manifest().kind()))
-                .thenReturn(Optional.of(activeConnection(12L)));
+        when(connections.findActiveSource(WORKSPACE, manifest().kind()))
+                .thenReturn(Optional.of(new ConnectionQueries.ActiveSource(12L, "T1", Optional.of(origin()))));
         assertThatThrownBy(() -> summary.writer().updateSummary(target, summary.handle(), content))
                 .isInstanceOf(FeedbackNotSentException.class)
                 .hasMessageContaining("connection changed");

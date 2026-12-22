@@ -7,8 +7,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
 import de.tum.cit.aet.hephaestus.connections.provider.RepositoryIdentityLookup.RepositoryIdentity;
 import de.tum.cit.aet.hephaestus.connections.provider.SelectedRepositoryVerifier;
 import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;
@@ -42,7 +42,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -74,7 +73,8 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
     private final PersonDataCopyFence copies;
     private final WorkspaceMemberships memberships;
     private final MembershipService workspaceMembershipService;
-    private final ConnectionService connectionService;
+    private final ConnectWorkspace connect;
+    private final ConnectionSources sources;
     private final WebClient webClient;
     private final List<SelectedRepositoryVerifier> repositoryVerifiers;
     private final List<BootstrapRepositoryLookup> identityLookups;
@@ -98,7 +98,8 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
             PersonDataCopyFence copies,
             WorkspaceMemberships memberships,
             MembershipService workspaceMembershipService,
-            ConnectionService connectionService,
+            ConnectWorkspace connect,
+            ConnectionSources sources,
             List<WorkspaceProviderAvailability> providerAvailabilityList,
             ScmServerEndpointPolicy endpoints,
             WebClient.Builder webClients,
@@ -124,7 +125,8 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
         this.copies = copies;
         this.memberships = memberships;
         this.workspaceMembershipService = workspaceMembershipService;
-        this.connectionService = connectionService;
+        this.connect = connect;
+        this.sources = sources;
         Map<IntegrationKind, WorkspaceProviderAvailability> map = new EnumMap<>(IntegrationKind.class);
         for (WorkspaceProviderAvailability a : providerAvailabilityList) {
             map.put(a.kind(), a);
@@ -197,26 +199,18 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
             Workspace workspace =
                     workspaceService.createWorkspace(slug, displayName, accountLogin, AccountType.ORG, ownerUserId);
 
-            workspaces.selectRepositories(workspace.getId(), RepositorySelection.SELECTED);
+            long workspaceId = workspace.getId();
+            workspaces.selectRepositories(workspaceId, RepositorySelection.SELECTED);
 
-            // Every PAT connection uses instance_key "pat"; the bearer credential is stored encrypted
-            // via the
-            // per-row AAD.
-            connectionService.provisionPatConnection(
-                    workspace,
-                    IntegrationKind.GITHUB,
-                    "pat",
-                    new ConnectionConfig.GitHubPatConfig(accountLogin, null, Set.of()),
-                    token,
-                    "bootstrap-pat-workspace-" + workspace.getId());
+            connect.withGitHubToken(workspaceId, accountLogin, null, token, "bootstrap-pat-workspace-" + workspaceId);
 
-            log.info("Created default PAT workspace: workspaceId={}", workspace.getId());
+            log.info("Created default PAT workspace: workspaceId={}", workspaceId);
 
             for (var identity : repositories) {
-                monitorCommands.add(workspace.getId(), identity.fullPath(), identity.nativeId());
+                monitorCommands.add(workspaceId, identity.fullPath(), identity.nativeId());
             }
 
-            log.info("Completed PAT workspace provisioning: workspaceId={}", workspace.getId());
+            log.info("Completed PAT workspace provisioning: workspaceId={}", workspaceId);
 
             ensureAdminMembership(workspace);
         });
@@ -253,9 +247,8 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
         List<Workspace> existing = workspaceLookup.findByAccountLogin(groupPath);
         if (!existing.isEmpty()) {
             Optional<Workspace> existingGitLab = existing.stream()
-                    .filter(workspace -> connectionService
-                            .findActive(workspace.getId(), IntegrationKind.GITLAB)
-                            .isPresent())
+                    .filter(workspace ->
+                            sources.findActiveGitLab(workspace.getId()).isPresent())
                     .findFirst();
             if (existingGitLab.isPresent()) {
                 log.debug(
@@ -293,19 +286,13 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
             Workspace workspace =
                     workspaceService.createWorkspace(slug, displayName, groupPath, AccountType.ORG, ownerUserId);
 
-            workspaces.selectRepositories(workspace.getId(), RepositorySelection.ALL);
+            long workspaceId = workspace.getId();
+            workspaces.selectRepositories(workspaceId, RepositorySelection.ALL);
 
-            // The workspace owns the connection; the instance URL distinguishes its provider origin.
-            String instanceKey = serverUrl;
-            connectionService.provisionPatConnection(
-                    workspace,
-                    IntegrationKind.GITLAB,
-                    instanceKey,
-                    new ConnectionConfig.GitLabConfig(serverUrl, groupId, /* gitlabWebhookId */ null, Set.of(), null),
-                    token,
-                    "bootstrap-gitlab-pat-workspace-" + workspace.getId());
+            connect.withGitLabToken(
+                    workspaceId, groupPath, serverUrl, groupId, token, "bootstrap-gitlab-pat-workspace-" + workspaceId);
 
-            log.info("Created default GitLab PAT workspace: workspaceId={}", workspace.getId());
+            log.info("Created default GitLab PAT workspace: workspaceId={}", workspaceId);
 
             ensureAdminMembership(workspace);
         });

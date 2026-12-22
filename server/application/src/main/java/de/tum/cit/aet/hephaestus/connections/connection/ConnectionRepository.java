@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
@@ -28,6 +29,33 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface ConnectionRepository extends JpaRepository<Connection, Long> {
+    record SourceRow(
+            long id,
+            IntegrationState state,
+            ConnectionConfig config,
+            @Nullable String instanceKey,
+            @Nullable String outlineOrigin,
+            @Nullable Problem attentionProblem) {}
+
+    /** The active connections of a workspace, or the named one in any state. The type of the config tells the provider. */
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$SourceRow(
+                c.id, c.state, c.config, c.instanceKey, c.outlineOrigin, c.attentionProblem)
+            FROM Connection c
+            WHERE c.workspace.id = :workspaceId
+              AND ((:connectionId IS NOT NULL AND c.id = :connectionId)
+                OR (:connectionId IS NULL AND c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.ACTIVE))
+            ORDER BY c.createdAt DESC
+            """)
+    List<SourceRow> findSources(long workspaceId, @Nullable Long connectionId);
+
+    @Query("SELECT c.config FROM Connection c WHERE c.workspace.id = :workspaceId AND c.instanceKey = :instanceKey"
+            + " AND c.state = de.tum.cit.aet.hephaestus.connections.api.IntegrationState.UNINSTALLED")
+    List<ConnectionConfig> findDisconnectedConfigs(long workspaceId, String instanceKey);
+
+    @Query("SELECT c.attentionProblem FROM Connection c WHERE c.workspace.id = :workspaceId AND c.id = :connectionId")
+    Optional<Problem> findAttentionProblem(long workspaceId, long connectionId);
+
     /** What the list and the catalog show. Neither loads a credential, a key or the provider configuration. */
     record SummaryRow(
             long id,
@@ -102,26 +130,6 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             value = "SELECT id FROM connection WHERE id = :id AND workspace_id = :workspaceId FOR UPDATE",
             nativeQuery = true)
     Optional<Long> findAndLockLifecycleConnection(@Param("id") long id, @Param("workspaceId") long workspaceId);
-
-    /**
-     * The configuration of connection {@code id} when it is in {@code state}, read from the database rather than from an
-     * entity loaded earlier in the transaction, so it is current once {@link #acquireLifecycleLock} returns.
-     */
-    @Query("SELECT c.config FROM Connection c WHERE c.id = :id AND c.workspace.id = :workspaceId AND c.state = :state")
-    Optional<ConnectionConfig> findConfigInState(
-            @Param("id") long id, @Param("workspaceId") long workspaceId, @Param("state") IntegrationState state);
-
-    /**
-     * Takes the lifecycle lock of the workspace's active {@code kind} connection for the rest of the caller's
-     * transaction and returns that connection's configuration as it stands once the lock is held; empty when the
-     * connection is no longer active by then. Lifecycle transitions take the same lock first, so a caller that checks
-     * its writes against the returned configuration does not write for a connection that changed while it waited.
-     */
-    default Optional<ConnectionConfig> lockActiveConfig(long workspaceId, IntegrationKind kind) {
-        Optional<Long> connectionId = findActive(workspaceId, kind).map(Connection::getId);
-        connectionId.ifPresent(id -> acquireLifecycleLock(id, workspaceId));
-        return connectionId.flatMap(id -> findConfigInState(id, workspaceId, IntegrationState.ACTIVE));
-    }
 
     Optional<Connection> findByWorkspaceIdAndKindAndInstanceKey(
             long workspaceId, IntegrationKind kind, @Nullable String instanceKey);
@@ -238,7 +246,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     @WorkspaceAgnostic(
             "Installation reconciliation captures its current workspace and revalidates that exact connection before writes")
     @NativeQuery(ACTIVE_INSTALLATION_SNAPSHOT_SQL)
-    Optional<ConnectionMaintenanceQueries.InstallationSnapshot> findActiveInstallationSnapshot(
+    Optional<InstallationConnections.InstallationSnapshot> findActiveInstallationSnapshot(
             @Param("instanceKey") String instanceKey);
 
     @Query("""
@@ -341,7 +349,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
      * predicate must be literally {@code kind = 'OUTLINE' AND state = 'ACTIVE'} for the planner to
      * pick the partial index. {@code workspace_id} is in the projection, which is what the tenancy
      * statement inspector requires; the query is deliberately cross-workspace because the
-     * subscription id IS the tenant selector — see {@code ConnectionService#findOutlineSubscription},
+     * subscription id IS the tenant selector — see {@code ConnectionSourceReader#findOutlineSubscription},
      * which fails closed on a non-unique match.
      *
      * <p>Returns a list (not {@code Optional}) so a corrupt fleet-wide duplicate surfaces as an
@@ -349,7 +357,8 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
      * an anonymous caller.
      */
     @Query(value = """
-        SELECT c.workspace_id AS "workspaceId",
+        SELECT c.workspace_id AS "workspaceId", c.id AS "connectionId",
+               c.outline_origin AS "origin", c.instance_key AS "teamId",
                c.config ->> 'serverUrl' AS "serverUrl",
                c.config ->> 'webhookRoute' AS "route"
         FROM connection c
@@ -398,6 +407,14 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
      * these getters exactly (Postgres folds unquoted identifiers to lower-case).
      */
     interface OutlineSubscriptionProjection {
+        long getConnectionId();
+
+        @Nullable
+        String getOrigin();
+
+        @Nullable
+        String getTeamId();
+
         Long getWorkspaceId();
 
         @Nullable

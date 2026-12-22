@@ -15,9 +15,11 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
+import de.tum.cit.aet.hephaestus.connections.api.HeldConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.GitLabSource;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
@@ -43,7 +45,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -78,7 +79,10 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
     private WorkspaceActorSelector actorSelector;
 
     @Mock
-    private ConnectionCommands connections;
+    private ConnectionGrants grants;
+
+    @Mock
+    private ConnectionSources sources;
 
     @Mock
     private GitProviderRegistry providers;
@@ -111,10 +115,10 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
                 organizationRepository,
                 teamMembershipRepository,
                 actorSelector,
-                connections,
+                grants,
+                sources,
                 providers,
-                users,
-                people);
+                new OtherLinks(providers, users, people));
         // The persistence context the container injects; refreshing a workspace the test built changes nothing.
         ReflectionTestUtils.setField(adapter, "entityManager", mock(EntityManager.class));
         Organization group = new Organization();
@@ -195,7 +199,7 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
 
         adapter.onOrganizationMembershipsSynced(new OrganizationSyncedEvent(ORGANIZATION_ID, GROUP, true));
 
-        verifyNoInteractions(connections, membershipService);
+        verifyNoInteractions(grants, sources, membershipService);
     }
 
     @Test
@@ -258,11 +262,10 @@ class WorkspaceOrganizationMembershipAdapterTest extends BaseUnitTest {
 
     /** The workspace's GitLab connection is active once its lifecycle lock is held, and it stores this selection. */
     private void connectedWithSelection(long workspaceId, RepositorySelection selection) {
-        var connection = mock(Connection.class);
-        when(connection.getConfig())
-                .thenReturn(new ConnectionConfig.GitLabConfig("https://gitlab.lrz.de", 42L, null, Set.of(), null));
-        when(connections.holdActiveConnection(workspaceId, IntegrationKind.GITLAB))
-                .thenReturn(Optional.of(connection));
+        when(grants.holdActive(workspaceId, IntegrationKind.GITLAB))
+                .thenReturn(Optional.of(new HeldConnection(new ConnectionGrant(7L, IntegrationKind.GITLAB, 0, 0), 0)));
+        when(sources.findActiveGitLab(workspaceId))
+                .thenReturn(Optional.of(new GitLabSource(7L, 42L, "https://gitlab.lrz.de", true, false, false)));
         WorkspaceRepository.MonitorPolicy policy = mock(WorkspaceRepository.MonitorPolicy.class);
         lenient().when(policy.getRepositorySelection()).thenReturn(selection);
         when(workspaceRepository.findMonitorPolicy(workspaceId)).thenReturn(Optional.of(policy));

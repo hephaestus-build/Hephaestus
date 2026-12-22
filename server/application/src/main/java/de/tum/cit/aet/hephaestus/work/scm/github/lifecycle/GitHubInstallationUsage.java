@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.lifecycle;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries.ConnectionSnapshot;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries.ConnectionView;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
@@ -33,6 +34,10 @@ class GitHubInstallationUsage {
                 .findReferenced(ref(workspaceId, installationId))
                 .filter(connection -> connection.state() != IntegrationState.UNINSTALLED)
                 .isPresent();
+    }
+
+    Optional<Long> activeConnection(long workspaceId) {
+        return connections.findActive(workspaceId, IntegrationKind.GITHUB).map(ConnectionSnapshot::id);
     }
 
     /**

@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitLabC
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitLabProjectHook;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.WebhookFailure;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
@@ -67,6 +68,7 @@ public class GitLabWebhookService implements GitLabSyncSetup {
     private final GitLabRouteCredential routeCredential;
     private final WorkspaceProviderAccounts accounts;
     private final ConnectionService connectionService;
+    private final ConnectionSettings settings;
     private final ProviderResourceRegistrations registrations;
     private final ObjectProvider<GitLabTokenLifecycleService> tokenLifecycle;
     private final RepositoryMonitorSources monitors;
@@ -80,6 +82,7 @@ public class GitLabWebhookService implements GitLabSyncSetup {
             GitLabRouteCredential routeCredential,
             WorkspaceProviderAccounts accounts,
             ConnectionService connectionService,
+            ConnectionSettings settings,
             ProviderResourceRegistrations registrations,
             ObjectProvider<GitLabTokenLifecycleService> tokenLifecycle,
             RepositoryMonitorSources monitors,
@@ -91,6 +94,7 @@ public class GitLabWebhookService implements GitLabSyncSetup {
         this.routeCredential = routeCredential;
         this.accounts = accounts;
         this.connectionService = connectionService;
+        this.settings = settings;
         this.registrations = registrations;
         this.tokenLifecycle = tokenLifecycle;
         this.monitors = monitors;
@@ -484,7 +488,7 @@ public class GitLabWebhookService implements GitLabSyncSetup {
                         IntegrationKind.GITLAB,
                         origin,
                         ResourceType.REGISTRATION,
-                        GitLabResourceAdapter.projectParent(groupId, projectId),
+                        ProviderResourceAdapter.gitLabProjectParent(groupId, projectId),
                         marker,
                         ownershipHash));
         if (matching.isEmpty()) {
@@ -529,7 +533,7 @@ public class GitLabWebhookService implements GitLabSyncSetup {
                         IntegrationKind.GITLAB,
                         origin,
                         ResourceType.PROJECT_HOOK,
-                        GitLabResourceAdapter.projectParent(config.gitlabGroupId(), hook.projectId()),
+                        ProviderResourceAdapter.gitLabProjectParent(config.gitlabGroupId(), hook.projectId()),
                         Long.toString(hook.hookId()),
                         config.webhookOwnershipHash()))
                 .toList();
@@ -544,7 +548,7 @@ public class GitLabWebhookService implements GitLabSyncSetup {
         // A registered hook clears the record as it is stored. The record, not the notice, stops each sync from
         // running the setup again: another problem can hold the notice.
         if (result.reason() == WebhookSetupResult.Reason.HOOKS_REFUSED && config.webhooksRefusedAt() == null) {
-            connectionService.updateConfig(
+            settings.update(
                     scopeId, IntegrationKind.GITLAB, cfg -> ((GitLabConfig) cfg).withWebhooksRefusedAt(Instant.now()));
         }
         // The connection read before the provider calls only spares a write; the attention service decides under lock.
@@ -674,7 +678,7 @@ public class GitLabWebhookService implements GitLabSyncSetup {
         }
         if (failure != config.webhookFailure()) {
             // The provider read runs outside the lifecycle lock. Discard it if the registration changed.
-            connectionService.updateConfig(
+            settings.update(
                     workspaceId,
                     IntegrationKind.GITLAB,
                     current -> config.equals(current) ? config.withWebhookFailure(failure) : current);

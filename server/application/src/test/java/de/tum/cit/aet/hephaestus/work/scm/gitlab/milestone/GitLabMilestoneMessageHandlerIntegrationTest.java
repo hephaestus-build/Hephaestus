@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
@@ -52,7 +52,7 @@ import tools.jackson.databind.ObjectMapper;
 class GitLabMilestoneMessageHandlerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
-    private ConnectionService routeConnectionService;
+    private ConnectionSettings routeSettings;
 
     @Autowired
     private GitLabProjectAdmission routeAdmissionReads;
@@ -317,7 +317,7 @@ class GitLabMilestoneMessageHandlerIntegrationTest extends BaseIntegrationTest {
     private <T> @Nullable T onRoute(Object event, Supplier<@Nullable T> handling) {
         return new GitLabRouteTestFixtures.Deliveries(
                         connections,
-                        routeConnectionService,
+                        routeSettings,
                         routeAdmissionReads,
                         objectMapper,
                         routeTransactions,

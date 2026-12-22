@@ -1,8 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.repository;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.RepositoryIdentityLookup;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNameParser;
@@ -29,7 +28,7 @@ public class GitHubRepositoryIdentityLookup implements RepositoryIdentityLookup,
     static final String CLIENT_ORIGIN = "https://github.com";
 
     private final GitHubGraphQlClientProvider clients;
-    private final ConnectionService connections;
+    private final SourceCredentials connections;
     private final GitHubSyncProperties syncProperties;
 
     @Override
@@ -50,9 +49,7 @@ public class GitHubRepositoryIdentityLookup implements RepositoryIdentityLookup,
                 .findActiveBearerConnection(
                         workspaceId,
                         IntegrationKind.GITHUB,
-                        config -> config instanceof ConnectionConfig.GitHubPatConfig && onClientOrigin(config)
-                                ? CLIENT_ORIGIN
-                                : null)
+                        origin -> CLIENT_ORIGIN.equals(origin) ? CLIENT_ORIGIN : null)
                 .orElse(null);
         if (connection == null || connection.bearer().token().isBlank()) return Optional.empty();
         return resolve(connection.bearer().token(), fullPath, workspaceId);
@@ -84,11 +81,5 @@ public class GitHubRepositoryIdentityLookup implements RepositoryIdentityLookup,
         String reportedPath = repository.getNameWithOwner();
         if (databaseId == null || reportedPath == null) return Optional.empty();
         return Optional.of(new RepositoryIdentity(databaseId.longValue(), reportedPath));
-    }
-
-    private static boolean onClientOrigin(ConnectionConfig config) {
-        return config.sourceOrigin(IntegrationKind.GITHUB)
-                .filter(CLIENT_ORIGIN::equals)
-                .isPresent();
     }
 }

@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
@@ -23,6 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
+import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -126,6 +128,7 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
                 connections,
                 credentials,
                 adapters.getBeanProvider(ProviderResourceAdapter.class),
+                new PublicApiUrls(AuthPropertiesFixture.defaults()),
                 mock(WorkspaceSummaryQuery.class),
                 Clock.systemUTC());
         ReflectionTestUtils.setField(coordination, "entityManager", Objects.requireNonNull(entities));
@@ -232,7 +235,7 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
                 IntegrationKind.GITLAB,
                 ORIGIN,
                 ResourceType.PROJECT_HOOK,
-                GitLabResourceAdapter.projectParent(groupId, projectId),
+                ProviderResourceAdapter.gitLabProjectParent(groupId, projectId),
                 Long.toString(hookId),
                 HASH);
     }
@@ -284,7 +287,7 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
                 IntegrationKind.GITLAB,
                 ORIGIN,
                 ResourceType.REGISTRATION,
-                GitLabResourceAdapter.projectParent(groupId, 8L),
+                ProviderResourceAdapter.gitLabProjectParent(groupId, 8L),
                 MARKER,
                 HASH);
         long repairs = rows.count();
@@ -306,7 +309,7 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
                 IntegrationKind.GITLAB,
                 ORIGIN,
                 ResourceType.REGISTRATION,
-                GitLabResourceAdapter.projectParent(groupId, 8L),
+                ProviderResourceAdapter.gitLabProjectParent(groupId, 8L),
                 MARKER,
                 HASH);
         UUID intent = registrations.beginRegistration(owner.getWorkspace().getId(), owner.getId(), registration);

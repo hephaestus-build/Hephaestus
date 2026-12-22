@@ -9,7 +9,6 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -20,7 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerTok
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService.TransitionRequest;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
 import de.tum.cit.aet.hephaestus.connections.provider.ActiveSyncJobFence;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
@@ -40,7 +39,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -56,7 +54,6 @@ import org.mockito.MockitoAnnotations;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.core.task.SyncTaskExecutor;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.dao.TransientDataAccessResourceException;
@@ -66,7 +63,7 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Tag("unit")
-class ConnectionServiceTest extends BaseUnitTest {
+class ConnectionLifecycleServiceTest extends BaseUnitTest {
 
     @Mock
     private ConnectionRepository connectionRepository;
@@ -88,7 +85,7 @@ class ConnectionServiceTest extends BaseUnitTest {
 
     private final RecordingPrivacyJournal journal = new RecordingPrivacyJournal();
     private CredentialBundleConverter credentialConverter;
-    private ConnectionService service;
+    private ConnectionLifecycle connectionLifecycle;
     private Workspace workspace;
 
     @BeforeEach
@@ -103,23 +100,17 @@ class ConnectionServiceTest extends BaseUnitTest {
         // Provider teardown runs through a TransactionTemplate over this manager; a stub status is
         // enough to let the template execute, and it lets us assert the propagation it asked for.
         lenient().when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        service = new ConnectionService(
+        var resourceRegistrations = mock(ProviderResourceRegistrations.class);
+        connectionLifecycle = new ConnectionLifecycle(
                 connectionRepository,
                 auditRepository,
                 credentialConverter,
                 eventPublisher,
                 activeSyncJobs,
-                new CredentialReader(
-                        connectionRepository,
-                        credentialConverter,
-                        transactionManager,
-                        new SyncTaskExecutor(),
-                        Clock.systemUTC()),
                 mock(SourceProviderNamespaces.class),
                 Clock.fixed(Instant.parse("2026-11-03T12:00:00Z"), ZoneOffset.UTC),
                 resourceRepairs,
-                mock(ProviderResourceRegistrations.class),
-                new ActiveScmConnections(connectionRepository, mock(CredentialReader.class)),
+                resourceRegistrations,
                 journal);
         // Default: the connection is free. Only the disconnect fence ever asks.
         lenient()
@@ -143,7 +134,7 @@ class ConnectionServiceTest extends BaseUnitTest {
     void transition_legalPending_toActive_writesOneAuditRowAndMutatesState() {
         Connection connection = pendingConnection();
 
-        Connection result = service.transition(
+        Connection result = connectionLifecycle.transition(
                 connection,
                 new TransitionRequest(
                         IntegrationState.ACTIVE, "INSTALL_BIND", "GITHUB_WEBHOOK", "actor-1", "corr-1", "linked"));
@@ -164,7 +155,7 @@ class ConnectionServiceTest extends BaseUnitTest {
     void transition_illegalUninstalledToActive_throwsAndWritesNoAuditRowAndKeepsState() {
         Connection connection = connectionInState(IntegrationState.UNINSTALLED);
 
-        assertThatThrownBy(() -> service.transition(
+        assertThatThrownBy(() -> connectionLifecycle.transition(
                         connection,
                         TransitionRequest.byAccount(IntegrationState.ACTIVE, "REVIVE", "ADMIN", 42L, "corr-x", "nope")))
                 .isInstanceOf(IllegalStateException.class)
@@ -186,7 +177,7 @@ class ConnectionServiceTest extends BaseUnitTest {
         when(connectionRepository.findByIdAndWorkspaceId(connection.getId(), workspace.getId()))
                 .thenReturn(Optional.of(connection));
 
-        Connection result = service.transition(
+        Connection result = connectionLifecycle.transition(
                 connection,
                 TransitionRequest.byAccount(
                         IntegrationState.ACTIVE, "OAUTH_COMPLETE", "USER", 42L, "corr-x", "reconnected"));
@@ -208,7 +199,7 @@ class ConnectionServiceTest extends BaseUnitTest {
         when(connectionRepository.findByIdAndWorkspaceId(connection.getId(), workspace.getId()))
                 .thenReturn(Optional.of(connection));
 
-        Connection result = service.transition(
+        Connection result = connectionLifecycle.transition(
                 connection,
                 TransitionRequest.byAccount(IntegrationState.ACTIVE, "OAUTH_COMPLETE", "USER", 42L, "corr-gh", "acme"));
 
@@ -219,7 +210,7 @@ class ConnectionServiceTest extends BaseUnitTest {
     void transition_illegalActiveToPending_throwsAndWritesNoAuditRow() {
         Connection connection = connectionInState(IntegrationState.ACTIVE);
 
-        assertThatThrownBy(() -> service.transition(
+        assertThatThrownBy(() -> connectionLifecycle.transition(
                         connection,
                         TransitionRequest.byAccount(
                                 IntegrationState.PENDING, "REWIND", "ADMIN", 42L, "corr-y", "nope")))
@@ -236,7 +227,7 @@ class ConnectionServiceTest extends BaseUnitTest {
     void transition_sameState_isNoOpReturnsSameInstanceNoAuditRow() {
         Connection connection = connectionInState(IntegrationState.ACTIVE);
 
-        Connection result = service.transition(
+        Connection result = connectionLifecycle.transition(
                 connection,
                 new TransitionRequest(
                         IntegrationState.ACTIVE, "INSTALL_BIND", "GITHUB_WEBHOOK", "actor-1", "corr-1", "again"));
@@ -256,7 +247,7 @@ class ConnectionServiceTest extends BaseUnitTest {
         when(connectionRepository.findByIdAndWorkspaceId(stale.getId(), workspace.getId()))
                 .thenReturn(Optional.of(authoritative));
 
-        assertThatThrownBy(() -> service.transition(
+        assertThatThrownBy(() -> connectionLifecycle.transition(
                         stale,
                         TransitionRequest.byAccount(
                                 IntegrationState.ACTIVE, "REACTIVATE", "ADMIN", 42L, "corr-stale", "stale request")))
@@ -278,7 +269,7 @@ class ConnectionServiceTest extends BaseUnitTest {
         assertThat(connection.getCredentialsEncrypted()).isNotNull();
         assertThat(connection.getCredentialsAlg()).isEqualTo(CredentialBundleConverter.ALGORITHM_TAG);
 
-        Connection result = service.transition(
+        Connection result = connectionLifecycle.transition(
                 connection,
                 new TransitionRequest(
                         IntegrationState.UNINSTALLED, "UNINSTALL", "GITHUB_WEBHOOK", "actor-1", "corr-9", "removed"));
@@ -307,8 +298,8 @@ class ConnectionServiceTest extends BaseUnitTest {
                 new ConnectionConfig.OutlineConfig(
                         "https://outline.example", "subscription-1", "key/route-1", Set.of()));
 
-        service.transition(gitLab, uninstallRequest("gitlab"));
-        service.transition(outline, uninstallRequest("outline"));
+        connectionLifecycle.transition(gitLab, uninstallRequest("gitlab"));
+        connectionLifecycle.transition(outline, uninstallRequest("outline"));
 
         var gitLabConfig = (ConnectionConfig.GitLabConfig) gitLab.getConfig();
         assertThat(gitLabConfig.gitlabWebhookId()).isNull();
@@ -327,7 +318,12 @@ class ConnectionServiceTest extends BaseUnitTest {
         IntegrationRef ref = new IntegrationRef(
                 IntegrationKind.SLACK, workspace.getId(), connection.getInstanceKey(), connection.getId());
 
-        assertThat(service.findReferenced(ref)).contains(connection);
+        var connections = new ConnectionService(
+                connectionRepository,
+                mock(CredentialReader.class),
+                new ActiveScmConnections(connectionRepository, mock(CredentialReader.class)));
+
+        assertThat(connections.findReferenced(ref)).contains(connection);
     }
 
     @Test
@@ -339,7 +335,7 @@ class ConnectionServiceTest extends BaseUnitTest {
         Connection connection = connectionInState(IntegrationState.ACTIVE);
         connection.setCredentials(new BearerToken("ghp-secret", null), credentialConverter);
 
-        service.transition(
+        connectionLifecycle.transition(
                 connection,
                 new TransitionRequest(
                         IntegrationState.UNINSTALLED, "WORKSPACE_PURGED", "SYSTEM", "purge", "corr-p", "gone"));
@@ -352,7 +348,7 @@ class ConnectionServiceTest extends BaseUnitTest {
     @Test
     void disconnectsAStoredFigmaConnectionUnderTheJobFenceWithoutProviderTeardown() {
         var stored = connection(55L, IntegrationKind.FIGMA, new ConnectionConfig.FigmaConfig());
-        service.disconnect(stored, disconnectRequest(), null);
+        connectionLifecycle.disconnect(stored, disconnectRequest(), null);
         assertThat(stored.getState()).isEqualTo(IntegrationState.UNINSTALLED);
         verify(activeSyncJobs).requestCancelForTeardown(workspace.getId(), 55L);
         assertThat(stored.getProviderTeardownRequestedAt()).isNull();
@@ -363,7 +359,7 @@ class ConnectionServiceTest extends BaseUnitTest {
     @ExtendWith(OutputCaptureExtension.class)
     void recoveryRecordsWhyItSkipsAStoredFigmaConnection(CapturedOutput output) {
         var stored = connection(55L, IntegrationKind.FIGMA, new ConnectionConfig.FigmaConfig());
-        var recovery = new RestoredConnectionErasure(connectionRepository, service, List.of());
+        var recovery = new RestoredConnectionErasure(connectionRepository, connectionLifecycle, List.of());
         assertThat(recovery.disconnectAgain(7L, 55L)).isFalse();
         assertThat(output).contains("reason=readerOnly", "kind=FIGMA", "connectionId=55");
         assertThat(stored.getState()).isEqualTo(IntegrationState.ACTIVE);
@@ -372,7 +368,7 @@ class ConnectionServiceTest extends BaseUnitTest {
     @Test
     void refusesToDisconnectAnIntegrationWithAMissingEraseStrategy() {
         var stored = connectionInState(IntegrationState.ACTIVE);
-        assertThatThrownBy(() -> service.disconnect(stored, disconnectRequest(), null))
+        assertThatThrownBy(() -> connectionLifecycle.disconnect(stored, disconnectRequest(), null))
                 .isInstanceOf(ConnectionModeConflictException.class)
                 .hasMessageContaining("turned off on this instance");
         assertThat(stored.getState()).isEqualTo(IntegrationState.ACTIVE);
@@ -386,7 +382,7 @@ class ConnectionServiceTest extends BaseUnitTest {
         IntegrationRef ref = new IntegrationRef(IntegrationKind.GITHUB, workspace.getId(), "100", connection.getId());
         InOrder order = inOrder(connectionRepository, activeSyncJobs, strategy, auditRepository);
 
-        service.disconnect(connection, disconnectRequest(), strategy);
+        connectionLifecycle.disconnect(connection, disconnectRequest(), strategy);
 
         // The fence must read the job state under the row lock, or a job could start in the window
         // between the check and the state write.
@@ -412,7 +408,7 @@ class ConnectionServiceTest extends BaseUnitTest {
         Connection connection = pendingConnection();
         ConnectionStrategy strategy = mock(ConnectionStrategy.class);
 
-        service.disconnect(connection, disconnectRequest(), strategy);
+        connectionLifecycle.disconnect(connection, disconnectRequest(), strategy);
 
         assertThat(connection.getState()).isEqualTo(IntegrationState.UNINSTALLED);
         verify(strategy, never()).eraseLocalData(any());
@@ -428,7 +424,7 @@ class ConnectionServiceTest extends BaseUnitTest {
                 .when(strategy)
                 .eraseLocalData(any());
 
-        assertThatThrownBy(() -> service.disconnect(connection, disconnectRequest(), strategy))
+        assertThatThrownBy(() -> connectionLifecycle.disconnect(connection, disconnectRequest(), strategy))
                 .isInstanceOf(QueryTimeoutException.class);
 
         verify(eventPublisher, never()).publishEvent(any(ProviderTeardownRequested.class));
@@ -444,7 +440,7 @@ class ConnectionServiceTest extends BaseUnitTest {
         ConnectionStrategy strategy = mock(ConnectionStrategy.class);
         var refused = new PreconditionFailedException();
 
-        assertThatThrownBy(() -> service.disconnect(connection, disconnectRequest(), strategy, locked -> {
+        assertThatThrownBy(() -> connectionLifecycle.disconnect(connection, disconnectRequest(), strategy, locked -> {
                     verify(connectionRepository).acquireLifecycleLock(connection.getId(), workspace.getId());
                     throw refused;
                 }))
@@ -464,8 +460,8 @@ class ConnectionServiceTest extends BaseUnitTest {
                 .requireCoordinated(any(), any());
         var refused = new PreconditionFailedException();
 
-        assertThatThrownBy(() ->
-                        service.disconnect(connection, disconnectRequest(), mock(ConnectionStrategy.class), locked -> {
+        assertThatThrownBy(() -> connectionLifecycle.disconnect(
+                        connection, disconnectRequest(), mock(ConnectionStrategy.class), locked -> {
                             throw refused;
                         }))
                 .isSameAs(refused);
@@ -478,7 +474,7 @@ class ConnectionServiceTest extends BaseUnitTest {
                 .thenReturn(Optional.of(99L));
         ConnectionStrategy strategy = mock(ConnectionStrategy.class);
 
-        assertThatThrownBy(() -> service.disconnect(connection, disconnectRequest(), strategy))
+        assertThatThrownBy(() -> connectionLifecycle.disconnect(connection, disconnectRequest(), strategy))
                 .isInstanceOf(ConnectionBusyException.class)
                 .hasMessageContaining("active sync job 99")
                 .hasMessageContaining("Disconnect again");
@@ -495,7 +491,7 @@ class ConnectionServiceTest extends BaseUnitTest {
         // A recorded delivery is found under the lifecycle lock, before any state or erasure write.
         when(auditRepository.containsEvent(55L, 7L, "INSTALL_BIND", "corr-dup")).thenReturn(true);
 
-        Connection result = service.transition(
+        Connection result = connectionLifecycle.transition(
                 connection,
                 new TransitionRequest(
                         IntegrationState.ACTIVE, "INSTALL_BIND", "GITHUB_WEBHOOK", "actor-1", "corr-dup", "linked"));
@@ -509,7 +505,7 @@ class ConnectionServiceTest extends BaseUnitTest {
     void shouldRejectAnUnverifiedReconnectBeforeCancellationOrAuditWrites() {
         var connection = connectionInState(IntegrationState.UNINSTALLED);
         long generation = connection.getLifecycleGeneration();
-        assertThatThrownBy(() -> service.transition(
+        assertThatThrownBy(() -> connectionLifecycle.transition(
                         connection,
                         new TransitionRequest(IntegrationState.ACTIVE, "UNVERIFIED", "SYSTEM", null, "invalid", "no")))
                 .isInstanceOf(IllegalStateException.class);
@@ -525,7 +521,8 @@ class ConnectionServiceTest extends BaseUnitTest {
         var refused = connection.grant();
         connection.setCredentials(null, credentialConverter);
 
-        assertThatThrownBy(() -> service.uninstallFromProvider(connection, uninstallRequest("queued"), refused))
+        assertThatThrownBy(() ->
+                        connectionLifecycle.uninstallFromProvider(connection, uninstallRequest("queued"), refused))
                 .isInstanceOf(OptimisticLockingFailureException.class);
 
         verify(connectionRepository).acquireLifecycleLock(55L, 7L);
@@ -538,7 +535,7 @@ class ConnectionServiceTest extends BaseUnitTest {
         var connection = connectionInState(IntegrationState.ACTIVE);
         when(auditRepository.containsEvent(55L, 7L, "UNINSTALL", "again")).thenReturn(true);
 
-        assertThat(service.uninstallFromProvider(connection, uninstallRequest("again"), connection.grant()))
+        assertThat(connectionLifecycle.uninstallFromProvider(connection, uninstallRequest("again"), connection.grant()))
                 .isEmpty();
 
         assertThat(connection.getState()).isEqualTo(IntegrationState.ACTIVE);
@@ -551,9 +548,11 @@ class ConnectionServiceTest extends BaseUnitTest {
         var refused = connection.grant();
         var request = uninstallRequest("current");
 
-        assertThat(service.uninstallFromProvider(connection, request, refused)).contains(connection);
+        assertThat(connectionLifecycle.uninstallFromProvider(connection, request, refused))
+                .contains(connection);
         assertThat(connection.getState()).isEqualTo(IntegrationState.UNINSTALLED);
-        assertThat(service.uninstallFromProvider(connection, request, refused)).isEmpty();
+        assertThat(connectionLifecycle.uninstallFromProvider(connection, request, refused))
+                .isEmpty();
         verify(connectionRepository).save(any(Connection.class));
     }
 
@@ -573,11 +572,13 @@ class ConnectionServiceTest extends BaseUnitTest {
         var request = uninstallRequest("ended");
 
         var ended = switch (ending) {
-            case TRANSITION -> service.transition(connection, request);
+            case TRANSITION -> connectionLifecycle.transition(connection, request);
             case PROVIDER_REMOVAL ->
-                service.uninstallFromProvider(connection, request, before).orElseThrow();
-            case DISCONNECT -> service.disconnect(connection, request, mock(ConnectionStrategy.class));
-            case ERASURE -> service.disconnectForErasure(connection, request, null);
+                connectionLifecycle
+                        .uninstallFromProvider(connection, request, before)
+                        .orElseThrow();
+            case DISCONNECT -> connectionLifecycle.disconnect(connection, request, mock(ConnectionStrategy.class));
+            case ERASURE -> connectionLifecycle.disconnectForErasure(connection, request, null);
         };
 
         assertThat(ended.getState()).isEqualTo(IntegrationState.UNINSTALLED);
@@ -595,7 +596,8 @@ class ConnectionServiceTest extends BaseUnitTest {
                 .thenReturn(true);
         var request = new TransitionRequest(
                 IntegrationState.UNINSTALLED, "DISCONNECT", "SYSTEM", null, "recorded", "ignored");
-        assertThat(service.disconnect(connection, request, strategy)).isSameAs(connection);
+        assertThat(connectionLifecycle.disconnect(connection, request, strategy))
+                .isSameAs(connection);
         verify(activeSyncJobs, never()).requestCancelForTeardown(anyLong(), anyLong());
         verifyNoInteractions(strategy);
         verify(auditRepository, never()).save(any());
@@ -614,7 +616,7 @@ class ConnectionServiceTest extends BaseUnitTest {
         var connection = connection(71L, kind, config);
         ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
         long generation = connection.getLifecycleGeneration();
-        assertThatThrownBy(() -> service.transition(
+        assertThatThrownBy(() -> connectionLifecycle.transition(
                         connection,
                         new TransitionRequest(
                                 IntegrationState.ACTIVE, "OAUTH_COMPLETE", "SYSTEM", null, "unsupported", "ignored")))
@@ -623,111 +625,6 @@ class ConnectionServiceTest extends BaseUnitTest {
         assertThat(connection.getState()).isEqualTo(IntegrationState.UNINSTALLED);
         verify(auditRepository, never()).save(any());
         verify(connectionRepository, never()).save(any());
-    }
-
-    // Every consumed delivery resolves one subscription by its indexed id without scanning the fleet.
-    @Nested
-    class FindOutlineSubscription {
-
-        /**
-         * A hand-rolled stub, not a Mockito mock: the projections are constructed inside the
-         * argument list of the outer {@code when(...)}, and a nested {@code when()} there trips
-         * {@code UnfinishedStubbingException}.
-         */
-        private ConnectionRepository.OutlineSubscriptionProjection projection(
-                Long workspaceId, @Nullable String route) {
-            return new ConnectionRepository.OutlineSubscriptionProjection() {
-                @Override
-                public Long getWorkspaceId() {
-                    return workspaceId;
-                }
-
-                @Override
-                public String getServerUrl() {
-                    return "https://wiki.example.com";
-                }
-
-                @Override
-                public @Nullable String getRoute() {
-                    return route;
-                }
-            };
-        }
-
-        @Test
-        void resolvesTheMatchingSubscriptionToItsWorkspaceAndRoute() {
-            when(connectionRepository.findOutlineSubscriptionsBySubscriptionId("sub-b"))
-                    .thenReturn(List.of(projection(2L, "key/route-b")));
-
-            var resolved = service.findOutlineSubscription("sub-b");
-
-            assertThat(resolved).isPresent();
-            assertThat(resolved.get().workspaceId()).isEqualTo(2L);
-            assertThat(resolved.get().serverUrl()).isEqualTo("https://wiki.example.com");
-            assertThat(resolved.get().route()).isEqualTo("key/route-b");
-        }
-
-        @Test
-        void resolvesWithASingleIndexedLookupAndNeverEnumeratesTheFleet() {
-            when(connectionRepository.findOutlineSubscriptionsBySubscriptionId("sub-b"))
-                    .thenReturn(List.of(projection(2L, "key/route-b")));
-
-            service.findOutlineSubscription("sub-b");
-
-            verify(connectionRepository, times(1)).findOutlineSubscriptionsBySubscriptionId("sub-b");
-            // Never the 1+N amplifier: fleet enumeration + a per-workspace config fetch.
-            verify(connectionRepository, never()).findWorkspaceIdsByKindAndState(any(), any());
-            verify(connectionRepository, never())
-                    .findFirstByWorkspaceIdAndKindAndStateOrderByCreatedAtDesc(anyLong(), any(), any());
-        }
-
-        @Test
-        void aForgedSubscriptionIdResolvesToNoRoute() {
-            when(connectionRepository.findOutlineSubscriptionsBySubscriptionId("forged"))
-                    .thenReturn(List.of());
-
-            assertThat(service.findOutlineSubscription("forged")).isEmpty();
-        }
-
-        @Test
-        void aDeliveryForWorkspaceANeverSelectsWorkspaceBsRoute() {
-            when(connectionRepository.findOutlineSubscriptionsBySubscriptionId("sub-a"))
-                    .thenReturn(List.of(projection(1L, "key/route-a")));
-            when(connectionRepository.findOutlineSubscriptionsBySubscriptionId("sub-b"))
-                    .thenReturn(List.of(projection(2L, "key/route-b")));
-
-            var a = service.findOutlineSubscription("sub-a").orElseThrow();
-            var b = service.findOutlineSubscription("sub-b").orElseThrow();
-
-            assertThat(a.workspaceId()).isEqualTo(1L);
-            assertThat(a.route()).isEqualTo("key/route-a");
-            assertThat(b.workspaceId()).isEqualTo(2L);
-            assertThat(b.route()).isEqualTo("key/route-b");
-        }
-
-        @Test
-        void failsClosedWhenTwoActiveConnectionsClaimTheSameSubscriptionId() {
-            when(connectionRepository.findOutlineSubscriptionsBySubscriptionId("sub-dup"))
-                    .thenReturn(List.of(projection(1L, "key/route-a"), projection(2L, "key/route-b")));
-
-            assertThat(service.findOutlineSubscription("sub-dup")).isEmpty();
-        }
-
-        @Test
-        void isEmptyWhenTheSubscriptionMatchesButNoRouteIsStored() {
-            when(connectionRepository.findOutlineSubscriptionsBySubscriptionId("sub-a"))
-                    .thenReturn(List.of(projection(1L, null)));
-
-            assertThat(service.findOutlineSubscription("sub-a")).isEmpty();
-        }
-
-        @Test
-        void isEmptyForABlankSubscriptionWithoutTouchingTheDatabase() {
-            assertThat(service.findOutlineSubscription(null)).isEmpty();
-            assertThat(service.findOutlineSubscription("  ")).isEmpty();
-
-            verify(connectionRepository, never()).findOutlineSubscriptionsBySubscriptionId(any());
-        }
     }
 
     /**
@@ -741,7 +638,7 @@ class ConnectionServiceTest extends BaseUnitTest {
         void transitionToActive_publishesActivated() {
             Connection connection = pendingConnection();
 
-            service.transition(
+            connectionLifecycle.transition(
                     connection,
                     new TransitionRequest(
                             IntegrationState.ACTIVE, "INSTALL_BIND", "SYSTEM", "actor-1", "corr-1", "linked"));
@@ -754,7 +651,7 @@ class ConnectionServiceTest extends BaseUnitTest {
         void transitionActiveToUninstalled_publishesDeactivated() {
             Connection connection = connectionInState(IntegrationState.ACTIVE);
 
-            service.transition(
+            connectionLifecycle.transition(
                     connection,
                     TransitionRequest.byAccount(
                             IntegrationState.UNINSTALLED, "UNINSTALL", "ADMIN", 42L, "corr-2", "gone"));
@@ -767,7 +664,7 @@ class ConnectionServiceTest extends BaseUnitTest {
         void sameStateNoOp_publishesNothing() {
             Connection connection = connectionInState(IntegrationState.ACTIVE);
 
-            service.transition(
+            connectionLifecycle.transition(
                     connection,
                     new TransitionRequest(
                             IntegrationState.ACTIVE, "INSTALL_BIND", "SYSTEM", "actor-1", "corr-3", "again"));
@@ -781,7 +678,7 @@ class ConnectionServiceTest extends BaseUnitTest {
             when(auditRepository.containsEvent(55L, 7L, "INSTALL_BIND", "corr-dup"))
                     .thenReturn(true);
 
-            service.transition(
+            connectionLifecycle.transition(
                     connection,
                     new TransitionRequest(
                             IntegrationState.ACTIVE, "INSTALL_BIND", "SYSTEM", "actor-1", "corr-dup", "linked"));
@@ -844,9 +741,10 @@ class ConnectionServiceTest extends BaseUnitTest {
         lenient()
                 .when(connectionRepository.findActive(7L, IntegrationKind.GITHUB))
                 .thenReturn(Optional.of(newer));
-        ReflectionTestUtils.setField(service, "entityManager", mock(EntityManager.class));
+        var replaceToken = new ReplaceToken(connectionRepository, resourceRepairs, credentialConverter, eventPublisher);
+        ReflectionTestUtils.setField(replaceToken, "entityManager", mock(EntityManager.class));
 
-        assertThat(service.rotateBearerToken(7L, named.getKind(), new BearerToken("new", null), named.grant()))
+        assertThat(replaceToken.replace(7L, named.getKind(), new BearerToken("new", null), named.grant()))
                 .isPresent();
 
         assertThat(named.credentials(credentialConverter)).contains(new BearerToken("new", null));
@@ -862,8 +760,11 @@ class ConnectionServiceTest extends BaseUnitTest {
                 new ConnectionConfig.GitHubAppConfig(100L, null, null, Set.of()));
         when(connectionRepository.findActive(7L, IntegrationKind.GITHUB)).thenReturn(Optional.of(app));
 
-        assertThatThrownBy(() ->
-                        service.rotateBearerToken(7L, IntegrationKind.GITHUB, new BearerToken("ghp-new", null), null))
+        var replaceToken = new ReplaceToken(
+                connectionRepository, mock(ProviderResourceRepairs.class), credentialConverter, eventPublisher);
+
+        assertThatThrownBy(
+                        () -> replaceToken.replace(7L, IntegrationKind.GITHUB, new BearerToken("ghp-new", null), null))
                 .isInstanceOf(ConnectionModeConflictException.class)
                 .hasMessageContaining("App installation");
         verify(connectionRepository, never()).save(any());

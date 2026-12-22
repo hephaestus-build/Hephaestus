@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.outline.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
 import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService.OutlineSubscription;
+import de.tum.cit.aet.hephaestus.connections.connection.OutlineSource;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
-import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -48,19 +47,19 @@ public class OutlineWebhookMessageHandler implements IntegrationMessageHandler {
 
     private static final Logger log = LoggerFactory.getLogger(OutlineWebhookMessageHandler.class);
 
-    private final ConnectionService connectionService;
+    private final ConnectionSources sources;
     private final OutlineAccess access;
     private final OutlineDocumentSyncScheduler syncScheduler;
     private final ObjectMapper objectMapper;
     private final OutlineOriginPolicy originPolicy;
 
     public OutlineWebhookMessageHandler(
-            ConnectionService connectionService,
+            ConnectionSources sources,
             OutlineAccess access,
             OutlineDocumentSyncScheduler syncScheduler,
             ObjectMapper objectMapper,
             OutlineOriginPolicy originPolicy) {
-        this.connectionService = connectionService;
+        this.sources = sources;
         this.access = access;
         this.syncScheduler = syncScheduler;
         this.objectMapper = objectMapper;
@@ -75,17 +74,13 @@ public class OutlineWebhookMessageHandler implements IntegrationMessageHandler {
     @Override
     public void onMessage(ProviderEvent stored) {
         Delivery delivery = parse(stored.payload());
-        Optional<OutlineSubscription> subscription =
-                connectionService.findOutlineSubscription(delivery.subscriptionId());
-        String serverUrl = subscription.map(OutlineSubscription::serverUrl).orElse(null);
+        var subscription =
+                sources.findOutlineSubscription(delivery.subscriptionId(), stored.header(ProviderEvent.OUTLINE_ROUTE));
+        String serverUrl = subscription.map(OutlineSource::serverUrl).orElse(null);
         if (serverUrl == null || !originPolicy.allows(serverUrl)) {
             // The subscription was deleted/disconnected between publish and consume. Nothing to
             // refresh; ACK-as-no-op (returning normally) rather than NAK-looping forever.
             log.debug("outline.consumer: no ACTIVE subscription for delivery, skipping");
-            return;
-        }
-        if (!subscription.get().route().equals(stored.header(ProviderEvent.OUTLINE_ROUTE))) {
-            log.warn("outline.consumer: delivery route does not match its subscription, dropping");
             return;
         }
         long workspaceId = subscription.get().workspaceId();

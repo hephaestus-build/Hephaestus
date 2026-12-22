@@ -22,10 +22,10 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAdminService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.connection.IntegrationAttentionService;
+import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineWebhookSubscription;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Re
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookInfo;
+import de.tum.cit.aet.hephaestus.connections.webhook.OutlineDeliveryUrl;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthException;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackResourceAdapter;
@@ -42,11 +43,9 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.outline.lifecycle.OutlineResourceAdapter;
-import de.tum.cit.aet.hephaestus.work.outline.webhook.OutlineWebhookController;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.github.connect.GitHubResourceAdapter;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.connect.GitLabConnectionStrategy;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -95,7 +94,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
             new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create("https://receiver.example.test")));
 
     @Autowired
-    private ConnectionService connectionService;
+    private ReplaceToken replaceToken;
 
     @Autowired
     private ConnectionAdminService connectionAdmin;
@@ -504,7 +503,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         assertThat(current(owner).getAttentionProblem()).isEqualTo(Problem.CREDENTIAL_REVOKED);
 
         var refused = current(owner);
-        assertThat(connectionService.rotateBearerToken(
+        assertThat(replaceToken.replace(
                         workspace,
                         IntegrationKind.GITLAB,
                         new BearerToken("fresh-" + UUID.randomUUID(), null),
@@ -645,6 +644,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 connections,
                 credentials,
                 factory.getBeanProvider(ProviderResourceAdapter.class),
+                URLS,
                 mock(WorkspaceSummaryQuery.class),
                 clock);
         ReflectionTestUtils.setField(coordination, "entityManager", Objects.requireNonNull(entities));
@@ -750,11 +750,8 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         }
 
         String hookUrl(boolean fresh) {
-            return URLS.originUri(
-                            OutlineWebhookController.PATH_PREFIX + "{keyId}/{routeId}",
-                            "key",
-                            fresh ? freshRoute : oldRoute)
-                    .toString();
+            return OutlineDeliveryUrl.of(URLS, "key/" + (fresh ? freshRoute : oldRoute))
+                    .value();
         }
 
         CredentialBundle credential(boolean fresh) {
@@ -765,8 +762,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
             var credential = new BearerToken(token, null);
             String key = Objects.requireNonNull(previous.getInstanceKey());
             return switch (previous.getKind()) {
-                case GITLAB ->
-                    new ConnectInitiation.ReconnectSource(credential, key, GitLabConnectionStrategy::reconnectConfig);
+                case GITLAB -> new ConnectInitiation.ReconnectSource(credential, key);
                 case OUTLINE ->
                     new ConnectInitiation.Install(
                             credential, key, new ConnectionConfig.OutlineConfig(origin(), null, null, Set.of()));
@@ -885,10 +881,8 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                         accept(call.getArgument(2));
                         return terminal;
                     });
-            return new OutlineResourceAdapter(
-                    new StaticListableBeanFactory(Map.of("outline", client))
-                            .getBeanProvider(OutlineWebhookClient.class),
-                    URLS);
+            return new OutlineResourceAdapter(new StaticListableBeanFactory(Map.of("outline", client))
+                    .getBeanProvider(OutlineWebhookClient.class));
         }
 
         private ProviderResourceAdapter slack() {

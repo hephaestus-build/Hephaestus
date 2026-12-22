@@ -140,7 +140,7 @@ class CascadeTableTest extends BaseUnitTest {
 
     /** Each source erasure's context change and the revocation that a change makes. */
     private static final List<String> CONTEXT_CHANGE_PROOFS = List.of(
-            "connections.connection.ConnectionServiceTest#"
+            "connections.connection.ConnectionLifecycleServiceTest#"
                     + "disconnect_erasesUnderTheFenceAndKeepsTheFootprintForTheProviderTeardown",
             "mentor.slack.channel.SlackChannelConsentServiceTest#"
                     + "transitionToRevoked_tellsRunningTurnsTheContextChanged",

@@ -15,8 +15,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SummaryRow;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService.TransitionRequest;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
 import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRegistrations;
@@ -52,7 +52,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
     private ConnectionRepository connectionRepository;
 
     @Mock
-    private ConnectionService connectionService;
+    private ConnectionLifecycle connectionLifecycle;
 
     @Mock
     private WorkspaceSummaryQuery workspaces;
@@ -82,7 +82,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
         credentialConverter = new CredentialBundleConverter("a".repeat(32));
         service = new ConnectionAdminService(
                 connectionRepository,
-                connectionService,
+                connectionLifecycle,
                 workspaces,
                 providerNames,
                 credentialConverter,
@@ -346,7 +346,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
             setId(saved, 99L);
             return saved;
         });
-        when(connectionService.transition(any(Connection.class), any(TransitionRequest.class)))
+        when(connectionLifecycle.transition(any(Connection.class), any(TransitionRequest.class)))
                 .thenAnswer(inv -> {
                     Connection conn = inv.getArgument(0);
                     ConnectionFixtures.reachState(conn, IntegrationState.ACTIVE);
@@ -378,7 +378,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 .contains(new BearerToken("ol-test", null));
 
         ArgumentCaptor<TransitionRequest> req = ArgumentCaptor.forClass(TransitionRequest.class);
-        verify(connectionService).transition(any(Connection.class), req.capture());
+        verify(connectionLifecycle).transition(any(Connection.class), req.capture());
         assertThat(req.getValue().next()).isEqualTo(IntegrationState.ACTIVE);
         assertThat(req.getValue().eventType()).isEqualTo("INITIATE");
         assertThat(req.getValue().actorAccountId()).isEqualTo(42L);
@@ -408,7 +408,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
 
         assertThatThrownBy(() -> service.createInlineConnection(17L, IntegrationKind.FIGMA, install, 42L))
                 .isInstanceOf(IllegalStateException.class);
-        verifyNoInteractions(connectionRepository, repairs, registrations, connectionService);
+        verifyNoInteractions(connectionRepository, repairs, registrations, connectionLifecycle);
     }
 
     @Test
@@ -423,7 +423,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
 
         assertThatThrownBy(() -> service.createInlineConnection(17L, IntegrationKind.GITLAB, install, 42L))
                 .isInstanceOf(IllegalStateException.class);
-        verifyNoInteractions(connectionRepository, repairs, registrations, connectionService);
+        verifyNoInteractions(connectionRepository, repairs, registrations, connectionLifecycle);
     }
 
     @Test
@@ -449,7 +449,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 .when(entityManager)
                 .refresh(previous);
         var token = new BearerToken("fresh", null);
-        var reconnect = new ConnectInitiation.ReconnectSource(token, origin, current -> current);
+        var reconnect = new ConnectInitiation.ReconnectSource(token, origin);
 
         assertThatThrownBy(() -> service.createInlineConnection(17L, IntegrationKind.GITLAB, reconnect, 42L))
                 .isInstanceOf(TransientDataAccessResourceException.class);
@@ -462,7 +462,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
         order.verify(connectionRepository).acquireLifecycleLock(99L, 17L);
         order.verify(entityManager).refresh(previous);
         assertThat(previous.getCredentialsGeneration()).isEqualTo(generation);
-        verifyNoInteractions(registrations, connectionService);
+        verifyNoInteractions(registrations, connectionLifecycle);
     }
 
     private static void setId(Connection c, long id) {

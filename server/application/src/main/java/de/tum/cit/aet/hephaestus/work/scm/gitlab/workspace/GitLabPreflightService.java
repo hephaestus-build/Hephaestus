@@ -5,7 +5,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstan
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.GitLabWorkspaceInstance;
+import de.tum.cit.aet.hephaestus.connections.connection.GitLabInstance;
 import de.tum.cit.aet.hephaestus.connections.provider.RepositoryIdentityLookup.RepositoryIdentity;
 import de.tum.cit.aet.hephaestus.connections.provider.SelectedRepositoryVerifier;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
@@ -67,9 +67,9 @@ public class GitLabPreflightService implements SelectedRepositoryVerifier {
             + "&with_shared=false&simple=true&order_by=path&sort=asc&per_page={perPage}&page={page}";
 
     private final ScmServerEndpointPolicy endpoints;
-    private final GitLabWorkspaceInstance instance;
+    private final GitLabInstance instance;
 
-    public GitLabPreflightService(ScmServerEndpointPolicy endpoints, GitLabWorkspaceInstance instance) {
+    public GitLabPreflightService(ScmServerEndpointPolicy endpoints, GitLabInstance instance) {
         this.endpoints = endpoints;
         this.instance = instance;
     }

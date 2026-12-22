@@ -46,7 +46,7 @@ import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.ScriptedGitLabNotes;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
@@ -268,7 +268,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     ConnectionRepository connections;
 
     @Autowired
-    ConnectionService connectionService;
+    ReplaceToken tokenReplacement;
 
     @Autowired
     WorkspaceRepository workspaces;
@@ -4869,7 +4869,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
     private Prepared prepareForGitLabReadiness() {
         var fixture = fixture(IdentityProviderType.GITLAB, ScriptedGitLabNotes.SERVER);
-        assertThat(connectionService.rotateBearerToken(
+        assertThat(tokenReplacement.replace(
                         fixture.workspace().getId(),
                         IntegrationKind.GITLAB,
                         new BearerToken("test-gitlab-readiness", null),

@@ -19,7 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.Installat
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.SignedState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService.TransitionRequest;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthBrowserBinding;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateProperties;
 import de.tum.cit.aet.hephaestus.connections.outline.ConnectOutlineRequestDTO;
@@ -66,7 +66,7 @@ class ConnectionControllerTest extends BaseUnitTest {
     private ConnectionAdminService admin;
 
     @Mock
-    private ConnectionService connectionService;
+    private ConnectionLifecycle connectionLifecycle;
 
     private FakeStrategy githubStrategy;
     private FakeStrategy gitlabStrategy;
@@ -94,7 +94,7 @@ class ConnectionControllerTest extends BaseUnitTest {
         gitlabStrategy = new FakeStrategy(IntegrationKind.GITLAB);
         controller = new ConnectionController(
                 admin,
-                connectionService,
+                connectionLifecycle,
                 new ConnectionStrategies(List.of(githubStrategy, gitlabStrategy), List.of()),
                 BROWSER_BINDING,
                 PUBLIC_URLS);
@@ -113,7 +113,7 @@ class ConnectionControllerTest extends BaseUnitTest {
         when(provider.hintUrl()).thenReturn(Optional.of("https://gitlab.example.org"));
         var configured = new ConnectionController(
                 admin,
-                connectionService,
+                connectionLifecycle,
                 new ConnectionStrategies(
                         List.of(githubStrategy, gitlabStrategy, new FakeStrategy(IntegrationKind.SLACK)),
                         List.of(provider)),
@@ -163,8 +163,8 @@ class ConnectionControllerTest extends BaseUnitTest {
     @Test
     void shouldAnswerOkWithTheConnectionWhenGitLabReconnects() {
         long workspaceId = 17L;
-        var reconnect = new ConnectInitiation.ReconnectSource(
-                new BearerToken("glpat-fake", null), "https://gitlab.com", config -> config);
+        var reconnect =
+                new ConnectInitiation.ReconnectSource(new BearerToken("glpat-fake", null), "https://gitlab.com");
         gitlabStrategy.nextInitiation = reconnect;
         Connection saved = newConnection(
                 99L, workspaceId, IntegrationKind.GITLAB, reconnect.instanceKey(), IntegrationState.ACTIVE);
@@ -199,7 +199,7 @@ class ConnectionControllerTest extends BaseUnitTest {
                 .thenReturn(new ConnectionAdminService.InlineConnection(saved, true));
         var withOutline = new ConnectionController(
                 admin,
-                connectionService,
+                connectionLifecycle,
                 new ConnectionStrategies(List.of(outline), List.of()),
                 BROWSER_BINDING,
                 PUBLIC_URLS);
@@ -238,7 +238,7 @@ class ConnectionControllerTest extends BaseUnitTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
         ArgumentCaptor<TransitionRequest> req = ArgumentCaptor.forClass(TransitionRequest.class);
-        verify(connectionService).disconnect(same(c), req.capture(), same(githubStrategy), any());
+        verify(connectionLifecycle).disconnect(same(c), req.capture(), same(githubStrategy), any());
         assertThat(req.getValue().next()).isEqualTo(IntegrationState.UNINSTALLED);
         assertThat(req.getValue().eventType()).isEqualTo("DISCONNECT");
         assertThat(req.getValue().actorKind()).isEqualTo("ADMIN");
@@ -252,7 +252,7 @@ class ConnectionControllerTest extends BaseUnitTest {
         controller.disconnectConnection(
                 ctx(42L), 7L, ConnectionSummaryDTO.from(c).etag());
 
-        verify(connectionService).disconnect(same(c), any(), isNull(), any());
+        verify(connectionLifecycle).disconnect(same(c), any(), isNull(), any());
     }
 
     @Test

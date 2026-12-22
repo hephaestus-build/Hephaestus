@@ -24,8 +24,8 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
@@ -149,7 +149,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     private ConnectionRepository connections;
 
     @Autowired
-    private ConnectionService connectionService;
+    private ConnectionLifecycle connectionLifecycle;
 
     @Autowired
     private IdentityRepository publicIdentities;
@@ -1690,9 +1690,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     IntegrationKind.GITHUB,
                     "public-second",
                     new ConnectionConfig.GitHubAppConfig(9303L, workspace.getAccountLogin(), null, Set.of())));
-            connectionService.transition(
+            connectionLifecycle.transition(
                     connection,
-                    new ConnectionService.TransitionRequest(
+                    new ConnectionLifecycle.TransitionRequest(
                             IntegrationState.ACTIVE,
                             "TEST_CONNECTED",
                             "SYSTEM",
@@ -2039,9 +2039,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             retireScmSources();
             var connection =
                     connections.saveAndFlush(new Connection(workspace, kind, "public-" + provider.getType(), config));
-            connectionService.transition(
+            connectionLifecycle.transition(
                     connection,
-                    new ConnectionService.TransitionRequest(
+                    new ConnectionLifecycle.TransitionRequest(
                             IntegrationState.ACTIVE,
                             "TEST_CONNECTED",
                             "SYSTEM",
@@ -4217,9 +4217,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                             IntegrationKind.GITLAB,
                             "activity-gitlab",
                             new ConnectionConfig.GitLabConfig(provider.getServerUrl(), 42L, null, Set.of(), null)));
-                    connectionService.transition(
+                    connectionLifecycle.transition(
                             connection,
-                            new ConnectionService.TransitionRequest(
+                            new ConnectionLifecycle.TransitionRequest(
                                     IntegrationState.ACTIVE,
                                     "TEST_CONNECTED",
                                     "SYSTEM",
@@ -4637,9 +4637,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 IntegrationKind.GITHUB,
                 "activity-open-work",
                 new ConnectionConfig.GitHubAppConfig(9301L, workspace.getAccountLogin(), null, Set.of())));
-        connectionService.transition(
+        connectionLifecycle.transition(
                 connection,
-                new ConnectionService.TransitionRequest(
+                new ConnectionLifecycle.TransitionRequest(
                         IntegrationState.ACTIVE,
                         "TEST_CONNECTED",
                         "SYSTEM",

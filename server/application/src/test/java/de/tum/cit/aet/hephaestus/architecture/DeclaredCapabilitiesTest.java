@@ -8,7 +8,7 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.Capability;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.provider.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
@@ -80,8 +80,8 @@ class DeclaredCapabilitiesTest extends HephaestusArchitectureTest {
         var callers = classes.stream()
                 .filter(type -> Stream.concat(
                                 type.getMethodCallsFromSelf().stream(), type.getMethodReferencesFromSelf().stream())
-                        .anyMatch(access -> access.getTargetOwner().isAssignableTo(ConnectionService.class)
-                                && access.getName().equals("rotateBearerToken")))
+                        .anyMatch(access -> access.getTargetOwner().isAssignableTo(ReplaceToken.class)
+                                && access.getName().equals("replace")))
                 .filter(type -> !A_PERSON_ENTERS_THE_TOKEN.equals(type.getSimpleName()))
                 .toList();
 

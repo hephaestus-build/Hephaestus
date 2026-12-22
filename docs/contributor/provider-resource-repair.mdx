@@ -10,7 +10,7 @@ This repair removes upstream resources. It does not replace that admission check
 
 ## Capture before the lifecycle change commits
 
-`ConnectionService` captures immutable provider targets before it clears credentials or changes state.
+`ConnectionLifecycle` captures immutable provider targets before it clears credentials or changes state.
 `provider_resource_repair` keeps the pseudonymous identity without a workspace or person pointer.
 `connection_provider_repair` holds each workspace's authorization reference and cascades on workspace deletion.
 The [personal-data map](/admin/dsms/personal-data-map#security-retention) owns retention and its legal basis.

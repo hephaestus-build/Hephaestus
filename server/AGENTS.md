@@ -129,7 +129,7 @@ Never write cleanup that another test depends on having run.
   The whole `ApplicationContext` fails to build, naming something else.
   `NativeQueryCommentArchTest` turns that into a named failure.
 - **`EntityManager` is injected as a `@PersistenceContext` field**, not through the constructor
-  (`ConnectionService`, `GitHubUserProcessor`). Everything else is constructor injection through
+  (`ConnectionLifecycle`, `GitHubUserProcessor`). Everything else is constructor injection through
   `@RequiredArgsConstructor`.
 - **Gate a bean of one runtime role on it** (`@ConditionalOnServerRole`, and `@ConditionalOnAgentRuntime` for
   agent jobs). A consumer that must survive its absence takes `ObjectProvider` (`ReviewHealthService`),

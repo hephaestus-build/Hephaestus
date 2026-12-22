@@ -20,8 +20,10 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlInterceptor;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -78,6 +80,12 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private ConnectionService connections;
+
+    @Autowired
+    private ConnectionLifecycle connectionLifecycle;
+
+    @Autowired
+    private ReplaceToken tokenReplacement;
 
     @Autowired
     private ConnectionQueries queries;
@@ -160,7 +168,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                 "Integration credential refused, its sync waits for a reconnect: workspaceId=" + workspace + ",";
         assertThat(output.getOut().split(Pattern.quote(refused), -1)).hasSize(2);
 
-        connections.rotateBearerToken(workspace, IntegrationKind.GITLAB, new BearerToken("replacement", null), null);
+        tokenReplacement.replace(workspace, IntegrationKind.GITLAB, new BearerToken("replacement", null), null);
 
         assertThat(syncTargets.getSyncSession(workspace, IntegrationKind.GITLAB))
                 .isPresent();
@@ -260,7 +268,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(current(connection).getAttentionProblem()).isEqualTo(Problem.CREDENTIAL_EXPIRING);
         assertThat(changes(connection)).hasSize(1);
         assertThat(changes(connection).getFirst().recovered()).isFalse();
-        connections.rotateBearerToken(workspace, IntegrationKind.GITLAB, new BearerToken("replacement", null), null);
+        tokenReplacement.replace(workspace, IntegrationKind.GITLAB, new BearerToken("replacement", null), null);
         assertThat(current(connection).getAttentionProblem()).isNull();
         assertThat(changes(connection)).hasSize(1);
         assertThat(current(connection).getAttentionRevision())
@@ -296,7 +304,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .block();
         assertThat(current(connection).getAttentionProblem()).isNull();
         health.observe(workspace, "refused", true);
-        connections.rotateBearerToken(workspace, IntegrationKind.GITLAB, new BearerToken("replacement", null), null);
+        tokenReplacement.replace(workspace, IntegrationKind.GITLAB, new BearerToken("replacement", null), null);
         health.observe(workspace, "refused", true);
         assertThat(current(connection).getAttentionProblem()).isNull();
         assertThat(syncState.describe(connection.toRef(), connection.getId()).vendorHealthDegraded())
@@ -418,8 +426,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                                 workspace))
                         .isEqualTo(connection.getId());
             });
-            connections.rotateBearerToken(
-                    workspace, IntegrationKind.GITLAB, new BearerToken("replacement", null), null);
+            tokenReplacement.replace(workspace, IntegrationKind.GITLAB, new BearerToken("replacement", null), null);
             return new GitLabTokenRotationClient.TokenInfo(
                     1, 93L, LocalDate.now(ZoneOffset.UTC).plusDays(90));
         });
@@ -445,8 +452,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
         when(rotation.rotateToken(forWorkspace(workspace), any())).thenAnswer(invocation -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive())
                     .isFalse();
-            connections.rotateBearerToken(
-                    workspace, IntegrationKind.GITLAB, new BearerToken("replacement", null), null);
+            tokenReplacement.replace(workspace, IntegrationKind.GITLAB, new BearerToken("replacement", null), null);
             return new GitLabTokenRotationClient.RotatedToken(
                     "stale-rotated-secret", LocalDate.now(ZoneOffset.UTC).plusDays(90));
         });
@@ -502,26 +508,25 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .thenReturn(new GitLabTokenRotationClient.TokenInfo(
                         1, 93L, LocalDate.now(ZoneOffset.UTC).plusDays(1)));
         when(rotation.rotateToken(forWorkspace(workspace), any())).thenAnswer(invocation -> {
-            var disconnected = connections.transition(
+            var disconnected = connectionLifecycle.transition(
                     current(connection),
-                    new ConnectionService.TransitionRequest(
+                    new ConnectionLifecycle.TransitionRequest(
                             IntegrationState.UNINSTALLED,
                             "DISCONNECT",
                             "SYSTEM",
                             null,
                             UUID.randomUUID().toString(),
                             "Disconnected"));
-            connections.transition(
+            connectionLifecycle.transition(
                     disconnected,
-                    new ConnectionService.TransitionRequest(
+                    new ConnectionLifecycle.TransitionRequest(
                             IntegrationState.ACTIVE,
                             "INITIATE",
                             "SYSTEM",
                             null,
                             UUID.randomUUID().toString(),
                             "Connected again"));
-            connections.rotateBearerToken(
-                    workspace, IntegrationKind.GITLAB, new BearerToken("reconnected", null), null);
+            tokenReplacement.replace(workspace, IntegrationKind.GITLAB, new BearerToken("reconnected", null), null);
             return new GitLabTokenRotationClient.RotatedToken(
                     "stale-rotated-secret", LocalDate.now(ZoneOffset.UTC).plusDays(90));
         });
@@ -636,7 +641,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                 IntegrationKind.GITLAB,
                 stored.getLifecycleGeneration(),
                 stored.getCredentialsGeneration() - 1);
-        assertThat(connections.rotateBearerToken(
+        assertThat(tokenReplacement.replace(
                         workspace, IntegrationKind.GITLAB, new BearerToken("late-result", null), stale))
                 .isEmpty();
         assertThat(connections
@@ -693,7 +698,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
                 new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, null, Set.of(), null));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connection = repository.save(connection);
-        connections.rotateBearerToken(workspace.getId(), IntegrationKind.GITLAB, new BearerToken(token, null), null);
+        tokenReplacement.replace(workspace.getId(), IntegrationKind.GITLAB, new BearerToken(token, null), null);
         return connection;
     }
 

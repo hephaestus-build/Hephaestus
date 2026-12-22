@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.api;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -62,5 +63,10 @@ public interface ConnectionQueries {
     }
 
     /** An active connection can lack a comparable origin. It grants no repository access in that case. */
-    record ActiveSource(long connectionId, @Nullable String instanceKey, Optional<String> origin) {}
+    record ActiveSource(long connectionId, @Nullable String instanceKey, Optional<String> serverUrl) {
+        /** Compare origins without losing the exact server address used for delivery. */
+        public Optional<String> origin() {
+            return serverUrl.flatMap(ScmOrigin::of);
+        }
+    }
 }
