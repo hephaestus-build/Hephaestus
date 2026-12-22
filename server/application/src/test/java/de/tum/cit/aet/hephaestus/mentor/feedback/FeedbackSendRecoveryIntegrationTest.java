@@ -212,9 +212,76 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         assertThat(blockedLanes()).isEqualTo(1);
     }
 
+    /**
+     * Marks withhold both notes from the first post. Removing the first mark queues a post with a new key. Removing the
+     * second one while that post waits restores the note with its earlier key, and that post writes both notes.
+     */
+    @Test
+    void shouldHoldTheLaneWhileANoteWithAnEarlierKeyIsUnknown() {
+        long workspaceId = workspace.getId();
+        prepareTwoNotes();
+        var first = children().get(1).getId();
+        var second = restoredNote();
+        jdbc.update(
+                "UPDATE feedback_copy SET state = 'WITHHELD', stop_reason = 'RESULT_MARKED_INCORRECT'"
+                        + " WHERE workspace_id = ? AND id IN (?, ?)",
+                workspaceId,
+                first,
+                second);
+        sender.send(workspaceId, feedbackId);
+        jdbc.update(
+                "UPDATE feedback_copy SET state = 'PLANNED', stop_reason = NULL WHERE workspace_id = ? AND id = ?",
+                workspaceId,
+                first);
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            sendQueue.queueForMarkRestoration(
+                    feedback.lockByIdAndWorkspaceId(feedbackId, workspaceId).orElseThrow(),
+                    FeedbackSendAction.POST,
+                    TARGET);
+            assertThat(copies.restoreUnsent(workspaceId, feedbackId)).isOne();
+        });
+        var owner = claimSend(feedbackId);
+        assertThat(owner.fence()
+                        .beginWrite(() ->
+                                transactions.fence(workspaceId, feedbackId, owner, List.of(first, second), List.of())))
+                .isTrue();
+        storeReceipt(owner, first);
+
+        loseLastLease(owner);
+
+        assertThat(resolution(owner.id())).isNull();
+        queueLaterWrite();
+        assertThat(blockedLanes()).isEqualTo(1);
+
+        provider.physical.put(second, "Name the failure in the test.");
+        store.recheck(workspaceId, feedbackId, developerId);
+        sender.send(workspaceId, feedbackId);
+
+        assertThat(resolution(owner.id())).isEqualTo("FOUND");
+        assertThat(blockedLanes()).isZero();
+    }
+
     /** The second note, which a mark withheld from the first write and its removal restored. */
     private UUID restoredNote() {
         return FeedbackIds.copy(feedbackId, FeedbackCopyKind.LINE_NOTE, 2);
+    }
+
+    /** Prepares a feedback with a summary and two notes, and queues its first post. */
+    private void prepareTwoNotes() {
+        UUID second = restoredNote();
+        var base = draft(true);
+        var planned = new ArrayList<>(base.copies());
+        planned.add(new FeedbackCopyInput(
+                second,
+                FeedbackCopyKind.LINE_NOTE,
+                2,
+                "Name the failure in the test.",
+                "src/B.java",
+                3,
+                4,
+                CitationSide.NEW,
+                second.toString()));
+        store.prepareAll(workspace.getId(), reviewId, List.of(copiesOf(base, planned)));
     }
 
     /** The send that a recheck queued to reconcile {@code uncertain}. */
@@ -238,19 +305,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 target.item(), new IntegrationRef(kind, workspaceId, "https://example.test"), target.version());
         sender = newSender();
         UUID withheld = restoredNote();
-        var base = draft(true);
-        var planned = new ArrayList<>(base.copies());
-        planned.add(new FeedbackCopyInput(
-                withheld,
-                FeedbackCopyKind.LINE_NOTE,
-                2,
-                "Name the failure in the test.",
-                "src/B.java",
-                3,
-                4,
-                CitationSide.NEW,
-                withheld.toString()));
-        store.prepareAll(workspaceId, reviewId, List.of(copiesOf(base, planned)));
+        prepareTwoNotes();
         // A mark on the second note's result withholds it before the first write.
         jdbc.update(
                 "UPDATE feedback_copy SET state = 'WITHHELD', stop_reason = 'RESULT_MARKED_INCORRECT'"
