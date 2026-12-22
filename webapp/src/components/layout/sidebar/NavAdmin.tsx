@@ -205,7 +205,8 @@ export function NavAdmin({
 								<Link
 									to="/w/$workspaceSlug/admin/integrations"
 									params={{ workspaceSlug }}
-									activeOptions={{ exact: true }}
+									// Failed events has no entry of its own, so this link also matches that page.
+									activeOptions={{ exact: !onIntegrationsOverview }}
 								/>
 							}
 						>

@@ -32,6 +32,7 @@ Each step is idempotent, so a restart with the same manifest is safe.
 After the last step, the journal holds each replayed fact, so a later restart replays nothing.
 
 After the facts, the restricted-identity sweep removes what the restored data holds again for erased people: GitHub or GitLab profiles, memberships and item links.
+If a person's erasure is not complete, the memberships, item links and item text can stay for that erasure.
 
 These conditions stop startup before the first step:
 
@@ -436,13 +437,18 @@ What each fact does:
 - A settled-replies fact changes no data. It is the evidence that each reply that it names is deleted or resolved.
 - An identity of a provider that the restored database does not have is skipped and counted as `identities.skipped`.
   The restore has no data under it.
-- An erasure that stopped with `STORE_ERASURE_FAILED` or `SELECTION_INCOMPLETE` first finds the person's data again, as Resume does.
+- An erasure that stopped with `STORE_ERASURE_FAILED`, `SELECTION_INCOMPLETE` or `OPEN_WRITES_NOT_ENDED` first finds the person's data again, as Resume does.
   Data that matched the person after the erasure started is then erased too.
   That search can find a copy outside Hephaestus that the erasure did not list.
   Then the erasure waits for an administrator to remove it.
   It keeps its hold, startup continues, and the completion record counts it as `erasures.waiting_for_administrator`.
   For an identity that no restored account links, a found copy stops startup unless the fact resolves the copies.
 - An erasure that the restored database left unfinished finishes before start.
+  If it had not found the person's data again after its start, it does this first.
+  An erasure that an earlier release started does this too, also if it had started its stores.
+  It does not wait for open writes, because nothing else writes during the recovery.
+  It can then find a copy outside Hephaestus that no administrator confirmed.
+  In that case, it waits for an administrator, unless the fact resolves the copies.
   One that no fact names and that still does not finish keeps its hold, and startup continues.
   The completion record counts it as `erasures.unfinished`.
   Resolve it on the person data requests page, as [Person data requests](./person-data-requests) describes.

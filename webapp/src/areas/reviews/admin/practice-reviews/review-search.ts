@@ -203,7 +203,7 @@ export function onePracticeQuery(search: {
 	return hasText(search.selectedPractice) ? search.selectedPractice : oneValue(search.practiceSlug);
 }
 
-function scopeQuery(search: Partial<ScopeSource>) {
+export function scopeQuery(search: Partial<ScopeSource>) {
 	return {
 		...dateWindowQuery(search),
 		reviewId: search.reviewId,

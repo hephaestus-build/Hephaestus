@@ -142,6 +142,7 @@ describe("commandList", () => {
 			"instance-ai-models",
 			"instance-ai-usage",
 			"instance-audit-log",
+			"instance-failed-events",
 			"instance-settings",
 		]);
 		expect(linkOf(commands, "users")).toStrictEqual({

@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
 import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationSandboxCopies;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.PersonalSpaceFixtures;
@@ -347,6 +348,7 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(Objects.requireNonNull(jdbc.queryForObject(
                         "SELECT selections_json FROM person_data_request WHERE id=?", String.class, request.getId())))
                 .doesNotContain(copy.id().toString());
+        ErasureFixtures.pastTheOpenWrites(jdbc, request.getId());
         claims.failDelete = true;
 
         service.run(request.getId());
@@ -405,6 +407,7 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                 "UPDATE person_data_request SET selections_json=(%s)::text WHERE id=?"
                         .formatted(withoutSandboxes.formatted(ConversationEntryRepository.COPIES_PERSON_DATA_STORE)),
                 request.getId());
+        ErasureFixtures.pastTheOpenWrites(jdbc, request.getId());
 
         online.run(request.getId());
 

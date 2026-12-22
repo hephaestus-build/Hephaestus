@@ -30720,6 +30720,7 @@ components:
       enum:
       - SLACK_REPLY_DELETION
       - MENTOR_RETRACT
+      - OPEN_WRITES
     PersonalAiModel:
       type: object
       description: "A model of the instance, as personal conversations can use it"

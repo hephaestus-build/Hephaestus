@@ -1,8 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.sync;
 
 import com.slack.api.model.Message;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackLiveMessage;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
@@ -77,7 +76,7 @@ public class SlackChannelHistorySyncService {
     private final SlackThreadRepository threadRepository;
     private final SlackMessageService slackMessageService;
     private final SlackIngestService ingestService;
-    private final ConnectionService connectionService;
+    private final SlackBindings bindings;
     private final SlackHistoryReconciler reconciler;
     private final SlackSyncProperties properties;
     private final Clock clock;
@@ -87,7 +86,7 @@ public class SlackChannelHistorySyncService {
             SlackThreadRepository threadRepository,
             SlackMessageService slackMessageService,
             SlackIngestService ingestService,
-            ConnectionService connectionService,
+            SlackBindings bindings,
             SlackHistoryReconciler reconciler,
             SlackSyncProperties properties,
             Clock clock) {
@@ -95,7 +94,7 @@ public class SlackChannelHistorySyncService {
         this.threadRepository = threadRepository;
         this.slackMessageService = slackMessageService;
         this.ingestService = ingestService;
-        this.connectionService = connectionService;
+        this.bindings = bindings;
         this.reconciler = reconciler;
         this.properties = properties;
         this.clock = clock;
@@ -119,15 +118,16 @@ public class SlackChannelHistorySyncService {
      * and safe to fire repeatedly: {@code lastHistorySyncedTs} is the floor and {@link SlackSyncBudget} the
      * pacing, exactly as on the nightly path, so a kick with nothing to fetch makes zero API calls.
      *
-     * <p>Not cancellable — no job owns it (it is fired and forgotten off the admin request thread), and it is
-     * bounded to one channel.
+     * <p>A disconnect deletes the channel's row, so a read that was queued before it finds no channel, also when the
+     * same channel is registered again.
      */
-    public WorkspaceSyncSummary syncChannel(long workspaceId, String slackChannelId) {
-        return sync(workspaceId, () -> false, slackChannelId);
+    public WorkspaceSyncSummary syncChannel(long workspaceId, long channelRowId, BooleanSupplier cancelled) {
+        return sync(workspaceId, cancelled, channelRowId);
     }
 
-    private WorkspaceSyncSummary sync(
-            long workspaceId, BooleanSupplier cancelled, @Nullable String onlySlackChannelId) {
+    private WorkspaceSyncSummary sync(long workspaceId, BooleanSupplier cancelled, @Nullable Long channelRowId) {
+        var teamId = bindings.findActiveTeamId(workspaceId).filter(team -> !team.isBlank());
+        if (teamId.isEmpty()) return WorkspaceSyncSummary.notConnected();
         SlackSyncBudget historyBudget =
                 new SlackSyncBudget(properties.historyRequestBudget(), properties.historyRequestInterval());
         SlackSyncBudget repliesBudget =
@@ -136,7 +136,8 @@ public class SlackChannelHistorySyncService {
         String retentionFloor = SlackTs.ofInstant(now.minus(Duration.ofDays(retentionWindowDays(workspaceId))));
         List<SlackMonitoredChannel> channels =
                 monitoredChannelRepository.findForHistorySync(workspaceId, ConsentState.ACTIVE).stream()
-                        .filter(c -> onlySlackChannelId == null || onlySlackChannelId.equals(c.getSlackChannelId()))
+                        .filter(c -> teamId.get().equals(c.getSlackTeamId()))
+                        .filter(c -> channelRowId == null || channelRowId.equals(c.getId()))
                         .toList();
 
         int synced = 0;
@@ -186,7 +187,7 @@ public class SlackChannelHistorySyncService {
         }
         // The pass over older messages runs last and only at night: a consent kick stays bounded to its channel's
         // window.
-        if (onlySlackChannelId == null && !cancelled.getAsBoolean()) {
+        if (channelRowId == null && !cancelled.getAsBoolean()) {
             failed += reconciler.reconcileOlder(
                     workspaceId,
                     channels.stream()
@@ -263,7 +264,7 @@ public class SlackChannelHistorySyncService {
             // Re-check consent before every request: a channel revoked mid-sync must stop consuming budget, and its
             // just-erased history must not be re-fetched.
             ConsentState state = monitoredChannelRepository
-                    .findConsentState(workspaceId, channelId)
+                    .findConsentState(workspaceId, channel.getSlackTeamId(), channelId)
                     .orElse(null);
             if (state != ConsentState.ACTIVE) {
                 return null;
@@ -280,6 +281,7 @@ public class SlackChannelHistorySyncService {
             }
             HistoryPage page = slackMessageService.fetchHistoryPage(
                     workspaceId, channelId, floor, latest, cursor, properties.historyPageLimit());
+            if (cancelled.getAsBoolean()) return null;
             for (Message message : page.messages()) {
                 returned.put(message.getTs(), message);
                 Routed routed = routeThroughIngest(channel, message, members);
@@ -471,6 +473,7 @@ public class SlackChannelHistorySyncService {
                     floor,
                     cursor,
                     properties.historyPageLimit());
+            if (cancelled.getAsBoolean()) return new ReplySync(ingested, false, leftChannel);
             for (Message reply : page.messages()) {
                 if (parent.getTs().equals(reply.getTs())) {
                     continue; // Slack includes the parent in conversations.replies
@@ -487,10 +490,7 @@ public class SlackChannelHistorySyncService {
     private record ReplySync(long ingested, boolean complete, boolean leftChannel) {}
 
     private int retentionWindowDays(long workspaceId) {
-        int configured = connectionService
-                .findSlackConfig(workspaceId)
-                .map(ConnectionConfig.SlackConfig::retentionDaysOrDefault)
-                .orElse(ConnectionConfig.SlackConfig.DEFAULT_RETENTION_DAYS);
+        int configured = bindings.retentionDays(workspaceId);
         return Math.min(configured, SlackRetentionSweeper.MAX_RETENTION_DAYS);
     }
 
