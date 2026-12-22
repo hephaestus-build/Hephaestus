@@ -108,8 +108,8 @@ function AppointOwnerForm({
 			<DialogHeader>
 				<DialogTitle>Appoint an owner of {workspace.displayName}</DialogTitle>
 				<DialogDescription>
-					This workspace has no owner. Choose a current member. The owner can delete the workspace
-					and change the role of anyone in it.
+					This workspace has no active owner. Choose a current member. The owner can delete the
+					workspace and change the role of anyone in it.
 				</DialogDescription>
 			</DialogHeader>
 

@@ -27,9 +27,19 @@ const suspendedWorkspace: AdminWorkspaceView = {
 	accountLogin: "ase/ios",
 	providerType: "GITLAB",
 	hasOwner: true,
-	// An instance admin cannot open a suspended workspace's member list, so 1 to 4 members are withheld.
+	// 1 to 4 members are withheld: the admin cannot see who they are in a workspace that is suspended.
 	memberCount: undefined,
 	createdAt: new Date("2026-03-01T00:00:00Z"),
+};
+
+const closedWorkspace: AdminWorkspaceView = {
+	...suspendedWorkspace,
+	id: 5,
+	workspaceSlug: "spring-school",
+	displayName: "Spring School",
+	accountLogin: "spring-school",
+	providerType: "GITHUB",
+	closingAt: new Date("2026-06-01T00:00:00Z"),
 };
 
 const deletedWorkspace: AdminWorkspaceView = {
@@ -99,9 +109,9 @@ export const WithheldMemberCount = meta.story({
 });
 
 /**
- * An account deletion removed the last owner of an active workspace. The page counts it, marks it, and
- * offers the appointment of an owner. A suspended workspace without an owner is marked but offers no
- * appointment, since its members cannot be read until one of its admins resumes it.
+ * An account deletion removed the last owner of an active and of a closed workspace. The page counts
+ * them, marks them, and offers the appointment of an owner. A suspended workspace that is not closed is
+ * marked but offers no appointment, since one of its admins can resume it first.
  */
 export const WithoutOwner = meta.story({
 	args: {
@@ -116,22 +126,36 @@ export const WithoutOwner = meta.story({
 				hasOwner: false,
 			},
 			{ ...suspendedWorkspace, hasOwner: false },
+			{ ...closedWorkspace, hasOwner: false },
 			deletedWorkspace,
 		],
 	},
 	play: async ({ args, canvas, userEvent }) => {
-		await expect(canvas.getByText("1 workspace has no owner")).toBeVisible();
-		await expect(canvas.getAllByText("No owner")).toHaveLength(2);
+		await expect(canvas.getByText("2 workspaces have no active owner")).toBeVisible();
+		await expect(canvas.getAllByText("No active owner")).toHaveLength(3);
 		await expect(
 			canvas.queryByRole("button", { name: "Appoint owner of Intro Course" }),
 		).not.toBeInTheDocument();
 		await expect(
 			canvas.queryByRole("button", { name: "Appoint owner of AET" }),
 		).not.toBeInTheDocument();
+		await expect(
+			canvas.getByRole("button", { name: "Appoint owner of Spring School" }),
+		).toBeEnabled();
 		await userEvent.click(canvas.getByRole("button", { name: "Appoint owner of Lab" }));
 		await expect(args.onAppointOwner).toHaveBeenCalledWith(
 			expect.objectContaining({ workspaceSlug: "lab" }),
 		);
+	},
+});
+
+/** Someone uninstalled the GitHub App, so the workspace says that it is closed and not only suspended. */
+export const Closed = meta.story({
+	args: { workspaces: [closedWorkspace] },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Closed")).toBeVisible();
+		await expect(canvas.queryByText("Suspended")).not.toBeInTheDocument();
+		await expect(canvas.queryByRole("button")).not.toBeInTheDocument();
 	},
 });
 
