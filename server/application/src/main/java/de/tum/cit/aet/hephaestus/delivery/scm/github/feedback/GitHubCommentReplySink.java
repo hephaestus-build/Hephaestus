@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.github.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.OutboundEgressGateway;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGateway;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ReplyRead;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;

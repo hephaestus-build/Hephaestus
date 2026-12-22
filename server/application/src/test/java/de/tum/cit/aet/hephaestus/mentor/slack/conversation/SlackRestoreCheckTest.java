@@ -12,7 +12,6 @@ import static org.mockito.Mockito.when;
 
 import com.slack.api.model.Message;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
@@ -21,6 +20,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.Kind;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.SlackKind;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.SlackPayload;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;

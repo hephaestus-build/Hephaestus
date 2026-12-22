@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.thread;
 
-import de.tum.cit.aet.hephaestus.connections.api.FeedbackNotSentException;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackNotSentException;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadResolutionWriter;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolver;

@@ -9,12 +9,12 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 import com.tngtech.archunit.lang.ArchRule;
 import de.tum.cit.aet.hephaestus.connections.api.EgressExempt;
-import de.tum.cit.aet.hephaestus.connections.api.OutboundEgressGateway;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabTokenRotationClient;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGateway;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
@@ -147,7 +147,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .that()
                 .areAnnotatedWith(EgressExempt.class)
                 .should()
-                .resideInAnyPackage("..work.scm.github.app..", "..mentor.slack.connect..")
+                .resideInAnyPackage("[..work.scm.github.app..|de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback..]", "..mentor.slack.connect..")
                 .orShould()
                 .haveFullyQualifiedName(GitLabWebhookClient.class.getName())
                 .orShould()

@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.api;
+package de.tum.cit.aet.hephaestus.delivery.egress;
 
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;

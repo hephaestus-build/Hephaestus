@@ -35,6 +35,7 @@
             "agentruns::spi",
             "agentruns::stage-telemetry",
             "connections::api",
+            "delivery::api",
             "connections::provider",
             "delivery::action",
             "delivery::spi",

@@ -1,5 +1,7 @@
-package de.tum.cit.aet.hephaestus.connections.egress;
+package de.tum.cit.aet.hephaestus.delivery.egress;
 
+import de.tum.cit.aet.hephaestus.connections.egress.RestoreBarrierQuery;
+import de.tum.cit.aet.hephaestus.connections.egress.SilentModeQuery;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;

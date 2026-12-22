@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.egress;
+package de.tum.cit.aet.hephaestus.delivery.egress;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;

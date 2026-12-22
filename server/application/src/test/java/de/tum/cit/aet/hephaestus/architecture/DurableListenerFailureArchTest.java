@@ -144,11 +144,11 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                     new Escape(
                             Set.of(
                                     "connections.api.CredentialUnreadableException",
-                                    "connections.api.FeedbackDeliveryException",
+                                    "delivery.spi.FeedbackDeliveryException",
                                     "work.scm.domain.workdir.GitRepositoryManager$GitOperationException",
                                     "work.scm.domain.common.exception.InstallationNotFoundException",
                                     "work.scm.domain.common.exception.InstallationSuspendedException",
-                                    "connections.egress.OutboundEgressSuppressedException",
+                                    "delivery.egress.OutboundEgressSuppressedException",
                                     "work.scm.domain.workdir.GitRepositoryManager$RepositoryFetchException",
                                     "reviews.review.ReviewRequestRefused"),
                             "#5196: the reply or the requested review cannot proceed")),
@@ -166,8 +166,8 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     "mentor.conversation.turn.exception.ConversationRefusedException",
                                     "platform.errors.EntityNotFoundException",
                                     "platform.errors.JournalPendingException",
-                                    "connections.egress.OutboundEgressSuppressedException",
-                                    "connections.api.FeedbackDeliveryException"),
+                                    "delivery.egress.OutboundEgressSuppressedException",
+                                    "delivery.spi.FeedbackDeliveryException"),
                             "#5196: the privacy journal is not ready, or the confirmation cannot be sent; the"
                                     + " try-with-resources of the copy fence passes these on")));
 

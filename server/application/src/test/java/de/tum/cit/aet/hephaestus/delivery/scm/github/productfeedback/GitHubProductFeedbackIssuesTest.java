@@ -1,15 +1,15 @@
-package de.tum.cit.aet.hephaestus.work.scm.github.app.productfeedback;
+package de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
+import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues.Repository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.InstallationSuspendedException;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssues;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssues.Repository;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;

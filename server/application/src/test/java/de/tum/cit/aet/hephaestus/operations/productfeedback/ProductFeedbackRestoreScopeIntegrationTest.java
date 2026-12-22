@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssues;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;

@@ -1,21 +1,21 @@
-package de.tum.cit.aet.hephaestus.work.scm.github.app.productfeedback;
+package de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback;
 
-import static de.tum.cit.aet.hephaestus.work.scm.github.app.productfeedback.GitHubProductFeedbackApi.array;
-import static de.tum.cit.aet.hephaestus.work.scm.github.app.productfeedback.GitHubProductFeedbackApi.body;
-import static de.tum.cit.aet.hephaestus.work.scm.github.app.productfeedback.GitHubProductFeedbackApi.bool;
-import static de.tum.cit.aet.hephaestus.work.scm.github.app.productfeedback.GitHubProductFeedbackApi.incomplete;
-import static de.tum.cit.aet.hephaestus.work.scm.github.app.productfeedback.GitHubProductFeedbackApi.nullableText;
-import static de.tum.cit.aet.hephaestus.work.scm.github.app.productfeedback.GitHubProductFeedbackApi.number;
-import static de.tum.cit.aet.hephaestus.work.scm.github.app.productfeedback.GitHubProductFeedbackApi.text;
+import static de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackApi.array;
+import static de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackApi.body;
+import static de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackApi.bool;
+import static de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackApi.incomplete;
+import static de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackApi.nullableText;
+import static de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackApi.number;
+import static de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackApi.text;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.GITHUB_API_BASE_URL;
 
 import de.tum.cit.aet.hephaestus.connections.api.EgressExempt;
 import de.tum.cit.aet.hephaestus.connections.api.EgressExemption;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssueUpdates;
+import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssueUpdates;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssues;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.util.ArrayList;

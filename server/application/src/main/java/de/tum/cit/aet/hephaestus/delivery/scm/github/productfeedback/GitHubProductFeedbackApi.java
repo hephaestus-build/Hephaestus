@@ -1,12 +1,12 @@
-package de.tum.cit.aet.hephaestus.work.scm.github.app.productfeedback;
+package de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback;
 
 import de.tum.cit.aet.hephaestus.connections.api.EgressExempt;
 import de.tum.cit.aet.hephaestus.connections.api.EgressExemption;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues.Held;
+import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues.Refused;
+import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues.Unknown;
 import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssues.Held;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssues.Refused;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssues.Unknown;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ScmApiVersion;
 import java.net.URI;
 import java.time.DateTimeException;

@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.api;
+package de.tum.cit.aet.hephaestus.delivery.spi;
 
 /** A writer's reason for stopping this attempt. It says nothing about an earlier attempt's visibility. */
 public enum CopyNotSentReason {

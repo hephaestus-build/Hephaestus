@@ -25,7 +25,7 @@
             "platform::tenancy",
             "platform::time",
             "platform::web",
-            "work::scm-spi",
+            "delivery::scm-spi",
             "workspaces::context",
             "workspaces::event",
             "workspaces::operator-statement",

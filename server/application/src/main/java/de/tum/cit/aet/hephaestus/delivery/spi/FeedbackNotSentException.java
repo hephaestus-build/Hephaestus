@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.api;
+package de.tum.cit.aet.hephaestus.delivery.spi;
 
 import java.io.Serial;
 
