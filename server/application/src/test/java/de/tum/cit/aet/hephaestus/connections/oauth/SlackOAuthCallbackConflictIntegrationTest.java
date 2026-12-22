@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenCheck;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthClient.OAuthV2Access;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthException;
@@ -220,7 +220,7 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
                 .isEqualTo(new ConnectionConfig.SlackConfig(
                         team,
                         "U-BOT",
-                        ProviderResourceAdapter.slackTokenFingerprint("xoxb-test"),
+                        SlackTokenCheck.fingerprint("xoxb-test"),
                         "Intro Course",
                         90,
                         Set.of("messages")));
@@ -287,12 +287,7 @@ class SlackOAuthCallbackConflictIntegrationTest extends AbstractWorkspaceIntegra
 
         assertThat(revived.getConfig())
                 .isEqualTo(new ConnectionConfig.SlackConfig(
-                        team,
-                        "U-BOT",
-                        ProviderResourceAdapter.slackTokenFingerprint("xoxb-test"),
-                        "Intro Course",
-                        null,
-                        Set.of()));
+                        team, "U-BOT", SlackTokenCheck.fingerprint("xoxb-test"), "Intro Course", null, Set.of()));
     }
 
     @Test

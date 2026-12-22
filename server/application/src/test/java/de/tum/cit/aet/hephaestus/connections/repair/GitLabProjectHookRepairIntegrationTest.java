@@ -128,7 +128,7 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
                 connections,
                 credentials,
                 adapters.getBeanProvider(ProviderResourceAdapter.class),
-                new PublicApiUrls(AuthPropertiesFixture.defaults()),
+                HeldResourcesFixture.ofEachKind(new PublicApiUrls(AuthPropertiesFixture.defaults())),
                 mock(WorkspaceSummaryQuery.class),
                 Clock.systemUTC());
         ReflectionTestUtils.setField(coordination, "entityManager", Objects.requireNonNull(entities));
@@ -234,7 +234,7 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
                 IntegrationKind.GITLAB,
                 ORIGIN,
                 ResourceType.PROJECT_HOOK,
-                ProviderResourceAdapter.gitLabProjectParent(groupId, projectId),
+                groupId + "/" + projectId,
                 Long.toString(hookId),
                 HASH);
     }
@@ -282,13 +282,8 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRegisterNoHookWhileAMigrationRuns() throws Exception {
         Connection owner = owner(Map.of(7L, 40L));
-        Resource registration = new Resource(
-                IntegrationKind.GITLAB,
-                ORIGIN,
-                ResourceType.REGISTRATION,
-                ProviderResourceAdapter.gitLabProjectParent(groupId, 8L),
-                MARKER,
-                HASH);
+        Resource registration =
+                new Resource(IntegrationKind.GITLAB, ORIGIN, ResourceType.REGISTRATION, groupId + "/8", MARKER, HASH);
         long repairs = rows.count();
 
         try (var _ = RunningMigration.start(dataSource)) {
@@ -304,13 +299,8 @@ class GitLabProjectHookRepairIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheHooksAnActiveConnectionHoldsWhenARegistrationIsSuperseded() {
         Connection owner = owner(Map.of(7L, 40L));
-        Resource registration = new Resource(
-                IntegrationKind.GITLAB,
-                ORIGIN,
-                ResourceType.REGISTRATION,
-                ProviderResourceAdapter.gitLabProjectParent(groupId, 8L),
-                MARKER,
-                HASH);
+        Resource registration =
+                new Resource(IntegrationKind.GITLAB, ORIGIN, ResourceType.REGISTRATION, groupId + "/8", MARKER, HASH);
         UUID intent = registrations.beginRegistration(owner.getWorkspaceId(), owner.getId(), registration);
         created.add(intent);
         gitlab.computeIfAbsent(8L, ignored -> new ConcurrentHashMap<>()).put(51L, URL);

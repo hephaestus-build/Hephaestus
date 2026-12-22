@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.AccountType;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.InstallationData;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenCheck;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackConnectionStrategy;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthException;
@@ -194,7 +195,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
 
     @Test
     void shouldPersistTheReturnedIdentityBeforeAuthTestCanFailAndFenceTheUncertainOutcome() {
-        String fingerprint = ProviderResourceAdapter.slackTokenFingerprint(token);
+        String fingerprint = SlackTokenCheck.fingerprint(token);
         when(client.botIdentity(token)).thenAnswer(call -> {
             assertThat(jdbc.queryForObject(
                             "SELECT observed_token_fingerprint FROM provider_resource_repair WHERE id = ?",
@@ -232,11 +233,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
         assertThat(references.findByWorkspaceIdAndConnection_Id(workspace.getId(), owner.getId()))
                 .isEmpty();
         assertThat(rows.hasUnresolvedSlackExchange(
-                        ResourceType.OAUTH_EXCHANGE,
-                        team,
-                        "U-BOT",
-                        ProviderResourceAdapter.slackTokenFingerprint(token),
-                        null))
+                        ResourceType.OAUTH_EXCHANGE, team, "U-BOT", SlackTokenCheck.fingerprint(token), null))
                 .isFalse();
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM provider_resource_repair WHERE kind = 'SLACK' AND resource_type = 'BOT_USER' AND parent_id = ?",
@@ -252,7 +249,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
         var heldConfig = new ConnectionConfig.SlackConfig(
                 team,
                 legacyMetadata ? null : "U-BOT",
-                legacyMetadata ? null : ProviderResourceAdapter.slackTokenFingerprint(token),
+                legacyMetadata ? null : SlackTokenCheck.fingerprint(token),
                 "Team",
                 null,
                 Set.of());
@@ -300,7 +297,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
         Connection active = callbacks.completeConnection(freshHolder, next, actorAccountId);
         assertThat(active.getState()).isEqualTo(IntegrationState.ACTIVE);
         assertThat(((ConnectionConfig.SlackConfig) active.getConfig()).botTokenFingerprint())
-                .isEqualTo(ProviderResourceAdapter.slackTokenFingerprint(replacement));
+                .isEqualTo(SlackTokenCheck.fingerprint(replacement));
         assertThat(rows.existsById(firstId)).isTrue();
         assertThat(rows.existsById(Objects.requireNonNull(next.exchangeAttemptId())))
                 .isFalse();
@@ -581,11 +578,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
         assertThat(rows.findById(attempt).orElseThrow().getState())
                 .isEqualTo(ProviderResourceRepair.State.AWAITING_CONFIRMATION);
         assertThat(rows.hasUnresolvedSlackExchange(
-                        ResourceType.OAUTH_EXCHANGE,
-                        team,
-                        "U-BOT",
-                        ProviderResourceAdapter.slackTokenFingerprint(token),
-                        null))
+                        ResourceType.OAUTH_EXCHANGE, team, "U-BOT", SlackTokenCheck.fingerprint(token), null))
                 .isTrue();
         verify(client, never()).revokeStrict(anyString());
         assertThat(connections.findById(owner.getId()).orElseThrow().getState())
@@ -594,7 +587,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
 
     @Test
     void shouldKeepThePersistedFingerprintAcrossRestartAndCredentialKeyRotation() {
-        String fingerprint = ProviderResourceAdapter.slackTokenFingerprint(token);
+        String fingerprint = SlackTokenCheck.fingerprint(token);
         UUID attempt = exchanges.begin(target());
         exchanges.observed(attempt, team, "U-BOT", fingerprint);
         var firstProcess = new CredentialBundleConverter("a".repeat(32));
@@ -611,7 +604,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
         assertThat(decrypted)
                 .isInstanceOfSatisfying(
                         BearerToken.class,
-                        bearer -> assertThat(ProviderResourceAdapter.slackTokenFingerprint(bearer.token()))
+                        bearer -> assertThat(SlackTokenCheck.fingerprint(bearer.token()))
                                 .isEqualTo(fingerprint));
         persisted.setCredentials(decrypted, restarted);
         connections.saveAndFlush(persisted);
@@ -621,7 +614,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
         assertThat(afterRotation)
                 .isInstanceOfSatisfying(
                         BearerToken.class,
-                        bearer -> assertThat(ProviderResourceAdapter.slackTokenFingerprint(bearer.token()))
+                        bearer -> assertThat(SlackTokenCheck.fingerprint(bearer.token()))
                                 .isEqualTo(fingerprint));
         assertThat(jdbc.queryForObject(
                         "SELECT observed_token_fingerprint FROM provider_resource_repair WHERE id = ?",
@@ -633,7 +626,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
 
     @Test
     void shouldUseTheMatchingTokenWhenTheFirstSurvivingOwnerHasAlreadyRotatedItsCredential() {
-        String fingerprint = ProviderResourceAdapter.slackTokenFingerprint(token);
+        String fingerprint = SlackTokenCheck.fingerprint(token);
         UUID repairId = Objects.requireNonNull(new TransactionTemplate(manager).execute(status -> {
             owner.bindInstanceKey(team);
             ConnectionFixtures.reachState(owner, IntegrationState.UNINSTALLED);
@@ -660,7 +653,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
                 Connection connection = ordered.get(index).getConnection();
                 String value = index == 0 ? token + "-rotated" : token;
                 connection.setConfig(new ConnectionConfig.SlackConfig(
-                        team, "U-BOT", ProviderResourceAdapter.slackTokenFingerprint(value), "Team", null, Set.of()));
+                        team, "U-BOT", SlackTokenCheck.fingerprint(value), "Team", null, Set.of()));
                 connection.setCredentials(new BearerToken(value, null), converter);
             }
             return row.getId();

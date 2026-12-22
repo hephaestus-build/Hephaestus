@@ -28,7 +28,7 @@ public class GitLabResourceAdapter implements ProviderResourceAdapter {
         return IntegrationKind.GITLAB;
     }
 
-    /** The project of a parent that {@link ProviderResourceAdapter#gitLabProjectParent} wrote, or empty for a group parent. */
+    /** The project of a parent that {@link GitLabHeldResources#projectParent} wrote, or empty for a group parent. */
     private static Optional<Long> projectOf(String parentId) {
         int slash = parentId.indexOf('/');
         return slash < 0 ? Optional.empty() : Optional.of(Long.parseLong(parentId.substring(slash + 1)));

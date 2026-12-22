@@ -488,7 +488,7 @@ public class GitLabWebhookService implements GitLabSyncSetup {
                         IntegrationKind.GITLAB,
                         origin,
                         ResourceType.REGISTRATION,
-                        ProviderResourceAdapter.gitLabProjectParent(groupId, projectId),
+                        GitLabHeldResources.projectParent(groupId, projectId),
                         marker,
                         ownershipHash));
         if (matching.isEmpty()) {
@@ -533,7 +533,7 @@ public class GitLabWebhookService implements GitLabSyncSetup {
                         IntegrationKind.GITLAB,
                         origin,
                         ResourceType.PROJECT_HOOK,
-                        ProviderResourceAdapter.gitLabProjectParent(config.gitlabGroupId(), hook.projectId()),
+                        GitLabHeldResources.projectParent(config.gitlabGroupId(), hook.projectId()),
                         Long.toString(hook.hookId()),
                         config.webhookOwnershipHash()))
                 .toList();

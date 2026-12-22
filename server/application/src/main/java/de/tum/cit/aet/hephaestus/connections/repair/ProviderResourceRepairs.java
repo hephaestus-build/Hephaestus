@@ -14,17 +14,20 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
-import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
@@ -43,7 +46,7 @@ public class ProviderResourceRepairs {
     private final ConnectionRepository connections;
     private final CredentialReader credentials;
     private final ObjectProvider<ProviderResourceAdapter> adapters;
-    private final PublicApiUrls urls;
+    private final Map<IntegrationKind, HeldResources> held;
     private final WorkspaceSummaryQuery workspaces;
     private final Clock clock;
 
@@ -56,7 +59,7 @@ public class ProviderResourceRepairs {
             ConnectionRepository connections,
             CredentialReader credentials,
             ObjectProvider<ProviderResourceAdapter> adapters,
-            PublicApiUrls urls,
+            List<HeldResources> held,
             WorkspaceSummaryQuery workspaces,
             Clock clock) {
         this.repairs = repairs;
@@ -64,9 +67,19 @@ public class ProviderResourceRepairs {
         this.connections = connections;
         this.credentials = credentials;
         this.adapters = adapters;
-        this.urls = urls;
         this.workspaces = workspaces;
         this.clock = clock;
+        this.held = held.stream().collect(Collectors.toUnmodifiableMap(HeldResources::kind, Function.identity()));
+        // The start fails, because a removal without an answer could reach what a live connection uses.
+        Set<IntegrationKind> unanswered = EnumSet.allOf(IntegrationKind.class);
+        unanswered.removeAll(this.held.keySet());
+        if (!unanswered.isEmpty())
+            throw new IllegalStateException(
+                    "No bean says what these connections hold at their provider: " + unanswered);
+    }
+
+    HeldResources held(IntegrationKind kind) {
+        return Objects.requireNonNull(held.get(kind));
     }
 
     public List<Resource> resources(
@@ -79,7 +92,7 @@ public class ProviderResourceRepairs {
             @Nullable String instanceKey,
             ConnectionConfig config,
             @Nullable CredentialBundle credential) {
-        return HeldProviderResources.of(kind, instanceKey, config, credential, urls).stream()
+        return held(kind).of(instanceKey, config, credential).stream()
                 .sorted(Comparator.comparing(Resource::identity))
                 .toList();
     }
@@ -133,7 +146,7 @@ public class ProviderResourceRepairs {
             ConnectionConfig config,
             @Nullable CredentialBundle credential,
             @Nullable UUID exchangeAttempt) {
-        List<Resource> targets = adoptionIdentities(resources(target.kind(), target.instanceKey(), config, credential));
+        List<Resource> targets = withLessExact(resources(target.kind(), target.instanceKey(), config, credential));
         lockIdentities(targets);
         // A removal that its connection requested before its resources were captured has no repair row yet.
         boolean uncapturedRemoval =
@@ -208,31 +221,10 @@ public class ProviderResourceRepairs {
                 .toList();
     }
 
-    private static List<Resource> adoptionIdentities(List<Resource> resources) {
+    private List<Resource> withLessExact(List<Resource> resources) {
         var identities = new ArrayList<>(resources);
-        for (Resource resource : resources) {
-            if (resource.kind() == IntegrationKind.GITHUB
-                    && resource.type() == ProviderResourceAdapter.ResourceType.INSTALLATION
-                    && !"*".equals(resource.parentId())) {
-                identities.add(new Resource(
-                        resource.kind(), resource.origin(), resource.type(), "*", resource.resourceId(), null));
-            }
-            if (resource.kind() != IntegrationKind.SLACK) continue;
-            if (resource.type() == ProviderResourceAdapter.ResourceType.BOT_USER
-                    && !"*".equals(resource.resourceId())) {
-                identities.add(new Resource(
-                        resource.kind(), resource.origin(), resource.type(), resource.parentId(), "*", null));
-            } else if (resource.type() == ProviderResourceAdapter.ResourceType.BOT_TOKEN
-                    && resource.parentId().contains("/")) {
-                identities.add(new Resource(
-                        resource.kind(),
-                        resource.origin(),
-                        resource.type(),
-                        resource.parentId().substring(0, resource.parentId().indexOf('/')) + "/*",
-                        resource.resourceId(),
-                        null));
-            }
-        }
+        for (Resource resource : resources)
+            identities.addAll(held(resource.kind()).lessExact(resource));
         return identities;
     }
 
@@ -265,35 +257,14 @@ public class ProviderResourceRepairs {
             }
             targets.add(attempt.resource());
         }
-        lockIdentities(adoptionIdentities(targets));
+        lockIdentities(withLessExact(targets));
         checkAdoption(ConnectionTarget.of(owner.toRef()), next, credential, exchangeAttempt);
     }
 
-    static boolean overlaps(Resource owned, Resource target) {
-        if (owned.identity().equals(target.identity())) return true;
-        if (owned.kind() == IntegrationKind.GITHUB
-                && target.kind() == owned.kind()
-                && owned.type() == ProviderResourceAdapter.ResourceType.INSTALLATION
-                && target.type() == owned.type()
-                && owned.origin().equals(target.origin())
-                && owned.resourceId().equals(target.resourceId())
-                && ("*".equals(owned.parentId()) || "*".equals(target.parentId()))) return true;
-        if (owned.kind() != IntegrationKind.SLACK
-                || target.kind() != IntegrationKind.SLACK
-                || !owned.origin().equals(target.origin())) return false;
-        if (owned.type() == ProviderResourceAdapter.ResourceType.BOT_USER
-                && target.type() == ProviderResourceAdapter.ResourceType.BOT_TOKEN
-                && target.parentId().startsWith(owned.parentId() + "/")
-                && ("*".equals(owned.resourceId())
-                        || target.parentId().endsWith("/*")
-                        || target.parentId().equals(owned.parentId() + "/" + owned.resourceId()))) return true;
-        if (owned.type() == ProviderResourceAdapter.ResourceType.BOT_USER && target.type() == owned.type()) {
-            return owned.parentId().equals(target.parentId())
-                    && ("*".equals(owned.resourceId()) || "*".equals(target.resourceId()));
-        }
-        return owned.type() == ProviderResourceAdapter.ResourceType.BOT_TOKEN
-                && target.type() == owned.type()
-                && owned.resourceId().equals(target.resourceId());
+    /** Whether a removal of {@code target} can take {@code owned} away. */
+    boolean overlaps(Resource owned, Resource target) {
+        return owned.identity().equals(target.identity())
+                || (owned.kind() == target.kind() && held(owned.kind()).overlaps(owned, target));
     }
 
     public boolean replacementInUse(ConnectionProviderRepairRepository.OwnerRow owner, Resource old) {

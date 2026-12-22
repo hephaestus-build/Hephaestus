@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.outline;
 
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineWebhookSubscription;
-import de.tum.cit.aet.hephaestus.connections.webhook.OutlineDeliveryUrl;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;

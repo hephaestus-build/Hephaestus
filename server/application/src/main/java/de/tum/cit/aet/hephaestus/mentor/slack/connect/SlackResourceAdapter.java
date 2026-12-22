@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenCheck;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.function.BooleanSupplier;
 import org.jspecify.annotations.Nullable;
@@ -29,7 +30,7 @@ public class SlackResourceAdapter implements ProviderResourceAdapter {
         // The bot-user guard is not itself a separately revocable provider resource.
         if (resource.type() == ResourceType.BOT_USER) return Removal.ADMIN_CONFIRMATION;
         if (!(credential instanceof BearerToken bearer)
-                || !resource.resourceId().equals(ProviderResourceAdapter.slackTokenFingerprint(bearer.token())))
+                || !resource.resourceId().equals(SlackTokenCheck.fingerprint(bearer.token())))
             return Removal.NEEDS_AUTHORIZATION;
         SlackOAuthClient client = oauth.getIfAvailable();
         if (client == null) return Removal.NEEDS_AUTHORIZATION;

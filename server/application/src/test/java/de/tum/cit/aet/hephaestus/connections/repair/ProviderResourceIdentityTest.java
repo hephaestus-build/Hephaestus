@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
 import java.time.Instant;
@@ -14,14 +13,6 @@ import org.junit.jupiter.api.Test;
 
 @Tag("unit")
 class ProviderResourceIdentityTest {
-    @Test
-    void tokenFingerprintHasNoCredentialEncryptionKeyDependency() {
-        assertThat(ProviderResourceAdapter.slackTokenFingerprint("test-token"))
-                .isEqualTo(ProviderResourceAdapter.fingerprint("hephaestus/slack-bot-token/v1test-token"))
-                .hasSize(64)
-                .isNotEqualTo(ProviderResourceAdapter.fingerprint("test-token"));
-    }
-
     @Test
     void anUpstreamIdCannotCollideAcrossOriginsParentsOrResourceKinds() {
         var base = resource("https://provider.example.test", "group-one", "same-id", ResourceType.GROUP_HOOK);

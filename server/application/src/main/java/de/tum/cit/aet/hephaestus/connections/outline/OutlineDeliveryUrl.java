@@ -1,10 +1,8 @@
-package de.tum.cit.aet.hephaestus.connections.webhook;
+package de.tum.cit.aet.hephaestus.connections.outline;
 
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
-import org.springframework.modulith.NamedInterface;
 
 /** The address that an Outline subscription posts to. Its URL proves that a subscription belongs to this server. */
-@NamedInterface(name = "api", propagate = false)
 public record OutlineDeliveryUrl(String value) {
     public static final String PATH = "/webhooks/outline/{keyId}/{routeId}";
 

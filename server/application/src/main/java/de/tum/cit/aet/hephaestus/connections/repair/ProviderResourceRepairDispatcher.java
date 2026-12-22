@@ -1,17 +1,13 @@
 package de.tum.cit.aet.hephaestus.connections.repair;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionCredentialsReplacedEvent;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.metrics.ConnectionMetrics;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Removal;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.EntityManager;
@@ -20,6 +16,7 @@ import java.time.Clock;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.jspecify.annotations.Nullable;
@@ -151,35 +148,17 @@ public class ProviderResourceRepairDispatcher {
     }
 
     private @Nullable CredentialBundle removalCredential(Resource target, List<ConnectionProviderRepair> owners) {
-        if (target.kind() == IntegrationKind.GITHUB || target.type() == ResourceType.BOT_USER) return null;
-        for (var reference : owners) {
-            var owner = reference.getConnection();
-            var config = owner.getConfig();
-            boolean matches = switch (config) {
-                case ConnectionConfig.GitLabConfig gitlab ->
-                    ScmOrigin.of(gitlab.serverUrl())
-                                    .filter(target.origin()::equals)
-                                    .isPresent()
-                            && (gitlab.gitlabGroupId().toString().equals(target.parentId())
-                                    || target.parentId().startsWith(gitlab.gitlabGroupId() + "/"));
-                case ConnectionConfig.OutlineConfig outline ->
-                    ScmOrigin.of(outline.serverUrl())
-                            .filter(target.origin()::equals)
-                            .isPresent();
-                case ConnectionConfig.SlackConfig slack ->
-                    slack.botTokenFingerprint() == null
-                            || slack.botTokenFingerprint().equals(target.resourceId());
-                default -> false;
-            };
-            if (!matches) continue;
-            CredentialBundle candidate = coordination.retainedCredential(owner);
-            if (target.type() == ResourceType.BOT_TOKEN
-                    && (!(candidate instanceof BearerToken bearer)
-                            || !ProviderResourceAdapter.slackTokenFingerprint(bearer.token())
-                                    .equals(target.resourceId()))) continue;
-            if (candidate != null) return candidate;
-        }
-        return null;
+        return owners.stream()
+                .map(ConnectionProviderRepair::getConnection)
+                .flatMap(owner -> coordination
+                        .held(target.kind())
+                        .removalCredential(
+                                target,
+                                owner.getConfig(),
+                                () -> Optional.ofNullable(coordination.retainedCredential(owner)))
+                        .stream())
+                .findFirst()
+                .orElse(null);
     }
 
     private boolean permitDispatch(UUID id, Attempt attempt) {

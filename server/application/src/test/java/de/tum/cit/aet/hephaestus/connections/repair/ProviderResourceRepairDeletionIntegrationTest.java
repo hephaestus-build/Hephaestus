@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenCheck;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
@@ -119,7 +120,7 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
                 connections,
                 credentials,
                 beans.getBeanProvider(ProviderResourceAdapter.class),
-                new PublicApiUrls(AuthPropertiesFixture.defaults()),
+                HeldResourcesFixture.ofEachKind(new PublicApiUrls(AuthPropertiesFixture.defaults())),
                 mock(WorkspaceSummaryQuery.class),
                 clock);
         ReflectionTestUtils.setField(repairs, "entityManager", Objects.requireNonNull(entities));
@@ -546,7 +547,7 @@ class ProviderResourceRepairDeletionIntegrationTest extends AbstractWorkspaceInt
         UUID seed = pending();
         var source = references.findByRepair_Id(seed).getFirst();
         Workspace workspace = workspaces.findById(source.getWorkspaceId()).orElseThrow();
-        String fingerprint = ProviderResourceAdapter.slackTokenFingerprint("test-token-" + seed);
+        String fingerprint = SlackTokenCheck.fingerprint("test-token-" + seed);
         long connectionId = Objects.requireNonNull(transactions.execute(status -> {
             String team = "T-" + seed;
             var owner = new Connection(

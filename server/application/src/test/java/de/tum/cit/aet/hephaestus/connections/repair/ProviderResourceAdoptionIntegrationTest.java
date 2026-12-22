@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverte
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.connection.IntegrationAttentionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineDeliveryUrl;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineWebhookSubscription;
@@ -39,7 +40,7 @@ import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubResourceAdapte
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient.WebhookInfo;
-import de.tum.cit.aet.hephaestus.connections.webhook.OutlineDeliveryUrl;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenCheck;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthException;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackResourceAdapter;
@@ -635,7 +636,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 connections,
                 credentials,
                 factory.getBeanProvider(ProviderResourceAdapter.class),
-                URLS,
+                HeldResourcesFixture.ofEachKind(URLS),
                 mock(WorkspaceSummaryQuery.class),
                 clock);
         ReflectionTestUtils.setField(coordination, "entityManager", Objects.requireNonNull(entities));
@@ -776,7 +777,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                     new ConnectionConfig.SlackConfig(
                             team(),
                             fresh && !sameBot ? freshBot() : oldBot(),
-                            ProviderResourceAdapter.slackTokenFingerprint(fresh ? freshRemoteKey() : oldRemoteKey()),
+                            SlackTokenCheck.fingerprint(fresh ? freshRemoteKey() : oldRemoteKey()),
                             "Team",
                             null,
                             Set.of());

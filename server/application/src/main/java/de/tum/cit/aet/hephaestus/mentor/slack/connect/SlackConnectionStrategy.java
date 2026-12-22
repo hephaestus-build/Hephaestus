@@ -9,7 +9,8 @@ import de.tum.cit.aet.hephaestus.connections.api.RedirectConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.api.SignedState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenCheck;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthClient.OAuthV2Access;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackWorkspaceContentEraser;
@@ -136,7 +137,7 @@ public class SlackConnectionStrategy implements RedirectConnectionStrategy {
                 exchangeRepairs.uncertain(attempt);
                 return new ConnectFinalization.Failed("The Slack OAuth response has no access_token.");
             }
-            String fingerprint = ProviderResourceAdapter.slackTokenFingerprint(response.accessToken());
+            String fingerprint = SlackTokenCheck.fingerprint(response.accessToken());
             exchangeRepairs.observed(attempt, response.team().id(), response.botUserId(), fingerprint);
             if (response.expiresIn() != null || response.refreshToken() != null) {
                 exchangeRepairs.discard(attempt);
@@ -195,16 +196,7 @@ public class SlackConnectionStrategy implements RedirectConnectionStrategy {
     /** Slack knows nothing of the workspace's retention or streams. They stay while the connection keeps its team. */
     @Override
     public ConnectionConfig reauthorized(ConnectionConfig current, ConnectionConfig verified) {
-        var held = (ConnectionConfig.SlackConfig) current;
-        var fresh = (ConnectionConfig.SlackConfig) verified;
-        if (fresh.teamId() == null || !fresh.teamId().equals(held.teamId())) return fresh;
-        return new ConnectionConfig.SlackConfig(
-                fresh.teamId(),
-                fresh.botUserId(),
-                fresh.botTokenFingerprint(),
-                fresh.teamName(),
-                held.retentionDays(),
-                held.enabledStreams());
+        return SlackBindings.keepingSettings(current, verified);
     }
 
     /** The Slack page of the workspace shows the outcome. */

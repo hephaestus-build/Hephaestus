@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.repair;
 
-import static de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs.overlaps;
-
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
@@ -326,6 +324,6 @@ public class ProviderResourceRegistrations {
         return connections.findAllByKindAndState(target.kind(), IntegrationState.ACTIVE).stream()
                 .filter(owner -> !Objects.equals(owner.getId(), removingId))
                 .flatMap(owner -> coordination.resources(owner.toRef(), owner.getConfig(), null).stream())
-                .anyMatch(owned -> overlaps(owned, target));
+                .anyMatch(owned -> coordination.overlaps(owned, target));
     }
 }

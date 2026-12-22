@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig.GitHubAppConfig;
@@ -23,9 +23,9 @@ import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenCheck;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.persistence.EntityManager;
@@ -57,8 +57,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 class ProviderResourcePairsTest extends BaseUnitTest {
     private static final Instant NOW = Instant.parse("2026-12-22T00:00:00Z");
     private static final String TOKEN = "xoxb-stored";
-    private static final String PRINT = ProviderResourceAdapter.slackTokenFingerprint(TOKEN);
-    private static final String OTHER_PRINT = ProviderResourceAdapter.slackTokenFingerprint("xoxb-other");
+    private static final String PRINT = SlackTokenCheck.fingerprint(TOKEN);
+    private static final String OTHER_PRINT = SlackTokenCheck.fingerprint("xoxb-other");
 
     private static final Map<String, Resource> RESOURCES = resources();
 
@@ -112,7 +112,7 @@ class ProviderResourcePairsTest extends BaseUnitTest {
                 mock(ConnectionRepository.class),
                 credentials,
                 adapters.getBeanProvider(ProviderResourceAdapter.class),
-                new PublicApiUrls(AuthPropertiesFixture.defaults()),
+                HeldResourcesFixture.ofEachKind(new PublicApiUrls(AuthPropertiesFixture.defaults())),
                 mock(WorkspaceSummaryQuery.class),
                 Clock.fixed(NOW, ZoneOffset.UTC));
         ReflectionTestUtils.setField(created, "entityManager", mock(EntityManager.class));
@@ -125,7 +125,7 @@ class ProviderResourcePairsTest extends BaseUnitTest {
         var expected = new ArrayList<String>();
         RESOURCES.forEach((owned, ownedResource) -> RESOURCES.forEach((target, targetResource) -> {
             String pair = owned + " holds " + target;
-            if (ProviderResourceRepairs.overlaps(ownedResource, targetResource)) found.add(pair);
+            if (coordination.overlaps(ownedResource, targetResource)) found.add(pair);
             if (owned.equals(target) || SAME.getOrDefault(owned, Set.of()).contains(target)) expected.add(pair);
         }));
         assertThat(found).containsExactlyElementsOf(expected);
@@ -142,7 +142,7 @@ class ProviderResourcePairsTest extends BaseUnitTest {
         var taken = new ArrayList<String>();
         when(rows.lockIdentity(anyString())).thenAnswer(call -> taken.add(call.getArgument(0)));
 
-        coordination.requireAdoptable(new IntegrationRef(kind, 7L, instanceKey), config, credential);
+        coordination.requireAdoptable(new ConnectionTarget(kind, 7L, instanceKey, null), config, credential);
 
         assertThat(taken)
                 .containsExactlyInAnyOrderElementsOf(
@@ -244,9 +244,7 @@ class ProviderResourcePairsTest extends BaseUnitTest {
         var row = new ProviderResourceRepair(resource, NOW);
         when(rows.maintenanceBarrierLifted()).thenReturn(true);
         when(rows.findById(any())).thenReturn(Optional.of(row));
-        var workspace = new Workspace();
-        workspace.setId(7L);
-        var owner = new Connection(workspace, resource.kind(), null, config);
+        var owner = new Connection(7L, resource.kind(), null, config);
         var reference = mock(ConnectionProviderRepair.class);
         lenient().when(reference.getConnection()).thenReturn(owner);
         when(references.findByRepair_Id(any())).thenReturn(List.of(reference));

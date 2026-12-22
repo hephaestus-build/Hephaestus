@@ -36,7 +36,7 @@ public interface ProviderResourceAdapter {
     enum ResourceType {
         INSTALLATION,
         GROUP_HOOK,
-        /** A GitLab project hook. See {@link #gitLabProjectParent}. */
+        /** A hook on one project. Its parent names that project. */
         PROJECT_HOOK,
         BOT_TOKEN,
         BOT_USER,
@@ -71,14 +71,5 @@ public interface ProviderResourceAdapter {
         } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException("SHA-256 is required by the Java platform", impossible);
         }
-    }
-
-    /** The parent of a project hook: the group whose credential removes it, then the project that holds it. */
-    static String gitLabProjectParent(long groupId, long projectId) {
-        return groupId + "/" + projectId;
-    }
-
-    static String slackTokenFingerprint(String token) {
-        return fingerprint("hephaestus/slack-bot-token/v1" + token);
     }
 }
