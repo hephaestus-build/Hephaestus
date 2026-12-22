@@ -771,7 +771,7 @@ it("takes an optimistic vote back when the server refuses it", async () => {
 	);
 });
 
-it("keeps the newest vote on screen when the answer to an earlier one arrives late, so pressing it again clears it", async () => {
+it("keeps the newest vote on screen when the answer and the live event of an earlier one arrive late, so pressing it again clears it", async () => {
 	const fake = new ConversationFake();
 	const answer = fake.add({ kind: "ANSWER", text: "Link the issue in the description." });
 	serve(fake);
@@ -789,12 +789,17 @@ it("keeps the newest vote on screen when the answer to an earlier one arrives la
 	await userEvent.click(
 		await screen.findByRole("button", { name: /^Helpful/u }, ROUTE_RENDER_WAIT),
 	);
+	const stream = await liveStream();
+	act(() => stream.open());
 	await waitFor(() => expect(arrived).toHaveLength(1));
 	await userEvent.click(screen.getByRole("button", { name: /^Not helpful/u }));
 	await waitFor(() => expect(pressed(/^Not helpful/u)).toBe("true"));
 
 	answers[0]?.resolve();
 	await waitFor(() => expect(arrived).toHaveLength(2));
+	act(() => {
+		stream.emit("entry", { ...answer, vote: "HELPFUL" });
+	});
 	await nextFrame();
 	expect(pressed(/^Not helpful/u)).toBe("true");
 	expect(pressed(/^Helpful/u)).toBe("false");
@@ -810,6 +815,31 @@ it("keeps the newest vote on screen when the answer to an earlier one arrives la
 	);
 	expect(pressed(/^Not helpful/u)).toBe("false");
 	expect(pressed(/^Helpful/u)).toBe("false");
+});
+
+it("shows a vote on a reply in a thread while it is on its way", async () => {
+	giveRoom(ROOMY);
+	const fake = new ConversationFake();
+	const parent = fake.add({ kind: "USER", text: "How did my week go?" });
+	fake.add({ kind: "ANSWER", text: "Share blockers earlier.", parentEntryId: parent.id });
+	serve(fake);
+	const answer = deferred();
+	server.use(
+		http.put("*/workspaces/acme/conversation/entries/:entryId/vote", async () => {
+			await answer.promise;
+		}),
+	);
+
+	renderRouteAtWithRouter(`/w/acme/conversation?thread=${parent.id}`);
+	const panel = await screen.findByRole("complementary", { name: "Thread" }, ROUTE_RENDER_WAIT);
+	await userEvent.click(await within(panel).findByRole("button", { name: /^Helpful/u }));
+	await waitFor(() => expect(pressed(/^Helpful/u)).toBe("true"));
+	expect(fake.votes).toHaveLength(0);
+
+	answer.resolve();
+	await waitFor(() => expect(fake.votes).toHaveLength(1));
+	await nextFrame();
+	expect(pressed(/^Helpful/u)).toBe("true");
 });
 
 it("shows no vote when the server refuses two votes cast in a row, since it saved neither", async () => {

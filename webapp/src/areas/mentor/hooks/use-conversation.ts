@@ -33,7 +33,6 @@ import {
 	applySubmission,
 	applyTurn,
 	applyVote,
-	cancelScope,
 	entriesOf,
 	forgetConversation,
 	forgetSends,
@@ -50,6 +49,7 @@ import {
 	scopeEpochOf,
 	submitKey,
 	voteKey,
+	writtenInOrder,
 } from "@/areas/mentor/hooks/conversation-cache";
 import { usePageVisible } from "@/hooks/use-page-visible";
 
@@ -57,8 +57,9 @@ import {
 	type PendingMessage,
 	readAtOf,
 	turnRequestOf,
+	type VoteCast,
+	voteCastOf,
 } from "@/areas/mentor/lib/conversation-entry";
-import { isRecord } from "@/lib/is-record";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 
 /** Attempts after the first for a read marker the server did not take. */
@@ -148,11 +149,28 @@ function usePendingMessages(
 	return [...latest.values()];
 }
 
+/**
+ * The messages, each with the vote the developer cast last while that vote is on its way. The pages hold
+ * only what the server said, so its answers and live events about earlier votes change nothing on
+ * screen, and a refused vote drops by itself.
+ */
+function useShownVotes(workspaceSlug: string, stored: ConversationEntry[]): ConversationEntry[] {
+	const casts = useMutationState({
+		filters: { mutationKey: voteKey(workspaceSlug), status: "pending" },
+		select: ({ state }) => voteCastOf(state.variables),
+	});
+	// In the order they were cast, so the last one on a message stays in the map.
+	const votes = new Map(casts.map((cast) => [cast?.entryId, cast?.vote]));
+	return stored.map((entry) =>
+		votes.has(entry.id) ? { ...entry, vote: votes.get(entry.id) ?? undefined } : entry,
+	);
+}
+
 /** The developer's top-level messages, newest page first read, older pages above it on demand. */
 export function useConversationTimeline(workspaceSlug: string): ConversationTimelineState {
 	const conversation = useQuery(conversationOptions(workspaceSlug));
 	const pages = useInfiniteQuery(conversationEntriesOptions(workspaceSlug));
-	const entries = entriesOf(pages.data?.pages ?? []);
+	const entries = useShownVotes(workspaceSlug, entriesOf(pages.data?.pages ?? []));
 	const turns = (conversation.data?.activeTurns ?? []).filter(
 		(turn) => turn.parentEntryId === undefined,
 	);
@@ -185,7 +203,7 @@ export function useConversationThread(
 ): ConversationThreadState {
 	const conversation = useQuery(conversationOptions(workspaceSlug));
 	const pages = useInfiniteQuery(conversationThreadOptions(workspaceSlug, parentEntryId));
-	const entries = entriesOf(pages.data?.pages ?? []);
+	const entries = useShownVotes(workspaceSlug, entriesOf(pages.data?.pages ?? []));
 	const turns = (conversation.data?.activeTurns ?? []).filter(
 		(turn) => turn.parentEntryId === parentEntryId,
 	);
@@ -241,77 +259,30 @@ function reportFailure(fallback: string) {
 	};
 }
 
-interface VoteCast {
-	entry: ConversationEntry;
-	/** `null` clears the vote. */
-	vote: MessageVote | null;
-}
-
-/** The mutation cache types every mutation's variables as `unknown`, so a cast vote is recognised here. */
-function isVoteCast(variables: unknown): variables is VoteCast {
-	return isRecord(variables) && isRecord(variables.entry) && "vote" in variables;
-}
-
 function useVote(workspaceSlug: string) {
 	const queryClient = useQueryClient();
 	const mutationKey = voteKey(workspaceSlug);
-	const castsOn = (entry: ConversationEntry) =>
-		queryClient
-			.getMutationCache()
-			.findAll({ mutationKey })
-			.flatMap(({ state: { variables, status } }) =>
-				isVoteCast(variables) && variables.entry.id === entry.id
-					? [{ cast: variables, status }]
-					: [],
-			);
-	/** Only the newest vote on a message may change what it shows: an earlier one's answer is old news. */
-	const isNewest = (cast: VoteCast) => castsOn(cast.entry).at(-1)?.cast === cast;
-	const show = (entry: ConversationEntry, vote: MessageVote | undefined) =>
-		patchShownEntry(queryClient, workspaceSlug, entry, (shown) => ({ ...shown, vote }));
-	const cast = useMutation({
+	const { mutate } = useMutation({
 		mutationKey,
 		// The server keeps the vote that reaches it last, so votes leave in the order they were cast.
 		scope: { id: mutationKey.join("/") },
-		mutationFn: async ({ entry, vote }: VoteCast) => {
-			const path = { workspaceSlug, entryId: entry.id };
+		mutationFn: async ({ entryId, vote }: VoteCast) => {
+			const path = { workspaceSlug, entryId };
 			const { data } =
 				vote === null
 					? await clearConversationVote({ path, throwOnError: true })
 					: await setConversationVote({ path, body: { vote }, throwOnError: true });
 			return data;
 		},
-		onSuccess: (voted, variables) => {
-			inOrder(queryClient, workspaceSlug, () => {
-				if (isNewest(variables)) {
-					applyVote(queryClient, workspaceSlug, voted);
-				}
-			});
-		},
-		onError: (error, variables) => {
-			reportFailure("We could not save your vote. Try again.")(error);
-			if (!isNewest(variables)) {
-				return;
-			}
-			// Each vote remembers the one shown before it. If that one was refused too, it was never saved, so
-			// the vote to go back to is the one shown before the first of them.
-			const casts = castsOn(variables.entry);
-			let first = casts.length - 1;
-			while (
-				casts[first - 1]?.status === "error" &&
-				(casts[first - 1]?.cast.vote ?? undefined) === casts[first]?.cast.entry.vote
-			) {
-				first -= 1;
-			}
-			show(variables.entry, casts[first]?.cast.entry.vote);
-		},
+		// The vote stays pending, and so on screen, until the pages hold it.
+		onSuccess: async (voted) =>
+			writtenInOrder(queryClient, workspaceSlug, () =>
+				applyVote(queryClient, workspaceSlug, voted),
+			),
+		onError: reportFailure("We could not save your vote. Try again."),
 	});
-	const submit = async (variables: VoteCast) => {
-		await cancelScope(queryClient, workspaceSlug, variables.entry.parentEntryId);
-		show(variables.entry, variables.vote ?? undefined);
-		cast.mutate(variables);
-	};
 	return (entry: ConversationEntry, vote: MessageVote | null) => {
-		void submit({ entry, vote });
+		mutate({ entryId: entry.id, vote });
 	};
 }
 
