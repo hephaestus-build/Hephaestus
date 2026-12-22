@@ -25,7 +25,7 @@ class OutlineApiDtoIsolationTest extends HephaestusArchitectureTest {
     private static final String CLIENT = ".*\\.(connections\\.outline|work\\.outline\\.lifecycle)\\."
             + "(OutlineApiClient|OutlineContentClient|OutlineWebhookClient|OutlineEnvelope"
             + "|OutlineWebhookRegistrar|OutlineResourceAdapter|OutlineWebhookRegistrarTest|OutlineClientModels"
-            + "|OutlineWebhookAddressIntegrationTest"
+            + "|OutlineWebhookAddressIntegrationTest|OutlineApiClientAnswersTest"
             + "|OutlineApiFixtureDeserializationTest|OutlineDeserializationToleranceTest)(\\$.*)?";
 
     @Test
