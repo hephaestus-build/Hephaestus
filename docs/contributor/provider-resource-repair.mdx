@@ -56,6 +56,7 @@ A disconnected Outline connection can connect at a new address, which replaces i
 Only the old address and key can remove what is at the old address.
 Thus, the connect is refused until the first attempt of each repair at the old address has ended.
 If that attempt failed, the connect succeeds and the repair stays for an instance admin.
+While a later attempt of a removal runs, the connect is refused again.
 
 Before the redirect, OAuth state similarly binds the active connection and its lifecycle generation.
 If no connection of that kind is active, the state binds none, also when a disconnected one exists. It then binds the sum of the generations of the workspace's connections of that kind.
@@ -145,6 +146,7 @@ Deliveries and reads do not ask, and neither does the request for a short-lived 
 No lock across servers covers the time between the last question and the request.
 Thus, a change that already started can still reach the provider after a hold.
 A disconnect ends access in Hephaestus at once and leaves its removal due.
+While a removal at the old address waits for this, a connect at a new address answers with the same error as a refused registration.
 
 The first server that starts on a database without an address stores its own, unless changes are held or the database records a hook.
 With a recorded hook, `InstallationWebhooks#decideBy` stores the origin of the first live hook that the GitLab health check or the Outline repair run reads.

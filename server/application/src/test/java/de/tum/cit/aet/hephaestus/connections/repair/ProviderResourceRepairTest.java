@@ -48,12 +48,26 @@ class ProviderResourceRepairTest extends BaseUnitTest {
         assertThat(repair.firstAttemptEnded()).isTrue();
     }
 
-    /** The server stopped during the first attempt, so only the second claim shows that it is over. */
+    /** The server stopped during the first attempt, so the result of the second one ends the wait. */
     @Test
-    void shouldEndAFirstAttemptThatNeverReportedWhenASecondOneStarts() {
+    void shouldWaitForTheSecondAttemptWhenTheFirstOneNeverReported() {
         repair.transition(State.CHECKING, NOW);
         repair.transition(State.CHECKING, NOW);
+        assertThat(repair.firstAttemptEnded()).isFalse();
 
+        repair.transition(State.AWAITING_CONFIRMATION, NOW);
+        assertThat(repair.firstAttemptEnded()).isTrue();
+    }
+
+    /** A fault of Hephaestus that repeats must not hold the team at its old address. */
+    @Test
+    void shouldEndTheFirstAttemptWithAFaultButNotWithAClaimThatWasTakenBack() {
+        repair.transition(State.CHECKING, NOW);
+        repair.withdrawClaim(NOW);
+        assertThat(repair.firstAttemptEnded()).isFalse();
+
+        repair.transition(State.CHECKING, NOW);
+        repair.transition(State.PENDING, NOW);
         assertThat(repair.firstAttemptEnded()).isTrue();
     }
 }

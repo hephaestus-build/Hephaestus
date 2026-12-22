@@ -184,9 +184,9 @@ public class ProviderResourceRepairs {
 
     /**
      * Whether a resource of this connection at another address than {@code next} still waits for the end of its first
-     * attempt. Until then the connection must keep its old address and key: only they can remove that resource, and a
-     * registration that is still running is recorded at the address that the connection has when it returns. The caller
-     * holds the lifecycle lock of a disconnected connection, so no new registration can start.
+     * attempt, or an attempt runs now. Until then the connection must keep its old address and key: only they can remove
+     * that resource, and a registration that is still running is recorded at the address that the connection has when it
+     * returns. The caller holds the lifecycle lock of a disconnected connection, so no new registration can start.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean firstAttemptPendingElsewhere(Connection connection, ConnectionConfig next) {

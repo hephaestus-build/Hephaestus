@@ -180,9 +180,16 @@ public class ProviderResourceRepair {
         return state;
     }
 
-    /** Whether the first attempt is over, whatever its result. A second claim ends a first one that never reported. */
+    /**
+     * Whether an attempt is over, whatever its result, and none runs now. The epoch alone does not tell, because it also
+     * counts a claim that {@link #withdrawClaim} took back. That row is due at once, but a fault delays its next attempt.
+     */
     boolean firstAttemptEnded() {
-        return attemptEpoch > 1 || (attemptEpoch == 1 && state != State.CHECKING && state != State.DISPATCHING);
+        return switch (state) {
+            case REGISTERING, CHECKING, DISPATCHING -> false;
+            case PENDING -> nextAttemptAt.isAfter(updatedAt);
+            case AWAITING_CONFIRMATION, NEEDS_AUTHORIZATION, CONFIRMATION_REQUIRED -> attemptEpoch > 0;
+        };
     }
 
     public Instant getCreatedAt() {

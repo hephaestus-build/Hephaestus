@@ -232,12 +232,17 @@ class ProviderChangesStopIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(provider.removals).isEmpty();
         assertThat(row(id).attempts()).isZero();
         assertThat(row(id).state()).isEqualTo("PENDING");
+        assertThat(holdsTheOldAddress(id)).as("nothing was tried").isTrue();
 
         confirm();
+        provider.beforeRequest = () -> assertThat(holdsTheOldAddress(id))
+                .as("the first real attempt runs")
+                .isTrue();
         // The row is due at once, so nothing moves its deadline here.
         dispatcher(providerChanges).dispatch(id);
 
         assertThat(provider.removals).containsExactly("old-subscription");
+        assertThat(holdsTheOldAddress(id)).as("a real attempt ended").isFalse();
     }
 
     @Test
@@ -314,6 +319,13 @@ class ProviderChangesStopIntegrationTest extends AbstractWorkspaceIntegrationTes
             ConnectionFixtures.reachState(current, IntegrationState.UNINSTALLED);
         });
         return repairsOf(owner).getFirst();
+    }
+
+    /** Whether the team that owns the removal must wait before it connects at another address. */
+    private boolean holdsTheOldAddress(UUID id) {
+        return Boolean.TRUE.equals(transactions.execute(status -> repairs.firstAttemptPendingElsewhere(
+                references.findByRepair_Id(id).getFirst().getConnection(),
+                new OutlineConfig("https://moved.example.test"))));
     }
 
     private List<UUID> repairsOf(Connection owner) {

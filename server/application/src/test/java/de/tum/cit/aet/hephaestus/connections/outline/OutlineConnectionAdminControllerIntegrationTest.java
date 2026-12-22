@@ -514,6 +514,30 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 .expectBody(Void.class);
     }
 
+    @Test
+    @WithAdminUser
+    void shouldNameTheUnconfirmedAddressWhenItKeepsTheRemovalAtTheOldAddressWaiting() {
+        ensureAdminMembership(workspace);
+        holdSubscription("key/route-1");
+        acceptTeam(NEW_SERVER_URL, "team-1");
+        PublicAddressRows.store(jdbc, "https://old.example.org");
+        disconnectRequest();
+
+        connectRequest(NEW_SERVER_URL, "team-1", TestAuthUtils.withCurrentUser())
+                .expectStatus()
+                .isEqualTo(HttpStatus.CONFLICT)
+                .expectBody()
+                .jsonPath("$.type")
+                .value(String.class, type -> assertThat(type).endsWith("public-address-not-confirmed"));
+
+        PublicAddressRows.belongTo(jdbc, publicApiUrls);
+        retryRemovalsAtTheOldAddress();
+        connectRequest(NEW_SERVER_URL, "team-1", TestAuthUtils.withCurrentUser())
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+    }
+
     /** The old server is often gone after a move, so a removal that failed must not hold the team back. */
     @Test
     @WithAdminUser

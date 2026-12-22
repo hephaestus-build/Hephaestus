@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.api.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SummaryRow;
+import de.tum.cit.aet.hephaestus.connections.egress.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
@@ -15,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.repair.ProviderResourceRepairs;
 import de.tum.cit.aet.hephaestus.platform.errors.DataIntegrityViolationConstraints;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
@@ -67,6 +69,7 @@ public class ConnectionAdminService {
     private final ConnectableKinds connectable;
     private final ConnectionErasures erasures;
     private final ConnectionDataSweeper dataSweeper;
+    private final ProviderChangesQuery providerChanges;
 
     public ConnectionAdminService(
             ConnectionRepository connectionRepository,
@@ -79,10 +82,12 @@ public class ConnectionAdminService {
             SourceProviderNamespaces sourceNamespaces,
             ConnectableKinds connectable,
             ConnectionErasures erasures,
-            ConnectionDataSweeper dataSweeper) {
+            ConnectionDataSweeper dataSweeper,
+            ProviderChangesQuery providerChanges) {
         this.connectable = connectable;
         this.erasures = erasures;
         this.dataSweeper = dataSweeper;
+        this.providerChanges = providerChanges;
         this.sourceNamespaces = sourceNamespaces;
         this.repairs = repairs;
         this.registrations = registrations;
@@ -271,6 +276,8 @@ public class ConnectionAdminService {
                     // The same account at another address is the same row, so no index can refuse it.
                     if (!locked.admitsServerOf(config)) throw alreadyConnected(kind, null);
                     if (repairs.firstAttemptPendingElsewhere(locked, config)) {
+                        // Time does not end this wait: no removal is sent until an instance admin acts.
+                        if (!providerChanges.providerChangesAllowed()) throw new PublicAddressNotConfirmedException();
                         throw new ResponseStatusException(
                                 HttpStatus.CONFLICT,
                                 "Hephaestus is still removing its webhook from the previous "

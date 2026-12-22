@@ -122,7 +122,8 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 namespaces,
                 connectable,
                 erasures,
-                dataSweeper);
+                dataSweeper,
+                () -> true);
         ReflectionTestUtils.setField(service, "entityManager", entityManager);
         lenient()
                 .when(providerNames.connectableKinds())
