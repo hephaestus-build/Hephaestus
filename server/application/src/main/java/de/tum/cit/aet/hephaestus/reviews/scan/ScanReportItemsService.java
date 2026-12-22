@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.scan;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.result.PageReadSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -46,6 +47,7 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.DeserializationFeature;
@@ -54,7 +56,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = PageReadSnapshot.TIMEOUT_SECONDS)
 public class ScanReportItemsService {
     private final ScanReportService reports;
     private final ScanEvidencePolicy eligibility;

@@ -1561,8 +1561,10 @@ Set `namespace` to its namespace.
    To return to the source, start it after the restore passes.
    Verify readiness.
    Verify authenticated reads.
-   For a repository backup, follow [Recover the live installation](./backup-restore#recover-the-live-installation) to restore the pre-upgrade backup.
-   Use the previous chart, signed release lock, PostgreSQL image, extensions and encryption keys.
+
+   For a repository backup, use the previous chart, signed release lock, PostgreSQL image, extensions and encryption keys.
+   Follow [Recover the live installation](./backup-restore#recover-the-live-installation).
+   If the previous release is `v1.0.0-rc.31` or earlier, follow [Restore a backup of an earlier release](./backup-restore#restore-a-backup-of-an-earlier-release).
 8. Report the actual recovery point and time, and any lost writes.
 9. Keep the failed database until the investigation and your retention rules permit its removal.
 10. On a pull-based one-host install: promote the recovered release, with **allow-rollback** if it is older than the failed upgrade.
