@@ -308,10 +308,10 @@ public class MembershipService {
         return memberships.save(member);
     }
 
-    /** Gives a current member another role, or brings a former member back with this role. */
+    /** Gives a current member another role, or brings an ended membership back with this role. */
     public Membership assignRole(Long workspaceId, Long accountId, Membership.WorkspaceRole role) {
         var workspace = lockForMembershipChange(workspaceId);
-        // Before every other check, so the answer for an account that was never a member is always the same.
+        // Before every other check, so the answer for an account without a membership row is always the same.
         var member = memberships
                 .findByWorkspace_IdAndId_AccountId(workspaceId, accountId)
                 .orElseThrow(() -> new EntityNotFoundException("Account", accountId));
