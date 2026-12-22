@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.figma.adapter;
 
-import de.tum.cit.aet.hephaestus.connections.figma.client.FigmaClient;
+import de.tum.cit.aet.hephaestus.connections.spi.FigmaNodes;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -49,7 +49,7 @@ public final class FigmaSubtreeFilter {
     private record Visit(JsonNode node, boolean hiddenAncestor, boolean insideLink) {}
 
     /** Search every document, including hidden branches. Taking the first match cannot prove uniqueness. */
-    public static Result filter(FigmaClient.Nodes reply, String linkedId) {
+    public static Result filter(FigmaNodes reply, String linkedId) {
         var pending = new ArrayDeque<Visit>();
         var omissions = new Omissions();
         for (var entry : reply.nodes().entrySet()) {
@@ -123,7 +123,7 @@ public final class FigmaSubtreeFilter {
         private final Set<String> usedComponents = new HashSet<>();
         private final Set<String> usedStyles = new HashSet<>();
 
-        void add(FigmaClient.Node node) {
+        void add(FigmaNodes.Node node) {
             for (var entry : node.components().properties()) {
                 components.add(entry.getKey());
                 var set = entry.getValue().path("componentSetId");

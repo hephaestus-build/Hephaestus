@@ -65,7 +65,7 @@ const VERDICTS: Partial<Record<string, string>> = {
 		"This review failed after 9 min and recorded 1 observation, with no feedback listed here.",
 	"timed-out": "This review failed after 20 min with nothing recorded.",
 	cancelled: "This review was cancelled after 1 min with nothing recorded.",
-	"record-gone": "The record of this review is gone, so this view cannot tell what it did.",
+	"no-review-listed": "This trace lists no review, so it cannot tell what a review did.",
 	"not-met-silent":
 		"This review completed after 9 min and recorded 3 observations, with no feedback listed here.",
 	empty: "This review completed after 9 min and recorded no observation.",

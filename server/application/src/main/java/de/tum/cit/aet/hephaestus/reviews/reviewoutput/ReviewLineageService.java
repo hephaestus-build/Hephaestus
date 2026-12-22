@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamContentReader;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamReaders;
+import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewLineageDTO;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewLineageEdgeDTO;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ReviewLineageNodeDTO;
@@ -90,8 +91,7 @@ public class ReviewLineageService {
             if (item == null) throw missing(root);
             nodes.put(key(kind, root), new ReviewLineageNodeDTO(key(kind, root), kind, item, null, null, null, null));
             reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(ws, itemId).stream()
-                    .filter(review -> TeamReaders.shows(content, review))
-                    .filter(review -> !review.isTrialOfAnother(readerAccountId))
+                    .filter(review -> staffLineage(review, readerAccountId) && TeamReaders.shows(content, review))
                     .limit(LIMIT)
                     .map(r -> r.getId())
                     .forEach(reviewIds::add);
@@ -100,7 +100,7 @@ public class ReviewLineageService {
             reviewIds.add(Objects.requireNonNull(reviewId));
             var review = reviewQuery.require(ws, reviewId);
             // A trial writes no result, so only an item or a review id leads to one.
-            if (review.isTrialOfAnother(readerAccountId))
+            if (!staffLineage(review, readerAccountId))
                 throw new EntityNotFoundException("Review", reviewId.toString());
             TeamReaders.require(content, review);
         }
@@ -118,11 +118,11 @@ public class ReviewLineageService {
                             .findFirst(),
                     "Lineage",
                     id);
-            lineage.findBindings(ws, feedbackIds).forEach(row -> resultIds.add(row.getResultId()));
+            lineage.findBindings(ws, feedbackIds, teams, ended).forEach(row -> resultIds.add(row.getResultId()));
         }
         for (var id : List.copyOf(resultIds)) {
             var result =
-                    content.require(endedReviews -> results.findReadable(id, ws, teams, endedReviews), "Lineage", root);
+                    content.require(endedReviews -> results.findForStaff(id, ws, teams, endedReviews), "Lineage", root);
             reviewIds.add(result.getReviewId());
         }
         for (var id : List.copyOf(reviewIds)) {
@@ -199,7 +199,7 @@ public class ReviewLineageService {
                                     f.getWithdrawn())));
         }
         if (!feedbackIds.isEmpty())
-            lineage.findBindings(ws, feedbackIds).forEach(row -> {
+            lineage.findBindings(ws, feedbackIds, teams, ended).forEach(row -> {
                 var feedbackKey = key(LineageKind.FEEDBACK, row.getFeedbackId());
                 edges.add(new ReviewLineageEdgeDTO(key(LineageKind.RESULT, row.getResultId()), feedbackKey, "BASIS"));
                 var boundProblemId = row.getProblemId();
@@ -213,6 +213,14 @@ public class ReviewLineageService {
                         .filter(e -> nodes.containsKey(e.from()) && nodes.containsKey(e.to()))
                         .distinct()
                         .toList());
+    }
+
+    /** Team membership and the submitted version's end still apply through TeamReaders. */
+    private static boolean staffLineage(Review review, long readerAccountId) {
+        return switch (review.getAudience()) {
+            case PERSONAL -> false;
+            case OPERATIONAL, TEAM -> !review.isTrialOfAnother(readerAccountId);
+        };
     }
 
     private static String key(LineageKind kind, Object id) {

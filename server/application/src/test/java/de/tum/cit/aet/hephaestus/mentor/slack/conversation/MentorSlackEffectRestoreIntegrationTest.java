@@ -9,7 +9,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.connections.egress.RestoreBarrierQuery;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
@@ -30,6 +29,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.RestoreReadback;
 import de.tum.cit.aet.hephaestus.mentor.spi.Route;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Clock;
 import java.time.Duration;

@@ -91,7 +91,7 @@ public class GitLabWorkspaceDataSyncTrigger implements WorkspaceDataSyncTrigger 
         var connection = connectionQueries.findActive(workspaceId, IntegrationKind.GITLAB);
         if (connection.isPresent()) {
             Instant lastSuccess = syncJobService
-                    .lastForwardSyncSucceededAt(connection.get().id())
+                    .lastForwardSyncSucceededAt(workspaceId, connection.get().id())
                     .orElse(null);
             if (syncSchedulerProperties.withinCooldown(lastSuccess, Instant.now())) {
                 log.info(

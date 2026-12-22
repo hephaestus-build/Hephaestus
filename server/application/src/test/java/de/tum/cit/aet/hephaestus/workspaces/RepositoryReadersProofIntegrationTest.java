@@ -7,9 +7,9 @@ import static org.awaitility.Awaitility.await;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.IntegrationAttentionService;
 import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.spi.IntegrationAttention;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
@@ -70,7 +70,7 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
     private TransactionTemplate transactions;
 
     @Autowired
-    private IntegrationAttentionService attention;
+    private IntegrationAttention attention;
 
     @Autowired
     private ConnectionService connectionService;

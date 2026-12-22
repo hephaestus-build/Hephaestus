@@ -65,7 +65,9 @@ public class GitLabItemIdentity {
         ISSUE_SYNC("ISSUE"),
         MERGE_REQUEST_WEBHOOK("MERGE_REQUEST"),
         MERGE_REQUEST_SYNC("MERGE_REQUEST"),
-        CONFIDENTIAL_HOOK("ISSUE");
+        CONFIDENTIAL_HOOK("ISSUE"),
+        ISSUE_NOTE_SWEEP("ISSUE"),
+        MERGE_REQUEST_NOTE_SWEEP("MERGE_REQUEST");
 
         private final String type;
 
@@ -86,7 +88,8 @@ public class GitLabItemIdentity {
             refusals.put(
                     path,
                     Counter.builder(GitLabMetrics.SCM_ITEM_IDENTITY_REFUSALS)
-                            .description("GitLab writes refused because the row at the number holds another item")
+                            .description("GitLab writes and note deletions refused because the row at the number holds"
+                                    + " another item")
                             .tag("provider", "gitlab")
                             .tag("path", path.tag())
                             .register(meters));

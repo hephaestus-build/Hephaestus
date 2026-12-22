@@ -183,7 +183,14 @@ export function ResultsStep({
 					</>
 				}
 			>
-				<ResultsHead full={full} filter={filter} total={total} nothing={nothing} extras={extras} />
+				<ResultsHead
+					full={full}
+					filter={filter}
+					total={total}
+					reviewListed={records.reviews.length > 0}
+					nothing={nothing}
+					extras={extras}
+				/>
 			</StoryNode>
 		</Step>
 	);
@@ -193,12 +200,15 @@ function ResultsHead({
 	full,
 	filter,
 	total,
+	reviewListed,
 	nothing,
 	extras,
 }: {
 	full: ReviewLineage;
 	filter: TraceFilter;
 	total: number;
+	/** Without a listed review, an empty step cannot say that the review recorded nothing. */
+	reviewListed: boolean;
 	nothing: string | undefined;
 	extras: readonly string[];
 }) {
@@ -208,7 +218,9 @@ function ResultsHead({
 	if (wholeTotal === 0) {
 		return (
 			<>
-				<span className="block font-medium">No observations</span>
+				<span className="block font-medium">
+					{reviewListed ? "No observations" : "No observations listed"}
+				</span>
 				{hasText(nothing) && <span className="block text-muted-foreground">{nothing}</span>}
 			</>
 		);

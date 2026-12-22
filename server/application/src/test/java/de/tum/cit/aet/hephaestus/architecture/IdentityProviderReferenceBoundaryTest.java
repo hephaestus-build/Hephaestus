@@ -15,15 +15,11 @@ class IdentityProviderReferenceBoundaryTest extends HephaestusArchitectureTest {
         Set<String> writers = Set.of(
                 prefix + "github.organization.GitHubOrganizationProcessor",
                 prefix + "github.label.GitHubLabelProcessor",
-                prefix + "github.team.GitHubTeamMessageHandler",
-                prefix + "gitlab.organization.GitLabGroupProcessor",
-                prefix + "gitlab.workspace.GitLabWorkspaceLinkService",
-                prefix + "gitlab.team.GitLabSubgroupMessageHandler");
+                prefix + "gitlab.organization.GitLabGroupProcessor");
         Set<String> actual = classes.stream()
                 .flatMap(type -> type.getAccessesFromSelf().stream())
                 .filter(access -> access.getTargetOwner().isEquivalentTo(SourceProviderNamespaces.class))
-                .filter(access -> Set.of("findForMirror", "referenceForMirror")
-                        .contains(access.getTarget().getName()))
+                .filter(access -> "referenceForMirror".equals(access.getTarget().getName()))
                 .map(access -> access.getOriginOwner().getName())
                 .collect(Collectors.toSet());
         assertThat(actual).containsExactlyInAnyOrderElementsOf(writers);

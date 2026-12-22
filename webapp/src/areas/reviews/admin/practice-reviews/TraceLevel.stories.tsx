@@ -344,11 +344,14 @@ export const Loading = meta.story({
 	},
 });
 
+/** A record the server lists no trace for. The words never say whether a personal review exists. */
 export const Empty = meta.story({
 	args: { chain: { status: "none" } },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		panel.getByText("Nothing was recorded about this record, so there is no trace to show.");
+		panel.getByText("No trace listed");
+		panel.getByText(/Personal reviews stay off this trace/u);
+		await expect(panel.queryByText(/nothing was recorded/iu)).toBeNull();
 	},
 });
 

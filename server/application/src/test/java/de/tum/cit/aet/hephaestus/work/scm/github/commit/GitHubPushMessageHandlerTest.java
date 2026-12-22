@@ -2,8 +2,10 @@ package de.tum.cit.aet.hephaestus.work.scm.github.commit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
@@ -223,25 +225,7 @@ class GitHubPushMessageHandlerTest extends BaseUnitTest {
             handler.handleEvent(event);
 
             verify(repositoryRepository, never()).findByNativeIdAndProviderId(anyLong(), anyLong());
-            verify(commitRepository, never())
-                    .upsertCommit(
-                            anyString(),
-                            anyString(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            anyLong(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            eq(false));
+            verify(commitRepository, never()).upsertPushedCommit(any(), anyInt(), any());
         }
 
         @Test
@@ -296,25 +280,7 @@ class GitHubPushMessageHandlerTest extends BaseUnitTest {
 
             handler.handleEvent(event);
 
-            verify(commitRepository, never())
-                    .upsertCommit(
-                            anyString(),
-                            anyString(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            anyLong(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            eq(false));
+            verify(commitRepository, never()).upsertPushedCommit(any(), anyInt(), any());
         }
 
         @Test
@@ -350,25 +316,7 @@ class GitHubPushMessageHandlerTest extends BaseUnitTest {
 
             handler.handleEvent(event);
 
-            verify(commitRepository, never())
-                    .upsertCommit(
-                            anyString(),
-                            anyString(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            anyLong(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            eq(false));
+            verify(commitRepository, never()).upsertPushedCommit(any(), anyInt(), any());
         }
     }
 
@@ -392,25 +340,15 @@ class GitHubPushMessageHandlerTest extends BaseUnitTest {
             handler.handleEvent(event);
 
             verify(commitRepository)
-                    .upsertCommit(
-                            eq("abc123def456789012345678901234567890abcd"),
-                            eq("feat: add feature"),
-                            any(), // messageBody
-                            eq("https://github.com/owner/repo/commit/abc123def456789012345678901234567890abcd"),
-                            any(Instant.class), // authoredAt
-                            any(Instant.class), // committedAt
-                            eq(null),
-                            eq(null),
-                            eq(2), // changedFiles = 1 added + 1 modified
-                            any(Instant.class), // lastSyncAt
-                            eq(100L),
-                            any(), // authorId
-                            any(), // committerId
-                            any(), // authorEmail
-                            any() // committerEmail
-                            ,
-                            any(),
-                            eq(false));
+                    .upsertPushedCommit(
+                            argThat(pushed -> Objects.equals(pushed.sha(), "abc123def456789012345678901234567890abcd")
+                                    && Objects.equals(pushed.message(), "feat: add feature")
+                                    && Objects.equals(
+                                            pushed.htmlUrl(),
+                                            "https://github.com/owner/repo/commit/abc123def456789012345678901234567890abcd")
+                                    && Objects.equals(pushed.repositoryId(), 100L)),
+                            eq(2),
+                            any());
         }
 
         @Test
@@ -428,24 +366,8 @@ class GitHubPushMessageHandlerTest extends BaseUnitTest {
             handler.handleEvent(event);
 
             verify(commitRepository, times(2))
-                    .upsertCommit(
-                            anyString(),
-                            anyString(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            eq(null),
-                            eq(null),
-                            any(Integer.class),
-                            any(),
-                            eq(100L),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            eq(false));
+                    .upsertPushedCommit(
+                            argThat(pushed -> Objects.equals(pushed.repositoryId(), 100L)), anyInt(), any());
         }
 
         @Test
@@ -464,24 +386,12 @@ class GitHubPushMessageHandlerTest extends BaseUnitTest {
             handler.handleEvent(event);
 
             verify(commitRepository)
-                    .upsertCommit(
-                            anyString(),
-                            anyString(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            eq(null),
-                            eq(null),
-                            eq(null),
-                            any(),
-                            eq(100L),
-                            eq(42L),
-                            eq(43L),
-                            any(),
-                            any(),
-                            any(),
-                            eq(false));
+                    .upsertPushedCommit(
+                            argThat(pushed -> Objects.equals(pushed.repositoryId(), 100L)
+                                    && Objects.equals(pushed.author().userId(), 42L)
+                                    && Objects.equals(pushed.committer().userId(), 43L)),
+                            eq(0),
+                            any());
         }
 
         @Test
@@ -508,24 +418,12 @@ class GitHubPushMessageHandlerTest extends BaseUnitTest {
             handler.handleEvent(event);
 
             verify(commitRepository)
-                    .upsertCommit(
-                            anyString(),
-                            anyString(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            eq(null),
-                            eq(null),
-                            any(Integer.class),
-                            any(),
-                            eq(100L),
-                            eq(null),
-                            eq(null),
-                            any(),
-                            any(),
-                            any(),
-                            eq(false));
+                    .upsertPushedCommit(
+                            argThat(pushed -> Objects.equals(pushed.repositoryId(), 100L)
+                                    && pushed.author().userId() == null
+                                    && pushed.committer().userId() == null),
+                            anyInt(),
+                            any());
         }
 
         @Test
@@ -546,24 +444,7 @@ class GitHubPushMessageHandlerTest extends BaseUnitTest {
             handler.handleEvent(event);
 
             verify(commitRepository)
-                    .upsertCommit(
-                            anyString(),
-                            anyString(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            eq(null),
-                            eq(null),
-                            eq(6), // 2 + 1 + 3
-                            any(),
-                            eq(100L),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            eq(false));
+                    .upsertPushedCommit(argThat(pushed -> Objects.equals(pushed.repositoryId(), 100L)), eq(6), any());
         }
 
         @Test
@@ -583,24 +464,12 @@ class GitHubPushMessageHandlerTest extends BaseUnitTest {
             handler.handleEvent(event);
 
             verify(commitRepository)
-                    .upsertCommit(
-                            anyString(),
-                            eq("feat: add feature"),
-                            eq("This is the body.\nWith multiple lines."),
-                            any(),
-                            any(),
-                            any(),
-                            eq(null),
-                            eq(null),
-                            any(Integer.class),
-                            any(),
-                            eq(100L),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            eq(false));
+                    .upsertPushedCommit(
+                            argThat(pushed -> Objects.equals(pushed.message(), "feat: add feature")
+                                    && Objects.equals(pushed.messageBody(), "This is the body.\nWith multiple lines.")
+                                    && Objects.equals(pushed.repositoryId(), 100L)),
+                            anyInt(),
+                            any());
         }
     }
 
@@ -644,26 +513,9 @@ class GitHubPushMessageHandlerTest extends BaseUnitTest {
 
             handler.handleEvent(event);
 
-            // Should fall back to webhook processing with null stats (preserves existing data)
+            // Should fall back to webhook processing without a file count (keeps the stored one)
             verify(commitRepository)
-                    .upsertCommit(
-                            anyString(),
-                            anyString(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            eq(null), // additions: null on fallback to preserve richer data
-                            eq(null), // deletions: null on fallback to preserve richer data
-                            eq(null), // changedFiles: null on fallback to preserve richer data
-                            any(),
-                            eq(100L),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            eq(false));
+                    .upsertPushedCommit(argThat(pushed -> Objects.equals(pushed.repositoryId(), 100L)), eq(0), any());
         }
 
         @Test
@@ -684,25 +536,7 @@ class GitHubPushMessageHandlerTest extends BaseUnitTest {
             handler.handleEvent(event);
 
             verify(persister).persist(eq(commitInfo), eq(repo), any());
-            verify(commitRepository, never())
-                    .upsertCommit(
-                            anyString(),
-                            anyString(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            anyLong(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            eq(false));
+            verify(commitRepository, never()).upsertPushedCommit(any(), anyInt(), any());
             verify(eventPublisher, never()).publishEvent(any(Object.class));
         }
 
@@ -777,24 +611,11 @@ class GitHubPushMessageHandlerTest extends BaseUnitTest {
             handler.handleEvent(event);
 
             verify(commitRepository)
-                    .upsertCommit(
-                            eq("broken"),
-                            anyString(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            eq(null),
-                            eq(null),
-                            eq(null),
-                            any(),
-                            eq(100L),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            eq(false));
+                    .upsertPushedCommit(
+                            argThat(pushed -> Objects.equals(pushed.sha(), "broken")
+                                    && Objects.equals(pushed.repositoryId(), 100L)),
+                            eq(0),
+                            any());
         }
 
         @Test
@@ -817,26 +638,9 @@ class GitHubPushMessageHandlerTest extends BaseUnitTest {
             verify(gitRepositoryManager, never())
                     .forEachCommitInRange(any(RepositoryKey.class), any(), any(), any(), any());
 
-            // Should process via webhook instead (non-fallback: additions=0, not null)
+            // Should process via webhook instead (no fallback: with the file count)
             verify(commitRepository)
-                    .upsertCommit(
-                            anyString(),
-                            anyString(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            eq(null),
-                            eq(null),
-                            eq(1), // 1 added file
-                            any(),
-                            eq(100L),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            eq(false));
+                    .upsertPushedCommit(argThat(pushed -> Objects.equals(pushed.repositoryId(), 100L)), eq(1), any());
         }
     }
 
@@ -856,24 +660,8 @@ class GitHubPushMessageHandlerTest extends BaseUnitTest {
             handler.handleEvent(event);
 
             verify(commitRepository)
-                    .upsertCommit(
-                            anyString(),
-                            anyString(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            eq(null),
-                            eq(null),
-                            any(Integer.class),
-                            any(),
-                            eq(100L),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            eq(false));
+                    .upsertPushedCommit(
+                            argThat(pushed -> Objects.equals(pushed.repositoryId(), 100L)), anyInt(), any());
         }
 
         @Test
@@ -890,24 +678,8 @@ class GitHubPushMessageHandlerTest extends BaseUnitTest {
             handler.handleEvent(event);
 
             verify(commitRepository)
-                    .upsertCommit(
-                            anyString(),
-                            anyString(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            eq(null),
-                            eq(null),
-                            any(Integer.class),
-                            any(),
-                            eq(100L),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            any(),
-                            eq(false));
+                    .upsertPushedCommit(
+                            argThat(pushed -> Objects.equals(pushed.repositoryId(), 100L)), anyInt(), any());
         }
     }
 

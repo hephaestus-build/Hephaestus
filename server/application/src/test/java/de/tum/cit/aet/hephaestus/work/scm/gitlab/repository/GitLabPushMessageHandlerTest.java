@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
@@ -263,24 +264,11 @@ class GitLabPushMessageHandlerTest extends BaseUnitTest {
         onRoute(mockMessage("gitlab.?connection.1.push", pushEvent));
 
         verify(commitRepository)
-                .upsertCommit(
-                        eq("broken"),
-                        anyString(),
-                        any(),
-                        any(),
-                        any(),
-                        any(),
-                        eq(null),
-                        eq(null),
-                        eq(null),
-                        any(),
-                        eq(42L),
-                        any(),
-                        any(),
-                        any(),
-                        any(),
-                        any(),
-                        eq(false));
+                .upsertPushedCommit(
+                        argThat(pushed ->
+                                Objects.equals(pushed.sha(), "broken") && Objects.equals(pushed.repositoryId(), 42L)),
+                        eq(0),
+                        any());
     }
 
     @Test
@@ -294,24 +282,11 @@ class GitLabPushMessageHandlerTest extends BaseUnitTest {
 
         verify(gitRepositoryManager, never()).forEachCommitInRange(any(), any(), any(), any(), any());
         verify(commitRepository)
-                .upsertCommit(
-                        eq("sha1"),
-                        anyString(),
-                        any(),
-                        any(),
-                        any(),
-                        any(),
-                        eq(null),
-                        eq(null),
-                        eq(null),
-                        any(),
-                        eq(42L),
-                        any(),
-                        any(),
-                        any(),
-                        any(),
-                        any(),
-                        eq(false));
+                .upsertPushedCommit(
+                        argThat(pushed ->
+                                Objects.equals(pushed.sha(), "sha1") && Objects.equals(pushed.repositoryId(), 42L)),
+                        eq(0),
+                        any());
     }
 
     @Test

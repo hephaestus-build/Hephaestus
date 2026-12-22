@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.figma.client;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PinnedOAuthApp;
+import de.tum.cit.aet.hephaestus.connections.spi.FigmaNodes;
 import de.tum.cit.aet.hephaestus.connections.spi.ProviderReply;
 import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -95,16 +96,6 @@ public class FigmaClient implements PinnedOAuthApp {
             @Nullable String prevPage,
             @Nullable String nextPage) {}
 
-    /** Raw dependencies can include other teams' work. Filter before storage, logging or use as evidence. */
-    public record Node(JsonNode document, JsonNode components, JsonNode styles, Set<String> componentSetIds) {
-        @Override
-        public String toString() {
-            return "Node[redacted]";
-        }
-    }
-
-    public record Nodes(Map<String, Node> nodes) {}
-
     public FigmaReply<Me> me(String token) {
         return get(token, client.get().uri("/v1/me"), body -> {
             String id = text(body, "id");
@@ -163,14 +154,14 @@ public class FigmaClient implements PinnedOAuthApp {
         return query;
     }
 
-    public FigmaReply<Nodes> nodes(String token, String key, List<String> ids, String version) {
-        if (ids.isEmpty()) return new FigmaReply.Ok<>(new Nodes(Map.of()));
+    public FigmaReply<FigmaNodes> nodes(String token, String key, List<String> ids, String version) {
+        if (ids.isEmpty()) return new FigmaReply.Ok<>(new FigmaNodes(Map.of()));
         var request = client.get()
                 .uri("/v1/files/{key}/nodes?ids={ids}&version={version}", key, String.join(",", ids), version);
         return get(token, request, body -> {
             if (!version.equals(text(body, "version")) || !body.path("nodes").isObject())
                 throw new IllegalArgumentException();
-            var nodes = new HashMap<String, Node>();
+            var nodes = new HashMap<String, FigmaNodes.Node>();
             for (String id : ids) {
                 var node = body.path("nodes").path(id);
                 if (node.isNull()) return new FigmaReply.NodeMissing<>(id);
@@ -182,9 +173,10 @@ public class FigmaClient implements PinnedOAuthApp {
                         : Set.<String>of();
                 nodes.put(
                         id,
-                        new Node(document, metadata(node, "components"), metadata(node, "styles"), componentSetIds));
+                        new FigmaNodes.Node(
+                                document, metadata(node, "components"), metadata(node, "styles"), componentSetIds));
             }
-            return new FigmaReply.Ok<>(new Nodes(Map.copyOf(nodes)));
+            return new FigmaReply.Ok<>(new FigmaNodes(Map.copyOf(nodes)));
         });
     }
 

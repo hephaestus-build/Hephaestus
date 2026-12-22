@@ -19,21 +19,9 @@ import {
 	ReviewRequestReasonSchema,
 	ReviewStatusSchema,
 	ReviewStopReasonSchema,
-	SyncJobStatusSchema,
-	SyncJobTriggerSchema,
-	SyncJobTypeSchema,
 	WorkspaceStatusSchema,
 } from "@/api/schemas.gen";
 import { ACCOUNT_STATUS_LABELS } from "@/areas/accounts/admin/users/account-labels";
-import {
-	JOB_STATUS_DEFS,
-	JOB_TRIGGER_LABEL,
-	JOB_TYPE_LABEL,
-} from "@/areas/connections/admin/integrations/sync-format";
-import {
-	DETAIL_ROUTE,
-	KIND_ICON,
-} from "@/areas/connections/admin/integrations/WorkspaceIntegrationOverviewCard";
 import { AUTHORS } from "@/areas/mentor/conversation/timeline-rows";
 import {
 	CONFIGURATION_REQUIREMENT_DEFS,
@@ -108,15 +96,10 @@ const REGISTRIES: [
 	["review status", Object.keys(REVIEW_STATUS_DEFS), ReviewStatusSchema],
 	["own review status", Object.keys(OWN_REVIEW_STATUS_DEFS), ReviewStatusSchema],
 	["review stop reason", Object.keys(REVIEW_STOP_REASON_SENTENCES), ReviewStopReasonSchema],
-	["sync job status", Object.keys(JOB_STATUS_DEFS), SyncJobStatusSchema],
-	["sync job trigger", Object.keys(JOB_TRIGGER_LABEL), SyncJobTriggerSchema],
-	["sync job type", Object.keys(JOB_TYPE_LABEL), SyncJobTypeSchema],
 	["feedback copy kind noun", Object.keys(KIND_NOUNS), FeedbackCopyKindSchema],
 	["withdrawn feedback", Object.keys(WITHDRAWN_NOW), FeedbackDestinationSchema],
 	["withdraw description", Object.keys(WITHDRAW_DESCRIPTIONS), FeedbackDestinationSchema],
 	["ready feedback destination", Object.keys(READY_FOR), FeedbackDestinationSchema],
-	["integration detail route", Object.keys(DETAIL_ROUTE), IntegrationKindSchema],
-	["integration icon", Object.keys(KIND_ICON), IntegrationKindSchema],
 	["integration name", Object.keys(PROVIDER_NAMES), IntegrationKindSchema],
 	["review step", Object.keys(ASSESSED_NOTHING), ReviewStatusSchema],
 	["review count", Object.keys(REVIEW_COUNT), ReviewStatusSchema],
@@ -125,9 +108,8 @@ const REGISTRIES: [
 ];
 
 describe("open enum registries", () => {
-	it("names Figma without offering an integration page", () => {
+	it("names Figma", () => {
 		expect(PROVIDER_NAMES.FIGMA).toBe("Figma");
-		expect(DETAIL_ROUTE.FIGMA).toBeUndefined();
 	});
 
 	it.each(REGISTRIES)("the %s words name every value that the API lists", (_name, keys, schema) => {

@@ -270,8 +270,8 @@ describe("traceBottleneck for the review itself", () => {
 		});
 	});
 
-	it("says a gone review cannot be told", () => {
-		expect(bottleneckOf("record-gone")).toMatchObject({ kind: "none", title: "Not known" });
+	it("cannot tell where time went without a listed review", () => {
+		expect(bottleneckOf("no-review-listed")).toMatchObject({ kind: "none", title: "Not known" });
 	});
 
 	it("does not infer a delivery failure from a missing feedback row", () => {

@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.connection;
+package de.tum.cit.aet.hephaestus.connections.spi;
 
 import java.util.Optional;
 
@@ -12,5 +12,5 @@ public interface ActiveSyncJobFence {
      *
      * @return the id of the job still holding the connection, empty when the connection is free
      */
-    Optional<Long> requestCancelForTeardown(long connectionId);
+    Optional<Long> requestCancelForTeardown(long workspaceId, long connectionId);
 }

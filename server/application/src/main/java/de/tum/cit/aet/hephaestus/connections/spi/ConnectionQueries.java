@@ -12,8 +12,8 @@ public interface ConnectionQueries {
 
     List<ConnectionView> findByWorkspaceId(long workspaceId);
 
-    /** How each connection of the workspace is set up, in every state. An answer for admins only. */
-    List<ConnectionSetup> findSetups(long workspaceId);
+    /** All recorded installation keys, including removed installations. Closing a workspace keeps this history. */
+    List<String> findAppInstallationKeys(long workspaceId, IntegrationKind kind);
 
     List<Long> findWorkspaceIdsByKindAndState(IntegrationKind kind, IntegrationState state);
 
@@ -47,13 +47,6 @@ public interface ConnectionQueries {
             ConnectionConfig config,
             @Nullable String instanceKey,
             @Nullable String displayName) {}
-
-    /**
-     * @param appInstallation whether the connection is an installation of the GitHub App
-     * @param credentialsStored whether a credential is stored, also one that no configured key can read. An installation
-     *     of the GitHub App has none: what it stores is the identity of the installation.
-     */
-    record ConnectionSetup(long connectionId, boolean appInstallation, boolean credentialsStored) {}
 
     record WebhookRoute(long workspaceId, @Nullable String route) {}
 }

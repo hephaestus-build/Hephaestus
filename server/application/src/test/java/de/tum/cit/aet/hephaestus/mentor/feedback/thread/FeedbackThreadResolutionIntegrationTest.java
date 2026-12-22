@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.thread;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -34,8 +35,9 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolver
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
-import de.tum.cit.aet.hephaestus.reviews.result.ProblemLineageRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.result.Standing;
+import de.tum.cit.aet.hephaestus.reviews.result.ThreadEvidence;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -158,7 +160,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     JdbcClient jdbcClient;
 
     @Autowired
-    ProblemLineageRepository lineage;
+    ThreadEvidence lineage;
 
     @Autowired
     ObjectMapper mapper;
@@ -204,7 +206,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 resolutions,
                 copies,
                 feedback,
-                results,
+                lineage,
                 visibility,
                 basis,
                 evidence,
@@ -560,6 +562,10 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
                 gone -> CapturedTextProbe.Presence.GONE);
         assertThat(lineage.namesAny(scenario.workspace().getId(), teams, problems(cited)))
                 .isFalse();
+        // The standing of the cited problem still rests on the cited result: the team's lineage does not decide it.
+        assertThat(lineage.standing(scenario.workspace().getId(), problems(cited)))
+                .extracting(Standing::resultId)
+                .containsExactly(cited);
         assertThat(resolutions.findAll()).noneMatch(row -> row.getThreadRef().equals(thread));
 
         // A review without the team proves it gone against the cited result: that resolves the thread.
@@ -611,6 +617,74 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
         assertThat(resolution(thread).isResolved()).isTrue();
         assertThat(resolution(thread).getState()).isEqualTo(FeedbackThreadResolutionState.DONE);
         assertThat(provider.changes).containsExactly(thread);
+    }
+
+    @Test
+    void shouldWithdrawAResolveWhenTheProofWasMeasuredAnotherWayThanTheCitedResult() {
+        long workspaceId = scenario.workspace().getId();
+        var first = sealed("x1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        String thread = note(first, problems(first));
+        var proof = sealed(
+                "x2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        var pending = resolution(thread);
+        assertThat(pending.isResolved()).isTrue();
+        assertThat(lineage.standing(workspaceId, problems(first)))
+                .extracting(Standing::resultId, Standing::comparison, Standing::unchained)
+                .containsExactly(tuple(proof, "ABSENT", false));
+
+        // The proof's review now reads as measured with another model method, so its lineage no longer chains to the
+        // cited problem: the problem has no proven standing, and the resolve that waits must not land.
+        jdbc.update("""
+                UPDATE review_practice SET method = COALESCE(method, '{}'::jsonb) || '{"epoch": 99}'::jsonb
+                WHERE review_id = (SELECT review_id FROM result WHERE id = ?)
+                """, proof);
+        assertThat(lineage.standing(workspaceId, problems(first)))
+                .extracting(Standing::resultId, Standing::unchained)
+                .containsExactly(tuple(proof, true));
+
+        assertThat(run(pending)).containsInstanceOf(ActionResult.Cancelled.class);
+        assertThat(resolution(thread).getStopReason()).isEqualTo(FeedbackThreadStopReason.WITHDRAWN);
+        assertThat(provider.changes).isEmpty();
+    }
+
+    @Test
+    void shouldNotTakeAResultTheNoteRestsOnAsProofAndReadNoEvidenceFromAnotherWorkspace() {
+        long workspaceId = scenario.workspace().getId();
+        long otherWorkspaceId = data.inAnotherWorkspace(scenario).workspace().getId();
+        var first = sealed("y1", 30, ResultOutcome.NOT_MET, c -> c, CapturedTextProbe.NONE);
+        String thread = note(first, problems(first));
+        var proof = sealed(
+                "y2", 20, ResultOutcome.MET, c -> withProblems(c, List.of()), cited -> CapturedTextProbe.Presence.GONE);
+        var copy = copies.findById(copyOf(thread)).orElseThrow();
+        UUID feedbackId = copy.getFeedbackId();
+        UUID reviewId = results.findById(first).orElseThrow().getReviewId();
+        var cited = threadEvidence.cited(workspaceId, reviewId, feedbackId, copy.getPosition());
+        assertThat(cited).containsExactlyElementsOf(problems(first));
+        assertThat(threadEvidence.proved(workspaceId, proof, feedbackId, cited)).isTrue();
+
+        // Once the note also rests on the proof, the proof is already cited and proves nothing about the repair.
+        basis.saveAndFlush(FeedbackBasis.builder()
+                .id(FeedbackIds.basis(feedbackId, proof, null))
+                .workspaceId(workspaceId)
+                .feedbackId(feedbackId)
+                .resultId(proof)
+                .developerId(developer)
+                .ordinal(cited.size())
+                .build());
+        assertThat(lineage.basis(workspaceId, feedbackId))
+                .extracting(ResultFacts::id)
+                .containsExactlyInAnyOrder(first, proof);
+        assertThat(threadEvidence.proved(workspaceId, proof, feedbackId, cited)).isFalse();
+
+        // Real ids read in another workspace read as missing.
+        assertThat(lineage.owner(workspaceId, proof))
+                .contains(new ThreadEvidence.Owner(developer, scenario.item().getId()));
+        assertThat(lineage.owner(otherWorkspaceId, proof)).isEmpty();
+        assertThat(lineage.basis(otherWorkspaceId, feedbackId)).isEmpty();
+        assertThat(lineage.namesAny(otherWorkspaceId, proof, cited)).isFalse();
+        assertThat(lineage.standing(otherWorkspaceId, cited)).isEmpty();
+        assertThat(threadEvidence.cited(otherWorkspaceId, reviewId, feedbackId, copy.getPosition()))
+                .isEmpty();
     }
 
     /** A team of the developer, in a workspace whose team mentor is on: without it, no team review admits a result. */

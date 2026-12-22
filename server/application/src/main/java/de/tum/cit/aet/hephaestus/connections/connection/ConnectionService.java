@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.repair.ProviderResourceR
 import de.tum.cit.aet.hephaestus.connections.connection.repair.ProviderResourceRepairs;
 import de.tum.cit.aet.hephaestus.connections.events.ConnectionCredentialsReplacedEvent;
 import de.tum.cit.aet.hephaestus.connections.events.ConnectionResourcesChangedEvent;
+import de.tum.cit.aet.hephaestus.connections.spi.ActiveSyncJobFence;
 import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
@@ -718,7 +719,7 @@ public class ConnectionService {
         if (fenceOnActiveSyncJob) {
             // The state guard passes before cancellation or erasure can write anything.
             long connectionId = connection.getId();
-            activeSyncJobs.requestCancelForTeardown(connectionId).ifPresent(activeJobId -> {
+            activeSyncJobs.requestCancelForTeardown(workspaceId, connectionId).ifPresent(activeJobId -> {
                 throw new ConnectionBusyException(connectionId, activeJobId);
             });
         }

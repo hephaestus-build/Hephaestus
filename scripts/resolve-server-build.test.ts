@@ -94,8 +94,12 @@ await test("current static names and historical caller names preserve exact-comm
 	);
 	const jobs = suites.get("jobs");
 	assert.ok(isMap(jobs));
+	// Only a pull request selects affected classes, so a merge group skips that job. If the resolver
+	// required it, no merge-queue build could be reused.
+	const affected = "server-integration-affected";
+	assert.ok(jobs.has(affected));
 	const current = jobs.items
-		.filter(({ key }) => !String(key).startsWith("fail-fast-"))
+		.filter(({ key }) => !String(key).startsWith("fail-fast-") && String(key) !== affected)
 		.map(({ value }) => {
 			assert.ok(isMap(value));
 			return `${String(ci.getIn(["jobs", "Test", "name"]))} / ${String(value.get("name"))}`;

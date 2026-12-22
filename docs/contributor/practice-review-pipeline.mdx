@@ -2045,6 +2045,12 @@ Conversation support requires eligible Not met results for every practice it nam
 For conversation SUPERSEDE, the host resolves the prepared thread key to the queued feedback ID.
 Preparation rechecks its developer, practice, destination, state and write fence.
 The existing supersession service replaces the old queued feedback only after the new feedback is ready.
+
+The private history read can end before an older queued piece, so a composer does not always see it.
+Preparation therefore looks for queued conversation feedback of an earlier review about the primary result's practice.
+A new conversation piece that names no target replaces the newest such piece.
+Pieces of one review do not replace each other.
+
 Public and private pieces use separate preparation requests.
 A refusal for one package does not clear another package's accepted feedback.
 

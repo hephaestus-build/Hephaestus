@@ -117,13 +117,18 @@ class SyncPushServicePostgresIntegrationTest extends BaseIntegrationTest {
             tx.setRollbackOnly();
         });
         var job = new SyncJob(
-                workspace, connection, IntegrationKind.GITHUB, SyncJobType.INITIAL, SyncJobTrigger.MANUAL, null);
+                workspace.getId(),
+                connection.getId(),
+                IntegrationKind.GITHUB,
+                SyncJobType.INITIAL,
+                SyncJobTrigger.MANUAL,
+                null);
         transactions.executeWithoutResult(tx -> {
             jobs.saveAndFlush(job);
             events.publishEvent(new SyncStateChangedEvent(
                     workspace.getId(), connection.getId(), IntegrationKind.GITHUB, SyncStateChangedEvent.Scope.JOB));
         });
-        assertThat(jobs.findByIdAndWorkspace_Id(job.getId(), workspace.getId()))
+        assertThat(jobs.findByIdAndWorkspaceId(job.getId(), workspace.getId()))
                 .get()
                 .extracting(SyncJob::getStatus)
                 .isEqualTo(SyncJobStatus.PENDING);
