@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.workspace;
 
 import static de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks.afterCommit;
 
-import de.tum.cit.aet.hephaestus.connections.spi.ProvisioningListener;
+import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationAccountKind;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationRequests;
@@ -131,9 +131,9 @@ public class GitHubWorkspaceProvisioningAdapter implements ProvisioningListener 
     }
 
     /**
-     * One transaction holds the installation record's lock through the closing, so an adoption either commits its
-     * workspace before the closing looks for it or finds no record afterwards. The inbox handler's write transaction
-     * already holds it; a direct caller gets its own.
+     * One transaction holds the installation through the closing, so an adoption either commits its workspace before the
+     * closing looks for it or finds no record afterwards. It joins the inbox handler's write transaction; a direct
+     * caller gets its own.
      */
     @Override
     @Transactional
@@ -143,10 +143,10 @@ public class GitHubWorkspaceProvisioningAdapter implements ProvisioningListener 
             return;
         }
 
-        // Lock the record first: an adoption that is creating this installation's workspace commits before the closing
-        // looks for it, and one that has not started finds no record afterwards. A workspace deletion takes these two
-        // locks in the other order; PostgreSQL then aborts one of the two, and both the inbox and the owner retry.
-        installationRequests.lockForUninstall(installationId);
+        // Hold the installation first: an adoption or a person's connection that is in progress commits before the
+        // closing
+        // looks for its workspace, and an adoption that has not started finds no record afterwards.
+        installationRequests.hold(installationId);
         installationLifecycle.closeWorkspaceForInstallation(installationId);
         installationRequests.forgetUnadopted(installationId);
 
@@ -240,6 +240,7 @@ public class GitHubWorkspaceProvisioningAdapter implements ProvisioningListener 
                 : workspaces
                         .findStateByInstallationId(installationId)
                         .filter(WorkspaceSummaryQuery.WorkspaceState::active)
+                        .filter(workspace -> !installationRequests.awaitsPerson(workspace.id(), installationId))
                         .map(WorkspaceSummaryQuery.WorkspaceState::id);
         workspaceId.ifPresent(id -> afterCommit(() -> triggerInitialSync(installationId, id)));
     }

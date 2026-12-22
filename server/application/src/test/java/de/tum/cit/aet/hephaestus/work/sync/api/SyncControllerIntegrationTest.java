@@ -10,12 +10,12 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.api.IntegrationCatalogEntryDTO;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.IntegrationCatalogEntryDTO;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
@@ -157,10 +157,10 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     @WithAdminUser
-    @DisplayName("a SUSPENDED connection still answers 200 with a state-aware DTO, never 404")
-    void status_suspendedConnection_returns200NotSuspendedHealth() {
+    @DisplayName("a disconnected connection still answers 200 with a state-aware DTO, never 404")
+    void status_disconnectedConnection_returns200WithItsHealth() {
         ensureAdminMembership(workspace);
-        ConnectionFixtures.reachState(connection, IntegrationState.SUSPENDED);
+        ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
         connectionRepository.save(connection);
 
         ConnectionSyncStatusDTO status = statusRequest()
@@ -171,7 +171,7 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .getResponseBody();
 
         assertThat(status).isNotNull();
-        assertThat(status.health()).isEqualTo(ConnectionHealth.SUSPENDED);
+        assertThat(status.health()).isEqualTo(ConnectionHealth.DISCONNECTED);
     }
 
     @Test
@@ -297,7 +297,9 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isBadRequest()
-                .expectBody(Void.class);
+                .expectBody()
+                .jsonPath("$.errors.type[0]")
+                .exists();
     }
 
     @Test
@@ -319,7 +321,7 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @WithAdminUser
     void trigger_notActiveConnection_returns409() {
         ensureAdminMembership(workspace);
-        ConnectionFixtures.reachState(connection, IntegrationState.SUSPENDED);
+        ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
         connectionRepository.save(connection);
 
         triggerRequest(TestAuthUtils.getCurrentUserToken())
@@ -392,6 +394,23 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(status.activeJob()).isNull();
         assertThat(status.lastJob()).isNotNull();
         assertThat(status.lastJob().status()).isEqualTo(SyncJobStatus.CANCELLED);
+
+        webTestClient
+                .patch()
+                .uri(
+                        "/workspaces/{slug}/connections/{id}/sync/jobs/{jobId}",
+                        workspace.getWorkspaceSlug(),
+                        connection.getId(),
+                        created.id())
+                .headers(h -> h.setBearerAuth(adminToken))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"cancelRequested\":true}")
+                .exchange()
+                .expectStatus()
+                .isEqualTo(HttpStatus.CONFLICT)
+                .expectBody()
+                .jsonPath("$.detail")
+                .value(detail -> assertThat(String.valueOf(detail)).contains("CANCELLED"));
     }
 
     @Test
@@ -412,7 +431,9 @@ class SyncControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isBadRequest()
-                .expectBody(Void.class);
+                .expectBody()
+                .jsonPath("$.errors.cancelRequested[0]")
+                .isEqualTo("cancelRequested must be true");
     }
 
     @Test

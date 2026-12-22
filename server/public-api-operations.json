@@ -102,6 +102,10 @@
 		]
 	},
 	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/connections/{id}",
+		"access": "internal"
+	},
+	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/conversation",
 		"access": "internal"
 	},
@@ -312,6 +316,10 @@
 	},
 	{
 		"operation": "GET /admin/llm/models",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /admin/llm/models/{id}/prices/incomplete",
 		"access": "internal"
 	},
 	{
@@ -714,7 +722,11 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/connections",
-		"access": "internal"
+		"access": "public",
+		"callers": [
+			"webapp",
+			"operator"
+		]
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/connections/catalog",
@@ -1295,10 +1307,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PATCH /workspaces/{workspaceSlug}/connections/{id}/status",
-		"access": "internal"
-	},
-	{
 		"operation": "PATCH /workspaces/{workspaceSlug}/conversation/turns/{turnId}/status",
 		"access": "internal"
 	},
@@ -1400,14 +1408,6 @@
 	{
 		"operation": "PATCH /workspaces/{workspaceSlug}/teams/{teamId}/repositories/{repositoryId}/visibility",
 		"access": "internal"
-	},
-	{
-		"operation": "PATCH /workspaces/{workspaceSlug}/token",
-		"access": "public",
-		"callers": [
-			"webapp",
-			"operator"
-		]
 	},
 	{
 		"operation": "POST /admin/email/test",
@@ -1927,6 +1927,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "PUT /admin/llm/models/{id}/prices/{priceId}/cache-rates",
+		"access": "internal"
+	},
+	{
 		"operation": "PUT /admin/llm/models/{id}/sharing",
 		"access": "internal"
 	},
@@ -2066,8 +2070,12 @@
 		]
 	},
 	{
-		"operation": "PUT /workspaces/{workspaceSlug}/connections/outline/token",
-		"access": "internal"
+		"operation": "PUT /workspaces/{workspaceSlug}/connections/{connectionId}/token",
+		"access": "public",
+		"callers": [
+			"webapp",
+			"operator"
+		]
 	},
 	{
 		"operation": "PUT /workspaces/{workspaceSlug}/conversation/entries/{entryId}/vote",

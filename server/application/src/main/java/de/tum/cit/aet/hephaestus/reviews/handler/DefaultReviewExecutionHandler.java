@@ -39,7 +39,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceReadinessCheck;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceReadinessReason;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
-import de.tum.cit.aet.hephaestus.work.framework.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;

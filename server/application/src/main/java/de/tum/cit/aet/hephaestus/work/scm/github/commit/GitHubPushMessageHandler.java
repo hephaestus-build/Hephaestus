@@ -6,10 +6,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
-import de.tum.cit.aet.hephaestus.connections.consumer.DeliveryInbox;
-import de.tum.cit.aet.hephaestus.connections.handler.AbstractIntegrationMessageHandler;
-import de.tum.cit.aet.hephaestus.connections.handler.EventPayloadDeserializer;
-import de.tum.cit.aet.hephaestus.connections.scm.github.common.GitHubEventType;
+import de.tum.cit.aet.hephaestus.connections.inbox.AbstractIntegrationMessageHandler;
+import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister;
@@ -194,13 +194,13 @@ public class GitHubPushMessageHandler extends AbstractIntegrationMessageHandler<
             }
             gitRepositoryManager.ensureRepository(key, cloneUrl, token);
 
-            Long providerId = Objects.requireNonNull(repository.getProvider().getId());
+            Long providerId = repository.getProviderId();
             var origin = new CommitDetailsPersister.Origin(
                     scopeId,
                     DataSource.WEBHOOK,
                     IdentityProviderType.GITHUB,
                     sha -> CommitUtils.buildCommitUrl(repository.getNameWithOwner(), sha),
-                    email -> authorResolver.resolveByEmail(email, providerId));
+                    email -> authorResolver.resolveByEmail(email, providerId, IdentityProviderType.GITHUB));
             gitRepositoryManager.forEachCommitInRange(
                     key,
                     isInitialPush(beforeSha) ? null : beforeSha,
@@ -257,7 +257,7 @@ public class GitHubPushMessageHandler extends AbstractIntegrationMessageHandler<
                     webhookCommit.modified() != null ? webhookCommit.modified().size() : 0;
             int changedFiles = added + removed + modified;
 
-            Long providerId = repository.getProvider().getId();
+            Long providerId = repository.getProviderId();
             var observation = new CommitObservation(
                     repository.getId(),
                     webhookCommit.sha(),

@@ -4,14 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.ActiveScmCredentials;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.spi.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.spi.InstallationTokenProvider;
-import de.tum.cit.aet.hephaestus.connections.spi.InstallationTokenProvider.ScmAccess;
-import de.tum.cit.aet.hephaestus.connections.spi.InstallationTokenProvider.ScmConnection;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.api.ActiveScmCredentials;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider.ScmAccess;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider.ScmConnection;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -84,7 +84,7 @@ class WorkspaceInstallationTokenProviderIntegrationTest extends AbstractWorkspac
         ConnectionFixtures.reachState(pat, IntegrationState.ACTIVE);
         connections.save(pat);
 
-        var read = reads.measure(() -> tokens.access(workspace.getId()));
+        var read = reads.measure(() -> tokens.access(workspace.getId(), IntegrationKind.GITHUB));
 
         assertThat(read.value())
                 .isEqualTo(new ScmAccess(
@@ -104,7 +104,7 @@ class WorkspaceInstallationTokenProviderIntegrationTest extends AbstractWorkspac
                 new byte[] {1, 2, 3},
                 workspace.getId());
 
-        var read = reads.measure(() -> tokens.access(workspace.getId()));
+        var read = reads.measure(() -> tokens.access(workspace.getId(), IntegrationKind.GITHUB));
 
         assertThat(read.value().connection().authMode()).isEqualTo(AuthMode.INSTALLATION_APP);
         assertThat(read.value().connection().installationId()).isEqualTo(workspace.getId());
@@ -120,8 +120,8 @@ class WorkspaceInstallationTokenProviderIntegrationTest extends AbstractWorkspac
         var connection = new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, "https://gitlab.example.com");
 
         // A GitLab call asks for the server URL, then for the token.
-        var url = reads.measure(() -> tokens.connection(workspace.getId()));
-        var access = reads.measure(() -> tokens.access(workspace.getId()));
+        var url = reads.measure(() -> tokens.connection(workspace.getId(), IntegrationKind.GITLAB));
+        var access = reads.measure(() -> tokens.access(workspace.getId(), IntegrationKind.GITLAB));
 
         assertThat(url.value()).isEqualTo(connection);
         assertThat(url.cost().statements()).isEqualTo(1);
@@ -130,7 +130,7 @@ class WorkspaceInstallationTokenProviderIntegrationTest extends AbstractWorkspac
 
         // A token that cannot be decrypted leaves the server URL readable: a URL lookup reads no credential.
         unreadable(gitlab);
-        assertThat(tokens.connection(workspace.getId())).isEqualTo(connection);
+        assertThat(tokens.connection(workspace.getId(), IntegrationKind.GITLAB)).isEqualTo(connection);
     }
 
     @Test
@@ -140,7 +140,7 @@ class WorkspaceInstallationTokenProviderIntegrationTest extends AbstractWorkspac
         workspace.suspend();
         workspaces.saveAndFlush(workspace);
 
-        var read = reads.measure(() -> tokens.access(workspace.getId()));
+        var read = reads.measure(() -> tokens.access(workspace.getId(), IntegrationKind.GITLAB));
 
         assertThat(read.value()).isEqualTo(new ScmAccess(false, ScmConnection.NONE, null));
         assertThat(read.cost().statements()).isEqualTo(1);
@@ -153,7 +153,7 @@ class WorkspaceInstallationTokenProviderIntegrationTest extends AbstractWorkspac
 
         // The caller's read-write transaction still commits after the failed token read.
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            assertThatThrownBy(() -> tokens.access(workspace.getId()))
+            assertThatThrownBy(() -> tokens.access(workspace.getId(), IntegrationKind.GITLAB))
                     .isInstanceOf(CredentialUnreadableException.class);
             assertThat(status.isRollbackOnly()).isFalse();
         });
@@ -163,11 +163,25 @@ class WorkspaceInstallationTokenProviderIntegrationTest extends AbstractWorkspac
     void shouldResolveNoConnectionWhenTheWorkspaceHasNoActiveOne() {
         Workspace workspace = workspace("token-none");
         Connection ended = gitLab(workspace);
-        ConnectionFixtures.reachState(ended, IntegrationState.SUSPENDED);
+        ConnectionFixtures.reachState(ended, IntegrationState.UNINSTALLED);
         connections.saveAndFlush(ended);
 
-        assertThat(tokens.access(workspace.getId())).isEqualTo(new ScmAccess(true, ScmConnection.NONE, null));
-        assertThat(tokens.connection(workspace.getId())).isEqualTo(ScmConnection.NONE);
+        assertThat(tokens.access(workspace.getId(), IntegrationKind.GITLAB))
+                .isEqualTo(new ScmAccess(true, ScmConnection.NONE, null));
+        assertThat(tokens.connection(workspace.getId(), IntegrationKind.GITLAB)).isEqualTo(ScmConnection.NONE);
+    }
+
+    @Test
+    void shouldGiveNoAccessToTheToolThatTheWorkspaceLeft() {
+        Workspace workspace = workspace("token-switch");
+        gitLab(workspace);
+
+        // A reply that waited through the switch still asks for GitHub.
+        assertThat(tokens.access(workspace.getId(), IntegrationKind.GITHUB))
+                .isEqualTo(new ScmAccess(true, ScmConnection.NONE, null));
+        assertThat(tokens.connection(workspace.getId(), IntegrationKind.GITHUB)).isEqualTo(ScmConnection.NONE);
+        assertThat(tokens.access(workspace.getId(), IntegrationKind.GITLAB).personalAccessToken())
+                .isEqualTo("glpat-stored-token");
     }
 
     @Test

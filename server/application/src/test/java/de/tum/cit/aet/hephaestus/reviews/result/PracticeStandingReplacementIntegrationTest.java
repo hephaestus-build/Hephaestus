@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
@@ -70,6 +71,9 @@ class PracticeStandingReplacementIntegrationTest extends AbstractResultAdmission
 
     @Autowired
     UserRepository users;
+
+    @Autowired
+    IdentityProviderRepository providers;
 
     @Autowired
     IdentityRepository identities;
@@ -178,7 +182,7 @@ class PracticeStandingReplacementIntegrationTest extends AbstractResultAdmission
         var pull = pulls.findById(Objects.requireNonNull(scenario.item().getSourceId()))
                 .orElseThrow();
         var contributor = data.member(scenario.workspace().getId());
-        var provider = Objects.requireNonNull(pull.getProvider());
+        var provider = providers.findById(pull.getProviderId()).orElseThrow();
         var nativeUser = users.saveAndFlush(TestUserFactory.createUser(
                 ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE), "standing-commenter", provider));
         var identity = new Identity();
@@ -188,7 +192,7 @@ class PracticeStandingReplacementIntegrationTest extends AbstractResultAdmission
         identities.saveAndFlush(identity);
         var comment = new IssueComment();
         comment.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        comment.setProvider(provider);
+        comment.setProviderId(Objects.requireNonNull(provider.getId()));
         comment.setBody("An owned contribution.");
         comment.setHtmlUrl(pull.getHtmlUrl() + "#issuecomment-1");
         comment.setAuthorAssociation(AuthorAssociation.MEMBER);

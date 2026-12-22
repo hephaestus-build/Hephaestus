@@ -3,10 +3,12 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.spi.RepositoryIdentityLookup;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
+import de.tum.cit.aet.hephaestus.connections.connection.GitHubSource;
+import de.tum.cit.aet.hephaestus.connections.provider.RepositoryIdentityLookup;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -37,15 +39,16 @@ public class ManualRepositoryMonitorService {
     private final WorkspaceRepositoryMonitors monitors;
     private final RepositoryRepository repositoryRepository;
     private final IdentityProviderLookup identityProviders;
-    private final ConnectionService connectionService;
+    private final ConnectionQueries.ActiveSources activeSources;
     private final ConnectionQueries connectionQueries;
+    private final ConnectionSources sources;
     private final TransactionTemplate transactionTemplate;
     private final WorkspaceScopeFilter scopeFilter;
 
     public RepositoryToMonitor add(Workspace workspace, String nameWithOwner) {
         String slug = workspace.getWorkspaceSlug();
 
-        IntegrationKind kind = connectionService
+        IntegrationKind kind = activeSources
                 .findActiveProviderKind(workspace.getId())
                 .orElseThrow(() -> new RepositoryProviderNotConnectedException(slug));
         if (kind == IntegrationKind.GITLAB) {
@@ -60,13 +63,10 @@ public class ManualRepositoryMonitorService {
         var connection = connectionQueries
                 .findActive(workspaceId, IntegrationKind.GITHUB)
                 .orElseThrow(() -> new RepositoryProviderNotConnectedException(slug));
-        var initialConfig = connection.config();
-        if (!(initialConfig instanceof ConnectionConfig.GitHubPatConfig)) {
-            throw new RepositoryManagementNotAllowedException(slug);
-        }
+        // Read after the version: a change between the two reads moves the version that the write compares.
+        GitHubSource source = tokenSource(workspaceId, slug);
         // GitHub is asked only on github.com; a token for another server is never sent there to vouch for it.
-        if (initialConfig
-                .sourceNamespace(IntegrationKind.GITHUB)
+        if (PersonSourceNamespace.from(IntegrationKind.GITHUB.name(), source.serverUrl())
                 .filter(namespace -> GITHUB_SERVER_URL.equals(namespace.serverUrl()))
                 .isEmpty()) {
             throw new RepositoryOriginNotSupportedException(slug);
@@ -74,27 +74,23 @@ public class ManualRepositoryMonitorService {
         if (monitors.monitorsPath(workspaceId, nameWithOwner)) {
             throw new RepositoryAlreadyMonitoredException(nameWithOwner);
         }
-        Long answeredVersion = connection.version();
         RepositoryIdentityLookup.RepositoryIdentity reported =
                 grants.confirmWithOwnCredential(IntegrationKind.GITHUB, workspace, nameWithOwner);
         RepositoryToMonitor monitor = transactionTemplate.execute(status -> {
             // Disconnect and credential changes take this same lock; decide from the configuration they committed.
             var current = grants.lockAnsweringConnection(workspaceId, IntegrationKind.GITHUB, connection.id(), slug);
-            var config = current.getConfig();
-            if (!(config instanceof ConnectionConfig.GitHubPatConfig)) {
-                throw new RepositoryManagementNotAllowedException(slug);
-            }
+            GitHubSource currentSource = tokenSource(workspaceId, slug);
             if (scopeFilter.isExcluded(nameWithOwner) || scopeFilter.isExcluded(reported.fullPath())) {
                 throw new RepositoryExcludedFromWorkspacesException(nameWithOwner);
             }
             // A new token or a reconnect keeps the row; only its version shows that GitHub answered an earlier one.
-            if (!Objects.equals(current.getVersion(), answeredVersion)) {
+            if (current.version() != connection.version()) {
                 throw new RepositorySelectionChangedException();
             }
             if (monitors.monitorsPath(workspaceId, nameWithOwner)) {
                 throw new RepositoryAlreadyMonitoredException(nameWithOwner);
             }
-            Long providerId = sourceProviderId(IntegrationKind.GITHUB, config)
+            Long providerId = sourceProviderId(currentSource)
                     .orElseThrow(() -> new RepositoryProviderNotConnectedException(slug));
             // The mirror at this path is another repository unless GitHub named this one to the token.
             Repository repository = repositoryRepository
@@ -109,8 +105,15 @@ public class ManualRepositoryMonitorService {
         return Objects.requireNonNull(monitor);
     }
 
-    private Optional<Long> sourceProviderId(IntegrationKind kind, ConnectionConfig config) {
-        return config.sourceNamespace(kind)
-                .flatMap(namespace -> identityProviders.findId(IdentityProviderType.from(kind), namespace.serverUrl()));
+    /** Only a workspace on a personal access token adds repositories itself. */
+    private GitHubSource tokenSource(long workspaceId, String slug) {
+        return sources.findActiveGitHub(workspaceId)
+                .filter(source -> source.authMode() == AuthMode.PERSONAL_ACCESS_TOKEN)
+                .orElseThrow(() -> new RepositoryManagementNotAllowedException(slug));
+    }
+
+    private Optional<Long> sourceProviderId(GitHubSource source) {
+        return PersonSourceNamespace.from(IntegrationKind.GITHUB.name(), source.serverUrl())
+                .flatMap(namespace -> identityProviders.findId(IdentityProviderType.GITHUB, namespace.serverUrl()));
     }
 }

@@ -35,7 +35,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.dto.GitHubIssueDTO;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncMetadata;
-import de.tum.cit.aet.hephaestus.workspaces.framework.SyncSchedulerProperties;
+import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -514,7 +514,7 @@ public class GitHubIssueDependencySyncService {
             return null;
         }
 
-        ProcessingContext context = ProcessingContext.forSync(scopeId, repo);
+        ProcessingContext context = ProcessingContext.forSync(scopeId, repo, IdentityProviderType.GITHUB);
         return issueProcessor.processStub(dto, context);
     }
 
@@ -634,7 +634,7 @@ public class GitHubIssueDependencySyncService {
             return null;
         }
 
-        ProcessingContext context = ProcessingContext.forSync(scopeId, blockerRepo);
+        ProcessingContext context = ProcessingContext.forSync(scopeId, blockerRepo, IdentityProviderType.GITHUB);
         return issueProcessor.processStub(dto, context);
     }
 

@@ -150,6 +150,11 @@ domain's integration-test base and fixture factories.
   The full Spring Boot context already runs.
   Thus, tests verify access-control rules exactly as the frontend receives them (`401` unauthenticated versus `403` non-admin).
 - Reach for the custom security annotations (`@WithAdminUser`, `@WithUser`) together with `TestAuthUtils.withCurrentUser()` so the generated JWT matches our resource-server configuration.
+- Declare each status that a test sees with an `@ApiResponse` on the controller method, and generate the specification again.
+  The shared `WebTestClient` compares the answers of each area in `ApiWebTestClient.COMPARED` with `server/openapi.yaml`.
+  It compares the exact status, the content type, the required headers, and the fields of a JSON body.
+  The `4XX` and `5XX` ranges do not declare a status.
+  A difference fails the request, and the message names the operation, the status and the field.
 - Assert on status code, payload shape, and repository side effects. A minimal test covers "happy path", "validation failure", and at least one access-control branch.
 - Keep factories close to the domain.
   Prefer `createWorkspace("slug", "Display", ...)` to manual repository seeds.
@@ -226,6 +231,26 @@ as values.
 If you fix a call site or query in either baseline, remove its baseline entry in the same change.
 
 ## Webhook fixtures and tooling
+
+### Give an adapter its contracts
+
+An adapter that declares incoming events implements two contracts.
+`RegisteredRolesIntegrationTest` fails if one of them is missing.
+
+| Contract | What the adapter supplies | What the contract proves |
+| --- | --- | --- |
+| `InboundDeliveryContract` | A connection, and synthetic deliveries that it signs as its tool does | A valid signature is accepted and a missing or wrong one is refused. The same delivery twice stores one event. An unhandled event is counted and not stored. Only an active connection stores an event. |
+| `ListingContract` | Its own removal sweep, and a provider script for each answer | Only a complete list removes a copy, and only the copy that the list does not contain. If the sweep learns of a slow answer, a rate limit or an incomplete list, it removes nothing. |
+
+`ListingContract` starts at a different point for each adapter.
+Outline runs its real client, so the contract also proves that HTTP 429 and a page without its list remove nothing.
+GitHub and GitLab meet a real deadline, and the sweep compares the list with the count that the tool reports.
+For these two, the test supplies the decision that an answer is a rate limit.
+For Slack, the test supplies each refusal of the client. `SlackMessageServiceTest` proves that the client refuses a cut page.
+
+If a tool cannot do a part of a contract, the adapter says why, and the contract checks that this is still true.
+For example, GitLab signs no body, so `GitLabInboundDeliveryIntegrationTest` returns that reason.
+Do not disable or skip a contract test.
 
 ### Replay an adapter exchange
 

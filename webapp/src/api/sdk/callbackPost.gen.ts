@@ -3,12 +3,12 @@
 import { client } from "../client.gen.js";
 import type { RequestResult } from "../client/index.js";
 import type { Options } from "../sdk.gen.js";
-import type { CallbackPostData, CallbackPostErrors, CallbackPostResponses } from "../types.gen.js";
+import type { CallbackPostData, CallbackPostErrors } from "../types.gen.js";
 
 export const callbackPost = <ThrowOnError extends boolean = false>(
 	options: Options<CallbackPostData, ThrowOnError>,
-): RequestResult<CallbackPostResponses, CallbackPostErrors, ThrowOnError> =>
-	(options.client ?? client).post<CallbackPostResponses, CallbackPostErrors, ThrowOnError>({
+): RequestResult<unknown, CallbackPostErrors, ThrowOnError> =>
+	(options.client ?? client).post<unknown, CallbackPostErrors, ThrowOnError>({
 		querySerializer: { parameters: { allParams: { object: { style: "form" } } } },
 		security: [
 			{

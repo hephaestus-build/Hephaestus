@@ -5,7 +5,7 @@ import java.io.Serial;
 /**
  * An admin disconnect was rejected because the connection still has a sync job in flight.
  *
- * <p>Raised only by {@code ConnectionService#disconnect}, which has already requested that job's
+ * <p>Raised only by {@link ConnectionLifecycle#disconnect}, which has already requested that job's
  * cancellation — so this is a "retry shortly", not a dead end. System-driven transitions (workspace
  * purge, vendor uninstall) are authoritative and never raise it.
  */

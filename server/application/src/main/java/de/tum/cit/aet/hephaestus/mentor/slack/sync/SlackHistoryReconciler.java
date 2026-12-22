@@ -215,7 +215,7 @@ public class SlackHistoryReconciler {
         }
         for (Map.Entry<Long, List<SlackLiveMessage>> day : days.entrySet()) {
             boolean wholeBudgetLeft = budget.used() == 0;
-            Map<String, Message> returned = readRange(workspaceId, channelId, day.getValue(), budget, cancelled);
+            Map<String, Message> returned = readRange(workspaceId, channel, day.getValue(), budget, cancelled);
             String dayStart = SlackTs.ofInstant(Instant.ofEpochSecond(day.getKey() * SECONDS_PER_DAY));
             if (returned == null || !removeAbsent(workspaceId, channel, day.getValue(), returned, budget, cancelled)) {
                 if (wholeBudgetLeft && !budget.available() && !cancelled.getAsBoolean()) {
@@ -236,10 +236,11 @@ public class SlackHistoryReconciler {
     /** Every message Slack returns for the range of these rows by {@code ts}, or {@code null} when the read stopped. */
     private @Nullable Map<String, Message> readRange(
             long workspaceId,
-            String channelId,
+            SlackMonitoredChannel channel,
             List<SlackLiveMessage> rows,
             SlackSyncBudget budget,
             BooleanSupplier cancelled) {
+        String channelId = channel.getSlackChannelId();
         Comparator<String> byInstant = SlackTs::compare;
         List<String> roots = rows.stream().map(SlackLiveMessage::rootTs).toList();
         String oldest = Collections.min(roots, byInstant);
@@ -247,11 +248,12 @@ public class SlackHistoryReconciler {
         Map<String, Message> returned = new HashMap<>();
         String cursor = null;
         do {
-            if (!active(workspaceId, channelId) || !budget.acquire(cancelled)) {
+            if (!active(workspaceId, channel) || !budget.acquire(cancelled)) {
                 return null;
             }
             HistoryPage page = slackMessageService.fetchHistoryPage(
                     workspaceId, channelId, oldest, latest, cursor, properties.historyPageLimit());
+            if (cancelled.getAsBoolean()) return null;
             for (Message message : page.messages()) {
                 returned.put(message.getTs(), message);
                 refreshEdit(workspaceId, channelId, message);
@@ -273,7 +275,7 @@ public class SlackHistoryReconciler {
         Set<String> present = new HashSet<>();
         String cursor = null;
         do {
-            if (!active(workspaceId, channelId) || !repliesBudget.acquire(cancelled)) {
+            if (!active(workspaceId, channel) || !repliesBudget.acquire(cancelled)) {
                 return false;
             }
             HistoryPage page;
@@ -286,6 +288,7 @@ public class SlackHistoryReconciler {
                 }
                 page = new HistoryPage(List.of(), null);
             }
+            if (cancelled.getAsBoolean()) return false;
             for (Message reply : page.messages()) {
                 present.add(reply.getTs());
                 refreshEdit(workspaceId, channelId, reply);
@@ -296,9 +299,9 @@ public class SlackHistoryReconciler {
         return true;
     }
 
-    private boolean active(long workspaceId, String channelId) {
+    private boolean active(long workspaceId, SlackMonitoredChannel channel) {
         return monitoredChannelRepository
-                        .findConsentState(workspaceId, channelId)
+                        .findConsentState(workspaceId, channel.getSlackTeamId(), channel.getSlackChannelId())
                         .orElse(null)
                 == ConsentState.ACTIVE;
     }

@@ -122,24 +122,6 @@ export const TermsNewerWhileOn = meta.story({
 	},
 });
 
-/** A workspace admin paused Slack: only turning off is offered. */
-export const PausedWhileOn = meta.story({
-	args: { granted: true, grantedAt: daysBefore(10), paused: true },
-	play: async ({ args, canvas }) => {
-		await expect(canvas.getByText("Slack is paused")).toBeVisible();
-		await userEvent.click(canvas.getByRole("switch", SWITCH));
-		await expect(args.onRevoke).toHaveBeenCalledOnce();
-	},
-});
-
-/** Paused and off: turning on waits until Slack runs again. */
-export const PausedWhileOff = meta.story({
-	args: { paused: true },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("switch", SWITCH)).toHaveAttribute("aria-disabled", "true");
-	},
-});
-
 export const SaveFailed = meta.story({
 	args: { problem: { kind: "failed", error: { status: 503 } } },
 	play: async ({ canvas }) => {

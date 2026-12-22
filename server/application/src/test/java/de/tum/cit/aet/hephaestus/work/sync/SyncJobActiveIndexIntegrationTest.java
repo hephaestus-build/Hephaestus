@@ -5,15 +5,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.api.SyncConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionBusyException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.spi.SyncConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -65,7 +65,7 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
     private ConnectionRepository connectionRepository;
 
     @Autowired
-    private ConnectionService connectionService;
+    private ConnectionLifecycle connectionLifecycle;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -193,13 +193,13 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
         var managed = connectionRepository.findById(connection.getId()).orElseThrow();
         assertThat(managed.getState()).isEqualTo(IntegrationState.ACTIVE);
         jdbcTemplate.update(
-                "UPDATE connection SET state = 'SUSPENDED' WHERE workspace_id = ? AND id = ?",
+                "UPDATE connection SET state = 'UNINSTALLED' WHERE workspace_id = ? AND id = ?",
                 workspace.getId(),
                 connection.getId());
 
         assertThatThrownBy(() -> syncJobService.beginJob(reconciliation()))
                 .isInstanceOf(SyncStateConflictException.class)
-                .hasMessageContaining("SUSPENDED");
+                .hasMessageContaining("UNINSTALLED");
     }
 
     @Test
@@ -464,9 +464,9 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
     void adminDisconnectRefusesToCrossLifecycleBoundaryWhileSyncJobIsActive() {
         SyncJob active = syncJobService.beginJob(reconciliation()).job();
 
-        assertThatThrownBy(() -> connectionService.disconnect(
+        assertThatThrownBy(() -> connectionLifecycle.disconnect(
                         connection,
-                        ConnectionService.TransitionRequest.byAccount(
+                        ConnectionLifecycle.TransitionRequest.byAccount(
                                 IntegrationState.UNINSTALLED,
                                 "DISCONNECT",
                                 "ADMIN",
@@ -497,9 +497,9 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
         // which is deliberately unfenced.
         SyncJob active = activeJob();
 
-        connectionService.transition(
+        connectionLifecycle.transition(
                 connection,
-                new ConnectionService.TransitionRequest(
+                new ConnectionLifecycle.TransitionRequest(
                         IntegrationState.UNINSTALLED,
                         "WORKSPACE_PURGED",
                         "SYSTEM",

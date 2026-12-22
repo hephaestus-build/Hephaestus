@@ -6,7 +6,9 @@ import path from "node:path";
 import { test } from "node:test";
 
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
+import { settleByHand } from "./move-vertical.ts";
 import { movedTree, writeChanges } from "./vertical-trees.ts";
+import { application } from "./verticals/paths.ts";
 import { inventory } from "./verticals/persistence.ts";
 import {
 	packageName,
@@ -20,6 +22,8 @@ import {
 import { prove } from "./verticals/proof.ts";
 import { javadocLinks } from "./verticals/references.ts";
 import { rewrite, sortImports } from "./verticals/rewrite.ts";
+
+import homes from "./verticals/homes.json" with { type: "json" };
 
 const java = `server/application/src/main/java/${root.replaceAll(".", "/")}/`;
 const tests = java.replace("/main/", "/test/");
@@ -118,6 +122,90 @@ void test("practice definitions, team decisions and item capabilities stay with 
 	);
 });
 
+void test("Connections publishes contracts and keeps its beans inside", () => {
+	assert.equal(home("connections/spi/IntegrationRef"), "connections/api");
+	assert.equal(home("connections/events/ConnectionLifecycleEvent"), "connections/api");
+	assert.equal(home("connections/spi/ConnectionStrategy"), "connections/provider");
+	assert.equal(home("connections/handler/IntegrationMessageHandler"), "connections/provider");
+	assert.equal(home("connections/handler/EventPayloadDeserializer"), "connections/inbox");
+	assert.equal(home("connections/consumer/DeliveryInbox"), "connections/inbox");
+	assert.equal(home("connections/connection/api/ConnectionController"), "connections/connection");
+	assert.equal(
+		home("connections/connection/api/ProviderResourceRepairController"),
+		"connections/repair",
+	);
+	assert.equal(
+		home("connections/scm/gitlab/webhook/GitLabRouteCredential"),
+		"connections/scm/gitlab",
+	);
+	assert.equal(home("connections/outline/client/OutlineAccess"), "connections/outline");
+});
+
+void test("each class of the former frameworks has the owner that uses it", () => {
+	assert.equal(home("delivery/framework/IntegrationFrameworkBootstrap"), "work/registry");
+	assert.equal(home("work/framework/IntegrationManifestRegistry"), "work/registry");
+	assert.equal(home("work/framework/CronSchedules"), "work/sync");
+	assert.equal(home("workspaces/framework/SyncSchedulerProperties"), "workspaces/resource");
+	assert.equal(home("workspaces/handler/IntegrationDispatchScope"), "workspaces/resource");
+});
+
+void test("a class that moved twice follows each step to its last place", () => {
+	// mapping.json, then the home of the first move, then the home of this one.
+	assert.equal(home("integration/core/framework/IntegrationFrameworkBootstrap"), "work/registry");
+	assert.equal(home("integration/core/spi/ConnectionStrategy"), "connections/provider");
+	assert.equal(home("integration/core/consumer/DeliveryInbox"), "connections/inbox");
+});
+
+void test("every home leads to a last place", () => {
+	for (const type of [
+		...Object.keys(homes.types),
+		...Object.keys(homes.packages).map((pkg) => `${pkg}.Any`),
+	]) {
+		assert.doesNotThrow(() => home(type.replaceAll(".", "/")), type);
+	}
+	for (const type of Object.keys(homes.tests)) {
+		assert.doesNotThrow(() => home(type.replaceAll(".", "/"), "test"), type);
+	}
+});
+
+void test("a decision settles one open name, and stops the move once nothing asks for it", () => {
+	const open = ["ArchUnit package .a.. in A.java", "stored name b in b.xml"];
+	assert.deepEqual(settleByHand(open, { "stored name b in b.xml": "It stays." }), {
+		blocked: ["ArchUnit package .a.. in A.java"],
+		entries: ["settle by hand stored name b in b.xml: It stays."],
+	});
+	assert.deepEqual(settleByHand([], { "stored name b in b.xml": "It stays." }), {
+		blocked: ["settled by hand, but not open: stored name b in b.xml"],
+		entries: [],
+	});
+	assert.deepEqual(settleByHand(open, {}), { blocked: open, entries: [] });
+});
+
+void test("the name that an earlier publication move wrote stays, and another changelog stops", () => {
+	const dir = `${application}src/main/resources/db/changelog/next/`;
+	const row = `<sql>'${root}.core.authority.spi.AccountGenerations'</sql>`;
+	const earlier = `${dir}20261220123710-move-pilot.xml`;
+	assert.equal(moved(new Map([...before, [earlier, row]])).get(earlier), row);
+	const other = `${dir}20261220123710-fix-move-pilot-rows.xml`;
+	assert.equal(plan(new Map([...before, [other, row]])).names.blocked.length, 1);
+});
+
+void test("the imports of a package description can end the file", () => {
+	const file = `${java}account/export/package-info.java`;
+	const source = `@NullMarked\npackage ${root}.account.export;\n\nimport org.jspecify.annotations.NullMarked;\n`;
+	const after = moved(
+		new Map([
+			...before,
+			[file, source],
+			[`${java}account/export/Part.java`, `package ${root}.account.export;\n\nclass Part {}\n`],
+		]),
+	);
+	assert.equal(
+		after.get(`${java}accounts/export/package-info.java`),
+		source.replace(".account.", ".accounts."),
+	);
+});
+
 void test("review admission owns trial limits and reports while Calibration requests trials", () => {
 	assert.equal(home("practices/review/PracticeTrialProperties"), "reviews/review");
 	assert.equal(home("practices/review/report/TrialReport"), "reviews/review/report");
@@ -150,7 +238,7 @@ void test("the most specific home places a class, with test overrides and no des
 	assert.equal(home("integration/core/spi/IdentityProviderLookup"), "accounts/identity/spi");
 	assert.equal(
 		home("integration/core/spi/IdentityProviderLookup/Other"),
-		"connections/spi/IdentityProviderLookup",
+		"connections/api/IdentityProviderLookup",
 	);
 	assert.equal(home("integration/core/connection/IdentityProviderType"), "accounts/identity/spi");
 	assert.equal(home("integration/core/connection/Neighbor"), "connections/connection");
@@ -161,7 +249,7 @@ void test("the most specific home places a class, with test overrides and no des
 	}
 	assert.equal(home("core/auth/export/AccountExportRequested"), "accounts/auth/export");
 	assert.equal(home("core/auth/export/AccountExport"), "accounts/auth/export");
-	assert.equal(home("integration/core/spi/ProviderPersonLookup"), "connections/spi");
+	assert.equal(home("integration/core/spi/ProviderPersonLookup"), "connections/api");
 	assert.throws(() => plan(new Map([[`${java}unknown/Thing.java`, ""]])), /unmapped path/u);
 	assert.throws(
 		() => plan(new Map([["server/application/src/other/java/Thing.java", ""]])),
@@ -631,6 +719,16 @@ void test("the move updates external files and rejects names with no single safe
 	}
 });
 
+void test("the usage counts and the start of the review history move from each previous home", () => {
+	for (const pkg of ["practices/usage", "operations/practices/usage", "operations/usage"]) {
+		assert.equal(home(`${pkg}/UsageReleaseRepository`), "reviews/adapter");
+		assert.equal(home(`${pkg}/UsageCount`), "operations/usage/spi");
+		assert.equal(home(`${pkg}/UsageReleaser`), "operations/usage");
+	}
+	assert.equal(home("reviews/spi/ReviewHistoryStart"), "operations/settings/spi");
+	assert.equal(home("reviews/spi/ResultOutcome"), "reviews/spi");
+});
+
 void test("ports of the former core and of product feedback have one owner each", () => {
 	for (const [pkg, target] of [
 		["core/instance", "workspaces/instance"],
@@ -740,6 +838,24 @@ void test("only a proved reference may change an external name", () => {
 		const files = new Map([...before, [file, line] as const]);
 		assert.ok(inventory(files, plan(files)).blocked.length > 0, line);
 	}
+});
+
+void test("the name of a nested class in test data follows its class", () => {
+	const guard = `${tests}platform/persistence/StoredMigrationTest.java`;
+	const event = "connections.events.ConnectionLifecycleEvent";
+	const after = moved(
+		new Map([
+			[
+				`${java}${event.replaceAll(".", "/")}.java`,
+				`package ${root}.connections.events;\n\npublic interface ConnectionLifecycleEvent {}\n`,
+			],
+			[
+				guard,
+				`package ${root}.platform.persistence;\n\nclass StoredMigrationTest { String id = "on(" + "${root}.${event}$Activated)"; }\n`,
+			],
+		]),
+	);
+	assert.match(after.get(guard) ?? "", /connections\.api\.ConnectionLifecycleEvent\$Activated\)/u);
 });
 
 void test("proof refuses an unchanged qualified use when its target moved", () => {

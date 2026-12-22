@@ -29,7 +29,7 @@ type EditInHephaestusRequest = { level: string; practiceSlug: string } & (
 export function useEditInHephaestus(workspaceSlug: string) {
 	const queryClient = useQueryClient();
 	const { repository } = usePracticeRepositoryRead(workspaceSlug);
-	const { refreshPractice: refresh } = usePracticeRepositoryRefresh(workspaceSlug);
+	const { refreshPractices } = usePracticeRepositoryRefresh(workspaceSlug);
 	// Where a practice is edited decides what reviews judge, so the server asks for a recent sign-in.
 	const recentSignIn = useRecentSignIn();
 	// The one Edit in Hephaestus the page runs, and the only home of its dialog's open state. Keyed by
@@ -39,7 +39,7 @@ export function useEditInHephaestus(workspaceSlug: string) {
 		...changePracticeEditedInMutation(),
 		onSuccess: async (_data, variables) => {
 			const { practiceSlug } = variables.path;
-			await refresh(practiceSlug);
+			await refreshPractices();
 			// A failed reload would leave a practice that still reads as read-only. Thrown here, it ends
 			// as a refusal the dialog shows, and trying again reloads.
 			const reload = queryClient.getQueryState(
@@ -65,7 +65,7 @@ export function useEditInHephaestus(workspaceSlug: string) {
 			// A conflict means where the practice is edited changed meanwhile: show it as it now is. When
 			// it is editable now, the request has nothing left to do, and the dialog closes onto its editor.
 			if (problemStatusOf(error) === 409) {
-				await refresh(practiceSlug);
+				await refreshPractices();
 				const now = queryClient.getQueryData(
 					getPracticeOptions({ path: { workspaceSlug, practiceSlug } }).queryKey,
 				);

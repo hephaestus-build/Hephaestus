@@ -3,14 +3,15 @@ package de.tum.cit.aet.hephaestus.work.scm.github.credentials;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent.Problem;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.RateLimitObservationSink;
@@ -36,6 +37,9 @@ class GitHubCredentialRefusalIntegrationTest extends AbstractWorkspaceIntegratio
 
     @Autowired
     private ConnectionService connections;
+
+    @Autowired
+    private ReplaceToken tokenReplacement;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -65,8 +69,7 @@ class GitHubCredentialRefusalIntegrationTest extends AbstractWorkspaceIntegratio
                 .isEmpty();
         assertThat(syncTargets.isScopeActiveForSync(workspace)).isFalse();
 
-        connections.rotateBearerToken(
-                workspace, IntegrationKind.GITHUB, new BearerToken("ghp-replacement", null), null);
+        tokenReplacement.replace(workspace, IntegrationKind.GITHUB, new BearerToken("ghp-replacement", null), null);
 
         assertThat(attention(workspace)).isNull();
         assertThat(syncTargets.getSyncSession(workspace, IntegrationKind.GITHUB))
@@ -77,7 +80,7 @@ class GitHubCredentialRefusalIntegrationTest extends AbstractWorkspaceIntegratio
     void shouldKeepAReplacementTokenWhenGitHubRefusesTheTokenItReplaced() {
         long workspace = workspaceWithToken("ghp-old");
         HttpGraphQlClient inFlight = clients.forScope(workspace);
-        connections.rotateBearerToken(workspace, IntegrationKind.GITHUB, new BearerToken("ghp-new", null), null);
+        tokenReplacement.replace(workspace, IntegrationKind.GITHUB, new BearerToken("ghp-new", null), null);
 
         call(inFlight, HttpStatus.UNAUTHORIZED);
 
@@ -94,7 +97,7 @@ class GitHubCredentialRefusalIntegrationTest extends AbstractWorkspaceIntegratio
                 new ConnectionConfig.GitHubPatConfig("acme", null, Set.of()));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         repository.save(connection);
-        connections.rotateBearerToken(workspace.getId(), IntegrationKind.GITHUB, new BearerToken(token, null), null);
+        tokenReplacement.replace(workspace.getId(), IntegrationKind.GITHUB, new BearerToken(token, null), null);
         // An observed rate limit keeps the client from probing the real GitHub REST API.
         rateLimits.updateFromRestRateLimit(workspace.getId(), 5000, 5000, null, Instant.now());
         return workspace.getId();

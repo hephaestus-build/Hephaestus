@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -30,6 +31,23 @@ class AccountActorsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private QueryPlans plans;
+
+    @Test
+    void shouldReadSeveralActorsAndTheirProviderInstancesInTheSameQueryCountAsOne() {
+        var first = persistUser("batch-first");
+        var second = gitLabUser("batch-second");
+        var third = persistUser("batch-third");
+        var one = reads.measure(() -> providers.actors(List.of(first.getId())));
+        var several = reads.measure(() -> providers.actors(List.of(first.getId(), second.getId(), third.getId())));
+
+        assertThat(one.value()).containsOnlyKeys(first.getId());
+        assertThat(several.value()).containsOnlyKeys(first.getId(), second.getId(), third.getId());
+        assertThat(Objects.requireNonNull(several.value().get(first.getId())).providerType())
+                .isEqualTo("GITHUB");
+        assertThat(Objects.requireNonNull(several.value().get(second.getId())).providerType())
+                .isEqualTo("GITLAB");
+        assertThat(several.cost().statements()).isEqualTo(one.cost().statements());
+    }
 
     @Test
     void shouldResolveEnabledLinksInLinkOrderWhenTheAccountHasSeveral() {
@@ -70,14 +88,14 @@ class AccountActorsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private User gitLabUser(String login) {
         User user = persistUser(login);
-        user.setProvider(ensureGitLabProvider());
+        user.setProviderId(Objects.requireNonNull(ensureGitLabProvider().getId()));
         return userRepository.save(user);
     }
 
     private void link(Account account, User user, String teamKey, @Nullable Instant disabledAt) {
         Identity identity = new Identity();
         identity.setAccount(account);
-        identity.setProviderId(Objects.requireNonNull(user.getProvider().getId()));
+        identity.setProviderId(user.getProviderId());
         identity.setProviderUserKey(user.getNativeId().toString());
         identity.setTeamKey(teamKey);
         identity.setDisabledAt(disabledAt);

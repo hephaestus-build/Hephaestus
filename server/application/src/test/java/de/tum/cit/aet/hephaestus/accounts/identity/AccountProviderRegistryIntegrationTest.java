@@ -1,15 +1,16 @@
 package de.tum.cit.aet.hephaestus.accounts.identity;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -46,13 +47,27 @@ class AccountProviderRegistryIntegrationTest extends BaseIntegrationTest {
     private PlatformTransactionManager transactionManager;
 
     @Test
+    void shouldNeverUseAnOldGitLabPathAsTheLoginProviderAtTheRoot() {
+        String origin = "https://legacy-" + UUID.randomUUID() + ".example.test";
+        var old = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, origin + "/other"));
+
+        assertThat(resolver.providerServerUrl(old.getId())).isNull();
+        assertThatThrownBy(() -> resolver.resolveProviderId("GITLAB", origin))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("stored provider address");
+        assertThat(resolver.findProviderId("GITLAB", origin)).isEmpty();
+        assertThat(resolver.visibleInWorkspace(Objects.requireNonNull(old.getId()), 7L))
+                .isFalse();
+    }
+
+    @Test
     void shouldCommitTheNewProviderBeforeAnotherProvisioningTransactionReadsIt() {
         String origin = "https://committed-" + UUID.randomUUID() + ".example.test";
         var outer = new TransactionTemplate(transactionManager);
         var reader = new TransactionTemplate(transactionManager);
         reader.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         Long id = outer.execute(status -> {
-            long created = resolver.resolveProviderId("GITLAB", origin + "/path");
+            long created = resolver.resolveProviderId("GITLAB", origin + "/");
             var visible = reader.execute(read -> providers.existsById(created));
             assertThat(visible).isTrue();
             status.setRollbackOnly();
@@ -84,7 +99,7 @@ class AccountProviderRegistryIntegrationTest extends BaseIntegrationTest {
         assertThat(resolver.visibleInWorkspace(id, other.getId())).isFalse();
         assertThat(resolver.visibleInWorkspace(Objects.requireNonNull(wrongKind.getId()), mine.getId()))
                 .isFalse();
-        ConnectionFixtures.reachState(connection, IntegrationState.SUSPENDED);
+        ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
         connections.saveAndFlush(connection);
         assertThat(resolver.visibleInWorkspace(id, mine.getId())).isFalse();
     }
@@ -95,8 +110,7 @@ class AccountProviderRegistryIntegrationTest extends BaseIntegrationTest {
         var provider =
                 providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "HTTPS://" + host + ":443/"));
         long id = Objects.requireNonNull(provider.getId());
-        assertThat(resolver.findProviderId("GITLAB", "https://" + host + "/path"))
-                .contains(id);
+        assertThat(resolver.findProviderId("GITLAB", "https://" + host + "/")).contains(id);
         assertThat(resolver.findProviderId("GITHUB", "https://" + host)).isEmpty();
         assertThat(resolver.resolveProviderId("GITLAB", "https://" + host)).isEqualTo(id);
         assertThat(resolver.providerServerUrl(id)).isEqualTo("https://" + host);

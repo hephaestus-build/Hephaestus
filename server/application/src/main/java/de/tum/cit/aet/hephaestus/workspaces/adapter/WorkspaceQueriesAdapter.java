@@ -49,6 +49,22 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
     }
 
     @Override
+    public boolean isActiveTeam(long workspaceId) {
+        return workspaces
+                .findById(workspaceId)
+                .filter(workspace -> !workspace.isPersonal())
+                .filter(workspace -> workspace.getStatus() == Workspace.WorkspaceStatus.ACTIVE)
+                .isPresent();
+    }
+
+    @Override
+    public List<SourceAccount> activeSourceAccounts() {
+        return workspaces.findByStatusAndKind(Workspace.WorkspaceStatus.ACTIVE, WorkspaceKind.TEAM).stream()
+                .map(SourceAccount::from)
+                .toList();
+    }
+
+    @Override
     public Optional<ReviewWorkspace> findById(long workspaceId) {
         return workspaces.findById(workspaceId).map(WorkspaceQueriesAdapter::snapshot);
     }

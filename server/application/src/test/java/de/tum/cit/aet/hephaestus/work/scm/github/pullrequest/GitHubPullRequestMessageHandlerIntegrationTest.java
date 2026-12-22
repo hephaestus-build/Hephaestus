@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -543,7 +544,7 @@ class GitHubPullRequestMessageHandlerIntegrationTest extends BaseIntegrationTest
             team.setOrganization(FIXTURE_ORG_LOGIN);
             team.setHtmlUrl("https://github.com/orgs/" + FIXTURE_ORG_LOGIN + "/teams/" + slug);
             team.setPrivacy(Team.Privacy.VISIBLE);
-            team.setProvider(testProvider);
+            team.setProviderId(Objects.requireNonNull(testProvider.getId()));
             return teamRepository.save(team);
         }
     }
@@ -853,7 +854,7 @@ class GitHubPullRequestMessageHandlerIntegrationTest extends BaseIntegrationTest
         org.setUpdatedAt(Instant.now());
         org.setName("Hephaestus Test");
         org.setAvatarUrl("https://avatars.githubusercontent.com/u/" + FIXTURE_ORG_ID);
-        org.setProvider(gitProvider);
+        org.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         org = organizationRepository.save(org);
 
         // Create repository matching fixture data
@@ -868,7 +869,7 @@ class GitHubPullRequestMessageHandlerIntegrationTest extends BaseIntegrationTest
         testRepository.setUpdatedAt(Instant.now());
         testRepository.setPushedAt(Instant.now());
         testRepository.setOrganization(org);
-        testRepository.setProvider(gitProvider);
+        testRepository.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         testRepository = repositoryRepository.save(testRepository);
 
         // Create workspace

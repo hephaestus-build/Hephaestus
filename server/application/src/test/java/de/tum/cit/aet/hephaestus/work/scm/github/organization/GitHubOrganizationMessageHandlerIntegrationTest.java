@@ -17,8 +17,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.handler.EventPayloadDeserializer;
-import de.tum.cit.aet.hephaestus.connections.spi.RepositoryAccessNarrowing;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.provider.RepositoryAccessNarrowing;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ScopeIdResolver;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -169,7 +170,7 @@ class GitHubOrganizationMessageHandlerIntegrationTest extends BaseIntegrationTes
         testOrganization.setName("Hephaestus Test");
         testOrganization.setAvatarUrl("https://avatars.githubusercontent.com/u/215361191?v=4");
         testOrganization.setHtmlUrl("https://github.com/HephaestusTest");
-        testOrganization.setProvider(githubProvider);
+        testOrganization.setProviderId(Objects.requireNonNull(githubProvider.getId()));
         testOrganization = organizationRepository.save(testOrganization);
 
         // Create workspace
@@ -187,6 +188,37 @@ class GitHubOrganizationMessageHandlerIntegrationTest extends BaseIntegrationTes
     @Test
     void shouldReturnCorrectEventKey() {
         assertThat(handler.key().eventType()).isEqualTo("organization.organization");
+    }
+
+    @Test
+    void shouldKeepMatchingOrganizationIdsSeparateWhenAnotherGitHubInstanceSendsAnUpdate() {
+        var other = gitProviderRepository.saveAndFlush(
+                new IdentityProvider(IdentityProviderType.GITHUB, "https://github.organization.example.test"));
+        var dto = new GitHubOrganizationEventDTO.GitHubOrganizationDTO(
+                testOrganization.getNativeId(),
+                "O_123",
+                "second",
+                "",
+                null,
+                "https://github.organization.example.test/second",
+                null,
+                null);
+        var created = organizationProcessor.process(dto, required(other.getId()));
+        assertNotNull(created);
+
+        var renamed = new GitHubOrganizationEventDTO.GitHubOrganizationDTO(
+                dto.id(), dto.nodeId(), "renamed", "", null, null, null, null);
+        var updated = organizationProcessor.process(renamed, required(other.getId()));
+
+        assertNotNull(updated);
+        assertThat(updated.getId()).isEqualTo(created.getId()).isNotEqualTo(testOrganization.getId());
+        assertThat(updated.getLogin()).isEqualTo("renamed");
+        assertThat(updated.getHtmlUrl()).isEqualTo(dto.htmlUrl());
+        assertThat(organizationRepository
+                        .findById(testOrganization.getId())
+                        .orElseThrow()
+                        .getLogin())
+                .isEqualTo("HephaestusTest");
     }
 
     @Test
@@ -212,7 +244,7 @@ class GitHubOrganizationMessageHandlerIntegrationTest extends BaseIntegrationTes
         if (addEvent.membership() != null && addEvent.membership().user() != null) {
             User member = new User();
             member.setNativeId(required(addEvent.membership().user().id()));
-            member.setProvider(githubProvider);
+            member.setProviderId(Objects.requireNonNull(githubProvider.getId()));
             member.setLogin(addEvent.membership().user().login());
             member.setAvatarUrl(required(addEvent.membership().user().avatarUrl()));
             member.setCreatedAt(Instant.now());

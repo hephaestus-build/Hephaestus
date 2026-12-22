@@ -37,6 +37,7 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -85,11 +86,7 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
                 new GitLabGraphQlResponseHandler(mock(GitLabExceptionClassifier.class)),
                 issueCommentProcessor,
                 new GitLabProperties(
-                        "https://gitlab.lrz.de",
-                        Duration.ofSeconds(30),
-                        Duration.ofSeconds(60),
-                        Duration.ZERO,
-                        Duration.ofMinutes(5)),
+                        "https://gitlab.lrz.de", Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ZERO),
                 new TransactionTemplate(transactionManager),
                 projectAdmission,
                 issues);
@@ -260,7 +257,7 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
         Repository repository = new Repository();
         repository.setId(7L);
         repository.setNameWithOwner(FULL_PATH);
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
         return repository;
     }

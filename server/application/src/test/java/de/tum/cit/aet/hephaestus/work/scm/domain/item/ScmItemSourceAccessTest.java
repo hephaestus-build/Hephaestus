@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -61,7 +63,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         var fixture = fixture();
         doThrow(new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Changed origin"))
                 .when(fixture.access())
-                .authorize(1, fixture.repository());
+                .authorize(eq(1L), same(fixture.repository()), any());
         assertThat(fixture.service().permits(FILE, PURPOSE)).isFalse();
     }
 
@@ -143,7 +145,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         assertThat(fixture.service().permits(ref, PURPOSE, human)).isTrue();
         doThrow(new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Unmonitored"))
                 .when(fixture.access())
-                .authorize(1, fixture.repository());
+                .authorize(eq(1L), same(fixture.repository()), any());
         assertThat(fixture.service().permits(ref, PURPOSE, human)).isFalse();
     }
 

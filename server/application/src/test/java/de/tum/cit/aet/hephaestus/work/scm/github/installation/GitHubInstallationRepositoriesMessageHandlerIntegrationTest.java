@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -67,7 +68,7 @@ class GitHubInstallationRepositoriesMessageHandlerIntegrationTest extends BaseIn
         org.setName("Hephaestus Test");
         org.setAvatarUrl("https://avatars.githubusercontent.com/u/215361191?v=4");
         org.setHtmlUrl("https://github.com/" + login);
-        org.setProvider(gitProvider);
+        org.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         org = organizationRepository.save(org);
 
         // Create workspace + matching ACTIVE GitHub App Connection in one shot.

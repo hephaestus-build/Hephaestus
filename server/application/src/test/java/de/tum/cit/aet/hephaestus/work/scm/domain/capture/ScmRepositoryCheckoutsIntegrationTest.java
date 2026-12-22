@@ -16,10 +16,11 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -86,6 +87,9 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
     private IdentityProviderRepository providers;
 
     @Autowired
+    private IdentityProviderLookup providerLookup;
+
+    @Autowired
     private WorkspaceRepository workspaces;
 
     @Autowired
@@ -95,7 +99,7 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connectionRows;
 
     @Autowired
-    private ConnectionService connections;
+    private ConnectionQueries.ActiveSources connections;
 
     @Autowired
     private PullRequestRepository pullRequests;
@@ -139,6 +143,7 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
     private Git upstream;
     private Path source;
     private GitRepositoryManager git;
+    private ScmTokenSource tokens;
     private ScmRepositoryCheckouts checkouts;
     private ScmContextLoader loader;
     private User readerUser;
@@ -171,7 +176,7 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
                 .call();
         GitTestFixtures.disableSigning(upstream.getRepository());
 
-        var tokens = mock(ScmTokenSource.class);
+        tokens = mock(ScmTokenSource.class);
         when(tokens.kind()).thenReturn(IntegrationKind.GITLAB);
         when(tokens.serverUrl(anyLong())).thenReturn(Optional.of(SERVER_URL));
         when(tokens.accessToken(anyLong())).thenReturn(Optional.of(TOKEN));
@@ -191,7 +196,8 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
                 })
                 .when(git)
                 .ensureRepository(any(), anyString(), any(), any());
-        var preparer = new ReviewRepositoryPreparer(git, pullRequests, connections, List.of(tokens), repositories);
+        var preparer = new ReviewRepositoryPreparer(
+                git, pullRequests, connections, List.of(tokens), repositories, providerLookup);
         checkouts = new ScmRepositoryCheckouts(git, snapshots, preparer, pullRequests, teamRepositorySettings);
         loader = new ScmContextLoader(
                 checkouts, preparer, teamRepositorySettings, pullRequests, work, authoredWork, access);
@@ -214,6 +220,19 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
                                     .isEqualTo(RepositoryCheckoutException.Code.REPOSITORY_NOT_VISIBLE))
                     .hasMessage("Repository is not visible to this workspace");
         }
+        verify(git, never()).ensureRepository(any(), anyString(), any(), any());
+    }
+
+    @Test
+    void shouldStopBeforeTheCredentialWhenTheConnectedServerChangesDuringACheckout() {
+        when(tokens.serverUrl(anyLong()))
+                .thenReturn(Optional.of(SERVER_URL))
+                .thenReturn(Optional.of("https://gitlab.moved.example"));
+
+        assertThatThrownBy(() -> checkouts.checkout(workspace.getId(), "owner/repo", "main", null))
+                .isInstanceOf(RepositoryCheckoutException.class)
+                .hasMessage("SCM connection is unavailable");
+        verify(tokens, never()).accessToken(anyLong());
         verify(git, never()).ensureRepository(any(), anyString(), any(), any());
     }
 
@@ -404,7 +423,7 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
     private Repository repository(long nativeId, String nameWithOwner) {
         var repository = new Repository();
         repository.setNativeId(nativeId);
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName(nameWithOwner.substring(nameWithOwner.indexOf('/') + 1));
         repository.setNameWithOwner(nameWithOwner);
         repository.setHtmlUrl(SERVER_URL + "/" + nameWithOwner);
@@ -432,7 +451,7 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
     private void hide(Repository repository) {
         var team = new Team();
         team.setNativeId(301L);
-        team.setProvider(provider);
+        team.setProviderId(Objects.requireNonNull(provider.getId()));
         team.setName("Hidden work");
         team.setSlug("hidden-work");
         team.setOrganization("owner");
@@ -446,7 +465,7 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
     private void pullRequest(int number, String head) {
         var pr = new PullRequest();
         pr.setNativeId(400L + number);
-        pr.setProvider(provider);
+        pr.setProviderId(Objects.requireNonNull(provider.getId()));
         pr.setRepository(monitored);
         pr.setNumber(number);
         pr.setTitle("Reviewed change");

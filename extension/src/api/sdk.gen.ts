@@ -37,6 +37,9 @@ import type {
 	AdminCheckReleaseData,
 	AdminCheckReleaseErrors,
 	AdminCheckReleaseResponses,
+	AdminCompleteLlmModelPriceData,
+	AdminCompleteLlmModelPriceErrors,
+	AdminCompleteLlmModelPriceResponses,
 	AdminCountAuthEventsData,
 	AdminCountAuthEventsErrors,
 	AdminCountAuthEventsResponses,
@@ -115,6 +118,9 @@ import type {
 	AdminListConfigAuditEventsData,
 	AdminListConfigAuditEventsErrors,
 	AdminListConfigAuditEventsResponses,
+	AdminListIncompleteLlmModelPricesData,
+	AdminListIncompleteLlmModelPricesErrors,
+	AdminListIncompleteLlmModelPricesResponses,
 	AdminListLlmCallPoolModelsData,
 	AdminListLlmCallPoolModelsErrors,
 	AdminListLlmCallPoolModelsResponses,
@@ -252,10 +258,8 @@ import type {
 	BindPracticeGroupResponses,
 	CallbackGetData,
 	CallbackGetErrors,
-	CallbackGetResponses,
 	CallbackPostData,
 	CallbackPostErrors,
-	CallbackPostResponses,
 	CancelErasureData,
 	CancelErasureErrors,
 	CancelErasureResponses,
@@ -319,6 +323,9 @@ import type {
 	CreateCheckInData,
 	CreateCheckInErrors,
 	CreateCheckInResponses,
+	CreateConnectionData,
+	CreateConnectionErrors,
+	CreateConnectionResponses,
 	CreateFeedbackDecisionData,
 	CreateFeedbackDecisionErrors,
 	CreateFeedbackDecisionResponses,
@@ -385,6 +392,9 @@ import type {
 	DeleteReviewScheduleData,
 	DeleteReviewScheduleErrors,
 	DeleteReviewScheduleResponses,
+	DisconnectConnectionData,
+	DisconnectConnectionErrors,
+	DisconnectConnectionResponses,
 	DismissMemberOnboardingData,
 	DismissMemberOnboardingErrors,
 	DismissMemberOnboardingResponses,
@@ -787,9 +797,6 @@ import type {
 	GrantSlackPersonalContextData,
 	GrantSlackPersonalContextErrors,
 	GrantSlackPersonalContextResponses,
-	InitiateData,
-	InitiateErrors,
-	InitiateResponses,
 	JoinTeamProjectData,
 	JoinTeamProjectErrors,
 	JoinTeamProjectResponses,
@@ -1126,9 +1133,9 @@ import type {
 	ReorderPracticeGroupsData,
 	ReorderPracticeGroupsErrors,
 	ReorderPracticeGroupsResponses,
-	ReplaceOutlineTokenData,
-	ReplaceOutlineTokenErrors,
-	ReplaceOutlineTokenResponses,
+	ReplaceConnectionTokenData,
+	ReplaceConnectionTokenErrors,
+	ReplaceConnectionTokenResponses,
 	ReplaceOwnFeedbackResponseData,
 	ReplaceOwnFeedbackResponseErrors,
 	ReplaceOwnFeedbackResponseResponses,
@@ -1294,9 +1301,6 @@ import type {
 	UpdateCheckInData,
 	UpdateCheckInErrors,
 	UpdateCheckInResponses,
-	UpdateConnectionStatusData,
-	UpdateConnectionStatusErrors,
-	UpdateConnectionStatusResponses,
 	UpdateConnectionSyncJobData,
 	UpdateConnectionSyncJobErrors,
 	UpdateConnectionSyncJobResponses,
@@ -1378,9 +1382,6 @@ import type {
 	UpdateTeamVisibilityData,
 	UpdateTeamVisibilityErrors,
 	UpdateTeamVisibilityResponses,
-	UpdateTokenData,
-	UpdateTokenErrors,
-	UpdateTokenResponses,
 	UpdateUserSettingsData,
 	UpdateUserSettingsErrors,
 	UpdateUserSettingsResponses,
@@ -2308,6 +2309,62 @@ export const adminUpdateLlmModelPrice = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/admin/llm/models/{id}/price",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * List prices with missing cache rates, newest first
+ */
+export const adminListIncompleteLlmModelPrices = <ThrowOnError extends boolean = false>(
+	options: Options<AdminListIncompleteLlmModelPricesData, ThrowOnError>,
+): RequestResult<
+	AdminListIncompleteLlmModelPricesResponses,
+	AdminListIncompleteLlmModelPricesErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		AdminListIncompleteLlmModelPricesResponses,
+		AdminListIncompleteLlmModelPricesErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/llm/models/{id}/prices/incomplete",
+		...options,
+	});
+
+/**
+ * Fill missing cache rates on a current or past price
+ */
+export const adminCompleteLlmModelPrice = <ThrowOnError extends boolean = false>(
+	options: Options<AdminCompleteLlmModelPriceData, ThrowOnError>,
+): RequestResult<
+	AdminCompleteLlmModelPriceResponses,
+	AdminCompleteLlmModelPriceErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).put<
+		AdminCompleteLlmModelPriceResponses,
+		AdminCompleteLlmModelPriceErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/llm/models/{id}/prices/{priceId}/cache-rates",
 		...options,
 		headers: {
 			"Content-Type": "application/json",
@@ -4518,8 +4575,8 @@ export const unsubscribeEmail = <ThrowOnError extends boolean = false>(
 
 export const callbackGet = <ThrowOnError extends boolean = false>(
 	options: Options<CallbackGetData, ThrowOnError>,
-): RequestResult<CallbackGetResponses, CallbackGetErrors, ThrowOnError> =>
-	(options.client ?? client).get<CallbackGetResponses, CallbackGetErrors, ThrowOnError>({
+): RequestResult<unknown, CallbackGetErrors, ThrowOnError> =>
+	(options.client ?? client).get<unknown, CallbackGetErrors, ThrowOnError>({
 		querySerializer: { parameters: { allParams: { object: { style: "form" } } } },
 		security: [
 			{
@@ -4534,8 +4591,8 @@ export const callbackGet = <ThrowOnError extends boolean = false>(
 
 export const callbackPost = <ThrowOnError extends boolean = false>(
 	options: Options<CallbackPostData, ThrowOnError>,
-): RequestResult<CallbackPostResponses, CallbackPostErrors, ThrowOnError> =>
-	(options.client ?? client).post<CallbackPostResponses, CallbackPostErrors, ThrowOnError>({
+): RequestResult<unknown, CallbackPostErrors, ThrowOnError> =>
+	(options.client ?? client).post<unknown, CallbackPostErrors, ThrowOnError>({
 		querySerializer: { parameters: { allParams: { object: { style: "form" } } } },
 		security: [
 			{
@@ -7056,10 +7113,15 @@ export const list = <ThrowOnError extends boolean = false>(
 		...options,
 	});
 
-export const initiate = <ThrowOnError extends boolean = false>(
-	options: Options<InitiateData, ThrowOnError>,
-): RequestResult<InitiateResponses, InitiateErrors, ThrowOnError> =>
-	(options.client ?? client).post<InitiateResponses, InitiateErrors, ThrowOnError>({
+/**
+ * Connect or reconnect an integration
+ *
+ * A kind that takes a token answers with its active connection. For a kind that an admin approves at the provider, the answer has a next action. Open its page, then read the connections again.
+ */
+export const createConnection = <ThrowOnError extends boolean = false>(
+	options: Options<CreateConnectionData, ThrowOnError>,
+): RequestResult<CreateConnectionResponses, CreateConnectionErrors, ThrowOnError> =>
+	(options.client ?? client).post<CreateConnectionResponses, CreateConnectionErrors, ThrowOnError>({
 		security: [
 			{
 				key: "bearerAuth",
@@ -7119,34 +7181,6 @@ export const getOutlineTokenStatus = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/connections/outline/token",
 		...options,
-	});
-
-/**
- * Replace the API key of this workspace's Outline connection
- *
- * Keeps the connection, its collections and its mirrored documents. Outline must accept the key, and the key must belong to the connected Outline team.
- */
-export const replaceOutlineToken = <ThrowOnError extends boolean = false>(
-	options: Options<ReplaceOutlineTokenData, ThrowOnError>,
-): RequestResult<ReplaceOutlineTokenResponses, ReplaceOutlineTokenErrors, ThrowOnError> =>
-	(options.client ?? client).put<
-		ReplaceOutlineTokenResponses,
-		ReplaceOutlineTokenErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/connections/outline/token",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
 	});
 
 export const listConnectionProviderRepairs = <ThrowOnError extends boolean = false>(
@@ -7320,6 +7354,58 @@ export const listConnectionSyncResources = <ThrowOnError extends boolean = false
 		...options,
 	});
 
+/**
+ * Replace the token of a connection
+ *
+ * Hephaestus asks the provider about the new token first. If the provider does not confirm it, the stored token stays. The connection and the work that Hephaestus copied stay in each case.
+ */
+export const replaceConnectionToken = <ThrowOnError extends boolean = false>(
+	options: Options<ReplaceConnectionTokenData, ThrowOnError>,
+): RequestResult<ReplaceConnectionTokenResponses, ReplaceConnectionTokenErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		ReplaceConnectionTokenResponses,
+		ReplaceConnectionTokenErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/token",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Disconnect an integration
+ *
+ * Erases the work that Hephaestus copied from the integration. If the erasure fails, the connection does not change. Hephaestus then asks the provider to remove what it installed there, and tries again later if the provider does not confirm. A later read shows the connection in the state `UNINSTALLED`.
+ */
+export const disconnectConnection = <ThrowOnError extends boolean = false>(
+	options: Options<DisconnectConnectionData, ThrowOnError>,
+): RequestResult<DisconnectConnectionResponses, DisconnectConnectionErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		DisconnectConnectionResponses,
+		DisconnectConnectionErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/connections/{id}",
+		...options,
+	});
+
 export const read = <ThrowOnError extends boolean = false>(
 	options: Options<ReadData, ThrowOnError>,
 ): RequestResult<ReadResponses, ReadErrors, ThrowOnError> =>
@@ -7333,39 +7419,6 @@ export const read = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/connections/{id}",
 		...options,
-	});
-
-/**
- * Resource-oriented lifecycle transition: <code>ACTIVE</code> (reactivate), <code>SUSPENDED</code>
- * (suspend), or <code>UNINSTALLED</code> (disconnect).
- *
- * Resource-oriented lifecycle transition: <code>ACTIVE</code> (reactivate), <code>SUSPENDED</code>
- * (suspend), or <code>UNINSTALLED</code> (disconnect). Disconnecting erases the integration's mirrored
- * data and then, best effort, removes what it installed at the provider; if the erase fails, the
- * connection is left unchanged. <code>PENDING</code> is internal to the OAuth handshake and rejected as
- * a bad request; illegal transitions surface as 409 via the state machine.
- */
-export const updateConnectionStatus = <ThrowOnError extends boolean = false>(
-	options: Options<UpdateConnectionStatusData, ThrowOnError>,
-): RequestResult<UpdateConnectionStatusResponses, UpdateConnectionStatusErrors, ThrowOnError> =>
-	(options.client ?? client).patch<
-		UpdateConnectionStatusResponses,
-		UpdateConnectionStatusErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/connections/{id}/status",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
 	});
 
 /**
@@ -12490,28 +12543,6 @@ export const updateRepositoryVisibility = <ThrowOnError extends boolean = false>
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/teams/{teamId}/repositories/{repositoryId}/visibility",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Update the workspace Personal Access Token
- */
-export const updateToken = <ThrowOnError extends boolean = false>(
-	options: Options<UpdateTokenData, ThrowOnError>,
-): RequestResult<UpdateTokenResponses, UpdateTokenErrors, ThrowOnError> =>
-	(options.client ?? client).patch<UpdateTokenResponses, UpdateTokenErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/token",
 		...options,
 		headers: {
 			"Content-Type": "application/json",

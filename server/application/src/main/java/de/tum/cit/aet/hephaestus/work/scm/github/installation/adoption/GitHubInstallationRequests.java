@@ -1,17 +1,24 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceClosing;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Limit;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -20,7 +27,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Decides whether a GitHub App installation without a workspace may get one now, and records it for an instance
- * admin when it may not. Under {@code ADMIN_ONLY} only an instance admin's adoption creates a workspace.
+ * admin when it may not. Under {@code ADMIN_ONLY} only an instance admin's adoption creates a workspace. It
+ * also records which workspace uses an installation, and decides whether an installation waits for a person to connect
+ * it again.
  */
 @Service
 @ConditionalOnServerRole
@@ -35,6 +44,8 @@ public class GitHubInstallationRequests {
     private final PersonDataWriteFence fence;
     private final PersonDataCopyFence copies;
     private final WorkspaceSummaryQuery workspaces;
+    private final WorkspaceClosing closing;
+    private final ConnectionQueries connections;
 
     public GitHubInstallationRequests(
             GitHubInstallationRequestRepository requests,
@@ -42,13 +53,17 @@ public class GitHubInstallationRequests {
             GitProviderRegistry providers,
             PersonDataWriteFence fence,
             PersonDataCopyFence copies,
-            WorkspaceSummaryQuery workspaces) {
+            WorkspaceSummaryQuery workspaces,
+            WorkspaceClosing closing,
+            ConnectionQueries connections) {
         this.requests = requests;
         this.workspaceProperties = workspaceProperties;
         this.providers = providers;
         this.fence = fence;
         this.copies = copies;
         this.workspaces = workspaces;
+        this.closing = closing;
+        this.connections = connections;
     }
 
     /** Whether a new installation waits for an instance admin instead of creating its workspace. */
@@ -56,11 +71,79 @@ public class GitHubInstallationRequests {
         return workspaceProperties.creationPolicy() == WorkspaceProperties.CreationPolicy.ADMIN_ONLY;
     }
 
-    /** An adopted installation got its one workspace from the admin; an event never creates another. */
+    /** Whether the workspace's connection to the installation waits for a person to connect it again. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean isAdopted(long installationId) {
+    public boolean awaitsPerson(long workspaceId, long installationId) {
+        return waits(workspaceId, installationId);
+    }
+
+    private boolean waits(long workspaceId, long installationId) {
+        return connections
+                .findReferenced(new IntegrationRef(IntegrationKind.GITHUB, workspaceId, Long.toString(installationId)))
+                .filter(connection -> connection.state() == IntegrationState.UNINSTALLED)
+                .isPresent();
+    }
+
+    /**
+     * {@link #hold(long)} for a caller that may record the account. A personal account's person-data write fence comes
+     * first, as an erasure takes it.
+     *
+     * @return whether Hephaestus may record the account
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean hold(long installationId, @Nullable Long accountId, GitHubInstallationAccountKind kind) {
+        boolean admitted = admitAccount(accountId, kind);
+        requests.lock(installationId);
+        return admitted && accountId != null;
+    }
+
+    /**
+     * Holds the installation until the caller's transaction ends, so that a webhook, a person's connection or claim, an
+     * adoption, an uninstall and a server start see each other's result. A caller that needs the copy fence takes it
+     * first. The caller holds no workspace or connection row.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void hold(long installationId) {
+        requests.lock(installationId);
+    }
+
+    /** Records the workspace of an installation, so that it is known after a disconnect. The caller holds both. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordBound(
+            long installationId, @Nullable Long accountId, GitHubInstallationAccountKind kind, long workspaceId) {
+        requests.recordBound(installationId, Objects.requireNonNull(accountId), kind.name(), workspaceId);
+    }
+
+    /**
+     * Records that a person connected the workspace to the installation. The caller holds both.
+     *
+     * @return whether the installation was already recorded, so that no event of it is still to come
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean bindRecorded(long installationId, long workspaceId) {
+        return requests.bindRecorded(installationId, workspaceId) > 0;
+    }
+
+    /**
+     * Whether an admin disconnected GitHub in the account's latest workspace. A new installation of the
+     * account then waits for a person. The account matches by its immutable ID and kind, never by its login. A workspace
+     * that GitHub's uninstall closed does not count: no person of it decided to end the connection.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean belongsToDisconnectedWorkspace(@Nullable Long accountId, GitHubInstallationAccountKind kind) {
+        if (accountId == null) return false;
+        return requests.findBoundByAccount(accountId, kind, Limit.of(1)).stream()
+                .anyMatch(latest -> {
+                    long workspaceId = Objects.requireNonNull(latest.getWorkspaceId());
+                    return !closing.isClosed(workspaceId) && waits(workspaceId, latest.getInstallationId());
+                });
+    }
+
+    /** An installation that got a workspace never gets another from an event, and a declined one gets none. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean isDecided(long installationId) {
         return requests.findStatus(installationId)
-                .filter(status -> status == GitHubInstallationRequestStatus.ADOPTED)
+                .filter(status -> status != GitHubInstallationRequestStatus.PENDING)
                 .isPresent();
     }
 
@@ -72,11 +155,6 @@ public class GitHubInstallationRequests {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean recordPending(
-            long installationId, @Nullable Long accountId, String accountLogin, GitHubInstallationAccountKind kind) {
-        return record(installationId, accountId, accountLogin, kind);
-    }
-
-    private boolean record(
             long installationId, @Nullable Long accountId, String accountLogin, GitHubInstallationAccountKind kind) {
         if (!admitAccount(accountId, kind)) {
             log.info("Skipped installation record: reason=accountNotAdmitted, installationId={}", installationId);
@@ -118,9 +196,11 @@ public class GitHubInstallationRequests {
     @Transactional
     public void recordFiltered(
             long installationId, @Nullable Long accountId, String accountLogin, GitHubInstallationAccountKind kind) {
-        if (requiresApproval()
-                && workspaces.findStateByInstallationId(installationId).isEmpty()) {
-            record(installationId, accountId, accountLogin, kind);
+        if (!requiresApproval() || !admitAccount(accountId, kind)) return;
+        // A person can be connecting the installation: look for its workspace after they finished.
+        requests.lock(installationId);
+        if (workspaces.findStateByInstallationId(installationId).isEmpty()) {
+            requests.recordPending(installationId, accountId, accountLogin, kind.name());
         }
     }
 
@@ -129,23 +209,13 @@ public class GitHubInstallationRequests {
                 HttpStatus.CONFLICT, "Hephaestus no longer processes the personal data of this GitHub account.");
     }
 
-    /**
-     * Locks the installation's record for an uninstall, before the uninstall looks for its workspace. An adoption holds
-     * the same lock while it creates the workspace, so an uninstall either finds that workspace or finds no record to
-     * adopt.
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void lockForUninstall(long installationId) {
-        requests.findForUpdate(installationId);
-    }
-
     /** The decision on an installation, if Hephaestus recorded it. */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<GitHubInstallationRequestStatus> status(long installationId) {
         return requests.findStatus(installationId);
     }
 
-    /** An uninstalled installation that no admin adopted leaves nothing to decide. */
+    /** An uninstalled installation that got no workspace leaves nothing to decide. */
     @Transactional
     public void forgetUnadopted(long installationId) {
         requests.deleteUnadopted(installationId);

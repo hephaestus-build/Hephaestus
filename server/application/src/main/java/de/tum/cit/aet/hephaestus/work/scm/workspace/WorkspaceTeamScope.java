@@ -19,7 +19,7 @@ public record WorkspaceTeamScope(String accountLogin, Long providerId) {
         return (team != null
                 && team.getOrganization() != null
                 && team.getOrganization().equalsIgnoreCase(accountLogin)
-                && team.getProvider() != null
-                && providerId.equals(team.getProvider().getId()));
+                && team.getProviderId() != null
+                && providerId.equals(team.getProviderId()));
     }
 }

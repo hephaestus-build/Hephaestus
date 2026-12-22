@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaModifier;
-import de.tum.cit.aet.hephaestus.connections.handler.AbstractIntegrationMessageHandler;
-import de.tum.cit.aet.hephaestus.connections.handler.IntegrationMessageHandler;
+import de.tum.cit.aet.hephaestus.connections.inbox.AbstractIntegrationMessageHandler;
+import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
 import java.util.List;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
@@ -105,7 +105,7 @@ class IntegrationMessageHandlerArchTest extends HephaestusArchitectureTest {
 
     private static boolean isBelow(JavaClass type, String provider) {
         return type.getPackageName().startsWith(ArchitectureTestConstants.BASE_PACKAGE)
-                && type.getPackageName().contains(".scm." + provider + ".");
+                && (type.getPackageName() + ".").contains(".scm." + provider + ".");
     }
 
     private static boolean bindsToUnifiedSpi(JavaClass c) {

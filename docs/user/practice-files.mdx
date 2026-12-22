@@ -107,12 +107,20 @@ Setting or unsetting the practice repository, and moving a practice to it or bac
 A sync reads every folder in the practice directory at the head of the default branch, and applies each one to your practices.
 Hephaestus syncs when you ask it to:
 
+- In **Practice setup**, choose **Sync now** in **Practice repository**.
 - An MCP client with permission to change practices uses the tool `sync_practice_repository`.
 - Automation calls `POST /api/workspaces/<slug>/practice-repository/sync`.
 
 A sync needs no recent sign-in, because it applies only what the default branch already holds.
 Syncing the same commit again changes nothing.
 Each change is in the configuration history, with the commit that it came from.
+When Hephaestus refuses a sync, you see the reason.
+If another sync finished while it read the folders, sync again.
+If the sync ends without a usable answer, it may still have run. Check **Last sync**, or sync again.
+
+**Practice repository** shows when the last sync ran and the commit that it read, and counts the folders by status.
+Choose **Report by folder** to see each folder under its status.
+The slug of a practice in the workspace links to that practice.
 
 The sync report gives a status for each folder, and for each practice whose folder is gone.
 For a created, taken-over or updated practice, it also says when no trial ran the new version to the end.
@@ -127,8 +135,8 @@ The new version is then in use without a trial:
 | Edited in Hephaestus | The practice is edited in Hephaestus, so the folder changed nothing. To use the folder, choose **Move to repository**. |
 | Invalid | The folder is not valid, so it changed nothing. The report lists each problem with its file and, where known, its line and column. |
 | Retired | The folder of a practice edited in the repository is gone. The practice now has a version that nobody reviews. Its history and observations stay. Each later sync says Retired again while the folder stays gone, and adds no version. If the folder comes back, the next sync makes it a version again. |
-| Retire refused | The folder of a practice edited in the repository is gone, but its current version no longer passes the checks of a save, for example because it reads an older source contract. The practice stays as it is, and keeps its reviews. Restore the folder, or choose **Edit in Hephaestus** and change the practice there. |
-| Changed during sync | The practice was created, moved to the repository or given a version while the sync read the folders. The sync leaves it as it is, because the folders it read may be older than that change. The next sync decides from a fresh read. |
+| Not retired | The folder of a practice edited in the repository is gone, but its current version no longer passes the checks of a save, for example because it reads an older source contract. The practice stays as it is, and keeps its reviews. Restore the folder, or choose **Edit in Hephaestus** and change the practice there. |
+| Changed during sync | The practice changed after the sync began to read the folders, so the sync left it as it is. The next sync decides from a fresh read. |
 
 A folder that names another kind of work than its practice, or a group that the workspace does not have, is invalid.
 If the default branch has no practice directory, or holds more than 200 folders, the sync changes nothing and the report says why.

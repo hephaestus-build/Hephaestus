@@ -668,12 +668,12 @@ groups:
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusPersonErasureStuck
         # A reply delete's bounded retry ends 24 h after its first attempt, and a mentor post removal's wait 24 h after
-        # its enqueue; an hour more is a stuck wait.
+        # its enqueue. The wait for open writes ends after 24 h too; an hour more is a stuck wait.
         expr: max(person_data_erasure_waiting_oldest_seconds{job="hephaestus"}) > 90000
         labels:
           severity: warning
         annotations:
-          summary: A person erasure has waited for Slack longer than its removal bound allows
+          summary: A person erasure has waited longer than its bound allows
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusCopyFenceStuck
         # A copy or an erasure waits for the other side for seconds; ten minutes is a wait that does not end.
@@ -685,7 +685,8 @@ groups:
           summary: A request for the person data copy fence has waited more than ten minutes
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusPersonDataReerased
-        # The sweep removed data that a sync stored again for an erased person; each repair is worth a look.
+        # The sweep removed data that a sync stored again for an erased person. One repair right after an erasure is
+        # expected, and so is the cleanup after the upgrade that adds the item-link triggers. Any other is worth a look.
         expr: sum(increase(person_data_reerased_total{job="hephaestus"}[30m])) > 0
         labels:
           severity: warning
@@ -871,12 +872,12 @@ groups:
           summary: A sealed review kept no copy for its work place because its retained inputs could not be read
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusAgentQueueStalled
-        expr: max by (band) (agent_run_oldest_due_age_seconds{job="hephaestus"}) > 3600
+        expr: max by (kind, band) (agent_run_oldest_due_age_seconds{job="hephaestus"}) > 3600
         for: 5m
         labels:
           severity: warning
         annotations:
-          summary: An agent run that can start has waited for more than one hour
+          summary: An agent run of one kind that can start has waited for more than one hour
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # A starting sandbox keeps its model pool's place until it claims its run. While no review sandbox runs, nothing can
       # claim, so the pool holds its reviews for a sandbox that is gone. Each server samples its own gauges: take the max.
@@ -900,14 +901,15 @@ groups:
           summary: The agent run gauges failed to refresh more than 10 times in 15 minutes and can show old values
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # A turn that has not started after 3 minutes ends as NOT_STARTED and leaves the queue, so the hour above never sees it.
+      # No server creates an answer run yet. The rule names the kind so that the first one is covered.
       # A requested review also waits in the interactive band, but its model pool paces it: the hour above covers it.
       - alert: HephaestusInteractiveRunWaiting
-        expr: max(agent_run_oldest_due_age_seconds{job="hephaestus",band="interactive",kind="turn"}) > 60
+        expr: max by (kind) (agent_run_oldest_due_age_seconds{job="hephaestus",band="interactive",kind=~"answer|turn"}) > 60
         for: 1m
         labels:
           severity: warning
         annotations:
-          summary: A run that a person waits for can start, and no server has claimed it for more than one minute
+          summary: A question that a person asked can start, and no server has claimed it for more than one minute
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusOutboxStalled
         expr: max by (kind) (action_oldest_due_seconds{job="hephaestus"}) > 900

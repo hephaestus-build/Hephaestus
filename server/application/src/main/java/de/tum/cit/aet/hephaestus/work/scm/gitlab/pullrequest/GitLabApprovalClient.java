@@ -1,10 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebClients;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
@@ -46,7 +45,7 @@ public class GitLabApprovalClient {
                             projectId,
                             iid)
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenService.getAccessToken(scopeId))
-                    .attribute(GitLabGraphQlClientProvider.SCOPE_ID_ATTRIBUTE, scopeId)
+                    .attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, scopeId)
                     .retrieve()
                     .bodyToMono(Snapshot.class)
                     .block(REQUEST_TIMEOUT);

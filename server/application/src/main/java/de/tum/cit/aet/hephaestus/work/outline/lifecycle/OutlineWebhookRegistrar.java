@@ -1,28 +1,23 @@
 package de.tum.cit.aet.hephaestus.work.outline.lifecycle;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.repair.ProviderResourceRegistrations;
-import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineWebhookClient;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineSubscriptions;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineWebhookSubscription;
-import de.tum.cit.aet.hephaestus.connections.outline.metrics.OutlineMetrics;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderResourceAdapter;
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderResourceAdapter.Resource;
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderResourceAdapter.ResourceType;
+import de.tum.cit.aet.hephaestus.connections.webhook.OutlineDeliveryUrl;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import de.tum.cit.aet.hephaestus.work.outline.metrics.OutlineWebhookMetrics;
 import de.tum.cit.aet.hephaestus.work.outline.webhook.OutlineRouteCredential;
-import de.tum.cit.aet.hephaestus.work.outline.webhook.OutlineWebhookController;
 import de.tum.cit.aet.hephaestus.work.outline.webhook.OutlineWebhookEvents;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -56,8 +51,8 @@ public class OutlineWebhookRegistrar {
     /** Subscription display name in the owner's Outline settings. */
     private static final String SUBSCRIPTION_NAME = "Hephaestus documentation sync";
 
-    private final ConnectionService connectionService;
-    private final ProviderResourceRegistrations registrations;
+    private final OutlineAccess access;
+    private final OutlineSubscriptions subscriptions;
     private final OutlineWebhookClient outlineApiClient;
     private final OutlineRouteCredential credential;
     private final PublicApiUrls publicApiUrls;
@@ -73,22 +68,22 @@ public class OutlineWebhookRegistrar {
     private final AtomicInteger unrouted = new AtomicInteger();
 
     public OutlineWebhookRegistrar(
-            ConnectionService connectionService,
-            ProviderResourceRegistrations registrations,
+            OutlineAccess access,
+            OutlineSubscriptions subscriptions,
             OutlineWebhookClient outlineApiClient,
             OutlineRouteCredential credential,
             PublicApiUrls publicApiUrls,
             ConnectionQueries connections,
             ClusterLock locks,
             MeterRegistry meterRegistry) {
-        this.connectionService = connectionService;
-        this.registrations = registrations;
+        this.access = access;
+        this.subscriptions = subscriptions;
         this.outlineApiClient = outlineApiClient;
         this.credential = credential;
         this.publicApiUrls = publicApiUrls;
         this.connections = connections;
         this.locks = locks;
-        Gauge.builder(OutlineMetrics.OUTLINE_WEBHOOK_SUBSCRIPTION_UNROUTED, unrouted, AtomicInteger::get)
+        Gauge.builder(OutlineWebhookMetrics.OUTLINE_WEBHOOK_SUBSCRIPTION_UNROUTED, unrouted, AtomicInteger::get)
                 .description("ACTIVE Outline connections whose subscription is missing or not on a current route")
                 .register(meterRegistry);
     }
@@ -96,7 +91,8 @@ public class OutlineWebhookRegistrar {
     /**
      * Registers the subscription of every ACTIVE connection that has none on a current route: after an upgrade, a
      * routing key rotation, or a registration that failed. Runs at start and every 5 minutes until none is left, so no
-     * operator step and no full sync is needed; {@code outline.webhook.subscription.unrouted} counts what is left.
+     * full sync is needed. It cannot register while the workspace is not active.
+     * {@code outline.webhook.subscription.unrouted} counts what is left.
      */
     @Scheduled(fixedDelayString = "PT5M", initialDelayString = "PT30S")
     @SchedulerLock(name = "outline-webhook-heal", lockAtMostFor = "PT15M", lockAtLeastFor = "PT1M")
@@ -127,11 +123,11 @@ public class OutlineWebhookRegistrar {
 
     /**
      * Ensures the workspace has a live change-notification subscription. Without a stored id this
-     * registers one (a quiet no-op when the integration has no routing key, ACTIVE Outline connection,
-     * server URL, or token). With a stored id it verifies the subscription upstream: gone,
+     * registers one (a quiet no-op when the integration has no routing key, no single usable Outline
+     * connection, or no token). With a stored id it verifies the subscription upstream: gone,
      * {@code enabled=false} (Outline disables a subscription whose deliveries fail too often), posting to
-     * another URL, or on a route of a retired routing key is replaced: a new subscription is registered and
-     * stored, then the old one is deleted upstream; an unverifiable upstream (listing failed) changes nothing.
+     * another URL, or on a route of a retired routing key is replaced: the old one is marked for
+     * removal, then a new one is registered and stored. An unverifiable upstream (listing failed) changes nothing.
      *
      * <p>Serialized per workspace on every server ({@link ClusterLock}): the heal, the activation listener and the
      * sync can reach the same route-less workspace at once, on one server or on two, and two registrations would leave
@@ -158,39 +154,44 @@ public class OutlineWebhookRegistrar {
         if (!credential.isConfigured()) {
             return;
         }
-        Optional<Connection> active = connectionService.findActive(workspaceId, IntegrationKind.OUTLINE);
-        if (active.isEmpty() || !(active.get().getConfig() instanceof ConnectionConfig.OutlineConfig config)) {
+        var install = access.find(new IntegrationRef(IntegrationKind.OUTLINE, workspaceId, null))
+                .orElse(null);
+        String token = install == null ? null : install.token().orElse(null);
+        if (install == null || token == null) {
             return;
         }
-        String serverUrl = config.serverUrl();
-        if (serverUrl == null || serverUrl.isBlank()) {
+        Grant grant = install.grant();
+        var stored = subscriptions.find(grant).orElse(null);
+        if (stored == null) {
             return;
         }
-        Optional<BearerToken> bearer = connectionService.findActiveBearerToken(workspaceId, IntegrationKind.OUTLINE);
-        if (bearer.isEmpty()) {
-            return;
-        }
-        String token = bearer.get().token();
 
-        String storedId = config.webhookSubscriptionId();
+        String storedId = stored.subscriptionId();
         if (storedId != null && !storedId.isBlank()) {
-            String storedRoute = config.webhookRoute();
+            String storedRoute = stored.route();
             if (storedRoute != null && credential.isCurrent(storedRoute)) {
-                Boolean healthy = isSubscriptionHealthy(serverUrl, token, storedId, deliveryUrl(storedRoute));
+                Boolean healthy = isSubscriptionHealthy(
+                        grant,
+                        token,
+                        storedId,
+                        OutlineDeliveryUrl.of(publicApiUrls, storedRoute).value());
                 if (healthy == null || healthy) {
                     return; // healthy, or unverifiable — don't churn a subscription we cannot see
                 }
+            }
+            if (access.current(grant).isEmpty()) {
+                // The connection or key changed. The heal checks the current one, but it skips a stored route that is
+                // current: the next full sync checks that one.
+                return;
             }
             log.info(
                     "outline.webhook: stored subscription {} is missing, disabled or off its current route for workspaceId={} — re-registering",
                     storedId,
                     workspaceId);
-            // The new subscription first: a failed registration keeps the old one, and the next reconcile retries.
-            registrations.retireCurrentHook(workspaceId, active.get().getId());
-            register(workspaceId, serverUrl, token);
-            return;
+            // The removal can run before the registration ends. If that fails, a later check registers again.
+            subscriptions.retire(grant);
         }
-        register(workspaceId, serverUrl, token);
+        register(grant, token);
     }
 
     /**
@@ -198,10 +199,10 @@ public class OutlineWebhookRegistrar {
      * {@code null} when the upstream listing itself failed (unknown — the caller must not churn on that).
      */
     private @Nullable Boolean isSubscriptionHealthy(
-            String serverUrl, String token, String subscriptionId, String deliveryUrl) {
+            Grant grant, String token, String subscriptionId, String deliveryUrl) {
         try {
             for (OutlineWebhookSubscription subscription :
-                    outlineApiClient.listWebhookSubscriptions(serverUrl, token)) {
+                    grant.call(access, () -> outlineApiClient.listWebhookSubscriptions(grant.serverUrl(), token))) {
                 if (subscriptionId.equals(subscription.getId())) {
                     return !Boolean.FALSE.equals(subscription.getEnabled())
                             && deliveryUrl.equals(subscription.getUrl());
@@ -218,49 +219,40 @@ public class OutlineWebhookRegistrar {
     }
 
     /** Registers a subscription on a new route and stores it; {@code false} when Outline did not register one. */
-    private boolean register(long workspaceId, String serverUrl, String token) {
+    private boolean register(Grant grant, String token) {
+        long workspaceId = grant.workspaceId();
         // Deliveries land on the receiver's route endpoint, are verified against the route's derived secret, and are
         // stored in the provider event inbox (ADR 0023 §3).
         OutlineRouteCredential.Issued route = credential.issue();
-        String deliveryUrl = deliveryUrl(route.route());
-        Connection owner = connectionService
-                .findActive(workspaceId, IntegrationKind.OUTLINE)
-                .orElseThrow();
+        String deliveryUrl = OutlineDeliveryUrl.of(publicApiUrls, route.route()).value();
         String marker = UUID.randomUUID().toString();
-        UUID registration = registrations.beginRegistration(
-                workspaceId,
-                owner.getId(),
-                new Resource(
-                        IntegrationKind.OUTLINE,
-                        serverUrl,
-                        ResourceType.REGISTRATION,
-                        "",
-                        marker,
-                        ProviderResourceAdapter.fingerprint(deliveryUrl)));
+        UUID registration = subscriptions.begin(grant, marker, deliveryUrl);
         String subscriptionId = null;
         try {
-            subscriptionId = outlineApiClient.createWebhookSubscription(
-                    serverUrl,
-                    token,
-                    SUBSCRIPTION_NAME + " [" + marker + "]",
-                    deliveryUrl,
-                    route.signingSecret(),
-                    OutlineWebhookEvents.SUBSCRIBED_EVENTS);
+            if (access.current(grant).isEmpty()) {
+                // Nothing was sent, so an instance admin must not be asked to look for a subscription at Outline.
+                subscriptions.abandon(grant, registration);
+                return false;
+            }
+            subscriptionId = grant.call(
+                    access,
+                    () -> outlineApiClient.createWebhookSubscription(
+                            grant.serverUrl(),
+                            token,
+                            SUBSCRIPTION_NAME + " [" + marker + "]",
+                            deliveryUrl,
+                            route.signingSecret(),
+                            OutlineWebhookEvents.SUBSCRIBED_EVENTS));
             if (subscriptionId == null || subscriptionId.isBlank()) {
                 log.warn("outline.webhook: register returned no subscription id for workspaceId={}", workspaceId);
                 return false;
             }
-            String created = subscriptionId;
-            boolean stored = registrations.completeRegistration(workspaceId, owner.getId(), registration, cfg -> {
-                if (!(cfg instanceof ConnectionConfig.OutlineConfig outlineCfg)) {
-                    throw new IllegalStateException("Expected OutlineConfig on workspace=" + workspaceId);
-                }
-                return outlineCfg.withWebhookSubscription(created, route.route());
-            });
+            boolean stored = subscriptions.complete(grant, registration, subscriptionId, route.route());
             if (!stored) {
-                // The connection left ACTIVE meanwhile: nothing holds this subscription, so it must not stay upstream.
+                // The connection or key changed meanwhile: nothing holds this subscription, so it must not stay
+                // upstream.
                 log.warn(
-                        "outline.webhook: connection of workspaceId={} is no longer active; deleting the new subscription",
+                        "outline.webhook: connection of workspaceId={} changed; deleting the new subscription",
                         workspaceId);
                 return false;
             }
@@ -275,15 +267,5 @@ public class OutlineWebhookRegistrar {
 
             return false;
         }
-    }
-
-    private String deliveryUrl(String route) {
-        int separator = route.indexOf('/');
-        return publicApiUrls
-                .originUri(
-                        OutlineWebhookController.PATH_PREFIX + "{keyId}/{routeId}",
-                        route.substring(0, separator),
-                        route.substring(separator + 1))
-                .toString();
     }
 }

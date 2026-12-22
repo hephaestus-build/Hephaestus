@@ -190,8 +190,7 @@ The monitor's native id, once known, must be the repository's.
 The repository's provider must be the instance registered for the workspace's SCM connection.
 Its kind and server URL must match.
 When no URL is configured, the registered default URL for that kind applies.
-Only active or suspended SCM connections authorize this scope.
-A pause preserves retained-source reads.
+Only active SCM connections authorize this scope.
 Pending and uninstalled connections authorize none.
 
 Without an eligible SCM connection, the monitor covers no repository.
@@ -217,6 +216,41 @@ A workspace purge deletes these rows (ADR 0094, rule 12).
 The sync-job pruner keeps the newest runs of each connection.
 The replay guard reads the audit rows. After 365 days, the audit loses the actor and detail of each row.
 Both operations keep the global identity rows (`user`, `organization`, `identity_provider`) that workspaces share.
+
+### A disconnected GitHub installation waits for a person
+
+GitHub can still list an installation after an admin disconnected its connection.
+The state of the connection decides what the next server start or installation event does.
+Only a pending or active connection binds automatically. A disconnected connection waits for a person to connect again.
+`GitHubInstallationUsage#bindsAutomatically` and `GitHubInstallationRequests#awaitsPerson` apply this rule.
+The audit rows record what happened and do not decide it.
+
+GitHub's rename and selection events skip a paused workspace.
+The next server start reads both from GitHub, if GitHub lists the installation as active and the allowed-organizations filter admits it.
+
+A disconnected installation no longer changes the workspace.
+Two reports still apply:
+
+- GitHub's unsuspend event releases a pause that GitHub caused before the disconnect.
+  A server start that checks the installation and finds it active does the same.
+  Neither applies while another GitHub connection of the workspace is active.
+- A repository that GitHub removed from the installation leaves the workspace, unless the workspace is paused.
+
+A new installation gets a new ID on GitHub, so the old connection does not name it.
+`github_installation_request` records the workspace of each installation, with the ID and kind of its GitHub account.
+When GitHub reports a new installation of an account, Hephaestus reads the account's latest record.
+If an admin ended that connection, the new installation waits as `PENDING` and creates no workspace.
+
+A workspace that GitHub's uninstall closed does not hold a new installation back.
+An installation that an instance admin declined creates no workspace either.
+The match never uses the login, because a login can change its owner.
+A connection that ended before the first server start with this record has none, if GitHub no longer lists its installation.
+
+GitHub reports the new installation as a webhook and as the return of the person to the callback, in any order.
+Both take the same lock on the installation ID, and so do a claim, an adoption, an uninstall and the server start.
+The callback connects the workspace and closes the waiting record.
+The later of the two links the organization and starts the sync.
+An uninstall deletes a record that waits.
 
 ### A redelivered or older payload changes nothing
 
@@ -668,4 +702,4 @@ A practice that must review every push also selects **Opened**, **Ready** or **S
 | SCM erasure | `work.scm.workspace.ScmWorkspaceContentEraser`, `work.scm.workspace.adapter.ScmWorkspacePurgeAdapter` |
 | Slack / Outline erasure | `SlackWorkspaceContentEraser`, `OutlineConnectionStrategy#eraseLocalData`, `OutlineWorkspacePurgeAdapter` |
 | Monitor identity healing | `BackfillStateProvider#reconcileSyncTargetIdentity` / `#reconcileSyncTargetsForRepository` |
-| Subject grammar | `…webhook.*SubjectKeyDeriver`, `connections.consumer.ConsumerSubjectMath` |
+| Subject grammar | The `*SubjectKeyDeriver` of each provider, `connections.inbox.ConsumerSubjectMath` |

@@ -20,17 +20,20 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -55,6 +58,11 @@ public class ScmWorkCapture {
     private final ScmRetainedOccasionEvidence occasionEvidence;
     private final List<ScmDiffVersionSource> diffVersions;
     private final Clock clock;
+
+    /** Names {@code people} as contributors, with one read of their providers. */
+    Function<User, ScmCaptureConsent.Contributor> contributorsFor(Collection<User> people) {
+        return contributors.contributorsFor(people);
+    }
 
     boolean readsDiscussion(ItemKind kind, CaptureRequest request) {
         if (kind.equals(ScmItemEvents.ISSUE)) return request.sources().contains(IssueContentSource.COMMENTS);

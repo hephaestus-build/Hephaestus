@@ -9,12 +9,12 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.events.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
+import de.tum.cit.aet.hephaestus.connections.connection.GitHubSource;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.Optional;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -23,7 +23,7 @@ import org.springframework.core.task.AsyncTaskExecutor;
 class GitHubConnectionStateListenerTest extends BaseUnitTest {
 
     @Mock
-    private ConnectionService connectionService;
+    private ConnectionSources sources;
 
     @Mock
     private GitHubWorkspaceDataSyncTrigger dataSyncTrigger;
@@ -35,7 +35,7 @@ class GitHubConnectionStateListenerTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        listener = new GitHubConnectionStateListener(connectionService, dataSyncTrigger, monitoringExecutor);
+        listener = new GitHubConnectionStateListener(sources, dataSyncTrigger, monitoringExecutor);
     }
 
     private void runExecutorSynchronously() {
@@ -50,8 +50,9 @@ class GitHubConnectionStateListenerTest extends BaseUnitTest {
     @Test
     void patActivation_recordsInitialSyncOnce() {
         runExecutorSynchronously();
-        when(connectionService.findActiveGitHubPatConfig(5L))
-                .thenReturn(Optional.of(new ConnectionConfig.GitHubPatConfig("acme", null, Set.of())));
+        when(sources.findActiveGitHub(5L))
+                .thenReturn(Optional.of(
+                        new GitHubSource(42L, AuthMode.PERSONAL_ACCESS_TOKEN, null, "https://github.com", "pat")));
 
         listener.onActivated(new ConnectionLifecycleEvent.Activated(42L, 5L, IntegrationKind.GITHUB));
 
@@ -60,8 +61,9 @@ class GitHubConnectionStateListenerTest extends BaseUnitTest {
 
     @Test
     void appActivation_isNotSyncedHere() {
-        // No PAT config → this is an App connection, whose initial sync is owned by the installation webhook.
-        when(connectionService.findActiveGitHubPatConfig(5L)).thenReturn(Optional.empty());
+        when(sources.findActiveGitHub(5L))
+                .thenReturn(Optional.of(
+                        new GitHubSource(42L, AuthMode.INSTALLATION_APP, 100L, "https://github.com", "100")));
 
         listener.onActivated(new ConnectionLifecycleEvent.Activated(42L, 5L, IntegrationKind.GITHUB));
 
@@ -73,6 +75,6 @@ class GitHubConnectionStateListenerTest extends BaseUnitTest {
     void nonGithubActivation_isIgnored() {
         listener.onActivated(new ConnectionLifecycleEvent.Activated(42L, 5L, IntegrationKind.GITLAB));
 
-        verifyNoInteractions(connectionService, dataSyncTrigger, monitoringExecutor);
+        verifyNoInteractions(sources, dataSyncTrigger, monitoringExecutor);
     }
 }

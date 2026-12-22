@@ -7,7 +7,6 @@ import {
 	getPracticeQueryKey,
 	getPracticeRepositoryOptions,
 	getPracticeRepositoryQueryKey,
-	listPracticesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { PracticeFileProblem, PracticeRepository } from "@/api/types.gen";
 import type { ConfirmAccessDialogProps } from "@/areas/accounts/auth/ConfirmAccessDialog";
@@ -16,10 +15,12 @@ import type {
 	MoveToRepositoryRequest,
 } from "@/areas/practices/admin/practices/WorkspaceMoveToRepositoryDialog";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
-import { isRecord } from "@/lib/is-record";
 import { problemDetailOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
-import { queryOperationId } from "@/lib/query-operation-id";
 import { toast } from "@/lib/toast";
+import {
+	cancelWorkspaceReads,
+	invalidateWorkspaceReads,
+} from "@/runtime/tanstack-query/invalidate-workspace-reads";
 
 /**
  * The practice repository of a workspace (ADR 0118), known once a read has answered: a later read
@@ -38,39 +39,40 @@ export function usePracticeRepositoryRead(workspaceSlug: string) {
 	return { query, repository };
 }
 
+/**
+ * What a write from the practice repository can change: it can add a practice, or a version, which
+ * can change the guide and what the catalog offers.
+ */
+const PRACTICE_READS = new Set([
+	"listPractices",
+	"getPractice",
+	"getPracticeGuidance",
+	"listPracticeVersions",
+	"listPracticeProposals",
+	"listAdoptablePractices",
+	"listPracticeReleases",
+	"getPracticeRelease",
+	"getFeedbackModeRollup",
+]);
+
 /** Reloads what a write to the practice repository, or to where a practice is edited, changes. */
 export function usePracticeRepositoryRefresh(workspaceSlug: string) {
 	const queryClient = useQueryClient();
-	// A changed or unset setting moves every practice edited in the old repository back here.
-	const isWorkspacePractice = (queryKey: readonly unknown[]) => {
-		if (queryOperationId(queryKey) !== "getPractice") {
-			return false;
-		}
-		const [key] = queryKey;
-		return isRecord(key) && isRecord(key.path) && key.path.workspaceSlug === workspaceSlug;
+	const refreshPractices = async () => {
+		// A read started before the write must not refill its cache afterward.
+		await cancelWorkspaceReads(queryClient, workspaceSlug, PRACTICE_READS);
+		await invalidateWorkspaceReads(queryClient, workspaceSlug, PRACTICE_READS);
 	};
+	// A changed or unset setting moves every practice edited in the old repository back here, and a
+	// sync can change any practice.
 	const refreshSetting = async () =>
 		Promise.all([
 			queryClient.invalidateQueries({
 				queryKey: getPracticeRepositoryQueryKey({ path: { workspaceSlug } }),
 			}),
-			queryClient.invalidateQueries({
-				queryKey: listPracticesQueryKey({ path: { workspaceSlug } }),
-			}),
-			queryClient.invalidateQueries({
-				predicate: ({ queryKey }) => isWorkspacePractice(queryKey),
-			}),
+			refreshPractices(),
 		]);
-	const refreshPractice = async (practiceSlug: string) =>
-		Promise.all([
-			queryClient.invalidateQueries({
-				queryKey: getPracticeQueryKey({ path: { workspaceSlug, practiceSlug } }),
-			}),
-			queryClient.invalidateQueries({
-				queryKey: listPracticesQueryKey({ path: { workspaceSlug } }),
-			}),
-		]);
-	return { refreshSetting, refreshPractice };
+	return { refreshSetting, refreshPractices };
 }
 
 /**
@@ -124,7 +126,7 @@ export function useMoveToRepository(workspaceSlug: string, openLevels: readonly 
 	});
 	const recentSignIn = useRecentSignIn();
 	const { repository } = usePracticeRepositoryRead(workspaceSlug);
-	const { refreshSetting, refreshPractice } = usePracticeRepositoryRefresh(workspaceSlug);
+	const { refreshSetting, refreshPractices } = usePracticeRepositoryRefresh(workspaceSlug);
 
 	// Adjusted during render, not in an effect, so the level's next opening never shows the old one.
 	if (request !== undefined && !openLevels.includes(request.level)) {
@@ -152,7 +154,7 @@ export function useMoveToRepository(workspaceSlug: string, openLevels: readonly 
 		onMutate: () => lastMove.current,
 		onSuccess: async (_data, variables, id) => {
 			const { practiceSlug } = variables.path;
-			await refreshPractice(practiceSlug);
+			await refreshPractices();
 			// A failed reload leaves a practice that still reads as editable here, so the dialog keeps
 			// it as a refusal, and trying again reloads.
 			const reload = queryClient.getQueryState(
@@ -189,7 +191,6 @@ export function useMoveToRepository(workspaceSlug: string, openLevels: readonly 
 			// A refusal can mean that the practice or the setting changed meanwhile: show them as they
 			// now are. When the practice is edited in the repository already, the move has nothing
 			// left to do, and the dialog closes onto Edit in Hephaestus.
-			await refreshPractice(practiceSlug);
 			await refreshSetting();
 			const now = queryClient.getQueryData(
 				getPracticeOptions({ path: { workspaceSlug, practiceSlug } }).queryKey,

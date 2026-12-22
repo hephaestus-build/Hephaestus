@@ -40,6 +40,13 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
 
     private static final Map<String, Repair> REPAIRS = Map.ofEntries(
             Map.entry(
+                    "aimodels.usage.LlmUsageRepricingSweeper.onPriceCompleted",
+                    new Repair(
+                            RepairKind.POLL,
+                            "The scheduled pass retries verified unpriced usage against the same saved price.",
+                            "aimodels.usage.LlmUsageRepricingSweeper.reprice",
+                            true)),
+            Map.entry(
                     "work.scm.workspace.ExcludedRepositoryWithdrawalService.onExcludedFromWorkspaces",
                     new Repair(
                             RepairKind.POLL,
@@ -173,14 +180,7 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "GitLabDataSyncScheduler.syncDataCron runs each scope's GitLabScopeSync, which invokes"
                                     + " initializeIfWebhookMissing before synchronizing repositories.",
                             "work.scm.gitlab.sync.GitLabDataSyncScheduler.syncDataCron",
-                            true)),
-            Map.entry(
-                    "work.scm.gitlab.credentials.GitLabTokenLifecycleService.onReplaced",
-                    new Repair(
-                            RepairKind.RECONCILE,
-                            "GitLabTokenService expires its validation cache after tokenValidationCacheDuration; a process restart also empties it.",
-                            "work.scm.gitlab.common.GitLabTokenService.validateToken",
-                            false)));
+                            true)));
 
     @Test
     void shouldNameARepairForEveryPlainAfterCommitListener() {

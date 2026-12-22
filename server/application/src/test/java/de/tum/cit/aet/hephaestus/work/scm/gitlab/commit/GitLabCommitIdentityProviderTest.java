@@ -11,10 +11,11 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
-import de.tum.cit.aet.hephaestus.connections.spi.ActiveScm;
-import de.tum.cit.aet.hephaestus.connections.spi.ActiveScmCredentials;
-import de.tum.cit.aet.hephaestus.connections.spi.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.spi.InstallationTokenProvider.ScmConnection;
+import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
+import de.tum.cit.aet.hephaestus.connections.api.ActiveScmCredentials;
+import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider.ScmConnection;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
@@ -60,9 +61,7 @@ class GitLabCommitIdentityProviderTest extends BaseUnitTest {
     private GitLabGraphQlClientProvider clients;
 
     private final ActiveScm credential = new ActiveScm(
-            10L,
-            2L,
-            IntegrationKind.GITLAB,
+            new ConnectionGrant(10L, IntegrationKind.GITLAB, 1L, 2L),
             new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, "https://gitlab.example.test"),
             null);
 

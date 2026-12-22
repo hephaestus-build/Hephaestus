@@ -43,7 +43,7 @@ class OutlineContextBackfillMigrationTest {
             INSERT INTO connection(id,workspace_id,kind,instance_key,state,config,outline_origin)
             VALUES(978301,978001,'OUTLINE','team-a','ACTIVE',
                 '{"type":"OUTLINE","serverUrl":"https://wiki.example.test"}','https://wiki.example.test'),
-              (978302,978001,'OUTLINE','team-b','SUSPENDED',
+              (978302,978001,'OUTLINE','team-b','UNINSTALLED',
                 '{"type":"OUTLINE","serverUrl":"https://docs.example.test"}','https://docs.example.test'),
               (978303,978001,'OUTLINE',NULL,'ACTIVE',
                 '{"type":"OUTLINE","serverUrl":"https://notes.example.test"}','https://notes.example.test');

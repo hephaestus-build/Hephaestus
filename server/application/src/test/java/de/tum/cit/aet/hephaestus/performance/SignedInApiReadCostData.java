@@ -16,11 +16,11 @@ import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEvent;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
@@ -324,7 +324,7 @@ class SignedInApiReadCostData {
     private Repository repository(Scenario owner, IdentityProvider provider) {
         var repository = new Repository();
         repository.setNativeId(800_000L + owner.workspace().getId());
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName("sweep");
         repository.setNameWithOwner(owner.workspace().getAccountLogin() + "/sweep");
         repository.setHtmlUrl("https://github.com/" + repository.getNameWithOwner());
@@ -338,7 +338,7 @@ class SignedInApiReadCostData {
     private User author(IdentityProvider provider, Account member) {
         long id = Objects.requireNonNull(member.getId());
         var user = new User();
-        user.setProvider(provider);
+        user.setProviderId(Objects.requireNonNull(provider.getId()));
         user.setNativeId(900_000L + id);
         user.setLogin("sweep-" + id);
         user.setName("Sweep developer " + id);
@@ -359,7 +359,7 @@ class SignedInApiReadCostData {
     private PullRequest pull(Repository repository, User author, int number, Instant at) {
         var pull = new PullRequest();
         pull.setNativeId(repository.getNativeId() * 1000 + number);
-        pull.setProvider(repository.getProvider());
+        pull.setProviderId(repository.getProviderId());
         pull.setRepository(repository);
         pull.setAuthor(author);
         pull.setNumber(number);

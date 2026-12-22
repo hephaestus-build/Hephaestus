@@ -85,7 +85,7 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
                 AND EXISTS (
                     SELECT 1 FROM RepositoryToMonitor m
                     WHERE m.workspace.id = :workspaceId AND m.nameWithOwner = p.repository.nameWithOwner
-                        AND monitor_covers_repository(m.workspace.id, m.nativeId, p.repository.nativeId, p.repository.provider.id) = true
+                        AND monitor_covers_repository(m.workspace.id, m.nativeId, p.repository.nativeId, p.repository.providerId) = true
                 )
             """)
     boolean existsUnfinishedDiscussionReadSince(
@@ -138,6 +138,20 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
     @Query(value = "SELECT i.id FROM issue i WHERE i.id = :id FOR NO KEY UPDATE", nativeQuery = true)
     Optional<Long> lockById(@Param("id") long id);
 
+    record ReviewRepository(
+            @Nullable Long id,
+            @Nullable Long providerId,
+            @Nullable String path) {}
+
+    /** A removed pull request and a live request without a repository have different capture outcomes. */
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository$ReviewRepository(
+            r.id, r.providerId, r.nameWithOwner)
+        FROM PullRequest p LEFT JOIN p.repository r
+        WHERE p.id = :id AND p.deletedAt IS NULL
+        """)
+    Optional<ReviewRepository> findReviewRepository(@Param("id") long id);
+
     /** Pull request by id with repository eagerly fetched, for passing across transaction boundaries (e.g. logging nameWithOwner). */
     @Query("""
         SELECT p FROM PullRequest p
@@ -150,7 +164,6 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
         SELECT p FROM PullRequest p
         LEFT JOIN FETCH p.author
         LEFT JOIN FETCH p.repository r
-        LEFT JOIN FETCH r.provider
         WHERE p.id = :id
         """)
     Optional<PullRequest> findByIdWithAuthorAndRepository(@Param("id") Long id);
@@ -190,7 +203,6 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
     @Query("""
         SELECT DISTINCT p FROM PullRequest p
         LEFT JOIN FETCH p.repository r
-        LEFT JOIN FETCH r.provider
         LEFT JOIN FETCH p.labels
         LEFT JOIN FETCH p.assignees
         LEFT JOIN FETCH p.milestone

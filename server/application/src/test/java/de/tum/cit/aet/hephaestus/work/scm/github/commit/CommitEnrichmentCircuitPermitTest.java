@@ -15,8 +15,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.connections.egress.SilentModeGraphQlClientFactory;
-import de.tum.cit.aet.hephaestus.connections.spi.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
@@ -213,7 +213,7 @@ class CommitEnrichmentCircuitPermitTest extends BaseUnitTest {
                 Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
         when(commitRepository.findDistinctUnresolvedAuthorEmailsByRepositoryId(REPO_ID))
                 .thenReturn(List.of("dev@example.com"));
-        when(authorResolver.resolveByEmail(eq("dev@example.com"), any())).thenReturn(null);
+        when(authorResolver.resolveByEmail(eq("dev@example.com"), any(), any())).thenReturn(null);
         when(commitRepository.findDistinctUnresolvedCommitterEmailsByRepositoryId(REPO_ID))
                 .thenReturn(List.of());
         when(commitRepository.findRepresentativeShasByUnresolvedEmail(REPO_ID))
@@ -252,7 +252,7 @@ class CommitEnrichmentCircuitPermitTest extends BaseUnitTest {
                 .thenReturn(List.of(SHA));
         when(commitRepository.findDistinctUnresolvedAuthorEmailsByRepositoryId(REPO_ID))
                 .thenReturn(List.of("dev@example.com"));
-        when(authorResolver.resolveByEmail(eq("dev@example.com"), any())).thenReturn(null);
+        when(authorResolver.resolveByEmail(eq("dev@example.com"), any(), any())).thenReturn(null);
         when(commitRepository.findDistinctUnresolvedCommitterEmailsByRepositoryId(REPO_ID))
                 .thenReturn(List.of());
         when(commitRepository.findRepresentativeShasByUnresolvedEmail(REPO_ID))

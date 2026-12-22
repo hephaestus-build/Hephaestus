@@ -7,8 +7,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
@@ -30,20 +28,25 @@ class GitLabGroupProcessorTest extends BaseUnitTest {
     @Mock
     private OrganizationRepository organizationRepository;
 
-    @Mock
-    private SourceProviderNamespaces providerNamespaces;
-
     private GitLabGroupProcessor processor;
 
     @BeforeEach
     void setUp() {
-        processor = new GitLabGroupProcessor(organizationRepository, providerNamespaces);
+        processor = new GitLabGroupProcessor(organizationRepository);
 
         // Default: save returns its argument (lenient — not used by null-guard tests)
         lenient().when(organizationRepository.save(any(Organization.class))).thenAnswer(inv -> inv.getArgument(0));
+    }
 
-        // Default: provider reference (lenient — not used by null-guard tests)
-        lenient().when(providerNamespaces.referenceForMirror(PROVIDER_ID)).thenReturn(new IdentityProvider());
+    private void expectInsert(long nativeId, String login) {
+        Organization inserted = new Organization();
+        inserted.setNativeId(nativeId);
+        inserted.setLogin(login);
+        when(organizationRepository.findByNativeIdAndProviderId(nativeId, PROVIDER_ID))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(inserted));
+        when(organizationRepository.insertIfAbsent(nativeId, PROVIDER_ID, login))
+                .thenReturn(1);
     }
 
     @Nested
@@ -61,8 +64,7 @@ class GitLabGroupProcessorTest extends BaseUnitTest {
                     "public",
                     null);
 
-            when(organizationRepository.findByNativeIdAndProviderId(42L, PROVIDER_ID))
-                    .thenReturn(Optional.empty());
+            expectInsert(42L, "my-org/my-team");
 
             Organization result = processor.process(group, PROVIDER_ID);
 
@@ -121,8 +123,7 @@ class GitLabGroupProcessorTest extends BaseUnitTest {
                     "private",
                     null);
 
-            when(organizationRepository.findByNativeIdAndProviderId(99L, PROVIDER_ID))
-                    .thenReturn(Optional.empty());
+            expectInsert(99L, "org/team");
 
             Organization result = processor.process(group, PROVIDER_ID);
 
@@ -142,8 +143,7 @@ class GitLabGroupProcessorTest extends BaseUnitTest {
                     "internal",
                     null);
 
-            when(organizationRepository.findByNativeIdAndProviderId(7L, PROVIDER_ID))
-                    .thenReturn(Optional.empty());
+            expectInsert(7L, "org/team/subteam/deepteam");
 
             Organization result = processor.process(group, PROVIDER_ID);
 
@@ -166,8 +166,7 @@ class GitLabGroupProcessorTest extends BaseUnitTest {
                     null);
 
             // First call: new entity
-            when(organizationRepository.findByNativeIdAndProviderId(42L, PROVIDER_ID))
-                    .thenReturn(Optional.empty());
+            expectInsert(42L, "my-org");
             Organization firstResult = processor.process(group, PROVIDER_ID);
 
             assertThat(firstResult).isNotNull();

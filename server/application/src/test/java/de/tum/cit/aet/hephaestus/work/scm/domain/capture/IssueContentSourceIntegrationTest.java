@@ -6,11 +6,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -95,7 +95,7 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
         var provider = providers.saveAndFlush(
                 new IdentityProvider(providerType, "https://" + UUID.randomUUID() + ".example.com"));
         var repository = new Repository();
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setNativeId(1L);
         repository.setName("repo");
         repository.setNameWithOwner("example/repo");
@@ -138,7 +138,7 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
                 .isFalse();
         int number = 2;
         for (Issue excluded : List.of(new PullRequest(), new Issue())) {
-            excluded.setProvider(provider);
+            excluded.setProviderId(Objects.requireNonNull(provider.getId()));
             excluded.setRepository(repository);
             excluded.setNativeId((long) number);
             excluded.setNumber(number++);
@@ -177,7 +177,7 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
 
         for (long nativeId : List.of(1L, 2L)) {
             var comment = new IssueComment();
-            comment.setProvider(provider);
+            comment.setProviderId(Objects.requireNonNull(provider.getId()));
             comment.setNativeId(nativeId);
             comment.setIssue(positive);
             comment.setBody("A captured comment");
@@ -206,7 +206,7 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
     private void upsert(Repository repository, @Nullable Integer count, Instant updatedAt) {
         issues.upsertCore(
                 1L,
-                Objects.requireNonNull(repository.getProvider().getId()),
+                repository.getProviderId(),
                 1,
                 "Work",
                 null,

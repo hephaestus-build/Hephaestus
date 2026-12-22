@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEve
 import de.tum.cit.aet.hephaestus.workspaces.event.ScmMirrorErasedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.BeforeEach;
@@ -223,7 +224,7 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
         organization.setLogin(login);
         IdentityProvider provider = new IdentityProvider();
         provider.setId(3L);
-        organization.setProvider(provider);
+        organization.setProviderId(Objects.requireNonNull(provider.getId()));
         return organization;
     }
 }

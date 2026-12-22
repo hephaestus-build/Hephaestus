@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -21,6 +22,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.Kind;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.SlackKind;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.SlackPayload;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrier;
+import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierReport;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreChecks;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
@@ -41,6 +43,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import java.sql.Timestamp;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -56,6 +59,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /** Exercises the restore barrier and Slack reply settlement with a test-owned Slack client. */
@@ -110,6 +114,9 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     @Autowired
     private InstanceSettingsService settings;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     private final SlackMessageService slack = mock();
     private long workspace;
@@ -218,6 +225,29 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
         verify(slack).postAdmitted(eq(workspace), any(), any());
     }
 
+    /** A recovery leaves Silent Mode on, and the barrier can lift before an admin turns it off. */
+    @Test
+    void shouldWithholdAnAbsentReplyForGoodWhenTheBarrierLiftsUnderSilentMode() {
+        var asked = answered();
+        UUID id = action(asked);
+        var checks = raiseBarrier();
+        history().thenReturn(new SlackMessageService.Matches(List.of(), false));
+        when(slack.postAdmitted(eq(workspace), any(), any()))
+                .thenThrow(new SlackSendException(workspace, DM, "silent_mode_engaged"));
+        setSilentMode(true);
+
+        checks.runDue();
+        checks.runDue();
+        assertThat(barrier.isUp()).isFalse();
+
+        assertThat(executor.runNow(id))
+                .hasValueSatisfying(result -> assertThat(result).isInstanceOf(ActionResult.Cancelled.class));
+        assertThat(rows.action(id)).containsEntry("state", "CANCELLED").containsEntry("restore_outcome", "ABSENT");
+        setSilentMode(false);
+        assertThat(executor.runNow(id)).isEmpty();
+        verify(slack, times(1)).postAdmitted(eq(workspace), any(), any());
+    }
+
     /** Case 21: a question kept by the restore is answered again while sends are held. */
     @Test
     void shouldFindTheEarlierReplyWhenTheAnswerEnqueuesWhileTheBarrierIsUp() {
@@ -233,6 +263,82 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .containsEntry("state", "DONE")
                 .containsEntry("restore_outcome", "FOUND")
                 .containsEntry("attempts", 0);
+        verify(slack, never()).postAdmitted(anyLong(), any(), any());
+    }
+
+    /** The restore lost the question and its local id. Slack kept the reply to its source timestamp. */
+    @Test
+    void shouldFindOneAnswerWhenTheQuestionIsIngestedAgainAfterTheLift() {
+        var lost = Objects.requireNonNull(transactions.execute(status -> {
+            var original = submit();
+            status.setRollbackOnly();
+            return original.question().getId();
+        }));
+        historyWithReply();
+        var checks = raiseBarrier();
+        checks.runDue();
+        assertThat(barrier.isUp()).isFalse();
+
+        var restored = answered();
+        assertThat(restored.question().getId()).isNotEqualTo(lost);
+        UUID id = action(restored);
+        assertThat(rows.action(id)).containsEntry("restore_outcome", "PENDING");
+        assertThat(executor.runNow(id)).isEmpty();
+        checks.runDue();
+
+        assertThat(rows.action(id))
+                .containsEntry("state", "DONE")
+                .containsEntry("restore_outcome", "FOUND")
+                .containsEntry(
+                        "readback_ref", mapper.writeValueAsString(new SlackPostAdapter.Receipt(DM, POST_TS, null)))
+                .containsEntry("attempts", 0);
+        assertThat(replies.delivery(workspace, key(restored))).isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
+        assertThat(executor.runNow(id)).isEmpty();
+        verify(slack, never()).postAdmitted(anyLong(), any(), any());
+    }
+
+    @Test
+    void shouldStopAnUnreadableSlackCheckAfterTheLiftOnlyUnderANewHold() {
+        var checks = raiseBarrier();
+        checks.runDue();
+        var lifted = context.getBean(RestoreBarrierReport.class).read(null, 1);
+        assertThat(lifted.state()).isEqualTo(RestoreBarrierReport.State.LIFTED);
+        var previous = Objects.requireNonNull(lifted.heldSince());
+
+        var asked = answered();
+        UUID id = action(asked);
+        history().thenThrow(new SlackSendException(workspace, DM, "ratelimited"));
+        checks.runDue();
+
+        assertThat(rows.action(id))
+                .containsEntry("restore_barrier_at", Timestamp.from(previous))
+                .containsEntry("restore_outcome", "PENDING")
+                .containsEntry("checks", 1);
+        assertThat(executor.runNow(id)).isEmpty();
+        assertThat(checks.planStop(previous)).isEmpty();
+
+        var held = checks.hold(previous, lifted.liftedAt(), raised -> {}).orElseThrow();
+        assertThat(held.heldSince()).isAfter(previous);
+        assertThat(rows.action(id))
+                .containsEntry("restore_barrier_at", Timestamp.from(held.heldSince()))
+                .containsEntry("restore_outcome", "PENDING")
+                .containsEntry("checks", 0);
+        checks.runDue();
+        assertThat(rows.action(id)).containsEntry("checks", 1).containsEntry("restore_outcome", "PENDING");
+        verify(slack, times(2)).readRestoreMessages(eq(workspace), eq(TEAM), eq(DM), isNull(), eq(SOURCE_TS), any());
+        assertThat(checks.planStop(previous)).isEmpty();
+        var plan = checks.planStop(held.heldSince()).orElseThrow();
+        assertThat(plan.checks()).contains(id);
+        assertThat(checks.stop(plan)).isEqualTo(new RestoreChecks.Stopped(1, 0));
+
+        assertThat(barrier.isUp()).isFalse();
+        assertThat(rows.action(id))
+                .containsEntry("state", "UNCERTAIN")
+                .containsEntry("restore_outcome", "UNPROVEN")
+                .containsEntry("restore_reason", "checks-stopped")
+                .containsEntry("attempts", 0);
+        assertThat(replies.delivery(workspace, key(asked))).isEqualTo(ConversationEntry.SlackDelivery.UNCERTAIN);
+        assertThat(executor.runNow(id)).isEmpty();
         verify(slack, never()).postAdmitted(anyLong(), any(), any());
     }
 
@@ -257,12 +363,16 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
         verify(slack, never()).postAdmitted(anyLong(), any(), any());
     }
 
-    private ConversationTurnService.Submission answered() {
-        var asked = turns.submit(
+    private ConversationTurnService.Submission submit() {
+        return turns.submit(
                 workspace,
                 main.getId(),
                 new ConversationTurnService.Question(
                         ConversationTurn.Surface.SLACK, "How are my reviews?", SOURCE, SOURCE_TS, null));
+    }
+
+    private ConversationTurnService.Submission answered() {
+        var asked = submit();
         var running = claims.claim(asked.turn());
         completion.end(
                 workspace,
@@ -313,9 +423,10 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
     /** Gives the drill access to restore state that the outbox hides from action owners. */
     private record RestoreDrillRepository(JdbcTemplate jdbc) {
         Map<String, @Nullable Object> action(UUID id) {
-            return jdbc.queryForMap(
-                    "SELECT state, restore_outcome, readback_ref, attempts, checks FROM agent_action WHERE" + " id = ?",
-                    id);
+            return jdbc.queryForMap("""
+                    SELECT state, restore_barrier_at, restore_outcome, restore_reason, readback_ref, attempts, checks
+                    FROM agent_action WHERE id = ?
+                    """, id);
         }
 
         Map<String, @Nullable Object> replyDestination(@Nullable UUID question) {

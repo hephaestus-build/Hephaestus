@@ -14,6 +14,7 @@ import java.util.Set;
 import javax.sql.DataSource;
 import liquibase.database.core.PostgresDatabase;
 import liquibase.database.jvm.JdbcConnection;
+import liquibase.exception.CustomChangeException;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -50,13 +51,71 @@ class ScmConnectionServerUrlBackfillIntegrationTest extends BaseIntegrationTest 
     }
 
     private void backfill() throws Exception {
+        backfill(new ScmConnectionServerUrlBackfillChange(CONFIGURED + "/"));
+    }
+
+    private void backfill(ScmConnectionServerUrlBackfillChange change) throws Exception {
         try (var connection = dataSource.getConnection()) {
             var database = new PostgresDatabase();
             database.setConnection(new JdbcConnection(connection));
-            new ScmConnectionServerUrlBackfillChange(CONFIGURED + "/").execute(database);
+            change.execute(database);
             // Liquibase turns autocommit off, and it commits a change set itself.
             connection.commit();
         }
+    }
+
+    @Test
+    void shouldRefuseAConfiguredPathBeforeWritingAnyConnection() {
+        databaseTestUtils.cleanDatabase();
+        long id = connection(
+                "backfill-path",
+                IntegrationKind.GITLAB,
+                new ConnectionConfig.GitLabConfig(CONFIGURED, 1L, null, Set.of(), null));
+        forgetUrl(id);
+
+        assertThatThrownBy(() -> backfill(new ScmConnectionServerUrlBackfillChange(CONFIGURED + "/other/")))
+                .isInstanceOf(CustomChangeException.class)
+                .hasMessageContaining("without a path");
+        assertThat(urlOf(id)).isNull();
+    }
+
+    @Test
+    void shouldStopBeforeARootProviderCouldRelayAnErasureBetweenTwoStoredPaths() {
+        databaseTestUtils.cleanDatabase();
+        long id = connection(
+                "backfill-legacy-paths",
+                IntegrationKind.GITLAB,
+                new ConnectionConfig.GitLabConfig(CONFIGURED, 1L, null, Set.of(), null));
+        forgetUrl(id);
+        jdbc.update("DELETE FROM identity_provider WHERE type = 'GITLAB' AND server_url = ?", CONFIGURED);
+        jdbc.update("""
+                INSERT INTO identity_provider(type,server_url,created_at)
+                VALUES ('GITLAB','HTTPS://GITLAB.CORP.EXAMPLE:443/a',now()), ('GITLAB',?,now())
+                """, CONFIGURED + "/b");
+
+        assertThatThrownBy(this::backfill)
+                .isInstanceOf(CustomChangeException.class)
+                .hasMessageContaining("stored GitLab");
+        assertThat(urlOf(id)).isNull();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM identity_provider WHERE type='GITLAB' AND server_url=?",
+                        Long.class,
+                        CONFIGURED))
+                .isZero();
+    }
+
+    @Test
+    void shouldUseTheLoginAddressWhenTheDefaultIsBlank() throws Exception {
+        databaseTestUtils.cleanDatabase();
+        long id = connection(
+                "backfill-login",
+                IntegrationKind.GITLAB,
+                new ConnectionConfig.GitLabConfig(CONFIGURED, 1L, null, Set.of(), null));
+        forgetUrl(id);
+
+        backfill(new ScmConnectionServerUrlBackfillChange(" ", CONFIGURED + "/"));
+
+        assertThat(urlOf(id)).isEqualTo(CONFIGURED);
     }
 
     @Test

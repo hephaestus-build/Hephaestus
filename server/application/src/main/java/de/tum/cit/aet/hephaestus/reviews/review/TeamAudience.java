@@ -119,6 +119,11 @@ public final class TeamAudience {
 
     private static final String TEAM = "de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience.TEAM";
 
+    /** JPQL on {@code ReviewJob j}: it is not a run of a team review. */
+    public static final String JPQL_JOB = "NOT EXISTS (SELECT 1 FROM Review team_audience_review"
+            + " WHERE team_audience_review.id = j.reviewId AND team_audience_review.workspaceId = j.workspaceId"
+            + " AND team_audience_review.audience = " + TEAM + ")";
+
     /** JPQL on {@code Result r}, as {@link #RESULT}. */
     public static final String JPQL_RESULT = "NOT EXISTS (SELECT 1 FROM Review team_audience_review"
             + " WHERE team_audience_review.id = r.reviewId AND team_audience_review.workspaceId = r.workspaceId"

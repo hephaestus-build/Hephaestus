@@ -10,8 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.context.ConversationContextQueryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.context.ScmConversationWorkQuery;
@@ -20,7 +19,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.spi.RepositoryReadAccess;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ScmTokenSource;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamRepositorySettingsRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ContextLoadException;
 import de.tum.cit.aet.hephaestus.work.spi.ContextLoader;
@@ -46,7 +44,6 @@ class ScmContextLoaderTest extends BaseUnitTest {
     @TempDir
     Path temp;
 
-    private final IdentityProvider github = new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com");
     private final ReviewRepositoryPreparer preparer = mock(ReviewRepositoryPreparer.class);
     private final ScmConversationWorkQuery work = mock(ScmConversationWorkQuery.class);
     private final ConversationContextQueryRepository authored = mock(ConversationContextQueryRepository.class);
@@ -62,15 +59,17 @@ class ScmContextLoaderTest extends BaseUnitTest {
         repository.setId(id);
         repository.setNameWithOwner(name);
         repository.setDefaultBranch(defaultBranch);
-        repository.setProvider(github);
         return repository;
     }
 
     private void workspace(List<Repository> repositories) {
-        ScmTokenSource source = mock(ScmTokenSource.class);
-        when(source.serverUrl(WS)).thenReturn(Optional.of("https://github.com"));
-        when(preparer.activeTokenSource(WS)).thenReturn(Optional.of(source));
-        when(preparer.permittedRepositories(WS)).thenReturn(repositories);
+        var projects = repositories.stream()
+                .map(repository -> new ReviewRepositoryPreparer.CheckoutRepository(
+                        repository.getId(), repository.getNameWithOwner(), repository.getDefaultBranch()))
+                .toList();
+        when(preparer.permittedRepositories(WS))
+                .thenReturn(Optional.of(new ReviewRepositoryPreparer.PermittedRepositories(
+                        IntegrationKind.GITHUB, "https://github.com", projects)));
         when(settings.findHiddenRepositoryIdsByWorkspace(WS)).thenReturn(Set.of());
         when(checkouts.enabled()).thenReturn(true);
         confirmed(repositories);
@@ -96,7 +95,8 @@ class ScmContextLoaderTest extends BaseUnitTest {
         Repository zeta = repository(3, "acme/zeta", "main");
         workspace(List.of(zeta, api, web));
         when(work.actors(WS, ACCOUNT))
-                .thenReturn(Optional.of(new ScmConversationWorkQuery.Actors(9, List.of(7L), Set.of())));
+                .thenReturn(Optional.of(
+                        new ScmConversationWorkQuery.Actors(9, IntegrationKind.GITHUB, List.of(7L), Set.of())));
         when(authored.findRecentAuthoredPullRequests(eq(WS), eq(9L), eq(List.of(7L)), any()))
                 .thenReturn(List.of(
                         pullRequest(web, 12, Issue.State.OPEN),

@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureRequestRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -105,6 +106,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         request.startErasure(null);
         if (state == PersonDataRequest.State.FAILED) request.fail("STORE_ERASURE_FAILED");
         requests.saveAndFlush(request);
+        ErasureFixtures.pastTheOpenWrites(jdbc, request.getId());
         restrict(nativeId, request.getId());
         String receiptsBefore = receipts(request.getId());
 
@@ -120,6 +122,41 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
                 .as("a profile is a redaction that the request counts by key, so the sweep repairs a frozen one too")
                 .isTrue();
         assertThat(receipts(request.getId())).isEqualTo(receiptsBefore);
+    }
+
+    /**
+     * The request has not selected the rows of the writes that were open at its admission yet (#6793). A stopped one
+     * does so after a Resume.
+     */
+    @ParameterizedTest
+    @EnumSource(
+            value = PersonDataRequest.State.class,
+            names = {"ERASING", "FAILED"})
+    void shouldLeaveALateMembershipToARequestThatStillSelectsAgain(PersonDataRequest.State state) throws Exception {
+        long nativeId = nativeId();
+        long userId = restoredUser(nativeId);
+        long lateOrganization = organization();
+        membership(lateOrganization, userId);
+        var request = new PersonDataRequest();
+        request.setSelectionsJson(mapper.writeValueAsString(Map.of()));
+        request.startErasure(null);
+        if (state == PersonDataRequest.State.FAILED) request.fail(PersonDataService.WAITING_FOR_ADMINISTRATOR);
+        requests.saveAndFlush(request);
+        restrict(nativeId, request.getId());
+
+        sweep.repairAll();
+
+        assertThat(tombstoned(userId)).as("the profile is removed at once").isTrue();
+        assertThat(memberships(lateOrganization, userId))
+                .as("the request must find and count the late membership")
+                .isEqualTo(1L);
+
+        ErasureFixtures.pastTheOpenWrites(jdbc, request.getId());
+        sweep.repairAll();
+
+        assertThat(memberships(lateOrganization, userId))
+                .as("a row that comes after the selection is the sweep's")
+                .isZero();
     }
 
     /** A store whose step recorded its receipt never runs again, so a frozen row restored after that step is repaired. */
@@ -148,6 +185,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         request.setCompletedJson(mapper.writeValueAsString(
                 Map.of("organization_membership", new PersonDataStoreReceipt(1, Instant.now(), null))));
         requests.saveAndFlush(request);
+        ErasureFixtures.pastTheOpenWrites(jdbc, request.getId());
         restrict(nativeId, request.getId());
         String receiptsBefore = receipts(request.getId());
 
@@ -205,6 +243,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         request.fail("STORE_ERASURE_FAILED");
         requests.saveAndFlush(request);
         UUID requestId = Objects.requireNonNull(request.getId());
+        ErasureFixtures.pastTheOpenWrites(jdbc, requestId);
         restrict(nativeId, requestId);
         String frozen = mapper.writeValueAsString(Map.of(
                 "organization_membership",
@@ -362,7 +401,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         organization.setHtmlUrl("https://github.com/sweep-org-" + nativeId);
         organization.setCreatedAt(Instant.now());
         organization.setUpdatedAt(Instant.now());
-        organization.setProvider(providers.findById(provider).orElseThrow());
+        organization.setProviderId(provider);
         return Objects.requireNonNull(organizations.saveAndFlush(organization).getId());
     }
 

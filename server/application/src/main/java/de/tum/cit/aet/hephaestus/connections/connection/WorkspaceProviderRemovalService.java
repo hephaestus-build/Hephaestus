@@ -1,8 +1,9 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.TransitionRequest;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderRemoval;
 import java.time.Clock;
@@ -28,19 +29,19 @@ class WorkspaceProviderRemovalService implements WorkspaceProviderRemoval {
     static final Duration REMOVAL_BUDGET = Duration.ofSeconds(30);
 
     private final ConnectionRepository connections;
-    private final ConnectionService connectionService;
+    private final ConnectionLifecycle connectionLifecycle;
     private final ProviderTeardown teardown;
     private final Map<IntegrationKind, ConnectionStrategy> strategies = new EnumMap<>(IntegrationKind.class);
     private final Clock clock;
 
     WorkspaceProviderRemovalService(
             ConnectionRepository connections,
-            ConnectionService connectionService,
+            ConnectionLifecycle connectionLifecycle,
             ProviderTeardown teardown,
             List<ConnectionStrategy> strategyBeans,
             Clock clock) {
         this.connections = connections;
-        this.connectionService = connectionService;
+        this.connectionLifecycle = connectionLifecycle;
         this.teardown = teardown;
         strategyBeans.forEach(strategy -> strategies.put(strategy.kind(), strategy));
         this.clock = clock;
@@ -60,12 +61,12 @@ class WorkspaceProviderRemovalService implements WorkspaceProviderRemoval {
             if (connection.getState() != IntegrationState.UNINSTALLED) {
                 // The admin disconnect: it keeps the credential for the teardown below. A sync that started after
                 // the purge's guards ran stops the removal with its cancellation requested, and the owner tries again.
-                connectionService.disconnect(
+                connectionLifecycle.disconnect(
                         connection,
                         // Its own event, new on each attempt: a purge that fails afterwards leaves the workspace, and a
                         // reconnected connection must disconnect again on the next attempt. The audit's unique key
                         // holds the connection, and its correlation column has 64 characters.
-                        new ConnectionService.TransitionRequest(
+                        new TransitionRequest(
                                 IntegrationState.UNINSTALLED,
                                 "WORKSPACE_REMOVAL",
                                 "SYSTEM",

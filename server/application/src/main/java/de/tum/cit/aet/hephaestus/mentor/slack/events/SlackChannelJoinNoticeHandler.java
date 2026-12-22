@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
-import de.tum.cit.aet.hephaestus.connections.consumer.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackInteractiveReplyAdapter;
@@ -36,7 +37,7 @@ public class SlackChannelJoinNoticeHandler {
 
     private static final Logger log = LoggerFactory.getLogger(SlackChannelJoinNoticeHandler.class);
 
-    private final SlackWorkspaceResolver workspaceResolver;
+    private final SlackBindings workspaceResolver;
     private final SlackChannelConsentGate consentGate;
     private final SlackParticipantConsentGate participantConsentGate;
     private final SlackMessageService messageService;
@@ -44,7 +45,7 @@ public class SlackChannelJoinNoticeHandler {
     private final SlackChannelConsentService consentService;
 
     public SlackChannelJoinNoticeHandler(
-            SlackWorkspaceResolver workspaceResolver,
+            SlackBindings workspaceResolver,
             SlackChannelConsentGate consentGate,
             SlackParticipantConsentGate participantConsentGate,
             SlackMessageService messageService,
@@ -95,7 +96,7 @@ public class SlackChannelJoinNoticeHandler {
             return;
         }
         // Only disclose where we are actually reading.
-        if (!consentGate.ingestAllowed(workspaceId, channelId)) {
+        if (!consentGate.ingestAllowed(workspaceId, teamId, channelId)) {
             return;
         }
         if (!participantConsentGate.ingestionAllowed(workspaceId, joinerUserId)) {

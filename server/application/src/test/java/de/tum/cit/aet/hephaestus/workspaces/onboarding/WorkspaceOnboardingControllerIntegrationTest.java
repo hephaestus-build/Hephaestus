@@ -13,9 +13,9 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModel;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.item.Item;
@@ -97,7 +97,7 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
     private ConnectionRepository sourceConnections;
 
     @Autowired
-    private ConnectionService sourceConnectionService;
+    private ConnectionLifecycle connectionLifecycle;
 
     private Workspace workspace(String slug, User member) {
         var workspace = createWorkspace(slug, "Engineering", slug, AccountType.ORG, persistUser("owner-" + slug));
@@ -172,7 +172,7 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
         var repository = new Repository();
         var now = Instant.now();
         repository.setNativeId(workspace.getId());
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName("example");
         repository.setNameWithOwner(workspace.getAccountLogin() + "/example");
         repository.setHtmlUrl(provider.getServerUrl() + "/" + repository.getNameWithOwner());
@@ -208,8 +208,8 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
     }
 
     @Test
-    void shouldReportSetupOpenWhenTheConnectionIsSuspendedAndItsRepositoriesRemain() {
-        var workspace = workspaceWithReaderRole("onboarding-suspended", Membership.WorkspaceRole.ADMIN);
+    void shouldReportSetupOpenWhenTheConnectionEndedAndItsRepositoriesRemain() {
+        var workspace = workspaceWithReaderRole("onboarding-disconnected", Membership.WorkspaceRole.ADMIN);
         connectActivitySource(workspace, ensureGitHubProvider());
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                 workspace, workspace.getAccountLogin() + "/example", workspace.getId()));
@@ -223,17 +223,17 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
         var connection = sourceConnections
                 .findActive(workspace.getId(), IntegrationKind.GITHUB)
                 .orElseThrow();
-        sourceConnectionService.transition(
+        connectionLifecycle.transition(
                 connection,
-                new ConnectionService.TransitionRequest(
-                        IntegrationState.SUSPENDED,
-                        "TEST_SUSPENDED",
+                new ConnectionLifecycle.TransitionRequest(
+                        IntegrationState.UNINSTALLED,
+                        "TEST_DISCONNECTED",
                         "SYSTEM",
                         "activity-fixture",
                         UUID.randomUUID().toString(),
-                        "Source suspended"));
+                        "Source disconnected"));
 
-        // A suspended connection keeps its monitored repositories, so only the connection decides here.
+        // This transition erases no monitored repository, so only the connection decides here.
         assertThat(sourceConnections.findActive(workspace.getId(), IntegrationKind.GITHUB))
                 .isEmpty();
         assertThat(monitors.findByWorkspaceId(workspace.getId())).hasSize(1);

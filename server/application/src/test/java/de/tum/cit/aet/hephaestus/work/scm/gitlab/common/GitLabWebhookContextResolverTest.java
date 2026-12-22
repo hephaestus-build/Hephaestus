@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteWrites;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
@@ -45,7 +46,8 @@ class GitLabWebhookContextResolverTest {
     private final GitLabWebhookContextResolver resolver =
             new GitLabWebhookContextResolver(repositories, routeWrites, projectAdmission);
 
-    private final ProcessingContext resolved = ProcessingContext.forWebhook(WORKSPACE_ID, repository(PATH), "update");
+    private final ProcessingContext resolved =
+            ProcessingContext.forWebhook(WORKSPACE_ID, repository(PATH), "update", IdentityProviderType.GITLAB);
 
     private GitLabProjectAdmission.ProjectRead originalPermit;
 
@@ -117,7 +119,7 @@ class GitLabWebhookContextResolverTest {
         repository.setNameWithOwner(nameWithOwner);
         IdentityProvider provider = new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.example.com");
         provider.setId(PROVIDER_ID);
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         return repository;
     }
 }

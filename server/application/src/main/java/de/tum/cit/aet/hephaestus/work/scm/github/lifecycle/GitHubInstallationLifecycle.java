@@ -2,12 +2,10 @@ package de.tum.cit.aet.hephaestus.work.scm.github.lifecycle;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationAttention;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent;
+import de.tum.cit.aet.hephaestus.connections.api.ProviderUninstalls;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Observation;
@@ -52,7 +50,7 @@ public class GitHubInstallationLifecycle {
     private final RepositoryObservationStore observations;
     private final IdentityProviderLookup identityProviders;
 
-    private final ConnectionService connectionService;
+    private final ProviderUninstalls uninstalls;
     private final IntegrationAttention attention;
     private final GitHubInstallationUsage usage;
 
@@ -64,7 +62,7 @@ public class GitHubInstallationLifecycle {
             RepositoryRepository repositoryRepository,
             RepositoryObservationStore observations,
             IdentityProviderLookup identityProviders,
-            ConnectionService connectionService,
+            ProviderUninstalls uninstalls,
             IntegrationAttention attention,
             GitHubInstallationUsage usage,
             WorkspaceClosing closing) {
@@ -75,7 +73,7 @@ public class GitHubInstallationLifecycle {
         this.repositoryRepository = repositoryRepository;
         this.observations = observations;
         this.identityProviders = identityProviders;
-        this.connectionService = connectionService;
+        this.uninstalls = uninstalls;
         this.attention = attention;
         this.usage = usage;
         this.closing = closing;
@@ -133,19 +131,12 @@ public class GitHubInstallationLifecycle {
      */
     private boolean recordUninstall(long workspaceId, long installationId) {
         boolean ends = usage.endsWorkspace(workspaceId, installationId);
-        connectionService
-                .findReferenced(GitHubInstallationUsage.ref(workspaceId, installationId))
-                .ifPresent(connection -> connectionService.disconnectForErasure(
-                        connection,
-                        new ConnectionService.TransitionRequest(
-                                IntegrationState.UNINSTALLED,
-                                // Only the uninstall that closed the workspace may close it again on redelivery.
-                                ends ? GitHubInstallationUsage.PROVIDER_UNINSTALLED : "UNUSED_INSTALLATION_REMOVED",
-                                "PROVIDER",
-                                IntegrationKind.GITHUB.name(),
-                                GitHubInstallationUsage.correlation(installationId),
-                                "GitHub reported the installation was deleted"),
-                        null));
+        uninstalls.record(
+                GitHubInstallationUsage.ref(workspaceId, installationId),
+                // Only the uninstall that closed the workspace may close it again on redelivery.
+                ends ? GitHubInstallationUsage.PROVIDER_UNINSTALLED : "UNUSED_INSTALLATION_REMOVED",
+                GitHubInstallationUsage.correlation(installationId),
+                "GitHub reported the installation was deleted");
         return usage.endsWorkspace(workspaceId, installationId);
     }
 
@@ -153,7 +144,8 @@ public class GitHubInstallationLifecycle {
      * Suspends the workspace of an installation that GitHub suspended. An uninstall closes it:
      * {@link #closeWorkspaceForInstallation(long)}.
      *
-     * @return the workspace, unchanged if it is purged, or empty if the installation has none
+     * @return the workspace, unchanged if it is purged, or empty if no connection of the installation is active
+     *     or can become active without a person
      */
     @Transactional
     public Optional<Workspace> suspendForInstallation(long installationId) {
@@ -161,13 +153,21 @@ public class GitHubInstallationLifecycle {
     }
 
     /**
-     * Makes the workspace of an installation that GitHub unsuspended active again.
+     * Releases GitHub's pause of the workspace when GitHub reports the installation as active.
      *
-     * @return the workspace, unchanged if it is purged, or empty if the installation has none
+     * @return the workspace, unchanged if it is purged, or empty if no connection of the installation is active
+     *     or can become active without a person
      */
     @Transactional
     public Optional<Workspace> resumeForInstallation(long installationId) {
         return changeStatus(installationId, true);
+    }
+
+    /** The workspace that the installation applies to, locked. */
+    private Optional<Workspace> lockUsing(long installationId) {
+        return workspaceLocks
+                .lockByInstallation(installationId)
+                .filter(workspace -> usage.appliesTo(workspace.getId(), installationId));
     }
 
     private Optional<Workspace> changeStatus(long installationId, boolean active) {
@@ -180,14 +180,15 @@ public class GitHubInstallationLifecycle {
         if (workspace.getStatus() == Workspace.WorkspaceStatus.PURGED) {
             return Optional.of(workspace);
         }
-        if (active) workspaces.resume(workspace.getId());
-        else workspaces.suspend(workspace.getId());
-
         long workspaceId = workspace.getId();
-        connectionService
-                .findActive(workspaceId, IntegrationKind.GITHUB)
-                .ifPresent(connection -> attention.report(
-                        connection.getId(),
+        if (active && usage.releasesPause(workspaceId, installationId)) workspaces.resume(workspaceId);
+        if (!active && usage.appliesTo(workspaceId, installationId)) workspaces.suspend(workspaceId);
+        // An installation that waits for a person starts no synchronization.
+        if (!usage.bindsAutomatically(workspaceId, installationId)) return Optional.empty();
+
+        usage.activeConnection(workspaceId)
+                .ifPresent(connectionId -> attention.report(
+                        connectionId,
                         workspaceId,
                         IntegrationAttentionChangedEvent.Problem.PROVIDER_SUSPENDED,
                         active));
@@ -204,8 +205,7 @@ public class GitHubInstallationLifecycle {
      */
     @Transactional
     public Optional<Workspace> updateRepositorySelection(long installationId, RepositorySelection selection) {
-        var workspaceOpt = workspaceLocks
-                .lockByInstallation(installationId)
+        var workspaceOpt = lockUsing(installationId)
                 .filter(workspace -> workspace.getStatus() == Workspace.WorkspaceStatus.ACTIVE);
         if (workspaceOpt.isEmpty() || selection == null) {
             return workspaceOpt;
@@ -233,8 +233,7 @@ public class GitHubInstallationLifecycle {
             return;
         }
 
-        workspaceLocks
-                .lockByInstallation(installationId)
+        lockUsing(installationId)
                 .filter(workspace -> workspace.getStatus() == Workspace.WorkspaceStatus.ACTIVE)
                 .ifPresentOrElse(
                         workspace -> {

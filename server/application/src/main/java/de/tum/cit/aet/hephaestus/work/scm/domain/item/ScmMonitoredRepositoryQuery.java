@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
@@ -16,16 +16,16 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ScmMonitoredRepositoryQuery implements MonitoredRepositoryQuery {
     private final ScmItemQueryRepository queries;
-    private final ConnectionService connections;
+    private final ConnectionQueries.ActiveSources connections;
 
     @Override
     @Transactional(readOnly = true)
     public Map<Long, MonitoredRepositoryRef> repositories(long workspaceId) {
         var kind = connections.findActiveProviderKind(workspaceId);
         if (kind.isEmpty()) return Map.of();
-        var connection = connections.findActive(workspaceId, kind.orElseThrow());
-        if (connection.isEmpty()) return Map.of();
-        var origin = connection.orElseThrow().getConfig().sourceOrigin(kind.orElseThrow());
+        var origin = connections
+                .findActiveSource(workspaceId, kind.orElseThrow())
+                .flatMap(ConnectionQueries.ActiveSource::origin);
         if (origin.isEmpty()) return Map.of();
         Map<Long, MonitoredRepositoryRef> found = new LinkedHashMap<>();
         for (var row : queries.monitored(

@@ -1,16 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.outline.lifecycle;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineWebhookClient;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.CredentialBundle;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderResourceAdapter;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookClient;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
-import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
-import de.tum.cit.aet.hephaestus.work.outline.webhook.OutlineWebhookController;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
@@ -22,41 +17,14 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 public class OutlineResourceAdapter implements ProviderResourceAdapter {
     private final ObjectProvider<OutlineWebhookClient> clients;
-    private final PublicApiUrls urls;
 
-    public OutlineResourceAdapter(ObjectProvider<OutlineWebhookClient> clients, PublicApiUrls urls) {
+    public OutlineResourceAdapter(ObjectProvider<OutlineWebhookClient> clients) {
         this.clients = clients;
-        this.urls = urls;
     }
 
     @Override
     public IntegrationKind kind() {
         return IntegrationKind.OUTLINE;
-    }
-
-    @Override
-    public List<Resource> resources(
-            IntegrationRef ref, ConnectionConfig config, @Nullable CredentialBundle credential) {
-        if (!(config instanceof ConnectionConfig.OutlineConfig outline)
-                || outline.webhookSubscriptionId() == null
-                || outline.serverUrl() == null) return List.of();
-        String hash = null;
-        String route = outline.webhookRoute();
-        if (route != null && route.indexOf('/') > 0) {
-            int slash = route.indexOf('/');
-            hash = ProviderResourceAdapter.fingerprint(urls.originUri(
-                            OutlineWebhookController.PATH_PREFIX + "{keyId}/{routeId}",
-                            route.substring(0, slash),
-                            route.substring(slash + 1))
-                    .toString());
-        }
-        return List.of(new Resource(
-                kind(),
-                ScmOrigin.of(outline.serverUrl()).orElseThrow(),
-                ResourceType.SUBSCRIPTION,
-                "",
-                outline.webhookSubscriptionId(),
-                hash));
     }
 
     @Override

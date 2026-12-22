@@ -187,7 +187,7 @@ class CommitContributorProviderRepairIntegrationTest extends BaseIntegrationTest
         user.setType(User.Type.USER);
         user.setCreatedAt(Instant.now());
         user.setUpdatedAt(Instant.now());
-        user.setProvider(provider);
+        user.setProviderId(Objects.requireNonNull(provider.getId()));
         return users.save(user);
     }
 
@@ -199,7 +199,7 @@ class CommitContributorProviderRepairIntegrationTest extends BaseIntegrationTest
         created.setNameWithOwner("repair/" + name);
         created.setHtmlUrl("https://example.com/repair/" + name);
         created.setVisibility(Repository.Visibility.PRIVATE);
-        created.setProvider(provider);
+        created.setProviderId(Objects.requireNonNull(provider.getId()));
         return repositories.save(created);
     }
 

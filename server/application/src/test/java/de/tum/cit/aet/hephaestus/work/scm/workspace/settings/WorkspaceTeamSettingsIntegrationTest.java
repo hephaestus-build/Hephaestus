@@ -497,7 +497,7 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
         organization.setNativeId(nativeIds.incrementAndGet());
         organization.setLogin(login);
         organization.setHtmlUrl("https://github.com/" + login);
-        organization.setProvider(ensureGitHubProvider());
+        organization.setProviderId(Objects.requireNonNull(ensureGitHubProvider().getId()));
         workspace.setOrganizationId(organizationRepository.save(organization).getId());
         workspace = workspaceRepository.save(workspace);
     }
@@ -511,7 +511,7 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
         created.setDescription("Team " + name);
         created.setHtmlUrl("https://github.com/orgs/" + organization + "/teams/" + name);
         created.setPrivacy(Team.Privacy.VISIBLE);
-        created.setProvider(ensureGitHubProvider());
+        created.setProviderId(Objects.requireNonNull(ensureGitHubProvider().getId()));
         return teamRepository.save(created);
     }
 
@@ -525,7 +525,7 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
         created.setPushedAt(Instant.now());
         created.setCreatedAt(Instant.now());
         created.setUpdatedAt(Instant.now());
-        created.setProvider(ensureGitHubProvider());
+        created.setProviderId(Objects.requireNonNull(ensureGitHubProvider().getId()));
         return repositoryRepository.save(created);
     }
 
@@ -540,7 +540,7 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
     private Label createLabel(String name, Repository owner) {
         Label created = new Label();
         created.setNativeId(nativeIds.incrementAndGet());
-        created.setProvider(ensureGitHubProvider());
+        created.setProviderId(Objects.requireNonNull(ensureGitHubProvider().getId()));
         created.setName(name);
         created.setColor("0366d6");
         created.setDescription("Label " + name);

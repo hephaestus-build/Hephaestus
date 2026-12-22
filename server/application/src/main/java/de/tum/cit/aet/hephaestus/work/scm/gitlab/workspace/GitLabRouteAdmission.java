@@ -2,13 +2,10 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCommands;
-import de.tum.cit.aet.hephaestus.connections.consumer.RouteAdmission;
-import de.tum.cit.aet.hephaestus.connections.handler.PayloadParsingException;
-import de.tum.cit.aet.hephaestus.connections.handler.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.webhook.GitLabRouteCredential;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.webhook.GitLabSubjectKeyDeriver;
+import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.provider.PayloadParsingException;
+import de.tum.cit.aet.hephaestus.connections.provider.RouteAdmission;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -81,6 +78,9 @@ public class GitLabRouteAdmission implements RouteAdmission {
      */
     public record ReportedMembership(long groupId, List<GitLabGroupMemberResponse> members) {}
 
+    /** The route the receiver verified. */
+    private record Claims(long connectionId, long workspaceId, String providerOrigin, long groupId, String groupPath) {}
+
     /** What GitLab reported for the delivery being handled, read before its handler ran. */
     private record Delivery(
             AdmittedRoute route,
@@ -89,7 +89,7 @@ public class GitLabRouteAdmission implements RouteAdmission {
             @Nullable GitLabDescendantGroupResponse group,
             GitLabProjectAdmission.@Nullable ProjectRead project) {}
 
-    private final ConnectionCommands connectionCommands;
+    private final GitLabRouteHold routeHold;
     private final IdentityProviderLookup identityProviders;
     private final RepositoryRepository repositoryRepository;
     private final GitLabTeamSyncService teamSyncService;
@@ -101,7 +101,7 @@ public class GitLabRouteAdmission implements RouteAdmission {
     private final GitLabRouteWrites routeWrites;
 
     public GitLabRouteAdmission(
-            ConnectionCommands connectionCommands,
+            GitLabRouteHold routeHold,
             IdentityProviderLookup identityProviders,
             RepositoryRepository repositoryRepository,
             GitLabTeamSyncService teamSyncService,
@@ -111,7 +111,7 @@ public class GitLabRouteAdmission implements RouteAdmission {
             PlatformTransactionManager transactionManager,
             GitLabProjectAdmission projectAdmission,
             GitLabRouteWrites routeWrites) {
-        this.connectionCommands = connectionCommands;
+        this.routeHold = routeHold;
         this.identityProviders = identityProviders;
         this.repositoryRepository = repositoryRepository;
         this.teamSyncService = teamSyncService;
@@ -157,7 +157,7 @@ public class GitLabRouteAdmission implements RouteAdmission {
 
     @Override
     public boolean admit(@Nullable Long scopeId, ProviderEvent event, Runnable handling) {
-        Optional<GitLabRouteCredential.Route> claims = claims(event);
+        Optional<Claims> claims = claims(event);
         if (claims.isEmpty()) {
             log.warn("Skipped GitLab delivery: reason=malformedRoute");
             return false;
@@ -230,24 +230,17 @@ public class GitLabRouteAdmission implements RouteAdmission {
         }
     }
 
-    private @Nullable AdmittedRoute resolve(GitLabRouteCredential.Route claims, @Nullable Long scopeId) {
+    private @Nullable AdmittedRoute resolve(Claims claims, @Nullable Long scopeId) {
         long connectionId = claims.connectionId();
         long workspaceId = claims.workspaceId();
         if (scopeId != null && scopeId != workspaceId) {
             log.warn("Skipped GitLab delivery: reason=workspaceMismatch, connectionId={}", connectionId);
             return null;
         }
-        connectionCommands.holdLifecycleLock(workspaceId, connectionId);
-        Connection connection =
-                connectionCommands.findHeldConnection(workspaceId, connectionId).orElse(null);
-        if (connection == null) {
-            log.info("Skipped GitLab delivery: reason=connectionInactive, connectionId={}", connectionId);
-            return null;
-        }
         String mismatch =
                 !ScmOrigin.of(gitLabProperties.defaultServerUrl()).equals(Optional.of(claims.providerOrigin()))
                         ? "instanceMismatch"
-                        : routeWrites.mismatch(connection, claims.groupId(), claims.groupPath());
+                        : routeHold.mismatch(workspaceId, connectionId, claims.groupId(), claims.groupPath());
         if (mismatch != null) {
             log.warn("Skipped GitLab delivery: reason={}, connectionId={}", mismatch, connectionId);
             return null;
@@ -260,7 +253,7 @@ public class GitLabRouteAdmission implements RouteAdmission {
                 workspaceId,
                 provider,
                 claims.groupId(),
-                Objects.requireNonNull(connection.getWorkspace().getAccountLogin()));
+                Objects.requireNonNull(routeHold.workspace(workspaceId).getAccountLogin()));
     }
 
     /**
@@ -327,7 +320,7 @@ public class GitLabRouteAdmission implements RouteAdmission {
     }
 
     /** The route the receiver verified, from the subject it published on and the headers it wrote. */
-    private static Optional<GitLabRouteCredential.Route> claims(ProviderEvent event) {
+    private static Optional<Claims> claims(ProviderEvent event) {
         String subject = event.subject();
         String[] tokens = subject.split("\\.", -1);
         try {
@@ -336,7 +329,7 @@ public class GitLabRouteAdmission implements RouteAdmission {
             long groupId = Long.parseLong(Objects.requireNonNull(event.header(ProviderEvent.ROUTE_GROUP_ID)));
             String origin = Objects.requireNonNull(event.header(ProviderEvent.ROUTE_ORIGIN));
             String groupPath = Objects.requireNonNull(event.header(ProviderEvent.ROUTE_GROUP_PATH));
-            return Optional.of(new GitLabRouteCredential.Route(connectionId, workspaceId, origin, groupId, groupPath));
+            return Optional.of(new Claims(connectionId, workspaceId, origin, groupId, groupPath));
         } catch (RuntimeException e) {
             return Optional.empty();
         }

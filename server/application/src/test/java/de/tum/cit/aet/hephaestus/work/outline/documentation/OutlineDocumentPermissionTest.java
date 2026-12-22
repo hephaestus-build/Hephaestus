@@ -11,20 +11,15 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
+import de.tum.cit.aet.hephaestus.connections.connection.OutlineSource;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -34,7 +29,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 class OutlineDocumentPermissionTest extends BaseUnitTest {
@@ -45,7 +39,7 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
     private static final String SERVER_URL = "https://WIKI.example.com:443/";
     private static final String TEAM = "team-a";
     private final OutlineDocumentRepository documents = mock(OutlineDocumentRepository.class);
-    private final ConnectionService connections = mock(ConnectionService.class);
+    private final ConnectionSources connections = mock(ConnectionSources.class);
     private final GitProviderRegistry providers = mock(GitProviderRegistry.class);
     private final PersonIdentityResolver identities = mock(PersonIdentityResolver.class);
     private final AccountDirectory accounts = mock(AccountDirectory.class);
@@ -59,20 +53,11 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
             suppression,
             new OutlineOriginPolicy(Set.of("https://wiki.example.com")));
 
-    private Connection connection(String origin) {
-        var workspace = new Workspace();
-        workspace.setId(WORKSPACE_ID);
-        var connection = new Connection(
-                workspace,
-                IntegrationKind.OUTLINE,
-                TEAM,
-                new ConnectionConfig.OutlineConfig(origin, null, null, Set.of()));
-        ReflectionTestUtils.setField(connection, "id", CONNECTION_ID);
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
-        return connection;
+    private OutlineSource connection(String origin) {
+        return new OutlineSource(CONNECTION_ID, WORKSPACE_ID, true, origin, origin, TEAM, false);
     }
 
-    private void readableHeader(Connection connection) {
+    private void readableHeader(OutlineSource connection) {
         when(documents.findAccess(WORKSPACE_ID, DOCUMENT_ID))
                 .thenReturn(Optional.of(new OutlineDocumentAccess(
                         WORKSPACE_ID,
@@ -82,7 +67,7 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
                         "editor",
                         List.of("collaborator", "creator"),
                         null)));
-        when(connections.findInWorkspace(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(connection));
+        when(connections.findOutline(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(connection));
         when(providers.findProviderId("OUTLINE", SERVER_URL)).thenReturn(Optional.of(PROVIDER_ID));
     }
 
@@ -98,7 +83,7 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
         for (String subject : List.of("creator", "editor", "collaborator"))
             verify(identities).accountFor(new PersonIdentity(PROVIDER_ID, subject, TEAM));
         verify(documents, never()).findByWorkspaceIdAndIdForProjection(WORKSPACE_ID, DOCUMENT_ID);
-        verify(connections, never()).findActive(WORKSPACE_ID, IntegrationKind.OUTLINE);
+        verify(connections, never()).findActiveOutline(WORKSPACE_ID);
         verify(providers, never()).resolveProviderId("OUTLINE", SERVER_URL);
         verifyNoInteractions(accounts);
     }
@@ -153,11 +138,10 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
                 .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT, "Ambiguous ownership"));
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID, human)).isFalse();
 
-        var retired = connection(SERVER_URL);
-        ConnectionFixtures.reachState(retired, IntegrationState.UNINSTALLED);
-        when(connections.findInWorkspace(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(retired));
+        var retired = new OutlineSource(CONNECTION_ID, WORKSPACE_ID, false, SERVER_URL, SERVER_URL, TEAM, false);
+        when(connections.findOutline(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(retired));
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID, human)).isFalse();
-        when(connections.findInWorkspace(WORKSPACE_ID, CONNECTION_ID))
+        when(connections.findOutline(WORKSPACE_ID, CONNECTION_ID))
                 .thenReturn(Optional.of(connection("https://unapproved.example.com")));
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID, human)).isFalse();
         when(documents.findAccess(WORKSPACE_ID, DOCUMENT_ID))
@@ -211,8 +195,7 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
 
     @Test
     void preservesIdentityAttributionWhenTheDocumentConnectionIsRetired() {
-        var connection = connection(SERVER_URL);
-        ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
+        var connection = new OutlineSource(CONNECTION_ID, WORKSPACE_ID, false, SERVER_URL, SERVER_URL, TEAM, false);
         readableHeader(connection);
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isFalse();
         assertThat(permission.identities(WORKSPACE_ID, DOCUMENT_ID)).hasSize(3);
@@ -224,11 +207,11 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
         when(documents.findAccess(WORKSPACE_ID, DOCUMENT_ID))
                 .thenReturn(Optional.of(
                         new OutlineDocumentAccess(WORKSPACE_ID, DOCUMENT_ID, CONNECTION_ID, null, null, null, null)));
-        when(connections.findInWorkspace(WORKSPACE_ID, CONNECTION_ID))
+        when(connections.findOutline(WORKSPACE_ID, CONNECTION_ID))
                 .thenReturn(Optional.of(connection("https://unapproved.example.com")));
         when(providers.findProviderId("OUTLINE", "https://unapproved.example.com"))
                 .thenReturn(Optional.of(PROVIDER_ID));
-        when(connections.findActiveConnections(WORKSPACE_ID, IntegrationKind.OUTLINE))
+        when(connections.findActiveOutline(WORKSPACE_ID))
                 .thenReturn(List.of(connection(SERVER_URL), connection("https://unapproved.example.com")));
         assertThat(permission.workspaceReadable(WORKSPACE_ID)).isTrue();
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isFalse();
@@ -246,7 +229,7 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
         when(documents.findAccess(WORKSPACE_ID, DOCUMENT_ID))
                 .thenReturn(Optional.of(new OutlineDocumentAccess(
                         WORKSPACE_ID, DOCUMENT_ID, CONNECTION_ID, "creator", null, null, null)));
-        when(connections.findInWorkspace(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(connection(SERVER_URL)));
+        when(connections.findOutline(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(connection(SERVER_URL)));
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isFalse();
         verifyNoInteractions(identities, accounts);
     }

@@ -22,9 +22,9 @@ import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentRunController;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmProxyController;
 import de.tum.cit.aet.hephaestus.architecture.conditions.WorkspaceParameters;
 import de.tum.cit.aet.hephaestus.architecture.conditions.WorkspaceQueryParameters;
-import de.tum.cit.aet.hephaestus.connections.connection.api.PatWorkspaceRegistryController;
+import de.tum.cit.aet.hephaestus.connections.connection.PatWorkspaceRegistryController;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthCallbackController;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.webhook.GitLabConnectionWebhookController;
+import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabConnectionWebhookController;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookController;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationPreferencesController;
 import de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurnController;
@@ -554,6 +554,8 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                             boolean hasWorkspaceAwareDependency = dependencies.contains("SyncTargetProvider")
                                     || dependencies.contains("SyncContextProvider")
                                     || dependencies.contains("WorkspaceLookup")
+                                    || dependencies.contains("ActiveWorkspaceIds")
+                                    || dependencies.contains("WorkspaceProviderAccounts")
                                     || dependencies.contains("WorkspaceRepository")
                                     || dependencies.contains("WorkspaceService")
                                     ||
@@ -565,9 +567,10 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                                         javaClass,
                                         String.format(
                                                 "SCHEDULED JOB CONTEXT: %s has @Scheduled methods but no workspace"
-                                                        + " iteration dependencies. Add SyncTargetProvider or"
-                                                        + " WorkspaceLookup to iterate workspaces and set context, or"
-                                                        + " mark it @WorkspaceAgnostic if truly system-wide.",
+                                                        + " iteration dependencies. Add SyncTargetProvider,"
+                                                        + " WorkspaceLookup, ActiveWorkspaceIds or"
+                                                        + " WorkspaceProviderAccounts to iterate workspaces and set"
+                                                        + " context, or mark it @WorkspaceAgnostic if truly system-wide.",
                                                 javaClass.getSimpleName())));
                             }
                         }
@@ -677,7 +680,7 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                                         // account
                                         // covers instance or workspace feedback
                                         // ConnectionLifecycleEvent.Activated / .Deactivated carry workspaceId directly
-                                        // (published from ConnectionService.transition; consumed by vendor adapters).
+                                        // (published from ConnectionLifecycle; consumed by vendor adapters).
                                         "Activated",
                                         "Deactivated",
                                         "SyncStateChangedEvent", // Carries workspaceId directly
@@ -708,6 +711,8 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
                                         "OutlineCollectionResumedEvent",
                                         // An account-wide choice; the listener tells each workspace of the account.
                                         "AiChoiceChangedEvent",
+                                        // The @WorkspaceAgnostic sweeper reprices calls that share one instance price.
+                                        "LlmModelPriceCompletedEvent",
                                         // An account-wide security change; an unlink ends the account's Slack grants
                                         // in every workspace of that link.
                                         "AccountSecurityChangedEvent",

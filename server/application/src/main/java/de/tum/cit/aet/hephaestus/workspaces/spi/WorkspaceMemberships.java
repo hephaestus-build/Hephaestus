@@ -31,8 +31,8 @@ public interface WorkspaceMemberships {
     /**
      * Makes the account, which has no current membership, a current {@code MEMBER} of the workspace by its own act
      * through a team project join link, with a role that a person decided. A membership that ended comes back; nothing
-     * else of it comes back. It records the new membership as an admin's add records it, and share-locks it until the
-     * caller's transaction ends.
+     * else of it comes back. It records a created role, and share-locks the membership until the caller's transaction
+     * ends.
      *
      * <p>The caller holds the workspace share-locked ({@link WorkspaceLocks#holdActive}), which every other membership
      * change locks for update, and the account's record-write fence.

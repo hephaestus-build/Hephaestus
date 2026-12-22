@@ -2,11 +2,10 @@ package de.tum.cit.aet.hephaestus.mentor.slack.thread;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadMessageRow;
@@ -18,6 +17,7 @@ import de.tum.cit.aet.hephaestus.work.chat.item.ThreadProjection;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -59,7 +59,7 @@ public class SlackThreadProjector implements ThreadProjection {
     private final SlackMessageRepository messageRepository;
     private final ObjectMapper objectMapper;
     private final PersonDataCopyRecorder personCopies;
-    private final ConnectionService connections;
+    private final SlackBindings connections;
     private final AccountIdentityQuery identities;
     private final GitProviderRegistry providers;
     private final SlackParticipantConsentGate participantConsent;
@@ -69,7 +69,7 @@ public class SlackThreadProjector implements ThreadProjection {
             SlackMessageRepository messageRepository,
             ObjectMapper objectMapper,
             PersonDataCopyRecorder personCopies,
-            ConnectionService connections,
+            SlackBindings connections,
             AccountIdentityQuery identities,
             GitProviderRegistry providers,
             SlackParticipantConsentGate participantConsent) {
@@ -141,10 +141,12 @@ public class SlackThreadProjector implements ThreadProjection {
 
         // Threads are found by the account that ingest linked to each Slack sender. An account without a Slack
         // identity in the workspace's team took part in nothing that can be found: unknown, not none.
-        List<String> teams = connections.findActiveConnections(workspaceId, IntegrationKind.SLACK).stream()
-                .map(Connection::getInstanceKey)
+        List<String> teams = connections.findActiveRefs(workspaceId).stream()
+                .map(IntegrationRef::instanceKey)
+                .filter(Objects::nonNull)
                 .toList();
-        if (teams.isEmpty()) return unavailable(root, "Slack is not connected or not active for this workspace.");
+        if (teams.size() != 1 || teams.getFirst().isBlank())
+            return unavailable(root, "Slack is not connected or not active for this workspace.");
         // A read never registers the Slack provider. Without its row, no account has a Slack identity yet.
         List<String> subjects = providers
                 .findProviderId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL)
@@ -165,7 +167,7 @@ public class SlackThreadProjector implements ThreadProjection {
                     "This developer's account has no linked identity in the workspace's Slack, so their Slack"
                             + " conversations are unknown, not none.");
 
-        List<ThreadKey> found = findParticipatingThreads(workspaceId, audienceAccountId);
+        List<ThreadKey> found = findParticipatingThreads(workspaceId, teams.getFirst(), audienceAccountId);
         List<ThreadKey> threads = found.subList(0, Math.min(found.size(), MAX_THREADS));
         ArrayNode conversations = root.putArray("conversations");
         for (ThreadKey key : threads) {
@@ -319,9 +321,9 @@ public class SlackThreadProjector implements ThreadProjection {
      * Newest-active first. GIN-backed membership test ({@code = ANY}), via the native
      * {@link de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository#findParticipatingThreadRows}.
      */
-    private List<ThreadKey> findParticipatingThreads(long workspaceId, long audienceAccountId) {
+    private List<ThreadKey> findParticipatingThreads(long workspaceId, String teamId, long audienceAccountId) {
         List<Object[]> rows =
-                threadRepository.findParticipatingThreadRows(workspaceId, audienceAccountId, MAX_THREADS + 1);
+                threadRepository.findParticipatingThreadRows(workspaceId, teamId, audienceAccountId, MAX_THREADS + 1);
         List<ThreadKey> keys = new ArrayList<>(rows.size());
         for (Object[] row : rows) {
             keys.add(new ThreadKey((String) row[0], (String) row[1], (String) row[2], ((Number) row[3]).longValue()));

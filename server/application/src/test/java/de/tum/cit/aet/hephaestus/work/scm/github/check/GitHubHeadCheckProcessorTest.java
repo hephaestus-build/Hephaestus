@@ -5,6 +5,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
@@ -65,7 +66,10 @@ class GitHubHeadCheckProcessorTest extends BaseUnitTest {
                 .thenReturn(List.of(open, alreadyFailed));
 
         new GitHubHeadCheckProcessor(pullRequestRepository)
-                .observe(HEAD, CheckState.SUCCESS, ProcessingContext.forSync(1L, repository));
+                .observe(
+                        HEAD,
+                        CheckState.SUCCESS,
+                        ProcessingContext.forSync(1L, repository, IdentityProviderType.GITHUB));
 
         assertThat(open.getHeadCheckState()).isEqualTo(CheckState.SUCCESS);
         assertThat(open.getHeadCheckSha()).isEqualTo(HEAD);

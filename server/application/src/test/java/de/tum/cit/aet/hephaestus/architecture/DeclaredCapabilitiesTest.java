@@ -7,10 +7,10 @@ import static org.mockito.Mockito.mock;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.spi.Capability;
-import de.tum.cit.aet.hephaestus.connections.spi.CapabilityImplementation;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.api.Capability;
+import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
+import de.tum.cit.aet.hephaestus.connections.provider.CapabilityImplementation;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
@@ -21,7 +21,6 @@ import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -32,8 +31,7 @@ import org.junit.jupiter.api.Test;
  * the adapters that an instance enables.
  */
 class DeclaredCapabilitiesTest extends HephaestusArchitectureTest {
-    private static final Set<String> A_PERSON_ENTERS_THE_TOKEN =
-            Set.of("PatWorkspaceService", "OutlineConnectionAdminService");
+    private static final String A_PERSON_ENTERS_THE_TOKEN = "ConnectionTokenReplacement";
 
     /**
      * Incoming events are left out: a class cannot prove them, only a mapped path can. {@code
@@ -82,9 +80,9 @@ class DeclaredCapabilitiesTest extends HephaestusArchitectureTest {
         var callers = classes.stream()
                 .filter(type -> Stream.concat(
                                 type.getMethodCallsFromSelf().stream(), type.getMethodReferencesFromSelf().stream())
-                        .anyMatch(access -> access.getTargetOwner().isAssignableTo(ConnectionService.class)
-                                && access.getName().equals("rotateBearerToken")))
-                .filter(type -> !A_PERSON_ENTERS_THE_TOKEN.contains(type.getSimpleName()))
+                        .anyMatch(access -> access.getTargetOwner().isAssignableTo(ReplaceToken.class)
+                                && access.getName().equals("replace")))
+                .filter(type -> !A_PERSON_ENTERS_THE_TOKEN.equals(type.getSimpleName()))
                 .toList();
 
         assertThat(callers).isNotEmpty().allSatisfy(type -> {

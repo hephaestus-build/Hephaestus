@@ -3,15 +3,6 @@
 # No change can add an entry, with or without a reason. Remove a line when the use goes away.
 
 # Accounts owns accounts.identity.IdentityProvider. Pass its id or a value instead of the row.
-de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
-de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentMessageHandler -> de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider x1
-
-# Connections owns connections.connection.Connection. Pass its id or a value instead of the row.
-de.tum.cit.aet.hephaestus.mentor.slack.capture.ThreadCaptureSource -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1
-de.tum.cit.aet.hephaestus.mentor.slack.item.ThreadItemSource -> de.tum.cit.aet.hephaestus.connections.connection.Connection x4
-de.tum.cit.aet.hephaestus.mentor.slack.preferences.SlackUserPreferencesService -> de.tum.cit.aet.hephaestus.connections.connection.Connection x5
-de.tum.cit.aet.hephaestus.mentor.slack.sync.SlackDataSyncScheduler -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1
-de.tum.cit.aet.hephaestus.mentor.slack.thread.SlackThreadProjector -> de.tum.cit.aet.hephaestus.connections.connection.Connection x1
 
 # Practices owns practices.model.Practice. Pass its id or a value instead of the row.
 de.tum.cit.aet.hephaestus.calibration.review.PracticeTrialService -> de.tum.cit.aet.hephaestus.practices.model.Practice x4
@@ -75,7 +66,6 @@ de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPreparationStore -> de.tum.cit
 # Reviews owns reviews.model.Result. Pass its id or a value instead of the row.
 de.tum.cit.aet.hephaestus.mentor.advice.AdviceRows -> de.tum.cit.aet.hephaestus.reviews.model.Result x2
 de.tum.cit.aet.hephaestus.mentor.advice.PracticeAdviceWriter -> de.tum.cit.aet.hephaestus.reviews.model.Result x6
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository -> de.tum.cit.aet.hephaestus.reviews.model.Result x1
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate -> de.tum.cit.aet.hephaestus.reviews.model.Result x18
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate$GateReads -> de.tum.cit.aet.hephaestus.reviews.model.Result x12
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPreparationStore -> de.tum.cit.aet.hephaestus.reviews.model.Result x3
@@ -87,7 +77,6 @@ de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackPreparationService ->
 de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PracticePageFeedbackRouter -> de.tum.cit.aet.hephaestus.reviews.model.Result x13
 de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PracticePageSupportReader -> de.tum.cit.aet.hephaestus.reviews.model.Result x3
 de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PracticePageSupportReader$Selection -> de.tum.cit.aet.hephaestus.reviews.model.Result x3
-de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackBasis -> de.tum.cit.aet.hephaestus.reviews.model.Result x1
 
 # Reviews owns reviews.review.model.Review. Pass its id or a value instead of the row.
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate -> de.tum.cit.aet.hephaestus.reviews.review.model.Review x3
@@ -117,7 +106,7 @@ de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteMessageHandle
 de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackThreadStateRepository -> de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread x1
 
 # Work owns work.scm.domain.repository.Repository. Pass its id or a value instead of the row.
-de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver -> de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository x7
+de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver -> de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository x6
 de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentMessageHandler -> de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository x2
 
 # Work owns work.scm.domain.user.User. Pass its id or a value instead of the row.

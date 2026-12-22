@@ -1,0 +1,39 @@
+package de.tum.cit.aet.hephaestus.connections.outline;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.CreateConnectionRequest;
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import org.jspecify.annotations.NonNull;
+
+@Schema(description = "Connect or reconnect an Outline team", example = ConnectOutlineRequestDTO.EXAMPLE)
+public record ConnectOutlineRequestDTO(
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = ConnectOutlineRequestDTO.KIND)
+        @NonNull
+        @NotNull
+        String kind,
+
+        @Schema(
+                description = "The address of Outline. The instance operator approves each address.",
+                requiredMode = Schema.RequiredMode.REQUIRED)
+        @NonNull
+        @NotBlank(message = "Enter the address of your Outline.")
+        String serverUrl,
+
+        @Schema(description = "Outline API key", requiredMode = Schema.RequiredMode.REQUIRED)
+        @NonNull
+        @NotBlank(message = "Enter an Outline API key.")
+        @Size(min = 1, max = 512, message = "An API key has 1 to 512 characters.")
+        String token)
+        implements CreateConnectionRequest {
+    public static final String KIND = "OUTLINE";
+    public static final String EXAMPLE =
+            "{\"kind\":\"" + KIND + "\",\"serverUrl\":\"https://wiki.example.com\",\"token\":\"example-token\"}";
+
+    @Override
+    public IntegrationKind integration() {
+        return IntegrationKind.OUTLINE;
+    }
+}

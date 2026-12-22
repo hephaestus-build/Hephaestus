@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.pullrequest;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
@@ -122,7 +123,7 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
             EmbeddedReviewsDTO submitted,
             EmbeddedReviewThreadsDTO inline) {
         if (!storeComments(workspaceId, current, messages)) return Outcome.NOTE_NOT_STORED;
-        var context = ProcessingContext.forSync(workspaceId, current.requireRepository());
+        var context = ProcessingContext.forSync(workspaceId, current.requireRepository(), IdentityProviderType.GITHUB);
         for (var review : submitted.reviews()) {
             if (reviews.process(review, current.getId(), context) == null) return Outcome.NOTE_NOT_STORED;
         }
@@ -136,7 +137,7 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
     }
 
     private boolean storeComments(long workspaceId, Issue work, EmbeddedCommentsDTO messages) {
-        var context = ProcessingContext.forSync(workspaceId, work.requireRepository());
+        var context = ProcessingContext.forSync(workspaceId, work.requireRepository(), IdentityProviderType.GITHUB);
         for (var message : messages.comments()) {
             if (comments.process(message, work.getNumber(), context) == null) return false;
         }

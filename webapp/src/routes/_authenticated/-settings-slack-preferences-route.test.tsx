@@ -41,7 +41,6 @@ const ALPHA: SlackUserWorkspacePreferences = {
 	channelMessagesAllowed: true,
 	activeMonitoredChannelCount: 2,
 	personalContext: { granted: false, termsVersion: 1 },
-	paused: false,
 	slackAccountConnected: true,
 };
 
@@ -53,7 +52,6 @@ const BETA: SlackUserWorkspacePreferences = {
 	channelMessagesAllowed: false,
 	activeMonitoredChannelCount: 1,
 	personalContext: { granted: false, termsVersion: 1 },
-	paused: false,
 	slackAccountConnected: true,
 };
 

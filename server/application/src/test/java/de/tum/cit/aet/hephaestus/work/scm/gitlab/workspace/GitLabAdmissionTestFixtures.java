@@ -22,7 +22,8 @@ public final class GitLabAdmissionTestFixtures {
 
     public static GitLabProjectAdmission.ConnectionRead connection(
             GitLabProjectAdmission admission, long workspaceId, long providerId, String group) {
-        var read = new GitLabProjectAdmission.ConnectionRead(1L, workspaceId, providerId, group, Map.of());
+        var read = new GitLabProjectAdmission.ConnectionRead(
+                1L, workspaceId, providerId, "https://gitlab.example", group, Map.of());
         lenient().when(admission.captureConnection(workspaceId, providerId)).thenReturn(Optional.of(read));
         lenient()
                 .when(admission.beginRepositoryReads(read))
@@ -57,7 +58,12 @@ public final class GitLabAdmissionTestFixtures {
         long repositoryId = repository.getId();
         String path = repository.getNameWithOwner();
         var connection = new GitLabProjectAdmission.ConnectionRead(
-                1L, workspaceId, 1L, path.split("/", -1)[0], Map.of("id:" + nativeId, Set.of(monitorId)));
+                1L,
+                workspaceId,
+                1L,
+                "https://gitlab.example",
+                path.split("/", -1)[0],
+                Map.of("id:" + nativeId, Set.of(monitorId)));
         var read = new GitLabProjectAdmission.ProjectRead(connection, repositoryId, nativeId, monitorId);
         lenient()
                 .when(admission.capture(
@@ -65,6 +71,14 @@ public final class GitLabAdmissionTestFixtures {
                         argThat(candidate -> candidate != null
                                 && candidate.getId() == repositoryId
                                 && Objects.equals(candidate.getNameWithOwner(), path))))
+                .thenReturn(Optional.of(read));
+        lenient()
+                .when(admission.capture(
+                        eq(workspaceId),
+                        argThat(candidate -> candidate != null
+                                && candidate.getId() == repositoryId
+                                && Objects.equals(candidate.getNameWithOwner(), path)),
+                        any()))
                 .thenReturn(Optional.of(read));
         lenient().doReturn(true).when(admission).hold(read);
         lenient().doAnswer(invocation -> admission.hold(read)).when(admission).current(read);

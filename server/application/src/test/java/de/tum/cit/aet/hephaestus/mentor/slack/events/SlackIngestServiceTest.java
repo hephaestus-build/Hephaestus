@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -17,7 +18,8 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventStore;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
@@ -49,7 +51,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class SlackIngestServiceTest extends BaseUnitTest {
 
     @Mock
-    private SlackWorkspaceResolver workspaceResolver;
+    private SlackBindings workspaceResolver;
 
     @Mock
     private SlackMonitoredChannelRepository monitoredChannelRepository;
@@ -179,6 +181,23 @@ class SlackIngestServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldRetryInsteadOfStoringWhenTheTeamChangesWorkspaceWhileSlackAnswers() {
+        when(workspaceResolver.resolveWorkspaceId("T1"))
+                .thenReturn(Optional.of(7L))
+                .thenReturn(Optional.of(8L));
+        when(consentGate.ingestAllowed(anyLong(), eq("T1"), eq("C1"))).thenReturn(true);
+        when(monitoredChannelRepository.readIngestAfter(anyLong(), eq("C1"))).thenReturn(Optional.of(INGEST_AFTER));
+        when(participantConsentGate.ingestionAllowed(anyLong(), eq("U1"))).thenReturn(true);
+        when(identityResolver.displayName(7L, "T1", "U1")).thenReturn(Optional.of("Ada"));
+
+        assertThatThrownBy(() -> service.ingestChannelMessage("T1", "C1", "100.1", null, "U1", "hi"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("changed workspace");
+
+        verify(messageRepository, never()).insertIfAbsent(anyLong(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
     void unknownTeam_persistsNothing() {
         when(workspaceResolver.resolveWorkspaceId("T1")).thenReturn(Optional.empty());
 
@@ -190,7 +209,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
     @Test
     void nonActiveChannel_failsClosed_storesNothing() {
         when(workspaceResolver.resolveWorkspaceId("T1")).thenReturn(Optional.of(7L));
-        when(consentGate.ingestAllowed(7L, "C1")).thenReturn(false);
+        when(consentGate.ingestAllowed(7L, "T1", "C1")).thenReturn(false);
 
         service.ingestChannelMessage("T1", "C1", "100.1", null, "U1", "hi");
 
@@ -204,7 +223,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
         // A failed activation's gap, or a pause, leaves messages that predate the current monitoring period. A late
         // provider delivery of one must not enter, even though the channel is ACTIVE again.
         when(workspaceResolver.resolveWorkspaceId("T1")).thenReturn(Optional.of(7L));
-        when(consentGate.ingestAllowed(7L, "C1")).thenReturn(true);
+        when(consentGate.ingestAllowed(7L, "T1", "C1")).thenReturn(true);
         when(monitoredChannelRepository.readIngestAfter(7L, "C1")).thenReturn(Optional.of(Instant.ofEpochSecond(200)));
 
         service.ingestChannelMessage("T1", "C1", "150.000000", null, "U1", "written while monitoring was off");
@@ -220,7 +239,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
         // watermark. It was posted while monitoring was on, so it is stored. Live ingest cannot read the watermark:
         // the repository has no such read, and this test stubs only the floor.
         when(workspaceResolver.resolveWorkspaceId("T1")).thenReturn(Optional.of(7L));
-        when(consentGate.ingestAllowed(7L, "C1")).thenReturn(true);
+        when(consentGate.ingestAllowed(7L, "T1", "C1")).thenReturn(true);
         when(monitoredChannelRepository.readIngestAfter(7L, "C1")).thenReturn(Optional.of(INGEST_AFTER));
         when(participantConsentGate.ingestionAllowed(7L, "U1")).thenReturn(true);
         when(identityResolver.displayName(7L, "T1", "U1")).thenReturn(Optional.of("A person"));
@@ -241,7 +260,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
         // The person firewall: capability ON + channel ACTIVE, but this individual opted out of ingestion → nothing
         // is stored.
         when(workspaceResolver.resolveWorkspaceId("T1")).thenReturn(Optional.of(7L));
-        when(consentGate.ingestAllowed(7L, "C1")).thenReturn(true);
+        when(consentGate.ingestAllowed(7L, "T1", "C1")).thenReturn(true);
         when(monitoredChannelRepository.readIngestAfter(7L, "C1")).thenReturn(Optional.of(INGEST_AFTER));
         when(participantConsentGate.ingestionAllowed(7L, "U1")).thenReturn(false);
 
@@ -258,7 +277,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
         // history from before the current monitoring period stays out. The check fires BEFORE the person firewall,
         // so the participant gate is not even consulted.
         when(workspaceResolver.resolveWorkspaceId("T1")).thenReturn(Optional.of(7L));
-        when(consentGate.ingestAllowed(7L, "C1")).thenReturn(true);
+        when(consentGate.ingestAllowed(7L, "T1", "C1")).thenReturn(true);
         // The floor is AFTER the message ts (100.1) → the message predates the monitoring period and must not enter.
         when(monitoredChannelRepository.readIngestAfter(7L, "C1")).thenReturn(Optional.of(Instant.ofEpochSecond(200)));
 
@@ -273,7 +292,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
         // Forward-only is STRICT (ts > floor), not ts >= floor. A message posted at the exact instant of the floor
         // (ts == ingest_after) is outside the monitoring period and must NOT be stored.
         when(workspaceResolver.resolveWorkspaceId("T1")).thenReturn(Optional.of(7L));
-        when(consentGate.ingestAllowed(7L, "C1")).thenReturn(true);
+        when(consentGate.ingestAllowed(7L, "T1", "C1")).thenReturn(true);
         // Floor stamped at epoch-second 100; the message ts "100.0" parses to the same fractional epoch.
         when(monitoredChannelRepository.readIngestAfter(7L, "C1")).thenReturn(Optional.of(Instant.ofEpochSecond(100)));
 
@@ -288,7 +307,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
         // An ACTIVE channel always has a floor from activation or resume; a missing floor is an inconsistency and must
         // fail closed (store nothing) rather than fall through to ingest unbounded history.
         when(workspaceResolver.resolveWorkspaceId("T1")).thenReturn(Optional.of(7L));
-        when(consentGate.ingestAllowed(7L, "C1")).thenReturn(true);
+        when(consentGate.ingestAllowed(7L, "T1", "C1")).thenReturn(true);
         when(monitoredChannelRepository.readIngestAfter(7L, "C1")).thenReturn(Optional.empty());
 
         service.ingestChannelMessage("T1", "C1", "100.1", null, "U1", "hi");
@@ -300,7 +319,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
     @Test
     void activeChannel_stampsResolvedMemberIdAndUpsertsThread() {
         when(workspaceResolver.resolveWorkspaceId("T1")).thenReturn(Optional.of(7L));
-        when(consentGate.ingestAllowed(7L, "C1")).thenReturn(true);
+        when(consentGate.ingestAllowed(7L, "T1", "C1")).thenReturn(true);
         when(monitoredChannelRepository.readIngestAfter(7L, "C1")).thenReturn(Optional.of(INGEST_AFTER));
         when(participantConsentGate.ingestionAllowed(7L, "U1")).thenReturn(true);
         when(identityResolver.displayName(7L, "T1", "U1")).thenReturn(Optional.of("A person"));
@@ -320,7 +339,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
     @Test
     void activeChannel_rootMessageUsesOwnTsAsThreadTs() {
         when(workspaceResolver.resolveWorkspaceId("T1")).thenReturn(Optional.of(7L));
-        when(consentGate.ingestAllowed(7L, "C1")).thenReturn(true);
+        when(consentGate.ingestAllowed(7L, "T1", "C1")).thenReturn(true);
         when(monitoredChannelRepository.readIngestAfter(7L, "C1")).thenReturn(Optional.of(INGEST_AFTER));
         when(participantConsentGate.ingestionAllowed(7L, "U1")).thenReturn(true);
         when(identityResolver.displayName(7L, "T1", "U1")).thenReturn(Optional.of("A person"));
@@ -410,7 +429,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
     @Test
     void duplicateMessage_doesNotBumpThread() {
         when(workspaceResolver.resolveWorkspaceId("T1")).thenReturn(Optional.of(7L));
-        when(consentGate.ingestAllowed(7L, "C1")).thenReturn(true);
+        when(consentGate.ingestAllowed(7L, "T1", "C1")).thenReturn(true);
         when(monitoredChannelRepository.readIngestAfter(7L, "C1")).thenReturn(Optional.of(INGEST_AFTER));
         when(participantConsentGate.ingestionAllowed(7L, "U1")).thenReturn(true);
         when(identityResolver.displayName(7L, "T1", "U1")).thenReturn(Optional.of("A person"));

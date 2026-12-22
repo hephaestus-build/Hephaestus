@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.consumer.ConsumerSubjectMath;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries.ConnectionView;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.spi.ProviderEventSubscriptions;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries.ConnectionView;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.inbox.ConsumerSubjectMath;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventSubscriptions;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope.Admitted;
 import java.util.Arrays;
@@ -21,7 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * A workspace receives the deliveries that its subscription matches: GitHub events of its monitored repositories and of
  * its organization, every event of its GitLab connection's hook, and the events of its Slack team and its Outline
- * subscription. An inactive workspace, or one outside the instance's scope filter, receives none.
+ * subscription. A workspace outside the instance's scope filter receives none, and a paused one receives only a notice
+ * that ends one of its connections.
  */
 @Component
 public class WorkspaceEventSubscriptions implements ProviderEventSubscriptions {
@@ -53,7 +54,7 @@ public class WorkspaceEventSubscriptions implements ProviderEventSubscriptions {
         return candidates(kind.get(), subject).stream()
                 .distinct()
                 .sorted()
-                .flatMap(workspaceId -> workspaces.admitted(workspaceId).stream()
+                .flatMap(workspaceId -> admitted(workspaceId, subject).stream()
                         .flatMap(workspace -> connections.findByWorkspaceId(workspaceId).stream()
                                 .filter(connection -> connection.kind() == kind.get())
                                 .filter(connection -> filters(workspace, connection).stream()
@@ -61,6 +62,12 @@ public class WorkspaceEventSubscriptions implements ProviderEventSubscriptions {
                                 .sorted(Comparator.comparingLong(ConnectionView::id))
                                 .map(connection -> new Subscription(workspaceId, connection.id()))))
                 .toList();
+    }
+
+    private Optional<Admitted> admitted(long workspaceId, String subject) {
+        return ConsumerSubjectMath.isRemovalNotice(subject)
+                ? workspaces.admittedForRemoval(workspaceId)
+                : workspaces.admitted(workspaceId);
     }
 
     private boolean enabled(IntegrationKind kind) {

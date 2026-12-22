@@ -1,10 +1,12 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent.Problem;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.CredentialBundle;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import jakarta.persistence.Column;
@@ -52,6 +54,8 @@ import org.jspecify.annotations.Nullable;
                     columnNames = {"id", "workspace_id"}),
         })
 public class Connection {
+    /** The event of a bind that no person's return from GitHub proves. */
+    static final String AUTOMATIC_BIND = "INSTALL_BIND";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -307,6 +311,8 @@ public class Connection {
         state = next;
         stateReason = reason;
         lifecycleGeneration++;
+        // An alert that still waits for delivery asks for a repair that a disconnected connection no longer offers.
+        if (next == IntegrationState.UNINSTALLED) attentionRevision++;
     }
 
     public void setConfig(ConnectionConfig config) {
@@ -390,6 +396,11 @@ public class Connection {
         this.credentialsAlg = CredentialBundleConverter.ALGORITHM_TAG;
         this.credentialsKeyVersion = converter.activeKeyVersion();
         this.credentialsRotationFailedAt = null;
+    }
+
+    /** What this row authorizes as it was loaded. {@link ConnectionGrants#hold} compares it with the stored row. */
+    public ConnectionGrant grant() {
+        return new ConnectionGrant(getId(), kind, lifecycleGeneration, credentialsGeneration);
     }
 
     public long getLifecycleGeneration() {

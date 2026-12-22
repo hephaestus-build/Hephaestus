@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
+import de.tum.cit.aet.hephaestus.reviews.review.PracticeSelectionLimitResponse;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.CreateResultMarkRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.RemoveResultMarkRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ResultMarkDTO;
@@ -59,6 +60,8 @@ public class PracticeReviewOutputController {
 
     @GetMapping("/results")
     @Operation(operationId = "listReviewResults", summary = "List review results")
+    @ApiResponse(responseCode = "200", description = "A page of results")
+    @PracticeSelectionLimitResponse
     public OffsetPageDTO<ReviewResultDTO> list(
             WorkspaceContext ws,
             @Valid @ParameterObject ReviewResultFilterParams filter,
@@ -87,6 +90,8 @@ public class PracticeReviewOutputController {
             operationId = "listReviewProblems",
             summary = "List review problems",
             description = "Problems are ordered by when their result was recorded, newest first unless sort is OLDEST.")
+    @ApiResponse(responseCode = "200", description = "A page of problems")
+    @PracticeSelectionLimitResponse
     public OffsetPageDTO<ReviewProblemDTO> problems(
             WorkspaceContext ws,
             @Valid @ParameterObject ReviewProblemFilterParams filter,

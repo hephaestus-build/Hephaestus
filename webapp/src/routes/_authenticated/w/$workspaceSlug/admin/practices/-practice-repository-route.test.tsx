@@ -1,9 +1,15 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import type { ItemRef, PracticeRepository, ProblemDetail } from "@/api/types.gen";
+import { getPracticeGuidanceOptions } from "@/api/@tanstack/react-query.gen";
+import type {
+	ItemRef,
+	PracticeRepository,
+	PracticeRepositorySync,
+	ProblemDetail,
+} from "@/api/types.gen";
 import { definitionOf } from "@/areas/practices/admin/practice-editor/fixtures";
 import { detailSearch } from "@/components/layout/detail-drawer/detail-stack";
 import type { Wire } from "@/lib/dates";
@@ -16,9 +22,15 @@ import {
 	ROUTE_RENDER_WAIT,
 	renderRouteAt,
 	renderRouteAtWithRouter,
+	testQueryClient,
 } from "@/test/router-harness";
 
-import { practiceSetupHandlers, practicesHandlers, wirePractice } from "./-practice-server";
+import {
+	practiceSetupHandlers,
+	practicesHandlers,
+	wireGuidance,
+	wirePractice,
+} from "./-practice-server";
 
 beforeAll(async () => loadRouteCode("/w/acme/admin/practices"), ROUTE_RENDER_WAIT.timeout);
 
@@ -31,17 +43,18 @@ beforeEach(() => {
 });
 
 const SETTING_URL = "*/workspaces/:workspaceSlug/practice-repository";
+const SYNC_URL = "*/workspaces/:workspaceSlug/practice-repository/sync";
 const EDITED_IN_URL =
 	"*/workspaces/:workspaceSlug/practice-repository/practices/:practiceSlug/edited-in";
 
-const practiceRepository: PracticeRepository = {
+const practiceRepository: Wire<PracticeRepository> = {
 	repositoryItemId: "7",
 	nameWithOwner: "acme/practices",
 	defaultBranch: "main",
 	directory: ".hephaestus/practices",
 };
 
-const servedRepository = (repository: PracticeRepository | null) =>
+const servedRepository = (repository: Wire<PracticeRepository> | null) =>
 	http.get(SETTING_URL, () =>
 		repository === null ? new HttpResponse(null, { status: 204 }) : HttpResponse.json(repository),
 	);
@@ -793,5 +806,508 @@ describe("moving a practice to the practice repository", () => {
 		expect(screen.getByRole("link", { name: "practice repository" }).getAttribute("href")).toBe(
 			"/w/acme/admin/practices#practice-repository",
 		);
+	});
+});
+
+describe("syncing the practice repository", () => {
+	const COMMIT = "4f2a9c1e8b7d6a5f4e3d2c1b0a9f8e7d6c5b4a39";
+	const report: Wire<PracticeRepositorySync> = {
+		commit: COMMIT,
+		syncedAt: "2026-10-01T09:00:00Z",
+		problems: [],
+		practices: [
+			{ slug: "explain-the-change", status: "CREATED", problems: [], untried: true },
+			{
+				slug: "describe-the-ui",
+				status: "INVALID",
+				problems: [{ file: "notes.txt", code: "UNKNOWN_FILE", message: "Remove this file." }],
+				untried: false,
+			},
+		],
+	};
+	const synced = { ...practiceRepository, lastSync: report };
+
+	it("sends Sync now, shows it running, then the report and the practice it created", async () => {
+		let requests = 0;
+		const answer = deferred();
+		server.use(
+			...practicesHandlers([]),
+			servedRepository(practiceRepository),
+			http.post(SYNC_URL, async () => {
+				requests += 1;
+				await answer.promise;
+				server.use(...practicesHandlers([inRepository]), servedRepository(synced));
+				return HttpResponse.json(report);
+			}),
+		);
+
+		renderRouteAt("/w/acme/admin/practices");
+		const card = await cardOf();
+		await within(card).findByText("Not synced yet", {}, ROUTE_RENDER_WAIT);
+		fireEvent.click(within(card).getByRole("button", { name: "Sync now" }));
+
+		const syncing = await within(card).findByRole("button", { name: "Syncing…" });
+		expect(syncing.getAttribute("aria-disabled")).toBe("true");
+		// The card stays usable while the sync runs.
+		expect(
+			within(card).getByRole("button", { name: "Change" }).getAttribute("aria-disabled"),
+		).toBeNull();
+		await waitFor(async () => expect(requests).toBe(1), ROUTE_RENDER_WAIT);
+		answer.resolve();
+
+		await within(card).findByText(
+			"1 created and 1 invalid. 1 in use without a trial.",
+			{},
+			ROUTE_RENDER_WAIT,
+		);
+		expect(card.textContent).toContain("at commit 4f2a9c1");
+		within(card).getByRole("button", { name: "Sync now" });
+		// The practice list reloads with the practice that the sync created.
+		await screen.findByRole("link", { name: "Explain the change" }, ROUTE_RENDER_WAIT);
+		await screen.findByText("Practice repository sync finished", {}, ROUTE_RENDER_WAIT);
+		expect(requests).toBe(1);
+	});
+
+	it("keeps the server's reason for a refused sync on the card", async () => {
+		server.use(
+			servedRepository(synced),
+			http.post(SYNC_URL, () =>
+				HttpResponse.json(
+					{
+						title: "Conflict",
+						status: 409,
+						detail: "Another sync finished while the folders were read. Sync again.",
+					} satisfies ProblemDetail,
+					{ status: 409 },
+				),
+			),
+		);
+
+		renderRouteAt("/w/acme/admin/practices");
+		const card = await cardOf();
+		fireEvent.click(
+			await within(card).findByRole("button", { name: "Sync now" }, ROUTE_RENDER_WAIT),
+		);
+
+		const refusal = await within(card).findByRole("alert", {}, ROUTE_RENDER_WAIT);
+		expect(refusal.textContent).toContain("We could not sync the practice repository");
+		expect(refusal.textContent).toContain(
+			"Another sync finished while the folders were read. Sync again.",
+		);
+		within(card).getByRole("button", { name: "Sync now" });
+		// The last report stays: the refused sync changed nothing.
+		within(card).getByText("1 created and 1 invalid. 1 in use without a trial.");
+	});
+
+	it("links a practice of the report to its level, and leaves a folder with no practice plain", async () => {
+		server.use(...practicesHandlers([inRepository]), servedRepository(synced));
+
+		renderRouteAt("/w/acme/admin/practices");
+		const card = await cardOf();
+		fireEvent.click(
+			await within(card).findByRole("button", { name: "Report by folder" }, ROUTE_RENDER_WAIT),
+		);
+
+		within(card).getByRole("heading", { name: "Invalid 1" });
+		expect(within(card).queryByRole("link", { name: "describe-the-ui" })).toBeNull();
+		within(card).getByText("describe-the-ui");
+		expect(
+			within(card).getByRole("list", { name: "Problems in describe-the-ui" }).textContent,
+		).toBe("notes.txt: Remove this file.");
+		const link = await within(card).findByRole(
+			"link",
+			{ name: "explain-the-change" },
+			ROUTE_RENDER_WAIT,
+		);
+		expect(link.getAttribute("href")).toBe(PRACTICE_LEVEL);
+		fireEvent.click(link);
+
+		await screen.findByText("Edited in acme/practices", {}, ROUTE_RENDER_WAIT);
+	});
+
+	it("does not call a sync refused when the server gave no usable answer", async () => {
+		server.use(
+			servedRepository(synced),
+			http.post(SYNC_URL, () =>
+				HttpResponse.json({ title: "Bad Gateway", status: 502 } satisfies ProblemDetail, {
+					status: 502,
+				}),
+			),
+		);
+
+		renderRouteAt("/w/acme/admin/practices");
+		const card = await cardOf();
+		fireEvent.click(
+			await within(card).findByRole("button", { name: "Sync now" }, ROUTE_RENDER_WAIT),
+		);
+
+		const failure = await within(card).findByRole("alert", {}, ROUTE_RENDER_WAIT);
+		expect(failure.textContent).toContain("We do not know if the sync ran");
+		within(card).getByRole("button", { name: "Sync now" });
+	});
+
+	it("says why a sync was refused after the reader left Practice setup", async () => {
+		const answer = deferred();
+		server.use(
+			servedRepository(practiceRepository),
+			http.post(SYNC_URL, async () => {
+				await answer.promise;
+				return HttpResponse.json(
+					{
+						title: "Conflict",
+						status: 409,
+						detail: "The practice repository cannot be fetched now. Try again later.",
+					} satisfies ProblemDetail,
+					{ status: 409 },
+				);
+			}),
+		);
+
+		const { router } = renderRouteAtWithRouter("/w/acme/admin/practices");
+		const card = await cardOf();
+		fireEvent.click(
+			await within(card).findByRole("button", { name: "Sync now" }, ROUTE_RENDER_WAIT),
+		);
+		await within(card).findByRole("button", { name: "Syncing…" });
+		await router.navigate({
+			to: "/w/$workspaceSlug/admin/practices/releases",
+			params: { workspaceSlug: "acme" },
+		});
+		await waitFor(
+			async () => expect(screen.queryByRole("region", { name: "Practice repository" })).toBeNull(),
+			ROUTE_RENDER_WAIT,
+		);
+		answer.resolve();
+
+		await screen.findByText("We could not sync the practice repository", {}, ROUTE_RENDER_WAIT);
+		screen.getByText("The practice repository cannot be fetched now. Try again later.");
+	});
+
+	it("says that it does not know if a sync ran, beside a report that this page had not read yet", async () => {
+		// Automation synced after this page read the setting: its report says nothing of this sync.
+		let served: Wire<PracticeRepository> = practiceRepository;
+		server.use(
+			http.get(SETTING_URL, () => HttpResponse.json(served)),
+			http.post(SYNC_URL, () =>
+				HttpResponse.json({ title: "Server error", status: 500 } satisfies ProblemDetail, {
+					status: 500,
+				}),
+			),
+		);
+
+		renderRouteAt("/w/acme/admin/practices");
+		const card = await cardOf();
+		await within(card).findByText("Not synced yet", {}, ROUTE_RENDER_WAIT);
+		served = synced;
+		fireEvent.click(within(card).getByRole("button", { name: "Sync now" }));
+
+		const failure = await within(card).findByRole("alert", {}, ROUTE_RENDER_WAIT);
+		expect(failure.textContent).toContain("We do not know if the sync ran");
+		within(card).getByText("1 created and 1 invalid. 1 in use without a trial.");
+	});
+
+	it("says why a sync was refused after another admin unset the repository", async () => {
+		server.use(
+			servedRepository(practiceRepository),
+			http.post(SYNC_URL, () =>
+				HttpResponse.json(
+					{
+						title: "Conflict",
+						status: 409,
+						detail: "This workspace has no practice repository.",
+					} satisfies ProblemDetail,
+					{ status: 409 },
+				),
+			),
+		);
+
+		renderRouteAt("/w/acme/admin/practices");
+		const card = await cardOf();
+		const syncNow = await within(card).findByRole(
+			"button",
+			{ name: "Sync now" },
+			ROUTE_RENDER_WAIT,
+		);
+		server.use(servedRepository(null));
+		syncNow.focus();
+		fireEvent.click(syncNow);
+
+		await screen.findByText("This workspace has no practice repository.", {}, ROUTE_RENDER_WAIT);
+		screen.getByText("We could not sync the practice repository");
+		// Sync now left with the setting, so focus goes to the action that is left.
+		const setAgain = within(card).getByRole("button", { name: "Set practice repository" });
+		await waitFor(() => expect(document.activeElement).toBe(setAgain));
+	});
+
+	it("takes a refusal off the card when another admin changes the repository", async () => {
+		let served: Wire<PracticeRepository> = practiceRepository;
+		server.use(
+			http.get(SETTING_URL, () => HttpResponse.json(served)),
+			http.post(SYNC_URL, () =>
+				HttpResponse.json(
+					{
+						title: "Conflict",
+						status: 409,
+						detail: "The practice repository cannot be fetched now. Try again later.",
+					} satisfies ProblemDetail,
+					{ status: 409 },
+				),
+			),
+		);
+
+		const { queryClient } = renderRouteAtWithRouter("/w/acme/admin/practices");
+		const card = await cardOf();
+		fireEvent.click(
+			await within(card).findByRole("button", { name: "Sync now" }, ROUTE_RENDER_WAIT),
+		);
+		await within(card).findByRole("alert", {}, ROUTE_RENDER_WAIT);
+		served = { ...practiceRepository, repositoryItemId: "8", nameWithOwner: "acme/handbook" };
+		// As a return to the window does.
+		await act(async () => queryClient.invalidateQueries());
+
+		await within(card).findByText("acme/handbook", {}, ROUTE_RENDER_WAIT);
+		expect(within(card).queryByRole("alert")).toBeNull();
+	});
+
+	it("clears a refused sync when the setting changes", async () => {
+		const handbook = {
+			...practiceRepository,
+			repositoryItemId: "8",
+			nameWithOwner: "acme/handbook",
+		};
+		server.use(
+			monitoredRepositories(),
+			servedRepository(practiceRepository),
+			http.post(SYNC_URL, () =>
+				HttpResponse.json(
+					{
+						title: "Conflict",
+						status: 409,
+						detail: "The practice repository changed while its folders were read. Try again.",
+					} satisfies ProblemDetail,
+					{ status: 409 },
+				),
+			),
+			http.put(SETTING_URL, () => {
+				server.use(servedRepository(handbook));
+				return HttpResponse.json(handbook);
+			}),
+		);
+
+		renderRouteAt("/w/acme/admin/practices");
+		const card = await cardOf();
+		fireEvent.click(
+			await within(card).findByRole("button", { name: "Sync now" }, ROUTE_RENDER_WAIT),
+		);
+		await within(card).findByRole("alert", {}, ROUTE_RENDER_WAIT);
+
+		fireEvent.click(within(card).getByRole("button", { name: "Change" }));
+		const dialog = await screen.findByRole("dialog", { name: "Change practice repository" });
+		await chooseRepository(dialog, "acme/handbook");
+		fireEvent.click(within(dialog).getByRole("button", { name: "Change practice repository" }));
+
+		await within(card).findByText("acme/handbook", {}, ROUTE_RENDER_WAIT);
+		expect(within(card).queryByRole("alert")).toBeNull();
+	});
+
+	it("keeps the report of a sync sent under the old setting off a setting saved meanwhile", async () => {
+		const handbook = {
+			...practiceRepository,
+			repositoryItemId: "8",
+			nameWithOwner: "acme/handbook",
+		};
+		const answer = deferred();
+		server.use(
+			monitoredRepositories(),
+			servedRepository(practiceRepository),
+			http.post(SYNC_URL, async () => {
+				await answer.promise;
+				// The read after the answer fails, so only the answer could put its report on the card.
+				server.use(
+					http.get(SETTING_URL, () =>
+						HttpResponse.json({ title: "Bad Gateway", status: 502 } satisfies ProblemDetail, {
+							status: 502,
+						}),
+					),
+				);
+				return HttpResponse.json(report);
+			}),
+			http.put(SETTING_URL, () => {
+				server.use(servedRepository(handbook));
+				return HttpResponse.json(handbook);
+			}),
+		);
+
+		const { queryClient } = renderRouteAtWithRouter("/w/acme/admin/practices");
+		const card = await cardOf();
+		fireEvent.click(
+			await within(card).findByRole("button", { name: "Sync now" }, ROUTE_RENDER_WAIT),
+		);
+		await within(card).findByRole("button", { name: "Syncing…" });
+
+		fireEvent.click(within(card).getByRole("button", { name: "Change" }));
+		const dialog = await screen.findByRole("dialog", { name: "Change practice repository" });
+		await chooseRepository(dialog, "acme/handbook");
+		fireEvent.click(within(dialog).getByRole("button", { name: "Change practice repository" }));
+
+		await within(card).findByText("acme/handbook", {}, ROUTE_RENDER_WAIT);
+		// The sync under the old setting no longer runs on this card.
+		await within(card).findByRole("button", { name: "Sync now" }, ROUTE_RENDER_WAIT);
+		answer.resolve();
+
+		await waitFor(async () => expect(queryClient.isMutating()).toBe(0), ROUTE_RENDER_WAIT);
+		within(card).getByText("Not synced yet");
+		expect(card.textContent).not.toContain("at commit 4f2a9c1");
+		within(card).getByRole("button", { name: "Sync now" });
+	});
+
+	it("reloads the guide and the catalog updates that a sync can change", async () => {
+		const queryClient = testQueryClient();
+		const guidance = {
+			...getPracticeGuidanceOptions({
+				path: { workspaceSlug: "acme", practiceSlug: "explain-the-change" },
+			}),
+			staleTime: 30_000,
+		};
+		queryClient.setQueryData(
+			guidance.queryKey,
+			wireGuidance("explain-the-change", "Earlier guide"),
+		);
+		let releaseReads = 0;
+		// Before the practice handlers, whose slug handler would answer these paths.
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/practices/releases", () => {
+				releaseReads += 1;
+				return HttpResponse.json([]);
+			}),
+			http.get("*/workspaces/:workspaceSlug/practices/:practiceSlug/guidance", () =>
+				HttpResponse.json(wireGuidance("explain-the-change", "Synced guide")),
+			),
+			...practicesHandlers([inRepository]),
+			servedRepository(practiceRepository),
+			http.post(SYNC_URL, () => {
+				server.use(servedRepository(synced));
+				return HttpResponse.json(report);
+			}),
+		);
+
+		renderRouteAt("/w/acme/admin/practices", queryClient);
+		const card = await cardOf();
+		await waitFor(async () => expect(releaseReads).toBe(1), ROUTE_RENDER_WAIT);
+		fireEvent.click(
+			await within(card).findByRole("button", { name: "Sync now" }, ROUTE_RENDER_WAIT),
+		);
+
+		await waitFor(async () => expect(releaseReads).toBe(2), ROUTE_RENDER_WAIT);
+		await waitFor(async () => expect(queryClient.isMutating()).toBe(0), ROUTE_RENDER_WAIT);
+		await expect(queryClient.query(guidance)).resolves.toMatchObject({
+			guide: { markdown: "Synced guide" },
+		});
+	});
+
+	it("says in a message, not on the card, why a sync under a setting replaced meanwhile was refused", async () => {
+		const handbook = {
+			...practiceRepository,
+			repositoryItemId: "8",
+			nameWithOwner: "acme/handbook",
+		};
+		const answer = deferred();
+		server.use(
+			monitoredRepositories(),
+			servedRepository(practiceRepository),
+			http.post(SYNC_URL, async () => {
+				await answer.promise;
+				return HttpResponse.json(
+					{
+						title: "Conflict",
+						status: 409,
+						detail: "The practice repository changed while its folders were read. Try again.",
+					} satisfies ProblemDetail,
+					{ status: 409 },
+				);
+			}),
+			http.put(SETTING_URL, () => {
+				server.use(servedRepository(handbook));
+				return HttpResponse.json(handbook);
+			}),
+		);
+
+		const { queryClient } = renderRouteAtWithRouter("/w/acme/admin/practices");
+		const card = await cardOf();
+		fireEvent.click(
+			await within(card).findByRole("button", { name: "Sync now" }, ROUTE_RENDER_WAIT),
+		);
+		await within(card).findByRole("button", { name: "Syncing…" });
+		fireEvent.click(within(card).getByRole("button", { name: "Change" }));
+		const dialog = await screen.findByRole("dialog", { name: "Change practice repository" });
+		await chooseRepository(dialog, "acme/handbook");
+		fireEvent.click(within(dialog).getByRole("button", { name: "Change practice repository" }));
+		await within(card).findByText("acme/handbook", {}, ROUTE_RENDER_WAIT);
+		answer.resolve();
+
+		await waitFor(async () => expect(queryClient.isMutating()).toBe(0), ROUTE_RENDER_WAIT);
+		await screen.findByText("We could not sync the practice repository", {}, ROUTE_RENDER_WAIT);
+		expect(within(card).queryByRole("alert")).toBeNull();
+		within(card).getByRole("button", { name: "Sync now" });
+	});
+
+	it("keeps a sync started under the new setting running when the old one answers", async () => {
+		const handbook = {
+			...practiceRepository,
+			repositoryItemId: "8",
+			nameWithOwner: "acme/handbook",
+		};
+		const first = deferred();
+		const second = deferred();
+		server.use(
+			monitoredRepositories(),
+			servedRepository(practiceRepository),
+			http.post(
+				SYNC_URL,
+				async () => {
+					await first.promise;
+					return HttpResponse.json(report);
+				},
+				{ once: true },
+			),
+			http.post(SYNC_URL, async () => {
+				await second.promise;
+				server.use(servedRepository({ ...handbook, lastSync: report }));
+				return HttpResponse.json(report);
+			}),
+			http.put(SETTING_URL, () => {
+				server.use(servedRepository(handbook));
+				return HttpResponse.json(handbook);
+			}),
+		);
+
+		const { queryClient } = renderRouteAtWithRouter("/w/acme/admin/practices");
+		const card = await cardOf();
+		fireEvent.click(
+			await within(card).findByRole("button", { name: "Sync now" }, ROUTE_RENDER_WAIT),
+		);
+		await within(card).findByRole("button", { name: "Syncing…" });
+		fireEvent.click(within(card).getByRole("button", { name: "Change" }));
+		const dialog = await screen.findByRole("dialog", { name: "Change practice repository" });
+		await chooseRepository(dialog, "acme/handbook");
+		fireEvent.click(within(dialog).getByRole("button", { name: "Change practice repository" }));
+		await within(card).findByText("acme/handbook", {}, ROUTE_RENDER_WAIT);
+		fireEvent.click(
+			await within(card).findByRole("button", { name: "Sync now" }, ROUTE_RENDER_WAIT),
+		);
+		await waitFor(async () => expect(queryClient.isMutating()).toBe(2), ROUTE_RENDER_WAIT);
+
+		// The sync under the old setting answers: the one under the new setting still runs.
+		first.resolve();
+		await waitFor(async () => expect(queryClient.isMutating()).toBe(1), ROUTE_RENDER_WAIT);
+		within(card).getByRole("button", { name: "Syncing…" });
+
+		second.resolve();
+		await within(card).findByText(
+			"1 created and 1 invalid. 1 in use without a trial.",
+			{},
+			ROUTE_RENDER_WAIT,
+		);
+		within(card).getByRole("button", { name: "Sync now" });
 	});
 });

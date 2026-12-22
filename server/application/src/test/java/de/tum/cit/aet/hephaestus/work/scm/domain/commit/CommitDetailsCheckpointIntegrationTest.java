@@ -186,7 +186,7 @@ class CommitDetailsCheckpointIntegrationTest extends BaseIntegrationTest {
         repository.setNameWithOwner("checkpoint/" + name);
         repository.setHtmlUrl("https://github.com/checkpoint/" + name);
         repository.setVisibility(Repository.Visibility.PRIVATE);
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         return repositories.save(repository);
     }
 

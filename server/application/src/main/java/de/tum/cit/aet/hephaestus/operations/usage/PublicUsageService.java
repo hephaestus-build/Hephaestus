@@ -24,7 +24,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 class PublicUsageService {
 
-    private final UsageReleaseRepository releases;
+    private final UsageReleaseStore releases;
     private final PublicUsagePolicy policy;
 
     @Transactional(readOnly = true)
@@ -51,7 +51,7 @@ class PublicUsageService {
         return state;
     }
 
-    private static PublicUsagePeriodDTO period(UsageReleaseRepository.ReleasedRow row, PublicUsageState state) {
+    private static PublicUsagePeriodDTO period(UsageReleaseStore.ReleasedRow row, PublicUsageState state) {
         var period = new UsagePeriod(row.periodStart());
         var stored = UsageFigures.read(row.schemaVersion(), row.figures());
         // A withdrawal hides published figures. A period below the floors has none, and keeps saying so.

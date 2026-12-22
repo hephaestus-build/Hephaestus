@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.ScmIdentityLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.platform.security.ProviderNamespace;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -58,8 +57,8 @@ public class AccountProviderRegistry implements GitProviderRegistry {
             // The full issuer is the namespace: two realms on one host are two issuers.
             return providers.findId(type, baseUrl).orElseGet(() -> namespaces.registerIdentityProvider(type, baseUrl));
         }
-        String origin = ScmOrigin.of(baseUrl)
-                .orElseThrow(() -> new IllegalStateException("login provider baseUrl has no origin: " + baseUrl));
+        String origin = type.sourceOrigin(baseUrl)
+                .orElseThrow(() -> new IllegalStateException("The login provider requires a valid server origin."));
         return providers
                 .findByOrigin(type, origin)
                 .map(IdentityProviderLookup.Provider::id)
@@ -71,7 +70,7 @@ public class AccountProviderRegistry implements GitProviderRegistry {
     public Optional<Long> findProviderId(String providerTypeName, String baseUrl) {
         var type = IdentityProviderType.valueOf(providerTypeName);
         if (type == IdentityProviderType.OIDC) return providers.findId(type, baseUrl);
-        return ScmOrigin.of(baseUrl)
+        return type.sourceOrigin(baseUrl)
                 .flatMap(origin -> providers.findByOrigin(type, origin))
                 .map(IdentityProviderLookup.Provider::id);
     }
@@ -93,6 +92,8 @@ public class AccountProviderRegistry implements GitProviderRegistry {
         }
         return providers
                 .findById(gitProviderId)
+                .filter(provider ->
+                        provider.type().sourceOrigin(provider.serverUrl()).isPresent())
                 // An OIDC issuer keeps its path, so two realms on one host stay apart.
                 .map(provider -> ProviderNamespace.of(provider.type().name(), provider.serverUrl())
                         .orElse(provider.serverUrl()))
@@ -142,7 +143,7 @@ public class AccountProviderRegistry implements GitProviderRegistry {
         // An OIDC issuer is no workspace source, so no workspace sees it.
         var kind = provider == null ? null : provider.kind();
         if (provider == null || kind == null) return false;
-        var origin = ScmOrigin.of(provider.serverUrl());
+        var origin = provider.type().sourceOrigin(provider.serverUrl());
         if (origin.isEmpty()) return false;
         return connections.hasActiveSourceInstance(workspaceId, kind, origin.get());
     }
@@ -155,7 +156,7 @@ public class AccountProviderRegistry implements GitProviderRegistry {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<ActorProfile> actor(long actorId) {
-        return users.actor(actorId);
+    public Map<Long, ActorProfile> actors(Collection<Long> actorIds) {
+        return users.actors(actorIds);
     }
 }

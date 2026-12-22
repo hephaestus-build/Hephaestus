@@ -343,7 +343,7 @@ class ActionUnknownKindIntegrationTest extends BaseIntegrationTest {
 
             outbox.barrier()
                     .mark(
-                            outbox.barrier().raise(),
+                            outbox.barrier().raise(null),
                             RestoreBarrier.REPEAT,
                             outbox.admission().json());
 

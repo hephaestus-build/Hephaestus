@@ -19,12 +19,13 @@ import de.tum.cit.aet.hephaestus.agentruns.gateway.GatewayLimits;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatcher;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.ReviewSandboxDefaults;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.connections.slack.SlackRemoval;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.webhook.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookPayloadSizeFilter;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentBlocks;
@@ -37,6 +38,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.interactivity.SlackInteractivityRa
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackRetentionPurger;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackWorkspacePurgeAdapter;
+import de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackChannelMessagePublishGate;
 import de.tum.cit.aet.hephaestus.mentor.slack.webhook.SlackWebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceDeliveryAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.context.CitedSourceAccess;
@@ -273,6 +275,8 @@ class RuntimeRoleContextIntegrationTest {
      * change before it answers Slack.
      */
     private static void assertSlackIngress(AssertableWebApplicationContext application) throws Exception {
+        assertThat(application).hasSingleBean(SlackBindings.class);
+        assertThat(application).hasSingleBean(SlackChannelMessagePublishGate.class);
         assertThat(application).hasSingleBean(SlackRemoval.class);
         assertThat(application).hasSingleBean(SlackSignatureVerifier.class);
         assertThat(application).hasSingleBean(SlackWebhookSignatureVerifier.class);

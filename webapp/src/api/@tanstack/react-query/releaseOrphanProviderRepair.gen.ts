@@ -7,17 +7,18 @@ import { releaseOrphanProviderRepair } from "../../sdk/releaseOrphanProviderRepa
 import type {
 	ReleaseOrphanProviderRepairData,
 	ReleaseOrphanProviderRepairError,
+	ReleaseOrphanProviderRepairResponse,
 } from "../../types.gen.js";
 
 export const releaseOrphanProviderRepairMutation = (
 	options?: Partial<Options<ReleaseOrphanProviderRepairData>>,
 ): UseMutationOptions<
-	unknown,
+	ReleaseOrphanProviderRepairResponse,
 	ReleaseOrphanProviderRepairError,
 	Options<ReleaseOrphanProviderRepairData>
 > => {
 	const mutationOptions: UseMutationOptions<
-		unknown,
+		ReleaseOrphanProviderRepairResponse,
 		ReleaseOrphanProviderRepairError,
 		Options<ReleaseOrphanProviderRepairData>
 	> = {

@@ -145,6 +145,16 @@ await test("a started server becomes ready within seconds and keeps its 720 s st
 	assert.deepEqual(startupWindow(startup), { shortest: 720, longest: 720 });
 });
 
+await test("a disk stall of a minute does not restart a started server", () => {
+	const probe = get(container(workload(rendered(layersFor("small")), "server")), "livenessProbe");
+	// The first failed check can start with the stall, so the last one starts this much later.
+	const lastCheck =
+		Number(get(probe, "periodSeconds")) * (Number(get(probe, "failureThreshold")) - 1);
+	assert.ok(lastCheck > 60, `${lastCheck} s from the first to the last failed check`);
+	// A hung server must still end within minutes.
+	assert.ok(lastCheck <= 120, `${lastCheck} s from the first to the last failed check`);
+});
+
 await test("admin assurance follows the operator's value and defaults to on", () => {
 	assert.equal(
 		envValue(serverOf(layersFor("small")), "HEPHAESTUS_AUTH_ASSURANCE_ENFORCED"),

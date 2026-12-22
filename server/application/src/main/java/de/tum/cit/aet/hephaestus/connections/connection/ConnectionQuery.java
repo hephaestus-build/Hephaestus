@@ -2,10 +2,11 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.spi.SyncConnections;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.api.SyncConnections;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.List;
 import java.util.Objects;
@@ -23,10 +24,12 @@ public class ConnectionQuery
         implements ConnectionQueries,
                 ConnectionQueries.SourceRemoval,
                 ConnectionQueries.Activity,
+                ConnectionQueries.ActiveSources,
                 SyncConnections,
                 IdentityProviderLookup.WorkspaceSources {
     private final ConnectionRepository connections;
     private final ConnectionAuditRepository audit;
+    private final ActiveScmConnections activeScm;
 
     @Override
     @WorkspaceAgnostic("Heals Outline webhook routes across workspaces; each registration binds its workspace")
@@ -95,17 +98,6 @@ public class ConnectionQuery
     }
 
     @Override
-    public Optional<ConnectionConfig> findActiveOrSuspendedConfig(long workspaceId, IntegrationKind kind) {
-        return findActive(workspaceId, kind)
-                .or(() ->
-                        connections
-                                .findViewsInState(workspaceId, kind, IntegrationState.SUSPENDED, Limit.of(1))
-                                .stream()
-                                .findFirst())
-                .map(ConnectionSnapshot::config);
-    }
-
-    @Override
     public boolean hasConnectionInState(long workspaceId, IntegrationKind kind, IntegrationState state) {
         return !connections
                 .findViewsInState(workspaceId, kind, state, Limit.of(1))
@@ -137,5 +129,28 @@ public class ConnectionQuery
                 .findReferencedViews(ref.workspaceId(), ref.kind(), ref.connectionId(), ref.instanceKey(), Limit.of(1))
                 .stream()
                 .findFirst();
+    }
+
+    @Override
+    public Optional<IntegrationKind> findActiveProviderKind(long workspaceId) {
+        return activeScm.kind(workspaceId);
+    }
+
+    @Override
+    public boolean isProviderSuspended(long workspaceId, IntegrationKind kind) {
+        return connections
+                .findActive(workspaceId, kind)
+                .filter(connection ->
+                        connection.getAttentionProblem() == IntegrationAttentionChangedEvent.Problem.PROVIDER_SUSPENDED)
+                .isPresent();
+    }
+
+    @Override
+    public Optional<ActiveSource> findActiveSource(long workspaceId, IntegrationKind kind) {
+        return referenced(new IntegrationRef(kind, workspaceId, null))
+                .map(row -> new ActiveSource(
+                        row.id(),
+                        row.instanceKey(),
+                        row.config().sourceNamespace(kind).map(namespace -> namespace.serverUrl())));
     }
 }

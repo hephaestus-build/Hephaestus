@@ -71,7 +71,7 @@ function OutlineIntegrationPage() {
 							credentialRecovery={
 								outline.isConnectionActive
 									? "Enter a new key under Replace API key below"
-									: "Resume the connection, then enter a new key under Replace API key"
+									: "Disconnect Outline below, then connect it again with a new key"
 							}
 							displayName="Outline"
 						/>

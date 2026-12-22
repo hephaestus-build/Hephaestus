@@ -18,7 +18,8 @@ public interface GitProviderRegistry {
     @Nullable
     String providerServerUrl(@Nullable Long gitProviderId);
 
-    Optional<ActorProfile> actor(long actorId);
+    /** Profiles keyed by mirror user ID. Missing users have no entry. */
+    Map<Long, ActorProfile> actors(Collection<Long> actorIds);
 
     /** The human actors behind the account's enabled git provider links, oldest link first, in one read. */
     List<ActorProfile> accountActors(long accountId);

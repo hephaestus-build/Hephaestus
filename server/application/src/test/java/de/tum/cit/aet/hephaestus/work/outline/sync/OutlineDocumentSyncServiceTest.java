@@ -19,23 +19,28 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.api.HeldConnection;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionModeConflictException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
-import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineAccess.Grant;
-import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineApiClient;
-import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineApiException;
-import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineClientModels;
-import de.tum.cit.aet.hephaestus.connections.outline.client.OutlineRateLimitedException;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiClient;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineApiException;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineClientModels;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineConnectionResolver;
+import de.tum.cit.aet.hephaestus.connections.outline.OutlineRateLimitedException;
 import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineDocumentModel;
-import de.tum.cit.aet.hephaestus.connections.outline.connect.OutlineConnectionResolver;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.conformance.ListingContract;
 import de.tum.cit.aet.hephaestus.work.outline.OutlineProperties;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection.MirrorState;
@@ -52,6 +57,9 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.retry.Retry;
+import io.github.resilience4j.retry.RetryConfig;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -61,6 +69,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -68,7 +79,12 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpStatus;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.ExchangeFunction;
+import org.springframework.web.reactive.function.client.WebClient;
+import reactor.core.publisher.Mono;
 
 /**
  * Unit coverage for the sync paths a real-Postgres test cannot cheaply pin. The core invariant is
@@ -82,15 +98,15 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
  * {@code @Transactional} boundaries themselves need a container and are pinned by
  * {@code OutlineDocumentSyncIntegrationTest}.
  */
-class OutlineDocumentSyncServiceTest extends BaseUnitTest {
+class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingContract {
 
     private final AtomicLong mirrorIds = new AtomicLong();
 
     private static final long WORKSPACE = 42L;
     private static final long CONNECTION = 7L;
     private static final String SERVER_URL = "https://outline.example.test";
-    private static final Grant REF =
-            new Grant(new IntegrationRef(IntegrationKind.OUTLINE, WORKSPACE, "team-1", CONNECTION), SERVER_URL, 3L, 7L);
+    private static final Grant REF = new Grant(
+            WORKSPACE, "team-1", SERVER_URL, new ConnectionGrant(CONNECTION, IntegrationKind.OUTLINE, 3L, 7L));
     private static final String COLLECTION_ID = "col-1";
     private static final String COLLECTION_ID_B = "col-2";
     private static final Instant T1 = Instant.parse("2026-01-01T00:00:00Z");
@@ -101,6 +117,9 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
 
     @Mock
     private CredentialReader credentials;
+
+    @Mock
+    private ConnectionGrants grants;
 
     @Mock
     private WorkspaceLocks workspaces;
@@ -138,7 +157,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         lenient()
                 .when(collectionRepository.shareForWrite(anyLong(), anyLong(), anyString()))
                 .thenReturn(Optional.of(1L));
-        var access = new OutlineConnectionResolver(connections, credentials, workspaces);
+        var access = new OutlineConnectionResolver(connections, grants, credentials, workspaces);
         OutlineMirrorWriter mirrorWriter = new OutlineMirrorWriter(new OutlineMirrorTransactions(
                 access, documentRepository, collectionRepository, people, mock(ApplicationEventPublisher.class)));
         return new OutlineDocumentSyncService(
@@ -158,13 +177,12 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         lenient().when(connection.getState()).thenReturn(IntegrationState.ACTIVE);
         lenient().when(connection.getInstanceKey()).thenReturn("team-1");
         lenient().when(connection.getId()).thenReturn(CONNECTION);
-        lenient().when(connection.getLifecycleGeneration()).thenReturn(3L);
+        lenient().when(connection.grant()).thenReturn(REF.connection());
         lenient().when(connections.tryHoldGrant(WORKSPACE, CONNECTION, 3L, 7L)).thenReturn(Optional.of(CONNECTION));
-        lenient().when(connection.getCredentialsGeneration()).thenReturn(7L);
         lenient().when(workspaces.holdActive(WORKSPACE)).thenReturn(true);
         lenient()
-                .when(connections.findAndLockLifecycleConnection(CONNECTION, WORKSPACE))
-                .thenReturn(Optional.of(CONNECTION));
+                .when(grants.hold(WORKSPACE, REF.connection()))
+                .thenReturn(Optional.of(new HeldConnection(REF.connection(), 1L)));
         lenient()
                 .when(connection.getConfig())
                 .thenReturn(new ConnectionConfig.OutlineConfig(SERVER_URL, "sub-1", "secret", Set.of()));
@@ -255,11 +273,70 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
         }
     }
 
+    @Override
+    public IntegrationKind kind() {
+        return IntegrationKind.OUTLINE;
+    }
+
+    @Override
+    public String unlistedCopy() {
+        return "doc-unlisted";
+    }
+
+    @Override
+    public Set<String> removedCopies(Answer answer) {
+        OutlineDocument listed = mirrored("doc-0");
+        OutlineDocument unlisted = mirrored(unlistedCopy());
+        inMirror(listed, unlisted);
+        String document = """
+                {"id":"doc-%d","title":"Design","collectionId":"col-1","updatedAt":"2026-02-01T00:00:00.000Z"}""";
+        String firstPage = IntStream.range(0, 100).mapToObj(document::formatted).collect(Collectors.joining(","));
+        AtomicInteger pages = new AtomicInteger();
+        // The client reads the list, because it is the client that recognizes a missing part.
+        ExchangeFunction outline = request -> {
+            if (pages.getAndIncrement() == 0) return answer(HttpStatus.OK, "{\"data\":[" + firstPage + "]}");
+            return switch (answer) {
+                case COMPLETE -> answer(HttpStatus.OK, "{\"data\":[]}");
+                case INCOMPLETE -> answer(HttpStatus.OK, "{}");
+                case SLOW -> Mono.error(new IllegalStateException("Timeout on blocking read"));
+                case LIMITED -> answer(HttpStatus.TOO_MANY_REQUESTS, "{}");
+            };
+        };
+        var client = new OutlineApiClient(
+                CircuitBreaker.ofDefaults("outline"),
+                Retry.of("outline", RetryConfig.custom().maxAttempts(1).build()),
+                WebClient.builder().exchangeFunction(outline).build(),
+                new OutlineOriginPolicy(Set.of(SERVER_URL)));
+        when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID))
+                .thenAnswer(call -> client.listDocuments(SERVER_URL, "token", COLLECTION_ID));
+        lenient()
+                .when(outlineApiClient.exportDocument(eq(SERVER_URL), eq("token"), anyString()))
+                .thenReturn("# body");
+
+        service(200).syncWorkspace(REF);
+
+        return Stream.of(listed, unlisted)
+                .filter(OutlineDocument::isDeleted)
+                .map(OutlineDocument::getDocumentId)
+                .collect(Collectors.toSet());
+    }
+
+    private static Mono<ClientResponse> answer(HttpStatus status, String body) {
+        return Mono.just(ClientResponse.create(status)
+                .header("Content-Type", "application/json")
+                .body(body)
+                .build());
+    }
+
+    private static ConnectionGrant generations(long lifecycle, long credential) {
+        return new ConnectionGrant(CONNECTION, IntegrationKind.OUTLINE, lifecycle, credential);
+    }
+
     @Test
     void shouldRejectAnotherRowForTheSameTeamThroughTheManualRunner() {
         var scheduler = new OutlineDocumentSyncScheduler(
                 mock(ConnectionQueries.class),
-                new OutlineConnectionResolver(connections, credentials, workspaces),
+                new OutlineConnectionResolver(connections, grants, credentials, workspaces),
                 service(10),
                 collectionRepository,
                 mock(SyncJobService.class));
@@ -288,7 +365,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
     @Test
     void shouldStopBeforeTheNextProviderReadWhenTheKeyChangesDuringEnumeration() {
         when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID)).thenAnswer(call -> {
-            when(connection.getCredentialsGeneration()).thenReturn(8L);
+            when(connection.grant()).thenReturn(generations(3L, 8L));
             return List.of(meta("doc-1", T2));
         });
         var sync = service(10);
@@ -301,14 +378,13 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
     @Test
     void shouldRejectAnEarlierGrantBeforeReadingTheReplacementCredential() {
         var sync = service(10);
-        when(connection.getCredentialsGeneration()).thenReturn(8L);
+        when(connection.grant()).thenReturn(generations(3L, 8L));
         sync.refreshDocument(REF, "documents.delete", "doc-1");
 
-        when(connection.getCredentialsGeneration()).thenReturn(7L);
-        when(connection.getLifecycleGeneration()).thenReturn(5L);
+        when(connection.grant()).thenReturn(generations(5L, 7L));
         sync.refreshCollectionCatalog(REF, "collections.delete", COLLECTION_ID);
 
-        when(connection.getLifecycleGeneration()).thenReturn(3L);
+        when(connection.grant()).thenReturn(REF.connection());
         when(connection.getConfig())
                 .thenReturn(
                         new ConnectionConfig.OutlineConfig("https://other.example.test", "sub-1", "secret", Set.of()));
@@ -1067,7 +1143,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest {
                 .thenReturn(List.of());
         when(documentRepository.sumBodySizeByWorkspaceId(WORKSPACE)).thenReturn(1_000L);
         when(documentRepository.findEvictionCandidates(WORKSPACE, 1000)).thenAnswer(invocation -> {
-            when(connection.getCredentialsGeneration()).thenReturn(8L);
+            when(connection.grant()).thenReturn(generations(3L, 8L));
             return List.of(new Object[][] {{11L, 1_000L}});
         });
 

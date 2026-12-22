@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -72,7 +73,7 @@ class GitLabDeletionSweepSelfHealIntegrationTest extends BaseIntegrationTest {
         org.setHtmlUrl("https://gitlab.com/acme");
         org.setCreatedAt(Instant.now());
         org.setUpdatedAt(Instant.now());
-        org.setProvider(provider);
+        org.setProviderId(Objects.requireNonNull(provider.getId()));
         org = organizationRepository.save(org);
 
         repository = new Repository();
@@ -86,7 +87,7 @@ class GitLabDeletionSweepSelfHealIntegrationTest extends BaseIntegrationTest {
         repository.setUpdatedAt(Instant.now());
         repository.setPushedAt(Instant.now());
         repository.setOrganization(org);
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository = repositoryRepository.save(repository);
     }
 

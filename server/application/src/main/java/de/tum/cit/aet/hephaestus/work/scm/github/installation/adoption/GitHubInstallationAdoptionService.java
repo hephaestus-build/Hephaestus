@@ -76,11 +76,12 @@ public class GitHubInstallationAdoptionService {
             if (!gate.admit(accountId, live.kind())) {
                 throw GitHubInstallationRequests.accountNotProcessed();
             }
+            requests.lock(installationId);
             GitHubInstallationRequest request =
                     requests.findForUpdate(installationId).orElseThrow(GitHubInstallationAdoptionService::notFound);
             if (request.getStatus() == GitHubInstallationRequestStatus.ADOPTED) {
                 throw new ResponseStatusException(
-                        HttpStatus.CONFLICT, "An instance admin has already adopted this installation.");
+                        HttpStatus.CONFLICT, "A workspace already uses this installation, or used it before.");
             }
             Long recordedAccountId = request.getAccountId();
             if (request.getAccountKind() != live.kind()
@@ -94,7 +95,7 @@ public class GitHubInstallationAdoptionService {
             if (adopted == null) {
                 throw new ResponseStatusException(
                         HttpStatus.CONFLICT,
-                        "Hephaestus cannot create a workspace for this installation. A deleted workspace used its GitHub account, or the installation is suspended.");
+                        "Hephaestus cannot adopt this installation. A deleted workspace used its GitHub account, an admin of its workspace disconnected it, or GitHub suspended it.");
             }
             request.adopt(adminAccountId, accountId, live.account().login(), adopted.getId(), Instant.now());
             if (!audit.adopted(adminAccountId, installationId, adopted.getId())) {

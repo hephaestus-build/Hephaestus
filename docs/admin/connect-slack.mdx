@@ -115,8 +115,7 @@ After that, the server ignores the client ID and secret of the chart for account
 If someone removes the app in Slack while Slack is on for the instance, Hephaestus asks Slack if the stored token has ended.
 If it has, Hephaestus disconnects the workspace and erases its Slack data.
 
-This needs an active workspace and an active Slack connection. If one of them is suspended, Hephaestus does not receive the notice and keeps the data.
-To erase it, a workspace admin resumes what is suspended and selects **Disconnect Slack**.
+Hephaestus does this also while the workspace is suspended.
 
 If Slack gives no clear answer, Hephaestus erases nothing and tries the event again. After the retry budget runs out, the event becomes a dead letter, and the data stays.
 The row `HephaestusConsumerPoison` in the [runbook](./production-operations-runbook#alert-response) gives the steps and the deadline.

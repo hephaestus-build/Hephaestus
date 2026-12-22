@@ -16,8 +16,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.identity.GitLabWorkspaceInstance;
-import de.tum.cit.aet.hephaestus.connections.spi.RepositoryIdentityLookup.RepositoryIdentity;
+import de.tum.cit.aet.hephaestus.connections.connection.GitLabWorkspaceInstance;
+import de.tum.cit.aet.hephaestus.connections.provider.RepositoryIdentityLookup.RepositoryIdentity;
 import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
@@ -35,6 +35,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -129,6 +131,47 @@ class GitLabPreflightServiceTest extends BaseUnitTest {
                 })
                 .build();
         lenient().doReturn(client).when(endpoints).clientFor(anyString());
+    }
+
+    @Test
+    void shouldAskForTheExactSubgroupAsOneEncodedGroupPath() {
+        var client = WebClient.builder()
+                .exchangeFunction(request -> {
+                    assertThat(request.url().getRawPath()).isEqualTo("/api/v4/groups/team%2Fsub");
+                    return Mono.just(ClientResponse.create(HttpStatus.OK)
+                            .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                            .body("""
+                            {"id":42,"name":"Subgroup","full_path":"team/sub"}
+                            """)
+                            .build());
+                })
+                .build();
+        lenient().doReturn(client).when(endpoints).clientFor(anyString());
+
+        assertThat(preflightService.resolveAccountId("token", null, "team/sub")).isEqualTo(42L);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = HttpStatus.class,
+            names = {"NOT_FOUND", "UNAUTHORIZED", "FORBIDDEN"})
+    void shouldRefuseAPersonalNamespaceOrARefusedTokenWhenGitLabReturnsNoGroup(HttpStatus response) {
+        mockGetRequestThrows(status(response));
+
+        assertThatThrownBy(() -> preflightService.resolveAccountId("token", null, "alex"))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT));
+    }
+
+    @Test
+    void shouldRefuseCreationWhenGitLabIsUnreachable() {
+        mockGetRequestThrows(new IllegalStateException("Connection refused"));
+
+        assertThatThrownBy(() -> preflightService.resolveAccountId("token", null, "team"))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY));
     }
 
     @Test

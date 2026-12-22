@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -98,7 +99,7 @@ class GitHubPullRequestReviewThreadMessageHandlerIntegrationTest extends BaseInt
         org.setUpdatedAt(Instant.now());
         org.setName("Hephaestus Test");
         org.setAvatarUrl("https://avatars.githubusercontent.com/u/215361191?v=4");
-        org.setProvider(gitProvider);
+        org.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         org = organizationRepository.save(org);
 
         // Create repository matching the fixture's repository
@@ -113,7 +114,7 @@ class GitHubPullRequestReviewThreadMessageHandlerIntegrationTest extends BaseInt
         testRepository.setUpdatedAt(Instant.now());
         testRepository.setPushedAt(Instant.now());
         testRepository.setOrganization(org);
-        testRepository.setProvider(gitProvider);
+        testRepository.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         testRepository = repositoryRepository.save(testRepository);
 
         // Create workspace
@@ -137,7 +138,7 @@ class GitHubPullRequestReviewThreadMessageHandlerIntegrationTest extends BaseInt
         testPullRequest.setRepository(testRepository);
         testPullRequest.setCreatedAt(Instant.now());
         testPullRequest.setUpdatedAt(Instant.now());
-        testPullRequest.setProvider(gitProvider);
+        testPullRequest.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         testPullRequest = pullRequestRepository.save(testPullRequest);
     }
 
@@ -170,7 +171,7 @@ class GitHubPullRequestReviewThreadMessageHandlerIntegrationTest extends BaseInt
         thread.setLine(event.thread().line());
         thread.setCreatedAt(Instant.now());
         thread.setUpdatedAt(Instant.now());
-        thread.setProvider(gitProvider);
+        thread.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         thread = threadRepository.save(thread);
 
         // Verify initial state
@@ -202,7 +203,7 @@ class GitHubPullRequestReviewThreadMessageHandlerIntegrationTest extends BaseInt
         thread.setNodeId(event.thread().nodeId());
         thread.setPullRequest(testPullRequest);
         thread.setState(PullRequestReviewThread.State.UNRESOLVED);
-        thread.setProvider(gitProvider);
+        thread.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         thread = threadRepository.save(thread);
         long sender = required(event.sender().getDatabaseId());
         jdbc.update(
@@ -245,7 +246,7 @@ class GitHubPullRequestReviewThreadMessageHandlerIntegrationTest extends BaseInt
         thread.setPullRequest(testPullRequest);
         // Sync marks a resolved thread without a date and without an event.
         thread.setState(PullRequestReviewThread.State.RESOLVED);
-        thread.setProvider(gitProvider);
+        thread.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         threadRepository.save(thread);
 
         handler.handleEvent(event);
@@ -284,7 +285,7 @@ class GitHubPullRequestReviewThreadMessageHandlerIntegrationTest extends BaseInt
         thread.setLine(event.thread().line());
         thread.setCreatedAt(Instant.now());
         thread.setUpdatedAt(Instant.now());
-        thread.setProvider(gitProvider);
+        thread.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         thread = threadRepository.save(thread);
 
         // Verify initial state
@@ -361,7 +362,7 @@ class GitHubPullRequestReviewThreadMessageHandlerIntegrationTest extends BaseInt
         thread.setPullRequest(testPullRequest);
         thread.setState(PullRequestReviewThread.State.UNRESOLVED);
         thread.setPath(event.thread().path());
-        thread.setProvider(gitProvider);
+        thread.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         return threadRepository.save(thread);
     }
 
@@ -419,7 +420,7 @@ class GitHubPullRequestReviewThreadMessageHandlerIntegrationTest extends BaseInt
         thread.setPath("README.md");
         thread.setCreatedAt(Instant.now());
         thread.setUpdatedAt(Instant.now());
-        thread.setProvider(gitProvider);
+        thread.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         thread = threadRepository.save(thread);
 
         // Verify initial state

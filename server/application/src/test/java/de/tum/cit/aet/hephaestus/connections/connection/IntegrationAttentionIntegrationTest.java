@@ -3,12 +3,14 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.events.ConnectionLifecycleEvent;
-import de.tum.cit.aet.hephaestus.connections.events.IntegrationAttentionChangedEvent;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationAttention;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttention;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
@@ -32,6 +34,9 @@ class IntegrationAttentionIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private TransactionTemplate transactions;
+
+    @Autowired
+    private WorkspaceLifecycleService workspaces;
 
     @Test
     void shouldDeduplicateProblemsAndRecoverOnlyAnExistingIncident() {
@@ -92,6 +97,86 @@ class IntegrationAttentionIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .findFirst()
                 .orElseThrow();
         assertThat(attention.isCurrent(change)).isFalse();
+    }
+
+    @Test
+    void shouldWithdrawAPendingAlertWhenTheConnectionStops() {
+        Connection connection = connection();
+        move(connection, IntegrationState.ACTIVE, "INITIATE");
+        var alert = refuse(connection);
+        assertThat(attention.isCurrent(alert)).isTrue();
+
+        move(connection, IntegrationState.UNINSTALLED, "ADMIN_STOP");
+
+        assertThat(attention.isCurrent(alert)).isFalse();
+        // The proof of repository readers reads the stored problem, so only its alert ends.
+        assertThat(current(connection).getAttentionProblem())
+                .isEqualTo(IntegrationAttentionChangedEvent.Problem.CREDENTIAL_REVOKED);
+    }
+
+    @Test
+    void shouldNotSendAnAlertThatWasReportedAfterTheConnectionStopped() {
+        Connection connection = connection();
+        move(connection, IntegrationState.ACTIVE, "INITIATE");
+        move(connection, IntegrationState.UNINSTALLED, "ADMIN_STOP");
+
+        var late = report(connection, IntegrationAttentionChangedEvent.Problem.WEBHOOK_UNAVAILABLE);
+
+        assertThat(attention.isCurrent(late)).isFalse();
+    }
+
+    @Test
+    void shouldKeepTheAlertOfAConnectionThatTheProviderEnded() {
+        Connection connection = connection();
+        move(connection, IntegrationState.UNINSTALLED, "TOKENS_REVOKED");
+
+        assertThat(attention.isCurrent(refuse(connection))).isTrue();
+    }
+
+    @Test
+    void shouldWithdrawTheAlertOfAConnectionThatAnotherOneReplaced() {
+        Connection ended = connection();
+        move(ended, IntegrationState.UNINSTALLED, "TOKENS_REVOKED");
+        var alert = refuse(ended);
+        String team = "T" + UUID.randomUUID();
+        Connection replacement = connections.save(new Connection(
+                ended.getWorkspace(),
+                IntegrationKind.SLACK,
+                team,
+                new ConnectionConfig.SlackConfig(team, "Replacement", null, Set.of())));
+        assertThat(attention.isCurrent(alert)).isTrue();
+
+        move(replacement, IntegrationState.ACTIVE, "OAUTH_COMPLETE");
+        assertThat(attention.isCurrent(alert)).isFalse();
+
+        transactions.executeWithoutResult(
+                tx -> workspaces.suspendWorkspace(current(ended).getWorkspace().getWorkspaceSlug()));
+        assertThat(attention.isCurrent(alert)).isFalse();
+    }
+
+    private IntegrationAttentionChangedEvent refuse(Connection connection) {
+        return report(connection, IntegrationAttentionChangedEvent.Problem.CREDENTIAL_REVOKED);
+    }
+
+    private IntegrationAttentionChangedEvent report(
+            Connection connection, IntegrationAttentionChangedEvent.Problem problem) {
+        attention.report(connection.getId(), connection.getWorkspace().getId(), problem, false);
+        return events.of(
+                        IntegrationAttentionChangedEvent.class,
+                        IntegrationAttentionChangedEvent::connectionId,
+                        connection.getId())
+                .getLast();
+    }
+
+    private void move(Connection connection, IntegrationState next, String event) {
+        transactions.executeWithoutResult(tx -> current(connection).transitionTo(next, event, null));
+    }
+
+    private Connection current(Connection connection) {
+        return connections
+                .findByIdAndWorkspaceId(
+                        connection.getId(), connection.getWorkspace().getId())
+                .orElseThrow();
     }
 
     private Connection connection() {

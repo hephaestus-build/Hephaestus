@@ -327,7 +327,7 @@ A turn has a second attempt only after a lease expiry ([Server runtime](./runtim
 | `agent_run_reaper_failure_total`           | Counter   | none      | Runs that the reaper failed to take back. It tries each again next pass  |
 | `agent_run_runs`                           | Gauge     | `kind`, `band`, `state`, `hold_reason` | Runs that have not ended. `state` is `queued` or `leased`. `hold_reason` is `none`, `budget`, `sandbox_room` or `model_pool`, and `none` for a leased run. `model_pool`: the pool refused the claim. It can be keeping a slot for an earlier first measurement. Sampled by each server every 30 seconds |
 | `agent_run_due`                            | Gauge     | `kind`, `band` | Queued runs whose `available_at` has passed and that have no hold in force. A run with a `model_pool` hold counts once its deferral ends. A deferral without a hold counts while it waits |
-| `agent_run_oldest_due_age_seconds`         | Gauge     | `kind`, `band` | Seconds since the oldest due run became due. 0 when none is due |
+| `agent_run_oldest_due_age_seconds`         | Gauge     | `kind`, `band` | Seconds since the oldest due run became due. 0 when none is due. It also shows work that no claim takes, which `agent_run_claim_wait_seconds` cannot count. A run that waits behind an earlier run of its own subject is not due. Once it is first, its wait counts from its own `available_at` |
 | `agent_run_sampler_failure_total`          | Counter   | none      | Samples of these gauges that failed. The gauges keep their last values |
 | `agent_run_claim_wait_seconds`             | Histogram | `kind`, `band` | From a run's `available_at` to its claim, recorded after the claim committed. A requeued run waits from its new `available_at`. A deferred run keeps its own |
 | `agent_run_deferred_total`                 | Counter   | `kind`, `reason` | Claims that could not start their run and deferred it. `locked`: a lifecycle write holds its review. `model_pool`: the pool refused a product feedback draft or a measuring review. A refused review waits five seconds with a `model_pool` hold. Once it is due again, its wait counts from its original `available_at` in `agent_run_oldest_due_age_seconds` |
@@ -523,12 +523,13 @@ The gauge does not see a change of the model behind an alias.
 
 ## Person erasure metrics
 
-A person's erasure deletes the Slack replies of Hephaestus that it lists, through the outbox, and waits until Slack answered each delete.
+A person's erasure first waits until the database writes that were open at its start have ended.
+It deletes the Slack replies of Hephaestus that it lists, through the outbox, and waits until Slack answered each delete.
 
 | Prometheus name | Type | Labels | Meaning |
 | --- | --- | --- | --- |
 | `person_data_slack_reply_deletes_total` | Counter | `outcome`, `code` | Answers to the deletes of Hephaestus's own Slack replies |
-| `person_data_erasure_waiting` | Gauge | none | Erasing requests that wait for Slack to answer a send or a delete |
+| `person_data_erasure_waiting` | Gauge | none | Erasing requests that wait for open database writes to end, or for Slack to answer a send or a delete |
 | `person_data_erasure_waiting_oldest_seconds` | Gauge | none | Seconds since the oldest waiting request started to wait. 0 when no request waits |
 | `person_data_slack_reply_deletes_blocked` | Gauge | `code` | Deletes that can still run and whose latest answer was `code` |
 | `person_data_copy_fence_waiting_oldest_seconds` | Gauge | none | Seconds since the oldest request for the person data copy fence started to wait. 0 when no request waits |
@@ -542,7 +543,7 @@ No metric has a person, request, workspace or message label.
 A count above 0 after a recovery means that the research steward still owes removals.
 The runbook is [The recovery completes with unknown releases](./erasure-recovery#the-recovery-completes-with-unknown-releases).
 
-`HephaestusPersonErasureStuck` reports a wait longer than the delete retry allows.
+`HephaestusPersonErasureStuck` reports a wait longer than its limit allows.
 `HephaestusSlackCredentialKeyMissing` reports deletes that a missing credential key blocks for an hour.
 `HephaestusCopyFenceStuck` reports a copy fence wait that does not end.
 

@@ -1,14 +1,14 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.spi.ActiveScm;
-import de.tum.cit.aet.hephaestus.connections.spi.ActiveScmCredentials;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.CredentialBundle;
-import de.tum.cit.aet.hephaestus.connections.spi.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.spi.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.spi.InstallationTokenProvider.ScmConnection;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
+import de.tum.cit.aet.hephaestus.connections.api.ActiveScmCredentials;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider.ScmConnection;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import java.util.List;
 import java.util.Optional;
@@ -38,10 +38,12 @@ public class ActiveScmConnections implements ActiveScmCredentials {
         return active(workspaceId).map(Connection::getKind);
     }
 
-    /** The connection's configuration, without its credential. */
+    /** The configuration of the active connection to {@code kind}, without its credential. */
     @Transactional(readOnly = true)
-    public Optional<ScmConnection> settings(long workspaceId) {
-        return active(workspaceId).map(connection -> settings(connection.getConfig()));
+    public Optional<ScmConnection> settings(long workspaceId, IntegrationKind kind) {
+        return active(workspaceId)
+                .filter(connection -> connection.getKind() == kind)
+                .map(connection -> settings(connection.getConfig()));
     }
 
     private static ScmConnection settings(ConnectionConfig config) {
@@ -60,8 +62,7 @@ public class ActiveScmConnections implements ActiveScmCredentials {
     @Transactional(readOnly = true)
     public boolean isCurrent(long workspaceId, ActiveScm credential) {
         return activeForRequests(workspaceId)
-                .filter(connection -> connection.getId() == credential.connectionId()
-                        && connection.getCredentialsGeneration() == credential.credentialsGeneration())
+                .filter(connection -> connection.grant().equals(credential.grant()))
                 .isPresent();
     }
 
@@ -90,8 +91,7 @@ public class ActiveScmConnections implements ActiveScmCredentials {
                             .flatMap(b -> b instanceof BearerToken read ? Optional.of(read) : Optional.empty())
                             .orElse(null)
                     : null;
-            return new ActiveScm(
-                    connection.getId(), connection.getCredentialsGeneration(), connection.getKind(), settings, bearer);
+            return new ActiveScm(connection.grant(), settings, bearer);
         });
     }
 

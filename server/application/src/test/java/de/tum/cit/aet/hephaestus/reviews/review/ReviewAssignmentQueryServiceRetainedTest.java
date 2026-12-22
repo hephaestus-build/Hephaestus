@@ -202,24 +202,19 @@ class ReviewAssignmentQueryServiceRetainedTest extends BaseUnitTest {
                         new ReviewAssignmentQuery.RetainedRun(REVIEW, boundJob, List.of()),
                         new ReviewAssignmentQuery.RetainedRun(missingReview, UUID.randomUUID(), List.of())));
 
-        assertThat(retained.byJob())
-                .as("a run whose review is gone is not answered")
-                .containsOnlyKeys(JOB, boundJob);
-        assertThat(retained.teamJobs())
-                .as("a run whose review is gone is not a team review's run")
-                .isEmpty();
-        assertThat(retained.byJob().get(JOB))
+        assertThat(retained).as("a run whose review is gone is not answered").containsOnlyKeys(JOB, boundJob);
+        assertThat(retained.get(JOB))
                 .as("the keyed run reads exactly its recorded keys, the shared row once")
                 .extracting(ReviewAssignmentQuery.Retained::id)
                 .containsExactlyElementsOf(keyed);
-        assertThat(retained.byJob().get(boundJob))
+        assertThat(retained.get(boundJob))
                 .as("the bound run reads only the row bound to it, not the keyed run's rows")
                 .extracting(ReviewAssignmentQuery.Retained::id)
                 .containsExactly(new ReviewAssignmentId(REVIEW, 3, ITEM));
     }
 
     @Test
-    void shouldNameATeamReviewsRunWithoutReadingItsRows() {
+    void shouldLeaveATeamReviewsRunUnattributedWithoutReadingItsRows() {
         when(reviews.findByWorkspaceIdAndIdIn(eq(WORKSPACE), anyCollection()))
                 .thenReturn(List.of(Review.builder()
                         .id(REVIEW)
@@ -232,8 +227,7 @@ class ReviewAssignmentQueryServiceRetainedTest extends BaseUnitTest {
         var retained =
                 service.retained(WORKSPACE, List.of(new ReviewAssignmentQuery.RetainedRun(REVIEW, JOB, keys(2))));
 
-        assertThat(retained.teamJobs()).containsExactly(JOB);
-        assertThat(retained.byJob()).isEmpty();
+        assertThat(retained).isEmpty();
         assertThat(service.retained(WORKSPACE, REVIEW, JOB, keys(2)))
                 .as("no reader of one run is given a team review's developers")
                 .isEmpty();

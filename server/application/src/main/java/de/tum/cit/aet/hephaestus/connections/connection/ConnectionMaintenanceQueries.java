@@ -1,19 +1,21 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationConnections;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import java.util.List;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.Credential;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Fleet inventory for connection reconciliation; each write binds its captured authority to a workspace. */
 @Service
 @RequiredArgsConstructor
-public class ConnectionMaintenanceQueries {
+class ConnectionMaintenanceQueries implements InstallationConnections {
     private final ConnectionRepository connections;
 
+    @Override
     @Transactional(readOnly = true)
     @WorkspaceAgnostic(
             "Installation reconciliation captures its workspace before provider I/O and revalidates before writes")
@@ -21,13 +23,14 @@ public class ConnectionMaintenanceQueries {
         return connections.findActiveInstallationSnapshot(Long.toString(installationId));
     }
 
-    @Transactional(readOnly = true)
-    @WorkspaceAgnostic("Finds suspended GitLab hooks across workspaces; each removal takes its scoped lifecycle lock")
-    public List<WebhookCleanupCandidate> findSuspendedGitLabWebhookCandidates() {
-        return connections.findSuspendedWebhookCandidates(IntegrationKind.GITLAB);
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<Credential> fenceActiveInstallation(long workspaceId, long installationId) {
+        return connections
+                .findActiveInstallationForUpdateAndIncrementVersion(workspaceId, Long.toString(installationId))
+                .map(connection -> new Credential(
+                        connection.getId(),
+                        connection.getCredentialsGeneration(),
+                        connection.getLifecycleGeneration()));
     }
-
-    public record WebhookCleanupCandidate(long connectionId, long workspaceId) {}
-
-    public record InstallationSnapshot(Long connectionId, Long workspaceId, long lifecycleGeneration, Long version) {}
 }

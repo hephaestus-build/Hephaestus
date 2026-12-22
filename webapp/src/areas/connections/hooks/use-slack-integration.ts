@@ -3,14 +3,14 @@ import { combineReadFailures, panelState, readRetry } from "@/components/common/
 import { toast } from "@/lib/toast";
 
 import {
+	createConnectionMutation,
+	disconnectConnectionMutation,
 	getIntegrationCatalogOptions,
 	getSlackScopesOptions,
-	initiateMutation,
 	listSlackChannelCandidatesOptions,
 	listSlackChannelConsentEventsQueryKey,
 	listSlackChannelsOptions,
 	registerSlackChannelMutation,
-	updateConnectionStatusMutation,
 	updateSlackChannelConsentMutation,
 } from "@/api/@tanstack/react-query.gen";
 
@@ -23,6 +23,10 @@ import type { WorkspaceSlackConnectionSettingsProps } from "@/areas/connections/
 import { useConnectionSync } from "@/areas/connections/hooks/use-connection-sync";
 import { useSlackConsentHistory } from "@/areas/connections/hooks/use-slack-consent-history";
 import { useLivePushUnavailable } from "@/areas/connections/hooks/use-sync-liveness";
+import {
+	type DisconnectTarget,
+	disconnectTargetOf,
+} from "@/areas/connections/lib/disconnect-target";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
@@ -151,14 +155,14 @@ export function useSlackIntegration(workspaceSlug: string) {
 	});
 
 	const connect = useMutation({
-		...initiateMutation(),
-		onSuccess: (initiation) => {
-			if (initiation.type === "REDIRECT" && hasText(initiation.vendorUrl)) {
-				window.location.assign(initiation.vendorUrl);
+		...createConnectionMutation(),
+		onSuccess: (result) => {
+			if (result.nextAction?.type === "REDIRECT") {
+				window.location.assign(result.nextAction.url);
 				// The page is unloading.
 				return;
 			}
-			throw new Error(`Unexpected non-redirect Slack initiation: ${initiation.type}`);
+			throw new Error("The answer to connecting Slack has no page to open.");
 		},
 		onError: (e) => {
 			toast.error("We could not connect Slack", { description: problemDetailOf(e) });
@@ -166,7 +170,7 @@ export function useSlackIntegration(workspaceSlug: string) {
 	});
 
 	const disconnect = useMutation({
-		...updateConnectionStatusMutation(),
+		...disconnectConnectionMutation(),
 		onSuccess: () => {
 			toast.success("Slack disconnected");
 			void queryClient.invalidateQueries({ queryKey: catalogQueryOptions.queryKey });
@@ -180,7 +184,7 @@ export function useSlackIntegration(workspaceSlug: string) {
 	// Connecting and reconnecting are one OAuth start: the server refreshes this workspace's active
 	// connection when Slack returns the team it already holds.
 	const startSlackOAuth = () => {
-		connect.mutate({ path: { workspaceSlug }, body: { kind: "SLACK", userInput: {} } });
+		connect.mutate({ path: { workspaceSlug }, body: { kind: "SLACK" } });
 	};
 
 	const handleRegisterChannel = async ({
@@ -228,15 +232,9 @@ export function useSlackIntegration(workspaceSlug: string) {
 		});
 	};
 
-	const disconnectSlack =
-		connectionId == null
-			? undefined
-			: async () => {
-					await disconnect.mutateAsync({
-						path: { workspaceSlug, id: connectionId },
-						body: { state: "UNINSTALLED" },
-					});
-				};
+	const disconnectSlack = async ({ connectionId: id, etag }: DisconnectTarget) => {
+		await disconnect.mutateAsync({ path: { workspaceSlug, id }, headers: { "If-Match": etag } });
+	};
 	function connectionSettings(): WorkspaceSlackConnectionSettingsProps {
 		if (isConnectionActive) {
 			return {
@@ -248,6 +246,7 @@ export function useSlackIntegration(workspaceSlug: string) {
 				})),
 				onReconnect: startSlackOAuth,
 				reconnectPending: connect.isPending,
+				disconnectTarget: disconnectTargetOf(entry),
 				onDisconnect: disconnectSlack,
 				disconnectPending: disconnect.isPending,
 			};

@@ -85,6 +85,7 @@ export { addLabelToTeamMutation } from "./react-query/addLabelToTeam.gen.js";
 export { addRepositoryToMonitorMutation } from "./react-query/addRepositoryToMonitor.gen.js";
 export { addTeamProjectMemberMutation } from "./react-query/addTeamProjectMember.gen.js";
 export { adminCheckReleaseMutation } from "./react-query/adminCheckRelease.gen.js";
+export { adminCompleteLlmModelPriceMutation } from "./react-query/adminCompleteLlmModelPrice.gen.js";
 export {
 	adminCountAuthEventsOptions,
 	adminCountAuthEventsQueryKey,
@@ -159,6 +160,12 @@ export {
 	adminListConfigAuditEventsOptions,
 	adminListConfigAuditEventsQueryKey,
 } from "./react-query/adminListConfigAuditEvents.gen.js";
+export {
+	adminListIncompleteLlmModelPricesInfiniteOptions,
+	adminListIncompleteLlmModelPricesInfiniteQueryKey,
+	adminListIncompleteLlmModelPricesOptions,
+	adminListIncompleteLlmModelPricesQueryKey,
+} from "./react-query/adminListIncompleteLlmModelPrices.gen.js";
 export {
 	adminListLlmCallPoolModelsOptions,
 	adminListLlmCallPoolModelsQueryKey,
@@ -273,6 +280,7 @@ export {
 export { createCatalogGroupMutation } from "./react-query/createCatalogGroup.gen.js";
 export { createCatalogPracticeMutation } from "./react-query/createCatalogPractice.gen.js";
 export { createCheckInMutation } from "./react-query/createCheckIn.gen.js";
+export { createConnectionMutation } from "./react-query/createConnection.gen.js";
 export { createFeedbackDecisionMutation } from "./react-query/createFeedbackDecision.gen.js";
 export { createHostPairingMutation } from "./react-query/createHostPairing.gen.js";
 export { createPasskeyRecoveryCodesMutation } from "./react-query/createPasskeyRecoveryCodes.gen.js";
@@ -295,6 +303,7 @@ export { deletePracticeMutation } from "./react-query/deletePractice.gen.js";
 export { deletePracticeDraftMutation } from "./react-query/deletePracticeDraft.gen.js";
 export { deletePracticeGroupMutation } from "./react-query/deletePracticeGroup.gen.js";
 export { deleteReviewScheduleMutation } from "./react-query/deleteReviewSchedule.gen.js";
+export { disconnectConnectionMutation } from "./react-query/disconnectConnection.gen.js";
 export { dismissMemberOnboardingMutation } from "./react-query/dismissMemberOnboarding.gen.js";
 export { dismissPracticeProposalMutation } from "./react-query/dismissPracticeProposal.gen.js";
 export { dismissRestoreNoticeMutation } from "./react-query/dismissRestoreNotice.gen.js";
@@ -723,7 +732,6 @@ export {
 } from "./react-query/getWorkspaceSyncProgress.gen.js";
 export { gitLabPreflightMutation } from "./react-query/gitLabPreflight.gen.js";
 export { grantSlackPersonalContextMutation } from "./react-query/grantSlackPersonalContext.gen.js";
-export { initiateMutation } from "./react-query/initiate.gen.js";
 export { joinTeamProjectMutation } from "./react-query/joinTeamProject.gen.js";
 export { keepMyProductFeedbackPrivateMutation } from "./react-query/keepMyProductFeedbackPrivate.gen.js";
 export { leaveTeamProjectMutation } from "./react-query/leaveTeamProject.gen.js";
@@ -1063,7 +1071,7 @@ export { removeTeamProjectMutation } from "./react-query/removeTeamProject.gen.j
 export { removeTeamProjectMemberMutation } from "./react-query/removeTeamProjectMember.gen.js";
 export { reorderCatalogGroupsMutation } from "./react-query/reorderCatalogGroups.gen.js";
 export { reorderPracticeGroupsMutation } from "./react-query/reorderPracticeGroups.gen.js";
-export { replaceOutlineTokenMutation } from "./react-query/replaceOutlineToken.gen.js";
+export { replaceConnectionTokenMutation } from "./react-query/replaceConnectionToken.gen.js";
 export { replaceOwnFeedbackResponseMutation } from "./react-query/replaceOwnFeedbackResponse.gen.js";
 export { replayConsumerDeadLetterMutation } from "./react-query/replayConsumerDeadLetter.gen.js";
 export { replayInstallationDeadLetterMutation } from "./react-query/replayInstallationDeadLetter.gen.js";
@@ -1125,7 +1133,6 @@ export { updateAiChoiceMutation } from "./react-query/updateAiChoice.gen.js";
 export { updateCatalogGroupMutation } from "./react-query/updateCatalogGroup.gen.js";
 export { updateCatalogPracticeMutation } from "./react-query/updateCatalogPractice.gen.js";
 export { updateCheckInMutation } from "./react-query/updateCheckIn.gen.js";
-export { updateConnectionStatusMutation } from "./react-query/updateConnectionStatus.gen.js";
 export { updateConnectionSyncJobMutation } from "./react-query/updateConnectionSyncJob.gen.js";
 export { updateConversationTurnStatusMutation } from "./react-query/updateConversationTurnStatus.gen.js";
 export { updateFeaturesMutation } from "./react-query/updateFeatures.gen.js";
@@ -1153,7 +1160,6 @@ export { updateSlackChannelConsentMutation } from "./react-query/updateSlackChan
 export { updateSlackUserPreferencesMutation } from "./react-query/updateSlackUserPreferences.gen.js";
 export { updateStatusMutation } from "./react-query/updateStatus.gen.js";
 export { updateTeamVisibilityMutation } from "./react-query/updateTeamVisibility.gen.js";
-export { updateTokenMutation } from "./react-query/updateToken.gen.js";
 export { updateUserSettingsMutation } from "./react-query/updateUserSettings.gen.js";
 export { updateWorkspaceLlmBudgetMutation } from "./react-query/updateWorkspaceLlmBudget.gen.js";
 export { updateWorkspacePasskeyPolicyMutation } from "./react-query/updateWorkspacePasskeyPolicy.gen.js";

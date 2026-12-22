@@ -6,20 +6,19 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.consumer.IntegrationMessageDispatcher;
-import de.tum.cit.aet.hephaestus.connections.handler.IntegrationMessageHandlerRegistry;
-import de.tum.cit.aet.hephaestus.connections.spi.Capability;
-import de.tum.cit.aet.hephaestus.connections.spi.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.spi.SubjectParser;
-import de.tum.cit.aet.hephaestus.work.framework.DeclaredItemEventCoverage;
-import de.tum.cit.aet.hephaestus.work.framework.IntegrationManifestRegistry;
+import de.tum.cit.aet.hephaestus.connections.api.Capability;
+import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationMessageDispatcher;
+import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationMessageHandlerRegistry;
+import de.tum.cit.aet.hephaestus.connections.provider.SubjectParser;
+import de.tum.cit.aet.hephaestus.work.itemevent.DeclaredItemEventCoverage;
+import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import java.util.List;
-import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
@@ -28,8 +27,6 @@ interface EventIntakeContract {
     IntegrationManifest manifest();
 
     List<ItemDescriptor> descriptors();
-
-    Connection activeConnection(long id);
 
     Webhook webhook();
 
@@ -68,11 +65,10 @@ interface EventIntakeContract {
     @Test
     default void shouldCoverOnlyDeclaredReviewEventsWhileConnected() {
         var manifest = manifest();
-        var connections = mock(ConnectionService.class);
+        var connections = mock(ConnectionQueries.class);
         var coverage = new DeclaredItemEventCoverage(new IntegrationManifestRegistry(List.of(manifest)), connections);
-        when(connections.findActive(WORKSPACE, manifest.kind()))
-                .thenReturn(Optional.of(activeConnection(11L)))
-                .thenReturn(Optional.empty());
+        when(connections.hasConnectionInState(WORKSPACE, manifest.kind(), IntegrationState.ACTIVE))
+                .thenReturn(true, false);
 
         var event = webhook().reviewEvent();
         if (event == null) {

@@ -1,8 +1,6 @@
 import { expect, fn, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { ApplyAlertUpdate, expectAlertUpdate } from "@/stories/alert-update";
-
 import type { ConnectionSyncStatus, SyncJob } from "@/api/types.gen";
 import { daysBefore, minutesBefore } from "@/stories/story-clock";
 
@@ -194,40 +192,6 @@ export const CredentialUnreadable = meta.story({
 		// Neither a health verdict nor a sync trigger beside a token nothing can use.
 		await expect(canvas.queryByText(/healthy/iu)).not.toBeInTheDocument();
 		await expect(canvas.queryByRole("button", { name: /sync now/iu })).not.toBeInTheDocument();
-	},
-});
-
-export const ConnectionSuspended = meta.story({
-	args: {
-		entry: {
-			kind: "GITHUB",
-			displayName: "GitHub",
-			connected: true,
-			connectable: true,
-			appInstallation: false,
-			credentialsStored: true,
-			connectionId: 7,
-			connectionState: "SUSPENDED",
-		},
-		status: { ...status, connectionState: "SUSPENDED", health: "SUSPENDED" },
-	},
-	render: (args) => (
-		<ApplyAlertUpdate>
-			{(updated) => (
-				<WorkspaceIntegrationOverviewCard
-					{...args}
-					entry={updated ? args.entry : { ...args.entry, connectionState: "ACTIVE" }}
-					status={updated ? args.status : status}
-				/>
-			)}
-		</ApplyAlertUpdate>
-	),
-	play: async ({ canvas, userEvent: user }) => {
-		await expectAlertUpdate(canvas, /syncing is paused/iu, async () =>
-			user.click(canvas.getByRole("button", { name: "Apply update" })),
-		);
-		canvas.getByText(/suspended by the provider/iu);
-		await expect(canvas.queryByText(/connection is suspended/iu)).not.toBeInTheDocument();
 	},
 });
 

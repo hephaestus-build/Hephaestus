@@ -49,13 +49,13 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.PostedText;
@@ -187,9 +187,9 @@ import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.AppliesWhenCheck;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.work.framework.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
@@ -5268,7 +5268,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldGiveTheSameTwoResultStaffBasisWhenOneResultWasAnsweredAndTheOtherWasQuiet() {
+    void shouldShowStaffTheSameFeedbackWhenOneOfTwoResultsWasAnsweredAndTheOtherWasQuiet() {
         assertThat(quietReview(false, true)).isEqualTo(quietReview(true, true));
     }
 
@@ -5438,19 +5438,14 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .getResponseBody());
             assertThat(detail.path("stopReason").asString())
                     .isEqualTo(serverStop == null ? "NOT_SENT_AGAIN" : FeedbackStopReason.NOT_COMPOSED.name());
-            assertThat(detail.path("basis").size()).isEqualTo(admitted.size());
+            // The review is personal, so staff read none of the results that the stored basis names.
+            assertThat(detail.path("resultCount").asInt()).isZero();
+            assertThat(detail.path("basis").isArray()).isTrue();
+            assertThat(detail.path("basis")).isEmpty();
             detail.remove(List.of("id", "reviewId", "createdAt"));
             maskQuietReviewItem(detail.path("item"));
             if (detail.path("person") instanceof ObjectNode person)
                 person.remove(List.of("accountId", "providerLogin", "displayName", "avatarUrl"));
-            detail.path("basis").forEach(edge -> {
-                ((ObjectNode) edge).remove("resultId");
-                var result = (ObjectNode) edge.path("result");
-                result.remove(List.of("id", "reviewId", "recordedAt", "capturedAt"));
-                if (review.practiceSlug().equals(result.path("practiceSlug").asString()))
-                    result.put("practiceSlug", "original");
-                maskQuietReviewItem(result.path("item"));
-            });
             return mapper.writeValueAsBytes(detail);
         }
     }
@@ -6709,7 +6704,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         var now = Instant.now();
         var repository = new Repository();
         repository.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        repository.setProvider(provider);
+        repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName("work-" + installation);
         repository.setNameWithOwner("delivery-contract/work-" + installation);
         repository.setHtmlUrl("https://github.com/" + repository.getNameWithOwner());
@@ -6724,7 +6719,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         monitors.saveAndFlush(monitor);
         var pull = new PullRequest();
         pull.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        pull.setProvider(provider);
+        pull.setProviderId(Objects.requireNonNull(provider.getId()));
         pull.setRepository(repository);
         pull.setNumber(17);
         pull.setTitle("Retry the invoice export");

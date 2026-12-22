@@ -2,7 +2,8 @@ package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.connections.consumer.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
@@ -31,7 +32,7 @@ public class SlackIngestService {
 
     private static final Logger log = LoggerFactory.getLogger(SlackIngestService.class);
 
-    private final SlackWorkspaceResolver workspaceResolver;
+    private final SlackBindings workspaceResolver;
     private final SlackMonitoredChannelRepository monitoredChannelRepository;
     private final SlackChannelConsentGate consentGate;
     private final SlackParticipantConsentGate participantConsentGate;
@@ -53,7 +54,7 @@ public class SlackIngestService {
     private final PrivacyJournal journal;
 
     public SlackIngestService(
-            SlackWorkspaceResolver workspaceResolver,
+            SlackBindings workspaceResolver,
             SlackMonitoredChannelRepository monitoredChannelRepository,
             SlackChannelConsentGate consentGate,
             SlackParticipantConsentGate participantConsentGate,
@@ -112,10 +113,11 @@ public class SlackIngestService {
         }
         String name = authorName;
         transactionTemplate.executeWithoutResult(
-                status -> store(teamId, channelId, ts, threadTs, authorSlackUserId, name, text));
+                status -> store(workspaceId, teamId, channelId, ts, threadTs, authorSlackUserId, name, text));
     }
 
     private void store(
+            long expectedWorkspaceId,
             String teamId,
             String channelId,
             String ts,
@@ -126,6 +128,10 @@ public class SlackIngestService {
         Long workspaceId = admittedWorkspace(teamId, channelId, ts, authorSlackUserId);
         if (workspaceId == null) {
             return;
+        }
+        // Slack answered for the workspace that owned the team before. The inbox retries under the current owner.
+        if (workspaceId != expectedWorkspaceId) {
+            throw new IllegalStateException("Slack team changed workspace during ingest");
         }
         if (!DeliveryInbox.claim("slack.message.ingest")) return;
         Long authorAccountId = null;
@@ -161,7 +167,7 @@ public class SlackIngestService {
         // Consent gate (single authority): only ACTIVE channels flow content. Fails closed on an absent row.
         // Channels enter the allow-list via bot member_joined_channel registration or the admin directory —
         // never as a side effect of message traffic.
-        if (!consentGate.ingestAllowed(workspaceId, channelId)) {
+        if (!consentGate.ingestAllowed(workspaceId, teamId, channelId)) {
             return null;
         }
 

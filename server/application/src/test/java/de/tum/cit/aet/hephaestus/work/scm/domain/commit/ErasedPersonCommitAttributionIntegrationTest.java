@@ -79,10 +79,12 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
     /** GitHub's noreply address names the person's native ID, which the tombstone keeps. */
     @Test
     void shouldResolveNoEmailToAnErasedPersonAndStillResolveALivePerson() {
-        assertThat(resolver.resolveByEmail(ERASED_NATIVE_ID + "+erased@users.noreply.github.com", provider))
+        assertThat(resolver.resolveByEmail(
+                        ERASED_NATIVE_ID + "+erased@users.noreply.github.com", provider, IdentityProviderType.GITHUB))
                 .as("the erased person's noreply address names nobody")
                 .isNull();
-        assertThat(resolver.resolveByEmail(LIVE_NATIVE_ID + "+live@users.noreply.github.com", provider))
+        assertThat(resolver.resolveByEmail(
+                        LIVE_NATIVE_ID + "+live@users.noreply.github.com", provider, IdentityProviderType.GITHUB))
                 .as("a live person's noreply address still resolves")
                 .isEqualTo(liveUser);
     }

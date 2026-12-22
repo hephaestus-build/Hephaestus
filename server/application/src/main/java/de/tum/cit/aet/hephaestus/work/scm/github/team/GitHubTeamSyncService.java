@@ -141,11 +141,7 @@ public class GitHubTeamSyncService {
         }
         String logScopeId = scopeId.toString();
 
-        // Provider-type-scoped so a same-login GitLab org cannot collide (ADR-0012).
-        Long organizationId = organizationRepository
-                .findByLoginIgnoreCaseAndProvider_Type(organizationLogin, IdentityProviderType.GITHUB)
-                .map(Organization::getId)
-                .orElse(null);
+        Long organizationId = teamProcessor.findOrganizationId(organizationLogin);
         if (organizationId == null) {
             log.warn("Skipped team sync: reason=organizationNotFound, scopeId={}", logScopeId);
             return 0;
@@ -344,7 +340,8 @@ public class GitHubTeamSyncService {
             return new TeamWrite(0, 0);
         }
         // No repository for org-level teams.
-        ProcessingContext context = ProcessingContext.forSync(scopeId, organization.getProvider());
+        ProcessingContext context =
+                ProcessingContext.forSync(scopeId, organization.getProviderId(), IdentityProviderType.GITHUB);
         Set<Long> syncedTeamIds = new HashSet<>();
         // GitHub native ID -> persisted Team, for parent resolution after all teams are saved.
         Map<Long, Team> syncedTeamsByNativeId = new HashMap<>();
@@ -494,7 +491,7 @@ public class GitHubTeamSyncService {
 
             // Convert GraphQL User to GitHubUserDTO and ensure user exists
             GitHubUserDTO userDTO = convertUserToDTO(graphQlUser);
-            long providerId = Objects.requireNonNull(team.getProvider().getId());
+            long providerId = team.getProviderId();
             User user = userProcessor.ensureExists(userDTO, providerId);
 
             // An erased person is resolved and excluded: no relation, and stale removal deletes a stored one (#6185).
@@ -549,7 +546,7 @@ public class GitHubTeamSyncService {
      */
     private int syncTeamRepoPermissions(Team team, Edges<GHTeamRepositoryEdge> repoEdges) {
         Set<TeamRepositoryPermission> freshPermissions = new HashSet<>();
-        Long providerId = Objects.requireNonNull(team.getProvider().getId());
+        Long providerId = team.getProviderId();
 
         for (var repoEdge : repoEdges.edges()) {
             if (repoEdge == null

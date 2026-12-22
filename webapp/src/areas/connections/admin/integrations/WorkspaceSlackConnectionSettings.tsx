@@ -2,6 +2,7 @@ import { ExternalLinkIcon } from "lucide-react";
 import { useState } from "react";
 import type { PanelState } from "@/components/common/panel-state";
 
+import type { DisconnectTarget } from "@/areas/connections/lib/disconnect-target";
 import { DocLink } from "@/components/common/DocLink";
 import { SlackIcon } from "@/components/icons/brand";
 import {
@@ -55,11 +56,10 @@ export type WorkspaceSlackConnectionSettingsProps =
 			 */
 			onReconnect: () => void;
 			reconnectPending: boolean;
-			/**
-			 * Present when the server names the active connection, which is what a disconnect acts on.
-			 * The confirm dialog closes when it resolves and stays open when it rejects.
-			 */
-			onDisconnect?: () => Promise<void>;
+			/** Absent until the server names the active connection: the card then offers no disconnect. */
+			disconnectTarget?: DisconnectTarget;
+			/** The confirm dialog closes when it resolves and stays open when it rejects. */
+			onDisconnect: (target: DisconnectTarget) => Promise<void>;
 			disconnectPending: boolean;
 	  };
 
@@ -164,22 +164,23 @@ function SlackConnected({
 	scopeCheck,
 	onReconnect,
 	reconnectPending,
+	disconnectTarget,
 	onDisconnect,
 	disconnectPending,
 }: Extract<WorkspaceSlackConnectionSettingsProps, { state: "connected" }>) {
 	const status = tokenStatusOf(credentialsUnreadableSince, scopeCheck);
 	const needsReconnect = status === "unreadable" || status === "scopes-missing";
 	const missingScopes = scopeCheck.status === "ready" ? scopeCheck.missingScopes : [];
-	const [disconnectOpen, setDisconnectOpen] = useState(false);
+	const [confirming, setConfirming] = useState<DisconnectTarget>();
 	const keepFocusOnPage = useFocusOnLeave(SLACK_HEADING_ID);
 
 	const confirmDisconnect = async () => {
-		if (!onDisconnect) {
+		if (!confirming) {
 			return;
 		}
 		try {
-			await onDisconnect();
-			setDisconnectOpen(false);
+			await onDisconnect(confirming);
+			setConfirming(undefined);
 		} catch {
 			// The dialog stays open to try again; the caller has already said why it failed.
 		}
@@ -229,10 +230,10 @@ function SlackConnected({
 						</>
 					)}
 				</Button>
-				{onDisconnect && (
+				{disconnectTarget && (
 					<Button
 						variant="destructive-outline"
-						onClick={() => setDisconnectOpen(true)}
+						onClick={() => setConfirming(disconnectTarget)}
 						disabled={reconnectPending}
 						pending={disconnectPending}
 					>
@@ -241,7 +242,14 @@ function SlackConnected({
 				)}
 			</CardFooter>
 
-			<AlertDialog open={disconnectOpen} onOpenChange={setDisconnectOpen}>
+			<AlertDialog
+				open={confirming !== undefined}
+				onOpenChange={(open) => {
+					if (!open) {
+						setConfirming(undefined);
+					}
+				}}
+			>
 				<AlertDialogContent>
 					<AlertDialogHeader>
 						<AlertDialogTitle>Disconnect Slack?</AlertDialogTitle>

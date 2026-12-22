@@ -12,9 +12,10 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.consumer.ProviderEventStore;
-import de.tum.cit.aet.hephaestus.connections.handler.EventPayloadDeserializer;
-import de.tum.cit.aet.hephaestus.connections.handler.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
+import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
@@ -25,7 +26,6 @@ import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelConsentGate;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelErasure;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentGate;
-import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackWorkspaceResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.identity.SlackRosterIdentityResolver;
 import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -56,7 +56,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
     private static final Instant INGEST_AFTER_BEFORE = Instant.ofEpochSecond(50);
 
     @Mock
-    private SlackWorkspaceResolver workspaceResolver;
+    private SlackBindings workspaceResolver;
 
     @Mock
     private SlackMonitoredChannelRepository monitoredChannelRepository;
@@ -173,7 +173,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
 
     private void stubActiveConsentedChannel() {
         when(workspaceResolver.resolveWorkspaceId("T1")).thenReturn(Optional.of(WORKSPACE));
-        when(consentGate.ingestAllowed(WORKSPACE, "C1")).thenReturn(true);
+        when(consentGate.ingestAllowed(WORKSPACE, "T1", "C1")).thenReturn(true);
         when(monitoredChannelRepository.readIngestAfter(WORKSPACE, "C1")).thenReturn(Optional.of(INGEST_AFTER_BEFORE));
         when(participantConsentGate.ingestionAllowed(WORKSPACE, "U1")).thenReturn(true);
         when(identityResolver.displayName(WORKSPACE, "T1", "U1")).thenReturn(Optional.of("A person"));
@@ -236,7 +236,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
     @Test
     void nonActiveChannel_failsClosed_storesNothing() {
         when(workspaceResolver.resolveWorkspaceId("T1")).thenReturn(Optional.of(WORKSPACE));
-        when(consentGate.ingestAllowed(WORKSPACE, "C1")).thenReturn(false); // PENDING/PAUSED/REVOKED
+        when(consentGate.ingestAllowed(WORKSPACE, "T1", "C1")).thenReturn(false); // PENDING/PAUSED/REVOKED
 
         handler.onMessage(inboxMessage(PLAIN_MESSAGE));
 
