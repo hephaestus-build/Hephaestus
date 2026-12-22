@@ -172,8 +172,12 @@ Disconnect shows only while the connection is active. Resume a suspended connect
 To use GitLab again, [reconnect it with a new token](./workspace#replace-a-refused-token).
 
 To replace only the Slack token, use [Reconnect Slack](#reconnect-slack) instead.
-If someone removes the Hephaestus app in Slack, or Slack revokes its token, Hephaestus erases the same Slack data as a disconnect.
+If someone removes the Hephaestus app in Slack, or Slack revokes its token, Hephaestus asks Slack if the token has ended.
+When Slack confirms it, Hephaestus erases the same Slack data as a disconnect.
 It then emails the workspace admins who receive integration alerts.
+While the workspace or its Slack connection is suspended, Hephaestus does not notice the removal and keeps the data.
+To erase it, resume what is suspended and disconnect Slack here.
+
 If your instance operator turned the integration off, you cannot disconnect it until it is on again.
 
 **Administration → Integrations** has no disconnect for GitHub.

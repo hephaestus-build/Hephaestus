@@ -87,9 +87,7 @@ class SlackUninstallService implements SlackRemoval {
 
     @Override
     public void onUninstall(String teamId, String eventType, String eventId) {
-        // The team's removal ends every installation of it, and each workspace has its own row in the inbox. So each
-        // one
-        // checks its own token and erases its own data, and a failure of one is retried without the others.
+        // The event's inbox row names the workspace, so this checks the token and erases the data of that one only.
         long workspaceId = IntegrationDispatchScope.current()
                 .flatMap(scope -> Optional.ofNullable(scope.workspaceId()))
                 .orElseThrow(() -> new IllegalStateException("A Slack removal requires the workspace of its event"));

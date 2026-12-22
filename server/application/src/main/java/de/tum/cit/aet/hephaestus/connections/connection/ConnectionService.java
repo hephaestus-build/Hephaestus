@@ -524,8 +524,8 @@ public class ConnectionService {
      * {@link IntegrationState#UNINSTALLED} clears credentials atomically.
      *
      * <p>Authoritative: a sync job in flight does NOT block this. Every caller here is the system or
-     * the vendor stating a fact — workspace PURGE erasing credentials, Slack telling us the app was
-     * uninstalled, a GitHub install replacing its predecessor. None of them can be retried by a human
+     * the vendor stating a fact — workspace PURGE erasing credentials, a GitHub install replacing its
+     * predecessor. None of them can be retried by a human
      * and none may be preempted by a background reconcile, so they win over the job and let it fail on
      * its own. Only the interactive admin door ({@link #disconnect}) fences, because only it has
      * someone to hand a 409 to.

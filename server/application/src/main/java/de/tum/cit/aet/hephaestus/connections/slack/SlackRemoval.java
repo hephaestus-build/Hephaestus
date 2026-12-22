@@ -7,7 +7,7 @@ import org.springframework.modulith.NamedInterface;
 public interface SlackRemoval {
     /**
      * Ends the connection of the event's workspace and erases its data, only when Slack confirms that the stored bot
-     * token has ended. Every workspace with a connection to the team gets its own event.
+     * token has ended.
      */
     void onUninstall(String teamId, String eventType, String eventId);
 }
