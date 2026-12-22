@@ -241,8 +241,7 @@ public class OutlineWebhookRegistrar {
         try {
             if (access.current(grant).isEmpty()) {
                 // Nothing was sent, so an instance admin must not be asked to look for a subscription at Outline.
-                registrations.completeRegistration(
-                        workspaceId, grant.connectionId(), registration, UnaryOperator.identity());
+                complete(grant, registration, UnaryOperator.identity());
                 return false;
             }
             subscriptionId = grant.call(
@@ -259,14 +258,15 @@ public class OutlineWebhookRegistrar {
                 return false;
             }
             String created = subscriptionId;
-            boolean stored = registrations.completeRegistration(workspaceId, grant.connectionId(), registration, cfg -> {
+            boolean stored = complete(grant, registration, cfg -> {
                 if (!(cfg instanceof ConnectionConfig.OutlineConfig outlineCfg)) {
                     throw new IllegalStateException("Expected OutlineConfig on workspace=" + workspaceId);
                 }
                 return outlineCfg.withWebhookSubscription(created, route.route());
             });
             if (!stored) {
-                // The connection or key changed meanwhile: nothing holds this subscription, so it must not stay upstream.
+                // The connection or key changed meanwhile: nothing holds this subscription, so it must not stay
+                // upstream.
                 log.warn(
                         "outline.webhook: connection of workspaceId={} changed; deleting the new subscription",
                         workspaceId);
@@ -283,6 +283,11 @@ public class OutlineWebhookRegistrar {
 
             return false;
         }
+    }
+
+    /** Closes the record of a registration; {@code false} when the connection or key changed after it began. */
+    private boolean complete(Grant grant, UUID registration, UnaryOperator<ConnectionConfig> update) {
+        return registrations.completeRegistration(grant.workspaceId(), grant.connectionId(), registration, update);
     }
 
     private String deliveryUrl(String route) {
