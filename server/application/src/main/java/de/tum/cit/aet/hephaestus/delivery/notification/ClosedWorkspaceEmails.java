@@ -30,9 +30,10 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Tells every owner that their workspace closed, and tells them again every {@link #PERIOD} while no owner decides on
- * its data. Each pass asks for every email that is due; the outbox keeps the key of each for longer than its period, so
- * a pass adds only the missing ones. Thus an owner who verifies an address later is told too.
+ * Tells every owner that their workspace closed, and tells them again while no owner decides on its data. Each pass asks
+ * for the email of every owner. The outbox drops it while it still has the last one, so an owner hears again once that
+ * is deleted: {@code ActionExecutor.RETENTION} after it ended. Thus an owner who verifies an address later is told too,
+ * and nobody hears twice within that time.
  */
 @Component
 @ConditionalOnServerRole
@@ -40,8 +41,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 @WorkspaceAgnostic("Finds the closed workspaces of the instance; each email names one of them to its own owner")
 class ClosedWorkspaceEmails implements EmailNotice<ClosedWorkspaceEmails.Requested> {
-    /** Not above {@code ActionExecutor.RETENTION}, or the outbox forgets a sent email inside its own period. */
-    static final Duration PERIOD = Duration.ofDays(30);
+    static final Duration EXPIRES_AFTER = Duration.ofDays(7);
 
     private static final Logger log = LoggerFactory.getLogger(ClosedWorkspaceEmails.class);
     private static final DateTimeFormatter WHEN =
@@ -60,25 +60,18 @@ class ClosedWorkspaceEmails implements EmailNotice<ClosedWorkspaceEmails.Request
     private final TransactionTemplate transactions;
     private final Clock clock;
 
-    /** @param period how many whole {@link #PERIOD}s passed since the closing */
-    record Requested(long workspaceId, Instant closedAt, long period, long accountId) {
-        Instant endsAt() {
-            return closedAt.plus(PERIOD.multipliedBy(period + 1));
-        }
-    }
+    record Requested(long workspaceId, Instant closedAt, Instant requestedAt, long accountId) {}
 
     @Scheduled(cron = "0 25 * * * *")
     @SchedulerLock(name = "closed-workspace-emails", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     public void requestDue() {
-        // An email that this instance cannot send ends at once and keeps its key, so nobody hears for the whole period.
+        // An email that this instance cannot send ends at once and keeps its key, so nobody would hear for 30 days.
         if (!emails.configured() || !egress.deliveryAllowed("closed-workspace-emails")) return;
         for (Undecided workspace : closed.undecided()) {
-            long period =
-                    Duration.between(workspace.closedAt(), clock.instant()).dividedBy(PERIOD);
             for (long accountId : memberships.ownerAccountIds(workspace.workspaceId())) {
                 if (contacts.activeVerifiedPrimaryEmail(accountId).isEmpty()) continue;
                 try {
-                    request(new Requested(workspace.workspaceId(), workspace.closedAt(), period, accountId));
+                    request(new Requested(workspace.workspaceId(), workspace.closedAt(), clock.instant(), accountId));
                 } catch (RuntimeException e) {
                     log.warn(
                             "Could not queue closed workspace email, the next pass tries again: workspaceId={}, errorType={}",
@@ -109,10 +102,10 @@ class ClosedWorkspaceEmails implements EmailNotice<ClosedWorkspaceEmails.Request
     @Override
     public Address address(Requested due) {
         return new Address(
-                due.workspaceId() + ":" + due.closedAt() + ":" + due.period() + ":" + due.accountId(),
+                due.workspaceId() + ":" + due.closedAt() + ":" + due.accountId(),
                 due.accountId(),
                 due.workspaceId(),
-                due.endsAt());
+                due.requestedAt().plus(EXPIRES_AFTER));
     }
 
     @Override
@@ -122,7 +115,7 @@ class ClosedWorkspaceEmails implements EmailNotice<ClosedWorkspaceEmails.Request
                         && workspace.closedAt().equals(due.closedAt()))
                 .findFirst();
         var workspace = memberships.workspace(due.workspaceId());
-        if (current.isEmpty() || workspace.isEmpty() || !clock.instant().isBefore(due.endsAt())) {
+        if (current.isEmpty() || workspace.isEmpty()) {
             return Prepared.withhold(Outcome.EXPIRED);
         }
         var recipient = contacts.activeVerifiedPrimaryEmail(due.accountId());

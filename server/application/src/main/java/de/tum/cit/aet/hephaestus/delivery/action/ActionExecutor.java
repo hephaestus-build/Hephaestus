@@ -64,8 +64,8 @@ public class ActionExecutor implements SmartLifecycle {
     static final Duration WRITE_MARGIN = Duration.ofSeconds(60);
 
     /**
-     * How long an ended action stays, except Slack outcomes kept with their conversation. No notice expires
-     * later than this after it became due, so a late redelivery still finds its idempotency key.
+     * How long an ended action stays, except Slack outcomes kept with their conversation. Longer than any notice's
+     * own expiry, so a late redelivery still finds its idempotency key.
      */
     static final Duration RETENTION = Duration.ofDays(30);
 

@@ -230,7 +230,7 @@ If an action is still live then, its settlement removes it after recording any f
 A turn notification never enqueues an action, so a late notification cannot repeat a removed post.
 
 The entry stores only the Slack message reference needed to open a thread. Delivery state has one home in the outbox.
-No notice expires more than 30 days after it is due, so a late redelivery of the event still finds the idempotency key.
+That is longer than any notice's expiry, so a late redelivery of the event still finds the idempotency key.
 
 `ActionPersonDataCatalog` deletes actions addressed to the erased account or its exact native provider identities.
 The native recipient stays after payload clearing, so erasure can find an unlinked Slack recipient's ended notice.

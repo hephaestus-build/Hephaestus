@@ -42,6 +42,21 @@ class ClosedWorkspaceOwnersMeterIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     @Test
+    void shouldNotCountAClosedWorkspaceWhileOneOfItsOwnersCanBeTold() {
+        User told = persistUser("told-owner");
+        Workspace workspace = createWorkspace("told-owner", "Told", "told-owner", AccountType.ORG, told);
+        User silent = persistUser("silent-owner");
+        ensureMembership(workspace, silent, Membership.WorkspaceRole.OWNER);
+        email(told, true);
+        email(silent, false);
+        double before = measured();
+
+        change(workspace, Workspace::close);
+
+        assertThat(measured()).isEqualTo(before);
+    }
+
+    @Test
     void shouldNotCountAClosedWorkspaceWithAnErasureDate() {
         User owner = persistUser("decided-owner");
         Workspace workspace = createWorkspace("decided-owner", "Decided", "decided-owner", AccountType.ORG, owner);

@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceClosing;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -94,7 +93,7 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     @Test
-    void shouldEmailEachOwnerOnceInAPeriodAndAgainInTheNextOne() throws Exception {
+    void shouldEmailEachOwnerOnceAndAgainThirtyDaysAfterTheLastEmail() throws Exception {
         User owner = persistUser("closed-notice-owner");
         Workspace workspace =
                 createWorkspace("closed-notice", "Closed notice", "closed-notice", AccountType.ORG, owner);
@@ -106,14 +105,14 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
         verified(accountId(admin));
         transactionTemplate.executeWithoutResult(status -> closing.close(workspace.getId()));
 
-        passAt(Instant.now());
-        passAt(Instant.now());
+        pass();
+        pass();
         assertThat(recipients(workspace))
                 .as("an owner once; not the owner without an address, nor the admin, who cannot decide")
                 .containsExactly(accountId(owner));
 
         verified(accountId(late));
-        passAt(Instant.now());
+        pass();
         assertThat(recipients(workspace))
                 .as("an owner who verifies an address later is told too")
                 .containsExactlyInAnyOrder(accountId(owner), accountId(late));
@@ -130,13 +129,19 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
                         .findById(accountId(owner))
                         .orElseThrow()
                         .getPrimaryEmail());
-        passAt(Instant.now());
+        endedDaysAgo(action, 29);
+        pass();
         assertThat(recipients(workspace)).as("a sent email is not queued again").hasSize(2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM agent_action WHERE id = ?", Long.class, action))
+                .as("the outbox still has the sent email")
+                .isEqualTo(1L);
 
-        passAt(Instant.now().plus(ClosedWorkspaceEmails.PERIOD));
+        endedDaysAgo(action, 31);
+        assertThat(recipients(workspace)).as("the outbox forgot the sent email").containsExactly(accountId(late));
+        pass();
         assertThat(recipients(workspace))
-                .as("each owner again, while nobody decided")
-                .containsExactlyInAnyOrder(accountId(owner), accountId(late), accountId(owner), accountId(late));
+                .as("the owner again, while nobody decided")
+                .containsExactlyInAnyOrder(accountId(owner), accountId(late));
     }
 
     @Test
@@ -148,13 +153,39 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
         transactionTemplate.executeWithoutResult(status -> closing.close(workspace.getId()));
         jdbc.update("UPDATE workspace SET erase_after = now() + interval '30 days' WHERE id = ?", workspace.getId());
 
-        passAt(Instant.now());
+        pass();
 
         assertThat(recipients(workspace)).isEmpty();
     }
 
+    @Test
+    void shouldSayThatOnlyTheWorkspaceOfAnOrganizationReopens() {
+        User owner = persistUser("reopen-notice-owner");
+        Workspace organization = createWorkspace("reopen-org", "Reopen org", "reopen-org", AccountType.ORG, owner);
+        Workspace personal = createWorkspace("reopen-user", "Reopen user", "reopen-user", AccountType.USER, owner);
+        transactionTemplate.executeWithoutResult(status -> {
+            closing.close(organization.getId());
+            closing.close(personal.getId());
+        });
+
+        assertThat(closed.undecided())
+                .filteredOn(workspace -> workspace.workspaceId() == organization.getId())
+                .singleElement()
+                .matches(ClosedWorkspaces.Undecided::reopens);
+        assertThat(closed.undecided())
+                .filteredOn(workspace -> workspace.workspaceId() == personal.getId())
+                .singleElement()
+                .matches(workspace -> !workspace.reopens());
+    }
+
+    /** Moves the end of the action into the past and runs the outbox, which deletes what ended too long ago. */
+    private void endedDaysAgo(UUID action, int days) {
+        jdbc.update("UPDATE agent_action SET ended_at = now() - make_interval(days => ?) WHERE id = ?", days, action);
+        executor.runDue();
+    }
+
     /** The hourly pass, built here so that no scheduler lock skips it. The outbox sends through the bean. */
-    private void passAt(Instant now) {
+    private void pass() {
         new ClosedWorkspaceEmails(
                         closed,
                         contacts,
@@ -164,7 +195,7 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
                         outbox,
                         egress,
                         transactionTemplate,
-                        Clock.fixed(now, ZoneOffset.UTC))
+                        Clock.systemUTC())
                 .requestDue();
     }
 

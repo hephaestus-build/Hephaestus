@@ -81,52 +81,69 @@ class ClosedWorkspaceEmailsTest extends BaseUnitTest {
     @Test
     void shouldWithholdTheEmailWhenAnOwnerDecidedOrTheWorkspaceReopenedOrClosedAgain() {
         when(closed.undecided()).thenReturn(List.of());
-        assertThat(prepare(CLOSED)).isEqualTo(Prepared.withhold(Outcome.EXPIRED));
+        assertThat(prepare()).isEqualTo(Prepared.withhold(Outcome.EXPIRED));
 
         when(closed.undecided()).thenReturn(List.of(new Undecided(WORKSPACE, CLOSED.plusSeconds(60), true)));
-        assertThat(prepare(CLOSED)).isEqualTo(Prepared.withhold(Outcome.EXPIRED));
+        assertThat(prepare()).isEqualTo(Prepared.withhold(Outcome.EXPIRED));
     }
 
     @Test
-    void shouldWithholdTheEmailOnceTheNextOneIsDue() {
-        assertThat(prepare(CLOSED.plus(Duration.ofDays(30)).minusSeconds(1))).isInstanceOf(Prepared.Send.class);
-        assertThat(prepare(CLOSED.plus(Duration.ofDays(30)))).isEqualTo(Prepared.withhold(Outcome.EXPIRED));
+    void shouldKeepOneKeyForAnOwnerFromPassToPassSoThatTheOutboxDropsTheRepeat() {
+        var first =
+                notice().address(requestedAt(CLOSED.plus(Duration.ofDays(30)).minusSeconds(60)));
+        var next = notice().address(requestedAt(CLOSED.plus(Duration.ofDays(30)).plusSeconds(60)));
+
+        assertThat(next.key()).isEqualTo(first.key());
+        assertThat(notice().address(new Requested(WORKSPACE, CLOSED.plusSeconds(60), CLOSED, OWNER))
+                        .key())
+                .as("a second closing is news")
+                .isNotEqualTo(first.key());
+        assertThat(first.expiresAt())
+                .as("the email of a workspace that closed long ago is not late")
+                .isAfter(CLOSED.plus(Duration.ofDays(30)));
     }
 
     @Test
     void shouldWithholdTheEmailFromAPersonWhoNoLongerOwnsTheWorkspaceOrHasNoVerifiedAddress() {
         when(memberships.ownerAccountIds(WORKSPACE)).thenReturn(List.of());
-        assertThat(prepare(CLOSED)).isEqualTo(Prepared.withhold(Outcome.NO_RECIPIENT));
+        assertThat(prepare()).isEqualTo(Prepared.withhold(Outcome.NO_RECIPIENT));
 
         when(memberships.ownerAccountIds(WORKSPACE)).thenReturn(List.of(OWNER));
         when(contacts.activeVerifiedPrimaryEmail(OWNER)).thenReturn(Optional.empty());
-        assertThat(prepare(CLOSED)).isEqualTo(Prepared.withhold(Outcome.NO_RECIPIENT));
+        assertThat(prepare()).isEqualTo(Prepared.withhold(Outcome.NO_RECIPIENT));
     }
 
     @Test
     void shouldLeaveTheEmailDueWhileTheInstanceCannotSendIt() {
         when(contacts.lockForNotification(OWNER, true)).thenReturn(true);
-        var pass = notice(CLOSED);
+        var pass = notice();
 
+        when(emails.configured()).thenReturn(false);
+        when(egress.deliveryAllowed(any())).thenReturn(true);
         pass.requestDue();
         when(emails.configured()).thenReturn(true);
+        when(egress.deliveryAllowed(any())).thenReturn(false);
         pass.requestDue();
         verify(emails, never()).enqueue(any(), any());
 
         when(egress.deliveryAllowed(any())).thenReturn(true);
         pass.requestDue();
-        verify(emails).enqueue(pass, new Requested(WORKSPACE, CLOSED, 0, OWNER));
+        verify(emails).enqueue(pass, requestedAt(CLOSED));
     }
 
     private EmailMessage sent() {
-        return ((Prepared.Send) prepare(CLOSED)).message();
+        return ((Prepared.Send) prepare()).message();
     }
 
-    private Prepared prepare(Instant now) {
-        return notice(now).prepare(new Requested(WORKSPACE, CLOSED, 0, OWNER));
+    private Prepared prepare() {
+        return notice().prepare(requestedAt(CLOSED));
     }
 
-    private ClosedWorkspaceEmails notice(Instant now) {
+    private static Requested requestedAt(Instant requestedAt) {
+        return new Requested(WORKSPACE, CLOSED, requestedAt, OWNER);
+    }
+
+    private ClosedWorkspaceEmails notice() {
         return new ClosedWorkspaceEmails(
                 closed,
                 contacts,
@@ -136,6 +153,6 @@ class ClosedWorkspaceEmailsTest extends BaseUnitTest {
                 emails,
                 egress,
                 new TransactionTemplate(mock(PlatformTransactionManager.class)),
-                Clock.fixed(now, ZoneOffset.UTC));
+                Clock.fixed(CLOSED, ZoneOffset.UTC));
     }
 }
