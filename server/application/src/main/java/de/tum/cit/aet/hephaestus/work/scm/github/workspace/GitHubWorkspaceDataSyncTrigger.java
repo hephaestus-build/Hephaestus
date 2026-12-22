@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceDataSyncTrigger;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
@@ -100,23 +101,39 @@ public class GitHubWorkspaceDataSyncTrigger implements WorkspaceDataSyncTrigger 
     }
 
     /**
+     * Runs the first sync of a connection as one {@code INITIAL} job. The repositories of an App installation come from
+     * GitHub, because no event names all of them.
+     */
+    public void syncNewConnection(long workspaceId) {
+        sources.findActiveGitHub(workspaceId)
+                .filter(source -> source.installationId() != null)
+                .ifPresentOrElse(
+                        source -> syncInstallation(workspaceId, source, SyncJobType.INITIAL, true),
+                        () -> syncAllRepositories(workspaceId));
+    }
+
+    /**
      * A GitHub App workspace first reconciles its monitored repositories with the installation, then runs the
-     * full sync if {@code fullSync} is set. Both steps run in one {@code RECONCILIATION}/{@code LIFECYCLE} job,
-     * because the reconciliation can remove monitors of repositories that the installation no longer covers.
-     * The monitor transaction commits before the sync starts, so the sync and the scope consumer see the
-     * reconciled monitors.
-     * A GitHub PAT workspace, or a workspace without an active connection, keeps the default behavior.
+     * full sync if {@code fullSync} is set. A GitHub PAT workspace, or a workspace without an active connection, keeps
+     * the default behavior.
      */
     @Override
     public void syncOnStartup(long workspaceId, boolean fullSync) {
-        var connection = sources.findActiveGitHub(workspaceId);
-        Optional<Long> appInstallation = connection.map(GitHubSource::installationId);
-        if (appInstallation.isEmpty()) {
-            WorkspaceDataSyncTrigger.super.syncOnStartup(workspaceId, fullSync);
-            return;
-        }
-        long installationId = appInstallation.get();
-        runLifecycleJob(workspaceId, connection.get().connectionId(), SyncJobType.RECONCILIATION, handle -> {
+        sources.findActiveGitHub(workspaceId)
+                .filter(source -> source.installationId() != null)
+                .ifPresentOrElse(
+                        source -> syncInstallation(workspaceId, source, SyncJobType.RECONCILIATION, fullSync),
+                        () -> WorkspaceDataSyncTrigger.super.syncOnStartup(workspaceId, fullSync));
+    }
+
+    /**
+     * Both steps run in one {@code LIFECYCLE} job, because the reconciliation can remove monitors of repositories that
+     * the installation no longer covers. The monitor transaction commits before the sync starts, so the sync and the
+     * scope consumer see the reconciled monitors.
+     */
+    private void syncInstallation(long workspaceId, GitHubSource source, SyncJobType type, boolean fullSync) {
+        long installationId = Objects.requireNonNull(source.installationId());
+        runLifecycleJob(workspaceId, source.connectionId(), type, handle -> {
             if (!repositoryMonitorServiceProvider
                     .getObject()
                     .ensureAllInstallationRepositoriesCovered(installationId, null, true)) {

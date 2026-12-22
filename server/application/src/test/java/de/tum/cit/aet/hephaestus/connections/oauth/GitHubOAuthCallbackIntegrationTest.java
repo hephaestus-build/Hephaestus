@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.oauth;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -12,15 +13,23 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
+import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.InstallationData;
+import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppTokenService;
+import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppTokenService.AppInstallation;
+import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppUserAuthorizationClient;
+import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppUserAuthorizationClient.UserInstallation;
+import de.tum.cit.aet.hephaestus.connections.scm.github.installation.GitHubInstallationBinding;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppUserAuthorizationClient;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppUserAuthorizationClient.UserInstallation;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.net.URI;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -30,14 +39,23 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.web.util.UriBuilder;
 
+@TestPropertySource(properties = "hephaestus.workspace.creation-policy=ADMIN_ONLY")
 class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTest {
+
+    /** A spy, because the server's start matches the bean to GitHub's declaration. */
+    @MockitoSpyBean
+    private GitHubAppTokenService appTokens;
 
     @Autowired
     private WebTestClient webTestClient;
@@ -58,13 +76,23 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
     private WorkspaceRepository workspaceRepository;
 
     @Autowired
+    private OrganizationService organizations;
+
+    @Autowired
+    private GitHubInstallationBinding binding;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     private long installationId;
+    private long organization;
+    private String login = "";
 
     @BeforeEach
     void setUp() {
         installationId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
+        organization = ThreadLocalRandom.current().nextLong(1_000_000, Integer.MAX_VALUE);
+        login = "acme-" + organization;
     }
 
     @AfterEach
@@ -89,10 +117,63 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .findActive(workspace.getId(), IntegrationKind.GITHUB)
                 .orElseThrow();
         assertThat(connection.getInstanceKey()).isEqualTo(Long.toString(installationId));
-        assertThat(connection.getDisplayName()).isEqualTo("acme");
+        assertThat(connection.getDisplayName()).isEqualTo(login);
         assertThat(connection.getConfig())
-                .isEqualTo(new ConnectionConfig.GitHubAppConfig(installationId, 0L, "acme", null, Set.of()));
+                .isEqualTo(new ConnectionConfig.GitHubAppConfig(installationId, 0L, login, null, Set.of()));
         assertThat(connection.getCredentialsEncrypted()).isNull();
+        var connected = workspaceRepository.findById(workspace.getId()).orElseThrow();
+        assertThat(connected.getOrganizationId()).isNotNull().isEqualTo(organizationId());
+        assertThat(connected.getAccountLogin()).isEqualTo(login);
+        assertThat(connected.getRepositorySelection()).isEqualTo(RepositorySelection.ALL);
+        assertThat(recordedWorkspace()).containsExactly(workspace.getId());
+    }
+
+    @Test
+    void shouldLeaveThePersonsWorkspaceTheOnlyOneWhenTheWebhookFollowsTheCallback() {
+        User admin = accountHolder("callback-first");
+        Workspace workspace = workspaceOwnedBy(admin, "Acme");
+        givenOwnedByTheAuthorizingPerson();
+        browserCallback(
+                state(workspace, admin),
+                uri -> uri.queryParam("code", "code-1")
+                        .queryParam("installation_id", installationId)
+                        .queryParam("setup_action", "install"));
+
+        var reported = binding.report(
+                new InstallationData(
+                        installationId,
+                        organization,
+                        login,
+                        ProvisioningListener.AccountType.ORGANIZATION,
+                        null,
+                        List.of()),
+                RepositorySelection.SELECTED);
+
+        assertThat(reported.workspaceId()).isEqualTo(workspace.getId());
+        assertThat(workspaceRepository.findAllByAccountLoginIgnoreCase(login))
+                .extracting(Workspace::getId)
+                .containsExactly(workspace.getId());
+    }
+
+    @Test
+    void shouldConnectWithoutTheOrganizationWhenAnotherWorkspaceBindsIt() {
+        Workspace other = workspaceOwnedBy(accountHolder("binds-organization"), "Other");
+        bindOrganization(other);
+        User admin = accountHolder("second-workspace");
+        Workspace workspace = workspaceOwnedBy(admin, "Second");
+        givenOwnedByTheAuthorizingPerson();
+
+        URI location = browserCallback(
+                state(workspace, admin),
+                uri -> uri.queryParam("code", "code-1")
+                        .queryParam("installation_id", installationId)
+                        .queryParam("setup_action", "install"));
+
+        assertThat(location).hasParameter("status", "success");
+        assertThat(workspaceRepository.findById(workspace.getId()).orElseThrow().getOrganizationId())
+                .isNull();
+        assertThat(workspaceRepository.findById(other.getId()).orElseThrow().getOrganizationId())
+                .isEqualTo(organizationId());
     }
 
     @Test
@@ -142,9 +223,12 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .isEmpty();
     }
 
-    @Test
-    void shouldRefuseAnInstallationThatAnotherWorkspaceHolds() {
+    /** The refusal comes after the workspace took the organization, so it shows that nothing of the completion stays. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRefuseAnInstallationThatAnotherWorkspaceHolds(boolean holderBindsTheOrganization) {
         Workspace holder = workspaceOwnedBy(accountHolder("holder"), "Holder");
+        if (holderBindsTheOrganization) bindOrganization(holder);
         Connection held = connectInstallation(holder, IntegrationState.ACTIVE);
         User stranger = accountHolder("stranger");
         Workspace target = workspaceOwnedBy(stranger, "Target");
@@ -160,6 +244,10 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .isEmpty();
         assertThat(connectionRepository.findById(held.getId()).orElseThrow().getState())
                 .isEqualTo(IntegrationState.ACTIVE);
+        var refused = workspaceRepository.findById(target.getId()).orElseThrow();
+        assertThat(refused.getOrganizationId()).isNull();
+        assertThat(refused.getAccountLogin()).isEqualTo(target.getAccountLogin());
+        assertThat(recordedWorkspace()).isEmpty();
         assertThat(workspaceRepository.findByInstallationId(installationId))
                 .map(Workspace::getId)
                 .contains(holder.getId());
@@ -231,8 +319,41 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
         when(userAuthorization.exchangeCode("code-1")).thenReturn("ghu_user");
         when(userAuthorization.findAccessibleInstallation("ghu_user", installationId))
                 .thenReturn(Optional.of(new UserInstallation(
-                        installationId, "Organization", new UserInstallation.Account(77L, "acme"))));
-        when(userAuthorization.ownsOrganization("ghu_user", "acme")).thenReturn(true);
+                        installationId, "Organization", new UserInstallation.Account(organization, login))));
+        when(userAuthorization.ownsOrganization("ghu_user", login)).thenReturn(true);
+        doReturn(new AppInstallation(
+                        installationId,
+                        "Organization",
+                        new AppInstallation.Account(organization, login, null),
+                        "all",
+                        null))
+                .when(appTokens)
+                .installation(installationId);
+    }
+
+    private void bindOrganization(Workspace workspace) {
+        workspace.setOrganizationId(organizations
+                .upsertIdentity(
+                        organization,
+                        login,
+                        Objects.requireNonNull(ensureGitHubProvider().getId()))
+                .getId());
+        workspaceRepository.saveAndFlush(workspace);
+    }
+
+    private @Nullable Long organizationId() {
+        return organizations
+                .findId(
+                        organization,
+                        Objects.requireNonNull(ensureGitHubProvider().getId()))
+                .orElse(null);
+    }
+
+    private List<Long> recordedWorkspace() {
+        return jdbc.queryForList(
+                "SELECT workspace_id FROM github_installation_request WHERE installation_id = ?",
+                Long.class,
+                installationId);
     }
 
     /** A callback in the browser that started the flow of {@code state}. */

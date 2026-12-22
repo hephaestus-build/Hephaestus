@@ -22,13 +22,17 @@ import de.tum.cit.aet.hephaestus.connections.connection.EncryptionContext;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthCallbackService;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateService.StateBinding;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization.VerifiedInstallation;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
+import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.AccountType;
+import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.InstallationData;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackConnectionStrategy;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthException;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.Serial;
@@ -321,11 +325,16 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
     void shouldRetryTheSameGitHubInstallationAfterALocalAdoptionRollback() {
         long installation = Math.floorMod(UUID.randomUUID().getMostSignificantBits(), Long.MAX_VALUE - 1) + 1;
         var config = new ConnectionConfig.GitHubAppConfig(installation, 77L, "org", "https://github.com", Set.of());
+        var verified = new VerifiedInstallation(
+                new InstallationData(installation, installation, "org", AccountType.ORGANIZATION, null, List.of()),
+                RepositorySelection.ALL);
         Connection github =
                 connections.saveAndFlush(new Connection(workspace.getId(), IntegrationKind.GITHUB, null, config));
         String key = Long.toString(installation);
         assertThatThrownBy(() -> callbacks.completeConnection(
-                        github, new ConnectFinalization.Completed(key, null, "x".repeat(300), config), actorAccountId))
+                        github,
+                        new ConnectFinalization.Completed(key, null, "x".repeat(300), config, null, verified),
+                        actorAccountId))
                 .hasStackTraceContaining("value too long for type character varying(256)");
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM provider_resource_repair WHERE kind = 'GITHUB' AND resource_id = ?",
@@ -334,7 +343,7 @@ class ProviderOAuthExchangeRepairIntegrationTest extends AbstractWorkspaceIntegr
                 .isZero();
         Connection active = callbacks.completeConnection(
                 connections.findById(github.getId()).orElseThrow(),
-                new ConnectFinalization.Completed(key, null, "GitHub", config),
+                new ConnectFinalization.Completed(key, null, "GitHub", config, null, verified),
                 actorAccountId);
         assertThat(active.getState()).isEqualTo(IntegrationState.ACTIVE);
         assertThat(active.getInstanceKey()).isEqualTo(key);

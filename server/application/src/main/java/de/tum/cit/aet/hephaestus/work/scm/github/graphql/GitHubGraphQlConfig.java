@@ -5,6 +5,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstan
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_RETRIES;
 
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubRestApi;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailure;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
@@ -25,7 +26,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.jackson.GitHubRepositoryOwnerMi
 import de.tum.cit.aet.hephaestus.work.scm.github.jackson.GitHubRequestedReviewerMixin;
 import de.tum.cit.aet.hephaestus.work.scm.github.jackson.GitHubStatusCheckRollupContextMixin;
 import de.tum.cit.aet.hephaestus.work.scm.github.metrics.GitHubMetrics;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ScmApiVersion;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.netty.resolver.DefaultAddressResolverGroup;
@@ -176,7 +176,7 @@ public class GitHubGraphQlConfig {
                 .baseUrl(GITHUB_GRAPHQL_URL)
                 .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                 .defaultHeader(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE)
-                .defaultHeaders(ScmApiVersion::applyToGitHub)
+                .defaultHeaders(GitHubRestApi::setVersion)
                 .exchangeStrategies(strategies)
                 // Outermost, so it sees the answer after every retry.
                 .filter(credentialRefusalFilter)

@@ -11,6 +11,7 @@
             "accounts::identity",
             "accounts::person-data",
             "platform::async",
+            "platform::cache",
             "platform::errors",
             "platform::evaluation",
             "platform::http",

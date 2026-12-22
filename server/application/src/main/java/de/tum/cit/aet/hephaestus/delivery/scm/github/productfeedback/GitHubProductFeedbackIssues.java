@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback;
 
+import static de.tum.cit.aet.hephaestus.connections.scm.github.GitHubRestApi.BASE_URL;
 import static de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackApi.array;
 import static de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackApi.body;
 import static de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackApi.bool;
@@ -7,13 +8,14 @@ import static de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitH
 import static de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackApi.nullableText;
 import static de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackApi.number;
 import static de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackApi.text;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.GITHUB_API_BASE_URL;
 
+import de.tum.cit.aet.hephaestus.connections.api.AppInstallations;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
+import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssueUpdates;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -84,11 +86,13 @@ public class GitHubProductFeedbackIssues implements ProductFeedbackIssues, Produ
     private volatile @Nullable String appLogin;
 
     public GitHubProductFeedbackIssues(
-            GitHubAppTokenService tokens,
+            InstallationTokenProvider tokens,
+            InstallationSuspensionTracker suspensions,
+            AppInstallations installations,
             OutboundEgressGuard egress,
             RestClient.Builder restClients,
-            @Value("${hephaestus.integration.github.app.api-base-url:" + GITHUB_API_BASE_URL + "}") String apiBaseUrl) {
-        this.github = new GitHubProductFeedbackApi(tokens, egress, restClients, apiBaseUrl);
+            @Value("${hephaestus.integration.github.app.api-base-url:" + BASE_URL + "}") String apiBaseUrl) {
+        this.github = new GitHubProductFeedbackApi(tokens, suspensions, installations, egress, restClients, apiBaseUrl);
     }
 
     @Override
@@ -96,10 +100,9 @@ public class GitHubProductFeedbackIssues implements ProductFeedbackIssues, Produ
         if (!fullName.matches("[A-Za-z0-9-]+/[A-Za-z0-9_.-]+")) {
             throw new Refused("A GitHub repository must have an owner and a name.");
         }
-        String jwt = github.appJwt();
-        var installation = github.getOptional("/repos/" + fullName + "/installation", jwt);
+        var installation = github.installationOfRepository(fullName);
         if (installation.isEmpty()) return Optional.empty();
-        long installationId = number(installation.get(), "id");
+        long installationId = installation.get();
         var token = github.reachableInstallationToken(installationId);
         if (token.isEmpty()) return Optional.empty();
         var repository = github.getOptional("/repos/" + fullName, token.get());
@@ -351,16 +354,7 @@ public class GitHubProductFeedbackIssues implements ProductFeedbackIssues, Produ
     }
 
     private List<Long> installations() {
-        var result = new ArrayList<Long>();
-        String jwt = github.appJwt();
-        String path = "/app/installations?per_page=100";
-        var pages = new HashSet<String>();
-        while (path != null) {
-            requireNewPage(path, pages);
-            var response = github.request(HttpMethod.GET, path, jwt, null);
-            for (JsonNode installation : array(body(response))) result.add(number(installation, "id"));
-            path = github.nextPage(response.getHeaders(), path);
-        }
+        List<Long> result = github.installationIds();
         if (result.isEmpty()) throw new Unknown("The GitHub App has no installation to read issue states.", null);
         return result;
     }
@@ -371,7 +365,7 @@ public class GitHubProductFeedbackIssues implements ProductFeedbackIssues, Produ
         synchronized (this) {
             cached = appLogin;
             if (cached == null) {
-                cached = text(body(github.request(HttpMethod.GET, "/app", github.appJwt(), null)), "slug") + "[bot]";
+                cached = github.appLogin();
                 appLogin = cached;
             }
             return cached;

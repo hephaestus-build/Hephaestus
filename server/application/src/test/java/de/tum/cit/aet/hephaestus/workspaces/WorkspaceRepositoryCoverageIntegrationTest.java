@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
@@ -25,6 +26,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverte
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.InstallationRepositoryEnumerator;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
+import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
@@ -33,7 +35,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlFragments;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationRepositoryEnumerationService;
@@ -451,9 +452,9 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<String> answerInstallationRepositoryPages(String firstPage, @Nullable String secondPage) {
-        var tokens = mock(GitHubAppTokenService.class);
-        when(tokens.isConfigured()).thenReturn(true);
-        when(tokens.getOrRefreshToken(INSTALLATION_ID)).thenReturn("synthetic-installation-token");
+        var tokens = mock(InstallationTokenProvider.class);
+        when(tokens.isAppConfigured()).thenReturn(true);
+        when(tokens.installationToken(INSTALLATION_ID)).thenReturn("synthetic-installation-token");
         var requests = new ArrayList<String>();
         var webClients = WebClient.builder().exchangeFunction(request -> {
             String url = request.url().toString();

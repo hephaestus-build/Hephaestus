@@ -1,0 +1,44 @@
+package de.tum.cit.aet.hephaestus.connections.scm.github.app;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.util.function.BooleanSupplier;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Component;
+
+@Component
+@ConditionalOnServerRole
+public class GitHubResourceAdapter implements ProviderResourceAdapter {
+    private final GitHubAppTokenService app;
+
+    public GitHubResourceAdapter(GitHubAppTokenService app) {
+        this.app = app;
+    }
+
+    @Override
+    public IntegrationKind kind() {
+        return IntegrationKind.GITHUB;
+    }
+
+    @Override
+    public Removal remove(Resource resource, @Nullable CredentialBundle credential, BooleanSupplier beforeDispatch) {
+        if (!"https://github.com".equals(resource.origin())
+                || !app.isConfigured()
+                || !resource.parentId().equals(Long.toString(app.getConfiguredAppId())))
+            return Removal.NEEDS_AUTHORIZATION;
+        // App JWT scopes this lookup to this App. The dispatcher uses dispatch history to decide whether absence
+        // resolves the removal or an earlier uncertain attempt still needs confirmation.
+        try {
+            app.installation(Long.parseLong(resource.resourceId()));
+        } catch (InstallationNotFoundException absentFromApp) {
+            return Removal.VERIFIED_ABSENT;
+        }
+        if (!beforeDispatch.getAsBoolean()) return Removal.CANCELLED;
+        app.deleteInstallation(Long.parseLong(resource.resourceId()));
+        // GitHub returns 202. It has accepted work, not supplied a terminal removal receipt.
+        return Removal.AWAITING_CONFIRMATION;
+    }
+}

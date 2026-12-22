@@ -1,22 +1,27 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback;
 
+import de.tum.cit.aet.hephaestus.connections.api.AppInstallations;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
+import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
+import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubRestApi;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues.Held;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues.Refused;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues.Unknown;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ScmApiVersion;
 import java.net.URI;
 import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
@@ -40,17 +45,23 @@ final class GitHubProductFeedbackApi {
 
     private static final Pattern NEXT_LINK = Pattern.compile("<([^>]+)>;\\s*rel=\"next\"");
 
-    private final GitHubAppTokenService tokens;
+    private final InstallationTokenProvider tokens;
+    private final InstallationSuspensionTracker suspensions;
+    private final AppInstallations installations;
     private final OutboundEgressGuard egress;
     private final RestClient api;
     private final URI apiBase;
 
     GitHubProductFeedbackApi(
-            GitHubAppTokenService tokens,
+            InstallationTokenProvider tokens,
+            InstallationSuspensionTracker suspensions,
+            AppInstallations installations,
             OutboundEgressGuard egress,
             RestClient.Builder restClients,
             String apiBaseUrl) {
         this.tokens = tokens;
+        this.suspensions = suspensions;
+        this.installations = installations;
         this.egress = egress;
         this.apiBase = URI.create(apiBaseUrl);
         this.api = restClients
@@ -60,16 +71,37 @@ final class GitHubProductFeedbackApi {
                                 .withRedirects(HttpRedirects.DONT_FOLLOW)))
                 .baseUrl(apiBaseUrl)
                 .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
-                .defaultHeaders(ScmApiVersion::applyToGitHub)
+                .defaultHeaders(GitHubRestApi::setVersion)
                 .build();
     }
 
-    String appJwt() {
+    String appLogin() {
+        return ask(installations::appLogin);
+    }
+
+    List<Long> installationIds() {
+        return ask(installations::ids);
+    }
+
+    Optional<Long> installationOfRepository(String fullName) {
+        return ask(() -> installations.ofRepository(fullName));
+    }
+
+    private static <T> T ask(Supplier<T> question) {
         try {
-            return tokens.generateAppJWT();
+            return question.get();
         } catch (RuntimeException failure) {
-            throw new Unknown("GitHub App authentication is unavailable.", failure);
+            throw providerFailure(failure, "GitHub gave no complete answer about the App.");
         }
+    }
+
+    private static RuntimeException providerFailure(RuntimeException failure, String withoutAnswer) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof WebClientResponseException response) {
+                return httpFailure(response.getStatusCode().value(), response.getHeaders(), failure);
+            }
+        }
+        return new Unknown(withoutAnswer, failure);
     }
 
     /** Silent Mode holds every write before it reaches GitHub; the caller waits without spending an attempt. */
@@ -78,17 +110,13 @@ final class GitHubProductFeedbackApi {
     }
 
     Optional<String> reachableInstallationToken(long installationId) {
-        if (tokens.isInstallationMarkedSuspended(installationId)) return Optional.empty();
+        if (suspensions.isInstallationMarkedSuspended(installationId)) return Optional.empty();
         try {
-            return Optional.of(tokens.getInstallationToken(installationId));
+            return Optional.of(tokens.installationToken(installationId));
+        } catch (InstallationNotFoundException failure) {
+            return Optional.empty();
         } catch (RuntimeException failure) {
-            for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
-                if (cause instanceof WebClientResponseException response) {
-                    if (response.getStatusCode().value() == 404) return Optional.empty();
-                    throw httpFailure(response.getStatusCode().value(), response.getHeaders(), failure);
-                }
-            }
-            throw new Unknown("GitHub installation authentication is unavailable.", failure);
+            throw providerFailure(failure, "GitHub installation authentication is unavailable.");
         }
     }
 

@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
@@ -53,7 +54,9 @@ class WorkspaceActivationServiceTest extends BaseUnitTest {
     void setUp() {
         when(gitHubTrigger.kind()).thenReturn(IntegrationKind.GITHUB);
         when(gitLabTrigger.kind()).thenReturn(IntegrationKind.GITLAB);
-        when(workspaceScopeFilter.isWorkspaceAllowed(any(Workspace.class))).thenReturn(true);
+        lenient()
+                .when(workspaceScopeFilter.isWorkspaceAllowed(any(Workspace.class)))
+                .thenReturn(true);
         // Runs each activation on the calling thread, so the assertions see its effects.
         service = activationService(true, new TaskExecutorAdapter(Runnable::run));
     }
@@ -101,7 +104,7 @@ class WorkspaceActivationServiceTest extends BaseUnitTest {
         gitLab(9);
         gitHubApp(12);
 
-        service.activateAllWorkspaces();
+        service.activateWorkspaces(Set.of(5L, 9L, 12L));
 
         verify(gitLabTrigger).syncOnStartup(9, true);
         verify(gitHubTrigger).syncOnStartup(12, true);
@@ -114,10 +117,32 @@ class WorkspaceActivationServiceTest extends BaseUnitTest {
         when(sourceConnection.syncCredential(7)).thenReturn(new SyncCredential.Missing(IntegrationKind.GITHUB));
         gitHubApp(12);
 
-        service.activateAllWorkspaces();
+        service.activateWorkspaces(Set.of(7L, 12L));
 
         verify(gitHubTrigger).syncOnStartup(12, true);
         verify(gitHubTrigger, never()).syncOnStartup(eq(7L), anyBoolean());
+    }
+
+    /** A connection that the server start makes begins its own first sync. */
+    @Test
+    void shouldNotStartAWorkspaceThatWasNotConnectedBeforeTheProvisioning() {
+        when(workspaceRepository.findAllByKind(WorkspaceKind.TEAM)).thenReturn(List.of(workspace(9), workspace(12)));
+        gitHubApp(12);
+
+        service.activateWorkspaces(Set.of(12L));
+
+        verify(gitHubTrigger).syncOnStartup(12, true);
+        verify(gitLabTrigger, never()).syncOnStartup(anyLong(), anyBoolean());
+        verify(sourceConnection, never()).syncCredential(9);
+    }
+
+    @Test
+    void shouldFindOnlyTheWorkspacesWithAnActiveSourceConnection() {
+        when(workspaceRepository.findAllByKind(WorkspaceKind.TEAM)).thenReturn(List.of(workspace(9), workspace(12)));
+        when(sourceConnection.activeKind(9)).thenReturn(Optional.empty());
+        when(sourceConnection.activeKind(12)).thenReturn(Optional.of(IntegrationKind.GITHUB));
+
+        assertThat(service.connectedWorkspaces()).containsExactly(12L);
     }
 
     @Test
@@ -126,7 +151,7 @@ class WorkspaceActivationServiceTest extends BaseUnitTest {
         when(workspaceRepository.findAllByKind(WorkspaceKind.TEAM)).thenReturn(List.of(workspace(12)));
         gitHubApp(12);
 
-        service.activateAllWorkspaces();
+        service.activateWorkspaces(Set.of(12L));
 
         verify(gitHubTrigger).syncOnStartup(12, false);
         verify(gitHubTrigger, never()).syncAllRepositories(anyLong());
@@ -151,7 +176,7 @@ class WorkspaceActivationServiceTest extends BaseUnitTest {
                     .when(gitHubTrigger)
                     .syncOnStartup(12, true);
 
-            service.activateAllWorkspaces();
+            service.activateWorkspaces(Set.of(9L, 12L));
 
             assertThat(gitHubStarted.await(5, TimeUnit.SECONDS)).isTrue();
             verify(gitLabTrigger, timeout(5_000)).syncOnStartup(9, true);

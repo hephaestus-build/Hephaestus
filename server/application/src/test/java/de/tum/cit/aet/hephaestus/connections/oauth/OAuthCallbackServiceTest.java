@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.connections.oauth;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -14,7 +16,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.OAuthExchangeRepair;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -89,6 +90,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
         when(slack.kind()).thenReturn(IntegrationKind.SLACK);
+        when(slack.complete(anyLong(), any(), any())).thenCallRealMethod();
         service = new OAuthCallbackService(
                 connectionRepository,
                 connectionLifecycle,
@@ -129,11 +131,9 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
         // The copy fence comes before the connection row that the completion locks (ProviderSyncLocks).
         var order = inOrder(namespaces, slack, registrations, connectionLifecycle);
         order.verify(namespaces).holdBeforeConnection();
-        var target = new IntegrationRef(IntegrationKind.SLACK, 42L, "T123");
-        order.verify(slack).holdForCompletion(target);
+        order.verify(slack).complete(eq(42L), eq(completed), any());
         order.verify(registrations).prepareCredentialCompletion(any(), any(), any(), any());
         order.verify(connectionLifecycle).connect(unconnected, completed, 42L);
-        order.verify(slack).afterCompletion(target);
     }
 
     @Test

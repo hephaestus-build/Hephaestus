@@ -297,7 +297,14 @@ public class WorkspaceRepositoryMonitorService {
                     workspaceId);
             return Optional.empty();
         }
-        installations.fenceActiveInstallation(workspaceId, installationId);
+        // The workspace may only have used this installation before, and another one may own its monitors now.
+        if (installations.fenceActiveInstallation(workspaceId, installationId).isEmpty()) {
+            log.info(
+                    "Skipped repository removal: reason=installationNotConnected, installationId={}, workspaceId={}",
+                    installationId,
+                    workspaceId);
+            return Optional.empty();
+        }
         var monitorOpt = monitors.monitorOf(workspaceId, expectedNativeId);
         if (monitorOpt.isEmpty()) {
             log.debug("Skipped repository removal: reason=notMonitored, workspaceId={}", workspaceId);

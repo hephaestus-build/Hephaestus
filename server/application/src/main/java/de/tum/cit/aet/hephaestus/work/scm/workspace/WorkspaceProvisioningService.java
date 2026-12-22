@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.GITHUB_API_BASE_URL;
-
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccountRefusedException;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -11,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
 import de.tum.cit.aet.hephaestus.connections.provider.RepositoryIdentityLookup.RepositoryIdentity;
 import de.tum.cit.aet.hephaestus.connections.provider.SelectedRepositoryVerifier;
+import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubRestApi;
 import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
@@ -18,7 +17,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubAuthenticatedUserDTO;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ScmApiVersion;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabTokenUserResponse;
 import de.tum.cit.aet.hephaestus.work.spi.BootstrapRepositoryLookup;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -134,9 +132,9 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
         this.providerAvailability = map;
         this.webClient = webClients
                 .clientConnector(WebClientConnectors.systemDns())
-                .baseUrl(GITHUB_API_BASE_URL)
+                .baseUrl(GitHubRestApi.BASE_URL)
                 .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
-                .defaultHeaders(ScmApiVersion::applyToGitHub)
+                .defaultHeaders(GitHubRestApi::setVersion)
                 .build();
     }
 

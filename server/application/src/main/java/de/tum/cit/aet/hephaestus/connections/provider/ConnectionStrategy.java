@@ -6,11 +6,14 @@ import de.tum.cit.aet.hephaestus.connections.api.Capability;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.SignedState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.InstallationData;
+import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import java.net.URI;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -38,14 +41,15 @@ public interface ConnectionStrategy extends CapabilityImplementation {
     ConnectFinalization finalizeConnect(IntegrationRef ref, Map<String, String> callbackParams);
 
     /**
-     * Holds the provider instance of a verified callback, so that the provider's own event on it waits for the result.
-     * Joins the transaction that completes the connection, after the copy fence and before any workspace or connection
-     * row.
+     * Stores the connection of a verified callback, in the transaction that completes it. The caller holds the copy
+     * fence and no workspace or connection row. An adapter whose provider also reports the instance takes its locks and
+     * writes its own records around {@code connection}.
+     *
+     * @param connection stores and activates the connection
      */
-    default void holdForCompletion(IntegrationRef target) {}
-
-    /** Updates the adapter's own records in the same transaction, after the connection is active. */
-    default void afterCompletion(IntegrationRef target) {}
+    default <T> T complete(long workspaceId, ConnectFinalization.Completed verified, Supplier<T> connection) {
+        return connection.get();
+    }
 
     /**
      * Where a callback carrying no state goes when it is the provider ending a flow started on its own site rather
@@ -109,8 +113,18 @@ public interface ConnectionStrategy extends CapabilityImplementation {
                 @Nullable CredentialBundle credentials,
                 @Nullable String displayName,
                 @Nullable ConnectionConfig config,
-                @Nullable UUID exchangeAttemptId)
+                @Nullable UUID exchangeAttemptId,
+                @Nullable VerifiedInstallation installation)
                 implements ConnectFinalization {
+            public Completed(
+                    String instanceKey,
+                    @Nullable CredentialBundle credentials,
+                    @Nullable String displayName,
+                    @Nullable ConnectionConfig config,
+                    @Nullable UUID exchangeAttemptId) {
+                this(instanceKey, credentials, displayName, config, exchangeAttemptId, null);
+            }
+
             public Completed(
                     String instanceKey,
                     @Nullable CredentialBundle credentials,
@@ -124,15 +138,22 @@ public interface ConnectionStrategy extends CapabilityImplementation {
                 this(instanceKey, credentials, displayName, null);
             }
 
-            /** An installation of the GitHub App {@code appId} on the account {@code login}. It has no credential. */
-            public static Completed ofGitHubInstallation(long installationId, long appId, String login) {
+            /** An installation of the GitHub App {@code appId}. It has no credential. */
+            public static Completed ofGitHubInstallation(long appId, VerifiedInstallation installation) {
+                InstallationData data = installation.data();
                 return new Completed(
-                        Long.toString(installationId),
+                        Long.toString(data.installationId()),
                         null,
-                        login,
-                        new ConnectionConfig.GitHubAppConfig(installationId, appId, login, null, Set.of()));
+                        data.accountLogin(),
+                        new ConnectionConfig.GitHubAppConfig(
+                                data.installationId(), appId, data.accountLogin(), null, Set.of()),
+                        null,
+                        installation);
             }
         }
+
+        /** An installation as the provider described it to the app itself, not to the person. */
+        record VerifiedInstallation(InstallationData data, RepositorySelection repositorySelection) {}
 
         record Failed(String reason) implements ConnectFinalization {}
     }

@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.architecture.conditions.WorkspaceQueryParameter
 import de.tum.cit.aet.hephaestus.connections.connection.PatWorkspaceRegistryController;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthCallbackController;
 import de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookController;
+import de.tum.cit.aet.hephaestus.connections.scm.github.installation.adoption.GitHubInstallationClaimController;
 import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabConnectionWebhookController;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookController;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationPreferencesController;
@@ -46,7 +47,6 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxController;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkAcrossWorkspacesController;
 import de.tum.cit.aet.hephaestus.work.activity.overview.PublicActivityController;
-import de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationClaimController;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabPreflightController;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRegistryController;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;

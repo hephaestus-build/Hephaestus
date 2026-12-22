@@ -15,7 +15,7 @@ import org.jspecify.annotations.Nullable;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record GitHubInstallationRepositoriesEventDTO(
         @JsonProperty("action") String action,
-        @JsonProperty("installation") GitHubInstallationEventDTO.@Nullable GitHubInstallationDTO installation,
+        @JsonProperty("installation") @Nullable GitHubInstallationRefDTO installation,
         @JsonProperty("repositories_added") @Nullable List<GitHubRepositoryRefDTO> repositoriesAdded,
         @JsonProperty("repositories_removed") @Nullable List<GitHubRepositoryRefDTO> repositoriesRemoved,
         @JsonProperty("sender") @Nullable GitHubUserDTO sender)
@@ -29,4 +29,9 @@ public record GitHubInstallationRepositoriesEventDTO(
     public @Nullable GitHubRepositoryRefDTO repository() {
         return null; // This event covers multiple repositories
     }
+
+    /** The installation whose repositories changed. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record GitHubInstallationRefDTO(
+            @JsonProperty("id") Long id) {}
 }

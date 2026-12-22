@@ -4,11 +4,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.ScopedRateLimitTracker;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.backfill.GitHubHistoricalBackfillService.BackfillProgress;
-import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubInstallationSuspensionTracker;
 import de.tum.cit.aet.hephaestus.work.scm.sync.status.ScmBackfillRollup;
 import de.tum.cit.aet.hephaestus.work.scm.sync.status.ScmResourceCountReader;
 import de.tum.cit.aet.hephaestus.work.scm.sync.status.ScmResourceCountReader.ScmResourceCounts;
@@ -40,7 +40,7 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
 
     private final ConnectionSources sources;
     private final ScopedRateLimitTracker rateLimitTracker;
-    private final GitHubInstallationSuspensionTracker suspensionTracker;
+    private final InstallationSuspensionTracker suspensionTracker;
     private final SyncSchedulerProperties syncSchedulerProperties;
     private final WorkspaceRepositoryMonitors monitors;
     private final RepositoryRepository repositoryRepository;
@@ -50,7 +50,7 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
     public GitHubConnectionSyncStateProvider(
             ConnectionSources sources,
             ScopedRateLimitTracker rateLimitTracker,
-            GitHubInstallationSuspensionTracker suspensionTracker,
+            InstallationSuspensionTracker suspensionTracker,
             SyncSchedulerProperties syncSchedulerProperties,
             WorkspaceRepositoryMonitors monitors,
             RepositoryRepository repositoryRepository,

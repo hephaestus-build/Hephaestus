@@ -17,22 +17,29 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization.VerifiedInstallation;
+import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.AccountType;
+import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppTokenService;
+import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppUserAuthorizationClient;
+import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppUserAuthorizationClient.UserInstallation;
+import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubProperties;
+import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubUserAuthorizationException;
+import de.tum.cit.aet.hephaestus.connections.scm.github.installation.GitHubInstallationBinding;
+import de.tum.cit.aet.hephaestus.connections.scm.github.installation.adoption.GitHubInstallationReader;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.github.GitHubProperties;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppUserAuthorizationClient;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppUserAuthorizationClient.UserInstallation;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubUserAuthorizationException;
-import de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationReconnection;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser;
+import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import java.net.URI;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 class GitHubConnectionStrategyTest extends BaseUnitTest {
 
@@ -55,7 +62,10 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
     private ScmWorkspaceContentEraser contentEraser;
 
     @Mock
-    private GitHubInstallationReconnection reconnection;
+    private GitHubInstallationReader installations;
+
+    @Mock
+    private GitHubInstallationBinding binding;
 
     private GitHubConnectionStrategy strategy() {
         return strategy(INSTALL_URL);
@@ -71,18 +81,20 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
                 oauthStates,
                 userAuthorization,
                 contentEraser,
-                reconnection);
+                installations,
+                binding);
     }
 
     @Test
-    void shouldHoldAndRecordTheVerifiedInstallationWhenTheConnectionCompletes() {
-        var target = new IntegrationRef(IntegrationKind.GITHUB, 7L, "4242");
+    void shouldBindTheVerifiedInstallationWhenTheConnectionCompletes() {
+        var verified = new VerifiedInstallation(
+                live(77L, "acme", AccountType.ORGANIZATION).data(), RepositorySelection.ALL);
+        Supplier<String> connection = () -> "stored";
+        when(binding.connect(verified, 7L, connection)).thenReturn("bound");
 
-        strategy().holdForCompletion(target);
-        verify(reconnection).hold(4242L);
-
-        strategy().afterCompletion(target);
-        verify(reconnection).connected(4242L, 7L);
+        assertThat(strategy()
+                        .complete(7L, ConnectFinalization.Completed.ofGitHubInstallation(123L, verified), connection))
+                .isEqualTo("bound");
     }
 
     @Test
@@ -131,6 +143,8 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
     void shouldConnectAnOrganizationInstallationWhenTheAuthorizingPersonOwnsTheOrganization() {
         givenAccessible(organizationInstallation(4242L, "acme"));
         when(userAuthorization.ownsOrganization("user-token", "acme")).thenReturn(true);
+        var live = live(77L, "acme", AccountType.ORGANIZATION);
+        when(installations.read(4242L)).thenReturn(live);
 
         ConnectFinalization result = strategy().finalizeConnect(REF, installCallback("4242"));
 
@@ -139,13 +153,38 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
                         "4242",
                         null,
                         "acme",
-                        new ConnectionConfig.GitHubAppConfig(4242L, 123L, "acme", null, Set.of())));
+                        new ConnectionConfig.GitHubAppConfig(4242L, 123L, "acme", null, Set.of()),
+                        null,
+                        new VerifiedInstallation(live.data(), RepositorySelection.ALL)));
+    }
+
+    @Test
+    void shouldRefuseAnInstallationThatMovedToAnotherAccountAfterThePersonProvedTheirs() {
+        givenAccessible(organizationInstallation(4242L, "acme"));
+        when(userAuthorization.ownsOrganization("user-token", "acme")).thenReturn(true);
+        when(installations.read(4242L)).thenReturn(live(78L, "acme", AccountType.ORGANIZATION));
+
+        assertThat(strategy().finalizeConnect(REF, installCallback("4242")))
+                .isEqualTo(new ConnectFinalization.Failed(
+                        "GitHub could not confirm your access to this installation. Connect GitHub again."));
+    }
+
+    @Test
+    void shouldGiveTheReasonWhenGitHubSuspendedTheInstallation() {
+        givenAccessible(organizationInstallation(4242L, "acme"));
+        when(userAuthorization.ownsOrganization("user-token", "acme")).thenReturn(true);
+        when(installations.read(4242L))
+                .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT, "This installation is suspended."));
+
+        assertThat(strategy().finalizeConnect(REF, installCallback("4242")))
+                .isEqualTo(new ConnectFinalization.Failed("This installation is suspended."));
     }
 
     @Test
     void shouldConnectAPersonalInstallationWhenItIsTheAuthorizingPersonsAccount() {
         givenAccessible(new UserInstallation(4242L, "User", new UserInstallation.Account(31L, "octocat")));
         when(userAuthorization.userId("user-token")).thenReturn(31L);
+        when(installations.read(4242L)).thenReturn(live(31L, "octocat", AccountType.USER));
 
         ConnectFinalization result = strategy().finalizeConnect(REF, installCallback("4242"));
 
@@ -264,6 +303,10 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
         when(userAuthorization.exchangeCode("code-1")).thenReturn("user-token");
         when(userAuthorization.findAccessibleInstallation("user-token", installation.id()))
                 .thenReturn(Optional.of(installation));
+    }
+
+    private static GitHubInstallationReader.Installation live(long accountId, String login, AccountType kind) {
+        return new GitHubInstallationReader.Installation(4242L, accountId, login, kind, null, RepositorySelection.ALL);
     }
 
     private static UserInstallation organizationInstallation(long id, String login) {

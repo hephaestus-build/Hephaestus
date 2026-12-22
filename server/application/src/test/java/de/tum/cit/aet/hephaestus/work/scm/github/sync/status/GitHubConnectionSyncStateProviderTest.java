@@ -12,12 +12,12 @@ import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.connection.GitHubSource;
+import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.ScopedRateLimitTracker;
-import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubInstallationSuspensionTracker;
 import de.tum.cit.aet.hephaestus.work.scm.sync.status.ScmResourceCountReader;
 import de.tum.cit.aet.hephaestus.work.scm.sync.status.ScmResourceCountReader.ScmResourceCounts;
 import de.tum.cit.aet.hephaestus.work.spi.BackfillSummary;
@@ -64,7 +64,7 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
     private ScopedRateLimitTracker rateLimitTracker;
 
     @Mock
-    private GitHubInstallationSuspensionTracker suspensionTracker;
+    private InstallationSuspensionTracker suspensionTracker;
 
     @Mock
     private WorkspaceRepositoryMonitors monitors;

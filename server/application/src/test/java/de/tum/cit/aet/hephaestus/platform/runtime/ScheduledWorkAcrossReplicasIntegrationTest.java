@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.Application;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateNonceCleanupJob;
 import de.tum.cit.aet.hephaestus.connections.oauth.OAuthStateNonceStore;
+import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubWebhookRedelivery;
 import de.tum.cit.aet.hephaestus.reviews.handler.AgentHandlerTestDoubles;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -14,7 +15,6 @@ import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryEnumerator
 import de.tum.cit.aet.hephaestus.testconfig.TestAsyncConfiguration;
 import de.tum.cit.aet.hephaestus.testconfig.TestSecurityConfig;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubWebhookRedelivery;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.sql.Timestamp;
 import java.time.Duration;

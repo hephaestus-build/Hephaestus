@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.AbstractIntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
-import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -17,6 +16,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservatio
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryRefDTO;
+import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubWorkspaceProvisioningAdapter;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import java.time.Instant;
 import java.util.List;
@@ -53,14 +53,14 @@ public class GitHubRepositoryMessageHandler extends AbstractIntegrationMessageHa
 
     private static final String GITHUB_SERVER_URL = "https://github.com";
 
-    private final ProvisioningListener provisioningListener;
+    private final GitHubWorkspaceProvisioningAdapter provisioning;
     private final RepositoryRepository repositoryRepository;
     private final RepositoryObservationStore observations;
     private final IdentityProviderLookup identityProviders;
     private final SyncTargetProvider syncTargetProvider;
 
     GitHubRepositoryMessageHandler(
-            ProvisioningListener provisioningListener,
+            GitHubWorkspaceProvisioningAdapter provisioning,
             RepositoryRepository repositoryRepository,
             RepositoryObservationStore observations,
             IdentityProviderLookup identityProviders,
@@ -78,7 +78,7 @@ public class GitHubRepositoryMessageHandler extends AbstractIntegrationMessageHa
                 GitHubRepositoryEventDTO.class,
                 deserializer,
                 transactionTemplate);
-        this.provisioningListener = provisioningListener;
+        this.provisioning = provisioning;
         this.repositoryRepository = repositoryRepository;
         this.observations = observations;
         this.identityProviders = identityProviders;
@@ -139,7 +139,7 @@ public class GitHubRepositoryMessageHandler extends AbstractIntegrationMessageHa
     }
 
     /**
-     * Cleans up local state on repository deletion, via the ProvisioningListener SPI, preventing
+     * Cleans up local state on repository deletion, preventing
      * future sync attempts from failing with NOT_FOUND errors.
      */
     private void handleRepositoryDeleted(
@@ -161,9 +161,9 @@ public class GitHubRepositoryMessageHandler extends AbstractIntegrationMessageHa
         // one, so the row stops showing it public, which narrows every workspace's monitor in the same write.
         handlePrivatized(event.repository() == null ? null : event.repository().id(), fullName, arrivedAt);
 
-        provisioningListener.onRepositoriesRemoved(
+        provisioning.onRepositoriesRemoved(
                 installationId,
-                List.of(new ProvisioningListener.RepositoryRemoval(
+                List.of(new GitHubWorkspaceProvisioningAdapter.RepositoryRemoval(
                         event.repository() == null ? null : event.repository().id(), fullName)));
 
         log.info("Completed repository deletion cleanup: repoName={}, installationId={}", safeFullName, installationId);

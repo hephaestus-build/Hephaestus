@@ -14,13 +14,6 @@ public final class GitHubSyncConstants {
         // Utility class - prevent instantiation
     }
 
-    // API Configuration
-
-    /**
-     * GitHub REST API base URL.
-     */
-    public static final String GITHUB_API_BASE_URL = "https://api.github.com";
-
     // Pagination
 
     /**

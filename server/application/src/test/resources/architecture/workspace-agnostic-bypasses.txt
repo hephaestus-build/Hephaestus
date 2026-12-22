@@ -390,6 +390,11 @@ de.tum.cit.aet.hephaestus.work.sync.SyncJobService.refreshLeases()
 de.tum.cit.aet.hephaestus.work.sync.SyncJobZombieSweeper
 de.tum.cit.aet.hephaestus.work.sync.push.SyncEventHub.sendHeartbeats()
 de.tum.cit.aet.hephaestus.connections.outline.OutlineRateLimitTracker
+de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppSubscriptionMonitor.check()
+de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubWebhookRedelivery
+de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubWebhookRedeliveryPositionRepository
+de.tum.cit.aet.hephaestus.connections.scm.github.installation.adoption.GitHubInstallationAdoptionService
+de.tum.cit.aet.hephaestus.connections.scm.github.installation.adoption.GitHubInstallationRequestRepository
 de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository.findPersonSourceIds(long, java.lang.String, java.lang.String)
 de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookRegistrar.healRoutes()
 de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler.catchUp()
@@ -508,13 +513,8 @@ de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipReposito
 de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository.findDistinctUserIdsOfTeams(java.lang.String, java.lang.Long)
 de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitMirrorRetention
 de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackThreadStateRepository.find(long, java.lang.Long)
-de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppSubscriptionMonitor.check()
-de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubWebhookRedelivery
-de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubWebhookRedeliveryPositionRepository
 de.tum.cit.aet.hephaestus.work.scm.github.common.ScopedRateLimitTracker
 de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationRepositoryEnumerationService
-de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationAdoptionService
-de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationRequestRepository
 de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubClosedWorkspaceErasure
 de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker
 de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabPreflightService

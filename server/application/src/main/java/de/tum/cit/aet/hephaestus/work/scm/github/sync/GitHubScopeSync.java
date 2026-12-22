@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.sync;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.github.check.GitHubHeadCheckRunsReread;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.RateLimitTracker;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuedependency.GitHubIssueDependencySyncService;

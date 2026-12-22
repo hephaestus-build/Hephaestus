@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThread;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -164,7 +163,7 @@ class ScmWorkspaceErasureIntegrationTest extends BaseIntegrationTest {
         if (purge) workspaceLifecycleService.purgeWorkspace(tenantA.getWorkspaceSlug());
         else
             provisioningAdapter.onRepositoriesRemoved(
-                    5001L, List.of(new ProvisioningListener.RepositoryRemoval(9001L, SHARED_REPO)));
+                    5001L, List.of(new GitHubWorkspaceProvisioningAdapter.RepositoryRemoval(9001L, SHARED_REPO)));
 
         if (!purge) {
             assertThat(jdbcTemplate.queryForList(

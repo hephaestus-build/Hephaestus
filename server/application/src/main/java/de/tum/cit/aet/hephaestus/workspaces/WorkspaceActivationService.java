@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -62,15 +63,25 @@ public class WorkspaceActivationService {
         this.monitoringExecutor = monitoringExecutor;
     }
 
+    /** The team workspaces that have an active source connection now. */
+    public Set<Long> connectedWorkspaces() {
+        return workspaceRepository.findAllByKind(WorkspaceKind.TEAM).stream()
+                .map(Workspace::getId)
+                .filter(id -> sourceConnection.activeKind(id).isPresent())
+                .collect(Collectors.toSet());
+    }
+
     /**
-     * Prepare every workspace and start monitoring/sync routines for those that are ready.
+     * Prepare the given workspaces and start monitoring/sync routines for those that are ready.
      * Runs after provisioning so the workspace catalog is populated; the installation
      * consumer is already running by then (it only needs workspaces to exist, not the full sync).
      */
-    public void activateAllWorkspaces() {
-        List<Workspace> workspaces = workspaceRepository.findAllByKind(WorkspaceKind.TEAM);
+    public void activateWorkspaces(Set<Long> workspaceIds) {
+        List<Workspace> workspaces = workspaceRepository.findAllByKind(WorkspaceKind.TEAM).stream()
+                .filter(workspace -> workspaceIds.contains(workspace.getId()))
+                .toList();
         if (workspaces.isEmpty()) {
-            log.info("No workspaces found on startup; waiting for GitHub App backfill or manual provisioning.");
+            log.info("No connected workspaces found on startup; a new connection starts its own sync.");
             return;
         }
 

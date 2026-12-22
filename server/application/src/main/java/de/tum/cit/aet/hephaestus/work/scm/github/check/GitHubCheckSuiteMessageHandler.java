@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.check;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.connections.inbox.AbstractIntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
@@ -12,7 +13,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRunsRecord
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.github.GitHubProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.check.dto.GitHubCheckSuiteEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.ProcessingContextFactory;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.GitHubPullRequestSyncService;
@@ -36,7 +36,7 @@ public class GitHubCheckSuiteMessageHandler extends AbstractIntegrationMessageHa
     private final GitHubCommitCheckRuns checkRuns;
     private final HeadCheckRunsRecorder checkRunsRecorder;
     private final TransactionTemplate transactionTemplate;
-    private final GitHubProperties gitHubProperties;
+    private final InstallationTokenProvider tokenProvider;
 
     GitHubCheckSuiteMessageHandler(
             ProcessingContextFactory contextFactory,
@@ -45,7 +45,7 @@ public class GitHubCheckSuiteMessageHandler extends AbstractIntegrationMessageHa
             PullRequestRepository pullRequestRepository,
             GitHubCommitCheckRuns checkRuns,
             HeadCheckRunsRecorder checkRunsRecorder,
-            GitHubProperties gitHubProperties,
+            InstallationTokenProvider tokenProvider,
             EventPayloadDeserializer deserializer,
             TransactionTemplate transactionTemplate) {
         super(
@@ -61,7 +61,7 @@ public class GitHubCheckSuiteMessageHandler extends AbstractIntegrationMessageHa
         this.checkRuns = checkRuns;
         this.checkRunsRecorder = checkRunsRecorder;
         this.transactionTemplate = transactionTemplate;
-        this.gitHubProperties = gitHubProperties;
+        this.tokenProvider = tokenProvider;
     }
 
     /**
@@ -105,7 +105,7 @@ public class GitHubCheckSuiteMessageHandler extends AbstractIntegrationMessageHa
         // Hephaestus's own check run follows the review; it says nothing about the work.
         var app = suite.app();
         Long appId = app == null ? null : app.id();
-        if (appId != null && appId == gitHubProperties.app().id()) {
+        if (appId != null && appId == tokenProvider.appId()) {
             log.debug("Skipped check_suite event: reason=ownApp, action={}", event.action());
             return null;
         }

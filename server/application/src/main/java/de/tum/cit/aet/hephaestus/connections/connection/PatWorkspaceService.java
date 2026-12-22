@@ -185,7 +185,7 @@ public class PatWorkspaceService {
             return created;
         }
         // kind == GITHUB → PAT-backed; App installations bypass this DTO entirely
-        // (they arrive via GitHubInstallationProvisioning.createOrUpdateFromInstallation).
+        // (they arrive via GitHubInstallationBinding).
         // The DTO validator rejects any other kind.
         String serverUrl = request.serverUrl() != null && !request.serverUrl().isBlank()
                 ? request.serverUrl().trim()

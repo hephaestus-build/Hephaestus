@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -24,7 +25,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestReposito
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.github.GitHubProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.check.dto.GitHubCheckSuiteEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.check.dto.GitHubStatusEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.ProcessingContextFactory;
@@ -97,7 +97,7 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
     private SharedEventRecorder events;
 
     @Autowired
-    private GitHubProperties gitHubProperties;
+    private InstallationTokenProvider tokenProvider;
 
     private IdentityProvider gitProvider;
     private Repository repository;
@@ -220,7 +220,7 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
                 pullRequestRepository,
                 checkRuns,
                 checkRunsRecorder,
-                gitHubProperties,
+                tokenProvider,
                 deserializer,
                 transactionTemplate);
         var skipped = (ObjectNode) objectMapper.readTree(
@@ -245,6 +245,8 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
     void shouldLeaveTheHeadAsItIsWhenHephaestusOwnSuiteEnds() throws Exception {
         PullRequest onHead = persistPullRequest(9, CHECKED_SHA);
         GitHubCommitCheckRuns checkRuns = mock(GitHubCommitCheckRuns.class);
+        var ownApp = mock(InstallationTokenProvider.class);
+        when(ownApp.appId()).thenReturn(4242L);
         var handler = new GitHubCheckSuiteMessageHandler(
                 contextFactory,
                 headCheckProcessor,
@@ -252,7 +254,7 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
                 pullRequestRepository,
                 checkRuns,
                 checkRunsRecorder,
-                new GitHubProperties(new GitHubProperties.App(4242, null, null, null, null, null)),
+                ownApp,
                 deserializer,
                 transactionTemplate);
         var own = (ObjectNode) objectMapper.readTree(

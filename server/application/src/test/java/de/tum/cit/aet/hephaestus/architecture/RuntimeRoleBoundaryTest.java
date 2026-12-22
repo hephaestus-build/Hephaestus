@@ -135,7 +135,7 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     "de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubWorkspaceProvisioningAdapter",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubInstallationReconciler",
+                    "de.tum.cit.aet.hephaestus.connections.scm.github.installation.GitHubInstallationReconciler",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackWorkspaceContentEraser",
@@ -153,7 +153,7 @@ class RuntimeRoleBoundaryTest extends HephaestusArchitectureTest {
                     "de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationRepositoriesMessageHandler",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
-                    "de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationMessageHandler",
+                    "de.tum.cit.aet.hephaestus.connections.scm.github.installation.GitHubInstallationMessageHandler",
                     RuntimeRole.SERVER_PROPERTY),
             Map.entry(
                     "de.tum.cit.aet.hephaestus.work.scm.github.repository.GitHubRepositoryMessageHandler",

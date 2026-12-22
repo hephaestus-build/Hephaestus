@@ -20,16 +20,12 @@ import org.springframework.stereotype.Component;
 class GitHubInstallationUsage {
     private final ConnectionQueries connections;
 
-    /** Whether the connection of the installation is active or can become active without a person. */
-    boolean bindsAutomatically(long workspaceId, long installationId) {
+    /** The connection of the installation, if it is active. One that ended waits for a person. */
+    Optional<Long> activeConnection(long workspaceId, long installationId) {
         return connections
                 .findReferenced(ref(workspaceId, installationId))
-                .filter(connection -> connection.state() != IntegrationState.UNINSTALLED)
-                .isPresent();
-    }
-
-    Optional<Long> activeConnection(long workspaceId) {
-        return connections.findActive(workspaceId, IntegrationKind.GITHUB).map(ConnectionSnapshot::id);
+                .filter(connection -> connection.state() == IntegrationState.ACTIVE)
+                .map(ConnectionSnapshot::id);
     }
 
     /**
@@ -39,7 +35,7 @@ class GitHubInstallationUsage {
     boolean appliesTo(long workspaceId, long installationId) {
         var rows = connections.findByWorkspaceId(workspaceId);
         return own(rows, installationId)
-                .filter(own -> own.state() != IntegrationState.UNINSTALLED)
+                .filter(own -> own.state() == IntegrationState.ACTIVE)
                 .filter(own -> rows.stream()
                         .filter(other -> other.id() != own.id())
                         .filter(other -> other.kind().family() == IntegrationFamily.SCM)

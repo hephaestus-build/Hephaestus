@@ -3,25 +3,25 @@ package de.tum.cit.aet.hephaestus.work.scm.github.lifecycle;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectWorkspace;
+import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
+import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.InstallationData;
+import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.OrganizationWorkspace;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
-import de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationAccountKind;
-import de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationRequests;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugService;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.util.Objects;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,11 +30,11 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Creates, links or adopts the workspace of a GitHub App installation, for {@code GitHubWorkspaceProvisioningAdapter}
- * webhook events, {@code GitHubInstallationReconciler} reconciliation and an instance admin's adoption. For a new
- * workspace that no admin adopted, it upserts the installation account, an organization or a user, and makes a
- * personal account the owner. It also links the organization and binds the installation's GitHub App connection. {@link GitHubInstallationLifecycle} owns the later uninstall, suspension,
- * repository-selection and rename changes.
+ * Answers which workspace has an organization, and creates or shapes the workspace of a GitHub App installation, for
+ * {@code GitHubWorkspaceProvisioningAdapter}. For a new workspace that no admin adopted, it upserts the installation
+ * account, an organization or a user, and makes a personal account the owner. Connections decides whether the
+ * installation gets a workspace, and binds it afterwards. {@link GitHubInstallationLifecycle} owns the later uninstall,
+ * suspension, repository-selection and rename changes.
  */
 @Component
 @ConditionalOnServerRole
@@ -45,255 +45,138 @@ public class GitHubInstallationProvisioning {
     private final WorkspaceRoots workspaces;
 
     private final WorkspaceLocks workspaceLocks;
+    private final WorkspaceProviderAccounts providerAccounts;
     private final UserRepository userRepository;
     private final ErasedScmPeople erased;
     private final IdentityProviderLookup identityProviders;
 
     private final WorkspaceSlugService workspaceSlugService;
     private final PeopleRegistry people;
-
-    private final GitHubAppTokenService gitHubAppTokenService;
     private final OrganizationService organizationService;
-    private final ConnectWorkspace connect;
-    private final GitHubInstallationRequests installationRequests;
-    private final PersonDataCopyFence copies;
 
     public GitHubInstallationProvisioning(
             WorkspaceRoots workspaces,
             WorkspaceLocks workspaceLocks,
+            WorkspaceProviderAccounts providerAccounts,
             UserRepository userRepository,
             ErasedScmPeople erased,
             IdentityProviderLookup identityProviders,
             WorkspaceSlugService workspaceSlugService,
             PeopleRegistry people,
-            GitHubAppTokenService gitHubAppTokenService,
-            OrganizationService organizationService,
-            ConnectWorkspace connect,
-            GitHubInstallationRequests installationRequests,
-            PersonDataCopyFence copies) {
+            OrganizationService organizationService) {
         this.workspaces = workspaces;
         this.workspaceLocks = workspaceLocks;
+        this.providerAccounts = providerAccounts;
         this.userRepository = userRepository;
         this.erased = erased;
         this.identityProviders = identityProviders;
         this.workspaceSlugService = workspaceSlugService;
         this.people = people;
-        this.gitHubAppTokenService = gitHubAppTokenService;
         this.organizationService = organizationService;
-        this.connect = connect;
-        this.installationRequests = installationRequests;
-        this.copies = copies;
     }
 
-    /**
-     * Creates or updates a workspace from a GitHub App installation with full account info.
-     *
-     * @param installationId      the GitHub App installation ID
-     * @param accountId           the GitHub account database ID
-     * @param accountLogin        the GitHub account login (organization or user)
-     * @param accountKind         the account kind (USER or ORGANIZATION)
-     * @param avatarUrl           the account's avatar URL
-     * @param repositorySelection the repository selection mode (ALL or SELECTED)
-     * @return the created or updated workspace, or null for an installation that starts no synchronization, such as one
-     *     that an admin disconnected. A workspace that runs on a stored token is returned unchanged
-     */
-    @Transactional
-    public @Nullable Workspace createOrUpdateFromInstallation(
-            long installationId,
-            @Nullable Long accountId,
-            @Nullable String accountLogin,
-            GitHubInstallationAccountKind accountKind,
-            @Nullable String avatarUrl,
-            @Nullable RepositorySelection repositorySelection) {
-        return createOrUpdateFromInstallationInternal(
-                installationId, accountId, accountLogin, accountKind, avatarUrl, repositorySelection, null);
-    }
-
-    /** The account that GitHub confirmed an installation is on. */
-    public record InstallationAccount(
-            long id,
-            String login,
-            GitHubInstallationAccountKind kind,
-            @Nullable String avatarUrl) {}
-
-    /**
-     * An instance admin adopts an installation that GitHub has just confirmed: it joins the workspace that the
-     * installation already has, or creates one with the admin as its owner.
-     *
-     * @return the workspace, or null if the installation cannot have one, such as a purged workspace's organization, or
-     *     if its workspace's connection waits for a person to connect it again
-     */
+    /** {@link ProvisioningListener#lockForOrganization}. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public @Nullable Workspace adoptInstallation(
-            long installationId,
-            InstallationAccount account,
-            RepositorySelection repositorySelection,
-            long adminAccountId) {
-        return createOrUpdateFromInstallationInternal(
-                installationId,
-                account.id(),
-                account.login(),
-                account.kind(),
-                account.avatarUrl(),
-                repositorySelection,
-                adminAccountId);
+    public Optional<OrganizationWorkspace> lockForOrganization(long accountId) {
+        return organizationService
+                .findId(accountId, githubProviderId())
+                .flatMap(workspaceLocks::lockForNewInstallation)
+                .map(workspace -> new OrganizationWorkspace(
+                        workspace.getId(), workspace.getStatus() == Workspace.WorkspaceStatus.PURGED));
     }
 
-    private @Nullable Workspace createOrUpdateFromInstallationInternal(
-            long installationId,
-            @Nullable Long accountId,
-            @Nullable String accountLogin,
-            GitHubInstallationAccountKind accountKind,
-            @Nullable String avatarUrl,
-            @Nullable RepositorySelection repositorySelection,
-            @Nullable Long adminAccountId) {
-        // Check suspension before any reactivation logic: replayed provider inbox "created" events
-        // must not reactivate a suspended workspace and re-trigger failed repository syncs.
-        if (gitHubAppTokenService.isInstallationMarkedSuspended(installationId)) {
-            log.info("Skipped workspace reactivation: reason=installationSuspended, installationId={}", installationId);
-            return null;
+    /** {@link ProvisioningListener#provision}. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<Long> provision(
+            InstallationData installation,
+            @Nullable RepositorySelection selection,
+            @Nullable Long existingId,
+            @Nullable Long ownerAccountId) {
+        Long workspaceId = existingId != null ? existingId : create(installation, ownerAccountId);
+        if (workspaceId == null) return Optional.empty();
+
+        String login = installation.accountLogin();
+        if (!isBlank(login)) {
+            workspaces.renameAccount(workspaceId, Objects.requireNonNull(login));
         }
-
-        // An erasure takes the copy fence and then the person's identity. The connection below takes the copy fence,
-        // and a personal account's owner takes their identity, so take the copy fence before either (#6190).
-        copies.holdForCapture();
-        boolean recordable = installationRequests.hold(installationId, accountId, accountKind);
-        Workspace workspace = workspaceLocks.lockByInstallation(installationId).orElse(null);
-        if (workspace != null && workspace.getStatus() == Workspace.WorkspaceStatus.PURGED) {
-            log.info("Skipped installation event for purged workspace: installationId={}", installationId);
-            return null;
-        }
-        if (workspace != null && installationRequests.awaitsPerson(workspace.getId(), installationId)) {
-            // A connection that ended before Hephaestus recorded bound installations gets its record here.
-            if (recordable) installationRequests.recordBound(installationId, accountId, accountKind, workspace.getId());
-            log.info("Skipped installation event: reason=awaitsPerson, installationId={}", installationId);
-            return null;
-        }
-
-        // A login is not unique and a personal account's workspace cannot prove its owner, so only an
-        // organization's immutable id finds the workspace that the installation joins.
-        if (workspace == null && accountKind == GitHubInstallationAccountKind.ORGANIZATION && accountId != null) {
-            Workspace existing = organizationService
-                    .findId(accountId, githubProviderId())
-                    .flatMap(workspaceLocks::lockForNewInstallation)
-                    .orElse(null);
-            if (existing != null && existing.getStatus() == Workspace.WorkspaceStatus.PURGED) {
-                log.info(
-                        "Skipped installation event for purged organization workspace: workspaceId={}, installationId={}",
-                        existing.getId(),
-                        installationId);
-                return null;
-            }
-
-            if (existing != null) {
-                if (connect.usesGitHubToken(existing.getId())) {
-                    log.info(
-                            "Skipped GitHub App installation linking, PAT workspace has stored token: workspaceId={}, installationId={}",
-                            existing.getId(),
-                            installationId);
-                    return existing;
-                }
-
-                log.info(
-                        "Linked existing workspace to installation: workspaceId={}, installationId={}",
-                        existing.getId(),
-                        installationId);
-                workspace = existing;
-            }
-        }
-
-        if (workspace == null) {
-            if (isBlank(accountLogin)) {
-                throw new IllegalArgumentException(
-                        "Cannot create workspace from installation " + installationId + " without accountLogin.");
-            }
-            String login = Objects.requireNonNull(accountLogin);
-
-            if (adminAccountId == null && installationRequests.isDecided(installationId)) {
-                // The installation had its one workspace, which is gone now, or an instance admin declined it.
-                log.info("Skipped workspace creation: reason=alreadyDecided, installationId={}", installationId);
-                return null;
-            }
-            if (adminAccountId == null
-                    && (installationRequests.requiresApproval()
-                            || installationRequests.belongsToDisconnectedWorkspace(accountId, accountKind))) {
-                installationRequests.recordPending(installationId, accountId, login, accountKind);
-                log.info("Installation awaits a person: installationId={}", installationId);
-                return null;
-            }
-
-            Long ownerAccountId;
-            if (adminAccountId != null) {
-                ownerAccountId = adminAccountId;
-            } else if (accountId != null && erased.erased(githubProviderId(), accountId)) {
-                // An erased person's installation gets its workspace, but no human owner and no mirror profile (#6185).
-                log.info(
-                        "Created workspace without a human owner: reason=erasedOwner, installationId={}",
-                        installationId);
-                ownerAccountId = null;
-            } else {
-                Long ownerUserId = syncGitHubUserForOwnership(installationId, accountId, login, accountKind, avatarUrl);
-                if (ownerUserId == null) {
-                    // Likely an old or deleted installation whose owner user can no longer be resolved.
-                    log.warn("Skipped workspace creation, cannot sync owner user: installationId={}", installationId);
-                    return null;
-                }
-                ownerAccountId = humanAccountOf(ownerUserId);
-            }
-
-            AccountType wsAccountType =
-                    accountKind == GitHubInstallationAccountKind.ORGANIZATION ? AccountType.ORG : AccountType.USER;
-
-            String availableSlug = workspaceSlugService.allocate(login, "install-" + installationId + "-" + login);
-
-            // Do NOT redirect the desired slug to the allocated slug: the desired slug may
-            // belong to another workspace, and redirecting would leak or hijack it. Callers
-            // must surface the allocated slug to the user instead.
-            workspace = createWorkspace(availableSlug, login, login, wsAccountType, ownerAccountId);
-            log.info(
-                    "Created workspace from installation: workspaceId={}, installationId={}, ownerAccountId={}",
-                    workspace.getId(),
-                    installationId,
-                    ownerAccountId);
-        }
-
-        long workspaceId = workspace.getId();
-        if (!isBlank(accountLogin)) {
-            workspaces.renameAccount(workspaceId, Objects.requireNonNull(accountLogin));
-        }
-
-        if (repositorySelection != null) {
-            workspaces.selectRepositories(workspaceId, repositorySelection);
+        if (selection != null) {
+            workspaces.selectRepositories(workspaceId, selection);
         }
 
         // Organization must exist before repositories are created so they get organization_id set.
-        if (accountKind == GitHubInstallationAccountKind.ORGANIZATION && accountId != null) {
-            Organization org = organizationService.upsertIdentity(
-                    accountId, Objects.requireNonNull(accountLogin), githubProviderId());
-            workspaces.linkOrganization(workspaceId, org.getId());
-            log.debug("Linked organization to workspace: orgId={}, workspaceId={}", org.getId(), workspaceId);
+        Long accountId = installation.accountId();
+        if (installation.accountType() == ProvisioningListener.AccountType.ORGANIZATION && accountId != null) {
+            Organization org =
+                    organizationService.upsertIdentity(accountId, Objects.requireNonNull(login), githubProviderId());
+            link(workspaceId, org.getId());
         }
-
-        connect.toInstallation(
-                workspaceId,
-                gitHubAppTokenService.getConfiguredAppId(),
-                installationId,
-                accountLogin,
-                "install-bind-" + installationId);
-        if (recordable) installationRequests.recordBound(installationId, accountId, accountKind, workspaceId);
-
-        return workspace;
+        return Optional.of(workspaceId);
     }
 
-    private Workspace createWorkspace(
-            String slug,
-            String displayName,
-            String accountLogin,
-            AccountType accountType,
-            @Nullable Long ownerAccountId) {
-        workspaceSlugService.validate(slug);
+    /** One workspace binds an organization. A person can connect another workspace, which then has none. */
+    private void link(long workspaceId, long organizationId) {
+        if (providerAccounts.organizationBound(organizationId)
+                && !providerAccounts.bindsOrganization(workspaceId, organizationId)) {
+            log.warn(
+                    "Organization already linked to another workspace: orgId={}, workspaceId={}",
+                    organizationId,
+                    workspaceId);
+            return;
+        }
+        workspaces.linkOrganization(workspaceId, organizationId);
+        log.debug("Linked organization to workspace: orgId={}, workspaceId={}", organizationId, workspaceId);
+    }
 
-        return workspaces.create(slug, displayName, accountLogin, accountType, ownerAccountId);
+    /** Stores the organization that GitHub reported, also for an installation without a workspace. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordOrganization(InstallationData installation) {
+        if (installation.accountType() != ProvisioningListener.AccountType.ORGANIZATION) return;
+        organizationService.upsertIdentity(
+                Objects.requireNonNull(installation.accountId()),
+                Objects.requireNonNull(installation.accountLogin()),
+                githubProviderId());
+    }
+
+    /** Creates the workspace, or returns null if no owner of it can be stored. */
+    private @Nullable Long create(InstallationData installation, @Nullable Long adminAccountId) {
+        long installationId = installation.installationId();
+        Long accountId = installation.accountId();
+        String login = Objects.requireNonNull(installation.accountLogin());
+
+        Long ownerAccountId;
+        if (adminAccountId != null) {
+            ownerAccountId = adminAccountId;
+        } else if (accountId != null && erased.erased(githubProviderId(), accountId)) {
+            // An erased person's installation gets its workspace, but no human owner and no mirror profile (#6185).
+            log.info("Created workspace without a human owner: reason=erasedOwner, installationId={}", installationId);
+            ownerAccountId = null;
+        } else {
+            Long ownerUserId = syncGitHubUserForOwnership(
+                    installationId, accountId, login, installation.accountType(), installation.avatarUrl());
+            if (ownerUserId == null) {
+                // Likely an old or deleted installation whose owner user can no longer be resolved.
+                log.warn("Skipped workspace creation, cannot sync owner user: installationId={}", installationId);
+                return null;
+            }
+            ownerAccountId = humanAccountOf(ownerUserId);
+        }
+
+        AccountType accountType = installation.accountType() == ProvisioningListener.AccountType.ORGANIZATION
+                ? AccountType.ORG
+                : AccountType.USER;
+        // The desired slug may belong to another workspace. A redirect from it to the allocated slug would leak or
+        // hijack that workspace, so there is none.
+        String slug = workspaceSlugService.allocate(login, "install-" + installationId + "-" + login);
+        workspaceSlugService.validate(slug);
+        long workspaceId = workspaces
+                .create(slug, login, login, accountType, ownerAccountId)
+                .getId();
+        log.info(
+                "Created workspace from installation: workspaceId={}, installationId={}, ownerAccountId={}",
+                workspaceId,
+                installationId,
+                ownerAccountId);
+        return workspaceId;
     }
 
     /**
@@ -325,13 +208,13 @@ public class GitHubInstallationProvisioning {
             long installationId,
             @Nullable Long accountId,
             String accountLogin,
-            GitHubInstallationAccountKind accountKind,
+            ProvisioningListener.AccountType accountKind,
             @Nullable String avatarUrl) {
         // Three-step upsert (lock, free conflicts, insert) avoids uk_user_login_lower
         // violations under concurrent installs.
         if (accountId != null) {
             String htmlUrl = "https://github.com/" + accountLogin;
-            String typeStr = accountKind == GitHubInstallationAccountKind.ORGANIZATION
+            String typeStr = accountKind == ProvisioningListener.AccountType.ORGANIZATION
                     ? User.Type.ORGANIZATION.name()
                     : User.Type.USER.name();
 

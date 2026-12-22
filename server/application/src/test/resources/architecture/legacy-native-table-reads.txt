@@ -86,7 +86,6 @@ work de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository reads identit
 delivery de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackThreadStateRepository reads item of work x2
 work de.tum.cit.aet.hephaestus.work.scm.privacy.InstallationAccountPersonDataStore reads identity_provider of accounts x1
 work de.tum.cit.aet.hephaestus.work.scm.privacy.InstallationAccountPersonDataStore reads workspace of workspaces x1
-work de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationRequestPersonDataCatalog reads identity_provider of accounts x1
 work de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreview.GitHubPullRequestReviewProcessor reads review of reviews x3
 work de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentProcessor reads review of reviews x3
 reviews de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository reads item of work x6

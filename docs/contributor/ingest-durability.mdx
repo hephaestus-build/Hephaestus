@@ -129,8 +129,7 @@ A read can reconstruct the context that a later step needs after a committed ste
 Failures still reach the retry and poison budget, also when an earlier step committed.
 
 Orchestration handlers read providers outside their write transactions.
-`GitHubInstallationMessageHandler` still verifies installation status inside its default handler transaction.
-That call holds the transaction until the status read returns.
+`GitHubInstallationMessageHandler` reads the installation status from GitHub before its transaction opens.
 A process can stop after an HTTP or SMTP side effect and before its database completion record.
 Such an external effect can repeat unless its adapter has a provider idempotency key or a durable claim-and-reconcile protocol.
 The inbox guarantees database steps; it does not make a remote service part of a PostgreSQL transaction.

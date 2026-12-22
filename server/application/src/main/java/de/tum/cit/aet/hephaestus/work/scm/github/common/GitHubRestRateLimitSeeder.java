@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.common;
 
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.GITHUB_API_BASE_URL;
-
-import de.tum.cit.aet.hephaestus.work.scm.spi.ScmApiVersion;
+import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubRestApi;
 import io.netty.resolver.DefaultAddressResolverGroup;
 import java.time.Duration;
 import java.time.Instant;
@@ -60,9 +58,9 @@ public class GitHubRestRateLimitSeeder {
         HttpClient httpClient = HttpClient.create().resolver(DefaultAddressResolverGroup.INSTANCE);
         this.webClient = webClients
                 .clientConnector(new ReactorClientHttpConnector(httpClient))
-                .baseUrl(GITHUB_API_BASE_URL)
+                .baseUrl(GitHubRestApi.BASE_URL)
                 .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
-                .defaultHeaders(ScmApiVersion::applyToGitHub)
+                .defaultHeaders(GitHubRestApi::setVersion)
                 .build();
     }
 

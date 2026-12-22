@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -35,7 +36,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryRefDTO;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ScopeIdResolver;
@@ -61,7 +61,7 @@ class GitHubPushMessageHandlerTest extends BaseUnitTest {
     private GitRepositoryManager gitRepositoryManager;
 
     @Mock
-    private GitHubAppTokenService tokenService;
+    private InstallationTokenProvider tokenProvider;
 
     @Mock
     private RepositoryRepository repositoryRepository;
@@ -96,7 +96,7 @@ class GitHubPushMessageHandlerTest extends BaseUnitTest {
     void setUp() {
         handler = new GitHubPushMessageHandler(
                 gitRepositoryManager,
-                tokenService,
+                tokenProvider,
                 repositoryRepository,
                 identityProviders,
                 commitRepository,
@@ -268,7 +268,7 @@ class GitHubPushMessageHandlerTest extends BaseUnitTest {
 
             handler.handleEvent(event);
 
-            verifyNoInteractions(repositoryRepository, commitRepository, gitRepositoryManager, tokenService);
+            verifyNoInteractions(repositoryRepository, commitRepository, gitRepositoryManager, tokenProvider);
         }
 
         @Test
@@ -486,8 +486,8 @@ class GitHubPushMessageHandlerTest extends BaseUnitTest {
             stubRepositoryLookup(Optional.of(repo));
             mockActiveScopeForRepo("owner/repo");
             when(gitRepositoryManager.isEnabled()).thenReturn(true);
-            when(tokenService.isConfigured()).thenReturn(true);
-            when(tokenService.getInstallationToken(42L)).thenReturn("test-token");
+            when(tokenProvider.isAppConfigured()).thenReturn(true);
+            when(tokenProvider.installationToken(42L)).thenReturn("test-token");
 
             handler.handleEvent(event);
 
@@ -506,7 +506,7 @@ class GitHubPushMessageHandlerTest extends BaseUnitTest {
             stubRepositoryLookup(Optional.of(repo));
             mockActiveScopeForRepo("owner/repo");
             when(gitRepositoryManager.isEnabled()).thenReturn(true);
-            when(tokenService.isConfigured()).thenReturn(false);
+            when(tokenProvider.isAppConfigured()).thenReturn(false);
             doThrow(new RuntimeException("Git clone failed"))
                     .when(gitRepositoryManager)
                     .ensureRepository(any(RepositoryKey.class), any(), any());
@@ -528,7 +528,7 @@ class GitHubPushMessageHandlerTest extends BaseUnitTest {
             stubRepositoryLookup(Optional.of(repo));
             mockActiveScopeForRepo("owner/repo");
             when(gitRepositoryManager.isEnabled()).thenReturn(true);
-            when(tokenService.isConfigured()).thenReturn(false);
+            when(tokenProvider.isAppConfigured()).thenReturn(false);
             when(persister.persist(any(), any(), any())).thenReturn(Outcome.CAPTURED);
             CommitDetails commitInfo = createCommitInfo("sha1aabbccdd112233445566778899aabbccddeeff");
             stubCommitRange(List.of(commitInfo));
@@ -550,7 +550,7 @@ class GitHubPushMessageHandlerTest extends BaseUnitTest {
             stubRepositoryLookup(Optional.of(repo));
             mockActiveScopeForRepo("owner/repo");
             when(gitRepositoryManager.isEnabled()).thenReturn(true);
-            when(tokenService.isConfigured()).thenReturn(false);
+            when(tokenProvider.isAppConfigured()).thenReturn(false);
             when(persister.persist(any(), any(), any())).thenReturn(Outcome.CAPTURED);
             stubCommitRange(List.of(createCommitInfo("first"), createCommitInfo("second")));
 
@@ -570,7 +570,7 @@ class GitHubPushMessageHandlerTest extends BaseUnitTest {
             stubRepositoryLookup(Optional.of(repo));
             mockActiveScopeForRepo("owner/repo");
             when(gitRepositoryManager.isEnabled()).thenReturn(true);
-            when(tokenService.isConfigured()).thenReturn(false);
+            when(tokenProvider.isAppConfigured()).thenReturn(false);
             when(authorResolver.resolveByEmail("author@test.com", 1L, IdentityProviderType.GITHUB))
                     .thenReturn(42L);
             CommitDetails commitInfo = createCommitInfo("sha1aabbccdd112233445566778899aabbccddeeff");
@@ -606,7 +606,7 @@ class GitHubPushMessageHandlerTest extends BaseUnitTest {
             stubRepositoryLookup(Optional.of(repo));
             mockActiveScopeForRepo("owner/repo");
             when(gitRepositoryManager.isEnabled()).thenReturn(true);
-            when(tokenService.isConfigured()).thenReturn(false);
+            when(tokenProvider.isAppConfigured()).thenReturn(false);
             stubCommitRange(List.of(createCommitInfo("fine"), createCommitInfo("broken")));
 
             handler.handleEvent(event);

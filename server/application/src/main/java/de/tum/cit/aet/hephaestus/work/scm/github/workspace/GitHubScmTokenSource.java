@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.work.scm.github.workspace;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.connection.GitHubSource;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ScmTokenSource;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -29,13 +29,13 @@ public class GitHubScmTokenSource implements ScmTokenSource {
 
     private final ConnectionSources sources;
     private final SourceCredentials credentials;
-    private final GitHubAppTokenService gitHubAppTokenService;
+    private final InstallationTokenProvider tokenProvider;
 
     public GitHubScmTokenSource(
-            ConnectionSources sources, SourceCredentials credentials, GitHubAppTokenService gitHubAppTokenService) {
+            ConnectionSources sources, SourceCredentials credentials, InstallationTokenProvider tokenProvider) {
         this.sources = sources;
         this.credentials = credentials;
-        this.gitHubAppTokenService = gitHubAppTokenService;
+        this.tokenProvider = tokenProvider;
     }
 
     @Override
@@ -54,7 +54,7 @@ public class GitHubScmTokenSource implements ScmTokenSource {
                 return Optional.empty();
             }
             try {
-                String token = gitHubAppTokenService.getOrRefreshToken(installationId);
+                String token = tokenProvider.installationToken(installationId);
                 return (token == null || token.isBlank()) ? Optional.empty() : Optional.of(token);
             } catch (Exception e) {
                 log.warn(

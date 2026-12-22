@@ -8,8 +8,6 @@ import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlThrottle;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.CircuitBreakerOpenException;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService.InstallationToken;
 import de.tum.cit.aet.hephaestus.work.scm.github.credentials.GitHubCredentialRefusalFilter;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHRateLimit;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ProviderWriteGuard;
@@ -31,7 +29,6 @@ public class GitHubGraphQlClientProvider {
 
     private final HttpGraphQlClient baseClient;
     private final InstallationTokenProvider tokenProvider;
-    private final GitHubAppTokenService appTokens;
     private final CircuitBreaker circuitBreaker;
     private final RateLimitTracker rateLimitTracker;
     private final GitHubRestRateLimitSeeder rateLimitSeeder;
@@ -40,14 +37,12 @@ public class GitHubGraphQlClientProvider {
     public GitHubGraphQlClientProvider(
             HttpGraphQlClient gitHubGraphQlClient,
             InstallationTokenProvider tokenProvider,
-            GitHubAppTokenService appTokens,
             @Qualifier("githubGraphQlCircuitBreaker") CircuitBreaker circuitBreaker,
             RateLimitTracker rateLimitTracker,
             GitHubRestRateLimitSeeder rateLimitSeeder,
             ProviderGraphQlClientFactory clientFactory) {
         this.baseClient = gitHubGraphQlClient;
         this.tokenProvider = tokenProvider;
-        this.appTokens = appTokens;
         this.circuitBreaker = circuitBreaker;
         this.rateLimitTracker = rateLimitTracker;
         this.rateLimitSeeder = rateLimitSeeder;
@@ -149,9 +144,7 @@ public class GitHubGraphQlClientProvider {
             throw new IllegalStateException("Expected a GitHub connection");
         var connection = credential.connection();
         if (connection.authMode() == AuthMode.INSTALLATION_APP && connection.installationId() != null) {
-            return appTokens
-                    .getInstallationTokenDetails(connection.installationId())
-                    .token();
+            return tokenProvider.installationToken(connection.installationId());
         }
         if (credential.bearer() != null) return credential.bearer().token();
         throw new IllegalStateException("GitHub connection has no credential");
@@ -226,8 +219,7 @@ public class GitHubGraphQlClientProvider {
             if (installationId == null) {
                 throw new IllegalStateException("Scope " + scopeId + " has no installation id.");
             }
-            InstallationToken token = appTokens.getInstallationTokenDetails(installationId);
-            return token.token();
+            return tokenProvider.installationToken(installationId);
         }
 
         String token = access.personalAccessToken();

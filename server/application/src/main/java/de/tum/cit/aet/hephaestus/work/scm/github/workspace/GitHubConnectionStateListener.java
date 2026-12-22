@@ -1,10 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -16,22 +17,10 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * Drives the connect-time initial sync for GitHub <b>PAT</b> connections off the committed
- * {@code Activated} boundary: PAT connections have no installation webhook to trigger an initial sync,
- * unlike App installs. Keying on the AFTER_COMMIT ACTIVE transition guarantees the sync runs against a
- * committed, ACTIVE Connection and is therefore recorded as an {@code INITIAL}/{@code LIFECYCLE}
- * {@code SyncJob} through {@code GitHubWorkspaceDataSyncTrigger}.
+ * Starts the first sync of a GitHub connection, of a stored token and of an App installation. Every way in activates the
+ * connection in one transaction with the workspace and its monitors, so one activation starts one {@code INITIAL} job.
  *
- * <p><b>App installations are deliberately excluded.</b> GitHub App installs already drive their initial
- * sync from the installation webhook ({@code GitHubWorkspaceProvisioningAdapter.triggerInitialSync}),
- * which is ordered to run <em>after</em> the repository monitors are materialised from the installation
- * metadata. The {@code Activated} event, by contrast, fires at connection-upsert commit — before those
- * monitors exist — so syncing an App connection here would race an empty monitor set and would also
- * double-fire against the webhook-driven trigger. Restricting this listener to connections that use a personal access
- * token keeps exactly one initial sync per activation for each path.
- *
- * <p>Best-effort: a failure here can only cost freshness (the periodic reconcile is the safety net) and is
- * never rethrown off the async thread.
+ * <p>A sync that does not start or fails costs freshness only: the scheduled reconciliation repairs it.
  */
 @Component
 @ConditionalOnServerRole
@@ -40,14 +29,17 @@ public class GitHubConnectionStateListener {
     private static final Logger log = LoggerFactory.getLogger(GitHubConnectionStateListener.class);
 
     private final ConnectionSources sources;
+    private final WorkspaceSummaryQuery workspaces;
     private final GitHubWorkspaceDataSyncTrigger dataSyncTrigger;
     private final AsyncTaskExecutor monitoringExecutor;
 
     public GitHubConnectionStateListener(
             ConnectionSources sources,
+            WorkspaceSummaryQuery workspaces,
             GitHubWorkspaceDataSyncTrigger dataSyncTrigger,
             @Qualifier("monitoringExecutor") AsyncTaskExecutor monitoringExecutor) {
         this.sources = sources;
+        this.workspaces = workspaces;
         this.dataSyncTrigger = dataSyncTrigger;
         this.monitoringExecutor = monitoringExecutor;
     }
@@ -58,20 +50,23 @@ public class GitHubConnectionStateListener {
         if (event.kind() != IntegrationKind.GITHUB) {
             return;
         }
-        long workspaceId = event.workspaceId();
-        // App connections own their own (monitor-ordered) initial-sync trigger — only PAT connections
-        // reach this path.
-        if (sources.findActiveGitHub(workspaceId)
-                .filter(source -> source.authMode() == AuthMode.PERSONAL_ACCESS_TOKEN)
-                .isEmpty()) {
-            return;
-        }
         monitoringExecutor.execute(() -> {
             try {
-                dataSyncTrigger.syncAllRepositories(workspaceId);
+                if (syncs(event)) dataSyncTrigger.syncNewConnection(event.workspaceId());
             } catch (Exception e) {
-                log.error("github.lifecycle: connect-time PAT sync failed for workspaceId={}", workspaceId, e);
+                log.error("Failed first sync of a GitHub connection: workspaceId={}", event.workspaceId(), e);
             }
         });
+    }
+
+    /** The workspace can pause and the connection can end between the activation and this run. */
+    private boolean syncs(ConnectionLifecycleEvent.Activated event) {
+        return workspaces
+                        .findState(event.workspaceId())
+                        .filter(WorkspaceState::active)
+                        .isPresent()
+                && sources.findActiveGitHub(event.workspaceId())
+                        .filter(source -> source.connectionId() == event.connectionId())
+                        .isPresent();
     }
 }

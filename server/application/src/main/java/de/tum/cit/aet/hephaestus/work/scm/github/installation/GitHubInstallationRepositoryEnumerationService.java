@@ -1,12 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.installation;
 
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.GITHUB_API_BASE_URL;
-
 import com.fasterxml.jackson.annotation.JsonProperty;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
+import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubRestApi;
 import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ScmApiVersion;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,12 +41,12 @@ public class GitHubInstallationRepositoryEnumerationService {
     private static final Logger log = LoggerFactory.getLogger(GitHubInstallationRepositoryEnumerationService.class);
     private static final int MAX_BUFFER_SIZE = 16 * 1024 * 1024; // 16MB for large repo lists
 
-    private final GitHubAppTokenService gitHubAppTokenService;
+    private final InstallationTokenProvider tokenProvider;
     private final WebClient webClient;
 
     public GitHubInstallationRepositoryEnumerationService(
-            GitHubAppTokenService gitHubAppTokenService, WebClient.Builder webClients) {
-        this.gitHubAppTokenService = gitHubAppTokenService;
+            InstallationTokenProvider tokenProvider, WebClient.Builder webClients) {
+        this.tokenProvider = tokenProvider;
 
         ExchangeStrategies strategies = ExchangeStrategies.builder()
                 .codecs(config -> config.defaultCodecs().maxInMemorySize(MAX_BUFFER_SIZE))
@@ -56,9 +54,9 @@ public class GitHubInstallationRepositoryEnumerationService {
 
         this.webClient = webClients
                 .clientConnector(WebClientConnectors.systemDns())
-                .baseUrl(GITHUB_API_BASE_URL)
+                .baseUrl(GitHubRestApi.BASE_URL)
                 .defaultHeader(HttpHeaders.ACCEPT, "application/vnd.github+json")
-                .defaultHeaders(ScmApiVersion::applyToGitHub)
+                .defaultHeaders(GitHubRestApi::setVersion)
                 .exchangeStrategies(strategies)
                 .build();
     }
@@ -71,15 +69,15 @@ public class GitHubInstallationRepositoryEnumerationService {
      * repository count agrees with the total on every page. An incomplete listing returns an empty list.
      */
     public List<InstallationRepositorySnapshot> enumerate(long installationId) {
-        if (!gitHubAppTokenService.isConfigured()) {
+        if (!tokenProvider.isAppConfigured()) {
             log.warn("Skipped installation enumeration: reason=missingCredentials, installationId={}", installationId);
             return List.of();
         }
 
         try {
-            String installationToken = gitHubAppTokenService.getOrRefreshToken(installationId);
+            String installationToken = tokenProvider.installationToken(installationId);
             Map<Long, InstallationRepositorySnapshot> repositoriesById = new LinkedHashMap<>();
-            String nextUrl = GITHUB_API_BASE_URL + "/installation/repositories?per_page=100";
+            String nextUrl = GitHubRestApi.BASE_URL + "/installation/repositories?per_page=100";
             int totalCount = -1;
             int pageCount = 0;
 

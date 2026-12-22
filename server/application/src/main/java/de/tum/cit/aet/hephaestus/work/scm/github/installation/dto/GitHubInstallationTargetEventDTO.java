@@ -14,8 +14,8 @@ import org.jspecify.annotations.Nullable;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record GitHubInstallationTargetEventDTO(
         @JsonProperty("action") String action,
-        @JsonProperty("installation") GitHubInstallationEventDTO.@Nullable GitHubInstallationDTO installation,
-        @JsonProperty("account") GitHubInstallationEventDTO.@Nullable GitHubAccountDTO account,
+        @JsonProperty("installation") @Nullable GitHubInstallationRefDTO installation,
+        @JsonProperty("account") @Nullable GitHubAccountDTO account,
         @JsonProperty("target_type") String targetType,
         @JsonProperty("changes") @Nullable Changes changes,
         @JsonProperty("sender") @Nullable GitHubUserDTO sender)
@@ -29,6 +29,17 @@ public record GitHubInstallationTargetEventDTO(
     public @Nullable GitHubRepositoryRefDTO repository() {
         return null;
     }
+
+    /** The installation on the renamed account. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record GitHubInstallationRefDTO(
+            @JsonProperty("id") Long id) {}
+
+    /** The renamed account. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record GitHubAccountDTO(
+            @JsonProperty("id") @Nullable Long id,
+            @JsonProperty("login") @Nullable String login) {}
 
     /**
      * Changes object for rename events.

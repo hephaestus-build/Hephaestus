@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -15,21 +14,18 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.ProviderUninstalls;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.OrganizationWorkspace;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
-import de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationAccountKind;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -55,9 +51,6 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
     private WorkspaceRepository workspaceRepository;
 
     @Mock
-    private GitHubAppTokenService gitHubAppTokenService;
-
-    @Mock
     private ProviderUninstalls uninstalls;
 
     @Mock
@@ -71,9 +64,6 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
 
     @Mock
     private IdentityProviderLookup identityProviders;
-
-    @Mock
-    private PersonDataCopyFence copies;
 
     private GitHubInstallationLifecycle listener;
 
@@ -99,15 +89,12 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
                 roots,
                 roots,
                 mock(),
+                mock(),
                 mock(ErasedScmPeople.class),
                 identityProviders,
                 mock(),
                 mock(),
-                gitHubAppTokenService,
-                organizationService,
-                mock(),
-                mock(),
-                copies);
+                organizationService);
     }
 
     @ParameterizedTest
@@ -173,21 +160,10 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
         workspace.close();
         when(identityProviders.findId(IdentityProviderType.GITHUB, "https://github.com"))
                 .thenReturn(Optional.of(3L));
-        when(workspaceRepository.findByInstallationIdForUpdate(INSTALLATION_ID)).thenReturn(Optional.empty());
         when(organizationService.findId(99L, 3L)).thenReturn(Optional.of(7L));
         when(workspaceRepository.findByOrganizationIdForUpdate(7L)).thenReturn(Optional.of(workspace));
-        when(workspaceRepository.findByIdForUpdate(11L)).thenReturn(Optional.of(workspace));
-        var organization = new Organization();
-        organization.setId(7L);
-        when(organizationService.upsertIdentity(99L, "acme", 3L)).thenReturn(organization);
 
-        provisioning.createOrUpdateFromInstallation(
-                INSTALLATION_ID,
-                99L,
-                "acme",
-                GitHubInstallationAccountKind.ORGANIZATION,
-                null,
-                RepositorySelection.ALL);
+        assertThat(provisioning.lockForOrganization(99L)).contains(new OrganizationWorkspace(11L, false));
 
         assertThat(workspace.getClosingAt()).isNull();
         assertThat(workspace.getPausedByAdminAt()).isNotNull();
@@ -206,63 +182,17 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
     }
 
     @Test
-    void installationEventsCannotReactivateAPurgedWorkspace() {
-        Workspace workspace = workspace(11L, "acme");
-        WorkspaceStatusFixture.markPurged(workspace);
-        locked(workspace);
-
-        Workspace result = provisioning.createOrUpdateFromInstallation(
-                INSTALLATION_ID,
-                99L,
-                "acme",
-                GitHubInstallationAccountKind.ORGANIZATION,
-                null,
-                RepositorySelection.ALL);
-
-        assertThat(result).isNull();
-        assertThat(workspace.getStatus()).isEqualTo(Workspace.WorkspaceStatus.PURGED);
-        verify(workspaceRepository, never()).save(workspace);
-    }
-
-    /**
-     * An erasure takes the copy fence and then the person's identity. Provisioning takes the copy fence for the
-     * connection, and the identity of a personal account's owner, so it takes the copy fence before it locks anything
-     * (#6190).
-     */
-    @Test
-    void provisioningTakesTheCopyFenceBeforeItLocksTheWorkspace() {
-        Workspace workspace = workspace(11L, "acme");
-        WorkspaceStatusFixture.markPurged(workspace);
-        locked(workspace);
-
-        provisioning.createOrUpdateFromInstallation(
-                INSTALLATION_ID, 99L, "acme", GitHubInstallationAccountKind.USER, null, RepositorySelection.ALL);
-
-        var order = inOrder(copies, workspaceRepository);
-        order.verify(copies).holdForCapture();
-        order.verify(workspaceRepository).findByInstallationIdForUpdate(INSTALLATION_ID);
-    }
-
-    @Test
     void newInstallationCannotReactivateThePurgedWorkspaceOfTheSameOrganization() {
         Workspace workspace = workspace(11L, "acme");
         workspace.setAccountLogin("acme");
         WorkspaceStatusFixture.markPurged(workspace);
         when(identityProviders.findId(IdentityProviderType.GITHUB, "https://github.com"))
                 .thenReturn(Optional.of(3L));
-        when(workspaceRepository.findByInstallationIdForUpdate(INSTALLATION_ID)).thenReturn(Optional.empty());
         when(organizationService.findId(99L, 3L)).thenReturn(Optional.of(7L));
         when(workspaceRepository.findByOrganizationIdForUpdate(7L)).thenReturn(Optional.of(workspace));
 
-        Workspace result = provisioning.createOrUpdateFromInstallation(
-                INSTALLATION_ID,
-                99L,
-                "acme",
-                GitHubInstallationAccountKind.ORGANIZATION,
-                null,
-                RepositorySelection.ALL);
+        assertThat(provisioning.lockForOrganization(99L)).contains(new OrganizationWorkspace(11L, true));
 
-        assertThat(result).isNull();
         verify(workspaceRepository, never()).save(workspace);
     }
 

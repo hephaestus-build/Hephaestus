@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider.ScmCo
 import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.github.credentials.GitHubCredentialRefusalFilter;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHRateLimit;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
@@ -49,9 +48,6 @@ class GitHubGraphQlClientProviderTest extends BaseUnitTest {
     private InstallationTokenProvider tokenProvider;
 
     @Mock
-    private GitHubAppTokenService appTokens;
-
-    @Mock
     private CircuitBreaker circuitBreaker;
 
     @Mock
@@ -68,7 +64,7 @@ class GitHubGraphQlClientProviderTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         provider = new GitHubGraphQlClientProvider(
-                baseClient, tokenProvider, appTokens, circuitBreaker, rateLimitTracker, rateLimitSeeder, clientFactory);
+                baseClient, tokenProvider, circuitBreaker, rateLimitTracker, rateLimitSeeder, clientFactory);
     }
 
     @Test
@@ -92,7 +88,7 @@ class GitHubGraphQlClientProviderTest extends BaseUnitTest {
                 null);
 
         assertThatThrownBy(() -> provider.forRestoreRead(app)).isInstanceOf(IllegalStateException.class);
-        verifyNoInteractions(appTokens, clientFactory);
+        verifyNoInteractions(tokenProvider, clientFactory);
     }
 
     @Test
@@ -135,7 +131,6 @@ class GitHubGraphQlClientProviderTest extends BaseUnitTest {
         var bound = new GitHubGraphQlClientProvider(
                 factory.create(transport, name -> Mono.just("query Probe { probe }")),
                 tokenProvider,
-                appTokens,
                 circuitBreaker,
                 rateLimitTracker,
                 rateLimitSeeder,
@@ -147,7 +142,7 @@ class GitHubGraphQlClientProviderTest extends BaseUnitTest {
             assertThat(request.url()).isEqualTo(URI.create("https://api.github.com/graphql"));
             assertThat(request.headers().get(HttpHeaders.AUTHORIZATION)).containsExactly("Bearer " + token);
         });
-        verifyNoInteractions(tokenProvider, appTokens, rateLimitSeeder);
+        verifyNoInteractions(tokenProvider, rateLimitSeeder);
     }
 
     @Nested

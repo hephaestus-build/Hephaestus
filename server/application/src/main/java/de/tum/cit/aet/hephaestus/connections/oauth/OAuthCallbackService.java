@@ -4,7 +4,6 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.api.OAuthExchangeRepair;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -259,12 +258,26 @@ public class OAuthCallbackService {
             ConnectFinalization.Completed completed,
             @Nullable Long actorAccountId,
             Supplier<Connection> chosen) {
-        // The activation below waits for the copy fence, which comes before the connection row.
+        // The activation waits for the copy fence, which comes before the connection row.
         sourceNamespaces.holdBeforeConnection();
-        var target = new IntegrationRef(kind, workspaceId, completed.instanceKey());
-        var adapters =
-                strategies.stream().filter(s -> s.kind() == target.kind()).toList();
-        adapters.forEach(adapter -> adapter.holdForCompletion(target));
+        Supplier<Connection> store = () -> store(completed, actorAccountId, chosen);
+        Connection connection = strategies.stream()
+                .filter(strategy -> strategy.kind() == kind)
+                .findFirst()
+                .map(strategy -> strategy.complete(workspaceId, completed, store))
+                .orElseGet(store);
+        log.info(
+                "OAuth complete: kind={} workspace={} connection={} instanceKey={} actor={}",
+                connection.getKind(),
+                workspaceId,
+                connection.getId(),
+                sanitizeForLog(completed.instanceKey()),
+                actorAccountId);
+        return connection;
+    }
+
+    private Connection store(
+            ConnectFinalization.Completed completed, @Nullable Long actorAccountId, Supplier<Connection> chosen) {
         Connection row = chosen.get();
         Connection current = registrations.prepareCredentialCompletion(
                 row,
@@ -277,16 +290,7 @@ public class OAuthCallbackService {
         connection.setCredentials(completed.credentials(), credentialBundleConverter);
         connection = connectionRepository.save(connection);
 
-        connection = connectionLifecycle.connect(connection, completed, actorAccountId);
-        adapters.forEach(adapter -> adapter.afterCompletion(target));
-        log.info(
-                "OAuth complete: kind={} workspace={} connection={} instanceKey={} actor={}",
-                connection.getKind(),
-                workspaceId,
-                connection.getId(),
-                sanitizeForLog(completed.instanceKey()),
-                actorAccountId);
-        return connection;
+        return connectionLifecycle.connect(connection, completed, actorAccountId);
     }
 
     /** Callback hints are unverified: preflight checks only this workspace's target before exchange. */

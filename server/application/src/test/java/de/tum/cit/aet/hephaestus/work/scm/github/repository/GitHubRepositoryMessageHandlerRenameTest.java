@@ -12,7 +12,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
-import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
@@ -20,6 +19,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservatio
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryRefDTO;
+import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubWorkspaceProvisioningAdapter;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import java.time.Instant;
 import java.util.Map;
@@ -41,7 +41,7 @@ class GitHubRepositoryMessageHandlerRenameTest extends BaseUnitTest {
     private static final String NEW_NAME = "payload-fixture-repo-renamed";
 
     @Mock
-    private ProvisioningListener provisioningListener;
+    private GitHubWorkspaceProvisioningAdapter provisioning;
 
     @Mock
     private RepositoryRepository repositoryRepository;
@@ -63,7 +63,7 @@ class GitHubRepositoryMessageHandlerRenameTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         handler = new GitHubRepositoryMessageHandler(
-                provisioningListener,
+                provisioning,
                 repositoryRepository,
                 observations,
                 identityProviders,
@@ -208,6 +208,6 @@ class GitHubRepositoryMessageHandlerRenameTest extends BaseUnitTest {
         handler.handleEvent(archived);
 
         verifyNoInteractions(syncTargetProvider);
-        verify(provisioningListener, never()).onRepositoriesRemoved(anyLong(), any());
+        verify(provisioning, never()).onRepositoriesRemoved(anyLong(), any());
     }
 }

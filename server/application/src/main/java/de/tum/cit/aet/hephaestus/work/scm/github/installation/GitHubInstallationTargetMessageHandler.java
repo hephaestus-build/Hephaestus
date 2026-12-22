@@ -5,12 +5,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.AbstractIntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
-import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.dto.GitHubInstallationTargetEventDTO;
+import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubWorkspaceProvisioningAdapter;
 import java.time.Instant;
 import java.util.Objects;
 import org.slf4j.Logger;
@@ -30,12 +30,12 @@ public class GitHubInstallationTargetMessageHandler
 
     private static final String GITHUB_SERVER_URL = "https://github.com";
 
-    private final ProvisioningListener provisioningListener;
+    private final GitHubWorkspaceProvisioningAdapter provisioning;
     private final OrganizationService organizationService;
     private final IdentityProviderLookup identityProviders;
 
     GitHubInstallationTargetMessageHandler(
-            ProvisioningListener provisioningListener,
+            GitHubWorkspaceProvisioningAdapter provisioning,
             OrganizationService organizationService,
             IdentityProviderLookup identityProviders,
             EventPayloadDeserializer deserializer,
@@ -46,7 +46,7 @@ public class GitHubInstallationTargetMessageHandler
                 GitHubInstallationTargetEventDTO.class,
                 deserializer,
                 transactionTemplate);
-        this.provisioningListener = provisioningListener;
+        this.provisioning = provisioning;
         this.organizationService = organizationService;
         this.identityProviders = identityProviders;
     }
@@ -87,7 +87,7 @@ public class GitHubInstallationTargetMessageHandler
             previousLogin = event.changes().login().from();
         }
 
-        provisioningListener.onAccountRenamed(installationId, previousLogin, newLogin, arrivedAt);
+        provisioning.onAccountRenamed(installationId, previousLogin, newLogin, arrivedAt);
         upsertOrganization(event, installationId, newLogin);
 
         log.info("Processed installation_target rename: installationId={}", installationId);

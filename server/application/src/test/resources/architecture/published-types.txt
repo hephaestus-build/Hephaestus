@@ -46,7 +46,6 @@ de.tum.cit.aet.hephaestus.work.scm.domain.team.Team is an entity
 de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembership is an entity
 de.tum.cit.aet.hephaestus.work.scm.domain.team.permission.TeamRepositoryPermission is an entity
 de.tum.cit.aet.hephaestus.work.scm.domain.user.User is an entity
-de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubWebhookRedeliveryPosition is an entity
 de.tum.cit.aet.hephaestus.work.submission.TeamContext is an entity
 de.tum.cit.aet.hephaestus.work.submission.TeamElement is an entity
 de.tum.cit.aet.hephaestus.work.submission.TeamItem is an entity
@@ -96,7 +95,6 @@ de.tum.cit.aet.hephaestus.work.activity.ActivityLedgerRepository is a repository
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository is a repository
 de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository is a repository
 de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository is a repository
-de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubWebhookRedeliveryPositionRepository is a repository
 de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository is a repository
 de.tum.cit.aet.hephaestus.work.submission.TeamProjectWorkEndRepository is a repository
 de.tum.cit.aet.hephaestus.work.submission.TeamSubmissionRepository is a repository
@@ -366,9 +364,6 @@ de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels is a Spring bean
 de.tum.cit.aet.hephaestus.work.registry.ScanScopes is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueWriter is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestWriter is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppUserAuthorizationClient is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubWebhookRedelivery is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubAccessReader is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider is a Spring bean
@@ -379,7 +374,6 @@ de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties is a Sprin
 de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlPaginationHelper is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.common.ProcessingContextFactory is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.common.ScopedRateLimitTracker is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationMessageHandler is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationRepositoriesMessageHandler is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationRepositoryEnumerationService is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationTargetMessageHandler is a Spring bean
@@ -548,7 +542,6 @@ de.tum.cit.aet.hephaestus.work.scm.gitlab.common.BaseGitLabProcessor is a class
 de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabFieldUtils is a class
 de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants is a class
 de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWatermarks is a class
-de.tum.cit.aet.hephaestus.work.scm.spi.ScmApiVersion is a class
 de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerPages is a class
 de.tum.cit.aet.hephaestus.work.submission.TeamProjectWorkEnd$Key is a class
 de.tum.cit.aet.hephaestus.workspaces.ProviderSync is a class

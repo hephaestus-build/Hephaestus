@@ -1,0 +1,509 @@
+package de.tum.cit.aet.hephaestus.connections.scm.github.installation;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceConnector;
+import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
+import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.AccountType;
+import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.InstallationData;
+import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppTokenService;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.github.connect.GitHubConnectionStrategy;
+import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle;
+import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceService;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.WebClient;
+import reactor.core.publisher.Mono;
+
+/**
+ * An admin's disconnect of GitHub holds until a person connects again. The server start reads every installation of
+ * the app from GitHub, so each test runs that start with a list of installations.
+ */
+class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private IdentityProviderRepository identityProviders;
+
+    @Autowired
+    private GitHubInstallationLifecycle lifecycle;
+
+    @Autowired
+    private GitHubInstallationBinding binding;
+
+    @Autowired
+    private ProvisioningListener provisioningListener;
+
+    @Autowired
+    private WorkspaceService workspaceService;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private WorkspaceConnector connect;
+
+    @Autowired
+    private ConnectionLifecycle connectionLifecycle;
+
+    @Autowired
+    private GitHubConnectionStrategy strategy;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    /** An installation as GitHub lists it. */
+    private record Installation(long id, long accountId, String login) {}
+
+    @BeforeEach
+    void setUp() {
+        if (identityProviders
+                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
+                .isEmpty()) {
+            identityProviders.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com"));
+        }
+    }
+
+    @Test
+    void shouldKeepTheDisconnectAndStillConnectTheNextInstallationWhenTheServerRestartsDuringTheRemoval() {
+        var disconnected = installation();
+        restart(disconnected);
+        var connection = connection(disconnected);
+        disconnect(connection);
+        var next = installation();
+
+        restart(disconnected, next);
+
+        assertThat(state(connection)).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(workspaces.findByInstallationId(next.id()))
+                .as("a disconnected installation does not stop the next one")
+                .isPresent();
+    }
+
+    @Test
+    void shouldKeepTheDisconnectAndStillConnectTheNextInstallationWhenAPersonHadConnectedIt() {
+        var disconnected = installation();
+        var connection = connectedByAPerson(disconnected);
+        disconnect(connection);
+        releaseRemoval(connection);
+        var next = installation();
+
+        restart(disconnected, next);
+
+        assertThat(state(connection)).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(workspaces.findByInstallationId(next.id())).isPresent();
+    }
+
+    @Test
+    void shouldBindNoWorkspaceWhileAnAdminsDisconnectHolds() {
+        var installation = installation();
+        var connection = connectedByAPerson(installation);
+        disconnect(connection);
+
+        var reported = new InstallationData(
+                installation.id(),
+                installation.accountId(),
+                installation.login(),
+                AccountType.ORGANIZATION,
+                null,
+                List.of());
+        assertThat(binding.report(reported, RepositorySelection.SELECTED).workspaceId())
+                .as("a returned workspace starts a synchronization")
+                .isNull();
+        // A pending removal refuses the bind first. Without it, the state of the connection has to refuse it.
+        releaseRemoval(connection);
+        assertThatThrownBy(() -> connectionLifecycle.connectNew(
+                        reload(connection), new Cause("INSTALL_BIND", "SYSTEM", null, null, null)))
+                .as("an admin's disconnect that commits after the check of the row")
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(state(connection)).isEqualTo(IntegrationState.UNINSTALLED);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IntegrationKind.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldLeaveTheWorkspaceToItsActiveConnectionWhenTheServerRestartsWithADisconnectedInstallation(
+            IntegrationKind current) {
+        var earlier = installation();
+        var ended = connectedByAPerson(earlier);
+        disconnect(ended);
+        releaseRemoval(ended);
+        var connected = current == IntegrationKind.GITHUB
+                ? connect(workspace(ended), installation())
+                : connectGitLab(workspace(ended));
+        var before = workspace(ended);
+
+        restart(new Installation(earlier.id(), earlier.accountId(), "renamed-" + earlier.accountId()));
+
+        assertThat(state(connected)).isEqualTo(IntegrationState.ACTIVE);
+        assertThat(state(ended)).isEqualTo(IntegrationState.UNINSTALLED);
+        assertThat(workspace(ended))
+                .extracting(Workspace::getAccountLogin, Workspace::getRepositorySelection)
+                .containsExactly(before.getAccountLogin(), before.getRepositorySelection());
+        assertThat(workspace(ended).getOrganizationId()).isNull();
+    }
+
+    @Test
+    void shouldKeepTheCurrentInstallationWhenTheServerRestartsWithAnEarlierDisconnectedOne() {
+        var earlier = installation();
+        restart(earlier);
+        var disconnected = connection(earlier);
+        disconnect(disconnected);
+        releaseRemoval(disconnected);
+        var current = installation();
+        var connected = connect(workspace(disconnected), current);
+
+        restart(earlier, current);
+
+        assertThat(state(connected)).isEqualTo(IntegrationState.ACTIVE);
+        assertThat(state(disconnected)).isEqualTo(IntegrationState.UNINSTALLED);
+    }
+
+    @Test
+    void shouldLeaveTheWorkspaceUnchangedWhenGitHubReportsOnADisconnectedInstallation() {
+        var installation = installation();
+        var connection = connectedByAPerson(installation);
+        disconnect(connection);
+        var before = workspace(connection);
+
+        lifecycle.suspendForInstallation(installation.id());
+        lifecycle.updateRepositorySelection(installation.id(), RepositorySelection.SELECTED);
+        lifecycle.handleAccountRename(
+                installation.id(), installation.login(), "renamed-" + installation.accountId(), Instant.now());
+
+        assertThat(workspace(connection))
+                .extracting(Workspace::getStatus, Workspace::getRepositorySelection, Workspace::getAccountLogin)
+                .containsExactly(
+                        Workspace.WorkspaceStatus.ACTIVE, before.getRepositorySelection(), before.getAccountLogin());
+    }
+
+    @Test
+    void shouldKeepThePauseWhenGitHubSuspendsTheInstallationDuringTheServerStart() {
+        var installation = installation();
+        var connection = connectedByAPerson(installation);
+        lifecycle.suspendForInstallation(installation.id());
+        var appTokens = mock(GitHubAppTokenService.class);
+        when(appTokens.isInstallationMarkedSuspended(installation.id())).thenReturn(true);
+
+        restart(appTokens, installation);
+
+        assertThat(workspace(connection).getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
+    }
+
+    @Test
+    void shouldReleaseGitHubsPauseButStayEndedWhenGitHubUnsuspendsAnInstallationThatAnAdminEnded() {
+        var installation = installation();
+        var connection = connectedByAPerson(installation);
+        lifecycle.suspendForInstallation(installation.id());
+        disconnect(connection);
+
+        assertThat(lifecycle.resumeForInstallation(installation.id()))
+                .as("nothing to synchronize")
+                .isEmpty();
+
+        assertThat(workspace(connection).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
+        assertThat(state(connection)).isEqualTo(IntegrationState.UNINSTALLED);
+    }
+
+    @Test
+    void shouldReleaseGitHubsPauseWhenTheServerRestartsAfterTheDisconnect() {
+        var installation = installation();
+        var connection = connectedByAPerson(installation);
+        lifecycle.suspendForInstallation(installation.id());
+        disconnect(connection);
+        releaseRemoval(connection);
+
+        restart(installation);
+
+        assertThat(workspace(connection).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
+        assertThat(state(connection)).isEqualTo(IntegrationState.UNINSTALLED);
+    }
+
+    @Test
+    void shouldKeepThePauseOfTheCurrentInstallationWhenGitHubReportsTheDisconnectedOneAsActive() {
+        var earlier = installation();
+        var disconnected = connectedByAPerson(earlier);
+        disconnect(disconnected);
+        var current = installation();
+        connect(workspace(disconnected), current);
+        lifecycle.suspendForInstallation(current.id());
+
+        lifecycle.resumeForInstallation(earlier.id());
+        assertThat(workspace(disconnected).getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
+
+        lifecycle.resumeForInstallation(current.id());
+        assertThat(workspace(disconnected).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
+    }
+
+    @Test
+    void shouldReleaseButNotRepeatGitHubsPauseWhileGitLabIsActive() {
+        var installation = installation();
+        var ended = connectedByAPerson(installation);
+        lifecycle.suspendForInstallation(installation.id());
+        disconnect(ended);
+        connectGitLab(workspace(ended));
+
+        lifecycle.resumeForInstallation(installation.id());
+        assertThat(workspace(ended).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
+
+        lifecycle.suspendForInstallation(installation.id());
+        assertThat(workspace(ended).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
+    }
+
+    /** {@code boundBefore}: the installation was once connected automatically, and the same bind arrives again. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRefuseABindWhenAnAdminDisconnectsAfterTheCheck(boolean boundBefore) {
+        var installation = installation();
+        if (boundBefore) restart(installation);
+        var connection = boundBefore ? connection(installation) : connectedByAPerson(installation);
+        disconnect(connection);
+        releaseRemoval(connection);
+
+        assertThatThrownBy(() -> connect.toInstallation(
+                        workspace(connection).getId(),
+                        1L,
+                        installation.id(),
+                        installation.login(),
+                        "install-bind-" + installation.id()))
+                .isInstanceOf(IllegalStateException.class);
+
+        assertThat(state(connection)).isEqualTo(IntegrationState.UNINSTALLED);
+    }
+
+    @Test
+    void shouldConnectTheNextInstallationWhenOneFails() {
+        var failing = new Installation(newId(), newId(), "");
+        var next = installation();
+
+        restart(failing, next);
+
+        assertThat(workspaces.findByInstallationId(failing.id())).isEmpty();
+        assertThat(workspaces.findByInstallationId(next.id())).isPresent();
+    }
+
+    @Test
+    void shouldLeaveTheDisconnectedWorkspaceAsTheAdminLeftItWhenTheServerRestarts() {
+        var installation = installation();
+        restart(installation);
+        var connection = connection(installation);
+        disconnect(connection);
+        releaseRemoval(connection);
+
+        restart(installation);
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT organization_id IS NULL FROM workspace WHERE id = ?",
+                        Boolean.class,
+                        connection.getWorkspaceId()))
+                .as("the disconnect unlinked the organization with the data it erased")
+                .isTrue();
+    }
+
+    @Test
+    void shouldStayConnectedAcrossRestartsWhenAPersonConnectsTheSameInstallationAgain() {
+        var installation = installation();
+        restart(installation);
+        var connection = connection(installation);
+        disconnect(connection);
+        releaseRemoval(connection);
+        restart(installation);
+
+        ConnectionFixtures.connect(connectionLifecycle, reload(connection));
+        restart(installation);
+
+        assertThat(state(connection)).isEqualTo(IntegrationState.ACTIVE);
+    }
+
+    @Test
+    void shouldBindOnceWhenTheSameInstallationArrivesAgain() {
+        var installation = installation();
+        restart(installation);
+        var bound = connection(installation);
+
+        restart(installation);
+        restart(installation);
+
+        assertThat(states(workspace(bound))).containsExactly(IntegrationState.ACTIVE);
+        assertThat(connection(installation).getLifecycleGeneration()).isEqualTo(bound.getLifecycleGeneration());
+    }
+
+    @Test
+    void shouldBindOneConnectionWhenTwoServersStartTogether() throws Exception {
+        var installation = installation();
+
+        together(() -> restart(installation), () -> restart(installation));
+
+        assertThat(states(workspace(connection(installation)))).containsExactly(IntegrationState.ACTIVE);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM workspace WHERE account_login = ?", Integer.class, installation.login()))
+                .isOne();
+    }
+
+    private static void together(Runnable... servers) throws Exception {
+        var start = new CyclicBarrier(servers.length);
+        try (var executor = Executors.newFixedThreadPool(servers.length)) {
+            List<Future<Void>> runs = new ArrayList<>();
+            for (Runnable server : servers) {
+                Callable<Void> run = () -> {
+                    start.await();
+                    server.run();
+                    return null;
+                };
+                runs.add(executor.submit(run));
+            }
+            for (Future<Void> run : runs) run.get();
+        }
+    }
+
+    /** The server start: it reads the installations from GitHub and connects each one. */
+    private void restart(Installation... listed) {
+        restart(mock(GitHubAppTokenService.class), listed);
+    }
+
+    private void restart(GitHubAppTokenService appTokens, Installation... listed) {
+        String installations = Stream.of(listed)
+                .map(installation -> """
+                        {"id":%d,"repository_selection":"selected",
+                         "account":{"id":%d,"login":"%s","type":"Organization"}}
+                        """.formatted(installation.id(), installation.accountId(), installation.login()))
+                .collect(Collectors.joining(",", "[", "]"));
+        when(appTokens.isConfigured()).thenReturn(true);
+        when(appTokens.generateAppJWT()).thenReturn("app-jwt");
+        var github = WebClient.builder()
+                .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.OK)
+                        .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                        .body(
+                                request.url().getPath().endsWith("/installations")
+                                        ? installations
+                                        : "{\"id\":1,\"name\":\"Hephaestus\",\"slug\":\"hephaestus\"}")
+                        .build()));
+        new GitHubInstallationReconciler(appTokens, binding, provisioningListener, workspaceService, github)
+                .reconcile();
+    }
+
+    private Connection connectedByAPerson(Installation installation) {
+        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("disconnect-" + newId()));
+        return connect(workspace, installation);
+    }
+
+    /** As the return from GitHub does it, after it proved that the person owns the installation's account. */
+    private Connection connect(Workspace workspace, Installation installation) {
+        return Objects.requireNonNull(transactions.execute(status -> {
+            var pending = connections.saveAndFlush(new Connection(
+                    workspace.getId(),
+                    IntegrationKind.GITHUB,
+                    Long.toString(installation.id()),
+                    new ConnectionConfig.GitHubAppConfig(installation.id(), 1L, installation.login(), null, Set.of())));
+            return ConnectionFixtures.connect(connectionLifecycle, pending);
+        }));
+    }
+
+    private Connection connectGitLab(Workspace workspace) {
+        long groupId = newId();
+        var gitLab = new Connection(
+                workspace.getId(),
+                IntegrationKind.GITLAB,
+                Long.toString(groupId),
+                new ConnectionConfig.GitLabConfig("https://gitlab.example.com", groupId, null, Set.of(), null));
+        ConnectionFixtures.reachState(gitLab, IntegrationState.ACTIVE);
+        return connections.saveAndFlush(gitLab);
+    }
+
+    private void disconnect(Connection connection) {
+        connectionLifecycle.disconnect(
+                reload(connection), Cause.byAccount("DISCONNECT", "ADMIN", null, null, null), strategy);
+    }
+
+    private Workspace workspace(Connection connection) {
+        return workspaces.findById(connection.getWorkspaceId()).orElseThrow();
+    }
+
+    /** An instance admin reviewed the removal at GitHub and released the installation. */
+    private void releaseRemoval(Connection connection) {
+        jdbc.update("""
+                DELETE FROM provider_resource_repair WHERE id IN (
+                    SELECT repair_id FROM connection_provider_repair WHERE workspace_id = ? AND connection_id = ?)
+                """, connection.getWorkspaceId(), connection.getId());
+    }
+
+    private Connection connection(Installation installation) {
+        var workspace = workspaces.findByInstallationId(installation.id()).orElseThrow();
+        return connections
+                .findByWorkspaceIdAndKindAndInstanceKey(
+                        workspace.getId(), IntegrationKind.GITHUB, Long.toString(installation.id()))
+                .orElseThrow();
+    }
+
+    private Connection reload(Connection connection) {
+        return connections
+                .findByIdAndWorkspaceId(connection.getId(), connection.getWorkspaceId())
+                .orElseThrow();
+    }
+
+    private @Nullable IntegrationState state(Connection connection) {
+        return reload(connection).getState();
+    }
+
+    private List<IntegrationState> states(Workspace workspace) {
+        return connections.findByWorkspaceId(workspace.getId()).stream()
+                .map(Connection::getState)
+                .toList();
+    }
+
+    private static Installation installation() {
+        long accountId = newId();
+        return new Installation(newId(), accountId, "disconnect-" + accountId);
+    }
+
+    private static long newId() {
+        return Math.floorMod(UUID.randomUUID().getMostSignificantBits(), 1_000_000_000L) + 1;
+    }
+}

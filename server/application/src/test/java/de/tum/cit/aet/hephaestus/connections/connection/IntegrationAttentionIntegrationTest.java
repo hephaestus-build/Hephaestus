@@ -102,11 +102,11 @@ class IntegrationAttentionIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     void shouldWithdrawAPendingAlertWhenTheConnectionStops() {
         Connection connection = connection();
-        move(connection, IntegrationState.ACTIVE, "INITIATE");
+        move(connection, IntegrationState.ACTIVE);
         var alert = refuse(connection);
         assertThat(attention.isCurrent(alert)).isTrue();
 
-        move(connection, IntegrationState.UNINSTALLED, "ADMIN_STOP");
+        move(connection, IntegrationState.UNINSTALLED);
 
         assertThat(attention.isCurrent(alert)).isFalse();
         // The proof of repository readers reads the stored problem, so only its alert ends.
@@ -117,8 +117,8 @@ class IntegrationAttentionIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     void shouldNotSendAnAlertThatWasReportedAfterTheConnectionStopped() {
         Connection connection = connection();
-        move(connection, IntegrationState.ACTIVE, "INITIATE");
-        move(connection, IntegrationState.UNINSTALLED, "ADMIN_STOP");
+        move(connection, IntegrationState.ACTIVE);
+        move(connection, IntegrationState.UNINSTALLED);
 
         var late = report(connection, IntegrationAttentionChangedEvent.Problem.WEBHOOK_UNAVAILABLE);
 
@@ -128,7 +128,7 @@ class IntegrationAttentionIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     void shouldKeepTheAlertOfAConnectionThatTheProviderEnded() {
         Connection connection = connection();
-        move(connection, IntegrationState.UNINSTALLED, "TOKENS_REVOKED");
+        move(connection, IntegrationState.UNINSTALLED);
 
         assertThat(attention.isCurrent(refuse(connection))).isTrue();
     }
@@ -136,21 +136,21 @@ class IntegrationAttentionIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Test
     void shouldWithdrawTheAlertOfAConnectionThatAnotherOneReplaced() {
         Connection ended = connection();
-        move(ended, IntegrationState.UNINSTALLED, "TOKENS_REVOKED");
+        move(ended, IntegrationState.UNINSTALLED);
         var alert = refuse(ended);
         String team = "T" + UUID.randomUUID();
         Connection replacement = connections.save(new Connection(
-                ended.getWorkspace(),
+                ended.getWorkspaceId(),
                 IntegrationKind.SLACK,
                 team,
                 new ConnectionConfig.SlackConfig(team, "Replacement", null, Set.of())));
         assertThat(attention.isCurrent(alert)).isTrue();
 
-        move(replacement, IntegrationState.ACTIVE, "OAUTH_COMPLETE");
+        move(replacement, IntegrationState.ACTIVE);
         assertThat(attention.isCurrent(alert)).isFalse();
 
         transactions.executeWithoutResult(
-                tx -> workspaces.suspendWorkspace(current(ended).getWorkspace().getWorkspaceSlug()));
+                tx -> workspaces.suspendWorkspace(workspaceRepository.findById(ended.getWorkspaceId()).orElseThrow().getWorkspaceSlug()));
         assertThat(attention.isCurrent(alert)).isFalse();
     }
 
@@ -160,7 +160,7 @@ class IntegrationAttentionIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     private IntegrationAttentionChangedEvent report(
             Connection connection, IntegrationAttentionChangedEvent.Problem problem) {
-        attention.report(connection.getId(), connection.getWorkspace().getId(), problem, false);
+        attention.report(connection.getId(), connection.getWorkspaceId(), problem, false);
         return events.of(
                         IntegrationAttentionChangedEvent.class,
                         IntegrationAttentionChangedEvent::connectionId,
@@ -168,14 +168,14 @@ class IntegrationAttentionIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .getLast();
     }
 
-    private void move(Connection connection, IntegrationState next, String event) {
-        transactions.executeWithoutResult(tx -> current(connection).transitionTo(next, event, null));
+    private void move(Connection connection, IntegrationState next) {
+        transactions.executeWithoutResult(tx -> ConnectionFixtures.reachState(current(connection), next));
     }
 
     private Connection current(Connection connection) {
         return connections
                 .findByIdAndWorkspaceId(
-                        connection.getId(), connection.getWorkspace().getId())
+                        connection.getId(), connection.getWorkspaceId())
                 .orElseThrow();
     }
 

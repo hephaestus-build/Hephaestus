@@ -17,18 +17,27 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Gives a workspace its source-control connection, in the transaction of the caller. */
 @Component
 @RequiredArgsConstructor
-class WorkspaceConnector implements ConnectWorkspace {
+public class WorkspaceConnector implements ConnectWorkspace {
     private final ConnectionRepository connectionRepository;
     private final ConnectionLifecycle connectionLifecycle;
     private final SourceProviderNamespaces sourceNamespaces;
     private final ProviderResourceRepairs resourceRepairs;
     private final CredentialBundleConverter credentialConverter;
 
-    @Override
+    /**
+     * Connects the workspace to {@code installationId} of the GitHub App and ends any other GitHub connection of it.
+     * An active connection to the installation stays as it is.
+     *
+     * @return whether this call activated the connection
+     * @throws IllegalStateException if an admin disconnected the installation, or ended it after it was read
+     * @throws org.springframework.web.server.ResponseStatusException if the removal of the installation at GitHub is
+     *     still unresolved
+     */
     @Transactional
-    public void toInstallation(
+    public boolean toInstallation(
             long workspaceId, long appId, long installationId, @Nullable String accountLogin, String correlationId) {
         String instanceKey = Long.toString(installationId);
         // It may retire one connection and then activate this one, which registers its namespace.
@@ -81,7 +90,9 @@ class WorkspaceConnector implements ConnectWorkspace {
                             "github-install-" + installationId,
                             correlationId,
                             "Linked workspace to GitHub App installation " + installationId));
+            return true;
         }
+        return false;
     }
 
     @Override
@@ -151,7 +162,7 @@ class WorkspaceConnector implements ConnectWorkspace {
         return connectionRepository.save(fresh);
     }
 
-    @Override
+    /** Whether the workspace reads GitHub with a stored token. An installation does not replace that. */
     @Transactional(readOnly = true)
     public boolean usesGitHubToken(long workspaceId) {
         return connectionRepository

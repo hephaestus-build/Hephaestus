@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
 import de.tum.cit.aet.hephaestus.connections.inbox.AbstractIntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
@@ -27,7 +28,6 @@ import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ScopeIdResolver;
 import java.time.Instant;
@@ -59,7 +59,7 @@ public class GitHubPushMessageHandler extends AbstractIntegrationMessageHandler<
     private static final String ZERO_SHA = "0000000000000000000000000000000000000000";
 
     private final GitRepositoryManager gitRepositoryManager;
-    private final GitHubAppTokenService tokenService;
+    private final InstallationTokenProvider tokenProvider;
     private final RepositoryRepository repositoryRepository;
     private final IdentityProviderLookup identityProviders;
     private final CommitRepository commitRepository;
@@ -72,7 +72,7 @@ public class GitHubPushMessageHandler extends AbstractIntegrationMessageHandler<
 
     public GitHubPushMessageHandler(
             GitRepositoryManager gitRepositoryManager,
-            GitHubAppTokenService tokenService,
+            InstallationTokenProvider tokenProvider,
             RepositoryRepository repositoryRepository,
             IdentityProviderLookup identityProviders,
             CommitRepository commitRepository,
@@ -90,7 +90,7 @@ public class GitHubPushMessageHandler extends AbstractIntegrationMessageHandler<
                 deserializer,
                 transactionTemplate);
         this.gitRepositoryManager = gitRepositoryManager;
-        this.tokenService = tokenService;
+        this.tokenProvider = tokenProvider;
         this.repositoryRepository = repositoryRepository;
         this.identityProviders = identityProviders;
         this.commitRepository = commitRepository;
@@ -189,8 +189,8 @@ public class GitHubPushMessageHandler extends AbstractIntegrationMessageHandler<
         try {
             String cloneUrl = GitCloneUrl.require("https://github.com", repository.getNameWithOwner());
             String token = null;
-            if (event.installation() != null && tokenService.isConfigured()) {
-                token = tokenService.getInstallationToken(event.installation().id());
+            if (event.installation() != null && tokenProvider.isAppConfigured()) {
+                token = tokenProvider.installationToken(event.installation().id());
             }
             gitRepositoryManager.ensureRepository(key, cloneUrl, token);
 

@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.common;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.InstallationSuspendedException;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationSuspendedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;

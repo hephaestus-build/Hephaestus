@@ -4,13 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.api.InstallationSuspendedException;
+import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider;
+import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
+import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppInstallations;
+import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues.Repository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.InstallationSuspendedException;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -33,6 +36,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -46,17 +50,28 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
             """;
 
     @Mock
-    private GitHubAppTokenService tokens;
+    private InstallationTokenProvider tokens;
+
+    @Mock
+    private InstallationSuspensionTracker suspensions;
+
+    @Mock
+    private GitHubAppTokenService app;
 
     private MockWebServer github;
+    private GitHubAppInstallations installations;
     private GitHubProductFeedbackIssues adapter;
 
     @BeforeEach
     void setUp() throws IOException {
         github = new MockWebServer();
         github.start();
+        installations = new GitHubAppInstallations(
+                app, WebClient.builder(), github.url("/").toString());
         adapter = new GitHubProductFeedbackIssues(
                 tokens,
+                suspensions,
+                installations,
                 EgressGuards.open(),
                 RestClient.builder(),
                 github.url("/").toString());
@@ -81,7 +96,12 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
     @MethodSource("refusingGuards")
     void shouldHoldEveryWriteBeforeItReachesGitHubWhenTheGuardRefuses(OutboundEgressGuard guard) {
         var held = new GitHubProductFeedbackIssues(
-                tokens, guard, RestClient.builder(), github.url("/").toString());
+                tokens,
+                suspensions,
+                installations,
+                guard,
+                RestClient.builder(),
+                github.url("/").toString());
         List<ThrowingCallable> writes = List.of(
                 () -> held.create(REPOSITORY, "title", "body", null),
                 () -> held.transfer(new ProductFeedbackIssues.Issue(7, "I_7", "https://example.test/7"), REPOSITORY),
@@ -347,7 +367,7 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
     void shouldReadStatesAcrossInstallationsAndEveryCommentPage() throws Exception {
         appJwt();
         installationToken();
-        when(tokens.getInstallationToken(8)).thenReturn("other-installation");
+        when(tokens.installationToken(8)).thenReturn("other-installation");
         respond(200, "{\"slug\":\"hephaestus\"}");
         respond(200, "[{\"id\":7},{\"id\":8}]");
         respond(200, """
@@ -378,7 +398,7 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
                 .extracting(ProductFeedbackIssues.Comment::byApp)
                 .containsExactly(false, true);
         assertRequest("GET", "/app", "app-jwt");
-        assertRequest("GET", "/app/installations?per_page=100", "app-jwt");
+        assertRequest("GET", "/app/installations?per_page=100&page=1", "app-jwt");
         assertRequest("POST", "/graphql", "installation-token");
         assertRequest("POST", "/graphql", "other-installation");
         var payload = payload(request());
@@ -419,7 +439,7 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
         headers.set(HttpHeaders.RETRY_AFTER, "60");
         var rateLimit =
                 WebClientResponseException.create(403, "Forbidden", headers, new byte[0], StandardCharsets.UTF_8);
-        when(tokens.getInstallationToken(7)).thenThrow(new InstallationSuspendedException(7, rateLimit));
+        when(tokens.installationToken(7)).thenThrow(new InstallationSuspendedException(7, rateLimit));
 
         assertThatThrownBy(() -> adapter.create(REPOSITORY, "title", "body", null))
                 .isInstanceOf(ProductFeedbackIssues.Unknown.class)
@@ -443,11 +463,11 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
     }
 
     private void installationToken() {
-        when(tokens.getInstallationToken(7)).thenReturn("installation-token");
+        when(tokens.installationToken(7)).thenReturn("installation-token");
     }
 
     private void appJwt() {
-        when(tokens.generateAppJWT()).thenReturn("app-jwt");
+        when(app.generateAppJWT()).thenReturn("app-jwt");
     }
 
     private void respond(int status, String body) {

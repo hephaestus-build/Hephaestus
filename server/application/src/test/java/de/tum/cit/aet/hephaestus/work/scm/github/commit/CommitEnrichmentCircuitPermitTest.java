@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.ErasedCommitActors;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ResilienceConfig;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.Category;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.ClassificationResult;
@@ -110,7 +109,6 @@ class CommitEnrichmentCircuitPermitTest extends BaseUnitTest {
         provider = spy(new GitHubGraphQlClientProvider(
                 mock(HttpGraphQlClient.class),
                 mock(InstallationTokenProvider.class),
-                mock(GitHubAppTokenService.class),
                 breaker,
                 rateLimitTracker,
                 mock(GitHubRestRateLimitSeeder.class),

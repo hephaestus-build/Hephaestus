@@ -3,12 +3,12 @@ package de.tum.cit.aet.hephaestus.work.scm.github.installation;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.AbstractIntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
-import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
 import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener.RepositorySnapshot;
 import de.tum.cit.aet.hephaestus.connections.scm.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.dto.GitHubInstallationRepositoriesEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryRefDTO;
+import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubWorkspaceProvisioningAdapter;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -20,8 +20,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * Handles GitHub installation_repositories webhook events.
  * <p>
- * When repositories are added or removed from a GitHub App installation,
- * this handler notifies the consuming module via SPI to update monitored repositories.
+ * When repositories are added to or removed from a GitHub App installation,
+ * this handler updates the monitored repositories.
  */
 @Component
 @ConditionalOnServerRole
@@ -30,11 +30,11 @@ public class GitHubInstallationRepositoriesMessageHandler
 
     private static final Logger log = LoggerFactory.getLogger(GitHubInstallationRepositoriesMessageHandler.class);
 
-    private final ProvisioningListener provisioningListener;
+    private final GitHubWorkspaceProvisioningAdapter provisioning;
 
     GitHubInstallationRepositoriesMessageHandler(
             EventPayloadDeserializer deserializer,
-            ProvisioningListener provisioningListener,
+            GitHubWorkspaceProvisioningAdapter provisioning,
             TransactionTemplate transactionTemplate) {
         super(
                 IntegrationKind.GITHUB,
@@ -42,7 +42,7 @@ public class GitHubInstallationRepositoriesMessageHandler
                 GitHubInstallationRepositoriesEventDTO.class,
                 deserializer,
                 transactionTemplate);
-        this.provisioningListener = provisioningListener;
+        this.provisioning = provisioning;
     }
 
     @Override
@@ -76,25 +76,23 @@ public class GitHubInstallationRepositoriesMessageHandler
 
         long installationId = installation.id();
 
-        // Notify consuming module via SPI for added repositories
         if (!added.isEmpty()) {
             List<RepositorySnapshot> addedSnapshots = added.stream()
                     .map(ref -> new RepositorySnapshot(
                             Objects.requireNonNull(ref.id()), ref.fullName(), ref.name(), ref.isPrivate(), arrivedAt))
                     .toList();
-            provisioningListener.onRepositoriesAdded(installationId, addedSnapshots);
+            provisioning.onRepositoriesAdded(installationId, addedSnapshots);
             log.info(
                     "Added repositories to installation: installationId={}, repoCount={}",
                     installationId,
                     addedSnapshots.size());
         }
 
-        // Notify consuming module via SPI for removed repositories
         if (!removed.isEmpty()) {
-            List<ProvisioningListener.RepositoryRemoval> removedNames = removed.stream()
-                    .map(ref -> new ProvisioningListener.RepositoryRemoval(ref.id(), ref.fullName()))
+            List<GitHubWorkspaceProvisioningAdapter.RepositoryRemoval> removedNames = removed.stream()
+                    .map(ref -> new GitHubWorkspaceProvisioningAdapter.RepositoryRemoval(ref.id(), ref.fullName()))
                     .toList();
-            provisioningListener.onRepositoriesRemoved(installationId, removedNames);
+            provisioning.onRepositoriesRemoved(installationId, removedNames);
             log.info(
                     "Removed repositories from installation: installationId={}, repoCount={}",
                     installationId,

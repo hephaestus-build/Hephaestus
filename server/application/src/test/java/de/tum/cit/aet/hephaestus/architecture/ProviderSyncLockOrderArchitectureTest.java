@@ -321,7 +321,7 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
                 || owner.isAssignableTo(IdentityProviderLookup.Registration.class)
                 || (owner.isEquivalentTo(SourceProviderNamespaces.class) && NAMESPACE_WAITS.contains(name))
                 || (owner.isEquivalentTo(ConnectionLifecycle.class) && LIFECYCLE_ACTIVATIONS.contains(name))
-                || (owner.isEquivalentTo(ConnectWorkspace.class) && ACTIVATIONS.contains(name));
+                || (owner.isAssignableTo(ConnectWorkspace.class) && ACTIVATIONS.contains(name));
     }
 
     /**

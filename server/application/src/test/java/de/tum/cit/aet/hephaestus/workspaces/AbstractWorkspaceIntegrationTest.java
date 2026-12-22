@@ -18,18 +18,20 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.GitLabWorkspaceInstance;
 import de.tum.cit.aet.hephaestus.connections.connection.PatWorkspaceService;
+import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
+import de.tum.cit.aet.hephaestus.connections.scm.github.installation.GitHubInstallationBinding;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle;
-import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationProvisioning;
 import de.tum.cit.aet.hephaestus.workspaces.dto.CreateWorkspaceRequestDTO;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.context.SecurityContext;
@@ -51,7 +53,10 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
     protected GitHubInstallationLifecycle installationLifecycle;
 
     @Autowired
-    protected GitHubInstallationProvisioning installationProvisioning;
+    private GitHubInstallationBinding installations;
+
+    @Autowired
+    private WorkspaceRepository installedWorkspaces;
 
     @Autowired
     protected MembershipService workspaceMembershipService;
@@ -85,6 +90,21 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
     @BeforeEach
     void resetWorkspaceDatabaseState() {
         databaseTestUtils.cleanDatabase();
+    }
+
+    /** The workspace of an installation that GitHub reports on all repositories of the account. */
+    protected Workspace installationReported(
+            long installationId,
+            long accountId,
+            String login,
+            ProvisioningListener.AccountType accountType,
+            @Nullable String avatarUrl) {
+        var installation = new ProvisioningListener.InstallationData(
+                installationId, accountId, login, accountType, avatarUrl, List.of());
+        var reported = installations.report(installation, RepositorySelection.ALL);
+        return installedWorkspaces
+                .findById(Objects.requireNonNull(reported.workspaceId()))
+                .orElseThrow();
     }
 
     protected void connectActivitySource(Workspace workspace, IdentityProvider provider) {

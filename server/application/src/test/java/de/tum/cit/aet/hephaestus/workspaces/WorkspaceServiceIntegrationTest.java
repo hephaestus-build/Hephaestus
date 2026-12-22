@@ -2,14 +2,13 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccountRefusedException;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationAccountKind;
 import de.tum.cit.aet.hephaestus.workspaces.exception.InvalidWorkspaceSlugException;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolationException;
 import java.util.Objects;
@@ -42,16 +41,17 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private JdbcTemplate jdbc;
 
     @ParameterizedTest
-    @EnumSource(GitHubInstallationAccountKind.class)
-    void shouldKeepInstallationsSeparateWhenTheProviderAccountIdentityIsUnproven(GitHubInstallationAccountKind kind) {
+    @EnumSource(ProvisioningListener.AccountType.class)
+    void shouldKeepInstallationsSeparateWhenTheProviderAccountIdentityIsUnproven(
+            ProvisioningListener.AccountType kind) {
         User formerAccount = persistUser("reused-personal-account");
         Workspace existing = createWorkspace(
                 "reused-personal-account",
                 "Existing",
                 "reused-personal-account",
-                kind == GitHubInstallationAccountKind.USER ? AccountType.USER : AccountType.ORG,
+                kind == ProvisioningListener.AccountType.USER ? AccountType.USER : AccountType.ORG,
                 formerAccount);
-        if (kind == GitHubInstallationAccountKind.ORGANIZATION) {
+        if (kind == ProvisioningListener.AccountType.ORGANIZATION) {
             existing.setOrganizationId(organizationService
                     .upsertIdentity(
                             998880L,
@@ -61,10 +61,8 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
             workspaceRepository.saveAndFlush(existing);
         }
 
-        Workspace incoming = installationProvisioning.createOrUpdateFromInstallation(
-                998881L, 998882L, "reused-personal-account", kind, null, RepositorySelection.ALL);
+        Workspace incoming = installationReported(998881L, 998882L, "reused-personal-account", kind, null);
 
-        assertNotNull(incoming);
         assertThat(incoming.getId()).isNotEqualTo(existing.getId());
         assertThat(incoming.getWorkspaceSlug()).isNotEqualTo(existing.getWorkspaceSlug());
         assertThat(connectionService.findActiveGitHubAppConfig(existing.getId()))
@@ -73,9 +71,7 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         incoming.getId(), accountId(formerAccount)))
                 .isEmpty();
 
-        Workspace renamed = installationProvisioning.createOrUpdateFromInstallation(
-                998881L, 998882L, "renamed-installed-account", kind, null, RepositorySelection.ALL);
-        assertNotNull(renamed);
+        Workspace renamed = installationReported(998881L, 998882L, "renamed-installed-account", kind, null);
         assertThat(renamed.getId()).isEqualTo(incoming.getId());
     }
 
@@ -84,15 +80,9 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         User formerLoginOwner = persistUser("reassigned-installation");
         long installedAccountId = 998877L;
 
-        Workspace workspace = installationProvisioning.createOrUpdateFromInstallation(
-                998878L,
-                installedAccountId,
-                "reassigned-installation",
-                GitHubInstallationAccountKind.USER,
-                null,
-                RepositorySelection.ALL);
+        Workspace workspace = installationReported(
+                998878L, installedAccountId, "reassigned-installation", ProvisioningListener.AccountType.USER, null);
 
-        assertNotNull(workspace);
         var installedActor = userRepository
                 .findByNativeIdAndProviderId(
                         installedAccountId,
@@ -119,15 +109,13 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         String installedLogin = "installed-" + UUID.randomUUID();
         User loginHolder = persistUser(installedLogin);
 
-        Workspace workspace = installationProvisioning.createOrUpdateFromInstallation(
+        Workspace workspace = installationReported(
                 998893L,
                 erasedOwner.getNativeId(),
                 installedLogin,
-                GitHubInstallationAccountKind.USER,
-                "https://avatars.example.com/erased",
-                RepositorySelection.ALL);
+                ProvisioningListener.AccountType.USER,
+                "https://avatars.example.com/erased");
 
-        assertNotNull(workspace);
         assertThat(workspaceMembershipRepository.findByWorkspace_Id(workspace.getId()))
                 .as("no human owner")
                 .noneMatch(member -> member.getRole() == Membership.WorkspaceRole.OWNER);
@@ -206,17 +194,11 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // "PAT_ORG without token" shape the migration replaces. The lifecycle listener
         // should promote it cleanly to a GitHub App Connection.
 
-        Workspace promoted = installationProvisioning.createOrUpdateFromInstallation(
-                95711017L,
-                95711018L,
-                "ls1intum",
-                GitHubInstallationAccountKind.ORGANIZATION,
-                null,
-                RepositorySelection.ALL);
+        Workspace promoted = installationReported(
+                95711017L, 95711018L, "ls1intum", ProvisioningListener.AccountType.ORGANIZATION, null);
 
         // provider mode + installation id live on the Connection
         // registry now, not on Workspace.
-        assertNotNull(promoted);
         assertThat(promoted.getId()).isEqualTo(workspace.getId());
         assertThat(connectionService.findActiveProviderKind(promoted.getId())).hasValue(IntegrationKind.GITHUB);
         assertThat(connectionService.findActiveGitHubAppConfig(promoted.getId()))

@@ -31,8 +31,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Owns the uninstall, suspension, repository-selection and account-rename mutations of a GitHub App installation's
- * workspace for {@code GitHubWorkspaceProvisioningAdapter} webhook events and {@code GitHubInstallationReconciler}
- * reconciliation. {@link GitHubInstallationProvisioning} creates, links or adopts the workspace.
+ * workspace for {@code GitHubWorkspaceProvisioningAdapter}. {@link GitHubInstallationProvisioning} creates and shapes
+ * the workspace.
  */
 @Component
 @ConditionalOnServerRole
@@ -181,15 +181,11 @@ public class GitHubInstallationLifecycle {
         if (active && usage.releasesPause(workspaceId, installationId)) workspaces.resume(workspaceId);
         if (!active && usage.appliesTo(workspaceId, installationId)) workspaces.suspend(workspaceId);
         // An installation that waits for a person starts no synchronization.
-        if (!usage.bindsAutomatically(workspaceId, installationId)) return Optional.empty();
-
-        usage.activeConnection(workspaceId)
-                .ifPresent(connectionId -> attention.report(
-                        connectionId,
-                        workspaceId,
-                        IntegrationAttentionChangedEvent.Problem.PROVIDER_SUSPENDED,
-                        active));
-        return Optional.of(workspace);
+        return usage.activeConnection(workspaceId, installationId).map(connectionId -> {
+            attention.report(
+                    connectionId, workspaceId, IntegrationAttentionChangedEvent.Problem.PROVIDER_SUSPENDED, active);
+            return workspace;
+        });
     }
 
     /**

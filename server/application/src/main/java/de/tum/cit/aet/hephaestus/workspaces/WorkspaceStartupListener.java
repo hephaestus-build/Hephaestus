@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.workspaces.event.WorkspacesInitializedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProvisioning;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProvisioningHook;
 import java.util.List;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -56,6 +57,9 @@ public class WorkspaceStartupListener {
     }
 
     private void provisionAndActivate() {
+        // A connection that the provisioning makes starts its own first sync, so only the earlier ones start here.
+        Set<Long> connected = workspaceActivationService.connectedWorkspaces();
+
         // Phase 1: Provision workspaces (creates/loads workspace entities)
         // Each provider bootstrap is isolated so a failure in one doesn't block others
         log.info("Starting workspace provisioning");
@@ -85,6 +89,6 @@ public class WorkspaceStartupListener {
 
         // Phase 3: Activate workspaces in parallel (repository reconciliation and full sync can
         // take a while)
-        workspaceActivationService.activateAllWorkspaces();
+        workspaceActivationService.activateWorkspaces(connected);
     }
 }

@@ -5,12 +5,14 @@ import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
 import de.tum.cit.aet.hephaestus.connections.api.OAuthStates;
 import de.tum.cit.aet.hephaestus.connections.api.SignedState;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization.VerifiedInstallation;
+import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppUserAuthorizationClient;
+import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubAppUserAuthorizationClient.UserInstallation;
+import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubProperties;
+import de.tum.cit.aet.hephaestus.connections.scm.github.app.GitHubUserAuthorizationException;
+import de.tum.cit.aet.hephaestus.connections.scm.github.installation.GitHubInstallationBinding;
+import de.tum.cit.aet.hephaestus.connections.scm.github.installation.adoption.GitHubInstallationReader;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.scm.github.GitHubProperties;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppUserAuthorizationClient;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppUserAuthorizationClient.UserInstallation;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubUserAuthorizationException;
-import de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationReconnection;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -18,10 +20,12 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Connects a workspace to a GitHub App installation. The {@code installation_id} GitHub appends to the callback can be
@@ -48,19 +52,22 @@ public class GitHubConnectionStrategy implements ConnectionStrategy {
     private final OAuthStates oauthStates;
     private final GitHubAppUserAuthorizationClient userAuthorization;
     private final ScmWorkspaceContentEraser contentEraser;
-    private final GitHubInstallationReconnection reconnection;
+    private final GitHubInstallationReader installations;
+    private final GitHubInstallationBinding binding;
 
     public GitHubConnectionStrategy(
             GitHubProperties gitHubProperties,
             OAuthStates oauthStates,
             GitHubAppUserAuthorizationClient userAuthorization,
             ScmWorkspaceContentEraser contentEraser,
-            GitHubInstallationReconnection reconnection) {
-        this.reconnection = reconnection;
+            GitHubInstallationReader installations,
+            GitHubInstallationBinding binding) {
         this.app = gitHubProperties.app();
         this.oauthStates = oauthStates;
         this.userAuthorization = userAuthorization;
         this.contentEraser = contentEraser;
+        this.installations = installations;
+        this.binding = binding;
     }
 
     @Override
@@ -134,23 +141,13 @@ public class GitHubConnectionStrategy implements ConnectionStrategy {
                     ref.workspaceId(),
                     installationId.get(),
                     e.getClass().getSimpleName());
-            return new ConnectFinalization.Failed(
-                    "GitHub could not confirm your access to this installation. Connect GitHub again.");
+            return notConfirmed();
         }
     }
 
     @Override
-    public void holdForCompletion(IntegrationRef target) {
-        reconnection.hold(installationId(target));
-    }
-
-    @Override
-    public void afterCompletion(IntegrationRef target) {
-        reconnection.connected(installationId(target), target.workspaceId());
-    }
-
-    private static long installationId(IntegrationRef target) {
-        return Long.parseLong(Objects.requireNonNull(target.instanceKey()));
+    public <T> T complete(long workspaceId, ConnectFinalization.Completed verified, Supplier<T> connection) {
+        return binding.connect(Objects.requireNonNull(verified.installation()), workspaceId, connection);
     }
 
     private ConnectFinalization verify(IntegrationRef ref, long installationId, String code) {
@@ -177,7 +174,21 @@ public class GitHubConnectionStrategy implements ConnectionStrategy {
                     + (login == null ? "" : login + " ")
                     + "can connect its installation.");
         }
-        return ConnectFinalization.Completed.ofGitHubInstallation(installationId, app.id(), login);
+        // The person's token proves the ownership. What the installation is comes from the app's own read.
+        GitHubInstallationReader.Installation live;
+        try {
+            live = installations.read(installationId);
+        } catch (ResponseStatusException refused) {
+            return new ConnectFinalization.Failed(Objects.requireNonNull(refused.getReason()));
+        }
+        if (live.accountId() != account.id()) return notConfirmed();
+        return ConnectFinalization.Completed.ofGitHubInstallation(
+                app.id(), new VerifiedInstallation(live.data(), live.repositorySelection()));
+    }
+
+    private static ConnectFinalization notConfirmed() {
+        return new ConnectFinalization.Failed(
+                "GitHub could not confirm your access to this installation. Connect GitHub again.");
     }
 
     /**
