@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.operations.configuration;
 
+import de.tum.cit.aet.hephaestus.platform.web.DocsSite;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.Map;
@@ -30,6 +31,8 @@ public final class RenamedSettingsEnvironmentPostProcessor implements Environmen
     /** Each old name with its new one. The chart and hephaestus-keys.sh repeat the names that are keys of the Secret. */
     static final String RENAMED = "META-INF/renamed-settings.properties";
 
+    private static final String GUIDE = "admin/secret-custody#keys-with-an-old-name";
+
     @Override
     public void postProcessEnvironment(ConfigurableEnvironment environment, SpringApplication application) {
         String refused = renamed().entrySet().stream()
@@ -40,7 +43,7 @@ public final class RenamedSettingsEnvironmentPostProcessor implements Environmen
         throw new IllegalStateException("The server does not start, because these settings have a new name:\n" + refused
                 + "\nIf they are keys of the release Secret, run `sh hephaestus-keys.sh --rename-keys`: it copies each value to its"
                 + " new name and shows no value. Rename every other setting where you set it."
-                + " See https://docs.hephaestus.build/admin/secret-custody#keys-with-an-old-name");
+                + " See " + DocsSite.page(environment.getProperty("spring.application.version", ""), GUIDE));
     }
 
     private static @Nullable String refusal(Environment environment, String old, String current) {
