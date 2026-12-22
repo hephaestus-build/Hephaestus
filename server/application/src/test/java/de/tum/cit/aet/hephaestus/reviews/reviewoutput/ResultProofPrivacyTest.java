@@ -18,6 +18,7 @@ import io.swagger.v3.core.converter.ModelConverters;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -39,7 +40,9 @@ class ResultProofPrivacyTest extends BaseUnitTest {
         var schemas = new ModelConverters().readAll(HostCoverage.class);
         assertThat(schemas).doesNotContainKey("DiffReviewScope");
         // Swagger's Schema is a raw type, so its property names are read as plain objects.
-        Set<?> names = schemas.get("HostCoverage").getProperties().keySet();
+        Set<?> names = Objects.requireNonNull(schemas.get("HostCoverage"))
+                .getProperties()
+                .keySet();
         assertThat(new ArrayList<Object>(names)).contains("receipts").doesNotContain("scope", "scopeRequired");
     }
 
