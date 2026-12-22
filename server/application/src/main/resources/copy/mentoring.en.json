@@ -299,6 +299,7 @@
   "work.reason.person-suppressed": "Delivery to this account is on hold.",
   "work.reason.practice-requires-approval": "This practice requires approval before delivery.",
   "work.reason.preparation-failed": "Hephaestus could not prepare the review.",
+  "work.reason.problem-unconfirmed": "A problem names a part of the work that the review did not check.",
   "work.reason.processing-failed": "Hephaestus could not process the result.",
   "work.reason.provider-refused": "The request to the model was refused.",
   "work.reason.provider-unavailable": "The model provider was unavailable.",

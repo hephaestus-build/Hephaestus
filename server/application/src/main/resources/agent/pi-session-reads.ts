@@ -921,6 +921,41 @@ export function claimsAbsence(text: string): boolean {
 	return text.split(CLAUSE_END).some(claimed);
 }
 
+/**
+ * The two signals of a problem that states a part of the work that the review did not read: a summary marker and a
+ * read phrase in the explanation. `docs/contributor/practice-review-pipeline.mdx` owns the rule, and
+ * `UnconfirmedProblems.java` holds the same markers.
+ */
+export const UNCONFIRMED_SUMMARY_MARKERS = [
+	String.raw`\b(?:I|we)\b[^.;]{0,30}?(?:\b(?:did|could|have)(?: not|n['\u2019]t)|\bcannot|\bcan['\u2019]t|\b(?:was|were|am) (?:not able|unable) to) (?:yet )?(?:\w+ )?(?:read|open|verify|confirm|check|inspect|examine|settle|tell|determine|establish|trace)\b`,
+	String.raw`\b(?:claims?|statements?|guarantees?)\b[^.;]{0,60}\b(?:is|are|remains?|was|were) (?:still )?(?:unverified|unconfirmed|unsettled|not (?:yet )?(?:been )?(?:verified|confirmed|settled|established))\b(?! by (?!(?:this|the) review\b|me\b|us\b))`,
+	String.raw`^(?=[\s\S]*?\b(?:unverified|unconfirmed|unread|unsettled|unexamined|uninspected|not (?:yet )?(?:been )?(?:verified|confirmed|settled|read|opened|inspected|examined|established|traced)|could(?: not|n['\u2019]t) be (?:verified|confirmed|settled|read|opened|inspected|examined|established|determined))\b(?! by (?!(?:this|the) review\b|me\b|us\b)))(?=[\s\S]*?(?:\b\d+ (?:of|out of) (?:the |its |all )?\d+\b|\bremaining\b|\bthe rest\b|\bat this (?:head|commit|revision)\b|\b(?:in|by) (?:this|the) review\b|\bby (?:me|us)\b))`,
+];
+export const UNREAD_PART_MARKERS = [
+	String.raw`\b(?:was|were)(?: not|n['\u2019]t) (?:yet )?(?:read|opened|inspected)\b(?! by (?!(?:this|the) review\b|me\b|us\b))`,
+	String.raw`\b(?:has|have|had)(?: not|n['\u2019]t) (?:yet )?(?:been )?(?:read|opened|inspected)\b(?! by (?!(?:this|the) review\b|me\b|us\b))`,
+	String.raw`\b(?:I|we|this review|the review|this session|the session)\b[^.;]{0,20}?\b(?:did|could)(?: not|n['\u2019]t) (?:yet )?(?:\w+ )?(?:read|open|inspect)\b`,
+	String.raw`\bleft (?:unread|unopened|uninspected)\b`,
+];
+const UNCONFIRMED_SUMMARY_PATTERNS = UNCONFIRMED_SUMMARY_MARKERS.map(
+	(marker) => new RegExp(marker, "iu"),
+);
+const UNREAD_PART_PATTERNS = UNREAD_PART_MARKERS.map((marker) => new RegExp(marker, "iu"));
+
+/** The clause of the summary that states the part, if the explanation says the review did not read it. */
+export function uncheckedPart(problem: {
+	readonly summary: string;
+	readonly explanation: string;
+}): string | undefined {
+	if (!UNREAD_PART_PATTERNS.some((pattern) => pattern.test(problem.explanation))) {
+		return undefined;
+	}
+	return problem.summary
+		.split(CLAUSE_END)
+		.find((clause) => UNCONFIRMED_SUMMARY_PATTERNS.some((pattern) => pattern.test(clause)))
+		?.trim();
+}
+
 /** The texts of a result that the absence check reads. */
 function textsOf(submission: AbsenceCheckInput): string[] {
 	const { search, inapplicability, openQuestions = [] } = submission.evidence;

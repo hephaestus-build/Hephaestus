@@ -299,6 +299,7 @@
   "work.reason.person-suppressed": "Die Zustellung an dieses Konto ist ausgesetzt.",
   "work.reason.practice-requires-approval": "Diese Praktik erfordert eine Freigabe vor der Zustellung.",
   "work.reason.preparation-failed": "Hephaestus konnte die Prüfung nicht vorbereiten.",
+  "work.reason.problem-unconfirmed": "Ein Problem nennt einen Teil der Arbeit, den die Prüfung nicht untersucht hat.",
   "work.reason.processing-failed": "Hephaestus konnte das Ergebnis nicht verarbeiten.",
   "work.reason.provider-refused": "Die Anfrage an das Modell wurde abgelehnt.",
   "work.reason.provider-unavailable": "Der Modellanbieter war nicht verfügbar.",

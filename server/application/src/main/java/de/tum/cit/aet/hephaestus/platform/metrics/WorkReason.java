@@ -210,6 +210,7 @@ public enum WorkReason {
     UNFINISHED_RUN_CITED(Conclusion.FAILED),
     CITATION_ELEMENT_UNRESOLVED(Conclusion.FAILED),
     MET_ON_INCOMPLETE_CAPTURE(Conclusion.FAILED),
+    PROBLEM_UNCONFIRMED(Conclusion.FAILED),
 
     // Team feedback and contact decisions
     TEAM_MENTORING_OFF(Conclusion.WITHHELD),

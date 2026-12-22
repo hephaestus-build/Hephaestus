@@ -1019,7 +1019,7 @@ When these are a source's only limitations, the capture holds the whole text of 
 A search over that text can then back an absence, if the result names each unread kind as its limit.
 
 The search `boundary` must name each kind.
-The summary, the explanation or a problem must name each kind too, for example "among the text on the board (images were not read)".
+The summary, the explanation or a problem must name each kind too, for example "among the text on the board, without its images".
 Otherwise admission withholds the result as `absence_unbounded`, and a correction can add the names.
 Admission checks only that a whole word for each kind is present (`UnreadBoundary`).
 It does not parse what the text says about the kind.
@@ -1060,11 +1060,43 @@ Emphasis, inline code and a hyphen do not hide a marker. Only `no-op` and `all-i
 
 The Met rule leaves a Met about only the cited elements, a Not met and any result on a whole capture unchanged.
 A refusal from the verifier or from the absence search comes first, and staging records the first refusal.
+This order also applies to the problem rule that follows.
+
+A problem is a defect that the review read and confirmed.
+A part of the work that the review did not read is a limit of the review, not a defect.
+Thus, admission withholds a result as `problem_unconfirmed` when one of its problems states such a part.
+What the review did not read goes in the open questions of the result.
+
+A problem states such a part only when it has two signals.
+First, its summary says that a part is unverified, unconfirmed or not settled.
+The summary also says how much of the work the part covers, such as "unverified for 38 of 40 connectors".
+Instead, the summary can qualify a claim, such as "the claim is unverified".
+It can also speak as the reviewer, such as "I did not read the other transports".
+
+Second, its explanation says that the review did not read that part.
+Examples are "the other 38 transports were not read" and "we did not open the session module".
+
+A word such as "unverified" or "unchecked" can also describe a defect in the work.
+Examples are "TLS certificates are not verified for 2 of 3 HTTP clients" and "the issue was closed with 3 of 5 task boxes unchecked".
+The explanation of such a defect says what the code or the record does, not what the review did not read.
+Thus, the summary alone never decides.
+The read phrase is in the past tense and names no actor other than the review.
+Thus, "is not read by the client" and "was not read by the parser" describe code, and they are no signals.
+
+`UnconfirmedProblems` and `pi-session-reads.ts` hold the same two marker lists.
+`unconfirmed-problem-vectors.json` holds the test cases of both.
+
+The runner refuses such a problem at `upsert_problem` and at `submit_result`.
+The session then reads the part and confirms a defect, or it retracts the problem.
+A review that must record its result and confirmed no other problem submits `NOT_REACHED`.
+The practice then ends without a result, with the reason `BUDGET`.
+A question session cannot read and cannot end without an answer.
+Thus, the runner asks it to answer no only for a defect that the brief shows, and otherwise to answer open.
 
 Before the runner keeps a practice's first result, it sends the result to `POST /internal/llm/check-result`.
 That check runs the same admission and stores nothing.
 It returns each refusal that a correction can answer, including one from the candidate parser.
-These are `citation_element_unresolved`, `quote_unverified`, `duty_quote_unverified`, `basis_citation_out_of_range`, `absence_not_searched`, `absence_hits_unexplained`, `absence_unbounded` and `met_on_incomplete_capture`.
+These are `citation_element_unresolved`, `quote_unverified`, `duty_quote_unverified`, `basis_citation_out_of_range`, `absence_not_searched`, `absence_hits_unexplained`, `absence_unbounded`, `met_on_incomplete_capture` and `problem_unconfirmed`.
 A team citation refusal names the elements that the cited range crosses, at most three, with their lines.
 
 When a check gets no answer, the runner sends it once more.

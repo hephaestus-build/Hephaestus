@@ -127,7 +127,8 @@ final class McpTrialCodes {
                     UNDECLARED_SOURCE_CITED,
                     UNFINISHED_RUN_CITED,
                     CITATION_ELEMENT_UNRESOLVED,
-                    MET_ON_INCOMPLETE_CAPTURE -> Step.RESULT_REFUSED;
+                    MET_ON_INCOMPLETE_CAPTURE,
+                    PROBLEM_UNCONFIRMED -> Step.RESULT_REFUSED;
         };
     }
 

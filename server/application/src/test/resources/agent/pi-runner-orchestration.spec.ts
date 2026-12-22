@@ -984,6 +984,39 @@ if (scenario !== undefined && scenario !== "") {
 										text: "Evidence remains unresolved; no result was submitted.",
 									});
 								}
+							} else if (scenario.startsWith("scope-native-problem-unchecked")) {
+								// After the request to record, the model states as a problem a part that it did not read.
+								const unchecked = {
+									...original,
+									key: "unchecked-gap",
+									summary: "The documented time limit is unverified for 38 of 40 connectors",
+									explanation: "Only two transports were opened; the other 38 were not read.",
+								};
+								if (sessionNumber === 2) {
+									content.push(submitCall("healthy-sibling", candidate));
+								} else if (requests === 2) {
+									content.push(
+										scenario.endsWith("-submit")
+											? submitCall("unchecked", { ...candidate, problems: [unchecked] })
+											: modelToolCall("upsert_problem", "unchecked", unchecked),
+									);
+								} else if (requests === 3 && scenario.endsWith("-corrected")) {
+									// The same problem, now a defect that the review read.
+									content.push(
+										modelToolCall("upsert_problem", "corrected", {
+											...unchecked,
+											summary: "The documented time limit is not enforced in vantree",
+											explanation: "vantree/transport.py renews its timeout for each page.",
+										}),
+										submitCall("recorded", { ...result, problemKeys: ["unchecked-gap"] }),
+									);
+								} else if (requests === 3) {
+									content.push(submitCall("ended", { outcome: "NOT_REACHED" }));
+								} else if (requests > 3) {
+									content.push(
+										submitCall("recorded", { ...result, problemKeys: ["unchecked-gap"] }),
+									);
+								}
 							} else if (scenario.startsWith("scope-native-problem-not-reached")) {
 								// After the request to record, the model ends without a result although it drafted a problem.
 								const batch = scenario.endsWith("-batch");
@@ -2701,6 +2734,9 @@ if (scenario !== undefined && scenario !== "") {
 		"scope-native-no-result",
 		"scope-native-problem-not-reached",
 		"scope-native-problem-not-reached-batch",
+		"scope-native-problem-unchecked",
+		"scope-native-problem-unchecked-submit",
+		"scope-native-problem-unchecked-corrected",
 		"scope-native-unread-change",
 		"scope-native-schema-cap",
 		"scope-native-evidence-correction",
@@ -2808,6 +2844,12 @@ if (scenario !== undefined && scenario !== "") {
 					"native review that drafted a problem cannot end without a result, and records the problem",
 				"scope-native-problem-not-reached-batch":
 					"native review that drafts a problem and ends without a result in one response still records the problem",
+				"scope-native-problem-unchecked":
+					"native review at its limit cannot draft a part it did not read as a problem, and ends without a result",
+				"scope-native-problem-unchecked-submit":
+					"native review at its limit cannot submit a part it did not read as a problem, and ends without a result",
+				"scope-native-problem-unchecked-corrected":
+					"native review whose problem about a part it did not read is refused records the confirmed defect that it sends again",
 				"scope-native-unread-change":
 					"native review refused for an unread change reads it, and the same result sent again is checked anew and recorded",
 				"scope-native-search-repair":
@@ -3678,6 +3720,59 @@ export default definePracticeScript({
 							assert.deepEqual(
 								listOf(candidate.problems).map((problem) => recordOf(problem).key),
 								["first-gap"],
+							);
+							reached({ "test-practice": "EVALUATED", "second-practice": "EVALUATED" });
+							break;
+						}
+						case "scope-native-problem-unchecked":
+						case "scope-native-problem-unchecked-submit": {
+							assert.equal(child.status, 0, child.stderr);
+							const replies = events
+								.filter((event) => event.startsWith("native-problem-reply:1:"))
+								.map((event) =>
+									recordOf(JSON.parse(event.slice("native-problem-reply:1:".length))),
+								);
+							const unchecked = replies.find((reply) => reply.id === "unchecked");
+							assert.equal(unchecked?.isError, true, JSON.stringify(replies));
+							assert.match(
+								JSON.stringify(unchecked),
+								/unverified for 38 of 40 connectors\\": that is a part of the work this review did not read, not a defect it confirmed/u,
+							);
+							assert.match(
+								JSON.stringify(unchecked),
+								/evidence\.openQuestions, never in a problem/u,
+							);
+							assert.equal(replies.find((reply) => reply.id === "ended")?.isError, false);
+							assert.match(child.stderr, /practice\.not_reached .*reason=budget/u);
+							const candidates = candidatesIn(nodePath.join(cwd, "out/result.json"));
+							assert.equal(candidates.has("test-practice"), false);
+							reached({ "test-practice": "NOT_REACHED", "second-practice": "EVALUATED" });
+							break;
+						}
+						case "scope-native-problem-unchecked-corrected": {
+							assert.equal(child.status, 0, child.stderr);
+							const replies = events
+								.filter((event) => event.startsWith("native-problem-reply:1:"))
+								.map((event) =>
+									recordOf(JSON.parse(event.slice("native-problem-reply:1:".length))),
+								);
+							assert.equal(
+								replies.find((reply) => reply.id === "unchecked")?.isError,
+								true,
+								JSON.stringify(replies),
+							);
+							assert.deepEqual(
+								JSON.parse(problemReplyText(replies.find((reply) => reply.id === "corrected"))),
+								{ state: "local-draft", action: "added", key: "unchecked-gap", problemCount: 1 },
+							);
+							const candidate = candidatesIn(nodePath.join(cwd, "out/result.json")).get(
+								"test-practice",
+							);
+							assert.ok(candidate);
+							assert.equal(candidate.outcome, "NOT_MET");
+							assert.deepEqual(
+								listOf(candidate.problems).map((problem) => recordOf(problem).summary),
+								["The documented time limit is not enforced in vantree"],
 							);
 							reached({ "test-practice": "EVALUATED", "second-practice": "EVALUATED" });
 							break;
