@@ -194,6 +194,27 @@ export function withholdingReasonSentence(reason: WithholdingReason): string {
 	);
 }
 
+/**
+ * Why the work got nothing from a review, given all of that review's feedback for the work. Undefined when something
+ * was posted or can still be posted, and when the review has no feedback for the work.
+ */
+export function nothingPostedSentence(
+	onWork: readonly Pick<ReviewFeedback, "state" | "stopReason">[],
+): string | undefined {
+	if (onWork.length === 0 || onWork.some(({ state }) => state !== "WITHHELD")) {
+		return undefined;
+	}
+	const reasons = new Set(
+		onWork.map(({ stopReason }) =>
+			stopReason === null ? undefined : withholdingReasonSentence(stopReason),
+		),
+	);
+	const [reason] = reasons;
+	return reasons.size === 1 && reason !== undefined
+		? `Nothing was posted on the work. ${reason === REASON_NOT_SHOWN ? "Hephaestus does not show the reason here." : reason}`
+		: "Nothing was posted on the work. Each piece of withheld feedback says why.";
+}
+
 function isWithholdingReason(value: string): value is WithholdingReason {
 	return Object.hasOwn(REASON_FAMILY, value);
 }

@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
@@ -285,6 +287,31 @@ class FeedbackOutcomesTest {
                         .counter()
                         .count())
                 .isEqualTo(1);
+    }
+
+    @Test
+    void shouldReportOnlyFeedbackForTheWorkThatBecomesWithheld() {
+        when(feedback.updateDelivery(anyLong(), any(), any(), any(), any())).thenReturn(1);
+        var prepared = row(FeedbackState.WITHHELD, null);
+        var stopped = row(FeedbackState.READY, null);
+        var failed = row(FeedbackState.READY, null);
+        var onPage = Feedback.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(1)
+                .reviewId(UUID.randomUUID())
+                .destination(FeedbackDestination.PRACTICE_PAGE)
+                .state(FeedbackState.READY)
+                .build();
+
+        outcomes.created(prepared);
+        outcomes.update(stopped, FeedbackState.WITHHELD, FeedbackStopReason.WORK_COPY_OFF, null);
+        outcomes.update(failed, FeedbackState.FAILED, null, null);
+        outcomes.update(onPage, FeedbackState.WITHHELD, FeedbackStopReason.FEEDBACK_OFF, null);
+
+        verify(reviews).settledOnWork(1, prepared.getReviewId());
+        verify(reviews).settledOnWork(1, stopped.getReviewId());
+        verify(reviews, never()).settledOnWork(1, failed.getReviewId());
+        verify(reviews, never()).settledOnWork(1, onPage.getReviewId());
     }
 
     private void review(Feedback row, ReviewOrigin origin) {

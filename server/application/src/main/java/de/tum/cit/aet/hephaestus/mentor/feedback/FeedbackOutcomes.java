@@ -92,6 +92,7 @@ public class FeedbackOutcomes {
     /** Counts the state that new feedback starts in. Call after its row is written. */
     public void created(Feedback row) {
         if (!SETTLED.contains(row.getState())) return;
+        reportWithheld(row, row.getState());
         Counter counter = settled(row.getDestination(), row.getState(), row.getStopReason());
         afterCommit(() -> {
             counter.increment();
@@ -131,6 +132,7 @@ public class FeedbackOutcomes {
 
     private void moved(
             Feedback row, FeedbackState state, @Nullable FeedbackStopReason reason, @Nullable Instant deliveredAt) {
+        if (state != row.getState()) reportWithheld(row, state);
         List<Runnable> counts = new ArrayList<>(3);
         if (state != row.getState() && SETTLED.contains(state)) {
             counts.add(settled(row.getDestination(), state, reason)::increment);
@@ -156,6 +158,12 @@ public class FeedbackOutcomes {
             }
         }
         if (!counts.isEmpty()) afterCommit(() -> counts.forEach(Runnable::run));
+    }
+
+    /** Nothing follows on the work, so the review tells the person who asked for it by a comment there. */
+    private void reportWithheld(Feedback row, FeedbackState state) {
+        if (state == FeedbackState.WITHHELD && row.getDestination() == FeedbackDestination.ON_WORK)
+            reviews.settledOnWork(row.getWorkspaceId(), row.getReviewId());
     }
 
     private static void logSettled(Feedback row, FeedbackState state, @Nullable FeedbackStopReason reason) {

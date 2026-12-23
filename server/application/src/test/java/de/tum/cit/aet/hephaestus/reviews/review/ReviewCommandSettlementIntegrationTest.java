@@ -30,16 +30,28 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabCo
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.ScriptedGitLabNotes;
+import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackOutcomes;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.mentor.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
+import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedCommentThreads;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -94,6 +106,21 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
 
     @Autowired
     private ActionExecutor executor;
+
+    @Autowired
+    private ReviewTermination termination;
+
+    @Autowired
+    private FeedbackReviews feedbackReviews;
+
+    @Autowired
+    private FeedbackRepository feedback;
+
+    @Autowired
+    private FeedbackOutcomes outcomes;
+
+    @Autowired
+    private OnWorkFeedback onWork;
 
     @BeforeEach
     void allowReplies() {
@@ -196,6 +223,121 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         connections.saveAndFlush(connection);
     }
 
+    /**
+     * The feedback is still to be sent when the review ends. It is then withheld because its developer chose No AI,
+     * which nobody else may learn.
+     */
+    @ParameterizedTest
+    @EnumSource(
+            value = IntegrationKind.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldAnswerOnceWhenTheFeedbackIsWithheldAfterTheReviewEnded(IntegrationKind kind) {
+        var target = command(kind);
+        var result = commandedReview(target, ResultOutcome.NOT_MET);
+        var piece = transactions.execute(transaction -> feedback.saveAndFlush(Feedback.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(target.event().workspaceId())
+                .reviewId(result.getReviewId())
+                .itemId(target.event().itemId())
+                .developerId(Objects.requireNonNull(target.scenario().account().getId()))
+                .destination(FeedbackDestination.ON_WORK)
+                .state(FeedbackState.READY)
+                .body("Add a focused regression test.")
+                .createdAt(Instant.now())
+                .build()));
+
+        end(result);
+        ActionTestSupport.drain(executor, jdbc);
+        assertThat(answers(target)).as("feedback can still follow").isEmpty();
+
+        transactions.executeWithoutResult(transaction ->
+                outcomes.update(Objects.requireNonNull(piece), FeedbackState.WITHHELD, FeedbackStopReason.NO_AI, null));
+        ActionTestSupport.drain(executor, jdbc);
+        assertNothingToPost(target);
+
+        // A report that is delivered again finds the answer.
+        transactions.executeWithoutResult(
+                transaction -> feedbackReviews.settledOnWork(target.event().workspaceId(), result.getReviewId()));
+        ActionTestSupport.drain(executor, jdbc);
+        assertNothingToPost(target);
+    }
+
+    /** The mentor decides after the review ended. A decision to post nothing stores no feedback. */
+    @ParameterizedTest
+    @EnumSource(
+            value = IntegrationKind.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldAnswerOnceWhenTheMentorDecidesToPostNothing(IntegrationKind kind) {
+        var target = command(kind);
+        var result = commandedReview(target, ResultOutcome.NOT_MET);
+        jdbc.update(
+                "UPDATE review SET feedback_producer = 'MENTOR', sealed_at = now() WHERE workspace_id = ? AND id = ?",
+                target.event().workspaceId(),
+                result.getReviewId());
+
+        end(result);
+        ActionTestSupport.drain(executor, jdbc);
+        assertThat(answers(target)).as("the mentor has not decided").isEmpty();
+
+        for (int report = 0; report < 2; report++) {
+            transactions.executeWithoutResult(
+                    transaction -> onWork.decided(target.event().workspaceId(), result.getReviewId()));
+            ActionTestSupport.drain(executor, jdbc);
+            assertNothingToPost(target);
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IntegrationKind.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldAnswerWhenAReviewFoundNothingToSay(IntegrationKind kind) {
+        var target = command(kind);
+
+        end(commandedReview(target, ResultOutcome.MET));
+        ActionTestSupport.drain(executor, jdbc);
+
+        assertNothingToPost(target);
+    }
+
+    private void assertNothingToPost(ReplyTarget target) {
+        String work = target.event().kind() == IntegrationKind.GITHUB ? "pull request" : "merge request";
+        assertThat(answers(target))
+                .singleElement()
+                .satisfies(reply -> assertThat(
+                                reply.body().lines().filter(line -> !line.isBlank() && !line.startsWith("<!--")))
+                        .containsExactly("Hephaestus reviewed this " + work + " and has no comment to post here."));
+    }
+
+    private static List<ScriptedCommentThreads.Comment> answers(ReplyTarget target) {
+        return target.replies().on(target.thread()).stream()
+                .filter(comment -> !comment.id().equals(target.command()))
+                .toList();
+    }
+
+    /** A running review that the command requested, with one recorded observation. */
+    private Result commandedReview(ReplyTarget target, ResultOutcome outcome) {
+        var result = data.result(target.scenario(), outcome, Instant.now(), ReviewStatus.RUNNING);
+        var event = target.event();
+        jdbc.update(
+                "UPDATE review SET checks = checks || jsonb_build_object('commentAnswer', jsonb_build_object("
+                        + "'kind', ?::text, 'commentId', ?::bigint, 'address', ?::text)) WHERE workspace_id = ? AND id = ?",
+                event.kind().name(),
+                event.commentId(),
+                event.replyAddress(),
+                event.workspaceId(),
+                result.getReviewId());
+        return result;
+    }
+
+    private void end(Result result) {
+        var now = Instant.now();
+        transactions.executeWithoutResult(transaction -> termination.complete(
+                result.getWorkspaceId(),
+                result.getReviewId(),
+                new ReviewCompletion(ReviewStatus.COMPLETE, null, now, now)));
+    }
+
     private void assertRefused(ReplyTarget target, String reason) {
         var publication = publish(target.event());
         // The listener queues the reply; the outbox posts it.
@@ -242,7 +384,8 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         ConnectionConfig config = isGitHub ? new GitHubPatConfig(null) : new GitLabConfig(origin, author, null);
         connect(workspace.getId(), kind, config);
 
-        long item = work.pullRequest(seed, provider, null).item().getId();
+        var scenario = work.pullRequest(seed, provider, null);
+        long item = scenario.item().getId();
         String repository = workspace.getAccountLogin() + "/work";
         String discussion = "gid://gitlab/Discussion/" + Long.toHexString(item);
         String address = isGitHub ? repository + "#1" : "gid://gitlab/MergeRequest/" + item + " " + discussion;
@@ -251,10 +394,10 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         if (isGitHub) {
             github.personComment(repository, 1, item, "@hephaestus review");
             return new ReplyTarget(
-                    event, github.threads(), ScriptedGitHub.pullRequest(repository, 1), "IC_person_" + item);
+                    scenario, event, github.threads(), ScriptedGitHub.pullRequest(repository, 1), "IC_person_" + item);
         }
         gitlab.personNote("gid://gitlab/MergeRequest/" + item, discussion, item, "@hephaestus review");
-        return new ReplyTarget(event, gitlab.threads(), discussion, "gid://gitlab/DiscussionNote/" + item);
+        return new ReplyTarget(scenario, event, gitlab.threads(), discussion, "gid://gitlab/DiscussionNote/" + item);
     }
 
     private UUID publish(BotCommandReceivedEvent event) {
@@ -273,5 +416,9 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
     }
 
     private record ReplyTarget(
-            BotCommandReceivedEvent event, ScriptedCommentThreads replies, String thread, String command) {}
+            ReviewIntegrationData.Scenario scenario,
+            BotCommandReceivedEvent event,
+            ScriptedCommentThreads replies,
+            String thread,
+            String command) {}
 }
