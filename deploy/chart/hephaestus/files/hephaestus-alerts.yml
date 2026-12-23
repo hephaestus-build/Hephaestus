@@ -150,11 +150,11 @@ groups:
         annotations:
           summary: A closed workspace has waited more than two days past its erasure date
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      # An instance admin appoints an owner by hand, and an hour covers a handover that is under way. The range covers a new
-      # process, whose gauge has no number until its first pass. It also keeps a past value for ten minutes, so the rule
-      # waits for the hour and those ten.
+      # An instance admin appoints an owner by hand, and an hour covers a handover that is under way. A new process has no
+      # number until its first pass, so the rule keeps the last number of all servers for ten minutes, and waits for the hour
+      # and those ten. A zero is a number, so it ends the wait at once.
       - alert: HephaestusWorkspaceWithoutOwner
-        expr: max(max_over_time(workspace_ownerless{job="hephaestus"}[10m])) > 0
+        expr: last_over_time((max(workspace_ownerless{job="hephaestus"}) >= 0)[10m:1m]) > 0
         for: 70m
         labels:
           severity: warning

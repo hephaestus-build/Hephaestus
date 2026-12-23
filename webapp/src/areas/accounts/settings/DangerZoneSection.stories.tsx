@@ -239,6 +239,8 @@ export const DeleteWhenTheOwnershipCheckFailed = meta.story({
 		await expectSettledVisible(
 			dialog.getByText("We could not check which workspaces only you own"),
 		);
+		// The region waits in the page, so the notice after a successful retry is announced.
+		await expect(dialog.getByRole("status")).toBeEmptyDOMElement();
 		await userEvent.click(dialog.getByRole("button", { name: "Retry" }));
 		await expect(retryOwnershipCheck).toHaveBeenCalledOnce();
 		await userEvent.type(dialog.getByLabelText("Confirmation phrase"), "delete my account");

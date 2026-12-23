@@ -247,25 +247,25 @@ function HandoverNotice({ workspaces }: { workspaces: SolelyOwnedWorkspace[] }) 
 function SolelyOwnedCheck({
 	solelyOwned,
 }: Pick<DangerZoneSectionProps["deletion"], "solelyOwned">) {
-	if (solelyOwned.status === "error") {
-		return (
-			<QueryErrorAlert
-				title="We could not check which workspaces only you own"
-				error={solelyOwned.error}
-				onRetry={solelyOwned.onRetry}
-				pending={solelyOwned.pending}
-			/>
-		);
-	}
 	return (
-		<AlertRegion>
-			{solelyOwned.status === "loading" && (
-				<p className="text-sm text-muted-foreground">Checking which workspaces only you own…</p>
+		<>
+			{solelyOwned.status === "error" && (
+				<QueryErrorAlert
+					title="We could not check which workspaces only you own"
+					error={solelyOwned.error}
+					onRetry={solelyOwned.onRetry}
+					pending={solelyOwned.pending}
+				/>
 			)}
-			{solelyOwned.status === "ready" && solelyOwned.items.length > 0 && (
-				<HandoverNotice workspaces={solelyOwned.items} />
-			)}
-		</AlertRegion>
+			<AlertRegion>
+				{solelyOwned.status === "loading" && (
+					<p className="text-sm text-muted-foreground">Checking which workspaces only you own…</p>
+				)}
+				{solelyOwned.status === "ready" && solelyOwned.items.length > 0 && (
+					<HandoverNotice workspaces={solelyOwned.items} />
+				)}
+			</AlertRegion>
+		</>
 	);
 }
 
