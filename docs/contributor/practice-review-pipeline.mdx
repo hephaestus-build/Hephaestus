@@ -2238,8 +2238,16 @@ If the head moved past the reviewed version, the piece is withheld as `REVIEWED_
 If the provider does not answer, or its rate limit allows no read, the send writes nothing and tries again later.
 A rate limit before the first write of new feedback spends no attempt.
 The copy deadline still ends the wait of a send that a review's seal made on its own.
+
 An edit of posted feedback waits in the same way.
-After its first write it waits no more, and the copies that a rate limit stops are withheld.
+If a rate limit stops it after its first write, the other copies stay planned and the send continues when the limit ends.
+If the limit refuses the change of a copy, that copy is planned again, because nothing was changed.
+Each of these waits spends an attempt and lasts one minute or more.
+No copy is written twice.
+
+If the attempts end or the connection ends during the wait, the other copies fail.
+An admin can retry them.
+If a check at egress refuses the feedback during the wait, for example because delivery is paused, the other copies are withheld.
 
 If the send uses all its attempts, the copy ends Failed.
 The copy detail says that the head check failed.
@@ -2298,6 +2306,8 @@ Of several such rows, the newest with a reason in `FeedbackStopReason.PERSON_ACT
 A `REPLACED` row is not the card's row when it has no posted copy:
 
 - A repair that edited a posted copy replaces it, so the card reads the newest edit.
+  A correction of the same review replaces the copy only when each comment shows the new words.
+  Until then, the card reads the copy that it corrects: `POSTED`, with the links to all its comments.
 - A newer send of the same work and person replaces a copy before its first write.
   The card then reads the copy of the newest send in that copy lane. Without one, it has no copy.
 

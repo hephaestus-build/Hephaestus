@@ -467,6 +467,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
     protected enum Failure {
         NONE,
         NOT_SENT,
+        LIMITED,
         BEFORE_CREATE,
         AFTER_CREATE
     }
@@ -548,6 +549,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         public CopyUpdateReceipt updateSummary(FeedbackTarget target, SummaryHandle existing, SummaryContent content) {
             during();
             updates++;
+            if (updateFailure == Failure.LIMITED) return CopyUpdateReceipt.limited(content.copyId());
             corrected.add(content.copyId());
             if (updateFailure == Failure.BEFORE_CREATE)
                 throw new IllegalStateException("The quiet edit response was lost.");

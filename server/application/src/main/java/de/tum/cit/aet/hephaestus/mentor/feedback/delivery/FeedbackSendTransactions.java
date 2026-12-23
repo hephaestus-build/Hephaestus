@@ -91,6 +91,11 @@ public class FeedbackSendTransactions {
                     .sorted(Comparator.comparingInt(FeedbackCopy::getPosition))
                     .toList();
         }
+
+        /** Whether a write of a copy started before this attempt, also one by an earlier action. */
+        boolean wroteBefore() {
+            return copies.stream().anyMatch(copy -> copy.getWriteStartedAt() != null);
+        }
     }
 
     /** The feedback and its copies as the claimed send finds them; {@code null} when the feedback is gone. */
@@ -340,6 +345,13 @@ public class FeedbackSendTransactions {
         copies.recordPlannedError(workspaceId, feedbackId, copyIds, detail);
     }
 
+    /** Plans a started edit again that a limit of the provider refused, because the comment still has its old words. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void editLimited(long workspaceId, UUID feedbackId, ActionAttempt owner, UUID copyId) {
+        store.lock(workspaceId, feedbackId);
+        if (owns(owner)) copies.planRefused(workspaceId, feedbackId, copyId);
+    }
+
     /** Withholds a started edit that the provider refused, because another account wrote the comment. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void writtenByAnotherAccount(long workspaceId, UUID feedbackId, ActionAttempt owner, UUID copyId) {
@@ -495,10 +507,18 @@ public class FeedbackSendTransactions {
      * the correction to it; deciding here, under the feedback lock and with the action already ended, sees every such
      * change. A send that ended without settling, such as one whose lease ran out on its last attempt, projects its
      * copies. Restore proof covers the copies it found. Leave the planned copies for restore readback.
+     *
+     * <p>An edit can use up its attempts while it waits between two comments. If each write that it started is known,
+     * its uncertain end holds nothing back, so the next send of the work can go on.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void ended(
-            long workspaceId, UUID feedbackId, ActionState state, ActionStopReason reason, boolean foundDuringRestore) {
+            long workspaceId,
+            UUID feedbackId,
+            UUID actionId,
+            ActionState state,
+            ActionStopReason reason,
+            boolean foundDuringRestore) {
         var row = feedback.lockByIdAndWorkspaceId(feedbackId, workspaceId);
         if (row.isEmpty()) {
             // The feedback was deleted while its edit ran, so nothing can prove that write any more.
@@ -526,6 +546,7 @@ public class FeedbackSendTransactions {
             return;
         }
         boolean unresolved = children.stream().anyMatch(c -> c.getState() == FeedbackCopyState.WRITE_STARTED);
+        if (state == ActionState.UNCERTAIN) PriorWrites.resolve(actions, workspaceId, actionId, children);
         if (state != ActionState.DONE) project(row.get(), children, unresolved, true);
         if (unresolved) return;
         var settled = copies.lockByFeedbackId(workspaceId, feedbackId);

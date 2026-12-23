@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -17,6 +18,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
+import de.tum.cit.aet.hephaestus.delivery.action.UncertaintyResolution;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyForm;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
@@ -56,6 +58,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import tools.jackson.databind.node.JsonNodeFactory;
 
@@ -364,14 +367,45 @@ class FeedbackSendTransactionsTest {
                 .externalRef("note-1");
         when(copies.lockByFeedbackId(1, id))
                 .thenReturn(List.of(copy.stopReason(FeedbackStopReason.NO_AI).build()));
-        transactions.ended(1, id, ActionState.DONE, ActionStopReason.COMPLETED, false);
+        transactions.ended(1, id, UUID.randomUUID(), ActionState.DONE, ActionStopReason.COMPLETED, false);
         verify(sendQueue, never()).follow(any(), any());
 
         // Without the recorded refusal, the same copy asks for its restore.
         when(copies.lockByFeedbackId(1, id))
                 .thenReturn(List.of(copy.stopReason(null).build()));
-        transactions.ended(1, id, ActionState.DONE, ActionStopReason.COMPLETED, false);
+        transactions.ended(1, id, UUID.randomUUID(), ActionState.DONE, ActionStopReason.COMPLETED, false);
         verify(sendQueue).follow(row, FeedbackSendAction.RETRACT);
+    }
+
+    /** Such an end would otherwise hold back every later send of the same work, and nobody could prove it. */
+    @ParameterizedTest
+    @CsvSource({"POSTED, 1", "WRITE_STARTED, 0"})
+    void shouldReleaseTheWorkWhenTheAttemptsEndWithEachStartedWriteKnown(FeedbackCopyState started, int released) {
+        when(parents.lockByIdAndWorkspaceId(id, 1)).thenReturn(Optional.of(row));
+        boolean posted = started == FeedbackCopyState.POSTED;
+        when(copies.lockByFeedbackId(1, id))
+                .thenReturn(List.of(
+                        FeedbackCopy.builder()
+                                .id(copyId)
+                                .feedbackId(id)
+                                .workspaceId(1)
+                                .state(started)
+                                .writeStartedAt(now)
+                                .postedAt(posted ? now : null)
+                                .externalRef(posted ? "note-1" : null)
+                                .build(),
+                        FeedbackCopy.builder()
+                                .id(UUID.randomUUID())
+                                .feedbackId(id)
+                                .workspaceId(1)
+                                .state(FeedbackCopyState.PLANNED)
+                                .build()));
+        var action = UUID.randomUUID();
+
+        transactions.ended(1, id, action, ActionState.UNCERTAIN, ActionStopReason.WRITE_UNCONFIRMED, false);
+
+        verify(actions, times(released)).resolveUncertainty(1, action, UncertaintyResolution.FOUND);
+        verify(copies, times(released)).failUnstarted(1, id);
     }
 
     private FeedbackCheck allowed() {

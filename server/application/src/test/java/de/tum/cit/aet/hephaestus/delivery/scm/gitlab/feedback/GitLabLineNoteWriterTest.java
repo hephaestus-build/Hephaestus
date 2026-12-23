@@ -535,7 +535,7 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
                         target(),
                         List.of(copy("gid://gitlab/DiffNote/5303062"), copy("gid://gitlab/DiffNote/5303063"))))
                 .extracting(CopyUpdateReceipt::kind)
-                .containsExactly(CopyUpdateKind.TRANSIENT, CopyUpdateKind.TRANSIENT);
+                .containsExactly(CopyUpdateKind.LIMITED, CopyUpdateKind.LIMITED);
         assertThat(rest.calls())
                 .extracting(ScriptedGitLabRest.Call::method, ScriptedGitLabRest.Call::path)
                 .containsExactly(

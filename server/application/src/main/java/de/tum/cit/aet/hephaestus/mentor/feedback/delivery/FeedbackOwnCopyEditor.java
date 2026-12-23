@@ -46,8 +46,11 @@ public class FeedbackOwnCopyEditor {
     private final FeedbackVisibilityService visibility;
     private final Clock clock;
 
-    /** Returns whether the edit waits: the provider limited it before its first write, so nothing of it is written. */
-    public boolean edit(
+    /**
+     * Returns the limit that stopped the edit, or null if the edit did all that it can. The copies that it did not start
+     * stay planned, and the next attempt goes on with them.
+     */
+    public ProviderReply.@Nullable ThrottleException edit(
             FeedbackSendTransactions.Attempt attempt, FeedbackTarget target, ActionAttempt owner, FirstWrite writes) {
         var row = attempt.feedback();
         long workspace = row.getWorkspaceId();
@@ -65,20 +68,19 @@ public class FeedbackOwnCopyEditor {
             // not write. A started write needs the predecessor's copies to read it back.
             if (previousFeedback.isEmpty()
                     && attempt.copies().stream().noneMatch(copy -> copy.getState() == FeedbackCopyState.WRITE_STARTED))
-                return false;
+                return null;
             if (previousFeedback
                     .orElseThrow()
                     .getComposition()
                     .path("humanControlled")
-                    .asBoolean()) return false;
+                    .asBoolean()) return null;
             owned = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace, previous);
         }
         var matching = readers.stream()
                 .filter(reader -> reader.kind() == target.integration().kind())
                 .toList();
-        if (matching.size() != 1) return false;
+        if (matching.size() != 1) return null;
         var reader = matching.getFirst();
-        boolean written = owner.writeStarted();
         for (var copy : attempt.copies()) {
             if (copy.getState() != FeedbackCopyState.PLANNED && copy.getState() != FeedbackCopyState.WRITE_STARTED)
                 continue;
@@ -104,9 +106,9 @@ public class FeedbackOwnCopyEditor {
                 if (!started && observed.allowsEdit() && copy.getKind() != FeedbackCopyKind.SUMMARY)
                     reader.checkEditLimit(target);
             } catch (RuntimeException failure) {
-                if (!limited(failure)) throw failure;
-                if (!started && !written) return true;
-                observed = CopyReadback.refused(copy.getId(), CopyReadback.Status.UNAVAILABLE);
+                var limit = limitOf(failure);
+                if (limit == null) throw failure;
+                return limit;
             }
             if (started) {
                 if (observed.status().confirmed()) confirmed(copy, prior, owner);
@@ -127,7 +129,6 @@ public class FeedbackOwnCopyEditor {
             }
             if (!writes.begin(() -> transactions.fenceEdit(workspace, feedbackId, owner, copy.getId(), comment)))
                 continue;
-            written = true;
             CopyUpdateReceipt update;
             try {
                 update = update(attempt, target, copy, prior);
@@ -146,6 +147,11 @@ public class FeedbackOwnCopyEditor {
             if (!copy.getId().equals(update.copyId())
                     || (update.externalRef() != null && !prior.nativeRef().equals(update.externalRef())))
                 throw new IllegalArgumentException("A quiet edit must keep its original provider reference.");
+            if (update.kind() == CopyUpdateKind.LIMITED) {
+                transactions.editLimited(workspace, feedbackId, owner, copy.getId());
+                // The receipt has no time. The client knows it, and the read of the next attempt waits for it.
+                return new ProviderReply.ThrottleException(clock.instant());
+            }
             if (update.kind() == CopyUpdateKind.GONE) {
                 transactions.absent(workspace, feedbackId, owner, copy.getId(), clock.instant());
                 continue;
@@ -172,7 +178,7 @@ public class FeedbackOwnCopyEditor {
                             ? "The provider refused to edit the copy found on the work."
                             : "The provider did not confirm the corrected copy.");
         }
-        return false;
+        return null;
     }
 
     private static boolean showsTheEdit(
@@ -182,13 +188,13 @@ public class FeedbackOwnCopyEditor {
                     .status()
                     .confirmed();
         } catch (RuntimeException failure) {
-            if (!limited(failure)) throw failure;
+            if (limitOf(failure) == null) throw failure;
             return false;
         }
     }
 
-    private static boolean limited(RuntimeException failure) {
-        return ProviderReply.causeOf(failure, ProviderReply.ThrottleException.class) != null;
+    private static ProviderReply.@Nullable ThrottleException limitOf(RuntimeException failure) {
+        return ProviderReply.causeOf(failure, ProviderReply.ThrottleException.class);
     }
 
     private static CopyReadback read(

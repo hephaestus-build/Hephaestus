@@ -278,6 +278,16 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
     int recordWriteSent(
             @Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId, @Param("at") Instant at);
 
+    /** Plans a started copy again after the provider refused its write, so the next attempt writes it. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+        UPDATE feedback_copy SET state = 'PLANNED', stop_reason = NULL, last_error = NULL, readback = 'ABSENT'
+         WHERE workspace_id = :workspaceId AND feedback_id = :feedbackId AND id = :copyId
+           AND state = 'WRITE_STARTED' AND external_ref IS NULL AND posted_at IS NULL
+        """, nativeQuery = true)
+    int planRefused(
+            @Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId, @Param("copyId") UUID copyId);
+
     /** Withholds a started copy that the provider proved was never created. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """

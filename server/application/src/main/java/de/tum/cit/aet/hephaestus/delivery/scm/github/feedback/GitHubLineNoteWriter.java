@@ -723,7 +723,7 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
             } catch (OutboundEgressSuppressedException e) {
                 throw e;
             } catch (RuntimeException e) {
-                outcomes.add(CopyUpdateReceipt.transientFailure(copy.copyId(), "Provider correction failed"));
+                outcomes.add(CopyUpdateReceipt.failed(copy.copyId(), e, "Provider correction failed"));
             }
         }
         return List.copyOf(outcomes);

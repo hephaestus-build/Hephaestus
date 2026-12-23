@@ -180,6 +180,36 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
         else assertThat(writes).isEmpty();
     }
 
+    /** GitHub limits the calls that change comments apart from the reads, so the limit can show only at the change. */
+    @Test
+    void shouldSayThatALimitRefusedTheEdit() {
+        var original = note("original", 10);
+        when(provider.forScope(1L))
+                .thenReturn(ScriptedGraphQlClient.of(request -> Mono.just(GraphQlResponses.of(
+                        Map.of(
+                                "node",
+                                Map.of(
+                                        "id",
+                                        "PRRC_1",
+                                        "__typename",
+                                        "PullRequestReviewComment",
+                                        "viewerDidAuthor",
+                                        true,
+                                        "body",
+                                        delivered("Old words", "original"))),
+                        List.of()))));
+        when(provider.forWrites(eq(1L), any()))
+                .thenReturn(ScriptedGraphQlClient.of(request -> Mono.error(new GraphQlTransportException(
+                        "limited", new ProviderReply.ThrottleException(Instant.EPOCH), mock(GraphQlRequest.class)))));
+        var replacement = note("revision", 10, "Corrected words");
+        var copy = new CopyReceipt(replacement.copyId(), CopyDisposition.POSTED, "PRRC_1", null, true, null, "PRRT_1");
+
+        assertThat(writer.editOwn(
+                        TARGET, List.of(new LineNoteWriter.OwnedEdit(copy, original.writeKey(), replacement))))
+                .singleElement()
+                .satisfies(update -> assertThat(update.kind()).isEqualTo(CopyUpdateKind.LIMITED));
+    }
+
     @ParameterizedTest
     @CsvSource({"true, true, GONE", "false, true, GONE", "true, false, TRANSIENT", "false, false, TRANSIENT"})
     void shouldReportALineNoteGoneOnlyWhileItsPullRequestIsReadable(

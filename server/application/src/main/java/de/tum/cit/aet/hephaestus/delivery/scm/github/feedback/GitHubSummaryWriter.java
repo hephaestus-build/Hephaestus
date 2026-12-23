@@ -78,8 +78,9 @@ public class GitHubSummaryWriter implements SummaryWriter {
      * IssueComment}s, so the same mutation edits either, and the comment's own node id ({@code
      * externalId}) addresses it directly.
      *
-     * <p>Mirrors the GitLab channel's typed outcome: rate-limit / transport / unknown errors are
-     * {@code TRANSIENT} (keep the prior summary, do not re-post); a comment that a read shows deleted is
+     * <p>Mirrors the GitLab channel's typed outcome: a refusal for a rate limit is {@code LIMITED} (the
+     * comment is as it was, edit it later); transport / unknown errors are {@code TRANSIENT} (keep the
+     * prior summary, do not re-post); a comment that a read shows deleted is
      * {@code GONE} (re-post); a comment that another account wrote and that the current one may not
      * edit is {@code WRITTEN_BY_ANOTHER_ACCOUNT}; only a blank external id — a data bug — throws.
      */
@@ -111,8 +112,8 @@ public class GitHubSummaryWriter implements SummaryWriter {
         } catch (OutboundEgressSuppressedException e) {
             throw e;
         } catch (RuntimeException e) {
-            return CopyUpdateReceipt.transientFailure(
-                    content.copyId(), "updateIssueComment transport error: " + e.getMessage());
+            return CopyUpdateReceipt.failed(
+                    content.copyId(), e, "updateIssueComment transport error: " + e.getMessage());
         }
 
         if (response == null) {

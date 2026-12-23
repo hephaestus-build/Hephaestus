@@ -9,6 +9,7 @@ import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -33,7 +34,6 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackVisibilityService;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import java.time.Clock;
@@ -41,6 +41,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -61,7 +62,7 @@ class FeedbackOwnCopyEditorTest {
     private final FeedbackTarget target = mock(FeedbackTarget.class);
     private final UUID previous = UUID.randomUUID();
     private final UUID edit = UUID.randomUUID();
-    private final FeedbackCopy first = note(edit, 1, FeedbackCopyState.PLANNED);
+    private FeedbackCopy first = note(edit, 1, FeedbackCopyState.PLANNED);
     private final FeedbackCopy second = note(edit, 2, FeedbackCopyState.PLANNED);
     private final ActionAttempt owner = new ActionAttempt(
             UUID.randomUUID(),
@@ -112,7 +113,7 @@ class FeedbackOwnCopyEditorTest {
     void shouldWaitWhenTheProviderLimitsTheReadBeforeTheFirstWrite() {
         when(reader.read(eq(target), anyList())).thenThrow(new IllegalStateException("The read failed", LIMIT));
 
-        assertThat(edit()).isTrue();
+        assertThat(edit()).isSameAs(LIMIT);
 
         assertThatNothingIsWritten();
     }
@@ -121,22 +122,54 @@ class FeedbackOwnCopyEditorTest {
     void shouldWaitWhenTheProviderLimitsTheEditItself() {
         doThrow(LIMIT).when(reader).checkEditLimit(target);
 
-        assertThat(edit()).isTrue();
+        assertThat(edit()).isSameAs(LIMIT);
 
         assertThatNothingIsWritten();
     }
 
     @Test
-    void shouldNotWaitOnceANoteOfTheEditIsWritten() {
+    void shouldKeepTheNextNoteForLaterWhenTheProviderLimitsTheEditAfterANote() {
         doNothing().doThrow(LIMIT).when(reader).checkEditLimit(target);
 
-        assertThat(edit()).isFalse();
+        assertThat(edit()).isSameAs(LIMIT);
 
         verify(transactions).fenceEdit(anyLong(), any(), any(), eq(first.getId()), any());
         verify(transactions, never()).fenceEdit(anyLong(), any(), any(), eq(second.getId()), any());
-        verify(transactions)
-                .withholdCopies(
-                        WORKSPACE, edit, owner, List.of(second.getId()), FeedbackStopReason.DELIVERY_UNCONFIRMED);
+        verify(transactions, never()).withholdCopies(anyLong(), any(), any(), anyList(), any());
+    }
+
+    @Test
+    void shouldKeepANoteForLaterWhenTheProviderLimitsItsChange() {
+        when(writer.editOwn(eq(target), anyList())).thenReturn(List.of(CopyUpdateReceipt.limited(first.getId())));
+
+        assertThat(edit()).isNotNull();
+
+        verify(transactions).editLimited(WORKSPACE, edit, owner, first.getId());
+        verify(transactions, never()).unconfirmed(anyLong(), any(), any(), any(), any());
+        verify(transactions, never()).fenceEdit(anyLong(), any(), any(), eq(second.getId()), any());
+    }
+
+    @Test
+    void shouldGoOnWithTheNoteThatWaited() {
+        first = note(edit, 1, FeedbackCopyState.POSTED);
+
+        assertThat(edit()).isNull();
+
+        verify(transactions, never()).fenceEdit(anyLong(), any(), any(), eq(first.getId()), any());
+        verify(transactions).fenceEdit(anyLong(), any(), any(), eq(second.getId()), any());
+        verify(writer, times(1)).editOwn(any(), anyList());
+    }
+
+    /** The write can be on the provider, so the limit must not spend the attempts of its readback. */
+    @Test
+    void shouldWaitWhenTheProviderLimitsTheReadbackOfAStartedNote() {
+        first = note(edit, 1, FeedbackCopyState.WRITE_STARTED);
+        when(reader.read(eq(target), anyList())).thenThrow(LIMIT);
+
+        assertThat(edit()).isSameAs(LIMIT);
+
+        verify(transactions, never()).absent(anyLong(), any(), any(), any(), any());
+        assertThatNothingIsWritten();
     }
 
     @Test
@@ -146,13 +179,13 @@ class FeedbackOwnCopyEditorTest {
                         first.getId(), CopyReadback.Status.FOUND, "words", "words", ANCHOR, false, false)))
                 .thenThrow(LIMIT);
 
-        assertThat(edit()).isFalse();
+        assertThat(edit()).isSameAs(LIMIT);
 
         verify(transactions)
                 .unconfirmed(WORKSPACE, edit, owner, first.getId(), "The provider did not confirm the corrected copy.");
     }
 
-    private boolean edit() {
+    private ProviderReply.@Nullable ThrottleException edit() {
         var row = Feedback.builder()
                 .id(edit)
                 .workspaceId(WORKSPACE)

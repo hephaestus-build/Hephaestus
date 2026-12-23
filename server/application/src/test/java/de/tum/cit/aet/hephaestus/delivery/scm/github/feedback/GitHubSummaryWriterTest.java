@@ -157,7 +157,7 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
     }
 
     @Test
-    void updateSummary_limited_isTransient_notRepost() {
+    void updateSummary_limited_changesNothing() {
         FeedbackTarget target = ScmFeedbackFixtures.target(
                 new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1L, null, 1L), "owner/repo#42", null);
         when(gitHubProvider.forWrites(eq(1L), any()))
@@ -167,7 +167,7 @@ class GitHubSummaryWriterTest extends BaseUnitTest {
         var outcome = channel.updateSummary(
                 target, new SummaryHandle("IC_prior", null), ScmFeedbackFixtures.summary("body", "marker"));
 
-        assertThat(outcome.kind()).isEqualTo(CopyUpdateKind.TRANSIENT);
+        assertThat(outcome.kind()).isEqualTo(CopyUpdateKind.LIMITED);
     }
 
     /** GitHub gives this one answer for a deleted comment and for one in a repository that the token cannot see. */

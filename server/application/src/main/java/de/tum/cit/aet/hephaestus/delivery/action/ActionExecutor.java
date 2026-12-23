@@ -448,7 +448,7 @@ public class ActionExecutor implements SmartLifecycle {
     }
 
     /** Rounded up, so that the next attempt does not meet the end of the same limit. A wrong header holds for a day. */
-    private static Duration untilEndOf(ProviderReply.ThrottleException limit) {
+    public static Duration untilEndOf(ProviderReply.ThrottleException limit) {
         long seconds = Duration.between(Instant.now(), limit.until()).toSeconds() + 1;
         return Duration.ofSeconds(Math.clamp(seconds, 1, Duration.ofDays(1).toSeconds()));
     }
