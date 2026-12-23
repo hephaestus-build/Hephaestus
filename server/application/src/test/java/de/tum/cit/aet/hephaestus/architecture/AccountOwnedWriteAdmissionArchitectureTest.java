@@ -377,10 +377,11 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
     @Test
     void shouldRecordWhatAnAttemptReadOnlyFromThePersonalCommitmentsReader() {
         assertThat(classes.stream()
-                        .flatMap(type -> type.getMethodCallsFromSelf().stream())
+                        .flatMap(type -> type.getCodeUnitAccessesFromSelf().stream())
                         .filter(call -> call.getTargetOwner().isAssignableTo(AttemptBasisWrites.class)
                                 && call.getName().equals("record"))
-                        .filter(call -> !call.getOriginOwner().isAssignableTo(PersonalCommitments.class))
+                        .filter(call -> !call.getOriginOwner().isAssignableTo(PersonalCommitments.class)
+                                || !call.getOrigin().getName().equals("forTurn"))
                         .map(call -> call.getDescription()))
                 .as("Record an attempt's basis only from PersonalCommitments.forTurn, inside the attempt's prepare")
                 .isEmpty();

@@ -1430,6 +1430,37 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
                 .isEqualTo(ConversationRejectedException.Reason.NOT_VOTABLE.userMessage());
     }
 
+    /** A retry of the same rating, such as after a lost response, gives the same answer and adds no entry. */
+    @Test
+    void shouldKeepOneVoteWhenTheSameRatingOrItsRemovalIsSentTwice() {
+        Conversation main = main();
+        ConversationEntry answer =
+                entryService.append(workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Hi"));
+        long entries = entryRepository.count();
+
+        for (int sent = 0; sent < 2; sent++) {
+            write("PUT", "/entries/" + answer.getId() + "/vote", Map.of("vote", "HELPFUL"))
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.vote")
+                    .isEqualTo("HELPFUL");
+            assertThat(entryRepository.findById(answer.getId()).orElseThrow().getVote())
+                    .isEqualTo(ConversationEntry.Vote.HELPFUL);
+        }
+        for (int sent = 0; sent < 2; sent++) {
+            write("DELETE", "/entries/" + answer.getId() + "/vote", null)
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.vote")
+                    .doesNotExist();
+            assertThat(entryRepository.findById(answer.getId()).orElseThrow().getVote())
+                    .isNull();
+        }
+        assertThat(entryRepository.count()).isEqualTo(entries);
+    }
+
     @Test
     void shouldAnswerARepeatedQuestionAndAVoteByWhatTheDeletedConversationStillHolds() {
         Conversation main = main();
