@@ -285,7 +285,13 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         UUID newer = queueNewer();
 
         remove(first);
-        if (second != null) remove(second);
+        if (second != null) {
+            // The summary and the second note rest on the result that is still marked.
+            assertThat(List.of(children().get(0), children().get(2)))
+                    .extracting(FeedbackCopy::getStopReason)
+                    .containsOnly(FeedbackStopReason.RESULT_MARKED_INCORRECT);
+            remove(second);
+        }
         assertThat(sends.findById(newer).orElseThrow().getState()).isEqualTo(FeedbackSendState.PENDING);
         sender.send(workspaceId, feedbackId);
         newSender().send(workspaceId, newer);
