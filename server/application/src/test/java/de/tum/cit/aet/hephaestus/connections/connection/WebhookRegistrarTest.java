@@ -42,11 +42,12 @@ class WebhookRegistrarTest extends BaseUnitTest {
     private static final Hook ACCOUNT_WEBHOOK = new Hook(UUID.randomUUID(), null, "account-1", "hash");
 
     private final Tool tool = new Tool();
+    private boolean providerChangesAllowed = true;
     private final WebhookRegistrarFixture connection = new WebhookRegistrarFixture(
             new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1L, "account", 5L),
             mock(ConnectionConfig.class),
             tool.resources(),
-            () -> true);
+            () -> providerChangesAllowed);
 
     @BeforeEach
     void monitorThreeProjects() {
@@ -293,6 +294,50 @@ class WebhookRegistrarTest extends BaseUnitTest {
         assertThat(connection.restored).isEqualTo(1);
     }
 
+    /** The next check finds the new webhook of the first project in order, so it cannot announce that gap. */
+    @Test
+    void shouldAnnounceTheEndOfTheGapOfOneProjectWhenTheConnectionChangesBeforeTheNextWebhook() {
+        connection.held = projects(REGISTRATION, 1L, 2L, 3L);
+        tool.plan = projectsPlan(REGISTRATION, Set.of(3L), 1L, 2L);
+        tool.answer = webhook -> {
+            if (Objects.equals(webhook.projectId(), 2L)) connection.credentialsGeneration++;
+            return created(webhook);
+        };
+
+        assertThat(connection.readBack(tool)).isEqualTo(Outcome.SUPERSEDED);
+
+        assertThat(connection.restored).isEqualTo(1);
+        assertThat(connection.released).extracting(Resource::resourceId).containsExactly("stored-1", "webhook-2");
+    }
+
+    @Test
+    void shouldAnnounceTheEndOfTheGapOfOneProjectWhenTheCheckMayCreateNoOtherWebhook() {
+        connection.held = projects(REGISTRATION, 1L, 2L, 3L);
+        tool.plan = projectsPlan(REGISTRATION, Set.of(3L), 1L, 2L);
+        tool.answer = webhook -> {
+            providerChangesAllowed = false;
+            return created(webhook);
+        };
+
+        assertThat(connection.readBack(tool)).isEqualTo(Outcome.PUBLIC_ADDRESS_NOT_CONFIRMED);
+
+        assertThat(connection.restored).isEqualTo(1);
+    }
+
+    @Test
+    void shouldAnnounceNoEndOfAGapWhenTheConnectionChangesBeforeTheFirstNewWebhookIsStored() {
+        connection.held = projects(REGISTRATION, 1L, 2L, 3L);
+        tool.plan = projectsPlan(REGISTRATION, Set.of(3L), 1L, 2L);
+        tool.answer = webhook -> {
+            connection.credentialsGeneration++;
+            return created(webhook);
+        };
+
+        assertThat(connection.readBack(tool)).isEqualTo(Outcome.SUPERSEDED);
+
+        assertThat(connection.restored).isZero();
+    }
+
     @Test
     void shouldReportNothingAboutTheNextStartWhenTheConnectionChangedDuringTheComparison() {
         connection.held = ConnectionWebhookFixtures.group(REGISTRATION, ACCOUNT_WEBHOOK);
@@ -439,11 +484,18 @@ class WebhookRegistrarTest extends BaseUnitTest {
 
     /** The plan of new webhooks beside the stored ones of projects, which all deliver. */
     private Plan projectsPlan(UUID registration, Long... create) {
+        return projectsPlan(registration, Set.copyOf(storedProjects()), create);
+    }
+
+    private Plan projectsPlan(UUID registration, Set<Long> delivering, Long... create) {
         return new Plan.Change(
                 registration,
                 Target.PROJECT,
                 Stream.of(create).map(WebhookRegistrarTest::webhook).toList(),
-                connection.held.projectHooks().stream().map(Hook::id).collect(Collectors.toSet()),
+                connection.held.projectHooks().stream()
+                        .filter(webhook -> delivering.contains(webhook.projectId()))
+                        .map(Hook::id)
+                        .collect(Collectors.toSet()),
                 Set.of(),
                 Map.of());
     }

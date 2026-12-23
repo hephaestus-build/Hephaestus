@@ -412,11 +412,11 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
                     mock(),
                     mock(),
                     connection.registrar(),
+                    connections,
                     workspaces,
                     installation,
                     installation);
             installation.becomeUndecided();
-                    connections,
             storeHookWithoutOwnership(8944L, releaseCandidateUrl(KEY, ROUTE));
             doThrow(answer(HttpStatus.UNAUTHORIZED)).when(webhookClient).getGroupWebhook(1L, 42L, 8944L);
             upkeep.checkAll();

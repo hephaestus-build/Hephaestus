@@ -257,7 +257,7 @@ public class WebhookRegistrar {
             case REFUSED -> {
                 postpone(connection, binding);
                 report(connection, ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS, false);
-                showUnconfirmed(connection, Set.of(), false);
+                showUnconfirmed(connection, Set.of());
                 yield Outcome.REFUSED;
             }
             case NEWER_KEY -> {
@@ -285,7 +285,7 @@ public class WebhookRegistrar {
                 .filter(webhook -> setup.isCurrent(binding, webhook))
                 .toList()));
         boolean some = !binding.stored().projectHooks().isEmpty() && !without.containsAll(binding.monitoredProjects());
-        showUnconfirmed(connection, some ? without : Set.of(), false);
+        showUnconfirmed(connection, some ? without : Set.of());
     }
 
     private void postpone(Connection connection, Binding binding) {
@@ -308,16 +308,14 @@ public class WebhookRegistrar {
      * Shows that webhooks are not confirmed, unless the connection already shows why Hephaestus cannot ask.
      *
      * @param projectIds the projects without a confirmed webhook, or none if the whole connection has none
-     * @param restored   whether another webhook delivers again after a gap
      */
-    private void showUnconfirmed(Connection connection, Set<Long> projectIds, boolean restored) {
+    private void showUnconfirmed(Connection connection, Set<Long> projectIds) {
         long workspaceId = connection.toRef().workspaceId();
         if (hasUsableCredential(connection)
                 && (!connection.hasReported(ConnectionProblemType.WEBHOOK_UNAVAILABLE)
                         || !connection.projectsWithoutWebhook().equals(projectIds))) {
             problems.reportUnconfirmedWebhooks(connection.fencingToken(), workspaceId, projectIds);
         }
-        if (restored) problems.reportRestoredWebhooks(connection.getId(), workspaceId);
     }
 
     /** The connection read before the requests only spares a write. The problem service decides under the lock. */
@@ -402,6 +400,8 @@ public class WebhookRegistrar {
                 return stopped == null ? outcome() : stopped;
             } finally {
                 discardWaiting();
+                // Also when the check stopped early: the next one finds the stored webhooks in order and no gap.
+                if (endsGap()) problems.reportRestoredWebhooks(connectionId, workspaceId);
             }
         }
 
@@ -565,12 +565,8 @@ public class WebhookRegistrar {
             if (missing.isEmpty() && refused.isEmpty() && !stored.hooks().isEmpty()) unconfirmed.remove(connectionId);
             else postpone(connection, binding);
             Set<Long> without = withoutWebhook();
-            if (without == null) {
-                report(connection, ConnectionProblemType.WEBHOOK_UNAVAILABLE, false);
-                if (isRestored(Set.of())) problems.reportRestoredWebhooks(connectionId, workspaceId);
-            } else {
-                showUnconfirmed(connection, without, !without.isEmpty() && isRestored(without));
-            }
+            if (without == null) report(connection, ConnectionProblemType.WEBHOOK_UNAVAILABLE, false);
+            else showUnconfirmed(connection, without);
         }
 
         /** The projects without a confirmed webhook, none for the whole connection, or {@code null} if each has one. */
@@ -591,7 +587,10 @@ public class WebhookRegistrar {
         }
 
         /** Whether a webhook delivers again that did not before, so that only a sync knows what changed meanwhile. */
-        private boolean isRestored(Set<Long> without) {
+        private boolean endsGap() {
+            Set<Long> unconfirmedProjects = withoutWebhook();
+            if (unconfirmedProjects != null && unconfirmedProjects.isEmpty()) return false;
+            Set<Long> without = unconfirmedProjects == null ? Set.of() : unconfirmedProjects;
             if (connection.hasReported(ConnectionProblemType.WEBHOOK_UNAVAILABLE)) {
                 Set<Long> before = connection.projectsWithoutWebhook();
                 if (before.isEmpty() || !without.containsAll(before)) return true;
