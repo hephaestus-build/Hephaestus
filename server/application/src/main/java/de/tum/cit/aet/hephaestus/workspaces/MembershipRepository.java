@@ -81,7 +81,7 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
         """)
     boolean isActiveVisibleMember(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
 
-    /** Whether the account is a current member in any role; a hidden contributor is one too. */
+    /** Whether the account is a current member in any role; a hidden member is one too. */
     @Query(
             value = "SELECT EXISTS (SELECT FROM membership WHERE workspace_id = :workspaceId"
                     + " AND account_id = :accountId AND left_at IS NULL)",
@@ -160,9 +160,9 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
     @WorkspaceAgnostic("Account absorption spans workspaces")
     @Query(value = """
         INSERT INTO membership(workspace_id,account_id,role,role_source,hidden,review_selected,onboarding_seen_revision,
-            public_activity_seen,joined_at,left_at)
+            public_activity_seen,joined_at,left_at,never_joined)
         SELECT workspace_id,:target,role,role_source,hidden,review_selected,onboarding_seen_revision,public_activity_seen,
-            joined_at,left_at
+            joined_at,left_at,never_joined
         FROM membership WHERE account_id=:source
         ON CONFLICT(workspace_id,account_id) DO UPDATE SET
             role=CASE WHEN membership.role='OWNER' OR EXCLUDED.role='OWNER' THEN 'OWNER'
@@ -176,7 +176,8 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
             public_activity_seen=membership.public_activity_seen OR EXCLUDED.public_activity_seen,
             joined_at=LEAST(membership.joined_at,EXCLUDED.joined_at),
             left_at=CASE WHEN membership.left_at IS NULL OR EXCLUDED.left_at IS NULL THEN NULL
-                ELSE GREATEST(membership.left_at,EXCLUDED.left_at) END
+                ELSE GREATEST(membership.left_at,EXCLUDED.left_at) END,
+            never_joined=membership.never_joined AND EXCLUDED.never_joined
         """, nativeQuery = true)
     int absorbAccount(@Param("target") long target, @Param("source") long source);
 
@@ -248,15 +249,23 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
     /** An ended membership that comes back by the account's own act: {@code MEMBER}, with a role a person decided. */
     @Modifying
     @Query(value = """
-        UPDATE membership SET left_at = NULL, role = 'MEMBER', role_source = 'PERSON'
+        UPDATE membership SET left_at = NULL, role = 'MEMBER', role_source = 'PERSON',
+            joined_at = CASE WHEN never_joined THEN CURRENT_TIMESTAMP ELSE joined_at END
         WHERE workspace_id = :workspaceId AND account_id = :accountId AND left_at IS NOT NULL
         """, nativeQuery = true)
     int rejoinByLink(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
 
-    /** Does not replace an existing membership or its role under concurrent insertion. */
+    /**
+     * Does not replace an existing membership or its role under concurrent insertion. The row of a hidden contributor
+     * who never was a member becomes the membership and keeps {@code hidden}. A {@code DO UPDATE} would lock the row of
+     * each member whom a sync lists.
+     */
     @Modifying
     @Transactional
     @Query(value = """
+        WITH contributor_joins AS (
+            UPDATE membership SET role = :role, joined_at = CURRENT_TIMESTAMP, left_at = NULL
+            WHERE workspace_id = :workspaceId AND account_id = :accountId AND never_joined)
         INSERT INTO membership (workspace_id, account_id, role, hidden, review_selected, public_activity_seen, joined_at)
         VALUES (:workspaceId, :accountId, :role, :hidden, false, false, CURRENT_TIMESTAMP)
         ON CONFLICT (workspace_id, account_id) DO NOTHING
