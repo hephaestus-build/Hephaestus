@@ -88,6 +88,7 @@ erDiagram
         TIMESTAMPTZ created_at "NOT NULL"
         TIMESTAMPTZ updated_at
         VARCHAR(32) connection_platform
+        TIMESTAMPTZ key_refused_at
     }
 
     LlmModel {
@@ -198,6 +199,7 @@ erDiagram
         TIMESTAMPTZ created_at "NOT NULL"
         TIMESTAMPTZ updated_at
         VARCHAR(32) connection_platform
+        TIMESTAMPTZ key_refused_at
     }
 
     WorkspaceLlmModel {

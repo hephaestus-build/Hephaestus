@@ -2,8 +2,10 @@ package de.tum.cit.aet.hephaestus.aimodels.catalog;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -36,6 +38,12 @@ public interface WorkspaceLlmConnectionRepository extends JpaRepository<Workspac
             + "FROM WorkspaceLlmConnection c WHERE c.id = :id AND c.workspaceId = :workspaceId")
     Optional<SealedProbeTarget> findProbeTargetByIdAndWorkspaceId(
             @Param("id") Long id, @Param("workspaceId") Long workspaceId);
+
+    /** Not through the entity: this is no change by an administrator, so {@code updatedAt} stays. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE WorkspaceLlmConnection c SET c.keyRefusedAt = :at WHERE c.id = :id AND c.workspaceId = :workspaceId")
+    void setKeyRefusedAt(
+            @Param("id") Long id, @Param("workspaceId") Long workspaceId, @Param("at") @Nullable Instant at);
 
     /** Every row, locked, for the system key rotation ({@code SystemKeyRotation}). */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

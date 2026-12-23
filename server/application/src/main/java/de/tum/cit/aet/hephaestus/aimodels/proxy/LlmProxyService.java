@@ -536,13 +536,10 @@ class LlmProxyService {
             return ResponseEntity.status(502).body("Invalid upstream configuration");
         }
 
+        var model = new LlmModelResolver.ConnectionRef(
+                routing.connectionScope(), routing.connectionId(), routing.modelId(), routing.workspaceId());
         var caller = new LlmCallPermits.Caller(
-                routing.workspaceId(),
-                routing.sourceId(),
-                attempt.number(),
-                new LlmModelResolver.ConnectionRef(
-                        routing.connectionScope(), routing.connectionId(), routing.modelId(), routing.workspaceId()),
-                row.sessionRank());
+                routing.workspaceId(), routing.sourceId(), attempt.number(), model, row.sessionRank());
         BooleanSupplier attemptEnded = () -> !routingService.ownsAttempt(routing);
         LlmCallPermits.Permit poolPermit = callPermits.acquire(
                 credential.callPoolId(), routingService.band(routing), caller, attemptEnded, routing.workDeadline());
@@ -780,6 +777,7 @@ class LlmProxyService {
                 return ProxyStallErrors.unanswered(ResponseEntity.status(502).body("Upstream provider unavailable"));
             }
             poolPermit.outcome(outcome(upstream, tap, protocol));
+            resolver.answered(model, credential, upstream.status());
             if (upstream.status() >= 200 && upstream.status() < 300) poolPermit.served(instanceCredential);
             else row.answeredWithError();
             StreamOutcome ended = upstream.streamOutcome();
