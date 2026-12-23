@@ -35,7 +35,9 @@ class GitHubWebhookSecretSourceTest extends BaseUnitTest {
             assertThat(properties.secret()).isEqualTo(CURRENT);
             assertThat(properties.previousSecret()).isEqualTo(PREVIOUS);
             assertThat(properties.previousSecretUntil()).isEqualTo(UNTIL);
-            assertThat(properties.toString()).doesNotContain(CURRENT, PREVIOUS);
+            assertThat(properties.toString())
+                    .contains("secret=<redacted>", "previousSecret=<redacted>")
+                    .doesNotContain(CURRENT, PREVIOUS);
         });
     }
 
@@ -53,7 +55,11 @@ class GitHubWebhookSecretSourceTest extends BaseUnitTest {
 
     @Test
     void shouldStartWithoutAnySecret() {
-        start("", "", "", "", context -> assertThat(context).hasNotFailed());
+        start("", "", "", "", context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context.getBean(GitHubWebhookProperties.class).toString())
+                    .contains("secret=<unset>", "previousSecret=<unset>");
+        });
     }
 
     @Test
