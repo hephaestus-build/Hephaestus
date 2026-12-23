@@ -9,7 +9,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstan
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
@@ -45,13 +45,11 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DataAccessException;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.TransactionException;
-import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Scheduler;
@@ -78,7 +76,7 @@ public class GitHubRepositorySyncService {
     private final GitHubExceptionClassifier exceptionClassifier;
     private final GitHubGraphQlSyncCoordinator graphQlSyncHelper;
     private static final int MAX_RETRY_ATTEMPTS = 3;
-    private final WebClient restClient;
+    private final GitHubCalls calls;
     private final SourceWrites sourceWrites;
     // Absent in a role without the workspace filter, and such a role syncs no workspace's repository.
     private final List<RepositoryScopeFilter> scopeFilters;
@@ -94,7 +92,7 @@ public class GitHubRepositorySyncService {
             GitHubSyncProperties syncProperties,
             GitHubExceptionClassifier exceptionClassifier,
             GitHubGraphQlSyncCoordinator graphQlSyncHelper,
-            @Qualifier("gitHubGraphQlWebClient") WebClient webClient,
+            GitHubCalls calls,
             SourceWrites sourceWrites,
             List<RepositoryScopeFilter> scopeFilters,
             List<SyncTargetProvider> syncTargets) {
@@ -105,7 +103,7 @@ public class GitHubRepositorySyncService {
                 syncProperties,
                 exceptionClassifier,
                 graphQlSyncHelper,
-                webClient,
+                calls,
                 sourceWrites,
                 scopeFilters,
                 syncTargets,
@@ -119,7 +117,7 @@ public class GitHubRepositorySyncService {
             GitHubSyncProperties syncProperties,
             GitHubExceptionClassifier exceptionClassifier,
             GitHubGraphQlSyncCoordinator graphQlSyncHelper,
-            WebClient webClient,
+            GitHubCalls calls,
             SourceWrites sourceWrites,
             List<RepositoryScopeFilter> scopeFilters,
             List<SyncTargetProvider> syncTargets,
@@ -127,7 +125,7 @@ public class GitHubRepositorySyncService {
         this.timeouts = timeouts;
         this.scopeFilters = List.copyOf(scopeFilters);
         this.syncTargets = List.copyOf(syncTargets);
-        this.restClient = webClient.mutate().baseUrl("https://api.github.com").build();
+        this.calls = calls;
         this.graphQlClientProvider = graphQlClientProvider;
         this.observations = observations;
         this.organizationRepository = organizationRepository;
@@ -155,17 +153,11 @@ public class GitHubRepositorySyncService {
 
     /** Resolves a renamed repository through its stable REST id using this scope's credential. */
     public String resolveRepositoryNameById(Long scopeId, long nativeId) {
-        String token = graphQlClientProvider.getToken(scopeId);
+        var github = calls.ofWorkspace(scopeId);
         try {
-            var identity = restClient
-                    .get()
-                    .uri("/repositories/{id}", nativeId)
-                    .headers(GitHubRestApi::setVersion)
-                    .headers(headers -> headers.setBearerAuth(token))
-                    .retrieve()
-                    .bodyToMono(RepositoryIdentity.class)
-                    .timeout(syncProperties.graphqlTimeout(), timeouts)
-                    .block();
+            var identity = github.read(
+                            syncProperties.graphqlTimeout(), RepositoryIdentity.class, "/repositories/{id}", nativeId)
+                    .getBody();
             if (identity == null
                     || identity.id() != nativeId
                     || identity.fullName() == null

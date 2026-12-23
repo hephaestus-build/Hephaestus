@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListene
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
+import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryListing;
@@ -428,7 +429,6 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     private List<String> answerInstallationRepositoryPages(String firstPage, @Nullable String secondPage) {
         var tokens = mock(GitHubInstallationTokens.class);
         when(tokens.isAppConfigured()).thenReturn(true);
-        when(tokens.installationToken(INSTALLATION_ID)).thenReturn("synthetic-installation-token");
         var requests = new ArrayList<String>();
         var webClients = WebClient.builder().exchangeFunction(request -> {
             String url = request.url().toString();
@@ -449,7 +449,8 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
             }
             throw new AssertionError("Unexpected installation repository request " + url);
         });
-        var enumerator = new InstallationRepositoryListing(tokens, webClients);
+        var enumerator = new InstallationRepositoryListing(
+                tokens, GitHubCallsFixture.over(webClients, "synthetic-installation-token"));
         repositoryEnumerator.answers(enumerator::enumerate);
         return requests;
     }

@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.InstallationRepositoryListing;
 import java.util.List;
 import java.util.function.LongFunction;
 import org.springframework.context.annotation.Primary;
-import org.springframework.web.reactive.function.client.WebClient;
 
 /** Answers for GitHub, so that no test asks it which repositories an installation reaches. */
 @Primary
@@ -13,9 +13,8 @@ public class StubInstallationRepositoryListing extends InstallationRepositoryLis
 
     private LongFunction<List<InstallationRepository>> response = ignored -> List.of();
 
-    public StubInstallationRepositoryListing(
-            GitHubInstallationTokens installationTokens, WebClient.Builder webClients) {
-        super(installationTokens, webClients);
+    public StubInstallationRepositoryListing(GitHubInstallationTokens installationTokens, GitHubCalls calls) {
+        super(installationTokens, calls);
     }
 
     public void returns(List<InstallationRepository> repositories) {

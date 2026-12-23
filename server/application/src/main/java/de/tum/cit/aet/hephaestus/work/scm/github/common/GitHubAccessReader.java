@@ -3,17 +3,18 @@ package de.tum.cit.aet.hephaestus.work.scm.github.common;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
+import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
-import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 /**
@@ -25,6 +26,7 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
  * name someone else. The roles are the ones the hourly reconciliation stores, so the two do not undo each other.
  */
 @Component
+@RequiredArgsConstructor
 public class GitHubAccessReader {
 
     /** The organization roles that the organization member list the reconciliation reads contains. */
@@ -35,18 +37,8 @@ public class GitHubAccessReader {
     /** The base repository roles; a custom role is read as the base role it extends, as GraphQL reports it. */
     private static final Set<String> REPOSITORY_ROLES = Set.of("admin", "maintain", "write", "triage", "read");
 
-    private final GitHubGraphQlClientProvider tokens;
+    private final GitHubCalls calls;
     private final GitHubSyncProperties syncProperties;
-    private final WebClient restClient;
-
-    public GitHubAccessReader(
-            GitHubGraphQlClientProvider tokens,
-            GitHubSyncProperties syncProperties,
-            @Qualifier("gitHubGraphQlWebClient") WebClient webClient) {
-        this.tokens = tokens;
-        this.syncProperties = syncProperties;
-        this.restClient = webClient.mutate().baseUrl(GitHubRestApi.BASE_URL).build();
-    }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record Account(@Nullable String login) {}
@@ -72,9 +64,9 @@ public class GitHubAccessReader {
 
     /** The person's role in the organization, {@code admin} or {@code member}. An open invitation is not membership. */
     public Optional<String> organizationRole(long scopeId, String organization, long userId) {
-        return login(scopeId, userId)
-                .flatMap(
-                        login -> get(scopeId, Membership.class, "/orgs/{org}/memberships/{login}", organization, login))
+        var github = calls.ofWorkspace(scopeId);
+        return login(github, userId)
+                .flatMap(login -> get(github, Membership.class, "/orgs/{org}/memberships/{login}", organization, login))
                 .filter(membership -> "active".equals(membership.state()))
                 .flatMap(membership -> Optional.ofNullable(membership.role()))
                 .filter(ORGANIZATION_ROLES::contains);
@@ -82,16 +74,17 @@ public class GitHubAccessReader {
 
     /** A slug can be reassigned before its webhook arrives. A redirect to a renamed team is not a match. */
     public boolean teamMatches(long scopeId, String organization, String slug, long nativeId) {
-        return get(scopeId, TeamIdentity.class, "/orgs/{org}/teams/{team}", organization, slug)
+        return get(calls.ofWorkspace(scopeId), TeamIdentity.class, "/orgs/{org}/teams/{team}", organization, slug)
                 .filter(team -> Objects.equals(team.id(), nativeId) && slug.equalsIgnoreCase(team.slug()))
                 .isPresent();
     }
 
     /** The person's role in the team, {@code member} or {@code maintainer}. An open invitation is not membership. */
     public Optional<String> teamRole(long scopeId, String organization, String teamSlug, long userId) {
-        return login(scopeId, userId)
+        var github = calls.ofWorkspace(scopeId);
+        return login(github, userId)
                 .flatMap(login -> get(
-                        scopeId,
+                        github,
                         Membership.class,
                         "/orgs/{org}/teams/{team}/memberships/{login}",
                         organization,
@@ -107,13 +100,13 @@ public class GitHubAccessReader {
      * list counts them. The permission read alone cannot tell: it also answers for people who are not collaborators.
      */
     public Optional<String> collaboratorRole(long scopeId, String owner, String repository, long userId) {
-        Optional<String> login = login(scopeId, userId);
-        if (login.isEmpty()
-                || !exists(scopeId, "/repos/{owner}/{repo}/collaborators/{login}", owner, repository, login.get())) {
+        var github = calls.ofWorkspace(scopeId);
+        Optional<String> login = login(github, userId);
+        if (login.isEmpty() || !isCollaborator(github, owner, repository, login.get())) {
             return Optional.empty();
         }
         return get(
-                        scopeId,
+                        github,
                         RepositoryPermission.class,
                         "/repos/{owner}/{repo}/collaborators/{login}/permission",
                         owner,
@@ -130,32 +123,27 @@ public class GitHubAccessReader {
     /** The team's role on the repository when the team has access to it. */
     public Optional<String> teamRepositoryRole(
             long scopeId, String organization, String teamSlug, String owner, String repository) {
-        try {
-            var response = restClient
-                    .get()
-                    .uri("/orgs/{org}/teams/{team}/repos/{owner}/{repo}", organization, teamSlug, owner, repository)
-                    .headers(GitHubRestApi::setVersion)
-                    // Without this media type GitHub answers a team with access with an empty 204.
-                    .header("Accept", "application/vnd.github.v3.repository+json")
-                    .headers(headers -> headers.setBearerAuth(tokens.getToken(scopeId)))
-                    .retrieve()
-                    .toEntity(TeamRepository.class)
-                    .block(syncProperties.graphqlTimeout());
-            TeamRepository body = response == null ? null : response.getBody();
-            if (body == null) {
-                throw new IllegalStateException("GitHub answered the team repository check without the repository");
-            }
-            return Optional.of(
-                    isBaseRole(body.roleName())
+        // Without this media type GitHub answers a team with access with an empty 204.
+        return answer(() -> calls.ofWorkspace(scopeId)
+                        .readAs(
+                                "application/vnd.github.v3.repository+json",
+                                syncProperties.graphqlTimeout(),
+                                TeamRepository.class,
+                                "/orgs/{org}/teams/{team}/repos/{owner}/{repo}",
+                                organization,
+                                teamSlug,
+                                owner,
+                                repository))
+                .map(answer -> {
+                    TeamRepository body = answer.getBody();
+                    if (body == null) {
+                        throw new IllegalStateException(
+                                "GitHub answered the team repository check without the repository");
+                    }
+                    return isBaseRole(body.roleName())
                             ? Objects.requireNonNull(body.roleName())
-                            : highest(body.permissions()));
-        } catch (WebClientResponseException failure) {
-            if (ProviderReply.classify(ProviderReply.signalOf(failure), Instant.now())
-                    instanceof ProviderReply.NotFound) {
-                return Optional.empty();
-            }
-            throw failure;
-        }
+                            : highest(body.permissions());
+                });
     }
 
     private static boolean isBaseRole(@Nullable String role) {
@@ -173,45 +161,36 @@ public class GitHubAccessReader {
     }
 
     /** The person's current login, or empty when the account no longer exists. */
-    private Optional<String> login(long scopeId, long userId) {
-        return get(scopeId, Account.class, "/user/{id}", userId)
+    private Optional<String> login(GitHubCalls.Access github, long userId) {
+        return get(github, Account.class, "/user/{id}", userId)
                 .flatMap(account -> Optional.ofNullable(account.login()));
     }
 
-    private <T> Optional<T> get(long scopeId, Class<T> type, String uri, Object... variables) {
+    private boolean isCollaborator(GitHubCalls.Access github, String owner, String repository, String login) {
+        return answer(() -> github.read(
+                        syncProperties.graphqlTimeout(),
+                        Void.class,
+                        "/repos/{owner}/{repo}/collaborators/{login}",
+                        owner,
+                        repository,
+                        login))
+                .filter(response -> response.getStatusCode().isSameCodeAs(HttpStatus.NO_CONTENT))
+                .isPresent();
+    }
+
+    private <T> Optional<T> get(GitHubCalls.Access github, Class<T> type, String uri, Object... variables) {
+        return answer(() -> github.read(syncProperties.graphqlTimeout(), type, uri, variables))
+                .flatMap(answer -> Optional.ofNullable(answer.getBody()));
+    }
+
+    /** Empty when GitHub answers that there is nothing at the address. */
+    private static <T> Optional<ResponseEntity<T>> answer(Supplier<ResponseEntity<T>> read) {
         try {
-            return Optional.ofNullable(restClient
-                    .get()
-                    .uri(uri, variables)
-                    .headers(GitHubRestApi::setVersion)
-                    .headers(headers -> headers.setBearerAuth(tokens.getToken(scopeId)))
-                    .retrieve()
-                    .bodyToMono(type)
-                    .block(syncProperties.graphqlTimeout()));
+            return Optional.of(read.get());
         } catch (WebClientResponseException failure) {
             if (ProviderReply.classify(ProviderReply.signalOf(failure), Instant.now())
                     instanceof ProviderReply.NotFound) {
                 return Optional.empty();
-            }
-            throw failure;
-        }
-    }
-
-    private boolean exists(long scopeId, String uri, Object... variables) {
-        try {
-            var response = restClient
-                    .get()
-                    .uri(uri, variables)
-                    .headers(GitHubRestApi::setVersion)
-                    .headers(headers -> headers.setBearerAuth(tokens.getToken(scopeId)))
-                    .retrieve()
-                    .toBodilessEntity()
-                    .block(syncProperties.graphqlTimeout());
-            return response != null && response.getStatusCode().isSameCodeAs(HttpStatus.NO_CONTENT);
-        } catch (WebClientResponseException failure) {
-            if (ProviderReply.classify(ProviderReply.signalOf(failure), Instant.now())
-                    instanceof ProviderReply.NotFound) {
-                return false;
             }
             throw failure;
         }
