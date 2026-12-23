@@ -277,9 +277,10 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
             // GitLab can limit one of these addresses alone. After the first draft the package could not wait for it.
             if (pending.size() < expected.size()) staging.request("").checkLimit(HttpMethod.POST);
             staging.request("/bulk_publish").checkLimit(HttpMethod.POST);
-            // Its drafts, and about six more that submit and read it.
+            // Its drafts, and about six more that submit and read it. A whole limit below that never leaves enough.
             int calls = expected.size() + 6;
             if (gitlab.limitOf(workspace)
+                    .filter(known -> known.limit() == null || known.limit() >= calls)
                     .map(RateLimitSnapshot::remaining)
                     .filter(left -> left < calls)
                     .isPresent()) return notSent(target, publication, CopyNotSentReason.RATE_LIMITED, Level.INFO);

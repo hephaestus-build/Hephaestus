@@ -645,18 +645,29 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
     @Test
     void shouldWaitWithoutADraftWhenTheReadsBeforeItLeaveTooFewCallsForThePackage() {
         // The package has two drafts, and six calls more submit and read it.
-        writer = writerWithCallsLeft(7);
+        writer = writerWithCallsLeft(600, 7);
         assertThatItWaits(publication());
         assertThat(draftsAsked()).isZero();
 
-        writer = writerWithCallsLeft(8);
+        writer = writerWithCallsLeft(600, 8);
         assertThat(writer.postPackage(TARGET, publication(), (ids, done) -> true)
                         .receipts())
                 .hasSize(3)
                 .allMatch(CopyReceipt::acknowledged);
     }
 
-    private GitLabLineNoteWriter writerWithCallsLeft(int left) {
+    /** An operator can set a limit below what one package needs. No later window has more calls left. */
+    @Test
+    void shouldNotWaitWhenTheWholeLimitIsSmallerThanThePackageNeeds() {
+        writer = writerWithCallsLeft(7, 5);
+
+        assertThat(writer.postPackage(TARGET, publication(), (ids, done) -> true)
+                        .receipts())
+                .hasSize(3)
+                .allMatch(CopyReceipt::acknowledged);
+    }
+
+    private GitLabLineNoteWriter writerWithCallsLeft(int limit, int left) {
         long reset = Instant.now().plusSeconds(60).getEpochSecond();
         return writerFor(
                 ScmFeedbackFixtures.resolver(),
@@ -666,7 +677,7 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
                         "test-token",
                         request -> provider.exchange(request)
                                 .map(answer -> answer.mutate()
-                                        .header("RateLimit-Limit", "600")
+                                        .header("RateLimit-Limit", String.valueOf(limit))
                                         .header("RateLimit-Remaining", String.valueOf(left))
                                         .header("RateLimit-Reset", String.valueOf(reset))
                                         .build())));
