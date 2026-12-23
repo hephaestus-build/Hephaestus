@@ -70,7 +70,7 @@ class AuthEventPartitionMaintenanceDatabaseTest {
 
     /** The repair of docs/admin/production-operations-runbook.mdx § Repair the months of authentication events. */
     @Test
-    void shouldKeepEveryEventWhenTheRunbookReplacesAMonthWithOtherLimits() throws SQLException {
+    void shouldKeepTheEventsWithinTheirRetentionWhenTheRunbookReplacesAMonthWithOtherLimits() throws SQLException {
         TestDatabase database = TestDatabaseCleanup.copyDatabase("hephaestus_auth_event_repair", INSTALLED);
         try (Connection owner = connect(PostgreSQLTestContainer.asOwner(database), "Europe/Berlin");
                 Connection server = connect(PostgreSQLTestContainer.asApplication(database), "Europe/Berlin")) {
@@ -85,7 +85,10 @@ class AuthEventPartitionMaintenanceDatabaseTest {
                     owner,
                     2,
                     "(SELECT min(" + start() + ") " + MONTHS + " AND " + wrongLimits() + ") + interval '3 days'");
-            assertThat(partitionsOfEvents(owner)).containsExactly("auth_event_default", wrong.getFirst());
+            // A repair that comes late also finds events that are past the retention period of 12 months.
+            insertEvent(owner, 3, "now() - interval '14 months'");
+            assertThat(partitionsOfEvents(owner))
+                    .containsExactly("auth_event_default", wrong.getFirst(), "auth_event_default");
 
             var drops = new StringBuilder();
             for (String month : wrong) {
@@ -96,13 +99,19 @@ class AuthEventPartitionMaintenanceDatabaseTest {
             }
             jdbc(owner).execute("""
                     BEGIN;
+                    SET LOCAL ROLE hephaestus_owner;
+                    SET LOCAL TIME ZONE 'Europe/Berlin';
                     LOCK TABLE auth_event IN ACCESS EXCLUSIVE MODE;
                     CREATE TABLE auth_event_moved AS TABLE auth_event_default;
                     TRUNCATE auth_event_default;
                     """ + drops + """
-                    SELECT maintain_auth_event_partitions();
+                    SELECT partman.create_partition_time('public.auth_event', array_agg(month))
+                      FROM (SELECT generate_series(date_trunc('month', coalesce(min(occurred_at), now())),
+                                                   coalesce(max(occurred_at), now()), interval '1 month')
+                              FROM auth_event_moved) months (month);
                     INSERT INTO auth_event SELECT * FROM auth_event_moved;
                     DROP TABLE auth_event_moved;
+                    SELECT maintain_auth_event_partitions();
                     COMMIT;
                     """);
 
@@ -165,9 +174,7 @@ class AuthEventPartitionMaintenanceDatabaseTest {
     }
 
     private static List<@Nullable String> partitionsOfEvents(Connection owner) {
-        return jdbc(owner)
-                .queryForList(
-                        "SELECT tableoid::regclass::text FROM auth_event WHERE id IN (1, 2) ORDER BY id", String.class);
+        return jdbc(owner).queryForList("SELECT tableoid::regclass::text FROM auth_event ORDER BY id", String.class);
     }
 
     private static String start() {

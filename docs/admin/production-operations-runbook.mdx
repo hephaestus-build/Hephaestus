@@ -387,6 +387,7 @@ But no expired month is deleted, so repair it on the same day.
 
 1. Read the PostgreSQL log at the time of the run. The line that starts with `pg_partman maintenance skipped partition set` names the cause.
    For `would overlap partition`, continue with step 2. Remove any other cause first, such as a full disk, and go to step 4.
+   If there is no such line, another maintenance ran at the same time. Go to step 4.
 2. List the limits of the months as `hephaestus_owner` or as an administrator:
 
    ```sql
@@ -401,23 +402,37 @@ But no expired month is deleted, so repair it on the same day.
    Find the first month with another time. A maintenance run by hand in a session with another time zone creates such a month.
 3. Make a [backup](./backup-restore). Then replace that month and each later month in one transaction.
    Repeat the two marked lines for each of these months, and use the names from step 2.
-   Sign-ins wait until the transaction ends.
+   For an external database, send the same statements in one run of `psql` as an administrator.
+   Do not enter them one at a time: a sign-in waits at most 10 seconds for the table.
+   After that, its event is lost or the sign-in fails.
+   If the copy can take longer, because the months have many events, first stop the servers with `server.stopped=true`.
 
-   ```sql
+   ```bash
+   kubectl --namespace <release namespace> exec -i <release>-postgresql-0 -c postgresql -- \
+     sh -c 'exec psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
    BEGIN;
+   SET LOCAL ROLE hephaestus_owner;
+   SET LOCAL TIME ZONE 'Europe/Berlin';
    LOCK TABLE auth_event IN ACCESS EXCLUSIVE MODE;
    CREATE TABLE auth_event_moved AS TABLE auth_event_default;
    TRUNCATE auth_event_default;
    INSERT INTO auth_event_moved SELECT * FROM auth_event_p20270101; -- each month
    DROP TABLE auth_event_p20270101; -- each month
-   SELECT maintain_auth_event_partitions();
+   SELECT partman.create_partition_time('public.auth_event', array_agg(month))
+     FROM (SELECT generate_series(date_trunc('month', coalesce(min(occurred_at), now())),
+                                  coalesce(max(occurred_at), now()), interval '1 month')
+             FROM auth_event_moved) months (month);
    INSERT INTO auth_event SELECT * FROM auth_event_moved;
    DROP TABLE auth_event_moved;
+   SELECT maintain_auth_event_partitions();
    COMMIT;
+   SQL
    ```
 
-   If a statement fails, enter `ROLLBACK;`. The table is then unchanged.
+   If a statement fails, `psql` stops and the table is unchanged.
+   The last statement deletes the months that are past their retention period.
 4. Run `SELECT maintain_auth_event_partitions();`. It ends without an error.
+   Run `SELECT count(*) FROM auth_event_default;`. It returns 0.
 
 Never call `partman.run_maintenance` yourself. `maintain_auth_event_partitions()` sets the correct time zone.
 

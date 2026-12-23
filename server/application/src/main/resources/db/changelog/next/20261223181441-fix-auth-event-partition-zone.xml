@@ -13,7 +13,7 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM partman.part_config
                    WHERE parent_table = 'public.auth_event' AND maintenance_last_run >= started) THEN
         RAISE EXCEPTION 'pg_partman did not complete the maintenance of public.auth_event'
-            USING HINT = 'The warning of pg_partman before this error names the cause.';
+            USING HINT = 'The message of pg_partman before this error names the cause.';
     END IF;
 END
 $$
