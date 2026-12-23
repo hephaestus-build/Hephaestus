@@ -35,8 +35,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadResolutionWriter;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.platform.provider.EgressExempt;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import java.time.Duration;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -449,14 +447,8 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
         noClasses()
                 .that()
                 .areNotAnnotatedWith(OutboundEgressGateway.class)
-                .and()
-                .doNotHaveFullyQualifiedName(GitHubGraphQlClientProvider.class.getName())
-                .and()
-                .doNotHaveFullyQualifiedName(GitLabGraphQlClientProvider.class.getName())
                 .should()
-                .callMethodWhere(target(name("forWrites"))
-                        .or(target(name("withWriteGuard")))
-                        .or(TAKES_A_WRITING_GRAPHQL_CLIENT))
+                .callMethodWhere(TAKES_A_WRITING_GRAPHQL_CLIENT)
                 .because("only a declared delivery gateway may take a client that can send a mutation")
                 .check(classes);
 
@@ -464,10 +456,13 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .that(new DescribedPredicate<>("take a client that can send a mutation") {
                     @Override
                     public boolean test(JavaClass type) {
-                        return type.getMethodCallsFromSelf().stream()
-                                .anyMatch(call -> call.getTarget().getName().equals("forWrites"));
+                        return type.getMethodCallsFromSelf().stream().anyMatch(TAKES_A_WRITING_GRAPHQL_CLIENT);
                     }
                 })
+                .and()
+                // It holds its own write as ProductFeedbackIssues.Held, which carries no feedback about a person's
+                // work.
+                .doNotHaveFullyQualifiedName(PRODUCT_FEEDBACK_API)
                 .should()
                 .callMethodWhere(target(owner(type(GraphQlWrite.class))).and(target(name("send"))))
                 .because("a refused write must reach its record as held, not as a failed transport")

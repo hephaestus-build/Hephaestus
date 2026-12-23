@@ -4,6 +4,8 @@ import static de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubPrNod
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
@@ -32,7 +34,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -66,7 +67,7 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
     /** To create the review, read it back with its threads, submit it, and read both again. */
     private static final int CALLS_BESIDE_THE_NOTES = 6;
 
-    private final GitHubGraphQlClientProvider gitHubProvider;
+    private final GitHubCalls gitHub;
 
     private final GitHubPrNodeIdResolver prNodeIdResolver;
     private final OutboundEgressGuard egressGuard;
@@ -74,12 +75,12 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
     private final ScmFeedbackFormatter formatter;
 
     public GitHubLineNoteWriter(
-            GitHubGraphQlClientProvider gitHubProvider,
+            GitHubCalls gitHub,
             GitHubPrNodeIdResolver prNodeIdResolver,
             OutboundEgressGuard egressGuard,
             ScmFeedbackTargetResolver targets,
             ScmFeedbackFormatter formatter) {
-        this.gitHubProvider = gitHubProvider;
+        this.gitHub = gitHub;
         this.prNodeIdResolver = prNodeIdResolver;
         this.egressGuard = egressGuard;
         this.targets = targets;
@@ -155,9 +156,11 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
                             "threads",
                             List.of());
             // The reads above can have spent the calls that the package needs. After the write start it cannot wait.
-            if (gitHubProvider.getRateLimitRemaining(workspace)
-                    < publication.notes().size() + CALLS_BESIDE_THE_NOTES)
-                return notSent(target, publication, CopyNotSentReason.RATE_LIMITED, Level.INFO);
+            int calls = publication.notes().size() + CALLS_BESIDE_THE_NOTES;
+            if (gitHub.limitOf(workspace)
+                    .map(RateLimitSnapshot::remaining)
+                    .filter(left -> left < calls)
+                    .isPresent()) return notSent(target, publication, CopyNotSentReason.RATE_LIMITED, Level.INFO);
             egressGuard.requireDeliveryAllowed("github.publish-feedback-package");
             // A refused fence started nothing: the copies stay as they were.
             if (!fence.beforeCreate(publication.copyIds(), List.of()))
@@ -280,7 +283,7 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
     private ClientGraphQlResponse execute(long workspace, String document, Map<String, Object> variables) {
         var write = new GraphQlWrite(egressGuard);
         var request =
-                gitHubProvider.forWrites(workspace, GRAPHQL_TIMEOUT, write).documentName(document);
+                gitHub.ofWorkspace(workspace).graphQl(GRAPHQL_TIMEOUT, write).documentName(document);
         variables.forEach(request::variable);
         var response = write.send(request);
         if (response == null || !response.getErrors().isEmpty())
@@ -431,8 +434,8 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
         String after = null;
         try {
             for (int page = 1; ; page++) {
-                ClientGraphQlResponse response = gitHubProvider
-                        .forScope(scopeId, GRAPHQL_TIMEOUT)
+                ClientGraphQlResponse response = gitHub.ofWorkspace(scopeId)
+                        .graphQl(GRAPHQL_TIMEOUT)
                         .documentName("GetPullRequestReviewThreads")
                         .variable("owner", pr.owner())
                         .variable("name", pr.name())
@@ -648,8 +651,8 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
                 continue;
             }
             try {
-                ClientGraphQlResponse read = gitHubProvider
-                        .forScope(workspaceId, GRAPHQL_TIMEOUT)
+                ClientGraphQlResponse read = gitHub.ofWorkspace(workspaceId)
+                        .graphQl(GRAPHQL_TIMEOUT)
                         .document(
                                 "query ReadPracticeCopy($id:ID!){node(id:$id){__typename ... on PullRequestReviewComment{id body viewerDidAuthor} ... on IssueComment{id body viewerDidAuthor}}}")
                         .variable("id", externalRef)
@@ -700,8 +703,8 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
                         ? "updateIssueComment.issueComment"
                         : "updatePullRequestReviewComment.pullRequestReviewComment";
                 var write = new GraphQlWrite(egressGuard);
-                var request = gitHubProvider
-                        .forWrites(workspaceId, GRAPHQL_TIMEOUT, write)
+                var request = gitHub.ofWorkspace(workspaceId)
+                        .graphQl(GRAPHQL_TIMEOUT, write)
                         .document(
                                 fileCopy
                                         ? "mutation CorrectPracticeFile($id:ID!,$body:String!){updateIssueComment(input:{id:$id,body:$body}){issueComment{id url}}}"

@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.SummaryContent;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -38,7 +37,6 @@ public class GitLabSummaryWriter implements SummaryWriter {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabSummaryWriter.class);
 
-    private final GitLabGraphQlClientProvider gitLabProvider;
     private final GitLabNotesApi http;
     private final GitLabCalls gitlab;
     private final OutboundEgressGuard egressGuard;
@@ -46,13 +44,11 @@ public class GitLabSummaryWriter implements SummaryWriter {
     private final ScmFeedbackFormatter formatter;
 
     public GitLabSummaryWriter(
-            GitLabGraphQlClientProvider gitLabProvider,
             GitLabNotesApi http,
             GitLabCalls gitlab,
             OutboundEgressGuard egressGuard,
             ScmFeedbackTargetResolver targets,
             ScmFeedbackFormatter formatter) {
-        this.gitLabProvider = gitLabProvider;
         this.http = http;
         this.gitlab = gitlab;
         this.egressGuard = egressGuard;
@@ -91,8 +87,7 @@ public class GitLabSummaryWriter implements SummaryWriter {
             String body = formatter.footer(target.item()).summary(content);
             egressGuard.requireDeliveryAllowed("gitlab.update-summary");
             var write = new GraphQlWrite(egressGuard);
-            var request = gitLabProvider
-                    .forWrites(access, GRAPHQL_TIMEOUT, write)
+            var request = access.graphQl(GRAPHQL_TIMEOUT, write)
                     .documentName("UpdateNote")
                     .variable("id", externalId)
                     .variable("body", body);

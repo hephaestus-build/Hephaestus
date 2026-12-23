@@ -89,8 +89,7 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
 
     private GitLabLineNoteWriter writerFor(ScmFeedbackTargetResolver targets, GitLabCalls gitlab) {
         return new GitLabLineNoteWriter(
-                provider.provider(),
-                gitlab,
+                GitLabCallsFixture.withGraphQlOf(provider.graphQl(), gitlab),
                 new GitLabNotesApi(guard),
                 guard,
                 targets,
@@ -775,7 +774,7 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
 
     @Test
     void shouldWaitForTheHeadWhenGitLabLimitsItsRead() {
-        when(provider.provider().forScope(eq(1L), any()))
+        when(provider.graphQl().graphQl(any()))
                 .thenReturn(ScriptedGraphQlClient.of(request -> Mono.error(new GraphQlTransportException(
                         "limited", new ProviderReply.ThrottleException(Instant.EPOCH), mock(GraphQlRequest.class)))));
 

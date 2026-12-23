@@ -414,7 +414,6 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         var properties = mock(GitLabSyncProperties.class);
         when(properties.graphqlTimeout()).thenReturn(Duration.ofSeconds(10));
         return new GitLabCommitIdentityProvider(
-                gitlab,
                 new GitLabGraphQlClientProvider(gitlab),
                 properties,
                 mock(GitLabUserService.class),

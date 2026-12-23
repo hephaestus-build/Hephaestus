@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Provider
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubGraphQlModel;
 import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabGraphQlModel;
 import de.tum.cit.aet.hephaestus.platform.egress.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.platform.egress.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.platform.egress.RestoreBarrierHistory;
@@ -107,6 +108,7 @@ class ConnectionsStartsAloneIntegrationTest {
     private static final List<Class<?>> ASKED_BY_CONNECTIONS = List.of(
             ConversationContextLocks.class,
             GitHubGraphQlModel.class,
+            GitLabGraphQlModel.class,
             WorkspaceSetup.class,
             InstanceWebhooks.class,
             ProcessedEventListener.class,
@@ -299,11 +301,13 @@ class ConnectionsStartsAloneIntegrationTest {
 
         private static <T> T standIn(Class<T> type) {
             T standIn = Mockito.mock(type);
-            // The GraphQL client is built from the answers of its model, so these two cannot be empty.
+            // Each GraphQL client is built from the answers of its model, so these cannot be empty.
             if (standIn instanceof GitHubGraphQlModel model) {
                 Mockito.when(model.documents()).thenReturn(name -> Mono.empty());
                 Mockito.when(model.mapper()).thenReturn(new JsonMapper());
             }
+            if (standIn instanceof GitLabGraphQlModel model)
+                Mockito.when(model.documents()).thenReturn(name -> Mono.empty());
             return standIn;
         }
 

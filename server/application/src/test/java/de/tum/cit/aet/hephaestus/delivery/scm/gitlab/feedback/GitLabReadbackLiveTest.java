@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import io.netty.handler.ssl.SslContextBuilder;
 import java.io.File;
 import java.net.URI;
@@ -153,7 +152,6 @@ class GitLabReadbackLiveTest {
     private static GitLabLineNoteWriter writer(GitLabCalls calls, ScmFeedbackFormatter formatter) {
         var guard = mock(OutboundEgressGuard.class);
         return new GitLabLineNoteWriter(
-                new GitLabGraphQlClientProvider(calls),
                 calls,
                 new GitLabNotesApi(guard),
                 guard,

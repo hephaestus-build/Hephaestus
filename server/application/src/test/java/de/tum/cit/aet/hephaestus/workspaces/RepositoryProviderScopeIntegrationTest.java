@@ -1467,8 +1467,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         long workspaceId = workspace.getId();
         var access = mock(GitLabCalls.Access.class);
         when(gitlab.ofWorkspace(workspaceId)).thenReturn(access);
-        when(clients.forReads(eq(access), any()))
-                .thenAnswer(invocation -> clients.forScope(workspaceId, invocation.getArgument(1)));
+        when(access.graphQl(any())).thenAnswer(invocation -> clients.forScope(workspaceId, invocation.getArgument(0)));
         return ConnectionFixtures.connect(connectionLifecycle, connection);
     }
 

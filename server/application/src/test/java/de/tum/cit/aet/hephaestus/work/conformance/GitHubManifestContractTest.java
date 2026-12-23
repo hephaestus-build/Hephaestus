@@ -2,11 +2,11 @@ package de.tum.cit.aet.hephaestus.work.conformance;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubjectParser;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver
 import de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubCorrectionTestFixture;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.manifest.GitHubManifest;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import org.junit.jupiter.api.Test;
@@ -56,10 +55,12 @@ class GitHubManifestContractTest extends ScmManifestContractTest {
 
     @Override
     Summary summary(ScmFeedbackTargetResolver targets, HttpGraphQlClient client) {
-        var provider = mock(GitHubGraphQlClientProvider.class);
-        when(provider.forWrites(eq(WORKSPACE), any(), any())).thenReturn(client);
+        var gitHub = mock(GitHubCalls.class);
+        var access = mock(GitHubCalls.Access.class);
+        when(gitHub.ofWorkspace(WORKSPACE)).thenReturn(access);
+        when(access.graphQl(any(), any())).thenReturn(client);
         return new Summary(
-                GitHubCorrectionTestFixture.summaryWriter(provider, mock(OutboundEgressGuard.class), targets),
+                GitHubCorrectionTestFixture.summaryWriter(gitHub, mock(OutboundEgressGuard.class), targets),
                 new SummaryHandle("PRR_prior", null));
     }
 }

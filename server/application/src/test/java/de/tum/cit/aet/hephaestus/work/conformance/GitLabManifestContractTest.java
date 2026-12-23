@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabSubjectParser;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
@@ -13,7 +14,6 @@ import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.ScriptedGitLabNotes;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.manifest.GitLabManifest;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import org.junit.jupiter.api.Test;
@@ -51,10 +51,10 @@ class GitLabManifestContractTest extends ScmManifestContractTest {
 
     @Override
     Summary summary(ScmFeedbackTargetResolver targets, HttpGraphQlClient client) {
-        var provider = mock(GitLabGraphQlClientProvider.class);
-        when(provider.forWrites(any(), any(), any())).thenReturn(client);
+        var graphQl = mock(GitLabCalls.Access.class);
+        when(graphQl.graphQl(any(), any())).thenReturn(client);
         return new Summary(
-                ScriptedGitLabNotes.summaryWriter(provider, mock(OutboundEgressGuard.class), targets),
+                ScriptedGitLabNotes.summaryWriter(graphQl, mock(OutboundEgressGuard.class), targets),
                 new SummaryHandle("gid://gitlab/Note/789", null));
     }
 }
