@@ -1,14 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.common;
 
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.JITTER_FACTOR;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.MAX_PAGINATION_PAGES;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_INITIAL_BACKOFF;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_BACKOFF;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_RETRIES;
 
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
-import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubListedPage;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
 import java.time.Duration;
@@ -20,8 +15,6 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Component;
-import reactor.core.publisher.Mono;
-import reactor.util.retry.Retry;
 
 /**
  * Reusable pagination helper for GitHub GraphQL API queries.
@@ -135,26 +128,10 @@ public final class GraphQlPaginationHelper {
 
             // Add cursor for pagination (null on first page)
             var finalRequestBuilder = requestBuilder.variable("after", cursor);
-            final int currentPage = pageCount; // Make final copy for lambda
 
-            // Use Mono.defer() to wrap the entire execute() call so retries cover body streaming.
-            // This is CRITICAL: WebClient ExchangeFilterFunction retries only cover the HTTP exchange,
-            // not body consumption. PrematureCloseException occurs DURING body streaming.
             ClientGraphQlResponse response;
             try {
-                response = ScmGraphQlRead.execute(
-                        Mono.defer(() -> finalRequestBuilder.execute())
-                                .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                                        .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                                        .jitter(JITTER_FACTOR)
-                                        .filter(ScmTransportErrors::isTransportError)
-                                        .doBeforeRetry(signal -> log.warn(
-                                                "Retrying GraphQL request after transport error: context={}, page={}, attempt={}, error={}",
-                                                request.contextDescription(),
-                                                currentPage,
-                                                signal.totalRetries() + 1,
-                                                signal.failure().getClass().getSimpleName()))),
-                        request.timeout());
+                response = ScmGraphQlRead.execute(finalRequestBuilder, request.timeout());
             } catch (ProviderReply.ThrottleException throttle) {
                 return new PaginationResult(pageCount - 1, TerminationReason.RATE_LIMIT_CRITICAL);
             }

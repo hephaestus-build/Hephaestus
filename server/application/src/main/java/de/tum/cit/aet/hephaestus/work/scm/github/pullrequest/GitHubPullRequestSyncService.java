@@ -1,12 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.pullrequest;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.JITTER_FACTOR;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.MAX_PAGINATION_PAGES;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.PR_SYNC_PAGE_SIZE;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_INITIAL_BACKOFF;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_BACKOFF;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_RETRIES;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.adaptPageSize;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -15,7 +11,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException
 import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
-import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
@@ -68,8 +63,6 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
-import reactor.core.publisher.Mono;
-import reactor.util.retry.Retry;
 
 /**
  * Service for synchronizing GitHub pull requests via GraphQL API.
@@ -271,34 +264,18 @@ public class GitHubPullRequestSyncService {
             }
 
             try {
-                // Wrap the entire execute() call in Mono.defer() so retries also cover body
-                // streaming — WebClient's ExchangeFilterFunction retries only the HTTP exchange,
-                // not body consumption, and PrematureCloseException occurs during body streaming.
-                final String currentCursor = cursor;
-                final int currentPage = pageCount;
                 SourceGrant pageGrant = sourceWrites.renewed(grant);
                 final Instant fetchedAt = Instant.now();
                 ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                        Mono.defer(() -> client.documentName(QUERY_DOCUMENT)
-                                        .variable("owner", ownerAndName.owner())
-                                        .variable("name", ownerAndName.name())
-                                        .variable(
-                                                "first",
-                                                adaptPageSize(
-                                                        PR_SYNC_PAGE_SIZE,
-                                                        graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                                        .variable("after", currentCursor)
-                                        .execute())
-                                .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                                        .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                                        .jitter(JITTER_FACTOR)
-                                        .filter(ScmTransportErrors::isTransportError)
-                                        .doBeforeRetry(signal -> log.warn(
-                                                "Retrying PR sync after transport error: repoName={}, page={}, attempt={}, error={}",
-                                                safeNameWithOwner,
-                                                currentPage,
-                                                signal.totalRetries() + 1,
-                                                signal.failure().getClass().getSimpleName()))),
+                        client.documentName(QUERY_DOCUMENT)
+                                .variable("owner", ownerAndName.owner())
+                                .variable("name", ownerAndName.name())
+                                .variable(
+                                        "first",
+                                        adaptPageSize(
+                                                PR_SYNC_PAGE_SIZE,
+                                                graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                                .variable("after", cursor),
                         timeout);
 
                 if (response == null || !response.isValid()) {
@@ -503,6 +480,13 @@ public class GitHubPullRequestSyncService {
                                 safeNameWithOwner,
                                 classification.message());
                         abortReason = SyncResult.Status.ABORTED_RATE_LIMIT;
+                    }
+                    case UNAVAILABLE -> {
+                        log.warn(
+                                "Aborting PR sync, GitHub gave no answer: repoName={}, error={}",
+                                safeNameWithOwner,
+                                classification.message());
+                        abortReason = SyncResult.Status.ABORTED_ERROR;
                     }
                     case NOT_FOUND -> {
                         log.warn(
@@ -828,19 +812,9 @@ public class GitHubPullRequestSyncService {
             String safeNameWithOwner) {
         try {
             ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                    Mono.defer(() -> client.documentName("GetRepositoryPullRequestLatestUpdate")
-                                    .variable("owner", ownerAndName.owner())
-                                    .variable("name", ownerAndName.name())
-                                    .execute())
-                            .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                                    .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                                    .jitter(JITTER_FACTOR)
-                                    .filter(ScmTransportErrors::isTransportError)
-                                    .doBeforeRetry(signal -> log.warn(
-                                            "Retrying after transport error: context=pullRequestUpdateProbe, repoName={}, attempt={}, error={}",
-                                            safeNameWithOwner,
-                                            signal.totalRetries() + 1,
-                                            signal.failure().getClass().getSimpleName()))),
+                    client.documentName("GetRepositoryPullRequestLatestUpdate")
+                            .variable("owner", ownerAndName.owner())
+                            .variable("name", ownerAndName.name()),
                     timeout);
 
             if (response == null || !response.isValid()) {

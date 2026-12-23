@@ -391,13 +391,13 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
                 .containsExactly(0, 1, 2);
         assertThat(asked.getAllValues())
                 .extracting(context -> context.classification().category())
-                .containsOnly(GitHubExceptionClassifier.Category.RETRYABLE);
+                .containsOnly(GitHubExceptionClassifier.Category.UNAVAILABLE);
         verify(clients, times(3)).forScope(7L);
         verifyNoInteractions(repositories, organizations);
     }
 
     @Test
-    void shouldTreatAGitHubThatDoesNotAnswerWithinTheTimeoutAsRetryable() throws Exception {
+    void shouldTreatAGitHubThatDoesNotAnswerWithinTheTimeoutAsUnavailable() throws Exception {
         var requested = new CountDownLatch(1);
         var webClient = WebClient.builder()
                 .exchangeFunction(request -> {
@@ -426,7 +426,7 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
         var asked = ArgumentCaptor.forClass(GraphQlClassificationContext.class);
         verify(coordinator).handleGraphQlClassification(asked.capture());
         assertThat(asked.getValue().classification().category())
-                .isEqualTo(GitHubExceptionClassifier.Category.RETRYABLE);
+                .isEqualTo(GitHubExceptionClassifier.Category.UNAVAILABLE);
         verifyNoInteractions(repositories, organizations);
     }
 

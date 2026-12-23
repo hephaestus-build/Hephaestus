@@ -2,10 +2,6 @@ package de.tum.cit.aet.hephaestus.work.scm.github.sync.backfill;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.DEFAULT_PAGE_SIZE;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.JITTER_FACTOR;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_INITIAL_BACKOFF;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_BACKOFF;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_RETRIES;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.adaptPageSize;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -13,7 +9,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
-import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
@@ -76,8 +71,6 @@ import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import reactor.core.publisher.Mono;
-import reactor.util.retry.Retry;
 
 /**
  * Service for backfilling historical GitHub data that predates the initial sync window.
@@ -655,24 +648,18 @@ public class GitHubHistoricalBackfillService {
             pageCount++;
 
             try {
-                // Wrap the entire execute() call in Mono.defer() so retries cover body streaming, not
-                // just the HTTP exchange: WebClient's ExchangeFilterFunction retries only cover the
-                // exchange, and PrematureCloseException occurs during body consumption.
-                final String currentCursor = cursor;
                 SourceGrant pageGrant = sourceWrites.renewed(grant);
                 Instant fetchedAt = Instant.now();
                 ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                        Mono.defer(() -> client.documentName(ISSUES_HISTORICAL_QUERY)
-                                        .variable("owner", ownerAndName.owner())
-                                        .variable("name", ownerAndName.name())
-                                        .variable(
-                                                "first",
-                                                adaptPageSize(
-                                                        DEFAULT_PAGE_SIZE,
-                                                        graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                                        .variable("after", currentCursor)
-                                        .execute())
-                                .retryWhen(createTransportRetrySpec("issues backfill", repoNameForLog, pageCount)),
+                        client.documentName(ISSUES_HISTORICAL_QUERY)
+                                .variable("owner", ownerAndName.owner())
+                                .variable("name", ownerAndName.name())
+                                .variable(
+                                        "first",
+                                        adaptPageSize(
+                                                DEFAULT_PAGE_SIZE,
+                                                graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                                .variable("after", cursor),
                         timeout);
 
                 if (response == null) {
@@ -866,20 +853,15 @@ public class GitHubHistoricalBackfillService {
             pageCount++;
 
             try {
-                // Use Mono.defer() to wrap the entire execute() call so retries cover body streaming.
-                final String currentCursor = cursor;
                 final int prPageSize = resolveBackfillPrPageSize(scopeId, syncTargetId);
                 SourceGrant pageGrant = sourceWrites.renewed(grant);
                 final Instant fetchedAt = Instant.now();
                 ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                        Mono.defer(() -> client.documentName(PRS_HISTORICAL_QUERY)
-                                        .variable("owner", ownerAndName.owner())
-                                        .variable("name", ownerAndName.name())
-                                        .variable("first", prPageSize)
-                                        .variable("after", currentCursor)
-                                        .execute())
-                                .retryWhen(
-                                        createTransportRetrySpec("pull requests backfill", repoNameForLog, pageCount)),
+                        client.documentName(PRS_HISTORICAL_QUERY)
+                                .variable("owner", ownerAndName.owner())
+                                .variable("name", ownerAndName.name())
+                                .variable("first", prPageSize)
+                                .variable("after", cursor),
                         timeout);
 
                 if (response == null) {
@@ -1734,32 +1716,6 @@ public class GitHubHistoricalBackfillService {
     }
 
     /**
-     * Creates a retry specification for transport-level errors during body streaming.
-     * <p>
-     * WebClient's ExchangeFilterFunction retries do not cover body streaming errors —
-     * PrematureCloseException occurs after HTTP headers are received, during body consumption — so
-     * this retry spec is meant to be used with Mono.defer() wrapping the entire execute() call.
-     *
-     * @param operation  description of the operation for logging
-     * @param repoName   repository name for logging
-     * @param pageNumber current page number for logging
-     * @return a retry specification for transport errors
-     */
-    private Retry createTransportRetrySpec(String operation, String repoName, int pageNumber) {
-        return Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                .jitter(JITTER_FACTOR)
-                .filter(ScmTransportErrors::isTransportError)
-                .doBeforeRetry(signal -> log.warn(
-                        "Retrying {} after transport error: repo={}, page={}, attempt={}, error={}",
-                        operation,
-                        sanitizeForLog(repoName),
-                        pageNumber,
-                        signal.totalRetries() + 1,
-                        signal.failure().getClass().getSimpleName()));
-    }
-
-    /**
      * Resolves the effective pull request page size for backfill.
      *
      * <p>Base sizing follows rate-limit-aware adaptation. Additionally, when a repository has
@@ -1781,8 +1737,8 @@ public class GitHubHistoricalBackfillService {
     }
 
     /**
-     * Signals that backfill hit a transient error after Mono.defer().retryWhen() already exhausted
-     * transport-level retries, so the caller should apply repository-level cooldown.
+     * Signals that backfill hit a transient error that the client's repeats did not pass, so the caller should apply
+     * repository-level cooldown.
      */
     static class BackfillTransientException extends RuntimeException {
 

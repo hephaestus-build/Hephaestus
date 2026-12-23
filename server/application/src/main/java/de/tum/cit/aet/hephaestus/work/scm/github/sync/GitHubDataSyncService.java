@@ -495,7 +495,7 @@ public class GitHubDataSyncService {
                         }
                     }
                 }
-                case RETRYABLE ->
+                case RETRYABLE, UNAVAILABLE ->
                     log.warn(
                             "Repository sync failed - transient error: scopeId={}, repoId={}, error={}",
                             scopeId,

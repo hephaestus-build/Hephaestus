@@ -115,6 +115,15 @@ public class GitHubGraphQlSyncCoordinator {
                         classification.message());
                 yield false;
             }
+            case UNAVAILABLE -> {
+                log.warn(
+                        "Aborting {}, GitHub gave no answer: {}={}, error={}",
+                        phase,
+                        scopeLabel,
+                        scopeValue,
+                        classification.message());
+                yield false;
+            }
             case NOT_FOUND -> {
                 log.warn(
                         "Resource not found during {} GraphQL response: {}={}, error={}",

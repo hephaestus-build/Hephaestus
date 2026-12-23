@@ -1,12 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.issuedependency;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.JITTER_FACTOR;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.LARGE_PAGE_SIZE;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.MAX_PAGINATION_PAGES;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_INITIAL_BACKOFF;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_BACKOFF;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_RETRIES;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.adaptPageSize;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
@@ -16,7 +12,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
-import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
@@ -57,8 +52,6 @@ import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import reactor.core.publisher.Mono;
-import reactor.util.retry.Retry;
 
 /**
  * Service for syncing GitHub issue dependency (blocked_by/blocking)
@@ -313,31 +306,17 @@ public class GitHubIssueDependencySyncService {
             }
 
             // GraphQL call OUTSIDE of @Transactional to avoid blocking DB connection
-            final String currentAfter = after;
-            final int currentPage = pageCount;
 
             SourceGrant pageGrant = sourceWrites.renewed(grant);
             ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(
-                    Mono.defer(() -> client.documentName(GET_DEPENDENCIES_DOCUMENT)
-                                    .variable("owner", owner)
-                                    .variable("name", name)
-                                    .variable(
-                                            "first",
-                                            adaptPageSize(
-                                                    LARGE_PAGE_SIZE,
-                                                    graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                                    .variable("after", currentAfter)
-                                    .execute())
-                            .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                                    .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                                    .jitter(JITTER_FACTOR)
-                                    .filter(ScmTransportErrors::isTransportError)
-                                    .doBeforeRetry(signal -> log.warn(
-                                            "Retrying after transport error: context=dependencySync, repoName={}, page={}, attempt={}, error={}",
-                                            safeNameWithOwner,
-                                            currentPage,
-                                            signal.totalRetries() + 1,
-                                            signal.failure().getClass().getSimpleName()))),
+                    client.documentName(GET_DEPENDENCIES_DOCUMENT)
+                            .variable("owner", owner)
+                            .variable("name", name)
+                            .variable(
+                                    "first",
+                                    adaptPageSize(
+                                            LARGE_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                            .variable("after", after),
                     syncProperties.graphqlTimeout());
 
             if (graphQlResponse == null || !graphQlResponse.isValid()) {

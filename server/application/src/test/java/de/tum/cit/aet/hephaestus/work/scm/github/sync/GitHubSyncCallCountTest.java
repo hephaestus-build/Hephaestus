@@ -145,6 +145,26 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldReadAPageAgainWhenItsBodyBreaksOff() {
+        github.brokenAtCall = 2;
+
+        assertThat(sync()).isEqualTo(SyncResult.Status.COMPLETED);
+
+        assertEveryIssueStoredOnce();
+        assertThat(github.askedAt).hasSize(CALLS + 1);
+    }
+
+    @Test
+    void shouldSendAPageThreeTimesAtMostWhenGitHubIsDown() {
+        github.downFromCall = 3;
+
+        assertThat(sync()).isEqualTo(SyncResult.Status.ABORTED_ERROR);
+
+        assertThat(stored).hasSize(PAGE);
+        assertThat(github.askedAt).hasSize(2 + 3);
+    }
+
+    @Test
     void shouldGoOnAfterTheFirstPageWithARenewedToken() {
         connectionAfterTheFirstPage = new ConnectionFencingToken(1L, IntegrationKind.GITHUB, 0L, 1L);
 
@@ -231,6 +251,8 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
         int callsBeforeTheDeadline;
         int limitAtCall;
         int silentAtCall;
+        int brokenAtCall;
+        int downFromCall = Integer.MAX_VALUE;
         Limit limit = Limit.PRIMARY;
         private Instant reset = Instant.now().plus(1, ChronoUnit.HOURS).truncatedTo(ChronoUnit.SECONDS);
         private @Nullable Instant deadline;
@@ -259,8 +281,16 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
                         .build();
             }
             if (askedAt.size() == limitAtCall) return refuse(now);
+            if (askedAt.size() >= downFromCall) {
+                return new MockResponse.Builder().code(502).build();
+            }
             remaining--;
-            return answer(issues(body(request)));
+            var answer = answer(issues(body(request)));
+            return askedAt.size() == brokenAtCall
+                    ? answer.newBuilder()
+                            .onResponseBody(new SocketEffect.CloseSocket())
+                            .build()
+                    : answer;
         }
 
         private MockResponse refuse(Instant now) {
