@@ -624,10 +624,8 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
         @Test
         void shouldAskAgainForACoAuthorAndLinkThemWhenGitHubKnowsTheirAddressNow() {
             String coAuthor = "co-author@example.com";
-            var unlinked = mock(CommitContributorRepository.UnlinkedCoAuthor.class);
-            when(unlinked.getEmail()).thenReturn(coAuthor);
-            when(unlinked.getSha()).thenReturn(SHA);
-            when(contributorRepository.findUnlinkedCoAuthors(1L)).thenReturn(List.of(unlinked));
+            when(contributorRepository.findUnlinkedCoAuthors(1L))
+                    .thenReturn(List.of(new CommitContributorRepository.UnlinkedCoAuthor(coAuthor, SHA)));
             when(contributorRepository.backfillUserIdByEmail(coAuthor, 1L, 9L)).thenReturn(1);
             when(authorResolver.resolveByLogin("co-author", 2L)).thenReturn(9L);
             gitHubAnswers(Map.of(

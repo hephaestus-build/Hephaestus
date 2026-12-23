@@ -74,18 +74,22 @@ public interface CommitContributorRepository extends JpaRepository<CommitContrib
 
     /** An address that no user is linked to, and one commit that names it as a co-author. */
     @NamedInterface("spi")
-    interface UnlinkedCoAuthor {
-        String getEmail();
+    record UnlinkedCoAuthor(String email, String sha) {}
 
-        String getSha();
-    }
-
-    @Query(value = """
-        SELECT DISTINCT ON (cc.email) cc.email AS email, gc.sha AS sha
-        FROM git_commit gc JOIN commit_contributor cc ON cc.commit_id = gc.id
-        WHERE gc.repository_id = :repositoryId AND cc.role = 'CO_AUTHOR' AND cc.user_id IS NULL
-        ORDER BY cc.email, gc.id DESC
-        """, nativeQuery = true)
+    /** Each such address of the repository once, with the newest commit that names it. */
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository$UnlinkedCoAuthor(
+            cc.email, c.sha)
+        FROM CommitContributor cc JOIN cc.commit c
+        WHERE cc.role = de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributor.Role.CO_AUTHOR
+          AND cc.user IS NULL
+          AND (cc.email, c.id) IN (
+            SELECT named.email, MAX(newest.id) FROM CommitContributor named JOIN named.commit newest
+            WHERE newest.repository.id = :repositoryId
+              AND named.role = de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributor.Role.CO_AUTHOR
+              AND named.user IS NULL
+            GROUP BY named.email)
+        """)
     List<UnlinkedCoAuthor> findUnlinkedCoAuthors(@Param("repositoryId") Long repositoryId);
 
     /**

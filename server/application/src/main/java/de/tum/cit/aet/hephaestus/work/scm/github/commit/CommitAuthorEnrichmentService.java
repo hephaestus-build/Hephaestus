@@ -249,7 +249,7 @@ public class CommitAuthorEnrichmentService {
     private int enrichCoAuthors(Long repositoryId, String nameWithOwner, long scopeId, Long providerId) {
         var unlinked = contributorRepository.findUnlinkedCoAuthors(repositoryId);
         List<String> shas = unlinked.stream()
-                .map(CommitContributorRepository.UnlinkedCoAuthor::getSha)
+                .map(CommitContributorRepository.UnlinkedCoAuthor::sha)
                 .distinct()
                 .toList();
         if (shas.isEmpty()) return 0;
@@ -258,11 +258,11 @@ public class CommitAuthorEnrichmentService {
                 grant, nameWithOwner, scopeId, shas, ALL_AUTHORS_FIELD, this::extractCoAuthorLogins, providerId);
         int linked = 0;
         for (var coAuthor : unlinked) {
-            Long userId = authorResolver.resolveByLogin(emailToLogin.get(coAuthor.getEmail()), providerId);
+            Long userId = authorResolver.resolveByLogin(emailToLogin.get(coAuthor.email()), providerId);
             if (userId != null)
                 linked += sourceWrites.write(
                         grant,
-                        () -> contributorRepository.backfillUserIdByEmail(coAuthor.getEmail(), repositoryId, userId));
+                        () -> contributorRepository.backfillUserIdByEmail(coAuthor.email(), repositoryId, userId));
         }
         log.info(
                 "Asked GitHub again for co-authors: repoId={}, addresses={}, linkedRows={}",
