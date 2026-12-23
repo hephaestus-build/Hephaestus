@@ -253,7 +253,8 @@ public class GitLabNoteReconciliationService {
                 }
                 return count;
             });
-            return new Outcome(Objects.requireNonNull(removed), false, 0);
+            // A cancel can also stop the removal itself, and the notes of this parent then stay.
+            return new Outcome(Objects.requireNonNull(removed), cancellation.stopsHere(), 0);
         } catch (RuntimeException e) {
             outage.failed(e);
             if (!admission.current(start)) return new Outcome(0, false, 0);

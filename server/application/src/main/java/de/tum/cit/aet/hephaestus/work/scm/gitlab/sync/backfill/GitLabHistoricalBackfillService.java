@@ -140,12 +140,13 @@ public class GitLabHistoricalBackfillService {
                 long stored = pullRequests.countStoredByRepositoryId(repo.getId());
                 boolean incompleteCoverage = pullRequests.existsUnfinishedDiscussionRead(repo.getId())
                         || issues.existsUnknownCommentCount(workspaceId, repo.getId());
-                if (BackfillRestartProvider.hasMaterialGap(stored, total) || incompleteCoverage)
-                    admission.runWrite(read, () -> {
-                        if (syncTargetProvider
+                if (!BackfillRestartProvider.hasMaterialGap(stored, total) && !incompleteCoverage) continue;
+                var restarted = admission.write(
+                        read,
+                        () -> syncTargetProvider
                                 .restartCompletedBackfill(workspaceId, target.id(), total, stored, incompleteCoverage)
-                                .isEmpty()) handle.reportWarnings();
-                    });
+                                .orElse(null));
+                if (restarted.isEmpty()) handle.reportWarnings();
             } catch (RuntimeException e) {
                 log.warn(
                         "Repository history repair failed: workspaceId={}, syncTargetId={}",
@@ -460,7 +461,7 @@ public class GitLabHistoricalBackfillService {
         Integer savedCheckpoint = checkpoint;
         String savedCursor = result.skipped() > 0 ? result.retryCursor() : result.nextCursor();
 
-        admission.runWrite(read, () -> {
+        boolean saved = admission.runWrite(read, () -> {
             if (issues) {
                 syncTargetProvider.updateIssueBackfillState(target.id(), highWaterMark, savedCheckpoint, null);
             } else {
@@ -476,6 +477,10 @@ public class GitLabHistoricalBackfillService {
                                 + " in the last batch). It reads them again before history completes.");
             }
         });
+
+        // Mostly a token that was renewed during the batch. How far it came is then not recorded, and the next batch
+        // reads the same pages again.
+        if (!saved) return PassState.HOLDING;
 
         String next = result.nextCursor();
         if (!owesItems || result.complete()) {
@@ -495,7 +500,7 @@ public class GitLabHistoricalBackfillService {
     /** The saved cursor at the first skipped item's page, and where the pass reads next. */
     private record Continuation(@Nullable String heldCursor, String nextCursor) {}
 
-    /** Whether a history owes skipped items after a batch, and whether it reads them again now. */
+    /** Whether a history owes items after a batch, and whether it reads them again now. */
     private enum PassState {
         CLEAN,
         HOLDING,

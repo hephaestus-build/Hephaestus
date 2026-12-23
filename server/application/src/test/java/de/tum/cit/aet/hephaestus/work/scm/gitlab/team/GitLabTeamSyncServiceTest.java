@@ -222,7 +222,11 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
         when(teamRepository.findByNativeIdAndProviderId(anyLong(), eq(PROVIDER_ID)))
                 .thenReturn(Optional.of(team));
         var answered = new HashSet<String>();
-        answerMembers(path -> !path.endsWith("/team-101") && !path.endsWith("/team-102") && answered.add(path));
+        answerMembers(path -> {
+            if (path.endsWith("/team-101") || path.endsWith("/team-102")) return false;
+            answered.add(path);
+            return true;
+        });
 
         for (int pass = 0; pass < 50; pass++) service.syncTeamsForGroup(GRANT.workspaceId(), ROOT);
 

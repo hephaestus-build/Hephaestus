@@ -7,12 +7,15 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
@@ -29,6 +32,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.GitLabNoteReconciliationSe
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
@@ -38,6 +42,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.LongConsumer;
 import java.util.function.Predicate;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.BeforeEach;
@@ -140,24 +145,93 @@ class GitLabNoteReconciliationServiceTest extends BaseUnitTest {
     @Test
     void shouldRemoveTheNotesOfTheParentsBehindARenewalOfTheToken() {
         haveOneNote(parent -> true);
-        var notes = mock(GitLabNoteClient.class);
         var duringTheRenewal = new AtomicLong();
-        when(notes.listNotes(any(), anyString(), any(), any())).thenAnswer(call -> {
-            Issue parent = call.getArgument(2);
-            if (duringTheRenewal.compareAndSet(0, parent.getId())) GitLabAdmissionTestFixtures.renew(admission, read);
-            return Set.of();
+        var notes = notesWithoutTheStoredOne(parent -> {
+            if (duringTheRenewal.compareAndSet(0, parent)) GitLabAdmissionTestFixtures.renew(admission, read);
         });
-        when(notes.confirmParent(any(), any(), any())).thenReturn(true);
-        when(notes.confirmMissingNotes(any(), anyString(), anyInt(), anyBoolean(), any(), any()))
-                .thenReturn(true);
-        when(transactions.execute(any()))
-                .thenAnswer(call ->
-                        call.<TransactionCallback<?>>getArgument(0).doInTransaction(mock(TransactionStatus.class)));
+        beforeEachRemoval(() -> {});
 
         service(notes).reconcileRepository(WORKSPACE, repository, null);
 
         verify(comments, times(PARENTS - 1)).deleteReconciled(anyLong(), any());
         verify(comments, never()).deleteReconciled(eq(duringTheRenewal.get()), any());
+    }
+
+    @Test
+    void shouldAskNothingMoreWhenTheConnectionEnds() {
+        haveOneNote(parent -> true);
+        var asked = new AtomicInteger();
+        var notes = mock(GitLabNoteClient.class);
+        when(notes.listNotes(any(), anyString(), any(), any())).thenAnswer(call -> {
+            asked.incrementAndGet();
+            doReturn(false).when(admission).hold(read);
+            doThrow(new ConnectionEndedException(WORKSPACE)).when(admission).renewed(read);
+            return Set.of();
+        });
+
+        service(notes).reconcileRepository(WORKSPACE, repository, null);
+
+        assertThat(asked).hasValue(1);
+        verify(comments, never()).deleteReconciled(anyLong(), any());
+    }
+
+    @Test
+    void shouldGoOnWhenAParentIsDeletedAfterThePassListedIt() {
+        haveOneNote(parent -> true);
+        when(issues.findLiveNoteParent(500L, 3L)).thenReturn(Optional.empty());
+
+        var outcome = service(parent -> true).reconcileRepository(WORKSPACE, repository, null);
+
+        assertThat(outcome).isEqualTo(new Outcome(0, false, 0));
+        assertThat(answered).hasSize(PARENTS - 1);
+    }
+
+    @Test
+    void shouldLoadNoOtherParentAfterACancel() {
+        var handle = mock(SyncExecutionHandle.class);
+        when(comments.findNoteIdsByParentId(anyLong())).thenAnswer(call -> {
+            when(handle.stopsHere()).thenReturn(true);
+            return List.of();
+        });
+
+        var outcome = service(parent -> true).reconcileRepository(WORKSPACE, repository, handle);
+
+        assertThat(outcome).isEqualTo(new Outcome(0, true, 0));
+        verify(issues, times(1)).findLiveNoteParent(eq(500L), anyLong());
+    }
+
+    @Test
+    void shouldNotBeCompleteWhenACancelStopsTheRemovalAtTheLastParent() {
+        when(issues.findLiveNoteParentIds(500L)).thenReturn(List.of(1L));
+        haveOneNote(parent -> true);
+        var handle = mock(SyncExecutionHandle.class);
+        var notes = notesWithoutTheStoredOne(parent -> {});
+        beforeEachRemoval(() -> when(handle.stopsHere()).thenReturn(true));
+
+        var outcome = service(notes).reconcileRepository(WORKSPACE, repository, handle);
+
+        assertThat(outcome).isEqualTo(new Outcome(0, true, 0));
+        verify(comments, never()).deleteReconciled(anyLong(), any());
+    }
+
+    /** GitLab no longer has the note of any parent. {@code whileListing} runs while it lists the notes of a parent. */
+    private GitLabNoteClient notesWithoutTheStoredOne(LongConsumer whileListing) {
+        var notes = mock(GitLabNoteClient.class);
+        when(notes.listNotes(any(), anyString(), any(), any())).thenAnswer(call -> {
+            whileListing.accept(call.<Issue>getArgument(2).getId());
+            return Set.of();
+        });
+        when(notes.confirmParent(any(), any(), any())).thenReturn(true);
+        when(notes.confirmMissingNotes(any(), anyString(), anyInt(), anyBoolean(), any(), any()))
+                .thenReturn(true);
+        return notes;
+    }
+
+    private void beforeEachRemoval(Runnable action) {
+        when(transactions.execute(any())).thenAnswer(call -> {
+            action.run();
+            return call.<TransactionCallback<?>>getArgument(0).doInTransaction(mock(TransactionStatus.class));
+        });
     }
 
     private void haveOneNote(Predicate<Long> parents) {
