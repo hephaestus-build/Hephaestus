@@ -453,7 +453,7 @@ hephaestus:
             sync-trigger:
                 capacity: ${HEPHAESTUS_RATE_LIMIT_SYNC_TRIGGER_CAPACITY:10}
                 period: ${HEPHAESTUS_RATE_LIMIT_SYNC_TRIGGER_PERIOD:1h}
-            # POST /workspaces/gitlab/{preflight,groups,projects} — each call sends a caller-given token to GitLab; keyed by account
+            # POST /workspaces/gitlab/{token-validation,groups,projects} — each call sends a caller-given token to GitLab; keyed by account
             gitlab-token-validation:
                 capacity: ${HEPHAESTUS_RATE_LIMIT_GITLAB_TOKEN_VALIDATION_CAPACITY:30}
                 period: ${HEPHAESTUS_RATE_LIMIT_GITLAB_TOKEN_VALIDATION_PERIOD:10m}
