@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.workspace;
 
 import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.scm.github.installation.InstallationRepositoryListing.InstallationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationProvisioning;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
@@ -85,7 +86,11 @@ public class GitHubProvisioningAdapter implements WorkspaceSetup {
         }
 
         for (RepositorySnapshot snapshot : allowedRepos) {
-            repositoryMonitorService.ensureRepositoryAndMonitorFromSnapshot(installationId, snapshot);
+            repositoryMonitorService.ensureRepositoryAndMonitorFromSnapshot(
+                    installationId,
+                    new InstallationRepository(
+                            snapshot.id(), snapshot.nameWithOwner(), snapshot.name(), snapshot.isPrivate()),
+                    snapshot.observedAt());
         }
         log.info("Added repositories to monitor: installationId={}, repoCount={}", installationId, allowedRepos.size());
     }

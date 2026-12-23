@@ -1,13 +1,14 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.workspace;
 
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.AccountType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.RepositorySnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.github.installation.InstallationRepositoryListing.InstallationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationProvisioning;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
@@ -54,8 +55,10 @@ class GitHubProvisioningAdapterTest extends BaseUnitTest {
 
         adapter.addRepositories(INSTALLATION_ID, List.of(refused, added));
 
-        verify(repositoryMonitorService).ensureRepositoryAndMonitorFromSnapshot(INSTALLATION_ID, added);
-        verify(repositoryMonitorService, never()).ensureRepositoryAndMonitorFromSnapshot(INSTALLATION_ID, refused);
+        verify(repositoryMonitorService)
+                .ensureRepositoryAndMonitorFromSnapshot(
+                        INSTALLATION_ID, new InstallationRepository(9L, "acme/course", "course", true), Instant.EPOCH);
+        verifyNoMoreInteractions(repositoryMonitorService);
     }
 
     @Test

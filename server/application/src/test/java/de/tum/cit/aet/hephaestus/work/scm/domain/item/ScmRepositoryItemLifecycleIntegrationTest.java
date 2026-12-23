@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -24,6 +23,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
+import de.tum.cit.aet.hephaestus.work.scm.github.installation.InstallationRepositoryListing.InstallationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.ActiveGitLabStops;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser;
@@ -523,31 +523,32 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRegisterAndRestoreAnEmptyGitHubRepositoryWhenItsInstallationBindsIt() {
         var fixture = fixture(IdentityProviderType.GITHUB);
-        var repository = fixture.repository();
-        var snapshot = installationSnapshot(repository);
+        var receivedAt = databaseTime();
 
-        monitorService.ensureRepositoryAndMonitorFromSnapshot(installationId(fixture.workspace()), snapshot);
+        bindToInstallation(fixture, receivedAt);
         long itemId = repositoryItemId(fixture);
         assertActive(fixture.workspace(), itemId, true);
-        monitorService.ensureRepositoryAndMonitorFromSnapshot(installationId(fixture.workspace()), snapshot);
+        bindToInstallation(fixture, receivedAt);
         assertThat(repositoryItemIds(fixture)).containsExactly(itemId);
         monitorService.removeAllRepositoriesFromMonitor(installationId(fixture.workspace()), false);
         assertActive(fixture.workspace(), itemId, false);
-        monitorService.ensureRepositoryAndMonitorFromSnapshot(
-                installationId(fixture.workspace()), installationSnapshot(repository));
+        bindToInstallation(fixture, databaseTime());
         assertThat(repositoryItemIds(fixture)).containsExactly(itemId);
         assertActive(fixture.workspace(), itemId, true);
     }
 
-    private WorkspaceSetup.RepositorySnapshot installationSnapshot(Repository repository) {
-        var receivedAt = jdbc.queryForObject(
-                "SELECT clock_timestamp()", (row, number) -> row.getTimestamp(1).toInstant());
-        return new WorkspaceSetup.RepositorySnapshot(
-                repository.getNativeId(),
-                repository.getNameWithOwner(),
-                repository.getName(),
-                false,
-                Objects.requireNonNull(receivedAt));
+    private void bindToInstallation(Fixture fixture, Instant receivedAt) {
+        var repository = fixture.repository();
+        monitorService.ensureRepositoryAndMonitorFromSnapshot(
+                installationId(fixture.workspace()),
+                new InstallationRepository(
+                        repository.getNativeId(), repository.getNameWithOwner(), repository.getName(), false),
+                receivedAt);
+    }
+
+    private Instant databaseTime() {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT clock_timestamp()", (row, number) -> row.getTimestamp(1).toInstant()));
     }
 
     @Test

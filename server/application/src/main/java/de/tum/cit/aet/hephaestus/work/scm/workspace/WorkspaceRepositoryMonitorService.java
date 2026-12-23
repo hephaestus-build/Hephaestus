@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -34,6 +33,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryMonitors;
 import io.micrometer.common.util.StringUtils;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -358,8 +358,8 @@ public class WorkspaceRepositoryMonitorService {
 
     @Transactional
     public void ensureRepositoryAndMonitorFromSnapshot(
-            long installationId, WorkspaceSetup.RepositorySnapshot snapshot) {
-        if (snapshot == null || StringUtils.isBlank(snapshot.nameWithOwner())) {
+            long installationId, InstallationRepositoryListing.InstallationRepository snapshot, Instant observedAt) {
+        if (StringUtils.isBlank(snapshot.nameWithOwner())) {
             return;
         }
 
@@ -382,8 +382,7 @@ public class WorkspaceRepositoryMonitorService {
                         "GitHub is not set up on this instance. Ask your" + " instance operator to set it up."));
 
         // The inbox timestamp orders this payload. Only a pre-request generation can restore access.
-        var read =
-                new ReadersRead(workspaceId, null, snapshot.id(), providerId, -1L, snapshot.observedAt(), credential);
+        var read = new ReadersRead(workspaceId, null, snapshot.id(), providerId, -1L, observedAt, credential);
         if (ensureRepositoryFromSnapshot(
                 workspace, read, snapshot.nameWithOwner(), snapshot.name(), snapshot.isPrivate())) {
             ensureRepositoryMonitorInternal(workspace, snapshot.id(), snapshot.nameWithOwner(), true);
