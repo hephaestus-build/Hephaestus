@@ -11,7 +11,6 @@ de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PracticePageSupportReader -> 
 de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackBasis -> de.tum.cit.aet.hephaestus.practices.PracticeRepository x3
 
 # Practices has no port for the rows behind practices.PracticeVersionRepository yet.
-de.tum.cit.aet.hephaestus.calibration.review.PracticeTrialService -> de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository x3
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate -> de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository x2
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate$GateReads -> de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository x1
 de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackCompositionContextService -> de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository x3

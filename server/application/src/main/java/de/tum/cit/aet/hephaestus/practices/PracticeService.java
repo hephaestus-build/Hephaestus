@@ -51,7 +51,6 @@ public class PracticeService {
     private final PracticeGroupService placement;
     private final WorkspaceQueries workspaces;
     private final PracticeVersionService versions;
-    private final PracticeVersionRepository versionRows;
     private final WorkspaceReviewDefaultsProvider defaults;
     private final ConfigAuditPort audit;
     private final JsonMapper mapper;
@@ -297,17 +296,12 @@ public class PracticeService {
      * Reviewed by Nobody, takes it out of use.
      */
     @Transactional
-    public Practice activate(
-            WorkspaceContext ctx, String slug, @Nullable String expectedVersionId, boolean requireTrial) {
+    public Practice activate(WorkspaceContext ctx, String slug, @Nullable String expectedVersionId) {
         lock(ctx);
         Practice practice = draft(ctx, slug);
         long versionId = Objects.requireNonNull(practice.getCurrentVersion().getId());
         if (expectedVersionId != null && !expectedVersionId.equals(Long.toString(versionId)))
             throw new StalePracticeVersionException(Long.toString(versionId));
-        if (requireTrial && !versionRows.hasFinishedTrial(ctx.id(), versionId))
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "TRIAL_REQUIRED. Run try_practice on the current draft version and wait for a result before putting it in use.");
         var before = PracticeDefinitionSnapshot.of(practice, mapper);
         practice.activate();
         practice.setFeedbackMode(FeedbackMode.OFF);
@@ -319,8 +313,8 @@ public class PracticeService {
     }
 
     /**
-     * Deletes a draft practice and its trials. A draft has no observation, so nothing else refers to it, and deleting
-     * it can never lose history.
+     * Deletes a draft practice whose trials the caller has deleted ({@link PracticeDraftService#delete}). A draft has
+     * no observation, so nothing else refers to it, and deleting it can never lose history.
      */
     @Transactional
     public void deleteDraft(WorkspaceContext ctx, String slug) {
@@ -331,7 +325,6 @@ public class PracticeService {
                 practice.getId(),
                 ctx.id(),
                 PracticeDefinitionSnapshot.of(practice, mapper)));
-        practices.deleteTrialsOf(ctx.id(), practice.getId());
         redaction.take(TeamRedactionLock.Taker.PRACTICE_DELETE);
         practices.delete(practice);
         practices.flush();

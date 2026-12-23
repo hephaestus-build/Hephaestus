@@ -1,11 +1,17 @@
 package de.tum.cit.aet.hephaestus.practices;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.practices.curated.PracticeIdentities;
+import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
+import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -16,16 +22,19 @@ import tools.jackson.databind.node.ObjectNode;
 
 class PracticeVersionServiceTest extends BaseUnitTest {
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
+    private final PracticeVersionRepository versions = mock(PracticeVersionRepository.class);
+    private final SourceContractPins pins = mock(
+            SourceContractPins.class,
+            call -> call.getMethod().getName().equals("forEdit") ? call.getArgument(1) : null);
+    private final PracticeReviewDigest digests = mock(PracticeReviewDigest.class);
     private final PracticeVersionService service = new PracticeVersionService(
             mock(PracticeRepository.class),
-            mock(PracticeVersionRepository.class),
+            versions,
             MAPPER,
-            mock(
-                    SourceContractPins.class,
-                    call -> call.getMethod().getName().equals("forEdit") ? call.getArgument(1) : null),
+            pins,
             mock(PracticeDrafts.class),
             mock(PracticeIdentities.class),
-            mock(PracticeReviewDigest.class));
+            digests);
 
     @ParameterizedTest
     @MethodSource("incompleteDefinitions")
@@ -57,6 +66,29 @@ class PracticeVersionServiceTest extends BaseUnitTest {
         assertThat(service.view(fromRepository, null, null).sourceCommit())
                 .isEqualTo("4f2a9c1e8b7d6a5f4e3d2c1b0a9f8e7d6c5b4a39");
         assertThat(service.view(madeHere, null, null).sourceCommit()).isNull();
+    }
+
+    @Test
+    void shouldNameEveryVersionThatRunsTheReviewOfTheCurrentOneUnderAnyAcceptedPin() {
+        var current = DefinitionTestFixtures.definition();
+        var predecessor = DefinitionTestFixtures.onPredecessorContract(current);
+        var version = mock(PracticeVersion.class);
+        when(version.getWorkspaceId()).thenReturn(7L);
+        when(version.getDefinition()).thenReturn(definition());
+        var practice = mock(Practice.class);
+        when(practice.getId()).thenReturn(5L);
+        when(practice.getCurrentVersion()).thenReturn(version);
+        doReturn(List.of(predecessor, current)).when(pins).acceptedForms(any());
+        when(digests.of(current)).thenReturn("v6:current");
+        when(digests.of(predecessor)).thenReturn("v6:predecessor");
+        when(versions.findReviewDigests(7L, List.of(5L)))
+                .thenReturn(List.of(
+                        new PracticeVersionRepository.ReviewDigestRow(1, 5, "v6:current"),
+                        new PracticeVersionRepository.ReviewDigestRow(2, 5, "v6:other"),
+                        new PracticeVersionRepository.ReviewDigestRow(3, 5, "v6:predecessor"),
+                        new PracticeVersionRepository.ReviewDigestRow(4, 5, null)));
+
+        assertThat(service.withTheReviewOf(practice)).containsExactlyInAnyOrder(1L, 3L);
     }
 
     private static Stream<ObjectNode> incompleteDefinitions() {

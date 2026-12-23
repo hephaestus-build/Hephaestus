@@ -13,6 +13,8 @@ import jakarta.persistence.PersistenceContext;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -55,16 +57,19 @@ public class PracticeVersionService {
     }
 
     /**
-     * Whether any trial of the practice ran the review of its current version to the end (ADR 0118 decision 5). A tried
+     * The versions of the practice, tried ones included, that run the same review as its current version. A tried
      * version can be stored with another accepted pin than the version that a merge saves, and it ran the same review.
      */
     @Transactional(readOnly = true)
-    public boolean wasTried(Practice practice) {
+    public Set<Long> withTheReviewOf(Practice practice) {
         var current = practice.getCurrentVersion();
-        var tried = pins.acceptedForms(definitionOf(current)).stream()
+        var same = pins.acceptedForms(definitionOf(current)).stream()
                 .map(digests::of)
-                .toList();
-        return versions.existsTrialWithDigest(current.getWorkspaceId(), practice.getId(), tried);
+                .collect(Collectors.toSet());
+        return versions.findReviewDigests(current.getWorkspaceId(), List.of(practice.getId())).stream()
+                .filter(version -> same.contains(version.reviewDigest()))
+                .map(PracticeVersionRepository.ReviewDigestRow::versionId)
+                .collect(Collectors.toSet());
     }
 
     /**

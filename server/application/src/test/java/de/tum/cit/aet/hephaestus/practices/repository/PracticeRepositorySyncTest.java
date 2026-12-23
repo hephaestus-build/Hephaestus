@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeEditedIn;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeTrials;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
@@ -90,6 +91,7 @@ class PracticeRepositorySyncTest extends BaseUnitTest {
     private final PracticeDrafts drafts = mock(PracticeDrafts.class);
     private final PracticeGroupRepository groups = mock(PracticeGroupRepository.class);
     private final PracticeVersionService versions = mock(PracticeVersionService.class);
+    private final PracticeTrials trials = mock(PracticeTrials.class);
     /** A test stubs the check of a save. */
     private final SourceContractPins pins = mock(SourceContractPins.class);
 
@@ -108,6 +110,7 @@ class PracticeRepositorySyncTest extends BaseUnitTest {
                 drafts,
                 groups,
                 versions,
+                trials,
                 pins,
                 WorkspacePortFixtures.queries(workspaces),
                 MAPPER,
@@ -151,7 +154,8 @@ class PracticeRepositorySyncTest extends BaseUnitTest {
 
         when(practices.takeOverDraft(CONTEXT, draft, document(DEFINITION), COMMIT))
                 .thenReturn(draft);
-        when(versions.wasTried(draft)).thenReturn(true);
+        when(versions.withTheReviewOf(draft)).thenReturn(Set.of(1L, 3L));
+        when(trials.ranToTheEnd(7L, Set.of(1L, 3L))).thenReturn(true);
 
         var report = apply(Map.of("explain", valid(DEFINITION)));
 

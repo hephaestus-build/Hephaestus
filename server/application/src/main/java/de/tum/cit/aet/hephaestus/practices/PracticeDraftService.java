@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.practices.dto.PracticeProposalDTO;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeTrials;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.util.ArrayList;
@@ -22,6 +23,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -48,6 +51,7 @@ public class PracticeDraftService {
     private final PracticeRepository rows;
     private final PracticeGroupRepository groups;
     private final ConfigAuditPort audit;
+    private final PracticeTrials trials;
 
     @Transactional
     public PracticeDraftDTO create(WorkspaceContext ctx, CreatePracticeRequestDTO input) {
@@ -106,18 +110,29 @@ public class PracticeDraftService {
 
     @Transactional(readOnly = true)
     public List<PracticeProposalDTO> proposals(WorkspaceContext ctx) {
-        return versionRows
-                .proposals(ctx.id(), SecurityUtils.getCurrentAccountId().orElseThrow())
-                .stream()
-                .flatMap(row -> proposal(row).stream())
+        var proposals = versionRows.proposals(ctx.id());
+        // Only the requester can open a trial. Other admins can see that the version ran.
+        var finished = finishedTrials(
+                ctx,
+                proposals.stream()
+                        .map(PracticeVersionRepository.Proposal::getVersionId)
+                        .collect(Collectors.toSet()));
+        return proposals.stream()
+                .flatMap(row -> proposal(row, finished.get(row.getVersionId())).stream())
                 .toList();
+    }
+
+    private Map<Long, PracticeTrials.FinishedTrial> finishedTrials(WorkspaceContext ctx, Set<Long> versionIds) {
+        return trials.finished(
+                ctx.id(), versionIds, SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 
     /**
      * A proposal of a practice in use has the pins that publishing it saves. Empty when publishing it would save the
      * current version again: nothing is left to decide.
      */
-    private Optional<PracticeProposalDTO> proposal(PracticeVersionRepository.Proposal row) {
+    private Optional<PracticeProposalDTO> proposal(
+            PracticeVersionRepository.Proposal row, PracticeTrials.@Nullable FinishedTrial trial) {
         var state = PracticeState.valueOf(row.getState());
         var definition = mapper.readValue(row.getDefinition(), PracticeDefinition.class);
         if (state == PracticeState.ACTIVE) {
@@ -132,8 +147,8 @@ public class PracticeDraftService {
                 Long.toString(row.getVersionId()),
                 row.getNumber(),
                 Long.toString(row.getCurrentId()),
-                row.getTried(),
-                row.getOwnTrialId()));
+                trial != null,
+                trial == null ? null : trial.ownTrialId()));
     }
 
     /**
@@ -157,18 +172,27 @@ public class PracticeDraftService {
                 new PracticeProposalSnapshot(version.getNumber(), true)));
     }
 
+    /**
+     * Puts a draft practice in use. It needs no trial: the app before the step and the MCP client in the answer say
+     * when the version has none, by the rule of {@link #proposals}.
+     *
+     * @return whether a trial of the version finished, whoever ran it
+     */
     @Transactional
-    public void activate(WorkspaceContext ctx, String slug, @Nullable String expectedVersionId) {
-        drafts.withDrafts(() -> practices.activate(ctx, slug, expectedVersionId, false));
-    }
-
-    @Transactional
-    public void activateAfterTrial(WorkspaceContext ctx, String slug) {
-        drafts.withDrafts(() -> practices.activate(ctx, slug, null, true));
+    public boolean activate(WorkspaceContext ctx, String slug, @Nullable String expectedVersionId) {
+        var practice = drafts.withDrafts(() -> practices.activate(ctx, slug, expectedVersionId));
+        long version = Objects.requireNonNull(practice.getCurrentVersion().getId());
+        return finishedTrials(ctx, Set.of(version)).containsKey(version);
     }
 
     @Transactional
     public void delete(WorkspaceContext ctx, String slug) {
+        // Under the lock of activation, so the trials of a practice in use stay.
+        if (workspaces.findByIdForUpdate(ctx.id()).isEmpty())
+            throw new EntityNotFoundException("Workspace", ctx.slug());
+        drafts.find(ctx.id(), slug)
+                .filter(practice -> practice.getState() == PracticeState.DRAFT)
+                .ifPresent(draft -> trials.deleteAll(ctx.id(), draft.getId()));
         drafts.withDrafts(() -> {
             practices.deleteDraft(ctx, slug);
             return slug;
