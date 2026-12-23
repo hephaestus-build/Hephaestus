@@ -1436,7 +1436,7 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
         Conversation main = main();
         ConversationEntry answer =
                 entryService.append(workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Hi"));
-        long entries = entryRepository.count();
+        List<UUID> entries = storedEntryIds();
 
         for (int sent = 0; sent < 2; sent++) {
             write("PUT", "/entries/" + answer.getId() + "/vote", Map.of("vote", "HELPFUL"))
@@ -1458,7 +1458,14 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
             assertThat(entryRepository.findById(answer.getId()).orElseThrow().getVote())
                     .isNull();
         }
-        assertThat(entryRepository.count()).isEqualTo(entries);
+        assertThat(storedEntryIds()).containsExactlyInAnyOrderElementsOf(entries);
+    }
+
+    private List<UUID> storedEntryIds() {
+        return entryRepository.findAll().stream()
+                .filter(entry -> entry.getWorkspaceId().equals(workspace.getId()))
+                .map(ConversationEntry::getId)
+                .toList();
     }
 
     @Test
