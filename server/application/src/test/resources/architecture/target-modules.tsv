@@ -103,7 +103,6 @@ reviews.spi.FeedbackProducer	Mentor
 reviews.spi.FeedbackResolution	Mentor
 reviews.spi.FeedbackState	Mentor
 reviews.spi.FeedbackUsefulness	Mentor
-reviews.spi.ReviewFeedbackProducers	Mentor
 reviews.spi.ReviewFeedbackRepairs	Mentor
 reviews.spi.ReviewFeedbackSort	Mentor
 reviews.spi.SealedReviewHandoff	Mentor

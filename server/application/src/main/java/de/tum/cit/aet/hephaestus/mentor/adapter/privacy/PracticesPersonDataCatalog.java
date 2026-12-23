@@ -15,14 +15,12 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonFeedbackAnswerRedact
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.mentor.adapter.CopiedIdentityMatch;
-import de.tum.cit.aet.hephaestus.mentor.advice.AdviceRedaction;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackResultErasure;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReferenceErasure;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdviceStaleCause;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
@@ -216,7 +214,6 @@ public class PracticesPersonDataCatalog
     private final FeedbackCopyLocations locations;
     private final PersonBindings bindings;
     private final ScanReferenceErasure reports;
-    private final AdviceRedaction advice;
     private final FeedbackResultErasure lateFeedback;
     private final ObjectProvider<SlackReplyDeletion> slackReplyDeletion;
     private final ConversationContextLocks context;
@@ -522,12 +519,11 @@ public class PracticesPersonDataCatalog
                                 "id,workspace_id",
                                 "",
                                 -150) {
-                            // In this step's transaction, before the delete: feedback and advice written from these
-                            // results, also after the request was admitted, go with them (#5350, ADR 0160). Feedback
-                            // that copied the person goes too when its results stay. The step's count includes that
-                            // feedback, because no feedback step selected it. Advice copies only the words of the
-                            // results that are its sources, so it goes with them. The context fence of every workspace
-                            // comes first, before the first workspace's results.
+                            // In this step's transaction, before the delete: feedback written from these results, also
+                            // after the request was admitted, goes with them (#5350). Feedback that copied the person
+                            // goes too when its results stay. The step's count includes that feedback, because no
+                            // feedback step selected it. The context fence of every workspace comes first, before the
+                            // first workspace's results.
                             @Override
                             public long erase(PersonDataSelection selection, PersonScope frozenScope) {
                                 Map<Long, Set<UUID>> deleted = byWorkspace(selection);
@@ -563,8 +559,6 @@ public class PracticesPersonDataCatalog
                                             group.getKey(),
                                             deleted.getOrDefault(group.getKey(), Set.of()),
                                             group.getValue());
-                                deleted.forEach((workspace, results) ->
-                                        advice.beforeResultsDeleted(workspace, results, AdviceStaleCause.ERASURE));
                                 return late + super.erase(selection, frozenScope);
                             }
                         },

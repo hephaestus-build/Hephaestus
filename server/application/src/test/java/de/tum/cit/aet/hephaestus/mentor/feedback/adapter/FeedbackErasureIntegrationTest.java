@@ -6,8 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdviceStaleCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.sql.Timestamp;
@@ -62,7 +62,7 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
         UUID foreign = feedback(other, otherWorkspace);
 
         int deleted = transactions.execute(status ->
-                erasure.eraseBasedOn(scenario.workspace().getId(), List.of(erased), AdviceStaleCause.RETENTION));
+                erasure.eraseBasedOn(scenario.workspace().getId(), List.of(erased), ResultErasureCause.RETENTION));
 
         assertThat(deleted).isOne();
         assertThat(count("SELECT count(*) FROM feedback WHERE id=?", citing)).isZero();
@@ -87,7 +87,7 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
         UUID remaining = feedback(scenario, kept);
 
         int deleted = transactions.execute(status ->
-                erasure.eraseBasedOn(scenario.workspace().getId(), List.of(erased), AdviceStaleCause.WITHDRAWAL));
+                erasure.eraseBasedOn(scenario.workspace().getId(), List.of(erased), ResultErasureCause.WITHDRAWAL));
 
         assertThat(deleted).isZero();
         assertThat(count("SELECT count(*) FROM feedback WHERE id=?", remaining)).isOne();
@@ -100,7 +100,7 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
         copy(scenario, citing, "WRITE_STARTED", Instant.now());
 
         assertThatThrownBy(() -> transactions.executeWithoutResult(status -> erasure.eraseBasedOn(
-                        scenario.workspace().getId(), List.of(erased), AdviceStaleCause.WITHDRAWAL)))
+                        scenario.workspace().getId(), List.of(erased), ResultErasureCause.WITHDRAWAL)))
                 .isInstanceOf(PersonDataCopyUnresolved.class)
                 .hasMessageContaining("unresolved provider write");
 
@@ -113,7 +113,7 @@ class FeedbackErasureIntegrationTest extends BaseIntegrationTest {
         UUID citing = feedback(scenario, erased);
 
         assertThatThrownBy(() -> erasure.eraseBasedOn(
-                        scenario.workspace().getId(), List.of(erased), AdviceStaleCause.WITHDRAWAL))
+                        scenario.workspace().getId(), List.of(erased), ResultErasureCause.WITHDRAWAL))
                 .isInstanceOf(IllegalTransactionStateException.class);
         assertThatThrownBy(() -> erasure.requireWorkspaceAcknowledged(
                         scenario.workspace().getId()))
