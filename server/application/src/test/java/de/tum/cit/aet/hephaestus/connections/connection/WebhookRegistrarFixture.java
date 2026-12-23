@@ -23,6 +23,8 @@ import de.tum.cit.aet.hephaestus.platform.locks.ClusterLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorSources;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts.ProviderAccount;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -73,6 +75,7 @@ public final class WebhookRegistrarFixture {
     /** The settings of the active connection, or {@code null} while none is active. */
     public @Nullable ConnectionConfig config;
 
+    public boolean workspaceActive = true;
     public @Nullable String accountLogin = "my-org";
     public long credentialsGeneration = 7L;
     public @Nullable Instant rotationFailedAt;
@@ -89,6 +92,7 @@ public final class WebhookRegistrarFixture {
     private final ConnectionService connections = mock();
     private final ConnectionResources named = mock();
     private final WorkspaceProviderAccounts accounts = mock();
+    private final WorkspaceSummaryQuery workspaces = mock();
     private final RepositoryMonitorSources monitors = mock();
     private final ConnectionProblemService recorder = mock();
     private final Clock clock = mock();
@@ -153,13 +157,17 @@ public final class WebhookRegistrarFixture {
 
     private WebhookRegistrar registrar() {
         if (registrar == null) {
-            registrar =
-                    new WebhookRegistrar(connections, named, registrations, accounts, monitors, recorder, locks, clock);
+            registrar = new WebhookRegistrar(
+                    connections, named, registrations, accounts, workspaces, monitors, recorder, locks, clock);
         }
         return registrar;
     }
 
     private void connect() {
+        lenient()
+                .when(workspaces.findState(ref.workspaceId()))
+                .thenAnswer(call -> Optional.of(new WorkspaceState(
+                        ref.workspaceId(), "team", workspaceActive ? "ACTIVE" : "SUSPENDED", workspaceActive)));
         lenient()
                 .when(connections.findActive(ref.workspaceId(), ref.kind()))
                 .thenAnswer(call -> Optional.ofNullable(config).map(this::connection));

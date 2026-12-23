@@ -77,8 +77,7 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
         var source = sources.find(workspaceId, connectionId);
         // A disconnected connection keeps its webhooks until GitLab removed them, and receives nothing.
         var active = source.filter(connection -> connection.state() == ConnectionState.ACTIVE);
-        Boolean webhookRegistered = active.map(ignored ->
-                        !hooks.find(workspaceId, connectionId).hooks().isEmpty())
+        Boolean webhookRegistered = active.map(ignored -> hooks.hasWebhook(workspaceId, connectionId))
                 .orElse(null);
 
         // The limit is counted for the token in use, which only the active connection has.

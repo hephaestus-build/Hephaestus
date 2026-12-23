@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorSources;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -27,6 +28,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -60,6 +62,7 @@ public class WebhookRegistrar {
     private final ConnectionResources resources;
     private final ProviderResourceRegistrations registrations;
     private final WorkspaceProviderAccounts accounts;
+    private final WorkspaceSummaryQuery workspaces;
     private final RepositoryMonitorSources monitors;
     private final ConnectionProblemService problems;
     private final ClusterLock locks;
@@ -110,8 +113,7 @@ public class WebhookRegistrar {
      * connection shows that problem, and its end makes the check due.
      */
     boolean isDue(long workspaceId, WebhookSetup setup) {
-        Connection connection =
-                connections.findActive(workspaceId, setup.kind()).orElse(null);
+        Connection connection = findActive(workspaceId, setup).orElse(null);
         if (connection == null || !hasUsableCredential(connection)) return false;
         Binding binding = bind(connection);
         Waiting last = unconfirmed.get(connection.getId());
@@ -127,8 +129,7 @@ public class WebhookRegistrar {
      * create a webhook that is not kept.
      */
     boolean isDueAgain(long workspaceId, WebhookSetup setup) {
-        return connections
-                        .findActive(workspaceId, setup.kind())
+        return findActive(workspaceId, setup)
                         .filter(connection -> unconfirmed.containsKey(connection.getId())
                                 || connection.hasReported(ConnectionProblemType.WEBHOOK_UNAVAILABLE)
                                 || !registrations
@@ -137,6 +138,14 @@ public class WebhookRegistrar {
                                         .isEmpty())
                         .isPresent()
                 && isDue(workspaceId, setup);
+    }
+
+    /** A suspended or purged workspace must not call the provider, so it has no active connection here. */
+    private Optional<Connection> findActive(long workspaceId, WebhookSetup setup) {
+        return workspaces
+                .findState(workspaceId)
+                .filter(WorkspaceSummaryQuery.WorkspaceState::active)
+                .flatMap(ignored -> connections.findActive(workspaceId, setup.kind()));
     }
 
     private static boolean hasUsableCredential(Connection connection) {
@@ -171,18 +180,15 @@ public class WebhookRegistrar {
         Assert.state(
                 !TransactionSynchronizationManager.isActualTransactionActive(),
                 "Provider calls require no active transaction");
-        Long connectionId = connections
-                .findActive(workspaceId, setup.kind())
-                .map(Connection::getId)
-                .orElse(null);
+        Long connectionId =
+                findActive(workspaceId, setup).map(Connection::getId).orElse(null);
         if (connectionId == null) return Outcome.NOT_USABLE;
         return locks.call("connection-webhooks:" + connectionId, wait, () -> checkLocked(workspaceId, setup, readBack))
                 .orElse(Outcome.IN_PROGRESS);
     }
 
     private Outcome checkLocked(long workspaceId, WebhookSetup setup, boolean readBack) {
-        Connection connection =
-                connections.findActive(workspaceId, setup.kind()).orElse(null);
+        Connection connection = findActive(workspaceId, setup).orElse(null);
         if (connection == null) return Outcome.NOT_USABLE;
         Binding binding = bind(connection);
         // A stored address does not show that the provider still has the webhook, so an open question is asked there.
@@ -322,8 +328,7 @@ public class WebhookRegistrar {
     }
 
     private void readDeliveries(long workspaceId, WebhookSetup setup, long connectionId) {
-        Binding binding = connections
-                .findActive(workspaceId, setup.kind())
+        Binding binding = findActive(workspaceId, setup)
                 .filter(connection -> connection.getId() == connectionId)
                 .map(this::bind)
                 .orElse(null);

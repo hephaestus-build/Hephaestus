@@ -396,6 +396,18 @@ class WebhookRegistrarTest extends BaseUnitTest {
         verifyNoInteractions(connection.registrations);
     }
 
+    @Test
+    void shouldAskNothingWhileTheWorkspaceIsSuspended() {
+        connection.workspaceActive = false;
+
+        assertThat(connection.isDue(tool)).isFalse();
+        assertThat(connection.isDueAgain(tool)).isFalse();
+        assertThat(connection.check(tool)).isEqualTo(Outcome.NOT_USABLE);
+
+        assertThat(tool.compared).isZero();
+        assertThat(connection.problems).isEmpty();
+    }
+
     private List<Long> storedProjects() {
         return connection.held.projectHooks().stream()
                 .map(webhook -> Objects.requireNonNull(webhook.projectId()))

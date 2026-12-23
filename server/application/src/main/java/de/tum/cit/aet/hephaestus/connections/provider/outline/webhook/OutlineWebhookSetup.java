@@ -148,10 +148,7 @@ public class OutlineWebhookSetup implements WebhookSetup {
 
     /** The access of exactly this connection with this key. Another one must not get its subscription. */
     private Optional<Grant> grant(Binding binding) {
-        return access.find(binding.ref()).filter(grant -> {
-            var token = grant.connection();
-            return token.lifecycleGeneration() == binding.lifecycleGeneration()
-                    && token.credentialGeneration() == binding.credentialsGeneration();
-        });
+        return access.find(binding.ref())
+                .filter(grant -> grant.isOf(binding.lifecycleGeneration(), binding.credentialsGeneration()));
     }
 }

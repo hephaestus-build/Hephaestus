@@ -10,13 +10,11 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection.Health;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
-import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -108,7 +106,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void shouldReportWebhookRegisteredWhenIdPresent() {
-            when(hooks.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(ConnectionWebhookFixtures.groupHook(99L, null));
+            when(hooks.hasWebhook(WORKSPACE_ID, CONNECTION_ID)).thenReturn(true);
             when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(source()));
 
             ConnectionSyncDetails details = provider.describe(ref, CONNECTION_ID);
@@ -118,7 +116,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void shouldReportWebhookNotRegisteredWhenIdAbsent() {
-            when(hooks.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(WebhookSet.NONE);
+            when(hooks.hasWebhook(WORKSPACE_ID, CONNECTION_ID)).thenReturn(false);
             when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(source()));
 
             ConnectionSyncDetails details = provider.describe(ref, CONNECTION_ID);
