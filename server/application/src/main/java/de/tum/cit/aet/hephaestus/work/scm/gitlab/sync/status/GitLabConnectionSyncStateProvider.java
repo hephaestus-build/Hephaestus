@@ -28,7 +28,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.stereotype.Component;
 
@@ -40,7 +39,7 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
     private final SourceConnections sources;
     private final ConnectionWebhookQueries hooks;
 
-    private final ObjectProvider<GitLabCalls> gitlab;
+    private final GitLabCalls gitlab;
     private final SyncSchedulerProperties syncSchedulerProperties;
     private final WorkspaceRepositoryMonitors monitors;
     private final RepositoryRepository repositoryRepository;
@@ -50,7 +49,7 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
     public GitLabConnectionSyncStateProvider(
             SourceConnections sources,
             ConnectionWebhookQueries hooks,
-            ObjectProvider<GitLabCalls> gitlab,
+            GitLabCalls gitlab,
             SyncSchedulerProperties syncSchedulerProperties,
             WorkspaceRepositoryMonitors monitors,
             RepositoryRepository repositoryRepository,
@@ -83,9 +82,8 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
                 .orElse(null);
 
         // The limit is counted for the token in use, which only the active connection has.
-        GitLabCalls calls = active.isPresent() ? gitlab.getIfAvailable() : null;
         RateLimitSnapshot rateLimit =
-                calls == null ? null : calls.limitOf(workspaceId).orElse(null);
+                active.isPresent() ? gitlab.limitOf(workspaceId).orElse(null) : null;
 
         // GitLab's scheduled backfill (GitLabHistoricalBackfillService#runBackfillCycle) writes the same
         // repository_to_monitor high-water-mark / checkpoint columns as GitHub, honors the same

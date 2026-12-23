@@ -2,10 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -13,6 +10,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
@@ -66,17 +66,15 @@ class GitLabTokenValidationControllerTest {
     @ParameterizedTest
     @ValueSource(strings = {"token-validation", "groups", "projects"})
     void shouldAnswer503WithTheWaitWhenGitLabLimitsUs(String request) throws Exception {
-        var endpoints = spy(new ScmServerEndpointPolicy(
-                new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())));
-        var gitLab = WebClient.builder()
-                .exchangeFunction(_ -> Mono.just(ClientResponse.create(HttpStatus.TOO_MANY_REQUESTS)
+        var endpoints = new ScmServerEndpointPolicy(
+                new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of()));
+        GitLabCalls gitLab = GitLabCallsFixture.answeredBy(
+                mock(SourceCredentials.class),
+                _ -> Mono.just(ClientResponse.create(HttpStatus.TOO_MANY_REQUESTS)
                         .header(HttpHeaders.RETRY_AFTER, "90")
-                        .build()))
-                .build();
-        doReturn(gitLab).when(endpoints).clientFor(anyString());
+                        .build()));
         var limited = new GitLabTokenValidationController(
-                new GitLabTokenValidationService(
-                        endpoints, new ConfiguredGitLabInstance(List.of(new DefaultInstance()))),
+                new GitLabTokenValidationService(gitLab, new ConfiguredGitLabInstance(List.of(new DefaultInstance()))),
                 new WorkspaceProperties(false, null, false, null, WorkspaceProperties.CreationPolicy.SELF_SERVICE));
 
         var beans = new DefaultListableBeanFactory();

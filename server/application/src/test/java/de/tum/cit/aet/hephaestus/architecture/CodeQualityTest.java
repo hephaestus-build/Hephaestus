@@ -509,8 +509,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "WorkspaceScopedTables", // EntityManagerFactory is consumed transitively by
                     // HibernatePropertiesCustomizer — lazy lookup breaks the EMF<->tenancy
                     // startup cycle (see WorkspaceScopedTables javadoc)
-                    "GitLabConnectionSyncStateProvider", // The GitLab client exists only when GitLab is enabled
-                    // (@ConditionalOnProperty)
                     "SecurityConfig", // InstalledClientRegistry is server-role only; the CORS configuration
                     // it contributes origins to is built on every runtime role
                     "ConnectionErasures", // Breaks the circular reference with each module that erases its rows

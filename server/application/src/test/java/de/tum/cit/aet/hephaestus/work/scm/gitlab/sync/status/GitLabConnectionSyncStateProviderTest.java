@@ -5,7 +5,6 @@ import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionF
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -48,7 +47,6 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @Tag("unit")
@@ -70,9 +68,6 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
 
     @Mock
     private ConnectionWebhookQueries hooks;
-
-    @Mock
-    private ObjectProvider<GitLabCalls> gitlabProvider;
 
     @Mock
     private GitLabCalls gitlab;
@@ -101,12 +96,11 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
                 new SyncSchedulerProperties.FilterProperties(Set.of(), Set.of()));
         provider = provider(syncProps, NOON);
         ref = new WorkspaceConnectionRef(IntegrationKind.GITLAB, WORKSPACE_ID, "gitlab.com:1", CONNECTION_ID);
-        lenient().when(gitlabProvider.getIfAvailable()).thenReturn(gitlab);
     }
 
     private GitLabConnectionSyncStateProvider provider(SyncSchedulerProperties properties, Clock clock) {
         return new GitLabConnectionSyncStateProvider(
-                sources, hooks, gitlabProvider, properties, monitors, repositoryRepository, countReader, clock);
+                sources, hooks, gitlab, properties, monitors, repositoryRepository, countReader, clock);
     }
 
     @Nested
@@ -155,10 +149,10 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
         }
 
         @Test
-        void shouldReportNoRateLimitWhenGitLabIsDisabled() {
+        void shouldReportNoRateLimitWhenGitLabNamedNone() {
             when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(source()));
             when(hooks.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(WebhookSet.NONE);
-            when(gitlabProvider.getIfAvailable()).thenReturn(null);
+            when(gitlab.limitOf(WORKSPACE_ID)).thenReturn(Optional.empty());
 
             ConnectionSyncDetails details = provider.describe(ref, CONNECTION_ID);
 

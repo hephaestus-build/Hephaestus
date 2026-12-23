@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.provider.gitlab;
+package de.tum.cit.aet.hephaestus.connections.provider.gitlab.client;
 
 import org.springframework.web.reactive.function.client.WebClient;
 

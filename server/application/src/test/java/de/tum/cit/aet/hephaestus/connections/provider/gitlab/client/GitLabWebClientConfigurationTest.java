@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.platform.http.SsrfGuardedResolverGroup;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -31,11 +30,6 @@ class GitLabWebClientConfigurationTest {
             .withBean(MeterRegistry.class, SimpleMeterRegistry::new);
 
     @Test
-    void shouldRequireNoClientWhenGitLabIsDisabled() {
-        context.run(started -> assertThat(started).doesNotHaveBean(GitLabWebClients.class));
-    }
-
-    @Test
     void shouldReachNoAddressThatTheEndpointPolicyRefuses() throws IOException {
         var policy = mock(ScmServerEndpointPolicy.class);
         when(policy.resolverGroup()).thenReturn(SsrfGuardedResolverGroup.INSTANCE);
@@ -43,8 +37,7 @@ class GitLabWebClientConfigurationTest {
             internal.enqueue(new MockResponse.Builder().code(200).build());
             internal.start();
 
-            context.withPropertyValues("hephaestus.integration.gitlab.enabled=true")
-                    .withBean(ScmServerEndpointPolicy.class, () -> policy)
+            context.withBean(ScmServerEndpointPolicy.class, () -> policy)
                     .withBean(WebClient.Builder.class, WebClient::builder)
                     .run(started -> assertThatThrownBy(() -> ask(started, internal))
                             .isInstanceOf(WebClientRequestException.class));
@@ -72,8 +65,7 @@ class GitLabWebClientConfigurationTest {
                     .build());
             gitlab.start();
 
-            context.withPropertyValues("hephaestus.integration.gitlab.enabled=true")
-                    .withBean(ScmServerEndpointPolicy.class, () -> policy)
+            context.withBean(ScmServerEndpointPolicy.class, () -> policy)
                     .withBean(WebClient.Builder.class, WebClient::builder)
                     .run(started -> {
                         ask(started, gitlab);
