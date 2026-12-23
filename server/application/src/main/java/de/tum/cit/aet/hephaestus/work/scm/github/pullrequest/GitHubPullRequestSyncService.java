@@ -625,6 +625,8 @@ public class GitHubPullRequestSyncService {
      * a failure is logged and the webhook's upsert stands.
      *
      * @return whether the pull request was read and processed
+     * @throws ConnectionEndedException when the connection ended during the read, so that the inbox delivers the event
+     *     again; nothing is stored
      */
     public boolean refreshPullRequest(@Nullable Long scopeId, Repository repository, int number) {
         String nameWithOwner = repository.getNameWithOwner();
@@ -634,8 +636,15 @@ public class GitHubPullRequestSyncService {
             log.debug("Skipped pull request refresh: reason=noScopeOrName, repoName={}", safeNameWithOwner);
             return false;
         }
+        SourceGrant grant = sourceWrites.find(scopeId, IntegrationKind.GITHUB).orElse(null);
+        if (grant == null) {
+            log.info(
+                    "Skipped pull request refresh: reason=noActiveConnection, repoName={}, prNumber={}",
+                    safeNameWithOwner,
+                    number);
+            return false;
+        }
         try {
-            SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
             HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, syncProperties.extendedGraphqlTimeout());
             Instant fetchedAt = Instant.now();
             ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(SINGLE_PR_DOCUMENT)
@@ -676,11 +685,7 @@ public class GitHubPullRequestSyncService {
                         != null;
             });
         } catch (ConnectionEndedException e) {
-            log.info(
-                    "Stopped pull request refresh: reason=connectionEnded, repoName={}, prNumber={}",
-                    safeNameWithOwner,
-                    number);
-            return false;
+            throw e;
         } catch (RuntimeException e) {
             log.warn(
                     "Pull request refresh failed, the webhook's view stands: repoName={}, prNumber={}, error={}",

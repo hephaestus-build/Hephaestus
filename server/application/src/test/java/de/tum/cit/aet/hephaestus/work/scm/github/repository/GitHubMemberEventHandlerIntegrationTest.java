@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -13,8 +14,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.InterruptedDelivery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -54,7 +59,10 @@ import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -85,7 +93,16 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
     private RepositoryCollaboratorRepository collaboratorRepository;
 
     @Autowired
+    private SourceWrites sourceWrites;
+
+    @Autowired
     private RepositoryToMonitorRepository repositoryToMonitorRepository;
+
+    @Autowired
+    private ApplicationContext context;
+
+    @Autowired
+    private ConnectionRepository connections;
 
     @Autowired
     private ScopeIdResolver scopeIdResolver;
@@ -142,13 +159,17 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
     }
 
     private GitHubMemberEventHandler handler(SourceWrites sourceWrites) {
+        return handler(sourceWrites, scopeIdResolver);
+    }
+
+    private GitHubMemberEventHandler handler(SourceWrites sourceWrites, ScopeIdResolver scopes) {
         return new GitHubMemberEventHandler(
                 contextFactory,
                 userProcessor,
                 erased,
                 collaboratorRepository,
                 observations,
-                scopeIdResolver,
+                scopes,
                 accessReader,
                 new GitHubReaderRemovals(readers, repositoryRepository, providerLookup, observations),
                 sourceWrites,
@@ -270,11 +291,73 @@ class GitHubMemberEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldStoreNoCollaboratorWhenTheConnectionThatReadThemHasEnded() throws Exception {
-        handler(SourceWritesFixture.endedDuringTheRead(transactionTemplate)).dispatchEvent(loadPayload("member.added"));
+        var ended = handler(SourceWritesFixture.endedDuringTheRead(transactionTemplate));
+        var added = loadPayload("member.added");
+
+        // The inbox delivers the event again, to the connection of then.
+        assertThatThrownBy(() -> ended.dispatchEvent(added)).isInstanceOf(ConnectionEndedException.class);
 
         assertThat(storedCollaborator()).isEmpty();
         assertThat(userRepository.findByNativeIdAndProviderId(231_938_035L, gitProviderId()))
                 .isEmpty();
+    }
+
+    /** The role is lower than the stored one. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldStoreTheLowerPermissionAfterTheResumeWhenTheWorkspaceIsSuspendedMeanwhile(boolean inStep)
+            throws Exception {
+        handler.dispatchEvent(loadPayload("member.added"));
+        Workspace workspace =
+                workspaceRepository.findByWorkspaceSlug("hephaestus-test").orElseThrow();
+        WorkspaceTestFixtures.connectGitHubApp(connections, workspace, 4711L);
+        githubReportsCollaborator("read");
+        var delivery = new InterruptedDelivery(context, required(workspace.getId()));
+        var suspended = inStep
+                ? handler(delivery.suspendingInTheStep())
+                : handler(sourceWrites, delivery.suspendingBeforeTheRead());
+
+        assertThat(delivery.handle(
+                        suspended,
+                        "github.HephaestusTest.TestRepository.member",
+                        new ClassPathResource("github/member.edited.json").getContentAsByteArray()))
+                .isEqualTo("QUEUED");
+        assertThat(storedCollaborator())
+                .get()
+                .extracting(RepositoryCollaborator::getPermission)
+                .isEqualTo(RepositoryCollaborator.Permission.WRITE);
+
+        assertThat(delivery.handleAfterTheResume(handler(sourceWrites))).isEqualTo("DONE");
+        assertThat(storedCollaborator())
+                .get()
+                .extracting(RepositoryCollaborator::getPermission)
+                .isEqualTo(RepositoryCollaborator.Permission.READ);
+    }
+
+    @Test
+    void shouldStoreTheLowerPermissionWithTheNewTokenWhenTheTokenIsReplacedDuringTheRead() throws Exception {
+        handler.dispatchEvent(loadPayload("member.added"));
+        Workspace workspace =
+                workspaceRepository.findByWorkspaceSlug("hephaestus-test").orElseThrow();
+        WorkspaceTestFixtures.connectGitHubApp(connections, workspace, 4711L);
+        githubReportsCollaborator("read");
+        var delivery = new InterruptedDelivery(context, required(workspace.getId()));
+
+        assertThat(delivery.handle(
+                        handler(delivery.replacingTheTokenAfterTheRead()),
+                        "github.HephaestusTest.TestRepository.member",
+                        new ClassPathResource("github/member.edited.json").getContentAsByteArray()))
+                .isEqualTo("QUEUED");
+        assertThat(storedCollaborator())
+                .get()
+                .extracting(RepositoryCollaborator::getPermission)
+                .isEqualTo(RepositoryCollaborator.Permission.WRITE);
+
+        assertThat(delivery.handleAgain(handler(sourceWrites))).isEqualTo("DONE");
+        assertThat(storedCollaborator())
+                .get()
+                .extracting(RepositoryCollaborator::getPermission)
+                .isEqualTo(RepositoryCollaborator.Permission.READ);
     }
 
     @Test

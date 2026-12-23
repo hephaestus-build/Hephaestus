@@ -182,7 +182,12 @@ public class GitHubPushEventHandler extends AbstractProviderEventHandler<GitHubP
         processCommitsViaLocalGit(event, repository, grant);
     }
 
-    /** Fetches the clone with the access of the workspace that handles the push. */
+    /**
+     * Fetches the clone with the access of the workspace that handles the push.
+     *
+     * @throws ConnectionEndedException when the connection ended during the walk, so that the inbox delivers the push
+     *     again; the next walk skips the commits that are stored
+     */
     private void processCommitsViaLocalGit(GitHubPushEventDTO event, Repository repository, SourceGrant grant) {
         long scopeId = grant.workspaceId();
         RepositoryKey key = new RepositoryKey(scopeId, repository.getId());
@@ -235,11 +240,6 @@ public class GitHubPushEventHandler extends AbstractProviderEventHandler<GitHubP
                     });
 
             log.info("Processed push commits via local git: repoName={}, failed={}", repoName, failed[0]);
-        } catch (ConnectionEndedException e) {
-            // Another workspace with this repository misses no commit: the backfill of each sync captures what is
-            // missing.
-            log.info("Stopped push processing: reason=connectionEnded, scopeId={}, repoName={}", scopeId, repoName);
-            return;
         } catch (GitOperationException e) {
             logGitFailure(repoName, e);
             failed[0]++;

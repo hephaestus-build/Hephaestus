@@ -5,7 +5,6 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
@@ -89,11 +88,7 @@ public class GitHubMembershipEventHandler extends AbstractProviderEventHandler<G
     protected void dispatchEvent(GitHubMembershipEventDTO event) {
         Optional<CurrentMembership> current = currentMembership(event);
         if (current.isEmpty()) return;
-        try {
-            handleOnce(() -> apply(event, current.get()));
-        } catch (ConnectionEndedException e) {
-            log.info("Skipped membership event: reason=connectionEnded, action={}", event.action());
-        }
+        handleOnce(() -> apply(event, current.get()));
     }
 
     @Override

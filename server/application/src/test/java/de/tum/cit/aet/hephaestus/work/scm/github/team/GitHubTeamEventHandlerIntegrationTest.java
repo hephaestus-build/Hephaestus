@@ -14,9 +14,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.InterruptedDelivery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -49,7 +53,10 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -94,6 +101,15 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
     private GitHubTeamProcessor teamProcessor;
 
     @Autowired
+    private ApplicationContext context;
+
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private SourceWrites sourceWrites;
+
+    @Autowired
     private ScopeIdResolver scopeIdResolver;
 
     @Autowired
@@ -126,9 +142,13 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
     }
 
     private GitHubTeamEventHandler handler(SourceWrites sourceWrites) {
+        return handler(sourceWrites, scopeIdResolver);
+    }
+
+    private GitHubTeamEventHandler handler(SourceWrites sourceWrites, ScopeIdResolver scopes) {
         return new GitHubTeamEventHandler(
                 teamProcessor,
-                scopeIdResolver,
+                scopes,
                 providerLookup,
                 teamRepository,
                 repositoryRepository,
@@ -428,13 +448,54 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
         var ended = handler(SourceWritesFixture.endedDuringTheRead(transactionTemplate));
         var created = loadPayload("team.org.created");
 
-        ended.dispatchEvent(loadPayload("team.repo.added_to_repository"));
-        ended.dispatchEvent(created);
+        var added = loadPayload("team.repo.added_to_repository");
+
+        // The inbox delivers each event again, to the connection of then.
+        assertThatThrownBy(() -> ended.dispatchEvent(added)).isInstanceOf(ConnectionEndedException.class);
+        assertThatThrownBy(() -> ended.dispatchEvent(created)).isInstanceOf(ConnectionEndedException.class);
 
         assertThat(storedPermission(team)).isEmpty();
         assertThat(teamRepository.findByNativeIdAndProviderId(
                         required(created.team().id()), gitProviderId()))
                 .isEmpty();
+    }
+
+    /** The role is lower than the stored one. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldStoreTheLowerRepositoryRoleAfterTheResumeWhenTheWorkspaceIsSuspendedMeanwhile(boolean inStep)
+            throws Exception {
+        Team team = storeFixtureTeam();
+        githubReportsRepositoryRole("admin");
+        handler.dispatchEvent(loadPayload("team.repo.added_to_repository"));
+        WorkspaceTestFixtures.connectGitHubApp(
+                connections, workspaceRepository.findById(workspaceId).orElseThrow(), 4711L);
+        githubReportsRepositoryRole("read");
+        var delivery = new InterruptedDelivery(context, workspaceId);
+        var suspended = inStep
+                ? handler(delivery.suspendingInTheStep())
+                : handler(sourceWrites, delivery.suspendingBeforeTheRead());
+
+        assertThat(delivery.handle(
+                        repositoryHandler(suspended),
+                        "github.HephaestusTest.TestRepository.team",
+                        new ClassPathResource("github/team.repo.added_to_repository.json").getContentAsByteArray()))
+                .isEqualTo("QUEUED");
+        assertThat(storedPermission(team))
+                .get()
+                .extracting(TeamRepositoryPermission::getPermission)
+                .isEqualTo(TeamRepositoryPermission.PermissionLevel.ADMIN);
+
+        assertThat(delivery.handleAfterTheResume(repositoryHandler(handler(sourceWrites))))
+                .isEqualTo("DONE");
+        assertThat(storedPermission(team))
+                .get()
+                .extracting(TeamRepositoryPermission::getPermission)
+                .isEqualTo(TeamRepositoryPermission.PermissionLevel.READ);
+    }
+
+    private GitHubTeamRepositoryEventHandler repositoryHandler(GitHubTeamEventHandler delegate) {
+        return new GitHubTeamRepositoryEventHandler(delegate, deserializer, transactionTemplate);
     }
 
     @Test

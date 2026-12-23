@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.scm.github.repository;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
@@ -87,11 +86,7 @@ public class GitHubMemberEventHandler extends AbstractProviderEventHandler<GitHu
     protected void dispatchEvent(GitHubMemberEventDTO event) {
         Optional<CurrentAccess> current = currentAccess(event);
         if (current.isEmpty()) return;
-        try {
-            handleOnce(() -> apply(event, current.get()));
-        } catch (ConnectionEndedException e) {
-            log.info("Skipped member event: reason=connectionEnded, action={}", event.action());
-        }
+        handleOnce(() -> apply(event, current.get()));
     }
 
     @Override

@@ -137,8 +137,9 @@ The first transient failure sets `transient_since` and starts a 6-hour window (`
 Time in the queue before that failure does not count.
 The first transient failure after the window expires makes the event DEAD and keeps its payload for replay.
 A counted failure, an expired lease or a replay clears the start time.
-A lock or write fence that blocks a delivery starts the same window. So does a connection or a token that changes while the handler runs, or a workspace that is suspended meanwhile (`ConnectionEndedException`), but only a lock or a fence counts as a lock wait. A server stop that gives the lease back leaves the window unchanged.
-The window counts wall time, also while the event cannot run, for example while its workspace is suspended.
+A lock or write fence that blocks a delivery starts the same window. So does a connection or a token that changes while the handler runs (`ConnectionEndedException`), but only a lock or a fence counts as a lock wait. A server stop that gives the lease back leaves the window unchanged.
+A transient failure in a suspended workspace starts no window, and it clears an open window that has not expired. The event waits for the resume, and its next transient failure starts a new window.
+If no failure occurs during the suspension, an open window stays. It counts wall time, also while the event waits.
 After such a pause, one more transient failure ends the event. Its payload stays for replay.
 The inbox uses `SKIP LOCKED` for workspace and event-row fences and distinguishes a busy event row from a deleted row.
 A renewal or a workspace operation can briefly hold a required row. Person erasure can also hold the copy fence. The handler rolls back and the inbox retries it in the same order without using the failure budget.
@@ -203,7 +204,11 @@ The two row locks are key-share locks. Lease renewal and an update of the worksp
 A purge of a team workspace does not wait at the workspace row. It waits at the event, because it deletes the inbox first.
 The step also reads the status of the workspace under its lock. The claim only filters, because it commits before the handler starts.
 If the workspace was suspended after the claim, the step writes nothing. The event returns to the queue without a spent attempt and waits for the resume.
-Only a removal notice runs its steps in a suspended workspace.
+The inbox applies the same rule at the end of an event. A handler can look for the connection first, find none because of the suspension, and return without a step.
+Such an event also returns to the queue and waits. After the resume, the handler runs again and skips each step that it already committed.
+Let `ConnectionEndedException` leave the handler, so that the inbox delivers the event again. If a step returns normally after a refused write, its record commits and no later delivery can repeat it.
+Of the events in the queue, only a removal notice runs its steps and ends in a suspended workspace.
+An event that its admission answers with `Later` is in the queue too, so it waits for the resume.
 A step does not stop for a suspension that is not committed yet. Its writes can commit beside that suspension.
 A write without a named step does not check the workspace.
 The reaper uses FOR UPDATE SKIP LOCKED, which skips that key-share lock.

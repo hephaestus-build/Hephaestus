@@ -269,14 +269,20 @@ public class ProviderEventStore implements StoredEvents {
         }
     }
 
-    /** Ends a leased event; false when its lease was taken back meanwhile. */
+    /**
+     * Ends a leased event. False when its lease was taken back meanwhile, or when its workspace is paused: a handler can
+     * look for the connection, find none because of the pause, and return with nothing written.
+     */
     @Transactional
     @WorkspaceAgnostic("The event id and its lease epoch identify the claimed row")
     public boolean complete(long id, int leaseEpoch) {
         return changed(events.complete(id, leaseEpoch));
     }
 
-    /** Returns a leased event to its scope's head, due after {@code delay}. */
+    /**
+     * Returns a leased event to its scope's head, due after {@code delay}. In a suspended workspace it also clears the
+     * transient window: the event waits for the resume, and its next transient failure starts a new window.
+     */
     @Transactional
     @WorkspaceAgnostic("The event id and its lease epoch identify the claimed row")
     public boolean retry(long id, int leaseEpoch, Duration delay, RetryKind kind) {

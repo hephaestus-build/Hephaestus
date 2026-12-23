@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
@@ -207,10 +208,8 @@ public class GitHubOrganizationEventHandler extends AbstractProviderEventHandler
             Long nativeUserId = Objects.requireNonNull(userDto.getDatabaseId());
             // Held before the person is stored, because that row commits in a transaction of its own.
             if (!memberHold.hold(grant, new PersonIdentity(providerId, Long.toString(nativeUserId), null))) {
-                log.info(
-                        "Skipped organization member event: reason=connectionEnded, workspaceId={}",
-                        grant.workspaceId());
-                return;
+                // A return would commit the step, and no later delivery of the event could store the member.
+                throw new ConnectionEndedException(grant.workspaceId());
             }
             User user = userProcessor.ensureExists(userDto, providerId);
             if (user == null) {

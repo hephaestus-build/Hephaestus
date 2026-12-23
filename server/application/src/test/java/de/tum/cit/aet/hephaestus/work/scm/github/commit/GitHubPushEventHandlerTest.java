@@ -751,7 +751,8 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             when(persister.persist(any(), any(), any())).thenThrow(new ConnectionEndedException(1L));
             stubCommitRange(List.of(createCommitInfo("first"), createCommitInfo("second")));
 
-            handler.handleEvent(event);
+            // The inbox delivers the push again, to the connection of then.
+            assertThatThrownBy(() -> handler.handleEvent(event)).isInstanceOf(ConnectionEndedException.class);
 
             verify(persister).persist(any(), any(), any());
             verify(commitRepository, never()).upsertPushedCommit(any(), anyInt(), any());

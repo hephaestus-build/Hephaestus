@@ -230,6 +230,9 @@ class LateGitHubAnswerIntegrationTest extends BaseIntegrationTest {
                 GHPullRequest.class,
                 pullRequest());
 
+        // The inbox delivers the event again, and then the workspace has no connection to read with.
+        assertThatThrownBy(() -> sync.refreshPullRequest(workspaceId, repository, NUMBER))
+                .isInstanceOf(ConnectionEndedException.class);
         assertThat(sync.refreshPullRequest(workspaceId, repository, NUMBER)).isFalse();
 
         assertNothingStored();

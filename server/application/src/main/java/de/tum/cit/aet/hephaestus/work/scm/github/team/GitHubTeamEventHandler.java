@@ -5,7 +5,6 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
@@ -115,14 +114,10 @@ public class GitHubTeamEventHandler extends AbstractProviderEventHandler<GitHubT
      * repository's reader proof at once: the team may have given some members their only access.
      */
     void dispatchTeamEvent(GitHubTeamEventDTO event, Consumer<Runnable> once) {
-        try {
-            if (isRepositoryAccessEvent(event)) {
-                dispatchRepositoryAccessEvent(event, once);
-            } else {
-                dispatchOrganizationEvent(event, once);
-            }
-        } catch (ConnectionEndedException e) {
-            log.info("Skipped team event: reason=connectionEnded, action={}", event.action());
+        if (isRepositoryAccessEvent(event)) {
+            dispatchRepositoryAccessEvent(event, once);
+        } else {
+            dispatchOrganizationEvent(event, once);
         }
     }
 

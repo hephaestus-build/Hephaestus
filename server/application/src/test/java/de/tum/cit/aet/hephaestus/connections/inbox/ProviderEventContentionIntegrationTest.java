@@ -300,6 +300,49 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /** A handler that looks for the connection first finds none in a suspended workspace, and has nothing to write. */
+    @Test
+    void shouldHandleTheEventAfterTheResumeWhenItsHandlerEndedWithoutAWriteBecauseOfAPause() throws Exception {
+        String unique = UUID.randomUUID().toString();
+        Workspace target = workspaces.save(WorkspaceTestFixtures.activeWorkspace("paused-lookup-" + unique));
+        String subject = "github.fixture." + unique + ".issues";
+        var claimed = claimedFirst(target, subject);
+        target.suspend();
+        workspaces.save(target);
+        var copying = copyingHandler(target, unique);
+        var handler = mock(ProviderEventHandler.class);
+        when(handler.key()).thenReturn(copying.key());
+        doAnswer(invocation -> {
+                    if (workspaces.findById(target.getId()).orElseThrow().getStatus()
+                            == Workspace.WorkspaceStatus.ACTIVE) copying.onMessage(invocation.getArgument(0));
+                    return null;
+                })
+                .when(handler)
+                .onMessage(any(ProviderEvent.class));
+        var registry = new SimpleMeterRegistry();
+        var consumer = consumer(handler, subject, registry);
+        try (var logs = new LogCapture(ProviderEventConsumer.class)) {
+            consumer.handle(claimed);
+
+            assertThat(jdbc.queryForMap("SELECT state, attempt, failures FROM provider_event WHERE id=?", claimed.id()))
+                    .containsEntry("state", "QUEUED")
+                    .containsEntry("attempt", 0)
+                    .containsEntry("failures", 0);
+            assertThat(logs.messagesAtLeast(Level.WARN)).isEmpty();
+
+            var paused = workspaces.findById(target.getId()).orElseThrow();
+            paused.resume();
+            workspaces.save(paused);
+            assertThat(consumer.claimAndHandle()).isTrue();
+            assertThat(copies(target, unique)).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT state FROM provider_event WHERE id=?", String.class, claimed.id()))
+                    .isEqualTo("DONE");
+        } finally {
+            consumer.close();
+            registry.close();
+        }
+    }
+
     @Test
     void shouldRunAStepBesideAnUncommittedUpdateOfTheWorkspace() throws Exception {
         String unique = UUID.randomUUID().toString();

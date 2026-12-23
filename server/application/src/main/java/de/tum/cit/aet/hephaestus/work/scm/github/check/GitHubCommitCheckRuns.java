@@ -63,23 +63,25 @@ public class GitHubCommitCheckRuns {
 
     /**
      * Gives the runs to {@code store}, in one transaction that holds the connection that the read used. A read that gives
-     * nothing, or whose connection ended, stores nothing. A failure of {@code store} reaches the caller.
+     * nothing stores nothing. A failure of {@code store} reaches the caller.
+     *
+     * @throws ConnectionEndedException when the connection ended during the read; nothing is stored
      */
     public void read(long scopeId, String nameWithOwner, String sha, Consumer<HeadCheckRuns> store) {
-        try {
-            SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
-            HeadCheckRuns runs = fetch(scopeId, nameWithOwner, sha).orElse(null);
-            if (runs == null) return;
-            sourceWrites.write(grant, () -> {
-                store.accept(runs);
-                return runs;
-            });
-        } catch (ConnectionEndedException e) {
+        SourceGrant grant = sourceWrites.find(scopeId, IntegrationKind.GITHUB).orElse(null);
+        if (grant == null) {
             log.info(
-                    "Check runs not stored: repoName={}, sha={}, reason=connectionEnded",
+                    "Check runs not read: repoName={}, sha={}, reason=noActiveConnection",
                     sanitizeForLog(nameWithOwner),
                     sha);
+            return;
         }
+        HeadCheckRuns runs = fetch(scopeId, nameWithOwner, sha).orElse(null);
+        if (runs == null) return;
+        sourceWrites.write(grant, () -> {
+            store.accept(runs);
+            return runs;
+        });
     }
 
     private Optional<HeadCheckRuns> fetch(long scopeId, String nameWithOwner, String sha) {
