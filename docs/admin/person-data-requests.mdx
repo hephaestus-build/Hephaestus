@@ -90,7 +90,7 @@ A second delivery of the same preview changes nothing. Its entry has `first` set
    - **I could not confirm that every copy is gone**: the erasure completes.
      Hephaestus records that a copy can still exist.
      [Remove feedback from a provider](./remove-feedback-from-a-provider) tells when to select it.
-     An example is a Slack reply that you did not find.
+     Examples are a Slack reply that you did not find, and work that neither Hephaestus nor you can open.
      Keep the result for each copy in your incident record.
 5. Enter `ERASE`.
 6. Select **Erase data**.
@@ -537,7 +537,7 @@ Once the answer has a receipt, the erasure redacts the answer, and the preview l
 ### A feedback copy has an unresolved provider write
 
 **Cause:** Hephaestus started to post a copy of feedback on GitHub or GitLab, and no receipt confirmed the post or proved it absent.
-The erasure cannot tell whether the comment is on the work, so it waits for the copy.
+The erasure cannot tell whether the comment is on the work, so it waits for a check of the copy.
 A copy of feedback of migrated history stops the erasure of every person who was active in its workspace, not only of its developer.
 Feedback retention and the workspace purge wait for the copy in the same way.
 
@@ -559,22 +559,37 @@ The server log event `person_data.erasure.failed` holds the refusal in `person_d
 The refusal also names the review and the workspace of the copy.
 A person who deleted their own account sees only that an administrator must finish the deletion.
 
+When the erasure stops, Hephaestus checks the work for the comment by itself, also in a suspended workspace.
+A workspace purge that stops for the copy starts the same check.
+The check usually ends within ten minutes.
+It can prove a comment absent only one hour after the write, so it then takes longer.
+While silent mode is on, the check waits.
+
 **Fix:**
 
-1. Find the workspace from the workspace id of the listed copy.
-2. As an administrator of that workspace, open the named feedback and select **Check delivery**.
-   [Check delivery](/user/practice-reviews#check-delivery) describes the check.
-   While the feedback says that Hephaestus is confirming whether a comment appeared, wait for that check to end.
-   If the feedback shows no **Check delivery** after that, report the ids from the refusal to the maintainers.
-3. Wait until the feedback no longer shows **Delivery unconfirmed**.
-   The check confirms the copy or proves it absent.
-   A confirmed copy then appears in the erasure report, for you to delete on the work.
-4. Select **Resume erasure…** on the stopped request.
-   While the copy is unresolved, Resume refuses and names the copy again.
+1. Wait until the check has ended, and select **Resume erasure…** on the stopped request.
+   While the check runs, Resume refuses and names the copy again.
    For a preview that you did not confirm, select **Preview data** again.
-5. The check can answer "No copy of this feedback has unknown visibility to recheck".
-   Then report the ids from the refusal to the maintainers.
+2. Read the list of copies again:
+   - The copy is gone from the list: the check proved it absent.
+   - The list shows a comment: the check found it. Delete it on the work.
+   - The line says that **Hephaestus could not check this work**: the provider gave no answer.
+     For example, GitHub suspended the app, or somebody uninstalled it.
+3. For work that Hephaestus could not check, open the link of the line.
+   Look for a comment of the Hephaestus app, and delete it.
+   A line without a link names only the copy. [Find every copy](./remove-feedback-from-a-provider#find-every-copy) finds its work.
+   If the provider answers again, a workspace administrator can open the feedback and select **Check delivery** instead.
+   [Check delivery](/user/practice-reviews#check-delivery) describes the check.
+4. Select **Resume erasure…** again, and select what happened to the listed copies, as in step 4 of [Erase the data](#erase-the-data).
+   If you cannot see the work, select **I could not confirm that every copy is gone**.
+   Hephaestus offers this choice for the copy only after its check got no answer.
+   Tell the person that a comment can still be on the work.
+5. If Resume still names the copy as unresolved after two hours, report the ids from the refusal to the maintainers.
    Do not edit the rows: the erasure, retention and purge rely on them.
+
+This choice is only for the erasure of a person.
+A purge and retention still wait for a copy that Hephaestus could not check.
+Restore the app's access or resume the workspace, and then select **Check delivery**.
 
 To find all such copies of migrated history before an erasure, run this read-only query:
 

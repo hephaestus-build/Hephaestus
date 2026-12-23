@@ -190,6 +190,31 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(COMMENT);
     }
 
+    /** Nobody could check whether the comment is on the work, so the others whom it can quote must look there too. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldKeepTheWorkOfACopyForTheOthersOnlyWhenItsCheckGotNoAnswer(boolean checked) {
+        UUID feedback = deliveredLongAgo(QUOTED);
+        UUID copy = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_started_at)"
+                        + " VALUES(?,?,?,'SUMMARY',0,'WRITE_STARTED',?)",
+                copy,
+                result.getWorkspaceId(),
+                feedback,
+                Timestamp.from(cutoff().minus(Duration.ofDays(1))));
+        if (checked) checkedWithoutAnswer(feedback);
+
+        erase(quoted(QUOTED));
+
+        assertThat(count("SELECT count(*) FROM feedback")).isZero();
+        assertThat(listed(quoted(QUOTED))).isEmpty();
+        assertThat(listed(developer()))
+                .extracting(ExternalDelivery::locator)
+                .hasSize(checked ? 1 : 0)
+                .allSatisfy(locator -> assertThat(locator).startsWith("feedback-copy:" + copy));
+    }
+
     @Test
     void shouldDeleteOnlyThePlaceOfThePersonWhoseErasureEnds() {
         commented(deliveredLongAgo(QUOTED), COMMENT);
@@ -483,6 +508,16 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
                 posted,
                 posted,
                 url);
+    }
+
+    /** The ended readback of a copy that the provider did not answer. */
+    private void checkedWithoutAnswer(UUID feedback) {
+        jdbc.update("""
+                INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state,
+                  stop_reason, subject_account_id, attempts, max_attempts, next_attempt_at, ended_at, created_at, updated_at)
+                VALUES (gen_random_uuid(), ?, 'DELIVER_FEEDBACK', 'feedback:' || ?, 'feedback:' || ? || ':' || gen_random_uuid() || ':POST',
+                  'v0:' || gen_random_uuid(), 'UNCERTAIN', 'WRITE_UNCONFIRMED', ?, 8, 8, now(), now(), now(), now())
+                """, result.getWorkspaceId(), feedback.toString(), feedback.toString(), developer);
     }
 
     private long expireUntil(String cutoff) {

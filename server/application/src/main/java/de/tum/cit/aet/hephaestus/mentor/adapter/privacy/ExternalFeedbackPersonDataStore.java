@@ -167,14 +167,16 @@ final class ExternalFeedbackPersonDataStore extends FeedbackPersonDataStore
     /**
      * Every copy that may hold the person's words outside Hephaestus, by its locator. A conversation copy that a receipt
      * delivered or settled unconfirmed is outside only in a Slack reply; otherwise the erasure redacts the answers of its
-     * turn. An edit that no read proved is in the comment that it names, whichever words that comment holds. Any other
-     * write that started and never posted refuses, because nothing can say where its words are. The
+     * turn. An edit that no read proved is in the comment that it names, whichever words that comment holds. A copy that a
+     * readback could not settle may be on its work, so it is listed with that work for the administrator to look. Any
+     * other write that started and never posted refuses, because the readback can still say where its words are. The
      * refusal carries every copy, so the request page lists the unresolved ones beside the others.
      */
     @Override
     public List<ExternalDelivery> externalDeliveries(PersonDataSelection selection) {
         var deliveries = new ArrayList<ExternalDelivery>();
         var withoutAnswer = new ArrayList<ExternalDelivery>();
+        var waiting = new LinkedHashMap<Long, Set<UUID>>();
         @Nullable PersonDataCopyUnresolved refusal = null;
         var places = places(selection);
         for (var row : inspectionRows(selection)) {
@@ -194,12 +196,19 @@ final class ExternalFeedbackPersonDataStore extends FeedbackPersonDataStore
                 if (refusal == null || (!refusal.settles() && unresolvedCopy.settles())) refusal = unresolvedCopy;
                 deliveries.addAll(unresolvedCopy.copies());
                 withoutAnswer.addAll(unresolvedCopy.withoutAnswer());
+                if (unresolvedCopy.settles() && row.path("feedbackId").isString())
+                    waiting.computeIfAbsent(row.path("workspaceId").asLong(), workspace -> new LinkedHashSet<>())
+                            .add(UUID.fromString(row.path("feedbackId").asString()));
             }
         }
         var listed = deliveries.stream().distinct().toList();
         if (refusal != null)
             throw new PersonDataCopyUnresolved(
-                    Objects.requireNonNull(refusal.getReason()), listed, withoutAnswer, refusal.settles());
+                    Objects.requireNonNull(refusal.getReason()),
+                    listed,
+                    withoutAnswer,
+                    refusal.settles(),
+                    () -> waiting.forEach(custody::check));
         return listed;
     }
 
@@ -225,7 +234,11 @@ final class ExternalFeedbackPersonDataStore extends FeedbackPersonDataStore
         return FeedbackCopyKind.CHAT_TURN.name().equals(kind)
                         && row.path("lastError").isString()
                 ? new PersonDataCopyUnresolved(
-                        Objects.requireNonNull(refusal.getReason()), refusal.copies(), refusal.copies(), false)
+                        Objects.requireNonNull(refusal.getReason()),
+                        refusal.copies(),
+                        refusal.copies(),
+                        false,
+                        () -> {})
                 : refusal;
     }
 }

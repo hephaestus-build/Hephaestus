@@ -671,6 +671,7 @@ external copy with a `slack:` locator. A claim that no receipt settled still fai
 
 A delete of feedback also deletes its copy rows, but the comment or the Slack reply stays with its provider.
 Retention and the erasure of a source or another person first keep the place of each such copy (`feedback_copy_location`).
+If a check could not tell whether the comment was posted, the place is the work that the comment may be on.
 Each row belongs to the developer, or to one person whom the feedback's copy record names.
 The preview of that person's erasure then lists the place as an external copy, as it lists a copy that Hephaestus still stores.
 
@@ -693,6 +694,11 @@ replies at this step.
 Slack may hold an answer without having confirmed it. The store freezes one line for each DM with such answers:
 `slack:<team>/<channel>?after=<ts>&answers=<count>`. It is the administrator's, because it names no message. An answer
 that Slack refused is not counted.
+
+A comment on GitHub or GitLab can be uncertain, because its write got no answer. An erasure that meets one stops and
+queues a readback, also in a suspended workspace. If the readback gets no answer, the erasure lists the copy with its
+work (`feedback-copy:<copy id>?on=<address>`), and the administrator decides about it. The request keeps the listed
+copies. A purge and retention have no such decision and keep waiting.
 
 The administrator records what happened to the listed copies: all removed (`externalCopiesRemoved`), or at
 least one not confirmed gone (`externalCopiesUnconfirmed`). The erasure dialog and the erasure recovery manifest
