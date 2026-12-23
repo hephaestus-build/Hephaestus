@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservatio
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
@@ -21,7 +22,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ProofReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReaderListing;
 import java.time.Instant;
@@ -75,7 +75,7 @@ public class GitLabCollaboratorSyncService {
     private final GitLabGraphQlClientProvider graphQlClientProvider;
     private final GitLabGraphQlResponseHandler responseHandler;
     private final GitLabUserService userService;
-    private final GitLabProperties gitLabProperties;
+    private final GitLabSyncProperties gitLabProperties;
     private final TransactionTemplate transactionTemplate;
     private final GitLabOrganizationLinkService organizationLinkService;
     private final GitLabProjectAdmission admission;
@@ -87,7 +87,7 @@ public class GitLabCollaboratorSyncService {
             GitLabGraphQlClientProvider graphQlClientProvider,
             GitLabGraphQlResponseHandler responseHandler,
             GitLabUserService userService,
-            GitLabProperties gitLabProperties,
+            GitLabSyncProperties gitLabProperties,
             TransactionTemplate transactionTemplate,
             GitLabOrganizationLinkService organizationLinkService,
             GitLabProjectAdmission admission,

@@ -28,8 +28,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.dto.GitLabNoteEven
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreview.GitLabReviewReconciler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
-import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -89,11 +87,6 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
                 gitLabUserService,
                 userRepository,
                 labelRepository,
-                new GitLabProperties(
-                        "https://gitlab.lrz.de",
-                        Duration.ofSeconds(30),
-                        Duration.ofSeconds(60),
-                        Duration.ofMillis(200)),
                 pullRequestRepository,
                 threadProcessor,
                 reviewCommentProcessor,

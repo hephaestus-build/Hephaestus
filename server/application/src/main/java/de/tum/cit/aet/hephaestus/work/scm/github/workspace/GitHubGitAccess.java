@@ -6,7 +6,11 @@ import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
+import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.work.scm.spi.ScmTokenUnavailableException;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -43,8 +47,10 @@ public class GitHubGitAccess {
     }
 
     /**
-     * Empty when the workspace has no active GitHub connection, or the connection has no token to give. Can call GitHub
-     * for an installation token, so call it with no transaction.
+     * Empty when the workspace has no active GitHub connection, or the connection has no token to give, for example
+     * because GitHub refuses the App. Can call GitHub for an installation token, so call it with no transaction.
+     *
+     * @throws ScmTokenUnavailableException if GitHub does not answer or limits the App now
      */
     public Optional<Access> of(long workspaceId) {
         return credentials
@@ -68,12 +74,20 @@ public class GitHubGitAccess {
         if (installationId == null) return Optional.empty();
         try {
             return Optional.of(new Access(serverUrl, appTokens.installationToken(installationId)));
-        } catch (RuntimeException e) {
+        } catch (InstallationNotFoundException | InstallationSuspendedException e) {
             log.warn(
-                    "Failed to mint GitHub App installation token: scopeId={}, installationId={}, error={}",
+                    "GitHub ended the access of the installation: scopeId={}, installationId={}, error={}",
                     workspaceId,
                     installationId,
                     e.getClass().getSimpleName());
+            return Optional.empty();
+        } catch (RuntimeException e) {
+            if (TransientFailures.isTransient(e)) throw new ScmTokenUnavailableException(e);
+            log.warn(
+                    "GitHub gave the App no installation token, and no outage explains it: scopeId={}, installationId={}",
+                    workspaceId,
+                    installationId,
+                    e);
             return Optional.empty();
         }
     }

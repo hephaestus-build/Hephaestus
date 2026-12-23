@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsentRepository;
@@ -142,12 +141,7 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
                 .thenReturn(List.of(new AccountMembershipQuery.MembershipView(
                         1L, "acme", "Hephaestus", AccountMembershipQuery.Role.MEMBER)));
         var replacement = new ConnectionQueries.ConnectionView(
-                17L,
-                IntegrationKind.SLACK,
-                ConnectionState.ACTIVE,
-                slackConnection().config(),
-                "T1",
-                "new-name");
+                17L, IntegrationKind.SLACK, ConnectionState.ACTIVE, "T1", "new-name");
         whenActiveConnectionIsRead().thenReturn(Optional.of(slackConnection())).thenReturn(Optional.of(replacement));
         when(bindings.holdActive(1L, 17L)).thenReturn(new Hold.Held<>(new BindingGenerations.ActiveBinding("T1", 2L)));
 
@@ -319,19 +313,12 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
     }
 
     private OngoingStubbing<Optional<ConnectionQueries.ConnectionView>> whenActiveConnectionIsRead() {
-        when(connectionQueries.findActive(1L, IntegrationKind.SLACK))
-                .thenReturn(Optional.of(new ConnectionQueries.ConnectionSnapshot(
-                        ACTIVE.connectionId(), 0L, slackConnection().config())));
+        when(connectionQueries.findActive(1L, IntegrationKind.SLACK)).thenReturn(Optional.of(slackConnection()));
         return when(connectionQueries.findReferenced(ACTIVE));
     }
 
     private static ConnectionQueries.ConnectionView slackConnection() {
         return new ConnectionQueries.ConnectionView(
-                17L,
-                IntegrationKind.SLACK,
-                ConnectionState.ACTIVE,
-                new SlackConfig("T1", "acme-slack", null),
-                "T1",
-                "acme-slack");
+                17L, IntegrationKind.SLACK, ConnectionState.ACTIVE, "T1", "acme-slack");
     }
 }

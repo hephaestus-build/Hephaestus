@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventInterceptor;
 import de.tum.cit.aet.hephaestus.connections.inbox.UnprovenDeliveryException;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
@@ -18,7 +19,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabDescendant
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupMemberResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.team.GitLabTeamSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -110,7 +110,7 @@ public class GitLabEventInterceptor implements ProviderEventInterceptor {
     private final RepositoryRepository repositoryRepository;
     private final GitLabTeamSyncService teamSyncService;
     private final GitLabUserService userService;
-    private final GitLabProperties gitLabProperties;
+    private final GitLabInstance gitLabInstance;
     private final ObjectMapper objectMapper;
     private final TransactionTemplate transaction;
     private final GitLabProjectAdmission projectAdmission;
@@ -123,7 +123,7 @@ public class GitLabEventInterceptor implements ProviderEventInterceptor {
             RepositoryRepository repositoryRepository,
             GitLabTeamSyncService teamSyncService,
             GitLabUserService userService,
-            GitLabProperties gitLabProperties,
+            GitLabInstance gitLabInstance,
             ObjectMapper objectMapper,
             PlatformTransactionManager transactionManager,
             GitLabProjectAdmission projectAdmission,
@@ -135,7 +135,7 @@ public class GitLabEventInterceptor implements ProviderEventInterceptor {
         this.repositoryRepository = repositoryRepository;
         this.teamSyncService = teamSyncService;
         this.userService = userService;
-        this.gitLabProperties = gitLabProperties;
+        this.gitLabInstance = gitLabInstance;
         this.objectMapper = objectMapper;
         this.transaction = new TransactionTemplate(transactionManager);
         this.projectAdmission = projectAdmission;
@@ -286,10 +286,9 @@ public class GitLabEventInterceptor implements ProviderEventInterceptor {
             log.warn("Skipped GitLab delivery: reason=workspaceMismatch, connectionId={}", connectionId);
             return null;
         }
-        String mismatch =
-                !ScmOrigin.of(gitLabProperties.defaultServerUrl()).equals(Optional.of(claims.providerOrigin()))
-                        ? "instanceMismatch"
-                        : routeHold.mismatch(workspaceId, connectionId, groupId, claims.groupPath());
+        String mismatch = !ScmOrigin.of(gitLabInstance.defaultServerUrl()).equals(Optional.of(claims.providerOrigin()))
+                ? "instanceMismatch"
+                : routeHold.mismatch(workspaceId, connectionId, groupId, claims.groupPath());
         if (mismatch == null && !hookAuthority.holds(workspaceId, connectionId, proof)) {
             mismatch = "reconnected";
         }
@@ -299,7 +298,7 @@ public class GitLabEventInterceptor implements ProviderEventInterceptor {
             return null;
         }
         Long provider = identityProviders
-                .findId(IdentityProviderType.GITLAB, gitLabProperties.defaultServerUrl())
+                .findId(IdentityProviderType.GITLAB, gitLabInstance.defaultServerUrl())
                 .orElseThrow(() -> new IllegalStateException("GitLab identity provider is not provisioned"));
         return new AdmittedRoute(
                 connectionId,

@@ -3,17 +3,14 @@ package de.tum.cit.aet.hephaestus.connections.provider.outline.client;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
-import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import io.github.resilience4j.retry.Retry;
-import java.util.Set;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.reactive.function.client.WebClient;
+import reactor.core.publisher.Mono;
 
 class OutlineApiClientSsrfTest extends BaseUnitTest {
 
-    private final OutlineApiClient client = new OutlineApiClient(
-            Retry.ofDefaults("outlineRestApi"), WebClient.builder().build(), new OutlineOriginPolicy(Set.of()));
+    private final OutlineApiClient client =
+            OutlineClientFixture.client(request -> Mono.error(new AssertionError("sent")));
 
     @Test
     void validateToken_rejectsBlankServerUrl() {

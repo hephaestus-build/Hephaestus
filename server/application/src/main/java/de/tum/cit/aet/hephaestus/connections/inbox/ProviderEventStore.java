@@ -10,7 +10,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -24,7 +23,7 @@ import tools.jackson.databind.ObjectMapper;
  * The provider event inbox in PostgreSQL. A claim leases the oldest open event of a scope with {@code SKIP LOCKED}, on
  * the database clock, fenced by the event's lease epoch, as {@code agent_run} does. A scope is one workspace and one
  * subject without its event token, so the events of one repository, connection, team or subscription run in order and
- * the scopes run side by side. A Slack removal notice has a scope of its own and is claimed in a suspended workspace too,
+ * the scopes run side by side. An event that ends our access has a scope of its own and is claimed in a suspended workspace too,
  * where every other event waits. Each statement runs in its caller's transaction, or in its own.
  */
 @Component
@@ -39,22 +38,13 @@ public class ProviderEventStore implements StoredEvents {
     private final PersonDataCopyFence copyFence;
     private final ProviderEventSubjects subjects;
 
-    /** The removal notices of every tool that is on, as one expression, or null without any. */
-    private final @Nullable String removalNotices;
-
     public ProviderEventStore(
             ProviderEventRepository events,
             ObjectMapper mapper,
             ProviderEventNotifications notifications,
             PersonDataCopyFence copyFence,
-            ProviderEventSubjects subjects,
-            List<DeliveryRoute> routes) {
+            ProviderEventSubjects subjects) {
         this.subjects = subjects;
-        this.removalNotices = routes.stream()
-                .map(DeliveryRoute::removalNotice)
-                .filter(Objects::nonNull)
-                .reduce((one, other) -> one + "|" + other)
-                .orElse(null);
         this.events = events;
         this.mapper = mapper;
         this.notifications = notifications;
@@ -175,8 +165,7 @@ public class ProviderEventStore implements StoredEvents {
                 .toList();
         if (providers.isEmpty()) return Optional.empty();
         var keys = handlers.stream().map(EventTypeKey::handlerKey).toList();
-        var selection = new Selection(
-                events, mapper, lease.toSeconds(), turn.allowance(), subjects, keys, removalNotices, scan);
+        var selection = new Selection(events, mapper, lease.toSeconds(), turn.allowance(), subjects, keys, scan);
         var served = turn.served();
         if (turn.previous().isEmpty()) {
             var turns = served.values().stream().flatMap(Set::stream).toArray(String[]::new);
@@ -203,7 +192,6 @@ public class ProviderEventStore implements StoredEvents {
             int allowance,
             ProviderEventSubjects subjects,
             List<String> keys,
-            @Nullable String removalNotices,
             Scan scan) {
         private Optional<Assignment> pick(List<String> providers, String fullProvider, String[] served) {
             if (served.length > 0) {
@@ -229,8 +217,7 @@ public class ProviderEventStore implements StoredEvents {
                         keys,
                         scan.skipped.toArray(Long[]::new),
                         scan.afterTime,
-                        scan.afterId,
-                        removalNotices));
+                        scan.afterId));
                 if (next.isEmpty()) return Optional.empty();
                 var row = next.orElseThrow();
                 if (!resolveHandler(row)) {
@@ -458,23 +445,25 @@ public class ProviderEventStore implements StoredEvents {
                 arrival.provider().path(),
                 arrival.subject(),
                 handlerKey,
-                scopeKey(arrival.workspaceId(), arrival.subject()),
+                scopeKey(arrival),
                 arrival.deliveryKey(),
                 mapper.writeValueAsString(arrival.headers()),
                 arrival.payload());
     }
 
     /**
-     * One workspace and one subject without its event token. Removal notices have a scope of their own: an older event of
-     * the same subject, such as a channel rename, waits for the resume of a suspended workspace and must not hold them.
+     * One workspace and one subject without its event token. The events that end our access have a scope of their own,
+     * with {@code removal} in place of that token: an older event of the same subject, such as a channel rename, waits
+     * for the resume of a suspended workspace and must not hold them. The claim knows them by this scope.
      * The events about the installations of a tool share one scope, because one of them can name several accounts.
      */
-    private String scopeKey(@Nullable Long workspaceId, String subject) {
+    private static String scopeKey(Arrival arrival) {
+        Long workspaceId = arrival.workspaceId();
+        String subject = arrival.subject();
         if (workspaceId == null) return "installation:" + subject.substring(0, subject.indexOf('.')) + ".?.?";
         int lastDot = subject.lastIndexOf('.');
-        String resource = lastDot > 0 ? subject.substring(0, lastDot) : subject;
-        if (removalNotices != null && subject.matches(removalNotices)) resource += ".removal";
-        return workspaceId + ":" + resource;
+        if (arrival.endsAccess()) return workspaceId + ":" + subject.substring(0, lastDot + 1) + "removal";
+        return workspaceId + ":" + (lastDot > 0 ? subject.substring(0, lastDot) : subject);
     }
 
     private static DeadLetter deadLetter(ProviderEventRepository.DeadRow row) {

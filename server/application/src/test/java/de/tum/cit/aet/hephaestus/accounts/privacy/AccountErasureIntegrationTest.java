@@ -759,6 +759,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 kind,
                 provider + "." + team + ".channel.message",
                 delivery,
+                false,
                 Map.of(ProviderEvent.SOURCE_SERVER_URL, origin),
                 body.getBytes(StandardCharsets.UTF_8))));
         return delivery;

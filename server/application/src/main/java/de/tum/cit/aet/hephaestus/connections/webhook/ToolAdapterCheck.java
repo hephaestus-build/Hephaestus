@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.connections.webhook;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryRoute;
 import de.tum.cit.aet.hephaestus.connections.inbox.SubjectParser;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -24,7 +23,6 @@ class ToolAdapterCheck {
     private final List<ConnectableTool> tools;
     private final List<CapabilityImplementation> implementations;
     private final List<SubjectParser> subjectParsers;
-    private final List<DeliveryRoute> deliveryRoutes;
 
     @PostConstruct
     void validate() {
@@ -40,9 +38,6 @@ class ToolAdapterCheck {
             }
             if (subjectParsers.stream().noneMatch(p -> p.kind() == kind)) {
                 gaps.add(kind + " receives deliveries, but has no SubjectParser bean");
-            }
-            if (deliveryRoutes.stream().noneMatch(r -> r.kind() == kind)) {
-                gaps.add(kind + " receives deliveries, but has no DeliveryRoute bean");
             }
         }
         if (!gaps.isEmpty()) {

@@ -11,9 +11,11 @@ import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerTok
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineKeys;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -26,7 +28,7 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
-public class OutlineConnectionResolver implements OutlineAccess {
+public class OutlineConnectionResolver implements OutlineAccess, OutlineKeys {
     private static final Logger log = LoggerFactory.getLogger(OutlineConnectionResolver.class);
 
     private final ConnectionRepository connections;
@@ -37,43 +39,52 @@ public class OutlineConnectionResolver implements OutlineAccess {
     private final ConnectionProblemRecorder recorder;
 
     @Override
-    public Optional<Install> findActive(long workspaceId) {
-        return active(workspaceId).map(row -> install(workspaceId, row));
+    public Optional<Grant> findActive(long workspaceId) {
+        return active(workspaceId).map(row -> grantOf(workspaceId, row));
     }
 
     @Override
-    public Optional<Install> find(WorkspaceConnectionRef ref) {
+    public Optional<Grant> find(WorkspaceConnectionRef ref) {
         if (ref.kind() != IntegrationKind.OUTLINE) return Optional.empty();
         return active(ref.workspaceId())
                 .filter(row -> row.getId() == ref.connectionId())
                 .filter(row -> ref.providerAccountId() == null
                         || ref.providerAccountId().equals(row.getProviderAccountId()))
-                .map(row -> install(ref.workspaceId(), row));
+                .map(row -> grantOf(ref.workspaceId(), row));
     }
 
-    private Install install(long workspaceId, Connection row) {
+    private static Grant grantOf(long workspaceId, Connection row) {
         var config = (OutlineConfig) row.getConfig();
-        return new Install(
-                new Grant(
-                        workspaceId,
-                        Objects.requireNonNull(row.getProviderAccountId()),
-                        Objects.requireNonNull(config.serverUrl()),
-                        row.fencingToken()),
-                () -> credentials
-                        .credentialsOf(row)
-                        .filter(BearerToken.class::isInstance)
-                        .map(BearerToken.class::cast));
+        return new Grant(
+                workspaceId,
+                Objects.requireNonNull(row.getProviderAccountId()),
+                Objects.requireNonNull(config.serverUrl()),
+                row.fencingToken());
     }
 
     @Override
-    public Optional<Install> current(Grant grant) {
-        return find(grant.ref()).filter(install -> grant.equals(install.grant()));
+    public Optional<BearerToken> keyOf(Grant grant) {
+        return active(grant.workspaceId())
+                .filter(row -> grant.equals(grantOf(grant.workspaceId(), row)))
+                .flatMap(credentials::credentialsOf)
+                .filter(BearerToken.class::isInstance)
+                .map(BearerToken.class::cast);
     }
 
     @Override
-    public void observeKey(Grant grant, String key, boolean refused) {
+    public boolean isUsable(Grant grant) {
+        return keyOf(grant).isPresent();
+    }
+
+    @Override
+    public Optional<Grant> current(Grant grant) {
+        return find(grant.ref()).filter(grant::equals);
+    }
+
+    @Override
+    public void observeKey(Grant grant, Instant askedAt, boolean refused) {
         try {
-            recorder.observeCredential(IntegrationKind.OUTLINE, grant.workspaceId(), key, refused);
+            recorder.observeCredential(grant.workspaceId(), grant.connection(), askedAt, refused);
         } catch (RuntimeException e) {
             // The next answer about this key brings the record again. It must not replace the answer of Outline.
             log.warn(
@@ -95,7 +106,6 @@ public class OutlineConnectionResolver implements OutlineAccess {
                 .filter(holder -> route.equals(holder.route()))
                 .flatMap(holder -> find(new WorkspaceConnectionRef(
                                 IntegrationKind.OUTLINE, holder.workspaceId(), null, holder.connectionId()))
-                        .map(Install::grant)
                         .filter(grant -> originPolicy.allows(grant.serverUrl()))
                         .stream())
                 .findFirst();

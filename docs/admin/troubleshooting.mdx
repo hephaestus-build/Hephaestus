@@ -206,17 +206,16 @@ The first `ping` returns `200` even with a wrong secret, so it does not prove th
 
 ## Deliveries return `503`
 
-**Cause:** The response body names one of three causes:
+**Cause:** The response body names one of two causes:
 
 - `store-failed`: PostgreSQL did not store the delivery in the provider event inbox in time.
-- `gate-unavailable`: the server could not read the database to decide whether to store the delivery.
 - `busy`, with `Retry-After`: large deliveries fill the memory that the receiver holds for bodies.
 
 **Fix:**
 
 1. For `store-failed`, read the server log records with `event.name=webhook.publish.failed`.
    The message names the exception class.
-2. For `store-failed` and `gate-unavailable`, check the PostgreSQL connection, locks and volume space.
+2. For `store-failed`, check the PostgreSQL connection, locks and volume space.
 3. For `busy`, check the database latency first, then raise `server.resources`.
 4. After the repair, recover the failed deliveries, as [Which providers deliver again](./webhook-ingestion-operations#which-providers-deliver-again) describes.
 

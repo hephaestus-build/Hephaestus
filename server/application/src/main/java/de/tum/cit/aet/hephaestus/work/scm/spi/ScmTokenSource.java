@@ -29,6 +29,8 @@ public interface ScmTokenSource {
      *   <li>GitHub App: a minted installation token (short-lived, cached)
      *   <li>GitHub PAT / GitLab PAT: the stored personal access token
      * </ul>
+     *
+     * @throws ScmTokenUnavailableException if the provider gives no token now, although it did not end the access
      */
     Optional<String> accessToken(long scopeId, String cloneUrl);
 

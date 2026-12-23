@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.accounts.authority.spi.AccountGenerations;
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackPersonalContextGrant;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackPersonalContextGrantRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -91,7 +90,7 @@ public class SlackPersonalContextService {
         var connection = connections
                 .findActive(workspaceId, IntegrationKind.SLACK)
                 .orElseThrow(() -> notFound("Slack is not connected for this workspace."));
-        String teamId = connection.config() instanceof SlackConfig slack ? slack.teamId() : null;
+        String teamId = connection.providerAccountId();
         if (teamId == null) {
             throw notFound("Slack is not connected for this workspace.");
         }

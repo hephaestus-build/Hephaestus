@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.dto.GitLabWebhookLabel;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issue.dto.GitLabIssueEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.sync.ProviderStateVersion;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashSet;
@@ -73,10 +72,9 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
             IssueTypeRepository issueTypeRepository,
             UserRepository userRepository,
             LabelRepository labelRepository,
-            GitLabProperties gitLabProperties,
             ApplicationEventPublisher eventPublisher,
             GitLabItemIdentity identity) {
-        super(gitLabUserService, userRepository, labelRepository, gitLabProperties);
+        super(gitLabUserService, userRepository, labelRepository);
         this.issueRepository = issueRepository;
         this.issueWriter = issueWriter;
         this.milestoneRepository = milestoneRepository;

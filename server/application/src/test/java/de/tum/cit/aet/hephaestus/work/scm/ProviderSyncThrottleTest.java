@@ -169,7 +169,7 @@ class ProviderSyncThrottleTest {
         }
         var endpoints = new ScmServerEndpointPolicy(
                 new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of()));
-        var config = new GitLabGraphQlConfig(new GitLabRateLimitTracker(metrics), endpoints, clock);
+        var config = new GitLabGraphQlConfig(new GitLabRateLimitTracker(metrics), endpoints, clock, metrics);
         return config.gitLabGraphQlClient(config.gitLabGraphQlWebClient(mapper, builders), factory);
     }
 }

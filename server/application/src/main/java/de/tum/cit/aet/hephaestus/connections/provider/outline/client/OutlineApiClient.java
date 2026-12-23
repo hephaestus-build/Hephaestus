@@ -1,9 +1,8 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.client;
 
+import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderReads;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineRateLimitedException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineApiKey;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineAuth;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineCollectionModel;
@@ -15,7 +14,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.Outli
 import de.tum.cit.aet.hephaestus.connections.provider.outline.credential.OutlineApiKeyClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
-import io.github.resilience4j.retry.Retry;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
@@ -39,10 +37,13 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
-public class OutlineApiClient implements OutlineApiKeyClient, OutlineContentClient, OutlineWebhookClient {
+public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClient {
 
     private static final Logger log = LoggerFactory.getLogger(OutlineApiClient.class);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(10);
+
+    /** Three attempts that all time out, and the waits between them. */
+    private static final Duration LONGEST_READ = Duration.ofSeconds(35);
 
     private static final int PAGE_LIMIT = 100;
 
@@ -70,16 +71,19 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineContentClie
             new ParameterizedTypeReference<>() {};
 
     private final WebClient webClient;
-    private final Retry retry;
+    private final ProviderReads reads;
+    private final OutlineLimits limits;
     private final OutlineOriginPolicy originPolicy;
 
     @Autowired
     public OutlineApiClient(
-            @Qualifier("outlineRestApiRetry") Retry retry,
+            ProviderReads reads,
+            OutlineLimits limits,
             @Qualifier("outlineWebClient") WebClient webClient,
             OutlineOriginPolicy originPolicy) {
         this.webClient = webClient;
-        this.retry = retry;
+        this.reads = reads;
+        this.limits = limits;
         this.originPolicy = originPolicy;
     }
 
@@ -145,7 +149,6 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineContentClie
     }
 
     /** Lists the collections the token can see ({@code collections.list}); the catalog pass refreshes mirrored-collection metadata. */
-    @Override
     public List<OutlineCollectionModel> listCollections(String serverUrl, String token) {
         return listCollections(serverUrl, token, MAX_PAGES);
     }
@@ -154,7 +157,6 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineContentClie
      * {@link #listCollections(String, String)} under an explicit page cap — interactive admin paths pass a
      * small cap so a pathological instance cannot stall a request thread; a hit cap logs and returns partial.
      */
-    @Override
     public List<OutlineCollectionModel> listCollections(String serverUrl, String token, int maxPages) {
         String resolvedUrl = resolveAndValidateServerUrl(serverUrl);
         List<OutlineCollectionModel> all = new ArrayList<>();
@@ -186,7 +188,6 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineContentClie
      * Fetches a collection's document tree ({@code collections.documents}); {@code children} carry the
      * nesting the sync flattens into parent relationships.
      */
-    @Override
     public List<OutlineNavigationNode> listCollectionDocuments(String serverUrl, String token, String collectionId) {
         String resolvedUrl = resolveAndValidateServerUrl(serverUrl);
         OutlineResponse<List<OutlineNavigationNode>> body = post(
@@ -199,7 +200,6 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineContentClie
      * Lists per-document metadata ({@code documents.list}, newest-{@code updatedAt} first). Ordering matters:
      * the sync spends its bounded export budget front-to-back, and {@code updatedAt} is the incremental cursor.
      */
-    @Override
     public List<OutlineDocumentModel> listDocuments(String serverUrl, String token, String collectionId) {
         String resolvedUrl = resolveAndValidateServerUrl(serverUrl);
         List<OutlineDocumentModel> all = new ArrayList<>();
@@ -236,7 +236,6 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineContentClie
      * Fetches one document's metadata ({@code documents.info}); empty on HTTP 404 (the webhook refresh treats
      * that as a tombstone), rethrows every other failure.
      */
-    @Override
     public Optional<OutlineDocumentModel> getDocumentInfo(String serverUrl, String token, String documentId) {
         String resolvedUrl = resolveAndValidateServerUrl(serverUrl);
         OutlineResponse<OutlineDocumentModel> body;
@@ -256,7 +255,6 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineContentClie
      * Outline's default listing excludes archived documents, so without this call the tombstone-by-absence
      * sweep would wipe an archived (soft-deleted, recoverable) document as a permanent delete.
      */
-    @Override
     public List<OutlineDocumentModel> listArchivedDocuments(String serverUrl, String token, String collectionId) {
         String resolvedUrl = resolveAndValidateServerUrl(serverUrl);
         List<OutlineDocumentModel> all = new ArrayList<>();
@@ -374,7 +372,6 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineContentClie
     }
 
     /** Exports a document's body as Markdown ({@code documents.export}); {@code null} when Outline responds without a body. */
-    @Override
     public @Nullable String exportDocument(String serverUrl, String token, String documentId) {
         String resolvedUrl = resolveAndValidateServerUrl(serverUrl);
         OutlineResponse<String> body =
@@ -395,7 +392,7 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineContentClie
             String signingSecret,
             List<String> events) {
         String resolvedUrl = resolveAndValidateServerUrl(serverUrl);
-        OutlineResponse<OutlineWebhookSubscription> body = executeOnce(
+        OutlineResponse<OutlineWebhookSubscription> body = writeOnce(
                 resolvedUrl,
                 token,
                 "/api/webhookSubscriptions.create",
@@ -408,9 +405,9 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineContentClie
     public boolean deleteWebhookSubscription(String serverUrl, String token, String subscriptionId) {
         String resolvedUrl = resolveAndValidateServerUrl(serverUrl);
         // One attempt only: every retry must return through the removal's ownership read and durable dispatch permit.
+        requireSendable(resolvedUrl, "/api/webhookSubscriptions.delete");
         var response = executeCall(
                 resolvedUrl,
-                token,
                 "/api/webhookSubscriptions.delete",
                 () -> webClient
                         .post()
@@ -433,16 +430,41 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineContentClie
             String path,
             Object requestBody,
             ParameterizedTypeReference<T> responseType) {
-        return retry.executeSupplier(() -> executeOnce(resolvedUrl, token, path, requestBody, responseType));
+        return reads.read(
+                LONGEST_READ,
+                () -> requireSendable(resolvedUrl, path),
+                left -> exchange(
+                        resolvedUrl,
+                        token,
+                        path,
+                        requestBody,
+                        responseType,
+                        left.compareTo(REQUEST_TIMEOUT) < 0 ? left : REQUEST_TIMEOUT));
     }
 
-    private <T> T executeOnce(
+    /** For a write, which may have arrived although no answer did. Only its caller can find out. */
+    private <T> T writeOnce(
             String resolvedUrl,
             String token,
             String path,
             Object requestBody,
             ParameterizedTypeReference<T> responseType) {
+        requireSendable(resolvedUrl, path);
+        return exchange(resolvedUrl, token, path, requestBody, responseType, REQUEST_TIMEOUT);
+    }
+
+    private void requireSendable(String resolvedUrl, String path) {
         OutlineAccess.Grant.checkAttempt();
+        limits.check(resolvedUrl, path);
+    }
+
+    private <T> T exchange(
+            String resolvedUrl,
+            String token,
+            String path,
+            Object requestBody,
+            ParameterizedTypeReference<T> responseType,
+            Duration timeout) {
         Supplier<T> call = () -> webClient
                 .post()
                 .uri(resolvedUrl + path)
@@ -450,20 +472,21 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineContentClie
                 .bodyValue(requestBody)
                 .retrieve()
                 .bodyToMono(responseType)
-                .block(REQUEST_TIMEOUT);
-        return executeCall(resolvedUrl, token, path, call);
+                .block(timeout);
+        return executeCall(resolvedUrl, path, call);
     }
 
-    private <T> T executeCall(String resolvedUrl, String token, String path, Supplier<T> call) {
+    private <T> T executeCall(String resolvedUrl, String path, Supplier<T> call) {
+        Instant askedAt = Instant.now();
         try {
             T answer = call.get();
-            OutlineAccess.Grant.observeKey(token, false);
+            OutlineAccess.Grant.observeKey(askedAt, false);
             return answer;
         } catch (WebClientResponseException.TooManyRequests e) {
-            throw new OutlineRateLimitedException(parseRetryAfter(e), e);
+            throw limits.refused(resolvedUrl, path, e);
         } catch (WebClientResponseException e) {
             int status = e.getStatusCode().value();
-            if (refusesKey(e)) OutlineAccess.Grant.observeKey(token, true);
+            if (refusesKey(e)) OutlineAccess.Grant.observeKey(askedAt, true);
             log.atDebug()
                     .addKeyValue("event.name", "integration.request.failed")
                     .addKeyValue("integration.kind", "OUTLINE")
@@ -472,10 +495,7 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineContentClie
                     .addKeyValue("http.response.status_code", status)
                     .addKeyValue("error.type", e.getClass().getName())
                     .log("Outline API request failed");
-            throw new OutlineApiException(
-                    "Outline " + path + " failed (HTTP " + status + ")",
-                    e,
-                    e.getStatusCode().is5xxServerError());
+            throw new OutlineApiException("Outline " + path + " failed (HTTP " + status + ")", e);
         } catch (OutlineApiException e) {
             throw e;
         } catch (Exception e) {
@@ -487,20 +507,7 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineContentClie
                     .addKeyValue("server.address", URI.create(resolvedUrl).getHost())
                     .addKeyValue("error.type", e.getClass().getName())
                     .log("Outline API request failed");
-            throw new OutlineApiException("Could not reach the Outline server", e, /* retryable */ true);
-        }
-    }
-
-    /** Reads the {@code Retry-After} header (delta-seconds) from a 429, or {@code null} when absent/unparseable. */
-    private static @Nullable Duration parseRetryAfter(WebClientResponseException e) {
-        String header = e.getHeaders().getFirst(HttpHeaders.RETRY_AFTER);
-        if (header == null || header.isBlank()) {
-            return null;
-        }
-        try {
-            return Duration.ofSeconds(Long.parseLong(header.trim()));
-        } catch (NumberFormatException nfe) {
-            return null;
+            throw new OutlineApiException("Could not reach the Outline server", e);
         }
     }
 

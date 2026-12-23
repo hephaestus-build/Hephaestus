@@ -10,6 +10,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.Category;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.ClassificationResult;
@@ -488,15 +489,15 @@ class GitHubExceptionClassifierTest {
         }
 
         @Test
-        void incrementsRateLimitedCounter() {
-            var exception = createWebClientResponseException(429, "Too Many Requests");
-
-            classifier.classify(exception);
+        void shouldLeaveTheCountOfALimitToTheClient() {
+            classifier.classify(createWebClientResponseException(429, "Too Many Requests"));
+            classifier.classify(
+                    new ProviderReply.ThrottleException(Instant.now().plusSeconds(60)));
 
             assertThat(meterRegistry
                             .counter("github.sync.errors.total", "category", "rate_limited")
                             .count())
-                    .isEqualTo(1.0);
+                    .isZero();
         }
 
         @Test

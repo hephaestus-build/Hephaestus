@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientModels;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineCollectionModel;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
@@ -119,20 +120,21 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
             if (saved.getId() == null) saved.setId(41L);
             return saved;
         });
+        var access = new OutlineConnectionResolver(
+                connections,
+                mock(ConnectionWebhooks.class),
+                credentials,
+                new OutlineOriginPolicy(Set.of(SERVER_URL)),
+                WorkspaceSummaryFixtures.active(WS),
+                mock(ConnectionProblemRecorder.class));
         return new OutlineCollectionAdminService(
-                new OutlineConnectionResolver(
-                        connections,
-                        mock(ConnectionWebhooks.class),
-                        credentials,
-                        new OutlineOriginPolicy(Set.of(SERVER_URL)),
-                        WorkspaceSummaryFixtures.active(WS),
-                        mock(ConnectionProblemRecorder.class)),
+                access,
                 locks,
                 TransactionOperations.withoutTransaction(),
                 collectionRepository,
                 documentRepository,
                 documentErasure,
-                outlineApiClient,
+                OutlineClientFixture.content(access, outlineApiClient),
                 syncScheduler,
                 new TaskExecutorAdapter(Runnable::run),
                 eventPublisher,

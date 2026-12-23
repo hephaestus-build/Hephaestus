@@ -8,7 +8,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventSubject;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.VerificationResult;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.WebhookRequest;
@@ -136,9 +135,6 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
         String sanitizedEvent = event.toLowerCase(Locale.ROOT).replace('.', '~');
         assertThat(subject).isEqualTo("outline." + subscriptionId + "." + sanitizedEvent);
 
-        String consumerFilterPrefix =
-                EventSubject.subscriptionFilter("outline", subscriptionId).replace(".>", ".");
-        assertThat(subject).startsWith(consumerFilterPrefix);
         assertThat(PARSER.parse(subject)).isEqualTo(OutlineEventType.KEY);
         return subject;
     }
@@ -150,7 +146,7 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
                 "https://wiki.example.com",
                 new ConnectionFencingToken(71L, IntegrationKind.OUTLINE, 2L, 4L));
         when(access.forDelivery(subscriptionId, ROUTE)).thenReturn(Optional.of(grant));
-        when(access.current(grant)).thenReturn(Optional.of(new OutlineAccess.Install(grant, Optional::empty)));
+        when(access.current(grant)).thenReturn(Optional.of(grant));
 
         OutlineWebhookEventHandler handler = new OutlineWebhookEventHandler(access, syncScheduler, MAPPER);
 

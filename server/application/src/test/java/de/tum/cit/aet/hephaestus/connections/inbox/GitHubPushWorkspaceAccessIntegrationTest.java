@@ -22,7 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubDeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubjectParser;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -65,7 +65,6 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
 
     private static final String REPOSITORY = "HephaestusTest/TestRepository";
     private static final String CLONE_URL = "https://github.com/" + REPOSITORY + ".git";
-    private static final String SUBJECT = "github.HephaestusTest.TestRepository.push";
     private static final String SHA = "5e25fac12d5c56488a01b1e4375828fe7d30d64e";
     private static final long REPOSITORY_NATIVE_ID = 998279771L;
     private static final long INSTALLATION = 30001L;
@@ -216,9 +215,8 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
 
         assertThat(receiver.receive(
                         IntegrationKind.GITHUB,
-                        SUBJECT,
+                        new GitHubSubjectKeyDeriver().read(payload, Map.of("X-GitHub-Event", "push")),
                         "push-workspace-access",
-                        Map.of(GitHubDeliveryRoute.INSTALLATION_ID, Long.toString(INSTALLATION)),
                         mapper.writeValueAsBytes(payload)))
                 .isEqualTo(2);
         assertThat(consumer.claimAndHandle()).isTrue();

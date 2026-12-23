@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import java.time.Instant;
 import java.util.Optional;
 import org.springframework.modulith.NamedInterface;
 
@@ -18,6 +19,14 @@ public interface ConnectionProblemRecorder {
 
     /** Ignore a provider response if the stored token has changed since the request. */
     void observeCredential(IntegrationKind kind, long workspaceId, String token, boolean refused);
+
+    /**
+     * What the provider answered about the credential of {@code fencingToken}. An answer about an earlier credential changes
+     * nothing. A call that began before the refusal was recorded does not end it.
+     *
+     * @param askedAt when the call began
+     */
+    void observeCredential(long workspaceId, ConnectionFencingToken fencingToken, Instant askedAt, boolean refused);
 
     boolean isCurrent(ConnectionProblemChangedEvent event);
 

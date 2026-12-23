@@ -144,8 +144,9 @@ k6's verdict. Do not maintain a second set of threshold values in documentation.
   real provider events. Acceptance requires `202` with `status: "ok"`; intentionally dropped events
   also return `202` but must not count as published. Neither scenario follows redirects.
 - Only GitHub deliveries are measured. GitLab and Outline share the ingest path, so their capacity
-  is read from this scenario rather than measured separately; Slack is not measured, because its
-  publish gate and fast-path timeout make it a different workload that needs its own scenario.
+  is read from this scenario rather than measured separately; Slack is not measured, because the
+  mentor decides on each message in the transaction that stores it. With its fast-path timeout, that is a
+  different workload that needs its own scenario.
 - The mixed scenario requires every requested review to finish successfully. Exact completion
   counts catch interrupted iterations that never add a sample to a completion-rate metric.
 - Conversation HTTP failures and whole-turn success are independent of polling traffic. A turn counts as

@@ -12,6 +12,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier.Category;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier.ClassificationResult;
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.net.ConnectException;
@@ -42,7 +43,8 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 @Tag("unit")
 class GitLabExceptionClassifierTest {
 
-    private final GitLabExceptionClassifier classifier = new GitLabExceptionClassifier(new SimpleMeterRegistry());
+    private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
+    private final GitLabExceptionClassifier classifier = new GitLabExceptionClassifier(meters);
 
     static Stream<Arguments> failures() {
         return Stream.of(
@@ -102,6 +104,11 @@ class GitLabExceptionClassifierTest {
                 .isNotEmpty()
                 .extracting(ILoggingEvent::getFormattedMessage)
                 .noneMatch(line -> line.contains("canary"));
+        assertThat(meters.find("gitlab.sync.errors.total").counters().stream()
+                        .mapToDouble(Counter::count)
+                        .sum())
+                .as("the client has counted a limit already")
+                .isEqualTo(category == Category.RATE_LIMITED ? 0 : 1);
     }
 
     static Stream<Arguments> graphQlErrors() {

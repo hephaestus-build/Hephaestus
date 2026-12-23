@@ -2,7 +2,8 @@ package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 
 import static de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabMrResolver.GRAPHQL_TIMEOUT;
 
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebClients;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabMrResolver.MrCoordinates;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDeliveryException;
@@ -10,23 +11,25 @@ import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
-import java.net.URI;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.MediaType;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
-import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The REST calls on notes and discussions that the summary, line note and thread resolution writers make: one
- * authorized exchange that records the rate limit and holds every write to Silent Mode, and the token's own account.
+ * The REST calls on notes and discussions that the summary, line note and thread resolution writers make: one exchange
+ * that holds every write to Silent Mode, and the token's own account.
  */
 @Component
 @ConditionalOnServerRole
@@ -37,12 +40,10 @@ class GitLabNotesApi {
     static final JsonMapper MAPPER = new JsonMapper();
 
     private final GitLabGraphQlClientProvider gitLabProvider;
-    private final WebClient rest;
     private final OutboundEgressGuard egressGuard;
 
-    GitLabNotesApi(GitLabGraphQlClientProvider gitLabProvider, GitLabWebClients rest, OutboundEgressGuard egressGuard) {
+    GitLabNotesApi(GitLabGraphQlClientProvider gitLabProvider, OutboundEgressGuard egressGuard) {
         this.gitLabProvider = gitLabProvider;
-        this.rest = rest.builder().build();
         this.egressGuard = egressGuard;
     }
 
@@ -64,39 +65,71 @@ class GitLabNotesApi {
         }
     }
 
-    // A status is an answer; only transport failures and timeouts leave the outcome unknown to the caller.
+    /**
+     * A status is an answer; only transport failures and timeouts leave the outcome unknown to the caller.
+     *
+     * @throws ProviderReply.ThrottleException if GitLab limits a read. A limited write is an answer: GitLab stored
+     *     nothing
+     */
     Answer exchange(long scopeId, HttpMethod method, Request target, @Nullable Map<String, Object> body) {
-        // Every REST write asks here too, as a GraphQL mutation asks its ProviderWriteGuard.
-        if (!HttpMethod.GET.equals(method))
-            egressGuard.requireDeliveryAllowed(
-                    "scm.rest.gitlab." + method.name().toLowerCase(Locale.ROOT));
-        var request = rest.method(method)
-                .uri(target.uri())
-                .header(HttpHeaders.AUTHORIZATION, target.authorization())
-                .attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, scopeId);
-        WebClient.RequestHeadersSpec<?> spec = body == null
-                ? request
-                : request.contentType(MediaType.APPLICATION_JSON).bodyValue(body);
-        Answer answer = spec.exchangeToMono(response -> {
-                    gitLabProvider.updateRateLimit(scopeId, response.headers().asHttpHeaders());
-                    int status = response.statusCode().value();
-                    // A 204 such as bulk_publish's carries no body, so only a non-empty success body is JSON.
-                    boolean success = response.statusCode().is2xxSuccessful();
-                    return response.bodyToMono(String.class)
-                            .defaultIfEmpty("")
-                            .map(text -> new Answer(
-                                    status, success && !text.isBlank() ? MAPPER.readTree(text) : null, text));
-                })
-                .block(GRAPHQL_TIMEOUT);
-        if (answer == null) throw new IllegalStateException("GitLab answered without a response");
-        return answer;
+        try {
+            var answer = HttpMethod.GET.equals(method)
+                    ? target.gitlab().read(GRAPHQL_TIMEOUT, String.class, target.uri(), target.variables())
+                    : write(target, method, body);
+            gitLabProvider.updateRateLimit(scopeId, answer.getHeaders());
+            String text = Objects.requireNonNullElse(answer.getBody(), "");
+            // A 204 such as bulk_publish's carries no body, so only a non-empty success body is JSON.
+            boolean success = answer.getStatusCode().is2xxSuccessful();
+            return new Answer(
+                    answer.getStatusCode().value(), success && !text.isBlank() ? MAPPER.readTree(text) : null, text);
+        } catch (WebClientResponseException refusal) {
+            gitLabProvider.updateRateLimit(scopeId, refusal.getHeaders());
+            return new Answer(refusal.getStatusCode().value(), null, refusal.getResponseBodyAsString());
+        }
     }
 
-    record Request(URI uri, String authorization) {}
+    private ResponseEntity<String> write(Request target, HttpMethod method, @Nullable Map<String, Object> body) {
+        try {
+            return target.gitlab()
+                    .send(
+                            GRAPHQL_TIMEOUT,
+                            operation -> egressGuard.requireDeliveryAllowed(operation),
+                            "scm.rest.gitlab." + method.name().toLowerCase(Locale.ROOT),
+                            method,
+                            body,
+                            String.class,
+                            target.uri(),
+                            target.variables());
+        } catch (ProviderReply.ThrottleException limited) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).build();
+        }
+    }
+
+    /** An address below GitLab's API, with the access that may read it. */
+    record Request(GitLabCalls.Access gitlab, String uri, List<Object> path) {
+        Object[] variables() {
+            return path.toArray();
+        }
+
+        void checkLimit(HttpMethod method) {
+            gitlab.checkLimit(method, uri);
+        }
+    }
 
     /** For the merge request itself when {@code path} is empty, else for what {@code path} names below it. */
-    static Request mergeRequest(ServerAccess access, MrCoordinates mr, String path) {
-        return authorized(access, GitLabDiffVersionReader.mergeRequestApi(access.serverUrl(), mr) + path);
+    static Request mergeRequest(GitLabCalls.Access gitlab, MrCoordinates mr, String path, Object... variables) {
+        return below(gitlab, "merge_requests", mr, path, variables);
+    }
+
+    static Request issue(GitLabCalls.Access gitlab, MrCoordinates issue, String path, Object... variables) {
+        return below(gitlab, "issues", issue, path, variables);
+    }
+
+    private static Request below(
+            GitLabCalls.Access gitlab, String items, MrCoordinates item, String path, Object... variables) {
+        var all = new ArrayList<Object>(List.of(item.projectPath(), item.iid()));
+        all.addAll(List.of(variables));
+        return new Request(gitlab, "/projects/{project}/" + items + "/{iid}" + path, all);
     }
 
     /** The project's page. Each segment is encoded on its own, so the slashes of the namespace stay. */
@@ -104,16 +137,12 @@ class GitLabNotesApi {
         return access.serverUrl() + "/" + GitLabDiscussionNotes.encodedPath(mr.projectPath());
     }
 
-    static Request discussion(ServerAccess access, MrCoordinates mr, String discussion) {
-        return mergeRequest(access, mr, "/discussions/" + discussion);
+    static Request discussion(GitLabCalls.Access gitlab, MrCoordinates mr, String discussion) {
+        return mergeRequest(gitlab, mr, "/discussions/{discussion}", discussion);
     }
 
-    static Request account(ServerAccess access) {
-        return authorized(access, access.serverUrl().replaceAll("/+$", "") + "/api/v4/user");
-    }
-
-    static Request authorized(ServerAccess access, String url) {
-        return new Request(URI.create(url), "Bearer " + access.token());
+    static Request account(GitLabCalls.Access gitlab) {
+        return new Request(gitlab, "/user", List.of());
     }
 
     /** Whether GitLab found nothing at the address. It proves absence only while the item is {@link #readable}. */

@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource.Out
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
@@ -45,7 +46,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFi
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.SQLException;
 import java.time.Clock;
@@ -126,8 +126,7 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
                 mergeRequestProcessor,
                 discussionSyncService,
                 closingIssueClient,
-                new GitLabProperties(
-                        "https://gitlab.lrz.de", Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ZERO),
+                new GitLabSyncProperties(Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ZERO),
                 mock(GitLabApprovalClient.class),
                 projectAdmission);
         lenient().when(graphQlClientProvider.forScope(SCOPE_ID)).thenReturn(client);
@@ -842,7 +841,8 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
                 new GitLabRateLimitTracker(new SimpleMeterRegistry()),
                 new ScmServerEndpointPolicy(
                         new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
-                Clock.systemUTC());
+                Clock.systemUTC(),
+                new SimpleMeterRegistry());
         // The application's builder carries the credential health filter through its customizer.
         var health = new GitLabCredentialHealthFilter(
                 new StaticListableBeanFactory().getBeanProvider(ConnectionProblemRecorder.class));

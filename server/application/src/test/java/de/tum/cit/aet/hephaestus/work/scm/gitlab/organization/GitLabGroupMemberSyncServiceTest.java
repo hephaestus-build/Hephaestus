@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationReposi
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler.HandleResult;
@@ -37,7 +38,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupMembe
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationMembershipListener;
 import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationMembershipListener.OrganizationSyncedEvent;
 import java.time.Duration;
@@ -100,11 +100,8 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
     @Mock
     private OrganizationMembershipListener organizationMembershipListener;
 
-    private final GitLabProperties gitLabProperties = new GitLabProperties(
-            "https://gitlab.com",
-            Duration.ofSeconds(30),
-            Duration.ofSeconds(60),
-            Duration.ofMillis(10)); // fast throttle for tests
+    private final GitLabSyncProperties gitLabProperties = new GitLabSyncProperties(
+            Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ofMillis(10)); // fast throttle for tests
 
     private GitLabGroupMemberSyncService service;
     private Organization testOrg;

@@ -72,8 +72,7 @@ public class SlackEventsApiSignatureVerifier implements WebhookSignatureVerifier
     }
 
     private VerificationResult.Verified verified(byte[] body) {
-        return new VerificationResult.Verified(
-                deriver::subjectFor, () -> deriver.deriveDedupKey(body), payload -> Map.of());
+        return new VerificationResult.Verified(() -> deriver.deriveDedupKey(body), deriver::read);
     }
 
     private static @Nullable String header(@Nullable Map<String, String> headers, String name) {

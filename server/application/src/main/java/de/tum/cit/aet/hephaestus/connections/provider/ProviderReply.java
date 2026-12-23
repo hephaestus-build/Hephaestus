@@ -16,6 +16,7 @@ import org.springframework.graphql.ResponseError;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.FieldAccessException;
 import org.springframework.http.HttpHeaders;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 /**
@@ -23,29 +24,52 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
  * body errors and quota. A caller decides by the class, never by a status code. A throttle is a wait until the
  * provider's own deadline, never a miss: GitHub and GitLab name it by status, by header, or only in the body.
  */
+@NamedInterface(name = "provider", propagate = false)
 public sealed interface ProviderReply {
     /** The provider answered. Errors under one aliased field, if any, leave only those fields unanswered. */
+    @NamedInterface(name = "provider", propagate = false)
     record Ok() implements ProviderReply {}
 
     /** The provider says that the read resource does not exist. */
+    @NamedInterface(name = "provider", propagate = false)
     record NotFound() implements ProviderReply {}
 
     /** The provider limits further reads with this credential until {@code until}. */
-    record Throttled(Instant until) implements ProviderReply {}
+    @NamedInterface(name = "provider", propagate = false)
+    record Throttled(Instant until) implements ProviderReply {
+        /** Whole seconds, rounded up, so nobody comes back too early. */
+        public long waitSeconds(Instant now) {
+            Duration wait = Duration.between(now, until);
+            return wait.toSeconds() + (wait.toNanosPart() > 0 ? 1 : 0);
+        }
+
+        /** The wait as the end of the sentence "Try again …". It is rounded up. */
+        public String waitInWords(Instant now) {
+            long minutes = Math.ceilDiv(waitSeconds(now), 60);
+            if (minutes == 1) return "in 1 minute";
+            if (minutes <= 60) return "in " + minutes + " minutes";
+            long hours = Math.ceilDiv(minutes, 60);
+            return hours <= 24 ? "in " + hours + " hours" : "later";
+        }
+    }
 
     /** The provider refuses the credential itself. This says nothing about the resource that the call names. */
+    @NamedInterface(name = "provider", propagate = false)
     record AuthLost() implements ProviderReply {}
 
     /** The provider accepts the credential and refuses this one read. This says nothing about the credential. */
+    @NamedInterface(name = "provider", propagate = false)
     record Forbidden() implements ProviderReply {}
 
     /** Any other failure. {@code reason} names its kind only, never provider text. */
+    @NamedInterface(name = "provider", propagate = false)
     record Failed(FailureKind kind, String reason) implements ProviderReply {
         public Failed(String reason) {
             this(FailureKind.UNKNOWN, reason);
         }
     }
 
+    @NamedInterface(name = "provider", propagate = false)
     enum FailureKind {
         CLIENT,
         SERVER,
@@ -55,6 +79,7 @@ public sealed interface ProviderReply {
     }
 
     /** Carries an observed deadline through a failed or deferred transport read. */
+    @NamedInterface(name = "provider", propagate = false)
     final class ThrottleException extends RuntimeException implements TransientFailure {
         private static final long serialVersionUID = 1L;
 
@@ -74,6 +99,7 @@ public sealed interface ProviderReply {
      * What the transport saw of one response. A filter of the provider's client fills it, so an answered request is
      * classified with its headers too.
      */
+    @NamedInterface(name = "provider", propagate = false)
     final class Exchange {
         private volatile int status;
         private volatile Map<String, String> headers = Map.of();
@@ -189,6 +215,7 @@ public sealed interface ProviderReply {
      * @param remaining the quota that the body reports left, or null
      * @param resetAt when the body says the quota resets, or null
      */
+    @NamedInterface(name = "provider", propagate = false)
     record Signal(
             int status,
             Map<String, String> headers,
@@ -338,10 +365,13 @@ public sealed interface ProviderReply {
     private static @Nullable Instant retryAfter(@Nullable String value, Instant now) {
         if (value == null) return null;
         String header = value.trim();
-        if (header.matches("[0-9]+")) {
-            Long seconds = seconds(header);
+        // Outline sends fractions of a second. A wait that ends too early earns another refusal, so round up.
+        if (header.matches("[0-9]+(\\.[0-9]+)?")) {
+            int point = header.indexOf('.');
+            Long seconds = seconds(point < 0 ? header : header.substring(0, point));
             long available = Instant.MAX.getEpochSecond() - now.getEpochSecond();
-            return seconds == null || seconds > available ? Instant.MAX : now.plusSeconds(seconds);
+            if (seconds == null || seconds >= available) return Instant.MAX;
+            return now.plusSeconds(point < 0 ? seconds : seconds + 1);
         }
         try {
             return DateTimeFormatter.RFC_1123_DATE_TIME.parse(header, Instant::from);

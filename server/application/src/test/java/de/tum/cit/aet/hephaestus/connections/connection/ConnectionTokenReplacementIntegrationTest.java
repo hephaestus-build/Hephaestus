@@ -151,7 +151,7 @@ class ConnectionTokenReplacementIntegrationTest extends AbstractWorkspaceIntegra
                 .contains(new BearerToken("ghp_original_token", null));
         assertThat(tokenAudits(workspace)).isEmpty();
 
-        gitHub.readableRepository("pat-token-reach-org/project", 90_210L);
+        gitHub.readableRepository(90_210L);
         replaceToken(workspace, "ghp_replacement_token")
                 .expectStatus()
                 .isNoContent()

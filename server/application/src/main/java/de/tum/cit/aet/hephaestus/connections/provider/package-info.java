@@ -5,6 +5,5 @@
  * subject and calls the {@code ProviderEventHandler} of the
  * {@code EventTypeKey}, and a removal calls the adapter of its provider.
  */
-@org.springframework.modulith.NamedInterface("provider")
 @org.jspecify.annotations.NullMarked
 package de.tum.cit.aet.hephaestus.connections.provider;

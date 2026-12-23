@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
+import static com.tngtech.archunit.base.DescribedPredicate.alwaysTrue;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -31,14 +33,15 @@ import org.junit.jupiter.api.Test;
 import org.springframework.modulith.NamedInterface;
 
 /**
- * What each folder of Connections is for: one folder for each component. Other modules use {@code provider}, and in
- * {@code connection} and {@code inbox} only the types with a {@link NamedInterface} mark. The mark {@code spi} says that
- * another module implements the type. {@code provider.<name>} is for the code of one provider. A list holds what does not
- * fit yet, and it only gets shorter.
+ * What each folder of Connections is for: one folder for each component. Other modules use only the types with a
+ * {@link NamedInterface} mark. The mark {@code spi} says that another module implements the type.
+ * {@code provider.<name>} is for the code of one provider, and {@code provider.calls} for what the calls of all of them
+ * share. A list holds what does not fit yet, and it only gets shorter.
  */
 class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
     private static final String CONNECTIONS = BASE_PACKAGE + ".connections";
     private static final String PROVIDER = CONNECTIONS + ".provider";
+    private static final String CALLS = PROVIDER + ".calls";
     private static final String SPI = "spi";
 
     private static final Set<String> FOLDERS = Set.of(
@@ -49,6 +52,7 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
             "inbox",
             "provider",
             "cleanup",
+            "provider.calls",
             "webhook");
 
     /** The published types outside {@code provider} that carry a credential. */
@@ -98,6 +102,22 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
     }
 
     @Test
+    void shouldPublishATypeOfProviderOnlyWhileAnotherModuleUsesIt() {
+        var usedOutside = classes.stream()
+                .filter(type -> !inConnections(type))
+                .flatMap(type -> used(type).stream())
+                .map(ConnectionFoldersArchTest::outermost)
+                .collect(Collectors.toSet());
+        assertThat(connections().stream()
+                        .filter(type -> type.getPackageName().equals(PROVIDER))
+                        .filter(type -> !marks(type).isEmpty())
+                        .filter(type -> !usedOutside.contains(outermost(type)))
+                        .map(JavaClass::getName))
+                .as("the marked types that only Connections uses. Remove the mark")
+                .isEmpty();
+    }
+
+    @Test
     void shouldShowOnlyPublishedTypesInAPublishedType() {
         var found = new TreeSet<String>();
         for (JavaClass type : connections()) {
@@ -143,7 +163,12 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
 
     @Test
     void shouldLetNoProviderUseAnother() {
-        slices().matching(PROVIDER + ".(*)..").should().notDependOnEachOther().check(classes);
+        slices().matching(PROVIDER + ".(*)..")
+                .should()
+                .notDependOnEachOther()
+                .ignoreDependency(alwaysTrue(), resideInAPackage(CALLS + ".."))
+                .because("a provider uses its own folder and connections.provider.calls, which uses no provider")
+                .check(classes);
     }
 
     @Test
@@ -258,13 +283,11 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
         return (type.getPackageName() + ".").startsWith(CONNECTIONS + ".");
     }
 
-    /** A type of the core that other modules may use: all of {@code provider}, and elsewhere what carries a mark. */
+    /** A type of the core that other modules may use: what carries a mark. */
     private static boolean isPublished(JavaClass type) {
         return !type.getSimpleName().equals("package-info")
                 && providerFolder(type).isEmpty()
-                && ((type.getPackageName().equals(PROVIDER)
-                                && type.getModifiers().contains(JavaModifier.PUBLIC))
-                        || !marks(type).isEmpty());
+                && !marks(type).isEmpty();
     }
 
     private static Set<String> marks(JavaClass type) {
@@ -287,7 +310,7 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
     }
 
     /**
-     * The first package below Connections. A folder of {@code connection} or of a provider counts as its own, so that
+     * The first package below Connections. A folder of {@code connection} or {@code provider} counts as its own, so that
      * nesting hides no dependency.
      */
     private static String folder(JavaClass type) {
@@ -295,14 +318,17 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
         if (name.equals(CONNECTIONS)) return "";
         String provider = providerFolder(type);
         if (!provider.isEmpty()) return "provider." + provider;
+        if ((name + ".").startsWith(CALLS + ".")) return "provider.calls";
         String path = name.substring(CONNECTIONS.length() + 1);
         return path.startsWith("connection.")
                 ? "connection." + firstOf(path.substring("connection.".length()))
                 : firstOf(path);
     }
 
+    /** The name of the provider that the type is for. Empty for a type of the core. */
     private static String providerFolder(JavaClass type) {
         String name = type.getPackageName();
+        if ((name + ".").startsWith(CALLS + ".")) return "";
         return name.startsWith(PROVIDER + ".") ? firstOf(name.substring(PROVIDER.length() + 1)) : "";
     }
 

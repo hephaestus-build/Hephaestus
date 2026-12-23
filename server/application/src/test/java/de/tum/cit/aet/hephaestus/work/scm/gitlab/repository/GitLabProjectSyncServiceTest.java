@@ -15,13 +15,17 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebClients;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Result;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
@@ -32,7 +36,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabProjectRes
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.Credential;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReadersRead;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.RepositoryReads;
@@ -61,8 +64,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.ExchangeFunction;
 import org.springframework.web.reactive.function.client.WebClient;
-import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
 
 @Tag("unit")
@@ -90,8 +93,9 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
     @Mock
     private RepositoryObservationStore observations;
 
-    private final GitLabProperties gitLabProperties = new GitLabProperties(
-            "https://gitlab.com", Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ofMillis(10));
+    private final GitLabInstance gitLabInstance = () -> "https://gitlab.com";
+    private final GitLabSyncProperties gitLabProperties =
+            new GitLabSyncProperties(Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ofMillis(10));
 
     private GitLabProjectSyncService service;
     private GitLabProjectAdmission.ConnectionRead originalConnection;
@@ -108,20 +112,21 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
                 .when(responseHandler.handle(any(), anyString(), any()))
                 .thenReturn(new HandleResult(HandleResult.Action.CONTINUE, null));
 
-        service = newService(WebClient::builder);
+        service = newService(request -> Mono.error(new AssertionError("no REST request")));
     }
 
-    private GitLabProjectSyncService newService(GitLabWebClients clients) {
+    private GitLabProjectSyncService newService(ExchangeFunction answers) {
         return new GitLabProjectSyncService(
                 graphQlClientProvider,
                 responseHandler,
                 projectProcessor,
                 groupProcessor,
+                gitLabInstance,
                 gitLabProperties,
                 identityProviders,
                 new GitLabExceptionClassifier(new SimpleMeterRegistry()),
                 projectAdmission,
-                clients,
+                GitLabCallsFixture.answeredBy(mock(SourceCredentials.class), answers),
                 observations);
     }
 
@@ -142,26 +147,26 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
     void shouldKeepASecondaryLimitDistinctFromPublicAccessLoss() {
         assertThatThrownBy(() -> publicProjectResponse(HttpStatus.FORBIDDEN, "secondary rate limit")
                         .isPublicProjectMissing(42L))
-                .isInstanceOf(WebClientResponseException.Forbidden.class);
+                .isInstanceOf(ProviderReply.ThrottleException.class);
     }
 
     @Test
     void shouldLeavePublicProjectRateLimitingOnTheRetryPath() {
         assertThatThrownBy(() -> publicProjectResponse(HttpStatus.TOO_MANY_REQUESTS, "Try later")
                         .isPublicProjectMissing(42L))
-                .isInstanceOf(WebClientResponseException.TooManyRequests.class);
+                .isInstanceOf(ProviderReply.ThrottleException.class);
     }
 
     private GitLabProjectSyncService publicProjectResponse(HttpStatus status, String message) {
-        return newService(() -> WebClient.builder().exchangeFunction(request -> {
-            assertThat(request.url()).hasToString(gitLabProperties.defaultServerUrl() + "/api/v4/projects/42");
+        return newService(request -> {
+            assertThat(request.url()).hasToString(gitLabInstance.defaultServerUrl() + "/api/v4/projects/42");
             assertThat(request.headers().getFirst(HttpHeaders.AUTHORIZATION)).isNull();
             assertThat(request.headers().getFirst("PRIVATE-TOKEN")).isNull();
             return Mono.just(ClientResponse.create(status)
                     .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                     .body("{\"message\":\"" + message + "\"}")
                     .build());
-        }));
+        });
     }
 
     @Test

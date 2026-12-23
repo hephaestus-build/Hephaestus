@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
@@ -11,7 +12,11 @@ import org.springframework.modulith.NamedInterface;
 /** Stores a verified delivery for a module that decides about it in the transaction of the receiver. */
 @NamedInterface(name = "inbox", propagate = false)
 public interface EventIntake {
-    /** A delivery for one workspace, or for the installation when {@code workspaceId} is null. */
+    /**
+     * A delivery for one workspace, or for the installation when {@code workspaceId} is null.
+     *
+     * @param endsAccess whether a paused workspace still handles it, as {@link VerifiedEvent#endsAccess()} says
+     */
     @SuppressWarnings("ArrayRecordComponent") // Written once into the row; no caller compares arrivals.
     @NamedInterface(name = "inbox", propagate = false)
     record Arrival(
@@ -19,8 +24,14 @@ public interface EventIntake {
             IntegrationKind provider,
             String subject,
             String deliveryKey,
+            boolean endsAccess,
             Map<String, String> headers,
-            byte[] payload) {}
+            byte[] payload) {
+        /** The same delivery with other content. */
+        public Arrival with(Map<String, String> changedHeaders, byte[] changedPayload) {
+            return new Arrival(workspaceId, provider, subject, deliveryKey, endsAccess, changedHeaders, changedPayload);
+        }
+    }
 
     /** The stored row of one delivery. */
     @NamedInterface(name = "inbox", propagate = false)

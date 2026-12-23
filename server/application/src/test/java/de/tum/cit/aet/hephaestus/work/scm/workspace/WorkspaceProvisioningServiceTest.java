@@ -81,8 +81,8 @@ import reactor.core.publisher.Mono;
 @Tag("unit")
 class WorkspaceProvisioningServiceTest {
 
-    private static final FirstSource.Confirmed AET_ORG =
-            new FirstSource.Confirmed("https://github.com", "aet-org", 1100L, AccountType.ORG, null, List.of());
+    @Mock
+    private FirstSource.Attachment connection;
 
     @Mock
     private WorkspaceRepository workspaceRepository;
@@ -112,7 +112,7 @@ class WorkspaceProvisioningServiceTest {
     private MembershipService workspaceMembershipService;
 
     @Mock
-    private FirstSource gitHub;
+    private FirstSource firstSource;
 
     @Mock(answer = Answers.CALLS_REAL_METHODS, strictness = Mock.Strictness.LENIENT)
     private SourceConnections sources;
@@ -150,7 +150,7 @@ class WorkspaceProvisioningServiceTest {
                 mock(PersonDataCopyFence.class),
                 memberships(),
                 workspaceMembershipService,
-                List.of(gitHub),
+                firstSource,
                 sources,
                 new ScmServerEndpointPolicy(
                         new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
@@ -171,20 +171,20 @@ class WorkspaceProvisioningServiceTest {
                 .thenReturn(Optional.of(100L));
         lenient().when(userRepository.findByLoginAndProviderId("aet-org", 100L)).thenReturn(Optional.of(owner));
         when(workspaceRepository.existsByKind(WorkspaceKind.TEAM)).thenReturn(false);
-        when(gitHub.kind()).thenReturn(IntegrationKind.GITHUB);
-        when(gitHub.confirm(any())).thenThrow(new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT));
+        when(firstSource.confirm(any())).thenThrow(new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT));
 
         assertThatThrownBy(provisioningService::bootstrapDefaultPatWorkspace)
                 .isInstanceOf(ResponseStatusException.class);
 
         verify(workspaceService, never()).createWorkspace(anyString(), anyString(), anyString(), any(), anyLong());
-        verify(gitHub, never()).attach(anyLong(), any(), anyString());
+        verify(connection, never()).attach(anyLong());
     }
 
     private void gitHubConfirms() {
-        when(gitHub.kind()).thenReturn(IntegrationKind.GITHUB);
-        when(gitHub.confirm(new FirstSource.Request("aet-org", null, null, "pat-token", null)))
-                .thenReturn(AET_ORG);
+        when(firstSource.confirm(
+                        new FirstSource.Request(IntegrationKind.GITHUB, "aet-org", null, null, "pat-token", null)))
+                .thenReturn(new FirstSource.Confirmed(
+                        "https://github.com", "aet-org", AccountType.ORG, null, List.of(), connection));
     }
 
     @Test
@@ -232,7 +232,7 @@ class WorkspaceProvisioningServiceTest {
         verify(workspaceMembershipService).createMembership(workspace, 199L, Membership.WorkspaceRole.ADMIN);
         verify(workspaceService).createWorkspace(anyString(), anyString(), anyString(), any(), anyLong());
 
-        verify(gitHub).attach(1L, AET_ORG, "pat-token");
+        verify(connection).attach(1L);
         assertThat(workspace.getId()).isEqualTo(1L);
     }
 
@@ -260,7 +260,7 @@ class WorkspaceProvisioningServiceTest {
                 mock(PersonDataCopyFence.class),
                 memberships(),
                 workspaceMembershipService,
-                List.of(gitHub),
+                firstSource,
                 sources,
                 new ScmServerEndpointPolicy(
                         new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
@@ -408,7 +408,7 @@ class WorkspaceProvisioningServiceTest {
                 mock(PersonDataCopyFence.class),
                 memberships(),
                 workspaceMembershipService,
-                List.of(gitHub),
+                firstSource,
                 sources,
                 new ScmServerEndpointPolicy(
                         new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
@@ -555,13 +555,12 @@ class WorkspaceProvisioningServiceTest {
 
     private WorkspaceProvisioningService serviceWith(ScmServerEndpointPolicy endpoints, String origin, String group) {
         var gitLab = mock(FirstSource.class);
-        when(gitLab.kind()).thenReturn(IntegrationKind.GITLAB);
-        when(gitLab.confirm(new FirstSource.Request(group, null, origin, "token", null)))
+        when(gitLab.confirm(new FirstSource.Request(IntegrationKind.GITLAB, group, null, origin, "token", null)))
                 .thenAnswer(invocation -> {
                     assertThat(TransactionSynchronizationManager.isActualTransactionActive())
                             .isFalse();
                     return new FirstSource.Confirmed(
-                            origin, group, 42L, AccountType.ORG, RepositorySelection.ALL, List.of());
+                            origin, group, AccountType.ORG, RepositorySelection.ALL, List.of(), id -> {});
                 });
         Workspace created = new Workspace();
         created.setId(91L);
@@ -597,7 +596,7 @@ class WorkspaceProvisioningServiceTest {
                 mock(PersonDataCopyFence.class),
                 memberships(),
                 workspaceMembershipService,
-                List.of(gitLab),
+                gitLab,
                 sources,
                 endpoints,
                 WebClient.builder(),

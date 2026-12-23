@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.provider;
 
 import de.tum.cit.aet.hephaestus.platform.web.OpenWireCode;
 import java.util.List;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * What the disconnect of one integration means for its data, in categories that an admin understands. The code that
@@ -13,9 +14,11 @@ import java.util.List;
  * @param kept what a person could expect to lose and does not
  * @param atProvider what Hephaestus does not do and the admin must do at the provider
  */
+@NamedInterface(name = "provider", propagate = false)
 public record DisconnectEffects(List<Erased> erased, List<Kept> kept, List<ProviderStep> atProvider) {
 
     @OpenWireCode
+    @NamedInterface(name = "provider", propagate = false)
     public enum Erased {
         /** The synced copy of issues, reviews, comments, commits and labels, with the copies kept for reviews. */
         WORK,
@@ -46,6 +49,7 @@ public record DisconnectEffects(List<Erased> erased, List<Kept> kept, List<Provi
     }
 
     @OpenWireCode
+    @NamedInterface(name = "provider", propagate = false)
     public enum Kept {
         /** What is stored at the provider, also what Hephaestus posted there. */
         PROVIDER_CONTENT,

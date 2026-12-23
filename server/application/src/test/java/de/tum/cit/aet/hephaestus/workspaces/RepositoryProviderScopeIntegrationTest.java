@@ -23,7 +23,9 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
@@ -45,8 +47,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabProjectResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issue.GitLabIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuedependency.GitLabIssueDependencySyncService;
@@ -76,7 +76,6 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StoppedRepositories;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
@@ -200,7 +199,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     private GitLabProjectSyncService projects;
 
     @Autowired
-    private GitLabProperties gitLabProperties;
+    private GitLabInstance gitLabInstance;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -348,7 +347,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         Workspace own = workspace("unresolved-stop", persistUser("unresolved-owner"));
         own.setRepositorySelection(RepositorySelection.ALL);
         workspaces.saveAndFlush(own);
-        String origin = gitLabProperties.defaultServerUrl();
+        String origin = gitLabInstance.defaultServerUrl();
         IdentityProvider source = gitProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, origin)
                 .orElseGet(() -> provider(origin));
@@ -383,7 +382,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     @Test
     void shouldAddAnUnmirroredProjectWithoutClearingAnotherProjectsStop() {
         Workspace own = workspace("unrelated-pending-add", persistUser("unrelated-add-owner"));
-        String origin = gitLabProperties.defaultServerUrl();
+        String origin = gitLabInstance.defaultServerUrl();
         IdentityProvider source = gitProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, origin)
                 .orElseGet(() -> provider(origin));
@@ -418,7 +417,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     @Test
     void shouldResolveExplicitReincludeAfterStopDeletesTheLastMirror() {
         Workspace own = workspace("orphan-reinclude", persistUser("orphan-include-owner"));
-        String origin = gitLabProperties.defaultServerUrl();
+        String origin = gitLabInstance.defaultServerUrl();
         IdentityProvider source = gitProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, origin)
                 .orElseGet(() -> provider(origin));
@@ -447,7 +446,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
     @Test
     void shouldResolveExplicitReincludeAfterRemoveDeletesTheLastKeptMirror() {
         Workspace own = workspace("kept-reinclude", persistUser("kept-include-owner"));
-        String origin = gitLabProperties.defaultServerUrl();
+        String origin = gitLabInstance.defaultServerUrl();
         IdentityProvider source = gitProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, origin)
                 .orElseGet(() -> provider(origin));
@@ -708,7 +707,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         User owner = persistUser("held-project-event-owner");
         Workspace own = workspace("held-project-event", owner);
         Workspace other = workspace("held-project-event-shared", owner);
-        String origin = gitLabProperties.defaultServerUrl();
+        String origin = gitLabInstance.defaultServerUrl();
         IdentityProvider source = gitProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, origin)
                 .orElseGet(() -> provider(origin));
@@ -1222,8 +1221,6 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         issues.saveAndFlush(linkedSix);
         GitLabProjectAdmission.ProjectRead read =
                 projectAdmission.capture(own.getId(), ownRepository).orElseThrow();
-        GitLabTokenService tokens = mock(GitLabTokenService.class);
-        when(tokens.access(own.getId())).thenReturn(new ServerAccess(source.getServerUrl(), "glpat-test"));
         String links = """
                 [{"iid":5,"project_id":8102,"link_type":"is_blocked_by"},
                  {"iid":6,"project_id":8102,"link_type":"blocks"}]
@@ -1232,10 +1229,11 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         var dependencies = new GitLabIssueDependencySyncService(
                 issues,
                 repositories,
-                tokens,
-                mock(GitLabRateLimitTracker.class),
-                () -> WebClient.builder()
-                        .exchangeFunction(request -> Mono.just(
+                GitLabCallsFixture.answeredBy(
+                        own.getId(),
+                        source.getServerUrl(),
+                        "glpat-test",
+                        request -> Mono.just(
                                 request.url().getPath().endsWith("/projects/8101/issues/1/links")
                                         ? ClientResponse.create(HttpStatus.OK)
                                                 .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
@@ -1243,6 +1241,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                                                 .build()
                                         : ClientResponse.create(HttpStatus.NOT_FOUND)
                                                 .build())),
+                mock(GitLabRateLimitTracker.class),
                 projectAdmission);
 
         dependencies.syncDependenciesForRepository(own.getId(), ownRepository, read);
@@ -1288,13 +1287,9 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         Issue ownBlocker = numberedIssue(sourceA, 5, 820_105L);
         Issue sharedBlocker = numberedIssue(sourceB, 5, 820_205L);
         Issue sharedBlocked = numberedIssue(sourceB, 6, 820_206L);
-        GitLabTokenService tokens = mock(GitLabTokenService.class);
-        for (Workspace reader : List.of(own, holder)) {
-            when(tokens.access(reader.getId())).thenReturn(new ServerAccess(source.getServerUrl(), "glpat-test"));
-        }
 
         // The workspace that follows both projects stores the edges GitLab reports for A#1.
-        dependencyLinks(tokens, 8201L, """
+        dependencyLinks(holder, source, 8201L, """
                         [{"iid":5,"project_id":8202,"link_type":"is_blocked_by"},
                          {"iid":5,"project_id":8201,"link_type":"is_blocked_by"},
                          {"iid":6,"project_id":8202,"link_type":"blocks"}]
@@ -1313,7 +1308,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
             case "NO_BODY" -> null;
             default -> throw new IllegalArgumentException(answer);
         };
-        dependencyLinks(tokens, 8201L, links)
+        dependencyLinks(own, source, 8201L, links)
                 .syncDependenciesForRepository(
                         own.getId(),
                         sourceA,
@@ -1344,14 +1339,15 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
      * with 204 and no body when {@code links} is null.
      */
     private GitLabIssueDependencySyncService dependencyLinks(
-            GitLabTokenService tokens, long projectId, @Nullable String links) {
+            Workspace reader, IdentityProvider source, long projectId, @Nullable String links) {
         return new GitLabIssueDependencySyncService(
                 issues,
                 repositories,
-                tokens,
-                mock(GitLabRateLimitTracker.class),
-                () -> WebClient.builder()
-                        .exchangeFunction(request -> Mono.just(
+                GitLabCallsFixture.answeredBy(
+                        reader.getId(),
+                        source.getServerUrl(),
+                        "glpat-test",
+                        request -> Mono.just(
                                 !request.url().getPath().endsWith("/projects/" + projectId + "/issues/1/links")
                                         ? ClientResponse.create(HttpStatus.NOT_FOUND)
                                                 .build()
@@ -1364,6 +1360,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                                                                 MediaType.APPLICATION_JSON_VALUE)
                                                         .body(links)
                                                         .build())),
+                mock(GitLabRateLimitTracker.class),
                 projectAdmission);
     }
 

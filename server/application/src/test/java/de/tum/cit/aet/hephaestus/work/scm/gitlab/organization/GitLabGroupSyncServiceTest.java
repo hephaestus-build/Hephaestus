@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Result;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler.HandleResult;
@@ -30,7 +31,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.GitLabProjectProcess
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReadersRead;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.RepositoryReads;
 import java.time.Duration;
@@ -80,11 +80,8 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
     @Mock
     private GitLabOrganizationLinkService organizationLinkService;
 
-    private final GitLabProperties gitLabProperties = new GitLabProperties(
-            "https://gitlab.com",
-            Duration.ofSeconds(30),
-            Duration.ofSeconds(60),
-            Duration.ofMillis(10)); // fast throttle for tests
+    private final GitLabSyncProperties gitLabProperties = new GitLabSyncProperties(
+            Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ofMillis(10)); // fast throttle for tests
 
     private GitLabGroupSyncService service;
     private GitLabProjectAdmission.ConnectionRead originalConnection;
@@ -107,6 +104,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
                 responseHandler,
                 groupProcessor,
                 projectProcessor,
+                () -> "https://gitlab.com",
                 gitLabProperties,
                 identityProviders,
                 projectAdmission,

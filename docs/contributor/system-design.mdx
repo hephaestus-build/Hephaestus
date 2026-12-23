@@ -437,7 +437,8 @@ It also lists each webhook path that the security configuration opens.
 An adapter gets a shared address through a bean.
 A `WebhookSignatureVerifier` serves `/webhooks/{kind}` and the paths below it, and a `RedirectConnectionStrategy` serves `/oauth/callback/{kind}`.
 A new webhook path must also be in the ingress chain of `SecurityConfig`.
-A `DeliveryRoute` gives the subjects that a connection receives, and compares the locked connection with the verified route.
+The verifier returns a `VerifiedEvent`, which names the sender of the event.
+`ConnectionLookup` compares the sender with the connections, so an adapter does not find the connections of an event.
 
 A `HeldResources` bean says what a connection holds at the provider, and which resources count as the same thing.
 Each kind needs one, also a kind that holds nothing there. The bean has no feature or role condition, and the server does not start without it.

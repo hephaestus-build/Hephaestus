@@ -8180,8 +8180,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: GitLab limits requests; Retry-After says when to try again.
-            Nothing was created.
+          description: The provider limits requests; Retry-After says when to try
+            again. Nothing was created.
         "5XX":
           content:
             application/problem+json:
@@ -10668,6 +10668,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: The provider gave no answer that confirms or refuses the token
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The provider limits requests; Retry-After says when to try
+            again
         "5XX":
           content:
             application/problem+json:
@@ -11331,6 +11338,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: The provider gave no answer that confirms or refuses the token
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The provider limits requests; Retry-After says when to try
+            again
         "5XX":
           content:
             application/problem+json:

@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTreeSnapshots;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ScmTokenSource;
+import de.tum.cit.aet.hephaestus.work.scm.spi.ScmTokenUnavailableException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamRepositorySettingsRepository;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryCheckoutException;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryCheckouts;
@@ -105,9 +106,14 @@ public class ScmRepositoryCheckouts implements RepositoryCheckouts {
                 .orElseThrow(() -> unavailable("SCM connection is unavailable"));
         String cloneUrl =
                 GitCloneUrl.of(permitted.serverUrl(), path).orElseThrow(() -> unavailable("SCM server is unavailable"));
-        String token = source.accessToken(workspaceId, cloneUrl)
-                .orElseThrow(() -> unavailable("SCM credentials are unavailable"));
-        return new Remote(new RepositoryKey(workspaceId, repository.id()), cloneUrl, source, token);
+        try {
+            String token = source.accessToken(workspaceId, cloneUrl)
+                    .orElseThrow(() -> unavailable("SCM credentials are unavailable"));
+            return new Remote(new RepositoryKey(workspaceId, repository.id()), cloneUrl, source, token);
+        } catch (ScmTokenUnavailableException e) {
+            throw new RepositoryCheckoutException(
+                    RepositoryCheckoutException.Code.MIRROR_UNAVAILABLE, "The SCM gave no access token now", e);
+        }
     }
 
     private static RepositoryCheckoutException notVisible() {

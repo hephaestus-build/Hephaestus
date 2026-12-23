@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestReposito
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ScmTokenSource;
+import de.tum.cit.aet.hephaestus.work.scm.spi.ScmTokenUnavailableException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
@@ -95,6 +96,20 @@ class ReviewRepositoryPreparerTest extends BaseUnitTest {
                         "refs/pull/7/head",
                         "a".repeat(40),
                         "test-token");
+    }
+
+    /** "Not ready" runs the review again. A failed fetch would end it without the repository. */
+    @Test
+    void shouldCallTheSourceNotReadyWhenTheProviderGivesNoTokenNow() {
+        var remote = preparer.remote(context.pinned(), context.work());
+        var outage = new ScmTokenUnavailableException(new IllegalStateException("502"));
+        when(tokens.accessToken(1L, "https://scm.example/owner/repo.git")).thenThrow(outage);
+
+        assertThatThrownBy(() -> preparer.fetch(remote))
+                .isInstanceOfSatisfying(
+                        ItemCaptureException.class,
+                        failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.SOURCE_NOT_READY))
+                .hasCause(outage);
     }
 
     @Test

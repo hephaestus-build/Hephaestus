@@ -131,7 +131,8 @@ class ProviderWriteOnceTest extends BaseUnitTest {
                 environment.setActiveProfiles("e2e");
                 var endpoints = new ScmServerEndpointPolicy(
                         environment, WebClient.builder(), new ScmEgressProperties(List.of()));
-                var config = new GitLabGraphQlConfig(new GitLabRateLimitTracker(metrics), endpoints, Clock.systemUTC());
+                var config = new GitLabGraphQlConfig(
+                        new GitLabRateLimitTracker(metrics), endpoints, Clock.systemUTC(), metrics);
                 yield config.gitLabGraphQlClient(config.gitLabGraphQlWebClient(mapper, WebClient.builder()), factory);
             }
         };

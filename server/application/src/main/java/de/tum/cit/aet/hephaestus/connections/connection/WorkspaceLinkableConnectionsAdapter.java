@@ -6,15 +6,15 @@ import org.springframework.stereotype.Component;
 
 @Component
 class WorkspaceLinkableConnectionsAdapter implements WorkspaceLinkableConnections {
-    private final ConnectionQueries connections;
+    private final ConnectionRepository connections;
 
-    WorkspaceLinkableConnectionsAdapter(ConnectionQueries connections) {
+    WorkspaceLinkableConnectionsAdapter(ConnectionRepository connections) {
         this.connections = connections;
     }
 
     @Override
     public List<LinkableConnection> of(long workspaceId) {
-        return connections.findByWorkspaceId(workspaceId).stream()
+        return connections.findSettingsRows(workspaceId).stream()
                 .flatMap(connection -> connection.config().accountLink().stream()
                         .map(link -> new LinkableConnection(
                                 connection.id(),

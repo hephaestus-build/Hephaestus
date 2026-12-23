@@ -18,6 +18,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.PostedText;
@@ -85,7 +86,8 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
     void setUp() {
         channel = new GitLabLineNoteWriter(
                 gitLabProvider,
-                new GitLabNotesApi(gitLabProvider, () -> rest.builder(), egressGuard),
+                GitLabCallsFixture.answeredBy(1L, SERVER, "glpat-test", rest),
+                new GitLabNotesApi(gitLabProvider, egressGuard),
                 tokenService,
                 egressGuard,
                 ScmFeedbackFixtures.resolver(),

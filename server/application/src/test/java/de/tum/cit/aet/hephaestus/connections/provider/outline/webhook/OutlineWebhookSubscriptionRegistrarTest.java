@@ -23,21 +23,21 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries.ConnectionSnapshot;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries.ConnectionView;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookQueries;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Target;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Install;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientModels;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineKeys;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineWebhookSubscription;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.StoredOutlineWebhookSubscriptions.Created;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookPropertiesFixture;
@@ -48,6 +48,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -96,6 +97,9 @@ class OutlineWebhookSubscriptionRegistrarTest extends BaseUnitTest {
     private OutlineAccess access;
 
     @Mock
+    private OutlineKeys keys;
+
+    @Mock
     private OutlineApiClient outlineApiClient;
 
     @Mock
@@ -116,6 +120,7 @@ class OutlineWebhookSubscriptionRegistrarTest extends BaseUnitTest {
     private OutlineWebhookSubscriptionRegistrar registrar(String externalUrl) {
         return new OutlineWebhookSubscriptionRegistrar(
                 access,
+                keys,
                 webhookSubscriptions,
                 outlineApiClient,
                 CREDENTIAL,
@@ -136,14 +141,14 @@ class OutlineWebhookSubscriptionRegistrarTest extends BaseUnitTest {
     }
 
     private void stubActiveConnection(WebhookSet stored) {
-        var install = new Install(GRANT, () -> Optional.of(new BearerToken("tok", null)));
-        when(access.findActive(WORKSPACE_ID)).thenReturn(Optional.of(install));
-        lenient().when(access.current(GRANT)).thenReturn(Optional.of(install));
+        when(keys.keyOf(GRANT)).thenReturn(Optional.of(new BearerToken("tok", null)));
+        when(access.findActive(WORKSPACE_ID)).thenReturn(Optional.of(GRANT));
+        lenient().when(access.current(GRANT)).thenReturn(Optional.of(GRANT));
         when(webhookSubscriptions.find(GRANT)).thenReturn(Optional.of(stored));
     }
 
-    private static ConnectionSnapshot snapshot(long connectionId) {
-        return new ConnectionSnapshot(connectionId, 0L, new OutlineConfig(SERVER_URL, null));
+    private static ConnectionView snapshot(long connectionId) {
+        return new ConnectionView(connectionId, IntegrationKind.OUTLINE, ConnectionState.ACTIVE, null, null);
     }
 
     private void stubCreateReturning(String subscriptionId) {
@@ -267,6 +272,7 @@ class OutlineWebhookSubscriptionRegistrarTest extends BaseUnitTest {
     void ensureSubscription_skipsWhenRoutingCredentialsAreMissing() {
         new OutlineWebhookSubscriptionRegistrar(
                         access,
+                        keys,
                         webhookSubscriptions,
                         outlineApiClient,
                         credential(""),
@@ -311,25 +317,25 @@ class OutlineWebhookSubscriptionRegistrarTest extends BaseUnitTest {
 
     static Stream<Arguments> failedRegistrations() {
         return Stream.of(
-                arguments("timeout", new OutlineApiException("unreachable", new TimeoutException(), true), false),
+                arguments("timeout", new OutlineApiException("unreachable", new TimeoutException()), false),
                 arguments("timeout answer", failure(408), false),
                 arguments("conflict", failure(409), false),
                 arguments("server error", failure(502), false),
                 arguments("invalid request", failure(400), true),
                 arguments("unknown key", failure(401), true),
                 arguments("refusal", failure(403), true),
-                arguments("rate limit", failure(429), true));
+                arguments("rate limit", new ThrottleException(Instant.parse("2026-12-22T12:00:00Z")), true));
     }
 
     private static OutlineApiException failure(int status) {
         var answer = WebClientResponseException.create(status, "", HttpHeaders.EMPTY, new byte[0], null);
-        return new OutlineApiException("Outline failed", answer, status >= 500);
+        return new OutlineApiException("Outline failed", answer);
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("failedRegistrations")
     void shouldKeepTheStoredSubscriptionAndCloseTheRegistrationOnlyWhenOutlineCreatedNothing(
-            String name, OutlineApiException failure, boolean createdNothing) {
+            String name, RuntimeException failure, boolean createdNothing) {
         stubActiveConnection(held("sub-1", null));
         UUID registration = UUID.randomUUID();
         when(webhookSubscriptions.begin(any(), any(), any(), anyString())).thenReturn(registration);

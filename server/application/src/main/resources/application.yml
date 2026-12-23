@@ -850,7 +850,7 @@ hephaestus:
                 backfill-pr-page-size: ${HEPHAESTUS_SYNC_BACKFILL_PR_PAGE_SIZE:10}
         # GitLab is opt-in (default off). Flip GITLAB_ENABLED=true to load the GitLab beans +
         # manifest. The gated beans and GitLabManifest both read the `enabled` gate; the
-        # sibling url/timeout/throttle keys bind GitLabProperties via @ConfigurationProperties.
+        # url binds GitLabInstanceProperties, and the timeout and throttle keys bind GitLabSyncProperties.
         # Used by GitLab-mode workspaces (GitProviderMode.GITLAB_PAT); override default-server-url
         # for self-hosted instances.
         gitlab:

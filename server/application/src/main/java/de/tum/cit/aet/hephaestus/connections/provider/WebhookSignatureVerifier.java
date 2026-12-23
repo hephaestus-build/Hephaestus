@@ -47,20 +47,13 @@ public interface WebhookSignatureVerifier extends CapabilityImplementation {
                     VerificationResult.StaleTimestamp,
                     VerificationResult.RespondImmediately {
         /**
-         * The route that the check proved: where the inbox stores the delivery. The payload is read only after the
-         * check.
+         * The check proved who sent the delivery. The payload is read only after the check.
          *
-         * @param subject the subject of the event. It throws {@link IllegalArgumentException} for a payload that this
-         *     route cannot have sent.
-         * @param deliveryKey the same for each retry and redelivery of one delivery, and different for two deliveries.
-         *     The inbox stores one row for each workspace and key.
-         * @param storedHeaders what the inbox stores as the headers of the event. Never copy a request header that the
-         *     check did not prove: a sender can write it.
+         * @param deliveryKey the same for each repetition of one delivery, so the inbox stores it once
+         * @param event what the adapter reads in the payload. It throws {@link IllegalArgumentException} for a payload
+         *     that this sender cannot have sent.
          */
-        record Verified(
-                Function<JsonNode, String> subject,
-                Supplier<String> deliveryKey,
-                Function<JsonNode, Map<String, String>> storedHeaders)
+        record Verified(Supplier<String> deliveryKey, Function<JsonNode, VerifiedEvent> event)
                 implements VerificationResult {}
 
         /**

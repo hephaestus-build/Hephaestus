@@ -9,12 +9,14 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookDeliveryAuthority.Proof;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
@@ -22,7 +24,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.dto.GitLabWebhookUser;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInterceptor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteTestFixtures;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -66,7 +67,10 @@ class GitLabUserTypeIntegrationTest extends BaseIntegrationTest {
     private GitLabGraphQlResponseHandler responseHandler;
 
     @Autowired
-    private GitLabProperties gitLabProperties;
+    private GitLabInstance gitLabInstance;
+
+    @Autowired
+    private GitLabSyncProperties gitLabProperties;
 
     @Autowired
     private TransactionTemplate transactionTemplate;
@@ -178,7 +182,7 @@ class GitLabUserTypeIntegrationTest extends BaseIntegrationTest {
         GitLabGraphQlClientProvider clients = mock(GitLabGraphQlClientProvider.class);
         when(clients.forScope(any())).thenReturn(ScriptedGraphQlClient.of(request -> Mono.just(response)));
         GitLabUserService service = new GitLabUserService(
-                userRepository, erased, gitLabProperties, provided(clients), provided(responseHandler));
+                userRepository, erased, gitLabInstance, gitLabProperties, provided(clients), provided(responseHandler));
         return service.fetchCanonicalUsers(
                 1L,
                 nodes.stream()

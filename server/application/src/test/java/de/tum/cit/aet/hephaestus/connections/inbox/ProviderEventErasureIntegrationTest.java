@@ -351,6 +351,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                             IntegrationKind.SLACK,
                             "slack.T1.C1.message",
                             delivery,
+                            false,
                             Map.of(),
                             "{}".getBytes(StandardCharsets.UTF_8)))))
                     .isEqualTo(1);
@@ -575,6 +576,7 @@ class ProviderEventErasureIntegrationTest extends BaseIntegrationTest {
                         subject.substring(0, subject.indexOf('.')).toUpperCase(Locale.ROOT)),
                 subject,
                 delivery,
+                false,
                 headers,
                 payload)));
         long id = Objects.requireNonNull(

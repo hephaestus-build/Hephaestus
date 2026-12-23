@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.ChangedException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Install;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineCollectionModel;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -115,9 +114,9 @@ public class OutlineCollectionAdminService {
 
     /** The registered collections of the workspace's install, ordered by registration time. */
     public List<OutlineCollectionDTO> listCollections(long workspaceId) {
-        Install install = access.require(workspaceId);
-        Map<String, Long> liveCounts = liveCountsByCollection(install);
-        return registeredRows(install).stream()
+        Grant grant = access.require(workspaceId);
+        Map<String, Long> liveCounts = liveCountsByCollection(grant);
+        return registeredRows(grant).stream()
                 .map(row -> OutlineCollectionDTO.from(row, liveCounts.getOrDefault(row.getCollectionId(), 0L)))
                 .toList();
     }
@@ -127,17 +126,11 @@ public class OutlineCollectionAdminService {
      * already mirrored. Doubles as the connectivity probe — unreachable surfaces as 502, throttled as 503.
      */
     public List<OutlineCollectionCandidateDTO> listCandidates(long workspaceId) {
-        Install install = access.require(workspaceId);
-        Set<String> mirrored = registeredRows(install).stream()
+        Grant grant = access.require(workspaceId);
+        Set<String> mirrored = registeredRows(grant).stream()
                 .map(OutlineCollection::getCollectionId)
                 .collect(Collectors.toSet());
-        return install
-                .grant()
-                .call(
-                        access,
-                        () -> outlineApiClient.listCollections(
-                                install.serverUrl(), install.requireToken(), CANDIDATES_MAX_PAGES))
-                .stream()
+        return outlineApiClient.listCollections(grant, CANDIDATES_MAX_PAGES).stream()
                 .filter(c -> c.getId() != null && !c.getId().isBlank())
                 .map(c -> new OutlineCollectionCandidateDTO(
                         c.getId(),
@@ -160,24 +153,21 @@ public class OutlineCollectionAdminService {
      * request thread.
      */
     public RegistrationOutcome register(long workspaceId, String collectionId) {
-        Install install = access.require(workspaceId);
+        Grant grant = access.require(workspaceId);
         Optional<OutlineCollection> existing = collectionRepository.findByWorkspaceIdAndConnectionIdAndCollectionId(
-                workspaceId, install.connectionId(), collectionId);
+                workspaceId, grant.connectionId(), collectionId);
         if (existing.isPresent()) {
-            return new RegistrationOutcome(false, toDto(install, existing.get()));
+            return new RegistrationOutcome(false, toDto(grant, existing.get()));
         }
 
-        OutlineCollectionModel live = install
-                .grant()
-                .call(access, () -> outlineApiClient.listCollections(install.serverUrl(), install.requireToken()))
-                .stream()
+        OutlineCollectionModel live = outlineApiClient.listCollections(grant).stream()
                 .filter(c -> collectionId.equals(c.getId()))
                 .findFirst()
                 .orElseThrow(() -> new UnknownOutlineCollectionException(collectionId));
 
         OutlineCollection row = new OutlineCollection();
         row.setWorkspaceId(workspaceId);
-        row.setConnectionId(install.connectionId());
+        row.setConnectionId(grant.connectionId());
         row.setCollectionId(collectionId);
         row.setName(live.getName());
         row.setUrlId(live.getUrlId());
@@ -188,12 +178,11 @@ public class OutlineCollectionAdminService {
         row.setSyncStatus(SyncStatus.PENDING);
         // The provider read must finish outside the transaction. Admission and the insert share a lifecycle lock.
         OutlineCollection saved = Objects.requireNonNull(transactions.execute(status -> {
-            var grant = install.grant();
             if (!locks.share(grant.workspaceId(), grant.connection())) throw new ChangedException();
             return collectionRepository.save(row);
         }));
 
-        kickCollectionSync(install.grant(), collectionId);
+        kickCollectionSync(grant, collectionId);
         return new RegistrationOutcome(true, OutlineCollectionDTO.from(saved, 0L));
     }
 
@@ -210,20 +199,20 @@ public class OutlineCollectionAdminService {
      */
     @Transactional
     public OutlineCollectionDTO updateState(long workspaceId, String collectionId, MirrorState targetState) {
-        Install install = access.require(workspaceId);
-        OutlineCollection row = requireRegistered(install, collectionId);
+        Grant grant = access.require(workspaceId);
+        OutlineCollection row = requireRegistered(grant, collectionId);
         if (row.getState() != targetState) {
             row.setState(targetState);
             if (targetState == MirrorState.ENABLED) {
                 row.setSyncStatus(SyncStatus.PENDING);
-                eventPublisher.publishEvent(new OutlineCollectionResumedEvent(install.grant(), collectionId));
+                eventPublisher.publishEvent(new OutlineCollectionResumedEvent(grant, collectionId));
             } else {
                 // A running Hephaestus turn may hold the collection's documents in its context folder.
                 eventPublisher.publishEvent(new AgentContextChangedEvent(workspaceId));
             }
             row = collectionRepository.save(row);
         }
-        return toDto(install, row);
+        return toDto(grant, row);
     }
 
     /**
@@ -243,24 +232,24 @@ public class OutlineCollectionAdminService {
      */
     @Transactional
     public void delete(long workspaceId, String collectionId) {
-        Install install = access.require(workspaceId);
+        Grant grant = access.require(workspaceId);
         Map<String, Object> target = Map.of(
                 "workspaceId",
                 workspaceId,
                 "connectionId",
-                install.connectionId(),
+                grant.connectionId(),
                 "collectionId",
                 new NativeId(collectionId));
         // The registration before the documents: a mirror write that shares it cannot add a row behind the removal.
         var row = collectionRepository
-                .lockForRemoval(workspaceId, install.connectionId(), collectionId)
+                .lockForRemoval(workspaceId, grant.connectionId(), collectionId)
                 .flatMap(collectionRepository::findById)
                 .orElse(null);
         if (row == null) {
             if (journal.confirmIfRecorded(null, PrivacyJournalKind.COLLECTION_ERASED, target)) return;
             throw new EntityNotFoundException("Outline collection", collectionId);
         }
-        long erased = documentErasure.eraseCollection(workspaceId, install.connectionId(), collectionId);
+        long erased = documentErasure.eraseCollection(workspaceId, grant.connectionId(), collectionId);
         collectionRepository.delete(row);
         journal.record(PrivacyJournalKind.COLLECTION_ERASED, target);
         // The erasure revokes only the turns that read the documents (OutlineDocumentsErasedEvent), not the
@@ -271,7 +260,7 @@ public class OutlineCollectionAdminService {
         TransactionCallbacks.afterCommit(() -> log.atInfo()
                 .addKeyValue("event.name", "outline.collection_erased")
                 .addKeyValue(StructuredLogKeys.WORKSPACE_ID, workspaceId)
-                .addKeyValue("connection.id", install.connectionId())
+                .addKeyValue("connection.id", grant.connectionId())
                 .addKeyValue("outline.collection.id", LoggingUtils.sanitizeForLog(collectionId))
                 .log(
                         "outline.audit: collection erase — actor={} removed the collection from the mirror ({} mirrored"
@@ -280,29 +269,28 @@ public class OutlineCollectionAdminService {
                         erased));
     }
 
-    private List<OutlineCollection> registeredRows(Install install) {
-        return collectionRepository.findByWorkspaceIdOrderByCreatedAtAsc(install.workspaceId()).stream()
-                .filter(row -> row.getConnectionId() == install.connectionId())
+    private List<OutlineCollection> registeredRows(Grant grant) {
+        return collectionRepository.findByWorkspaceIdOrderByCreatedAtAsc(grant.workspaceId()).stream()
+                .filter(row -> row.getConnectionId() == grant.connectionId())
                 .toList();
     }
 
-    private OutlineCollection requireRegistered(Install install, String collectionId) {
+    private OutlineCollection requireRegistered(Grant grant, String collectionId) {
         return collectionRepository
                 .findByWorkspaceIdAndConnectionIdAndCollectionId(
-                        install.workspaceId(), install.connectionId(), collectionId)
+                        grant.workspaceId(), grant.connectionId(), collectionId)
                 .orElseThrow(() -> new EntityNotFoundException("Outline collection", collectionId));
     }
 
-    private OutlineCollectionDTO toDto(Install install, OutlineCollection row) {
+    private OutlineCollectionDTO toDto(Grant grant, OutlineCollection row) {
         long liveCount = documentRepository.countByWorkspaceIdAndConnectionIdAndCollectionIdAndDeletedAtIsNull(
-                install.workspaceId(), install.connectionId(), row.getCollectionId());
+                grant.workspaceId(), grant.connectionId(), row.getCollectionId());
         return OutlineCollectionDTO.from(row, liveCount);
     }
 
-    private Map<String, Long> liveCountsByCollection(Install install) {
+    private Map<String, Long> liveCountsByCollection(Grant grant) {
         Map<String, Long> counts = new HashMap<>();
-        for (Object[] rowCount :
-                documentRepository.countLiveByCollection(install.workspaceId(), install.connectionId())) {
+        for (Object[] rowCount : documentRepository.countLiveByCollection(grant.workspaceId(), grant.connectionId())) {
             counts.put((String) rowCount[0], (Long) rowCount[1]);
         }
         return counts;

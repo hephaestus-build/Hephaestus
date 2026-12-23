@@ -31,12 +31,13 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineRateLimitedException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineWebhookSubscriptions;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientModels;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
@@ -59,8 +60,6 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
-import io.github.resilience4j.retry.Retry;
-import io.github.resilience4j.retry.RetryConfig;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -84,7 +83,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.ExchangeFunction;
-import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
 /**
@@ -171,7 +169,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 mock(ApplicationEventPublisher.class)));
         return new OutlineDocumentSyncService(
                 access,
-                outlineApiClient,
+                OutlineClientFixture.content(access, outlineApiClient),
                 documentRepository,
                 collectionRepository,
                 webhookSubscriptions,
@@ -310,10 +308,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 case LIMITED -> answer(HttpStatus.TOO_MANY_REQUESTS, "{}");
             };
         };
-        var client = new OutlineApiClient(
-                Retry.of("outline", RetryConfig.custom().maxAttempts(1).build()),
-                WebClient.builder().exchangeFunction(outline).build(),
-                new OutlineOriginPolicy(Set.of(SERVER_URL)));
+        var client = OutlineClientFixture.client(outline, SERVER_URL);
         when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID))
                 .thenAnswer(call -> client.listDocuments(SERVER_URL, "token", COLLECTION_ID));
         lenient()
@@ -331,6 +326,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     private static Mono<ClientResponse> answer(HttpStatus status, String body) {
         return Mono.just(ClientResponse.create(status)
                 .header("Content-Type", "application/json")
+                .header("Retry-After", "600")
                 .body(body)
                 .build());
     }
@@ -685,7 +681,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                         List.of(meta("doc-1", T2)) // doc-1 changed upstream; doc-2 is simply absent from this listing
                         );
         when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-1"))
-                .thenThrow(new OutlineRateLimitedException(Duration.ofSeconds(30), null));
+                .thenThrow(new ThrottleException(Instant.now().plusSeconds(600)));
 
         service(10).syncWorkspace(REF);
 
@@ -727,7 +723,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     @Test
     void rateLimit_abortsThePassWithoutMarkingComplete() {
         when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID))
-                .thenThrow(new OutlineRateLimitedException(Duration.ofSeconds(30), null));
+                .thenThrow(new ThrottleException(Instant.now().plusSeconds(600)));
 
         service(10).syncWorkspace(REF);
 
@@ -992,6 +988,35 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
 
         verify(documentRepository)
                 .saveAndFlush(argThat(d -> "doc-1".equals(d.getDocumentId()) && "# fresh".equals(d.getBodyMarkdown())));
+    }
+
+    /** Outline allows 25 exports a minute, so a pass over more changed documents meets the limit each time. */
+    @Test
+    void shouldWaitForAShortLimitAndFinishTheCollection() {
+        when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID)).thenReturn(List.of(meta("doc-1", T2)));
+        when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-1"))
+                .thenThrow(new ThrottleException(Instant.now().plusMillis(50)))
+                .thenReturn("# body");
+
+        service(10).syncWorkspace(REF);
+
+        assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
+        verify(outlineApiClient, times(2)).exportDocument(SERVER_URL, "token", "doc-1");
+    }
+
+    /** The inbox waits until the limit ends. A delivery that returned normally would be lost until the next full sync. */
+    @Test
+    void shouldGiveALimitedDeliveryBackToTheInbox() {
+        when(documentRepository.findSnapshotByDocumentId(WORKSPACE, CONNECTION, "doc-1"))
+                .thenReturn(Optional.empty());
+        when(outlineApiClient.getDocumentInfo(SERVER_URL, "token", "doc-1")).thenReturn(Optional.of(meta("doc-1", T2)));
+        var limited = new ThrottleException(Instant.now().plusSeconds(1));
+        when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-1")).thenThrow(limited);
+
+        assertThatThrownBy(() -> service(10).refreshDocument(REF, "documents.update", "doc-1"))
+                .isSameAs(limited);
+
+        verify(outlineApiClient).exportDocument(SERVER_URL, "token", "doc-1");
     }
 
     @Test
@@ -1339,7 +1364,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                         WORKSPACE, MirrorState.ENABLED, SyncStatus.PENDING))
                 .thenReturn(List.of(collection));
         when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID))
-                .thenThrow(new OutlineRateLimitedException(Duration.ofSeconds(30), null));
+                .thenThrow(new ThrottleException(Instant.now().plusSeconds(600)));
 
         service(10).syncPendingCollections(REF, null);
 
@@ -1352,7 +1377,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     @Test
     void syncCollection_rateLimit_abortsWithoutMarkingComplete() {
         when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID))
-                .thenThrow(new OutlineRateLimitedException(Duration.ofSeconds(30), null));
+                .thenThrow(new ThrottleException(Instant.now().plusSeconds(600)));
 
         service(10).syncCollection(REF, COLLECTION_ID);
 

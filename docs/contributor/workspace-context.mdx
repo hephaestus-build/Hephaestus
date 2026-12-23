@@ -254,10 +254,15 @@ CompletableFuture.runAsync(
 
 Routes that do not belong to a specific workspace stay in a plain `@RestController`.
 Examples are the `/workspaces` listing and workspace creation.
+
 `WorkspaceCreationService` creates a workspace that a person asks for.
 It asks the tool through the port `FirstSource` before its transaction opens, and connects the tool in that transaction.
 The start of the server creates the default workspace through the same port.
-A tool that can start a workspace implements this port:
+Connections implements this port once.
+A tool that can start a workspace supplies `FirstSourceRules` and a `TokenCheck`.
+The same `TokenCheck` answers when an admin replaces a token.
+
+The controller has no workspace in its path:
 
 ```java
 @RestController

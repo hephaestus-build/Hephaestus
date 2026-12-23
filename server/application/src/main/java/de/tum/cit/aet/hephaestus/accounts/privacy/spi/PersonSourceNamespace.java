@@ -10,6 +10,9 @@ public record PersonSourceNamespace(String providerType, String serverUrl) {
     /** The one GitHub instance. */
     public static final String GITHUB_DEFAULT_URL = "https://github.com";
 
+    /** The one Slack instance. */
+    public static final String SLACK_URL = "https://slack.com";
+
     public PersonSourceNamespace {
         if (!Set.of("GITHUB", "GITLAB", "SLACK", "OUTLINE").contains(providerType)
                 || IdentityProviderType.valueOf(providerType)
@@ -26,7 +29,7 @@ public record PersonSourceNamespace(String providerType, String serverUrl) {
     public static Optional<PersonSourceNamespace> from(String kind, @Nullable String configuredUrl) {
         String url = switch (kind) {
             case "GITHUB", "GITLAB", "OUTLINE" -> configuredUrl;
-            case "SLACK" -> "https://slack.com";
+            case "SLACK" -> SLACK_URL;
             default -> throw new IllegalArgumentException("Unsupported source provider type");
         };
         return Optional.ofNullable(url).map(value -> new PersonSourceNamespace(kind, value));

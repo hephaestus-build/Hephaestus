@@ -1183,6 +1183,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                         IntegrationKind.SLACK,
                         "slack.T1." + channel + ".message",
                         "slack-" + UUID.randomUUID(),
+                        false,
                         Map.of(),
                         words.getBytes(StandardCharsets.UTF_8))));
         var colleague = persistUser("slack-outbox-colleague");

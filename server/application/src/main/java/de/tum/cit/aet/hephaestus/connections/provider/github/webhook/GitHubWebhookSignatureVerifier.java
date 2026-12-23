@@ -95,9 +95,8 @@ public class GitHubWebhookSignatureVerifier implements WebhookSignatureVerifier 
 
         if (!verified) return new VerificationResult.Invalid("signature-mismatch");
         return new VerificationResult.Verified(
-                payload -> deriver.deriveSubject(payload, request.headers()),
                 () -> deriver.deriveDedupKey(request.body(), request.headers()),
-                deriver::storedHeaders);
+                payload -> deriver.read(payload, request.headers()));
     }
 
     private static @Nullable String headerCaseInsensitive(WebhookRequest request, String name) {

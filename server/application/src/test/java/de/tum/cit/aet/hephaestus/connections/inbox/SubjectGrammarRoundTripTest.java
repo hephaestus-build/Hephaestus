@@ -3,6 +3,9 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Installation;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Subscription;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Work;
 import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubjectParser;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabSubjectKeyDeriver;
@@ -14,25 +17,19 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * For every committed fixture, asserts the publisher-side subject built by the per-kind deriver is matched by the
- * consumer-side filter that {@link EventSubject} subscribes with: {@link EventSubject#buildSubjectPrefix}
- * for GitHub, {@link EventSubject#connectionFilter} for GitLab and
- * {@link EventSubject#subscriptionFilter} for Outline. It catches the drift class that per-side unit tests
- * cannot see in isolation: a deriver that emits a subject no consumer filter matches publishes into the stream, but no
- * consumer receives it.
- *
- * <p>Where owner or repository cannot be extracted (instance-level fallback to {@code ?}), the consumer prefix does
- * not apply; those GitHub fixtures are skipped.
+ * For every committed fixture: the subject that the adapter writes is one that the parser of the same provider reads,
+ * and the sender names what {@code ConnectionLookup} compares. A subject that its parser refuses stays in the inbox,
+ * and an event with another sender reaches nobody. The tests of one side alone see neither.
  */
 class SubjectGrammarRoundTripTest extends BaseUnitTest {
 
@@ -71,145 +68,78 @@ class SubjectGrammarRoundTripTest extends BaseUnitTest {
 
     @ParameterizedTest(name = "GitLab fixture {0}")
     @MethodSource("gitlabFixtures")
-    void gitlabFixtureSubjectMatchesConnectionFilter(Path fixture) throws IOException {
-        JsonNode payload = MAPPER.readTree(Files.readAllBytes(fixture));
-        // Only a connection's own route publishes GitLab deliveries. Whatever path the payload names, the subject
-        // must reach that connection's filter and no other connection's.
-        String publisherSubject = GITLAB.deriveConnectionSubject(7L, payload);
-        assertThat(subjectMatchesFilter(publisherSubject, EventSubject.connectionFilter("gitlab", 7L)))
-                .as(
-                        "publisher %s (%s) should be matched by its connection filter",
-                        fixture.getFileName(), publisherSubject)
-                .isTrue();
-        assertThat(subjectMatchesFilter(publisherSubject, EventSubject.connectionFilter("gitlab", 8L)))
-                .isFalse();
-        assertThat(GITLAB_PARSER.parse(publisherSubject).kind()).isEqualTo(IntegrationKind.GITLAB);
+    void shouldNameTheConnectionInTheSubjectOfEachGitLabFixture(Path fixture) throws IOException {
+        String subject = GITLAB.deriveConnectionSubject(7L, MAPPER.readTree(Files.readAllBytes(fixture)));
+
+        assertThat(subject).startsWith("gitlab.?connection.7.");
+        assertThat(GITLAB_PARSER.parse(subject).kind()).isEqualTo(IntegrationKind.GITLAB);
     }
 
-    /**
-     * event subject/filter token match: {@code *} matches exactly one token, {@code >} matches one or more
-     * trailing tokens, every other token must match literally (the {@code ?} org-scope placeholder is a
-     * literal token here, not a wildcard). This is the delivery predicate a provider inbox consumer applies, so
-     * matching through it — rather than a prefix string compare — is what genuinely proves the derived
-     * subject would be routed by the filter.
-     */
-    private static boolean subjectMatchesFilter(String subject, String filter) {
-        String[] s = subject.split("\\.", -1);
-        String[] f = filter.split("\\.", -1);
-        for (int i = 0; i < f.length; i++) {
-            if (">".equals(f[i])) {
-                return i < s.length; // '>' requires at least one remaining subject token
-            }
-            if (i >= s.length) {
-                return false;
-            }
-            if ("*".equals(f[i])) {
-                continue;
-            }
-            if (!f[i].equals(s[i])) {
-                return false;
-            }
-        }
-        return s.length == f.length;
-    }
-
+    /** The subject replaces the dots of a name, so only the sender carries the name as the monitors have it. */
     @ParameterizedTest(name = "GitHub fixture {0}")
     @MethodSource("githubFixtures")
-    void githubFixtureSubjectMatchesConsumerPrefix(Path fixture) throws IOException {
+    void shouldNameTheRepositoryOrTheAccountOfEachGitHubFixture(Path fixture) throws IOException {
         JsonNode payload = MAPPER.readTree(Files.readAllBytes(fixture));
-        JsonNode repository = payload.path("repository");
-        String owner = repository.path("owner").path("login").asString("");
-        String repo = repository.path("name").asString("");
-        if (owner.isEmpty() || repo.isEmpty()) {
+        String owner = payload.path("repository").path("owner").path("login").asString("");
+        String name = payload.path("repository").path("name").asString("");
+        if (owner.isEmpty() || name.isEmpty()) return;
+        String type = eventTypeFromFilename(fixture);
+
+        var event = GITHUB.read(payload, Map.of("X-GitHub-Event", type));
+
+        assertThat(GITHUB_PARSER.parse(event.subject()).kind()).isEqualTo(IntegrationKind.GITHUB);
+        if (payload.path("installation").path("id").asLong(0) == 0) {
+            assertThat(event.sender()).isNull();
             return;
         }
-        String publisherSubject =
-                GITHUB.deriveSubject(payload, Map.of("X-GitHub-Event", eventTypeFromFilename(fixture)));
-        assertThat(GITHUB_PARSER.parse(publisherSubject).kind()).isEqualTo(IntegrationKind.GITHUB);
-        // Repository-lifecycle events (repository.renamed/.transferred/…) are ORG-scoped for the same
-        // reason as group-tier events: the repo-name token is unstable across a
-        // rename/transfer, so the subject carries the '?' placeholder in the repo slot and must route
-        // via the workspace's organizationFilter (github.<owner>.?.>), not the repo prefix. Bind that
-        // through a real provider inbox token match so a drift in EITHER organizationFilter/buildSubjectPrefix or
-        // the deriver's org-scoping fails here — the freeze-after-rename regression this guards.
-        String[] subjectParts = publisherSubject.split("\\.", -1);
-        if (subjectParts.length >= 3 && "?".equals(subjectParts[2])) {
-            String orgFilter = EventSubject.organizationFilter("github", owner);
-            assertThat(subjectMatchesFilter(publisherSubject, orgFilter))
-                    .as(
-                            "org-tier publisher %s (%s) should be matched by org filter '%s'",
-                            fixture.getFileName(), publisherSubject, orgFilter)
-                    .isTrue();
-            return;
-        }
-        String consumerPrefix = EventSubject.buildSubjectPrefix("github", owner + "/" + repo);
-        assertThat(publisherSubject)
-                .as("publisher %s should start with consumer prefix '%s.'", fixture.getFileName(), consumerPrefix)
-                .startsWith(consumerPrefix + ".");
+        boolean ofTheAccount = "repository".equals(type);
+        assertThat(event.sender())
+                .isInstanceOfSatisfying(
+                        Installation.class,
+                        sender -> assertThat(sender.work()).isEqualTo(new Work(owner, ofTheAccount ? null : name)));
+        assertThat(event.subject())
+                .startsWith("github." + owner.replace('.', '~') + "." + (ofTheAccount ? "?" : name.replace('.', '~')));
     }
 
-    /**
-     * Anchors that the {@code ?}-slot branch above is actually exercised by GitHub fixtures. Without
-     * this, re-tiering {@code repository} events back onto the repository tier (or losing the fixtures)
-     * would make the org-filter assertion vacuous and the guard would pass while the rename freeze
-     * silently returned.
-     */
-    @Test
-    void githubRepositoryLifecycleFixturesAreOrgScoped() throws IOException {
-        for (String name : List.of("repository.renamed.json", "repository.transferred.json")) {
-            Path fixture = GITHUB_DIR.resolve(name);
-            assertThat(Files.exists(fixture)).as("fixture %s must exist", name).isTrue();
-            JsonNode payload = MAPPER.readTree(Files.readAllBytes(fixture));
-            String owner =
-                    payload.path("repository").path("owner").path("login").asString("");
-            String subject = GITHUB.deriveSubject(payload, Map.of("X-GitHub-Event", "repository"));
+    /** After a rename or a transfer no workspace monitors the name in the payload, so the account finds them. */
+    @ParameterizedTest
+    @ValueSource(strings = {"repository.renamed.json", "repository.transferred.json"})
+    void shouldNameOnlyTheAccountWhenARepositoryGetsAnotherName(String name) throws IOException {
+        JsonNode payload = MAPPER.readTree(Files.readAllBytes(GITHUB_DIR.resolve(name)));
+        String owner = payload.path("repository").path("owner").path("login").asString("");
 
-            assertThat(subject).isEqualTo("github." + owner + ".?.repository");
-            assertThat(subjectMatchesFilter(subject, EventSubject.organizationFilter("github", owner)))
-                    .as("%s must be routed by the workspace org filter, not a (stale) repo filter", name)
-                    .isTrue();
-            // The repo filter built from the OLD name cannot match — which is why only the org tier heals a
-            // rename in real time.
-            assertThat(subjectMatchesFilter(subject, EventSubject.repositoryFilter("github", owner + "/anything")))
-                    .isFalse();
-        }
+        var event = GITHUB.read(payload, Map.of("X-GitHub-Event", "repository"));
+
+        assertThat(owner).isNotEmpty();
+        assertThat(event.subject()).isEqualTo("github." + owner + ".?.repository");
+        assertThat(event.sender())
+                .isInstanceOfSatisfying(
+                        Installation.class, sender -> assertThat(sender.work()).isEqualTo(new Work(owner, null)));
     }
 
     @ParameterizedTest(name = "Outline fixture {0}")
     @MethodSource("outlineFixtures")
-    void outlineFixtureSubjectMatchesConsumerPrefix(Path fixture) throws IOException {
+    void shouldNameTheSubscriptionOfEachOutlineFixture(Path fixture) throws IOException {
         JsonNode payload = MAPPER.readTree(Files.readAllBytes(fixture));
-        String subscriptionId = payload.path("webhookSubscriptionId").asString("");
-        if (subscriptionId.isEmpty()) {
-            return;
-        }
-        String publisherSubject = OUTLINE.deriveSubject(payload);
-        assertThat(OUTLINE_PARSER.parse(publisherSubject).kind()).isEqualTo(IntegrationKind.OUTLINE);
-        String consumerPrefix = consumerSubscriptionPrefix(subscriptionId);
-        assertThat(publisherSubject)
-                .as("publisher %s should start with consumer prefix '%s'", fixture.getFileName(), consumerPrefix)
-                .startsWith(consumerPrefix);
+        String subscription = payload.path("webhookSubscriptionId").asString("");
+        if (subscription.isEmpty()) return;
+
+        var event = OUTLINE.read(payload, "key/route");
+
+        assertThat(OUTLINE_PARSER.parse(event.subject()).kind()).isEqualTo(IntegrationKind.OUTLINE);
+        assertThat(event.subject()).startsWith("outline." + subscription + ".");
+        assertThat(event.sender()).isEqualTo(new Subscription(subscription, "key/route"));
     }
 
-    /**
-     * Explicit mixed-case guard for the Outline subscription id. Outline sends lowercase UUIDs today, so no
-     * fixture carries uppercase, but the producer must pass the id through byte-for-byte to match the
-     * consumer's subscription filter. If the deriver ever case-folds the id while the consumer (fed the
-     * case-preserved stored id) does not, this fails — the exact producer↔consumer drift this suite guards.
-     */
+    /** The connection holds the ID as Outline gave it, also when it has upper case. */
     @Test
-    void outlineMixedCaseSubscriptionRoundTrips() throws IOException {
-        String subscriptionId = "Sub-ABC-123";
-        JsonNode payload = MAPPER.readTree(
-                "{\"webhookSubscriptionId\":\"" + subscriptionId + "\",\"event\":\"documents.update\"}");
-        String publisherSubject = OUTLINE.deriveSubject(payload);
-        assertThat(publisherSubject).startsWith(consumerSubscriptionPrefix(subscriptionId));
-    }
+    void shouldKeepTheCaseOfAnOutlineSubscription() throws IOException {
+        var event = OUTLINE.read(
+                MAPPER.readTree("{\"webhookSubscriptionId\":\"Sub-ABC-123\",\"event\":\"documents.update\"}"),
+                "key/route");
 
-    /** The consumer's {@code outline.<sub>.>} filter with its trailing wildcard stripped to a prefix. */
-    private static String consumerSubscriptionPrefix(String subscriptionId) {
-        String filter = EventSubject.subscriptionFilter("outline", subscriptionId);
-        return filter.substring(0, filter.length() - 1); // drop the trailing '>'
+        assertThat(event.subject()).isEqualTo("outline.Sub-ABC-123.documents~update");
+        assertThat(event.sender()).isEqualTo(new Subscription("Sub-ABC-123", "key/route"));
     }
 
     private static String eventTypeFromFilename(Path fixture) {

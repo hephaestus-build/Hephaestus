@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.outline.connection;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookClient;
@@ -44,6 +45,8 @@ public class OutlineResourceAdapter implements ProviderResourceAdapter {
             return remove(client, resource, bearer, beforeDispatch);
         } catch (OutlineApiException failure) {
             return refusesCredential(failure) ? Removal.NEEDS_AUTHORIZATION : Removal.AWAITING_CONFIRMATION;
+        } catch (ThrottleException limited) {
+            return Removal.AWAITING_CONFIRMATION;
         }
     }
 
@@ -83,6 +86,8 @@ public class OutlineResourceAdapter implements ProviderResourceAdapter {
             return new Discovery.Found(created(client, registration, bearer));
         } catch (OutlineApiException failure) {
             return refusesCredential(failure) ? new Discovery.NotAuthorized() : new Discovery.Unconfirmed();
+        } catch (ThrottleException limited) {
+            return new Discovery.Unconfirmed();
         }
     }
 

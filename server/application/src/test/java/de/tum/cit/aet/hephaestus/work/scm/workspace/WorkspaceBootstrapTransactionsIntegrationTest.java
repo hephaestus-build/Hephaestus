@@ -365,7 +365,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                 copies,
                 context.getBean(WorkspaceMemberships.class),
                 context.getBean(MembershipService.class),
-                List.of(new UnaskedSource(IntegrationKind.GITHUB, "https://github.com", connect, () -> {})),
+                new UnaskedSource(IntegrationKind.GITHUB, "https://github.com", connect, () -> {}),
                 context.getBean(SourceConnections.class),
                 mock(ScmServerEndpointPolicy.class),
                 github,
@@ -413,7 +413,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                 copies,
                 context.getBean(WorkspaceMemberships.class),
                 context.getBean(MembershipService.class),
-                List.of(new UnaskedSource(IntegrationKind.GITLAB, origin, connector, calls::incrementAndGet)),
+                new UnaskedSource(IntegrationKind.GITLAB, origin, connector, calls::incrementAndGet),
                 context.getBean(SourceConnections.class),
                 endpoints,
                 context.getBean(WebClient.Builder.class),
@@ -427,12 +427,12 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
             IntegrationKind kind, String serverUrl, ConnectionProvisioning connect, Runnable onConfirm)
             implements FirstSource {
         @Override
-        public boolean findsAccountById() {
+        public boolean findsAccountById(IntegrationKind tool) {
             return false;
         }
 
         @Override
-        public void requireLinkedPerson(@Nullable String serverUrl) {
+        public void requireLinkedPerson(IntegrationKind tool, @Nullable String serverUrl) {
             throw new AssertionError("The start of the server has no signed-in person");
         }
 
@@ -440,23 +440,18 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
         public Confirmed confirm(Request request) {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive())
                     .isFalse();
+            assertThat(request.tool()).isEqualTo(kind);
             onConfirm.run();
-            return new Confirmed(serverUrl, request.account(), 42L, AccountType.ORG, null, List.of());
-        }
-
-        @Override
-        public void attach(long workspaceId, Confirmed source, String token) {
-            String correlation = "start-" + workspaceId;
-            if (kind == IntegrationKind.GITHUB) {
-                connect.withToken(workspaceId, new GitHubPatConfig(null), source.account(), token, correlation);
-            } else {
-                connect.withToken(
-                        workspaceId,
-                        new GitLabConfig(serverUrl, source.accountId(), null),
-                        source.account(),
-                        token,
-                        correlation);
-            }
+            var config =
+                    kind == IntegrationKind.GITHUB ? new GitHubPatConfig(null) : new GitLabConfig(serverUrl, 42L, null);
+            return new Confirmed(
+                    serverUrl,
+                    request.account(),
+                    AccountType.ORG,
+                    null,
+                    List.of(),
+                    workspaceId -> connect.withToken(
+                            workspaceId, config, request.account(), request.token(), "start-" + workspaceId));
         }
     }
 }

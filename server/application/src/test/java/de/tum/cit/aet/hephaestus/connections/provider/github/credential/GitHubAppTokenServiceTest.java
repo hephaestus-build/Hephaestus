@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubProperties;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailure;
+import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PinnedParks;
 import java.io.UncheckedIOException;
@@ -24,10 +25,14 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import mockwebserver3.MockResponse;
+import mockwebserver3.MockWebServer;
+import mockwebserver3.SocketEffect;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -146,6 +151,29 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
         limited.set(false);
         assertThatThrownBy(() -> tokens.installationToken(11)).isInstanceOf(InstallationSuspendedException.class);
         assertThat(tokens.isInstallationMarkedSuspended(11)).isTrue();
+    }
+
+    /** Such an answer has the status of a success, so it says nothing about the access of the workspace. */
+    @Test
+    void shouldFailAsAnOutageWhenTheAnswerWithTheTokenBreaksOff() throws Exception {
+        try (var github = new MockWebServer()) {
+            github.start();
+            github.enqueue(new MockResponse.Builder()
+                    .code(201)
+                    .setHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                    .body("{\"token\":\"" + "a".repeat(100_000) + "\"}")
+                    .onResponseBody(new SocketEffect.CloseSocket())
+                    .build());
+            var tokens = service(WebClient.builder()
+                    .filter((request, next) -> next.exchange(ClientRequest.from(request)
+                            .url(github.url("/token").uri())
+                            .build())));
+
+            assertThatThrownBy(() -> tokens.installationToken(11))
+                    .isInstanceOf(UncheckedIOException.class)
+                    .satisfies(failure ->
+                            assertThat(TransientFailures.isTransient(failure)).isTrue());
+        }
     }
 
     @Test

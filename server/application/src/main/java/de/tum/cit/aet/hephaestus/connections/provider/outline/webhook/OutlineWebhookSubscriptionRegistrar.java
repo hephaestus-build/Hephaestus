@@ -6,11 +6,14 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookQueries;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineWebhookSubscriptions;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineKeys;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineWebhookSubscription;
 import de.tum.cit.aet.hephaestus.platform.egress.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
@@ -54,10 +57,11 @@ public class OutlineWebhookSubscriptionRegistrar implements OutlineWebhookSubscr
     /** Subscription display name in the owner's Outline settings. */
     private static final String SUBSCRIPTION_NAME = "Hephaestus documentation sync";
 
-    /** Invalid request, unknown key, missing permission, unknown resource and rate limit. */
-    private static final Set<Integer> REFUSALS = Set.of(400, 401, 403, 404, 429);
+    /** Invalid request, unknown key, missing permission and unknown resource. A limit has its own exception. */
+    private static final Set<Integer> REFUSALS = Set.of(400, 401, 403, 404);
 
     private final OutlineAccess access;
+    private final OutlineKeys keys;
     private final StoredOutlineWebhookSubscriptions webhookSubscriptions;
     private final OutlineWebhookClient outlineApiClient;
     private final OutlineWebhookSigningSecret secret;
@@ -77,6 +81,7 @@ public class OutlineWebhookSubscriptionRegistrar implements OutlineWebhookSubscr
 
     public OutlineWebhookSubscriptionRegistrar(
             OutlineAccess access,
+            OutlineKeys keys,
             StoredOutlineWebhookSubscriptions webhookSubscriptions,
             OutlineWebhookClient outlineApiClient,
             OutlineWebhookSigningSecret secret,
@@ -87,6 +92,7 @@ public class OutlineWebhookSubscriptionRegistrar implements OutlineWebhookSubscr
             ConnectionProblemRecorder recorder,
             ClusterLock locks) {
         this.access = access;
+        this.keys = keys;
         this.webhookSubscriptions = webhookSubscriptions;
         this.outlineApiClient = outlineApiClient;
         this.secret = secret;
@@ -177,12 +183,12 @@ public class OutlineWebhookSubscriptionRegistrar implements OutlineWebhookSubscr
         if (!secret.isConfigured()) {
             return;
         }
-        var install = access.findActive(workspaceId).orElse(null);
-        String token = install == null ? null : install.token().orElse(null);
-        if (install == null || token == null) {
+        Grant grant = access.findActive(workspaceId).orElse(null);
+        String token =
+                grant == null ? null : keys.keyOf(grant).map(BearerToken::token).orElse(null);
+        if (grant == null || token == null) {
             return;
         }
-        Grant grant = install.grant();
         WebhookSet stored = webhookSubscriptions.find(grant).orElse(null);
         if (stored == null) {
             return;
@@ -315,6 +321,7 @@ public class OutlineWebhookSubscriptionRegistrar implements OutlineWebhookSubscr
      */
     private static boolean createdNothing(RuntimeException failure) {
         return failure instanceof OutlineAccess.ChangedException
+                || failure instanceof ProviderReply.ThrottleException
                 || (failure instanceof OutlineApiException
                         && failure.getCause() instanceof WebClientResponseException answer
                         && REFUSALS.contains(answer.getStatusCode().value()));

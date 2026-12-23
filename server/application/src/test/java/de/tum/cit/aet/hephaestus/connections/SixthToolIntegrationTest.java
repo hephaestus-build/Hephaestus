@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Caus
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemAction;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries.ConnectionView;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRequestType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
@@ -23,14 +22,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSummaryDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.CreateConnectionRequest;
 import de.tum.cit.aet.hephaestus.connections.connection.CreateConnectionResultDTO;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryRoute;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.SubjectParser;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
@@ -39,7 +36,9 @@ import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.ProviderStep;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
-import de.tum.cit.aet.hephaestus.connections.provider.ReplacementCredentialCheck;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Team;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookController;
@@ -52,7 +51,6 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.IntegrationDispatchScope;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope.Admitted;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -66,6 +64,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -136,6 +135,12 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
         received.answers().clear();
     }
 
+    /** The database is shared, and a server without this tool cannot read the settings of a connection of it. */
+    @AfterEach
+    void removeTheConnectionsOfTheTool() {
+        databaseTestUtils.cleanDatabase();
+    }
+
     @Test
     void shouldStoreAndHandleOneEventOfTheNewToolForItsWorkspaceOnly() throws Exception {
         var connected = connection(connect(workspace("sixth-a"), "team-a"));
@@ -184,7 +189,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .uri("/workspaces/{slug}/connections/{id}/token", workspace.getWorkspaceSlug(), connected.id())
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("token", "replacement"))
+                .bodyValue(Map.of("token", "team-a"))
                 .exchange()
                 .expectStatus()
                 .isNoContent()
@@ -384,10 +389,8 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
                 @Override
                 public ConnectInitiation initiate(InitiateRequest request) {
-                    String token = Objects.requireNonNull(request.token());
-                    return new ConnectInitiation.Install(
-                            new BearerToken(token, null),
-                            new TestTool.Settings(token.substring(TOKEN_PREFIX.length())));
+                    return new ConnectInitiation.CheckToken(new TokenCheck.Question(
+                            TestTool.SERVER, Objects.requireNonNull(request.token()), null, List.of()));
                 }
 
                 @Override
@@ -398,19 +401,22 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
 
         @Bean
-        ReplacementCredentialCheck sixthReplacement() {
-            return new ReplacementCredentialCheck() {
+        TokenCheck sixthTokenCheck() {
+            return new TokenCheck() {
                 @Override
                 public IntegrationKind kind() {
                     return TOOL;
                 }
 
                 @Override
-                public void requireAccess(
-                        WorkspaceConnectionRef connection,
-                        @Nullable String serverUrl,
-                        @Nullable Long groupId,
-                        String token) {}
+                public TokenCheck.Answer check(Question question) {
+                    String team = question.token().startsWith(TOKEN_PREFIX)
+                            ? question.token().substring(TOKEN_PREFIX.length())
+                            : question.token();
+                    return question.accountId() == null || question.accountId().equals(team)
+                            ? new TokenCheck.Answer.Confirmed(new TestTool.Settings(team))
+                            : new TokenCheck.Answer.Refused("This token belongs to another team.");
+                }
             };
         }
 
@@ -486,10 +492,11 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
                             .anyMatch(header ->
                                     header.getKey().equalsIgnoreCase("X-Sixth") && "signed".equals(header.getValue()));
                     if (!signed) return new VerificationResult.MissingSignature();
-                    return new VerificationResult.Verified(
-                            payload -> "figma." + payload.path("team").asString() + ".changed",
-                            () -> "sixth-1",
-                            payload -> Map.of());
+                    return new VerificationResult.Verified(() -> "sixth-1", payload -> {
+                        String team = payload.path("team").asString();
+                        return new VerifiedEvent(
+                                "figma." + team + ".changed", new Team(TestTool.SERVER, team), false, Map.of());
+                    });
                 }
             };
         }
@@ -505,32 +512,6 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 @Override
                 public EventTypeKey parse(String fullSubject) {
                     return new EventTypeKey(TOOL, fullSubject.substring(fullSubject.lastIndexOf('.') + 1));
-                }
-            };
-        }
-
-        @Bean
-        DeliveryRoute sixthRoute() {
-            return new DeliveryRoute() {
-                @Override
-                public IntegrationKind kind() {
-                    return TOOL;
-                }
-
-                @Override
-                public String serverUrl(ConnectionConfig config) {
-                    return TestTool.SERVER;
-                }
-
-                @Override
-                public Set<String> filters(ConnectionView connection, Admitted workspace) {
-                    return Set.of("figma." + connection.providerAccountId() + ".>");
-                }
-
-                @Override
-                public boolean matches(
-                        ConnectionConfig config, WorkspaceConnectionRef connection, Map<String, String> headers) {
-                    return true;
                 }
             };
         }

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -13,7 +12,6 @@ import de.tum.cit.aet.hephaestus.workspaces.dto.GitLabTokenValidationResponseDTO
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -26,17 +24,14 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.web.ErrorResponseException;
-import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
-import reactor.core.publisher.Flux;
-import reactor.core.publisher.Mono;
 
 /**
  * Pre-creation validation service for GitLab workspace setup.
  *
- * <p>Validates PATs, lists accessible groups and a group's projects, and verifies the projects a new
- * workspace selected, <b>before</b> a workspace entity exists. Every request goes to the default
+ * <p>Validates PATs and lists accessible groups and a group's projects, <b>before</b> a workspace entity exists.
+ * {@link GitLabTokenCheck} confirms what the person then chose. Every request goes to the default
  * instance with the PAT from the request body. This service is always available (not gated by {@code hephaestus.integration.gitlab.enabled})
  * because it serves the workspace creation wizard, not sync operations.
  *
@@ -44,29 +39,21 @@ import reactor.core.publisher.Mono;
  */
 @Service
 @WorkspaceAgnostic("Checks a GitLab token against GitLab before a workspace exists, and reads no workspace data")
-public class GitLabTokenValidationService implements SelectedRepositoryVerifier {
+public class GitLabTokenValidationService {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabTokenValidationService.class);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(10);
-    private static final int VERIFY_CONCURRENCY = 4;
     private static final int ITEMS_PER_PAGE = 100;
     static final String NEXT_PAGE_HEADER = "X-Next-Page";
     private static final String AUTH_LOST =
             "GitLab does not accept this token. Check that you copied all of it and that it has not expired, then try again.";
-    private static final String FORBIDDEN =
+    static final String FORBIDDEN =
             "This token does not have enough rights in GitLab. Create a token with the api scope, then try again.";
     private static final String TOKEN_UNCHECKED = "GitLab did not answer the token check. Try again in a moment.";
     private static final String GROUPS_UNAVAILABLE =
             "GitLab did not return the groups for this token. Try again in a moment.";
-    private static final String GROUP_UNVERIFIED =
-            "We could not verify the GitLab group. Check that it exists and that the token can read it.";
-    private static final String GROUP_UNCONFIRMED = "GitLab did not confirm the group. Try again in a moment.";
-    private static final String SELECTION_UNVERIFIED =
-            "GitLab did not confirm the selected projects. Try again in a moment.";
     private static final String PROJECTS_UNAVAILABLE =
             "GitLab did not return the projects of this group. Try again in a moment.";
-    /** Group verification needs no project bodies; project discovery uses its paginated endpoint below. */
-    static final String GROUP_IDENTITY_PATH = "/api/v4/groups/{groupPath}?with_projects=false";
 
     private static final Listing<GitLabGroupListItem> GROUPS = new Listing<>(
             "/api/v4/groups?min_access_level=10&order_by=name&sort=asc",
@@ -249,123 +236,6 @@ public class GitLabTokenValidationService implements SelectedRepositoryVerifier 
         return new ResponseStatusException(HttpStatus.BAD_REQUEST, "The cursor is not valid.", cause);
     }
 
-    @Override
-    public Account account(String token, @Nullable String serverUrl, String accountLogin) {
-        Account group = readGroup(token, serverUrl, accountLogin);
-        if (!accountLogin.equalsIgnoreCase(group.login())) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, GROUP_UNVERIFIED);
-        }
-        return group;
-    }
-
-    @Override
-    public Account account(String token, @Nullable String serverUrl, long accountId) {
-        Account group = readGroup(token, serverUrl, accountId);
-        if (group.id() != accountId) throw unavailable(GROUP_UNCONFIRMED, null);
-        return group;
-    }
-
-    /** @param idOrPath GitLab takes the ID and the full path of a group in the same place */
-    private Account readGroup(String token, @Nullable String serverUrl, Object idOrPath) {
-        String resolvedUrl = instance.require(serverUrl);
-        @Nullable GitLabGroupResponse group;
-        try {
-            group = endpoints
-                    .clientFor(resolvedUrl)
-                    .get()
-                    .uri(resolvedUrl + GROUP_IDENTITY_PATH, idOrPath)
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                    .retrieve()
-                    .bodyToMono(GitLabGroupResponse.class)
-                    .block(REQUEST_TIMEOUT);
-        } catch (RuntimeException e) {
-            throw refusal(e, GROUP_UNCONFIRMED, GROUP_UNVERIFIED);
-        }
-        if (group == null
-                || group.id() == null
-                || group.id() <= 0
-                || group.fullPath() == null
-                || group.fullPath().isBlank()) {
-            throw unavailable(GROUP_UNCONFIRMED, null);
-        }
-        return new Account(group.id(), group.fullPath());
-    }
-
-    /**
-     * Reads each selected project with the PAT at the default instance and keeps GitLab's identity for it. The whole
-     * check, all projects together, is bounded by one request timeout.
-     */
-    @Override
-    public List<SelectedRepository> verify(
-            String token, @Nullable String serverUrl, String accountLogin, Collection<Long> nativeIds) {
-        String resolvedUrl = instance.require(serverUrl);
-        String group = accountLogin.trim();
-        WebClient client = endpoints.clientFor(resolvedUrl);
-        try {
-            List<SelectedRepository> verified = Flux.fromIterable(nativeIds)
-                    .flatMapSequential(
-                            nativeId -> client.get()
-                                    .uri(resolvedUrl + "/api/v4/projects/{id}", Map.of("id", nativeId))
-                                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                                    .retrieve()
-                                    .bodyToMono(GitLabProjectItem.class)
-                                    .onErrorMap(
-                                            WebClientResponseException.class,
-                                            e -> refusal(
-                                                    e,
-                                                    SELECTION_UNVERIFIED,
-                                                    "Project " + nativeId
-                                                            + " was not found, or this token cannot read it."))
-                                    .switchIfEmpty(Mono.error(() -> misreported(nativeId)))
-                                    .map(project -> identity(nativeId, project, group)),
-                            VERIFY_CONCURRENCY)
-                    .collectList()
-                    .block(REQUEST_TIMEOUT);
-            if (verified == null || verified.size() != nativeIds.size()) throw selectionUnverifiable();
-            return verified;
-        } catch (ErrorResponseException e) {
-            throw e;
-        } catch (RuntimeException e) {
-            log.warn(
-                    "Failed to verify selected GitLab projects: serverUrl={}, error={}",
-                    resolvedUrl,
-                    e.getClass().getSimpleName());
-            throw selectionUnverifiable(e);
-        }
-    }
-
-    @Override
-    public IntegrationKind kind() {
-        return IntegrationKind.GITLAB;
-    }
-
-    private static SelectedRepository identity(long nativeId, GitLabProjectItem project, String group) {
-        Long reportedId = project.id();
-        String fullPath = project.pathWithNamespace();
-        if (reportedId == null || reportedId != nativeId || fullPath == null || fullPath.isBlank()) {
-            throw misreported(nativeId);
-        }
-        // The project's own namespace, never a group it is only shared into.
-        if (!isInside(group, fullPath)) {
-            throw new ResponseStatusException(
-                    HttpStatus.UNPROCESSABLE_CONTENT, "Project " + nativeId + " is not in group " + group + ".");
-        }
-        return new SelectedRepository(nativeId, fullPath);
-    }
-
-    private static ResponseStatusException misreported(long nativeId) {
-        log.warn("GitLab misreported a selected project: projectId={}", nativeId);
-        return selectionUnverifiable();
-    }
-
-    private static ResponseStatusException selectionUnverifiable() {
-        return selectionUnverifiable(null);
-    }
-
-    private static ResponseStatusException selectionUnverifiable(@Nullable Throwable cause) {
-        return unavailable(SELECTION_UNVERIFIED, cause);
-    }
-
     private static ResponseStatusException unavailable(String sentence, @Nullable Throwable cause) {
         return new ResponseStatusException(HttpStatus.BAD_GATEWAY, sentence, cause);
     }
@@ -391,7 +261,7 @@ public class GitLabTokenValidationService implements SelectedRepositoryVerifier 
                 new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, FORBIDDEN, failure);
             case ProviderReply.NotFound _
             when notFound != null -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, notFound, failure);
-            case ProviderReply.Throttled(Instant until) -> throttled(Duration.between(now, until), failure);
+            case ProviderReply.Throttled limit -> throttled(limit, now, failure);
             default -> {
                 log.warn(
                         "GitLab gave no usable answer to a setup request: reply={}, cause={}",
@@ -402,26 +272,17 @@ public class GitLabTokenValidationService implements SelectedRepositoryVerifier 
         };
     }
 
-    private static ErrorResponseException throttled(Duration wait, RuntimeException failure) {
-        long seconds = wait.toSeconds() + (wait.toNanosPart() > 0 ? 1 : 0);
+    private static ErrorResponseException throttled(
+            ProviderReply.Throttled limit, Instant now, RuntimeException failure) {
         // Not a ResponseStatusException: its headers are read-only.
         var refused = new ErrorResponseException(HttpStatus.SERVICE_UNAVAILABLE, failure);
-        refused.setDetail("GitLab limits requests at the moment. Try again " + waitInWords(seconds) + ".");
-        refused.getHeaders().set(HttpHeaders.RETRY_AFTER, Long.toString(seconds));
+        refused.setDetail("GitLab limits requests at the moment. Try again " + limit.waitInWords(now) + ".");
+        refused.getHeaders().set(HttpHeaders.RETRY_AFTER, Long.toString(limit.waitSeconds(now)));
         return refused;
     }
 
-    /** Rounded up, so nobody comes back too early. */
-    private static String waitInWords(long seconds) {
-        long minutes = Math.ceilDiv(seconds, 60);
-        if (minutes == 1) return "in 1 minute";
-        if (minutes <= 60) return "in " + minutes + " minutes";
-        long hours = Math.ceilDiv(minutes, 60);
-        return hours <= 24 ? "in " + hours + " hours" : "later";
-    }
-
     /** Whether {@code path} lies strictly below {@code group}. GitLab paths compare case-insensitively. */
-    private static boolean isInside(String group, String path) {
+    static boolean isInside(String group, String path) {
         return path.toLowerCase(Locale.ROOT).startsWith(group.toLowerCase(Locale.ROOT) + "/");
     }
 

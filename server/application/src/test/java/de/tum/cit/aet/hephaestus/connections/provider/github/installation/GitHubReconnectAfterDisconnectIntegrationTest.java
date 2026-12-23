@@ -646,7 +646,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
                 """.formatted(installation, account.type(), account.id(), account.login(), account.type())
                 .getBytes(StandardCharsets.UTF_8);
         inbox.store(List.of(new EventIntake.Arrival(
-                null, IntegrationKind.GITHUB, "github.?.?.installation", delivery, Map.of(), payload)));
+                null, IntegrationKind.GITHUB, "github.?.?.installation", delivery, false, Map.of(), payload)));
         return delivery;
     }
 

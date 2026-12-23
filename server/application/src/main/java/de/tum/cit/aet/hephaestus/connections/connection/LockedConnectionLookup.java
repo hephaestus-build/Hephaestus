@@ -1,0 +1,237 @@
+package de.tum.cit.aet.hephaestus.connections.connection;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Installation;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Sender;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Subscription;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Team;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Webhook;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Work;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope.Admitted;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.TreeMap;
+import java.util.stream.Stream;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Finds the connections that the sender of an event names, locks them, and compares them with the sender again. A
+ * workspace outside the instance's scope filter receives nothing, and a paused one receives only an event that ends our
+ * access.
+ *
+ * <p>The candidates are read before the locks, also those that are not active, so that each refusal has a reason.
+ */
+@Component
+@RequiredArgsConstructor
+class LockedConnectionLookup implements ConnectionLookup {
+
+    private final WorkspaceEventScope workspaces;
+    private final ConnectionQueries queries;
+    private final ConnectionRepository connections;
+    private final ConnectionWebhooks webhooks;
+    private final List<ConnectableTool> tools;
+
+    @PersistenceContext
+    private @Nullable EntityManager entityManager;
+
+    /** A connection, in any state, that may receive the event. */
+    private record Candidate(long workspaceId, long connectionId) {}
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Recipients recipients(IntegrationKind kind, VerifiedEvent event) {
+        if (tools.stream().noneMatch(tool -> tool.kind() == kind && tool.turnedOn())) return refused("no-subscription");
+        return switch (event.sender()) {
+            case null -> refused("work-event-without-source");
+            case Installation installation
+            when installation.work() == null -> new Recipients.Installation(installation.serverUrl());
+            case Sender sender -> compared(kind, sender, event.endsAccess());
+        };
+    }
+
+    private Recipients compared(IntegrationKind kind, Sender sender, boolean endsAccess) {
+        var refusals = new ArrayList<String>();
+        var candidates = candidates(kind, sender).stream()
+                .filter(candidate -> admitted(candidate.workspaceId(), endsAccess))
+                .sorted(Comparator.comparingLong(Candidate::workspaceId).thenComparingLong(Candidate::connectionId))
+                .toList();
+        if (candidates.isEmpty()) refusals.add("no-subscription");
+        // An installation can send an event for other connections only while its own connection is active.
+        var senders = sender instanceof Installation installation
+                ? withProviderAccount(kind, installation.id())
+                : List.<Candidate>of();
+        var locked = lock(Stream.concat(candidates.stream(), senders.stream()));
+        if (sender instanceof Installation installation
+                && senders.stream()
+                        .map(source -> locked.get(source.connectionId()))
+                        .noneMatch(source -> source != null
+                                && active(source, kind)
+                                && isInstallation(source.getConfig(), installation))) {
+            refusals.add("connection-not-active");
+            return new Recipients.Connections(List.of(), refusals);
+        }
+        var active = new ArrayList<ActiveConnection>();
+        for (var candidate : candidates) {
+            Connection connection = locked.get(candidate.connectionId());
+            if (connection == null) {
+                refusals.add("connection-missing");
+            } else if (!active(connection, kind)) {
+                refusals.add("connection-not-active");
+            } else if (!matches(connection, sender)) {
+                refusals.add("connection-route-mismatch");
+            } else {
+                active.add(new ActiveConnection(
+                        candidate.workspaceId(),
+                        candidate.connectionId(),
+                        serverUrl(connection, sender),
+                        connection.getLifecycleGeneration()));
+            }
+        }
+        return new Recipients.Connections(active, refusals);
+    }
+
+    private static Recipients refused(String reason) {
+        return new Recipients.Connections(List.of(), List.of(reason));
+    }
+
+    private List<Candidate> candidates(IntegrationKind kind, Sender sender) {
+        return switch (sender) {
+            case Webhook webhook -> List.of(new Candidate(webhook.workspaceId(), webhook.connectionId()));
+            case Subscription subscription ->
+                webhooks.holders(WebhookSet.Target.SUBSCRIPTION, subscription.nativeId()).stream()
+                        .filter(holder -> subscription.route().equals(holder.route()))
+                        .map(holder -> new Candidate(holder.workspaceId(), holder.connectionId()))
+                        .toList();
+            case Team team -> withProviderAccount(kind, team.id());
+            case Installation installation -> reading(kind, Objects.requireNonNull(installation.work()));
+        };
+    }
+
+    /** The connections of the workspaces that monitor the repository, or that belong to the account. */
+    private List<Candidate> reading(IntegrationKind kind, Work work) {
+        String repository = work.repository() == null ? null : work.owner() + "/" + work.repository();
+        var named = repository == null ? workspaces.ofAccount(work.owner()) : workspaces.monitoring(repository);
+        return named.stream()
+                .distinct()
+                .filter(workspaceId -> repository == null
+                        ? workspaces
+                                .admitted(workspaceId)
+                                .map(Admitted::accountLogin)
+                                .filter(work.owner()::equals)
+                                .isPresent()
+                        : workspaces.monitoredRepositories(workspaceId).contains(repository))
+                .flatMap(workspaceId -> queries.findByWorkspaceId(workspaceId).stream()
+                        .filter(connection -> connection.kind() == kind)
+                        .map(connection -> new Candidate(workspaceId, connection.id())))
+                .toList();
+    }
+
+    private List<Candidate> withProviderAccount(IntegrationKind kind, String providerAccountId) {
+        return connections
+                .findAllByKindAndProviderAccountIdAndStateIn(
+                        kind, providerAccountId, Arrays.asList(ConnectionState.values()))
+                .stream()
+                .map(connection ->
+                        new Candidate(connection.getWorkspaceId(), Objects.requireNonNull(connection.getId())))
+                .toList();
+    }
+
+    private boolean admitted(long workspaceId, boolean endsAccess) {
+        return (endsAccess ? workspaces.admittedForRemoval(workspaceId) : workspaces.admitted(workspaceId)).isPresent();
+    }
+
+    /** The connections that still exist, by id. The order of the ids is one order for all workspaces. */
+    private Map<Long, Connection> lock(Stream<Candidate> candidates) {
+        var ordered = new TreeMap<Long, Long>();
+        candidates.forEach(candidate -> ordered.put(candidate.connectionId(), candidate.workspaceId()));
+        var locked = new TreeMap<Long, Connection>();
+        ordered.forEach((id, workspaceId) -> connections
+                .findAndLockLifecycleConnection(id, workspaceId)
+                .flatMap(held -> connections.findByIdAndWorkspaceId(held, workspaceId))
+                .ifPresent(connection -> {
+                    // The selection may have loaded this entity before a concurrent disconnect committed.
+                    Objects.requireNonNull(entityManager).refresh(connection);
+                    locked.put(id, connection);
+                }));
+        return locked;
+    }
+
+    private static boolean active(Connection connection, IntegrationKind kind) {
+        return connection.getKind() == kind && connection.getState() == ConnectionState.ACTIVE;
+    }
+
+    /** Whether the locked connection is the one that the sender names, and still holds the webhook that sent the event. */
+    private boolean matches(Connection connection, Sender sender) {
+        long workspaceId = connection.getWorkspaceId();
+        long id = Objects.requireNonNull(connection.getId());
+        ConnectionConfig config = connection.getConfig();
+        return switch (sender) {
+            case Webhook webhook ->
+                isOn(connection, webhook.serverUrl())
+                        && Objects.equals(config.connectedGroupId(), webhook.groupId())
+                        && webhooks.admits(
+                                workspaceId, id, webhook.registration(), webhook.hook(), webhook.projectId());
+            case Subscription subscription ->
+                subscription.route().equals(webhooks.find(workspaceId, id).route());
+            case Team team -> team.id().equals(connection.getProviderAccountId());
+            case Installation installation ->
+                isOn(connection, installation.serverUrl())
+                        && (isInstallation(config, installation) || readsWithAToken(config));
+        };
+    }
+
+    private static boolean isOn(Connection connection, String serverUrl) {
+        return connection
+                .getConfig()
+                .sourceOrigin(connection.getKind())
+                .filter(serverUrl::equals)
+                .isPresent();
+    }
+
+    private static boolean isInstallation(ConnectionConfig config, Installation installation) {
+        return config.sourceAccess()
+                .map(ConnectionConfig.SourceAccess::installationId)
+                .filter(own -> own.toString().equals(installation.id()))
+                .isPresent();
+    }
+
+    /** A connection with a token has no installation, so every installation that reads the same work sends it events. */
+    private static boolean readsWithAToken(ConnectionConfig config) {
+        return config.sourceAccess()
+                .filter(access -> access.mode() == AuthMode.ACCESS_TOKEN)
+                .isPresent();
+    }
+
+    private static String serverUrl(Connection connection, Sender sender) {
+        return switch (sender) {
+            case Team team -> team.serverUrl();
+            case Installation installation -> installation.serverUrl();
+            case Webhook ignored -> serverUrl(connection);
+            case Subscription ignored -> serverUrl(connection);
+        };
+    }
+
+    private static String serverUrl(Connection connection) {
+        return connection
+                .getConfig()
+                .sourceNamespace(connection.getKind())
+                .orElseThrow(() -> new IllegalStateException("An active connection requires its source namespace"))
+                .serverUrl();
+    }
+}

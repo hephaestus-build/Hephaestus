@@ -1,46 +1,38 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup.Recipients;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake.Arrival;
+import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.TreeMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.QueryTimeoutException;
-import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Stores a verified delivery in the provider event inbox: one event for each workspace whose subscription matches its
- * subject, and one installation event when its subject is installation-wide. The subscribers are read in the
- * transaction that stores the events, so a workspace receives each delivery that arrives after its subscription
- * commits, and none is lost between the two.
+ * Stores a verified delivery in the provider event inbox: one event for each workspace whose connection receives it, and
+ * one without a workspace when the delivery is about an installation. {@link ConnectionLookup} answers in the
+ * transaction that stores the events, so a workspace receives each delivery that arrives after its connection commits,
+ * and none is lost between the two.
  */
 @Component
 @ConditionalOnServerRole
@@ -55,35 +47,26 @@ public class ProviderEventReceiver {
     private static final Duration STATEMENT_TIMEOUT = Duration.ofMillis(1500);
 
     private final ProviderEventStore store;
-    private final ProviderEventSubscriptions subscriptions;
-    private final ConnectionRepository connections;
+    private final ConnectionLookup connections;
     private final MeterRegistry meters;
-
-    @PersistenceContext
-    private @Nullable EntityManager entityManager;
 
     private final EventTraceContext traceContext;
     private final TransactionTemplate transactions;
-    private final Map<IntegrationKind, DeliveryRoute> routes;
     private final Map<IntegrationKind, InboxWriter> writers = new EnumMap<>(IntegrationKind.class);
     private final ExecutorService stores = Executors.newVirtualThreadPerTaskExecutor();
 
     public ProviderEventReceiver(
             ProviderEventStore store,
-            ProviderEventSubscriptions subscriptions,
-            ConnectionRepository connections,
+            ConnectionLookup connections,
             MeterRegistry meters,
             EventTraceContext traceContext,
             TransactionTemplate transactions,
-            List<InboxWriter> writers,
-            List<DeliveryRoute> routes) {
+            List<InboxWriter> writers) {
         this.store = store;
-        this.subscriptions = subscriptions;
         this.connections = connections;
         this.meters = meters;
         this.traceContext = traceContext;
         this.transactions = transactions;
-        this.routes = routes.stream().collect(Collectors.toUnmodifiableMap(DeliveryRoute::kind, Function.identity()));
         for (var handoff : writers) {
             if (this.writers.putIfAbsent(handoff.kind(), handoff) != null) {
                 throw new IllegalArgumentException("Duplicate verified webhook handoff for " + handoff.kind());
@@ -99,11 +82,10 @@ public class ProviderEventReceiver {
      * @return the number of events stored; 0 when no workspace receives the delivery or it was stored before
      * @throws QueryTimeoutException when the inbox did not store the delivery within the deadline
      */
-    public int receive(
-            IntegrationKind kind, String subject, String deliveryKey, Map<String, String> headers, byte[] body) {
-        Map<String, String> stored = new LinkedHashMap<>(headers);
+    public int receive(IntegrationKind kind, VerifiedEvent event, String deliveryKey, byte[] body) {
+        Map<String, String> stored = new LinkedHashMap<>(event.headers());
         traceContext.inject(stored);
-        Future<Integer> pending = stores.submit(() -> store(kind, subject, deliveryKey, stored, body));
+        Future<Integer> pending = stores.submit(() -> store(kind, event, deliveryKey, stored, body));
         try {
             return pending.get(DEADLINE.toMillis(), TimeUnit.MILLISECONDS);
         } catch (TimeoutException late) {
@@ -128,107 +110,44 @@ public class ProviderEventReceiver {
     }
 
     private int store(
-            IntegrationKind kind, String subject, String deliveryKey, Map<String, String> stored, byte[] body) {
+            IntegrationKind kind, VerifiedEvent event, String deliveryKey, Map<String, String> stored, byte[] body) {
         String provider = kind.path();
         Integer count = transactions.execute(status -> {
             store.boundStatements(STATEMENT_TIMEOUT);
-            DeliveryRoute route = routes.get(kind);
-            if (route == null) {
-                rejected(provider, "no-subscription");
-                return 0;
-            }
-            DeliveryRoute.Origin origin = route.origin(subject, stored);
-            if (origin instanceof DeliveryRoute.Origin.Refused refused) {
-                rejected(provider, refused.reason());
-                return 0;
-            }
-            if (origin instanceof DeliveryRoute.Origin.Installation installation) {
-                return store.store(List.of(new EventIntake.Arrival(
-                        null, kind, subject, deliveryKey, from(installation.serverUrl(), stored), body)));
-            }
-            List<EventIntake.Arrival> arrivals = new ArrayList<>();
-            var candidates = subscriptions.subscribers(subject, stored);
-            if (candidates.isEmpty()) {
-                rejected(provider, "no-subscription");
-            }
-            var sources = origin instanceof DeliveryRoute.Origin.SentBy sent
-                    ? connections.findAllByKindAndProviderAccountIdAndStateIn(
-                            kind, sent.providerAccountId(), Arrays.asList(ConnectionState.values()))
-                    : List.<Connection>of();
-            var locked = new TreeMap<Long, Connection>();
-            var configurations = new LinkedHashMap<Long, ConnectionConfig>();
-            for (var source : sources) {
-                locked.put(Objects.requireNonNull(source.getId()), source);
-            }
-            for (var candidate : candidates) {
-                connections
-                        .findByIdAndWorkspaceId(candidate.connectionId(), candidate.workspaceId())
-                        .ifPresent(connection -> {
-                            locked.put(candidate.connectionId(), connection);
-                            configurations.put(candidate.connectionId(), connection.getConfig());
-                        });
-            }
-            // All fan-out and source locks use the same global order, including cross-workspace deliveries.
-            for (var remaining = locked.entrySet().iterator(); remaining.hasNext(); ) {
-                var entry = remaining.next();
-                Connection connection = entry.getValue();
-                if (connections
-                        .findAndLockLifecycleConnection(entry.getKey(), connection.getWorkspaceId())
-                        .isEmpty()) {
-                    remaining.remove();
-                    continue;
+            return switch (connections.recipients(kind, event)) {
+                case Recipients.Installation(String serverUrl) ->
+                    store.store(List.of(arrival(null, kind, event, deliveryKey, from(serverUrl, stored), body)));
+                case Recipients.Connections(var active, var refusals) -> {
+                    refusals.forEach(reason -> rejected(provider, reason));
+                    List<Arrival> arrivals = new ArrayList<>();
+                    var handoff = writers.get(kind);
+                    int handled = 0;
+                    for (var connection : active) {
+                        var headers = from(connection.serverUrl(), stored);
+                        if (stored.containsKey(ProviderEvent.ROUTE_REGISTRATION)) {
+                            // The webhook can be replaced before this event is handled. The lifecycle proves that the
+                            // connection was not disconnected in between.
+                            headers.put(ProviderEvent.ROUTE_LIFECYCLE, Long.toString(connection.lifecycleGeneration()));
+                        }
+                        var arrival = arrival(connection.workspaceId(), kind, event, deliveryKey, headers, body);
+                        if (handoff == null) arrivals.add(arrival);
+                        else handled += handoff.store(connection.id(), arrival);
+                    }
+                    yield handled + store.store(arrivals);
                 }
-                // Selection may have loaded this entity before a concurrent disconnect committed.
-                Objects.requireNonNull(entityManager).refresh(connection);
-            }
-            if (origin instanceof DeliveryRoute.Origin.SentBy sent
-                    && sources.stream()
-                            .filter(source -> locked.containsKey(Objects.requireNonNull(source.getId())))
-                            .noneMatch(source -> source.getState() == ConnectionState.ACTIVE
-                                    && sent.sender().test(source.getConfig()))) {
-                rejected(provider, "connection-not-active");
-                return 0;
-            }
-            var handoff = writers.get(kind);
-            int handled = 0;
-            for (var candidate : candidates) {
-                long workspaceId = candidate.workspaceId();
-                Connection connection = locked.get(candidate.connectionId());
-                if (connection == null) {
-                    rejected(provider, "connection-missing");
-                    continue;
-                }
-                ConnectionConfig configured = Objects.requireNonNull(configurations.get(candidate.connectionId()));
-                if (connection.getKind() != kind || connection.getState() != ConnectionState.ACTIVE) {
-                    rejected(provider, "connection-not-active");
-                    continue;
-                }
-                if (!configured.equals(connection.getConfig())) {
-                    // Retry selection on the current route instead of attributing an old event to a new config.
-                    throw new TransientDataAccessResourceException("Connection changed during webhook admission");
-                }
-                if (!route.matches(connection.getConfig(), connection.toRef(), stored)) {
-                    rejected(provider, "connection-route-mismatch");
-                    continue;
-                }
-                var headers = from(route.serverUrl(configured), stored);
-                if (stored.containsKey(ProviderEvent.ROUTE_REGISTRATION)) {
-                    // The webhook can be replaced before this event is handled. The lifecycle proves that the
-                    // connection
-                    // was not disconnected in between.
-                    headers.put(ProviderEvent.ROUTE_LIFECYCLE, Long.toString(connection.getLifecycleGeneration()));
-                }
-                var arrival = new EventIntake.Arrival(workspaceId, kind, subject, deliveryKey, headers, body);
-                if (handoff == null) arrivals.add(arrival);
-                else {
-                    long id = candidate.connectionId();
-                    handled += handoff.store(
-                            new InboxWriter.LockedBinding(id, connection.getProviderAccountId(), configured), arrival);
-                }
-            }
-            return handled + store.store(arrivals);
+            };
         });
         return count == null ? 0 : count;
+    }
+
+    private static Arrival arrival(
+            @Nullable Long workspaceId,
+            IntegrationKind kind,
+            VerifiedEvent event,
+            String deliveryKey,
+            Map<String, String> headers,
+            byte[] body) {
+        return new Arrival(workspaceId, kind, event.subject(), deliveryKey, event.endsAccess(), headers, body);
     }
 
     /** The stored headers with the server that sent the delivery. */

@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.connection;
 
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.credential.OutlineApiKeyClient;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,12 +41,14 @@ public class OutlineConnectionAdminService {
      * An outage or a rate limit says nothing about the token, so it stays an error.
      */
     public OutlineApiKeyStatusDTO tokenStatus(long workspaceId) {
-        var install = resolver.require(workspaceId);
-        String serverUrl = install.serverUrl();
+        var grant = resolver.require(workspaceId);
+        String serverUrl = grant.serverUrl();
         // A missing key is not a refusal by Outline.
-        String token = install.requireToken();
+        String token = resolver.keyOf(grant)
+                .orElseThrow(() -> new EntityNotFoundException("Outline connection", Long.toString(workspaceId)))
+                .token();
         try {
-            install.grant().call(resolver, () -> apiClient.validateToken(serverUrl, token));
+            grant.call(resolver, () -> apiClient.validateToken(serverUrl, token));
         } catch (OutlineApiException e) {
             if (!refusesToken(e)) {
                 throw e;
@@ -52,7 +56,7 @@ public class OutlineConnectionAdminService {
             log.debug("outline.admin: token probe rejected for workspaceId={}: {}", workspaceId, e.toString());
             return new OutlineApiKeyStatusDTO(false, null, null, null, null);
         }
-        return install.grant().call(resolver, () -> acceptedTokenStatus(workspaceId, serverUrl, token));
+        return grant.call(resolver, () -> acceptedTokenStatus(workspaceId, serverUrl, token));
     }
 
     private static boolean refusesToken(OutlineApiException e) {
@@ -67,7 +71,7 @@ public class OutlineConnectionAdminService {
                     .describeToken(serverUrl, token)
                     .map(d -> new OutlineApiKeyStatusDTO(true, d.name(), d.last4(), d.expiresAt(), d.lastActiveAt()))
                     .orElseGet(() -> new OutlineApiKeyStatusDTO(true, null, null, null, null));
-        } catch (OutlineApiException e) {
+        } catch (OutlineApiException | ThrottleException e) {
             // The token is accepted (auth.info passed); only the metadata probe faltered — a flaky
             // apiKeys.list must not turn a healthy token into a 502. Treat it like the 403 case:
             // token accepted, metadata unavailable.

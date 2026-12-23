@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline;
 
+import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineCollectionModel;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineNavigationNode;
@@ -7,19 +9,23 @@ import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
+/** What a connection reads from Outline. The caller names the grant and never sees the key. */
 public interface OutlineContentClient {
-    List<OutlineCollectionModel> listCollections(String serverUrl, String token);
+    List<OutlineCollectionModel> listCollections(Grant grant);
 
-    List<OutlineCollectionModel> listCollections(String serverUrl, String token, int maxPages);
+    List<OutlineCollectionModel> listCollections(Grant grant, int maxPages);
 
-    List<OutlineNavigationNode> listCollectionDocuments(String serverUrl, String token, String collectionId);
+    List<OutlineNavigationNode> listCollectionDocuments(Grant grant, String collectionId);
 
-    List<OutlineDocumentModel> listDocuments(String serverUrl, String token, String collectionId);
+    List<OutlineDocumentModel> listDocuments(Grant grant, String collectionId);
 
-    Optional<OutlineDocumentModel> getDocumentInfo(String serverUrl, String token, String documentId);
+    Optional<OutlineDocumentModel> getDocumentInfo(Grant grant, String documentId);
 
-    List<OutlineDocumentModel> listArchivedDocuments(String serverUrl, String token, String collectionId);
+    List<OutlineDocumentModel> listArchivedDocuments(Grant grant, String collectionId);
 
     @Nullable
-    String exportDocument(String serverUrl, String token, String documentId);
+    String exportDocument(Grant grant, String documentId);
+
+    /** What this server last said about a limit. Empty until it refuses a call, because it sends no count before that. */
+    Optional<RateLimitSnapshot> latestLimit(String serverUrl);
 }

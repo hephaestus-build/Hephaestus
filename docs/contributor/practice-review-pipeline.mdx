@@ -2236,8 +2236,12 @@ GitLab refreshes a merge request's head after a push, so the send also reads the
 
 If the head moved past the reviewed version, the piece is withheld as `REVIEWED_VERSION_CHANGED` and nothing is written.
 If the provider does not answer, or its rate limit allows no read, the send writes nothing and tries again later.
+A rate limit before the first write of new feedback spends no attempt.
+The copy deadline still ends the wait of a send that a review's seal made on its own.
+An edit of posted feedback does not wait for a rate limit.
+
 If the send uses all its attempts, the copy ends Failed.
-The copy detail says if the rate limit blocked the check or if the head check failed.
+The copy detail says that the head check failed.
 An admin can retry the failed copy.
 
 GitLab writes a package to the merge request's number, and GitLab can give a deleted request's number to a new request.

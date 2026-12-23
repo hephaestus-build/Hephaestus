@@ -104,7 +104,7 @@ public class WorkspaceRegistryController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "503",
-            description = "GitLab limits requests; Retry-After says when to try again. Nothing was created.",
+            description = "The provider limits requests; Retry-After says when to try again. Nothing was created.",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<WorkspaceDTO> createWorkspace(@Valid @RequestBody CreateWorkspaceRequestDTO request) {
         boolean adminOnly = workspaceProperties.creationPolicy() == WorkspaceProperties.CreationPolicy.ADMIN_ONLY;

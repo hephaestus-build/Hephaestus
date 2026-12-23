@@ -39,7 +39,6 @@
             "workspaces::context",
             "workspaces::dto",
             "workspaces::event",
-            "workspaces::gitlab-common",
             "workspaces::project-teams",
             "workspaces::public-activity",
             "workspaces::resource",

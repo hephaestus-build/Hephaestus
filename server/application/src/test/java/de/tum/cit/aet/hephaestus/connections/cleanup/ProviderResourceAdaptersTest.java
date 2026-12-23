@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Discovery;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Removal;
@@ -49,6 +50,7 @@ import de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -513,9 +515,10 @@ class ProviderResourceAdaptersTest {
 
     static Stream<RuntimeException> outlineFailures() {
         return Stream.of(
-                new OutlineApiException("Outline failed", answer(500), true),
-                new OutlineApiException("Outline is unreachable", unanswered(), true),
-                new OutlineApiException("Outline returned no subscription listing"));
+                new OutlineApiException("Outline failed", answer(500)),
+                new OutlineApiException("Outline is unreachable", unanswered()),
+                new OutlineApiException("Outline returned no subscription listing"),
+                new ThrottleException(Instant.parse("2026-12-22T12:00:00Z")));
     }
 
     @ParameterizedTest

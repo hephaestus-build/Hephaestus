@@ -21,7 +21,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineDeliveryRoute;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookSigningSecret;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
 import java.nio.charset.StandardCharsets;
@@ -90,7 +90,7 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
     /** A message the receiver published from a delivery verified on {@code route}. */
     private static ProviderEvent routedMessage(String route) {
         ProviderEvent msg = mock(ProviderEvent.class);
-        lenient().when(msg.header(OutlineDeliveryRoute.ROUTE)).thenReturn(route);
+        lenient().when(msg.header(OutlineWebhookSigningSecret.ROUTE)).thenReturn(route);
         return msg;
     }
 
@@ -102,7 +102,7 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
 
     private void admits(String subscriptionId) {
         when(access.forDelivery(subscriptionId, ROUTE)).thenReturn(Optional.of(GRANT));
-        when(access.current(GRANT)).thenReturn(Optional.of(new OutlineAccess.Install(GRANT, Optional::empty)));
+        when(access.current(GRANT)).thenReturn(Optional.of(GRANT));
     }
 
     @Test

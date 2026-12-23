@@ -213,6 +213,7 @@ class EvaluationIntegrationTest {
                         IntegrationKind.GITHUB,
                         "github.evaluation.repo.scenario",
                         delivery,
+                        false,
                         Map.of("workspace", Long.toString(workspace), "item", Long.toString(item)),
                         new byte[0]))))
                 .isEqualTo(1);
@@ -297,6 +298,7 @@ class EvaluationIntegrationTest {
                         IntegrationKind.GITHUB,
                         "github.evaluation.installation.scenario",
                         delivery,
+                        false,
                         Map.of(),
                         new byte[0]))))
                 .isEqualTo(1);

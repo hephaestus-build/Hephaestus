@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.outline.client;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -12,21 +13,15 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Install;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
-import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import io.github.resilience4j.retry.Retry;
-import io.github.resilience4j.retry.RetryConfig;
 import java.util.Optional;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
 /** What each answer of Outline says about the stored key. */
@@ -41,7 +36,7 @@ class OutlineKeyObservationTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        when(access.current(GRANT)).thenReturn(Optional.of(new Install(GRANT, Optional::empty)));
+        when(access.current(GRANT)).thenReturn(Optional.of(GRANT));
     }
 
     @ParameterizedTest
@@ -52,7 +47,7 @@ class OutlineKeyObservationTest extends BaseUnitTest {
         assertThatThrownBy(() -> GRANT.call(access, () -> client.listCollections(SERVER_URL, KEY)))
                 .isInstanceOf(OutlineApiException.class);
 
-        verify(access).observeKey(GRANT, KEY, true);
+        verify(access).observeKey(eq(GRANT), any(), eq(true));
     }
 
     @Test
@@ -62,7 +57,7 @@ class OutlineKeyObservationTest extends BaseUnitTest {
         assertThatThrownBy(() -> GRANT.call(access, () -> client.deleteWebhookSubscription(SERVER_URL, KEY, "sub-1")))
                 .isInstanceOf(OutlineApiException.class);
 
-        verify(access).observeKey(GRANT, KEY, true);
+        verify(access).observeKey(eq(GRANT), any(), eq(true));
     }
 
     @Test
@@ -71,7 +66,7 @@ class OutlineKeyObservationTest extends BaseUnitTest {
 
         GRANT.call(access, () -> client.listCollections(SERVER_URL, KEY));
 
-        verify(access).observeKey(GRANT, KEY, false);
+        verify(access).observeKey(eq(GRANT), any(), eq(false));
     }
 
     @ParameterizedTest
@@ -97,14 +92,11 @@ class OutlineKeyObservationTest extends BaseUnitTest {
     }
 
     private static OutlineApiClient clientAnswering(int status, String body) {
-        return new OutlineApiClient(
-                Retry.of("outlineRestApi", RetryConfig.custom().maxAttempts(1).build()),
-                WebClient.builder()
-                        .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.valueOf(status))
-                                .header("Content-Type", "application/json")
-                                .body(body)
-                                .build()))
-                        .build(),
-                new OutlineOriginPolicy(Set.of(SERVER_URL)));
+        return OutlineClientFixture.client(
+                request -> Mono.just(ClientResponse.create(HttpStatus.valueOf(status))
+                        .header("Content-Type", "application/json")
+                        .body(body)
+                        .build()),
+                SERVER_URL);
     }
 }

@@ -13,8 +13,10 @@ import java.net.UnknownHostException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.IdentityHashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeoutException;
 import lombok.extern.slf4j.Slf4j;
@@ -100,54 +102,24 @@ public class GitHubExceptionClassifier {
         }
     }
 
-    private final Counter retryableCounter;
-    private final Counter rateLimitedCounter;
-    private final Counter notFoundCounter;
-    private final Counter authErrorCounter;
-    private final Counter forbiddenCounter;
-    private final Counter clientErrorCounter;
-    private final Counter unknownCounter;
+    private final Map<Category, Counter> counters = new EnumMap<>(Category.class);
 
     public GitHubExceptionClassifier(MeterRegistry meterRegistry) {
-        this.retryableCounter = Counter.builder(GitHubMetrics.GITHUB_SYNC_ERRORS_TOTAL)
-                .description("Total GitHub sync errors by category")
-                .tag("category", "retryable")
-                .register(meterRegistry);
-
-        this.rateLimitedCounter = Counter.builder(GitHubMetrics.GITHUB_SYNC_ERRORS_TOTAL)
-                .description("Total GitHub sync errors by category")
-                .tag("category", "rate_limited")
-                .register(meterRegistry);
-
-        this.notFoundCounter = Counter.builder(GitHubMetrics.GITHUB_SYNC_ERRORS_TOTAL)
-                .description("Total GitHub sync errors by category")
-                .tag("category", "not_found")
-                .register(meterRegistry);
-
-        this.authErrorCounter = Counter.builder(GitHubMetrics.GITHUB_SYNC_ERRORS_TOTAL)
-                .description("Total GitHub sync errors by category")
-                .tag("category", "auth_error")
-                .register(meterRegistry);
-
-        this.forbiddenCounter = Counter.builder(GitHubMetrics.GITHUB_SYNC_ERRORS_TOTAL)
-                .description("Total GitHub sync errors by category")
-                .tag("category", "forbidden")
-                .register(meterRegistry);
-
-        this.clientErrorCounter = Counter.builder(GitHubMetrics.GITHUB_SYNC_ERRORS_TOTAL)
-                .description("Total GitHub sync errors by category")
-                .tag("category", "client_error")
-                .register(meterRegistry);
-
-        this.unknownCounter = Counter.builder(GitHubMetrics.GITHUB_SYNC_ERRORS_TOTAL)
-                .description("Total GitHub sync errors by category")
-                .tag("category", "unknown")
-                .register(meterRegistry);
+        for (Category category : Category.values()) {
+            // The client counts each limit when GitHub sends it.
+            if (category == Category.RATE_LIMITED) continue;
+            counters.put(
+                    category,
+                    Counter.builder(GitHubMetrics.GITHUB_SYNC_ERRORS_TOTAL)
+                            .description("Total GitHub sync errors by category")
+                            .tag("category", category.name().toLowerCase(Locale.ROOT))
+                            .register(meterRegistry));
+        }
     }
 
     /**
      * Classifies an exception and returns the category.
-     * Also increments the appropriate metrics counter.
+     * Also counts it, except for a limit, which the client counts.
      *
      * @param e the exception to classify
      * @return the error category
@@ -158,14 +130,14 @@ public class GitHubExceptionClassifier {
 
     /**
      * Classifies an exception with full details including rate limit reset time.
-     * Also increments the appropriate metrics counter.
+     * Also counts it, except for a limit, which the client counts.
      *
      * @param e the exception to classify
      * @return classification result with category and additional details
      */
     public ClassificationResult classifyWithDetails(@Nullable Throwable e) {
         ClassificationResult result = doClassify(e);
-        incrementCounter(result.category());
+        count(result.category());
 
         if (log.isDebugEnabled()) {
             log.debug(
@@ -206,7 +178,7 @@ public class GitHubExceptionClassifier {
                     "Unclassified GitHub GraphQL error: errors={}",
                     response.getErrors().size());
         }
-        incrementCounter(result.category());
+        count(result.category());
         return result;
     }
 
@@ -394,15 +366,8 @@ public class GitHubExceptionClassifier {
         return className.contains("GraphQlTransportException");
     }
 
-    private void incrementCounter(Category category) {
-        switch (category) {
-            case RETRYABLE -> retryableCounter.increment();
-            case RATE_LIMITED -> rateLimitedCounter.increment();
-            case NOT_FOUND -> notFoundCounter.increment();
-            case AUTH_ERROR -> authErrorCounter.increment();
-            case FORBIDDEN -> forbiddenCounter.increment();
-            case CLIENT_ERROR -> clientErrorCounter.increment();
-            case UNKNOWN -> unknownCounter.increment();
-        }
+    private void count(Category category) {
+        Counter counter = counters.get(category);
+        if (counter != null) counter.increment();
     }
 }

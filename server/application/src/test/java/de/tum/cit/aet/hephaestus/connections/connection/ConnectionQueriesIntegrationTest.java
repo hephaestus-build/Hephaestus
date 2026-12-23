@@ -99,14 +99,12 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                                 active.getId(),
                                 active.getKind(),
                                 active.getState(),
-                                active.getConfig(),
                                 active.getProviderAccountId(),
                                 active.getDisplayName()),
                         new ConnectionQueries.ConnectionView(
                                 former.getId(),
                                 former.getKind(),
                                 former.getState(),
-                                former.getConfig(),
                                 former.getProviderAccountId(),
                                 former.getDisplayName()))
                 .noneMatch(row -> row.id() == foreignId);
@@ -117,8 +115,12 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(new WorkspaceConnectionRef(
                         IntegrationKind.SLACK, other.getId(), "foreign-" + suffix, foreignId));
         assertThat(queries.findActive(mine.getId(), IntegrationKind.SLACK))
-                .contains(new ConnectionQueries.ConnectionSnapshot(
-                        active.getId(), active.getVersion(), active.getConfig()));
+                .contains(new ConnectionQueries.ConnectionView(
+                        active.getId(),
+                        active.getKind(),
+                        active.getState(),
+                        active.getProviderAccountId(),
+                        active.getDisplayName()));
         assertThat(queries.findActive(mine.getId(), IntegrationKind.OUTLINE)).isEmpty();
         assertThat(queries.findReferenced(
                         new WorkspaceConnectionRef(IntegrationKind.SLACK, mine.getId(), null, foreignId)))
@@ -165,7 +167,7 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
             assertThat(found.id()).isEqualTo(old.getId()).isNotEqualTo(replacement.getId());
             assertThat(found.state()).isEqualTo(ConnectionState.DISCONNECTED);
         });
-        assertThat(queries.findActive(workspaceId, IntegrationKind.SLACK).map(ConnectionQueries.ConnectionSnapshot::id))
+        assertThat(queries.findActive(workspaceId, IntegrationKind.SLACK).map(ConnectionQueries.ConnectionView::id))
                 .contains(replacement.getId());
 
         // Once the old row is gone, the reference finds nothing.

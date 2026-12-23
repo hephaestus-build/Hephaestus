@@ -2,7 +2,9 @@ package de.tum.cit.aet.hephaestus.connections.provider.outline.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.lenient;
@@ -28,6 +30,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient.OutlineIdentity;
@@ -68,6 +71,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -77,6 +82,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 /**
  * Proof for {@link OutlineConnectionAdminController}: the secret-adjacent
@@ -179,14 +185,10 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         lenient()
                 .when(outlineApiClient.describeToken(SERVER_URL, "outline-token"))
                 .thenReturn(Optional.empty());
+        lenient().when(outlineContentClient.listCollections(any())).thenReturn(List.of());
+        lenient().when(outlineContentClient.listDocuments(any(), anyString())).thenReturn(List.of());
         lenient()
-                .when(outlineContentClient.listCollections(anyString(), anyString()))
-                .thenReturn(List.of());
-        lenient()
-                .when(outlineContentClient.listDocuments(anyString(), anyString(), anyString()))
-                .thenReturn(List.of());
-        lenient()
-                .when(outlineContentClient.listCollectionDocuments(anyString(), anyString(), anyString()))
+                .when(outlineContentClient.listCollectionDocuments(any(), anyString()))
                 .thenReturn(List.of());
     }
 
@@ -254,6 +256,43 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         assertThat(connectionService.findActiveBearerToken(workspace.getId(), IntegrationKind.OUTLINE))
                 .map(BearerToken::token)
                 .contains("outline-token");
+    }
+
+    /** The replacement and a new connection ask the same check, so a refused key gets the same answer. */
+    @ParameterizedTest
+    @CsvSource({
+        "401, 422, Outline does not accept this key. Check that you copied all of it.",
+        "403, 422, Outline refused this key for reading. Give the key read access to the API.",
+        "503, 502, Outline did not confirm this key",
+    })
+    @WithAdminUser
+    void shouldAnswerTheSameForANewKeyAndForANewConnection(int outline, int status, String reason) {
+        ensureAdminMembership(workspace);
+        lenient()
+                .when(outlineApiClient.validateToken(SERVER_URL, "refused-key"))
+                .thenThrow(new OutlineApiException(
+                        "Outline /api/auth.info failed",
+                        WebClientResponseException.create(outline, "refused", HttpHeaders.EMPTY, new byte[0], null)));
+
+        replaceRequest("refused-key")
+                .expectStatus()
+                .isEqualTo(status)
+                .expectBody()
+                .jsonPath("$.detail")
+                .value((String detail) -> assertThat(detail).startsWith(reason));
+        disconnectRequest();
+        connectRequest("refused")
+                .expectStatus()
+                .isEqualTo(status)
+                .expectBody()
+                .jsonPath("$.detail")
+                .value((String detail) -> assertThat(detail).startsWith(reason));
+
+        assertThat(connectionRepository
+                        .findById(connection.getId())
+                        .orElseThrow()
+                        .getState())
+                .isEqualTo(ConnectionState.DISCONNECTED);
     }
 
     @Test
@@ -415,8 +454,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 .map(BearerToken::token)
                 .contains("team-1-key");
         // Neither address sees the key of the other one, and no read goes to the old address.
-        verify(outlineContentClient, never()).listCollections(eq(SERVER_URL), anyString());
-        verify(outlineContentClient, never()).listCollections(anyString(), eq("outline-token"));
+        verify(outlineContentClient, never()).listCollections(at(SERVER_URL));
         verify(outlineWebhookClient, never()).listWebhookSubscriptions(SERVER_URL, "team-1-key");
         verify(outlineWebhookClient, never()).listWebhookSubscriptions(NEW_SERVER_URL, "outline-token");
         assertThat(jdbc.queryForList(
@@ -751,17 +789,22 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         documentRepository.save(document);
     }
 
+    /** The client reads the key of the grant itself, so the address tells the connections apart. */
+    private static Grant at(String serverUrl) {
+        return argThat(grant -> grant != null && serverUrl.equals(grant.serverUrl()));
+    }
+
     private void serveNewDocument() {
         Instant changed = Instant.parse("2026-02-01T00:00:00Z");
         var author = OutlineClientModels.user("user-1", "Ada Lovelace");
         lenient()
-                .when(outlineContentClient.listCollections(NEW_SERVER_URL, "team-1-key"))
+                .when(outlineContentClient.listCollections(at(NEW_SERVER_URL)))
                 .thenReturn(List.of(OutlineClientModels.collection(COLLECTION, "Design", "col1", null, null, null)));
         lenient()
-                .when(outlineContentClient.listCollectionDocuments(NEW_SERVER_URL, "team-1-key", COLLECTION))
+                .when(outlineContentClient.listCollectionDocuments(at(NEW_SERVER_URL), eq(COLLECTION)))
                 .thenReturn(List.of(OutlineClientModels.node(DOCUMENT, "New", "/doc/" + DOCUMENT, List.of())));
         lenient()
-                .when(outlineContentClient.listDocuments(NEW_SERVER_URL, "team-1-key", COLLECTION))
+                .when(outlineContentClient.listDocuments(at(NEW_SERVER_URL), eq(COLLECTION)))
                 .thenReturn(List.of(OutlineClientModels.document(
                         DOCUMENT,
                         "/doc/" + DOCUMENT,
@@ -776,7 +819,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                         List.of("user-1"),
                         null)));
         lenient()
-                .when(outlineContentClient.exportDocument(NEW_SERVER_URL, "team-1-key", DOCUMENT))
+                .when(outlineContentClient.exportDocument(at(NEW_SERVER_URL), eq(DOCUMENT)))
                 .thenReturn("# New address");
     }
 

@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 import static de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabMrResolver.GRAPHQL_TIMEOUT;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebClients;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabMrResolver.MrCoordinates;
@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
 import java.io.Serial;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -29,14 +28,12 @@ import java.util.Objects;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
-import org.springframework.web.reactive.function.client.WebClient;
-import org.springframework.web.util.UriComponentsBuilder;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 @Slf4j
@@ -54,20 +51,17 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
     private final GitLabGraphQlClientProvider provider;
     private final ScmFeedbackTargetResolver targets;
     private final GitLabTokenService tokens;
-    private final WebClient rest;
-    private final ObjectMapper mapper;
+    private final GitLabCalls gitlab;
 
     public GitLabFeedbackCopyReader(
             GitLabGraphQlClientProvider provider,
             ScmFeedbackTargetResolver targets,
             GitLabTokenService tokens,
-            GitLabWebClients rest,
-            ObjectMapper mapper) {
+            GitLabCalls gitlab) {
         this.provider = provider;
         this.targets = targets;
         this.tokens = tokens;
-        this.rest = rest.builder().build();
-        this.mapper = mapper;
+        this.gitlab = gitlab;
     }
 
     @Override
@@ -92,6 +86,8 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
             var requested = copies.stream()
                     .map(copy -> GitLabSyncConstants.extractNumericId(copy.externalRef()))
                     .toList();
+            // First, so that a reconnect between the two ends the REST reads.
+            var rest = gitlab.ofWorkspace(workspace);
             var access = tokens.access(workspace);
             String cursor = null;
             boolean complete = false;
@@ -135,7 +131,7 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
             if (author == null) throw new UnreadableCopyException("GitLab did not name one reading account");
             String verifiedAuthor = author;
             boolean fullyRead = complete;
-            var positioned = issue ? Map.<Long, JsonNode>of() : positioned(workspace, access, item, found);
+            var positioned = issue ? Map.<Long, JsonNode>of() : positioned(workspace, rest, item, found);
             return copies.stream()
                     .map(copy -> read(
                             target,
@@ -277,7 +273,7 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
      * share one wait, and a failure of GitLab itself ends it. A note that is gone has no answer.
      */
     private Map<Long, JsonNode> positioned(
-            long workspace, ServerAccess access, MrCoordinates item, Map<Long, JsonNode> observed) {
+            long workspace, GitLabCalls.Access rest, MrCoordinates item, Map<Long, JsonNode> observed) {
         var notes = observed.entrySet().stream()
                 .filter(note -> note.getValue().path("position").isObject())
                 .map(Map.Entry::getKey)
@@ -285,37 +281,26 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
         if (notes.isEmpty()) return Map.of();
         return Objects.requireNonNull(Flux.fromIterable(notes)
                 .flatMap(
-                        id -> restNote(workspace, access, item, id).map(answer -> Map.entry(id, answer)),
+                        id -> restNote(workspace, rest, item, id).map(answer -> Map.entry(id, answer)),
                         CONCURRENT_POSITION_READS)
                 .collectMap(Map.Entry::getKey, Map.Entry::getValue)
                 .block(GRAPHQL_TIMEOUT));
     }
 
-    private Mono<JsonNode> restNote(long workspace, ServerAccess access, MrCoordinates item, long id) {
-        var uri = UriComponentsBuilder.fromUriString(access.serverUrl())
-                .pathSegment(
-                        "api",
-                        "v4",
-                        "projects",
-                        item.projectPath(),
-                        "merge_requests",
-                        String.valueOf(item.iid()),
-                        "notes",
-                        String.valueOf(id))
-                .build()
-                .encode()
-                .toUri();
-        return rest.get()
-                .uri(uri)
-                .header("Authorization", "Bearer " + access.token())
-                .attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, workspace)
-                .exchangeToMono(response -> {
-                    provider.updateRateLimit(workspace, response.headers().asHttpHeaders());
-                    if (response.statusCode().isSameCodeAs(HttpStatus.NOT_FOUND))
-                        return response.releaseBody().then(Mono.<JsonNode>empty());
-                    if (!response.statusCode().is2xxSuccessful()) return response.createError();
-                    return response.bodyToMono(String.class).map(mapper::readTree);
-                });
+    private Mono<JsonNode> restNote(long workspace, GitLabCalls.Access rest, MrCoordinates item, long id) {
+        return Mono.fromCallable(() -> {
+                    var answer = rest.read(
+                            GRAPHQL_TIMEOUT,
+                            JsonNode.class,
+                            "/projects/{project}/merge_requests/{iid}/notes/{note}",
+                            item.projectPath(),
+                            item.iid(),
+                            id);
+                    provider.updateRateLimit(workspace, answer.getHeaders());
+                    return answer.getBody();
+                })
+                .onErrorComplete(WebClientResponseException.NotFound.class)
+                .subscribeOn(Schedulers.boundedElastic());
     }
 
     /** GraphQL omits range starts; the REST note must describe the same body, update and position to supply one. */

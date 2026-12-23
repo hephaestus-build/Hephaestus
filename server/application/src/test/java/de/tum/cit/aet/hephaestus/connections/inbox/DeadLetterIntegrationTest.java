@@ -373,6 +373,7 @@ class DeadLetterIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 IntegrationKind.valueOf(provider.toUpperCase(Locale.ROOT)),
                 workspaceId == null ? provider + ".?.?.installation" : provider + ".acme.repo.issues",
                 delivery,
+                false,
                 Map.of(ProviderEvent.SOURCE_SERVER_URL, "https://" + provider + ".com"),
                 payload.getBytes(StandardCharsets.UTF_8))));
         jdbc.update(

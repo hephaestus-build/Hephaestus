@@ -350,6 +350,7 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   The storage of a new channel message shares its channel row after the person and the workspace, and then checks the consent again.
   A deletion that Slack reports shares the workspace and the channel row too.
   Both claim their inbox step after that, because a channel erasure deletes the channel's stored events under the channel row.
+  The webhook receiver shares the channel row after the connection, and before it stores the event of a new channel message.
 
   The end of a connection erases the rows of several modules in one transaction (`ConnectionErasures`).
   Each module implements `ConnectionDataErasure` for its own rows, and Connections calls all of them in this order:

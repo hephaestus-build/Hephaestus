@@ -19,6 +19,8 @@ import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlThrottle;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.metrics.GitLabMetrics;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.io.Serial;
 import java.time.Clock;
 import java.time.Duration;
@@ -77,8 +79,12 @@ public class GitLabGraphQlConfig {
     private final ScmServerEndpointPolicy endpoints;
 
     public GitLabGraphQlConfig(
-            @Lazy GitLabRateLimitTracker rateLimitTracker, ScmServerEndpointPolicy endpoints, Clock clock) {
-        this.throttle = new ProviderGraphQlThrottle(clock);
+            @Lazy GitLabRateLimitTracker rateLimitTracker,
+            ScmServerEndpointPolicy endpoints,
+            Clock clock,
+            MeterRegistry meters) {
+        this.throttle = new ProviderGraphQlThrottle(
+                clock, meters.counter(GitLabMetrics.GITLAB_SYNC_ERRORS_TOTAL, "category", "rate_limited")::increment);
         this.rateLimitTracker = rateLimitTracker;
         this.endpoints = endpoints;
     }

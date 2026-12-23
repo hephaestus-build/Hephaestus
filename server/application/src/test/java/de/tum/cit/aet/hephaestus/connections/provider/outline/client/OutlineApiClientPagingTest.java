@@ -10,14 +10,10 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionModeConflictException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Install;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
-import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import io.github.resilience4j.retry.Retry;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.IntFunction;
 import java.util.stream.Collectors;
@@ -26,7 +22,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.ExchangeFunction;
-import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
 /**
@@ -64,10 +59,7 @@ class OutlineApiClientPagingTest extends BaseUnitTest {
                 .header("Content-Type", "application/json")
                 .body(bodyForCall.apply(calls.getAndIncrement()))
                 .build());
-        return new OutlineApiClient(
-                Retry.ofDefaults("outlineRestApi"),
-                WebClient.builder().exchangeFunction(exchange).build(),
-                new OutlineOriginPolicy(Set.of("https://wiki.example.com")));
+        return OutlineClientFixture.client(exchange, SERVER_URL);
     }
 
     @Test
@@ -88,10 +80,7 @@ class OutlineApiClientPagingTest extends BaseUnitTest {
             return Mono.just(
                     ClientResponse.create(HttpStatus.SERVICE_UNAVAILABLE).build());
         };
-        var client = new OutlineApiClient(
-                new OutlineResilienceConfig().outlineRestApiRetry(),
-                WebClient.builder().exchangeFunction(exchange).build(),
-                new OutlineOriginPolicy(Set.of(SERVER_URL)));
+        var client = OutlineClientFixture.client(exchange, SERVER_URL);
         assertStopsAfterFirstAttempt(client, calls);
     }
 
@@ -99,9 +88,7 @@ class OutlineApiClientPagingTest extends BaseUnitTest {
         var access = mock(OutlineAccess.class);
         var grant =
                 new Grant(42L, "team", SERVER_URL, new ConnectionFencingToken(71L, IntegrationKind.OUTLINE, 2L, 3L));
-        var install = new Install(grant, Optional::empty);
-        when(access.current(grant))
-                .thenAnswer(invocation -> calls.get() == 0 ? Optional.of(install) : Optional.empty());
+        when(access.current(grant)).thenAnswer(invocation -> calls.get() == 0 ? Optional.of(grant) : Optional.empty());
 
         assertThatThrownBy(() -> grant.call(access, () -> client.listDocuments(SERVER_URL, TOKEN, COLLECTION_ID)))
                 .isInstanceOf(ConnectionModeConflictException.class);

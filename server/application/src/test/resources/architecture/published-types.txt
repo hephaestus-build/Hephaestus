@@ -150,7 +150,6 @@ de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository$PersonalSpaceRow is a p
 # The stored form of a JSON column. A caller that uses it fixes the format of the rows. Publish a record with the answer.
 de.tum.cit.aet.hephaestus.accounts.authority.AuthorizationStamp is a stored JSON type
 de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure is a stored JSON type
-de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig is a stored JSON type
 de.tum.cit.aet.hephaestus.mentor.spi.FeedbackChecks is a stored JSON type
 de.tum.cit.aet.hephaestus.practices.GroupDefinition is a stored JSON type
 de.tum.cit.aet.hephaestus.reviews.job.ReviewJobInput is a stored JSON type
@@ -224,7 +223,6 @@ de.tum.cit.aet.hephaestus.aimodels.proxy.ModelEgressConfig is a Spring bean
 de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyAccounting is a Spring bean
 de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyCallsInFlight is a Spring bean
 de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer is a Spring bean
-de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineRateLimitTracker is a Spring bean
 de.tum.cit.aet.hephaestus.delivery.action.ActionBacklogSampler is a Spring bean
 de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor is a Spring bean
 de.tum.cit.aet.hephaestus.delivery.action.AgentActions is a Spring bean
@@ -431,7 +429,6 @@ de.tum.cit.aet.hephaestus.workspaces.project.HostSessionAuthenticator is a Sprin
 de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock is a Spring bean
 de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLockStatement is a Spring bean
 de.tum.cit.aet.hephaestus.workspaces.review.WorkspaceReviewDefaultsProvider is a Spring bean
-de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties is a Spring bean
 de.tum.cit.aet.hephaestus.workspaces.spi.PublicRepositoryVisibility is a Spring bean
 
 # A class with behavior, neither a contract nor a value. Publish an interface or a record, or move the class.

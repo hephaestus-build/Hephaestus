@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
@@ -38,6 +39,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -50,9 +52,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.graphql.GraphQlRequest;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.ClientResponseField;
 import org.springframework.graphql.client.GraphQlClient;
+import org.springframework.graphql.client.GraphQlTransportException;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import reactor.core.publisher.Mono;
 
@@ -86,6 +90,7 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
     private final List<Map<String, Object>> threads = new ArrayList<>();
     private boolean loseSubmit;
     private @Nullable String providerHead = COMMIT;
+    private @Nullable RuntimeException headFailure;
     private boolean failDelete;
     private int failThread;
     private int createdThreads;
@@ -517,6 +522,17 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
     }
 
     @Test
+    void shouldWaitForTheHeadWhenGitHubLimitsItsRead() {
+        headFailure = new GraphQlTransportException(
+                "limited", new ProviderReply.ThrottleException(Instant.EPOCH), mock(GraphQlRequest.class));
+        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.RATE_LIMITED);
+
+        headFailure = new GraphQlTransportException(
+                "unreachable", new IllegalStateException("no answer"), mock(GraphQlRequest.class));
+        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.READ_FAILED);
+    }
+
+    @Test
     void shouldCreateNothingWhenTheInitialFenceRefuses() {
         writer.postPackage(TARGET, publication(), (ids, done) -> false);
         assertThat(writes).isEmpty();
@@ -609,6 +625,7 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
                         Map.of("nodes", reviews, "pageInfo", Map.of("hasNextPage", false)));
             }
             case "GetFeedbackPullRequestHead" -> {
+                if (headFailure != null) throw headFailure;
                 if (providerHead == null) throw new IllegalStateException("GitHub did not answer");
                 fields.put("repository.pullRequest.headRefOid", providerHead);
             }
