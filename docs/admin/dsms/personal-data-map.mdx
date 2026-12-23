@@ -808,9 +808,6 @@ If the provider gives no answer, the job changes nothing.
 The job never links an erased person. It clears a link that the provider contradicts when it names an erased person.
 Person export and erasure follow the new values from then on, and earlier exports are not recalled.
 
-The commit-erasure migration marks the commits that earlier erasures emptied, and each commit that still names an erased person.
-It logs counts and no personal values. It cannot be reversed.
-
 Each provider answer also corrects the actor of existing commit Activity events, including an explicit clear.
 The commit links, queue result, and Activity correction commit in one transaction. A failed Activity correction rolls them back together.
 Person export and erasure follow the corrected Activity actor.

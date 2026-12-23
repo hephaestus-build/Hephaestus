@@ -243,7 +243,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         mapper,
                         "git_commit",
                         "git_commit",
-                        "t.author_id = ANY(:users)",
+                        "t.author_id = ANY(:users) OR (t.author_id IS NULL AND " + contributorRow("AUTHOR") + ")",
                         GIT_COMMIT_COLUMNS,
                         "id",
                         "author_id=NULL,author_email=NULL,message='',message_body=NULL,signature_signer_login=NULL,"
@@ -279,7 +279,14 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "id,commit_id,user_id,role,name,email,ordinal",
                         "id",
                         "",
-                        200),
+                        200) {
+                    // The mark of a commit already removed the row of its author or committer.
+                    @Override
+                    public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+                        super.erase(selection, frozenScope);
+                        return selection.rows().size();
+                    }
+                },
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -299,7 +306,14 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "id,filename,change_type,additions,deletions,changes,previous_filename,commit_id",
                         "id",
                         "",
-                        190),
+                        190) {
+                    // The mark of a commit already removed the file list of its author.
+                    @Override
+                    public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+                        super.erase(selection, frozenScope);
+                        return selection.rows().size();
+                    }
+                },
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -333,7 +347,8 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         mapper,
                         "git_commit_committer",
                         "git_commit",
-                        "t.committer_id = ANY(:users)",
+                        "t.committer_id = ANY(:users) OR (t.committer_id IS NULL AND " + contributorRow("COMMITTER")
+                                + ")",
                         "id,sha,repository_id,committer_id,committer_email,signature_signer_login,committed_at",
                         "id",
                         // The signer is the committer when the committer signed someone else's commit.
@@ -349,6 +364,12 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "id",
                         "merged_by_id=NULL",
                         250));
+    }
+
+    /** The person's contributor row in {@code role}. GitLab matches an email there without case, but not on the commit. */
+    private static String contributorRow(String role) {
+        return "t.id IN (SELECT commit_id FROM commit_contributor WHERE user_id = ANY(:users) AND role = '" + role
+                + "')";
     }
 
     /** The person's SCM user ids as an SQL array literal. Each id is a number, so the literal holds no input text. */

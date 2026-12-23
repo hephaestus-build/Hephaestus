@@ -15,7 +15,7 @@
         </addColumn>
     </changeSet>
     <changeSet id="1798050600000-2" author="hephaestus">
-        <comment>What an erasure removed from a commit stays removed for as long as the row exists. A sync, a push and a clone all write the commit again, and Git keeps the message and the emails, so the database holds the rule for every writer. A mark never clears, and a write that names an erased author or committer sets the mark. An erased author implies an erased message. The signer login goes with the author and with the committer, as in their person-data stores, because either can be the signer. The first trigger replaces the one that only cleared an erased link on insert. The second removes the contributor row of an actor when the actor is marked. The third refuses such a row later. It also refuses an unlinked co-author of a commit whose message is erased, because that co-author can be the erased person. It locks the commit row first, as an erasure does, so neither misses the other's write. CREATE OR REPLACE and IF EXISTS let a retry after a partial commit run again.</comment>
+        <comment>What an erasure removed from a commit stays removed for as long as the row exists. A sync, a push and a clone all write the commit again, and Git keeps the message and the emails, so the database holds the rule for every writer. A mark never clears, and a write that names an erased author or committer sets the mark. An erased author implies an erased message. The signer login goes with the author and with the committer, as in their person-data stores, because either can be the signer. The first trigger replaces the one that only cleared an erased link on insert. The second removes the contributor row of an actor when the actor is marked, and the file list with an author. The third refuses such a row later. It also refuses an unlinked co-author of a commit whose message is erased, because that co-author can be the erased person. It locks the commit row first, as an erasure does, so neither misses the other's write. CREATE OR REPLACE and IF EXISTS let a retry after a partial commit run again.</comment>
         <sql splitStatements="false"><![CDATA[
 CREATE OR REPLACE FUNCTION public.git_commit_keeps_erased() RETURNS trigger
     LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, pg_temp
@@ -47,13 +47,16 @@ BEGIN
     RETURN NEW;
 END
 $$;
-CREATE OR REPLACE FUNCTION public.git_commit_drops_erased_contributors() RETURNS trigger
+CREATE OR REPLACE FUNCTION public.git_commit_drops_erased_rows() RETURNS trigger
     LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, pg_temp
 AS $$
 BEGIN
     DELETE FROM public.commit_contributor
     WHERE commit_id = NEW.id
       AND ((NEW.author_erased AND role = 'AUTHOR') OR (NEW.committer_erased AND role = 'COMMITTER'));
+    IF NEW.author_erased AND NOT OLD.author_erased THEN
+        DELETE FROM public.commit_file_change WHERE commit_id = NEW.id;
+    END IF;
     RETURN NULL;
 END
 $$;
@@ -80,12 +83,12 @@ CREATE OR REPLACE TRIGGER trg_git_commit_keeps_erased
         signature_signer_login, authored_text_erased, author_erased, committer_erased ON public.git_commit
     FOR EACH ROW EXECUTE FUNCTION public.git_commit_keeps_erased();
 ALTER TABLE public.git_commit ENABLE ALWAYS TRIGGER trg_git_commit_keeps_erased;
-CREATE OR REPLACE TRIGGER trg_git_commit_drops_erased_contributors
+CREATE OR REPLACE TRIGGER trg_git_commit_drops_erased_rows
     AFTER UPDATE ON public.git_commit
     FOR EACH ROW
     WHEN ((NEW.author_erased AND NOT OLD.author_erased) OR (NEW.committer_erased AND NOT OLD.committer_erased))
-    EXECUTE FUNCTION public.git_commit_drops_erased_contributors();
-ALTER TABLE public.git_commit ENABLE ALWAYS TRIGGER trg_git_commit_drops_erased_contributors;
+    EXECUTE FUNCTION public.git_commit_drops_erased_rows();
+ALTER TABLE public.git_commit ENABLE ALWAYS TRIGGER trg_git_commit_drops_erased_rows;
 CREATE OR REPLACE TRIGGER trg_commit_contributor_keeps_erased
     BEFORE INSERT ON public.commit_contributor
     FOR EACH ROW EXECUTE FUNCTION public.commit_contributor_keeps_erased();
@@ -94,10 +97,10 @@ ALTER TABLE public.commit_contributor ENABLE ALWAYS TRIGGER trg_commit_contribut
         <rollback>
             <sql splitStatements="false"><![CDATA[
 DROP TRIGGER trg_git_commit_keeps_erased ON public.git_commit;
-DROP TRIGGER trg_git_commit_drops_erased_contributors ON public.git_commit;
+DROP TRIGGER trg_git_commit_drops_erased_rows ON public.git_commit;
 DROP TRIGGER trg_commit_contributor_keeps_erased ON public.commit_contributor;
 DROP FUNCTION public.git_commit_keeps_erased();
-DROP FUNCTION public.git_commit_drops_erased_contributors();
+DROP FUNCTION public.git_commit_drops_erased_rows();
 DROP FUNCTION public.commit_contributor_keeps_erased();
 CREATE FUNCTION public.git_commit_actors_skip_erased_user() RETURNS trigger
     LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, pg_temp
@@ -118,67 +121,5 @@ CREATE TRIGGER trg_git_commit_actors_skip_erased_user
 ALTER TABLE public.git_commit ENABLE ALWAYS TRIGGER trg_git_commit_actors_skip_erased_user;
             ]]></sql>
         </rollback>
-    </changeSet>
-    <changeSet id="1798050600000-3" author="hephaestus">
-        <preConditions onFail="HALT" onError="HALT">
-            <columnExists tableName="git_commit" columnName="authored_text_erased"/>
-            <columnExists tableName="git_commit" columnName="author_erased"/>
-            <columnExists tableName="git_commit" columnName="committer_erased"/>
-            <columnExists tableName="git_commit" columnName="git_details_captured_at"/>
-            <columnExists tableName="identity_restriction" columnName="active_request_id"/>
-            <columnExists tableName="person_data_request" columnName="state"/>
-        </preConditions>
-        <comment>Wrong rows: before this release, nothing recorded that an erasure removed parts of a commit, so a sync, a push or a clone could write them back. Two kinds of rows are corrected. First, each row that holds the exact output of an erasure gets its mark: no author, no author email and no message; no committer and no committer email after a capture that always stores both; no message at all, which is also what the erasure of a co-author leaves. A commit whose author wrote no message looks the same, and a later capture of an old commit can no longer fill its message: our copy then stays without it, and Git keeps it. That costs less than text of an erased person that returns. Second, each row that still names an erased person gets the mark, and the triggers remove the rest. That second step does not look for the rows of a person whose erasure request is still running or stopped, because that request erases them itself. A row of such a person loses the same parts now if it is one of the first kind, or if another erased person is named beside them. The work can run again: a corrected row matches nothing a second time.</comment>
-        <sql splitStatements="false"><![CDATA[
-DO $correction$
-DECLARE
-    erased bigint[];
-    marked bigint;
-BEGIN
-    UPDATE public.git_commit SET authored_text_erased = true, author_erased = true
-    WHERE NOT author_erased AND author_id IS NULL AND author_email IS NULL AND message = '' AND message_body IS NULL;
-    GET DIAGNOSTICS marked = ROW_COUNT;
-    RAISE NOTICE 'Commits of an erased author marked: %', marked;
-    UPDATE public.git_commit SET committer_erased = true
-    WHERE NOT committer_erased AND committer_id IS NULL AND committer_email IS NULL
-      AND git_details_captured_at IS NOT NULL;
-    GET DIAGNOSTICS marked = ROW_COUNT;
-    RAISE NOTICE 'Commits of an erased committer marked: %', marked;
-    UPDATE public.git_commit SET authored_text_erased = true
-    WHERE NOT authored_text_erased AND message = '' AND message_body IS NULL;
-    GET DIAGNOSTICS marked = ROW_COUNT;
-    RAISE NOTICE 'Commits with an erased message marked: %', marked;
-
-    erased := ARRAY(
-        SELECT u.id FROM public."user" u
-        WHERE public.person_identity_erased(u.provider_id, u.native_id::text, '')
-          AND NOT EXISTS (
-              SELECT 1 FROM public.identity_restriction r
-              JOIN public.person_data_request q ON q.id = r.active_request_id
-              WHERE r.provider_id = u.provider_id AND r.provider_user_key = u.native_id::text
-                AND r.provider_team_id = '' AND r.kind = 'ERASED' AND q.state IN ('ERASING', 'FAILED')));
-    IF cardinality(erased) = 0 THEN RETURN; END IF;
-
-    UPDATE public.git_commit SET author_erased = true WHERE author_id = ANY(erased);
-    GET DIAGNOSTICS marked = ROW_COUNT;
-    RAISE NOTICE 'Commits still linked to an erased author, corrected: %', marked;
-    UPDATE public.git_commit SET committer_erased = true WHERE committer_id = ANY(erased);
-    GET DIAGNOSTICS marked = ROW_COUNT;
-    RAISE NOTICE 'Commits still linked to an erased committer, corrected: %', marked;
-    UPDATE public.git_commit c
-    SET authored_text_erased = c.authored_text_erased OR named.wrote,
-        author_erased = c.author_erased OR named.author,
-        committer_erased = c.committer_erased OR named.committer
-    FROM (SELECT commit_id, bool_or(role <> 'COMMITTER') AS wrote, bool_or(role = 'AUTHOR') AS author,
-                 bool_or(role = 'COMMITTER') AS committer
-          FROM public.commit_contributor WHERE user_id = ANY(erased) GROUP BY commit_id) named
-    WHERE c.id = named.commit_id;
-    GET DIAGNOSTICS marked = ROW_COUNT;
-    RAISE NOTICE 'Commits with an erased contributor, corrected: %', marked;
-    DELETE FROM public.commit_contributor WHERE user_id = ANY(erased);
-END
-$correction$;
-        ]]></sql>
-        <rollback><stop>This step marked and redacted erased people's commits, so it cannot be reversed. To roll back further, restore the verified pre-upgrade database backup.</stop></rollback>
     </changeSet>
 </databaseChangeLog>

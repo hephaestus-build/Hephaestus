@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -125,9 +126,78 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
 
         assertThat(textOf(commit)).isEqualTo(place.wrote() ? " null" : "Headline Body");
         assertThat(filesOf(commit)).isEqualTo(place.wrote() ? List.of() : List.of("secret-plan.md"));
+        // An unlinked co-author who is already stored stays: nothing says which co-author the provider named.
         if (place != Place.CO_AUTHOR) assertThat(emailsOf(commit)).containsOnly(OTHER);
         assertThat(marksOf(commit))
                 .isEqualTo(place.wrote() + " " + (place == Place.AUTHOR) + " " + (place == Place.COMMITTER));
+    }
+
+    /** GitLab links an email with other capitals on the contributor row, but not on the commit itself. */
+    @ParameterizedTest
+    @EnumSource(
+            value = Place.class,
+            names = {"AUTHOR", "COMMITTER"})
+    void shouldKeepAnErasedPersonsPartRemovedWhenOnlyTheirContributorRowNamedThem(Place place) {
+        long commit = commit(place);
+        long erased = user(ERASED_NATIVE_ID, "erased");
+        linkContributor(commit, erased);
+        restrict();
+        eraseLinked(erased);
+
+        readAgain(commit, place);
+
+        assertThat(emailsOf(commit)).containsOnly(OTHER);
+        assertThat(marksOf(commit))
+                .isEqualTo(place.wrote() + " " + (place == Place.AUTHOR) + " " + (place == Place.COMMITTER));
+    }
+
+    /** The contributor row can name another person than the commit, whose own link and email then stay. */
+    @Test
+    void shouldKeepTheLiveAuthorOfACommitWhoseContributorRowNamesTheErasedPerson() {
+        long commit = commit(Place.AUTHOR);
+        long live = user(961_930_005L, "live");
+        jdbc.update("UPDATE git_commit SET author_id = ?, author_email = ? WHERE id = ?", live, OTHER, commit);
+        long erased = user(ERASED_NATIVE_ID, "erased");
+        linkContributor(commit, erased);
+        restrict();
+
+        eraseLinked(erased);
+
+        assertThat(jdbc.queryForObject("SELECT author_id FROM git_commit WHERE id = ?", Long.class, commit))
+                .isEqualTo(live);
+        assertThat(marksOf(commit)).isEqualTo("true false false");
+        assertThat(emailsOf(commit)).containsOnly(OTHER);
+    }
+
+    /**
+     * A link that a race or an earlier release left: the next write to the commit also removes the stored file list.
+     */
+    @Test
+    void shouldRemoveTheFileListWhenACommitThatStillNamesAnErasedAuthorIsWrittenAgain() {
+        long commit = commit(Place.AUTHOR);
+        assertThat(capture(Place.AUTHOR)).isEqualTo(CommitDetailsPersister.Outcome.CAPTURED);
+        long erased = user(ERASED_NATIVE_ID, "erased");
+        jdbc.update("UPDATE git_commit SET author_id = ? WHERE id = ?", erased, commit);
+        restrict();
+
+        readAgain(commit, Place.AUTHOR);
+
+        assertThat(filesOf(commit)).isEmpty();
+        assertThat(marksOf(commit)).isEqualTo("true true false");
+    }
+
+    /** The capture's own write sets the mark, so a capture that asked for the mark before it would store the files. */
+    @Test
+    void shouldStoreNoFileListWhenTheCaptureItselfNamesTheErasedAuthor() {
+        long commit = commit(Place.AUTHOR);
+        long erased = user(ERASED_NATIVE_ID, "erased");
+        restrict();
+
+        assertThat(capture(Place.AUTHOR, email -> ERASED.equals(email) ? erased : null))
+                .isEqualTo(CommitDetailsPersister.Outcome.CAPTURED);
+
+        assertThat(filesOf(commit)).isEmpty();
+        assertThat(marksOf(commit)).isEqualTo("true true false");
     }
 
     /** A live person's own row stays writable on a commit that lost another person's part. */
@@ -154,13 +224,21 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
             case COMMITTER -> jdbc.update("UPDATE git_commit SET committer_id = ? WHERE id = ?", erased, commit);
             case CO_AUTHOR -> {}
         }
-        jdbc.update(
-                "UPDATE commit_contributor SET user_id = ? WHERE commit_id = ? AND email = ?", erased, commit, ERASED);
+        linkContributor(commit, erased);
         restrict();
         eraseLinked(erased);
     }
 
+    private void linkContributor(long commit, long user) {
+        jdbc.update(
+                "UPDATE commit_contributor SET user_id = ? WHERE commit_id = ? AND email = ?", user, commit, ERASED);
+    }
+
     private CommitDetailsPersister.Outcome capture(Place place) {
+        return capture(place, _ -> null);
+    }
+
+    private CommitDetailsPersister.Outcome capture(Place place, Function<String, @Nullable Long> userIdByEmail) {
         var details = new CommitDetails(
                 SHA,
                 "Headline",
@@ -179,7 +257,11 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
                 List.of(),
                 "Headline");
         var origin = new CommitDetailsPersister.Origin(
-                1L, DataSource.WEBHOOK, IdentityProviderType.GITHUB, sha -> "https://example.com/" + sha, _ -> null);
+                1L,
+                DataSource.WEBHOOK,
+                IdentityProviderType.GITHUB,
+                sha -> "https://example.com/" + sha,
+                userIdByEmail);
         return persister.persist(details, repositories.findById(repository).orElseThrow(), origin, EventAttempt.none());
     }
 
@@ -196,16 +278,23 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
                 Long.toString(ERASED_NATIVE_ID));
     }
 
-    /** Erases as a request does: every store selects first, and then each erases in its order. */
+    /**
+     * Erases as a request does: every store selects first, and then each erases in its order. Each receipt counts all
+     * that its store selected, also what the mark of a commit removed first.
+     */
     private void eraseLinked(long user) {
         var scope = new PersonScope(null, List.of(), List.of(user));
         var stores = catalog.contributors().stream()
-                .filter(store ->
-                        store.store().startsWith("git_commit") || store.store().equals("commit_contributor"))
+                .filter(store -> store.store().startsWith("git_commit")
+                        || List.of("commit_contributor", "commit_file_change").contains(store.store()))
                 .sorted(Comparator.comparingInt(PersonDataContributor::getOrder))
                 .toList();
         var selections = stores.stream().map(store -> store.select(scope)).toList();
-        for (int i = 0; i < stores.size(); i++) stores.get(i).erase(selections.get(i), scope);
+        for (int i = 0; i < stores.size(); i++) {
+            assertThat(stores.get(i).erase(selections.get(i), scope))
+                    .as(stores.get(i).store())
+                    .isEqualTo(selections.get(i).rows().size());
+        }
     }
 
     private void readAgain(long commit, Place place) {

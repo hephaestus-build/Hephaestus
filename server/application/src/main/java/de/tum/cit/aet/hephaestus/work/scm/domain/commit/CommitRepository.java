@@ -56,13 +56,14 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
 
     /**
      * Removes the erased people whom the provider names on a commit: the message and the file list of an author or a
-     * co-author, and the link and email of the author and the committer. The commit's trigger clears what a mark stands
-     * for.
+     * co-author, and the link and email of the author and the committer. The commit's triggers remove what a mark stands
+     * for. Only the file list of a co-author goes here, because no mark says that a co-author was erased.
      */
+    @WorkspaceAgnostic("GitHub names an erased person on one stored commit of a shared repository")
     @Modifying
     @Transactional
     @Query(value = """
-        WITH files AS (DELETE FROM commit_file_change WHERE commit_id = :commitId AND (:author OR :coAuthor))
+        WITH files AS (DELETE FROM commit_file_change WHERE commit_id = :commitId AND :coAuthor)
         UPDATE git_commit SET
             authored_text_erased = authored_text_erased OR :author OR :coAuthor,
             author_erased = author_erased OR :author,
