@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.ErasedNamespaceRemedyAudit;
-import de.tum.cit.aet.hephaestus.connections.provider.IntegrationCatalog;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceNamespaceErasure;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugService;
@@ -43,7 +43,6 @@ class ErasedNamespaces {
     private final WorkspaceNamespaceErasure workspaces;
     private final ConnectionRepository connections;
     private final List<GroupConnections> groups;
-    private final IntegrationCatalog.Registered providerNames;
     private final WorkspaceSlugService slugs;
     private final ErasedNamespaceRemedyAudit audit;
 
@@ -106,13 +105,13 @@ class ErasedNamespaces {
         if (workspace.erased()) throw refused("This workspace's namespace is erased already.");
         for (GroupConnections provider : groups) {
             if (provider.belongsToGroup(workspaceId))
-                throw refused("The workspace belongs to a " + providerNames.displayName(provider.kind())
+                throw refused("The workspace belongs to a " + provider.kind().displayName()
                         + " group, so its namespace is not a person's.");
         }
         if (!areSourceConnections(workspaceId, confirmed))
             throw refused("Every connection must be a "
                     + SourceConnectionReader.SOURCE_KINDS.stream()
-                            .map(providerNames::displayName)
+                            .map(IntegrationKind::displayName)
                             .collect(Collectors.joining(" or "))
                     + " connection of this workspace.");
         eraseWorkspace(workspace, confirmed);
