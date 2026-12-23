@@ -437,7 +437,7 @@ const REMOVE_COPY: Record<ResultMarkKind, CorrectionReasonCopy> = {
 		trigger: REMOVE_MARK_ACTION,
 		title: "Remove the incorrect mark",
 		description:
-			"The observation counts again from now on. Feedback that was stopped stays stopped, and nothing is sent again.",
+			"The observation counts again from now on. Hephaestus checks the feedback that the mark stopped. If it can still be shown, withdrawn comments get their original words back, and feedback that was never sent can go out.",
 		placeholder: "Why the observation was right after all…",
 	},
 	ACCEPTED: {
