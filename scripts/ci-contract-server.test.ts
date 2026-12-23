@@ -89,8 +89,12 @@ void describe("ci-contract: server", () => {
 			integrationShards(),
 		);
 		assert.equal(
-			runScript(workflow, ["jobs", "server-verification"], "Verify test tier and shard discovery"),
-			"vp run test:server:selection",
+			runScript(
+				workflow,
+				["jobs", "server-verification"],
+				"Verify test tier and shard discovery, and run the architecture tests",
+			),
+			"vp run test:server:selection :application:architectureTest --max-workers=4",
 		);
 	});
 
@@ -1123,7 +1127,7 @@ void describe("ci-contract: server", () => {
 		for (const [name, command] of [
 			[
 				"server-verification",
-				/TASK: test:server:\$\{\{ env\.TEST_TIER \}\}\n\s+run: vp run "\$TASK"/u,
+				/if: env\.TEST_TIER == 'architecture'\n\s+run: vp run test:server:selection :application:architectureTest [\s\S]*if: env\.TEST_TIER == 'unit'\n\s+run: vp run test:server:unit /u,
 			],
 			["server-integration", /vp run test:server:integration/u],
 		] as const) {
