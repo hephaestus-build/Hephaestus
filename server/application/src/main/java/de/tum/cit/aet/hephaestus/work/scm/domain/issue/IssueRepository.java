@@ -280,21 +280,25 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             @Param("repositoryIds") Collection<Long> repositoryIds);
 
     /**
-     * Live (non-tombstoned) issue numbers for one repository — the local half of the deletion
-     * sweep's set difference. {@code TYPE(i) = Issue} keeps pull requests out; they are swept
-     * separately against a different upstream connection.
+     * The issues of one repository that hold their number, visible and hidden, for a comparison with the provider's
+     * complete list. {@code TYPE(i) = Issue} keeps pull requests out: they have a list of their own.
      *
-     * <p>Returns bare numbers rather than entities: the sweep only needs the key set, and a repo
-     * with 50k issues would otherwise hydrate 50k entity graphs to compare integers.
+     * <p>Returns no entities, because a repository can hold tens of thousands of issues.
      */
-    @Query(
-            "SELECT i.number FROM Issue i WHERE TYPE(i) = Issue AND i.deletedAt IS NULL AND i.repository.id = :repositoryId")
-    List<Integer> findLiveIssueNumbersByRepositoryId(@Param("repositoryId") Long repositoryId);
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredItem(
+            i.number, i.nativeId, i.deletedAt, i.hiddenAsConfidential)
+        FROM Issue i WHERE TYPE(i) = Issue AND i.repository.id = :repositoryId AND i.retired = false
+        """)
+    List<StoredItem> findStoredIssues(@Param("repositoryId") long repositoryId);
 
-    /** Live pull-request numbers for one repository. Counterpart to {@link #findLiveIssueNumbersByRepositoryId}. */
-    @Query(
-            "SELECT i.number FROM Issue i WHERE TYPE(i) = PullRequest AND i.deletedAt IS NULL AND i.repository.id = :repositoryId")
-    List<Integer> findLivePullRequestNumbersByRepositoryId(@Param("repositoryId") Long repositoryId);
+    /** The pull or merge requests of one repository. Counterpart to {@link #findStoredIssues}. */
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredItem(
+            i.number, i.nativeId, i.deletedAt, i.hiddenAsConfidential)
+        FROM Issue i WHERE TYPE(i) = PullRequest AND i.repository.id = :repositoryId AND i.retired = false
+        """)
+    List<StoredItem> findStoredPullRequests(@Param("repositoryId") long repositoryId);
 
     /**
      * Tombstones the given <em>issue</em> numbers of one repository in a single statement.
@@ -365,6 +369,34 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             @Param("repositoryId") Long repositoryId,
             @Param("numbers") Collection<Integer> numbers,
             @Param("deletedAt") Instant deletedAt);
+
+    /**
+     * Shows issues again that a complete list named. It finds them by the provider's ID, because an instance admin can
+     * give the number of a deleted issue to a new one. An issue that became confidential, or that something hid while the
+     * list was read, stays hidden.
+     *
+     * @return the number of rows shown again
+     */
+    @WorkspaceAgnostic("The deletion sweep shows the shared mirror rows of one repository again")
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Transactional
+    @Query(
+            "UPDATE Issue i SET i.deletedAt = NULL WHERE TYPE(i) = Issue AND i.repository.id = :repositoryId AND i.nativeId IN :nativeIds AND i.deletedAt < :before AND i.retired = false AND i.hiddenAsConfidential = false")
+    int showIssues(
+            @Param("repositoryId") Long repositoryId,
+            @Param("nativeIds") Collection<Long> nativeIds,
+            @Param("before") Instant before);
+
+    /** Counterpart to {@link #showIssues} for pull requests and merge requests. */
+    @WorkspaceAgnostic("The deletion sweep shows the shared mirror rows of one repository again")
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Transactional
+    @Query(
+            "UPDATE Issue i SET i.deletedAt = NULL WHERE TYPE(i) = PullRequest AND i.repository.id = :repositoryId AND i.nativeId IN :nativeIds AND i.deletedAt < :before AND i.retired = false AND i.hiddenAsConfidential = false")
+    int showPullRequests(
+            @Param("repositoryId") Long repositoryId,
+            @Param("nativeIds") Collection<Long> nativeIds,
+            @Param("before") Instant before);
 
     /**
      * Nullifies milestone references on all issues that reference the given milestone.

@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.conformance.ListingContract;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredItem;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
@@ -59,6 +60,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -208,6 +210,17 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
 
     /** A valid response whose connection carries the given IIDs, count and pageInfo, at {@code prefix}. */
     private ClientGraphQlResponse page(String prefix, List<Integer> iids, GitLabPageInfo pageInfo, int count) {
+        return pageOfNodes(
+                prefix,
+                iids.stream()
+                        .map(iid -> Map.<String, Object>of("iid", String.valueOf(iid)))
+                        .toList(),
+                pageInfo,
+                count);
+    }
+
+    private ClientGraphQlResponse pageOfNodes(
+            String prefix, List<Map<String, Object>> nodes, GitLabPageInfo pageInfo, int count) {
         ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
         lenient().when(response.isValid()).thenReturn(true);
 
@@ -216,9 +229,6 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
         lenient().when(response.field(prefix + ".count")).thenReturn(countField);
 
         ClientResponseField nodesField = mock(ClientResponseField.class);
-        List<Map<String, Object>> nodes = iids.stream()
-                .map(iid -> Map.<String, Object>of("iid", String.valueOf(iid)))
-                .toList();
         String document = LISTING_DOCUMENTS.get(prefix);
         assertNotNull(document);
         assertVendorCouldReturn(GITLAB, document, "project.id", "gid://gitlab/Project/" + PROJECT_ID);
@@ -266,12 +276,20 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
     }
 
     private void stubLocalNumbers(List<Integer> issues, List<Integer> mergeRequests) {
-        lenient()
-                .when(issueRepository.findLiveIssueNumbersByRepositoryId(REPO_ID))
-                .thenReturn(issues);
-        lenient()
-                .when(issueRepository.findLivePullRequestNumbersByRepositoryId(REPO_ID))
-                .thenReturn(mergeRequests);
+        lenient().when(issueRepository.findStoredIssues(REPO_ID)).thenReturn(visible(issues));
+        lenient().when(issueRepository.findStoredPullRequests(REPO_ID)).thenReturn(visible(mergeRequests));
+    }
+
+    private static List<StoredItem> visible(List<Integer> numbers) {
+        return numbers.stream()
+                .map(number -> new StoredItem(number, 9_000L + number, null, false))
+                .toList();
+    }
+
+    private static List<StoredItem> hidden(int... numbers) {
+        return IntStream.of(numbers)
+                .mapToObj(number -> new StoredItem(number, 9_000L + number, Instant.EPOCH, false))
+                .toList();
     }
 
     /**
@@ -339,6 +357,53 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
         lenient().when(request.variable(anyString(), any())).thenReturn(request);
         lenient().when(request.execute()).thenAnswer(call -> response.get());
         return request;
+    }
+
+    /** The sweep hid these items before, and nobody edits them, so no other sync stores them again. */
+    @Nested
+    class ShowsWhatUpstreamListsAgain {
+
+        private static final GitLabPageInfo LAST_PAGE = new GitLabPageInfo(false, null);
+
+        private void stubHidden() {
+            lenient().when(issueRepository.findStoredIssues(REPO_ID)).thenReturn(hidden(2, 4, 5, 9));
+            lenient().when(issueRepository.findStoredPullRequests(REPO_ID)).thenReturn(hidden(3, 9));
+        }
+
+        private List<Map<String, Object>> issues() {
+            return List.of(
+                    Map.of("iid", "2", "id", "gid://gitlab/Issue/9002", "confidential", false),
+                    Map.of("iid", "4", "id", "gid://gitlab/Issue/9004", "confidential", true),
+                    // GitLab did not say whether this issue is confidential.
+                    Map.of("iid", "5", "id", "gid://gitlab/Issue/9005"));
+        }
+
+        @Test
+        void shouldShowTheHiddenItemsWhoseIdsACompleteListNamesAsPublic() {
+            scriptedResponses.add(Mono.just(pageOfNodes("project.issues", issues(), LAST_PAGE, 3)));
+            scriptedResponses.add(Mono.just(pageOfNodes(
+                    "project.mergeRequests",
+                    List.of(Map.of("iid", "3", "id", "gid://gitlab/MergeRequest/9003")),
+                    LAST_PAGE,
+                    1)));
+            stubHidden();
+
+            service.sweepRepository(SCOPE_ID, repository(), handle);
+
+            verify(issueRepository).showIssues(eq(REPO_ID), eq(List.of(9_002L)), any(Instant.class));
+            verify(issueRepository).showPullRequests(eq(REPO_ID), eq(List.of(9_003L)), any(Instant.class));
+        }
+
+        @Test
+        void shouldShowNothingWhenTheListIsIncomplete() {
+            scriptedResponses.add(Mono.just(pageOfNodes("project.issues", issues(), LAST_PAGE, 4)));
+            scriptedResponses.add(Mono.just(mergeRequestPage(List.of(), false, 0)));
+            stubHidden();
+
+            service.sweepRepository(SCOPE_ID, repository(), handle);
+
+            verify(issueRepository, never()).showIssues(anyLong(), anyCollection(), any());
+        }
     }
 
     @Nested
@@ -437,12 +502,8 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
         @Test
         void shouldNotTombstoneAnIssueInsertedByWebhookWhileTheListingWasRunning() {
             List<Integer> mirror = new ArrayList<>(List.of(1, 3));
-            lenient()
-                    .when(issueRepository.findLiveIssueNumbersByRepositoryId(REPO_ID))
-                    .thenAnswer(invocation -> List.copyOf(mirror));
-            lenient()
-                    .when(issueRepository.findLivePullRequestNumbersByRepositoryId(REPO_ID))
-                    .thenReturn(List.of());
+            lenient().when(issueRepository.findStoredIssues(REPO_ID)).thenAnswer(invocation -> visible(mirror));
+            lenient().when(issueRepository.findStoredPullRequests(REPO_ID)).thenReturn(List.of());
             scriptedResponses.add(Mono.fromSupplier(() -> {
                 mirror.add(4); // the webhook insert, landing mid-listing
                 return issuePage(List.of(1, 3), false, 2);
@@ -461,12 +522,8 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
             // The guard must not become a blanket amnesty: #2 was already in the mirror before the listing
             // started and upstream does not have it, so it is a genuine deletion.
             List<Integer> mirror = new ArrayList<>(List.of(1, 2, 3));
-            lenient()
-                    .when(issueRepository.findLiveIssueNumbersByRepositoryId(REPO_ID))
-                    .thenAnswer(invocation -> List.copyOf(mirror));
-            lenient()
-                    .when(issueRepository.findLivePullRequestNumbersByRepositoryId(REPO_ID))
-                    .thenReturn(List.of());
+            lenient().when(issueRepository.findStoredIssues(REPO_ID)).thenAnswer(invocation -> visible(mirror));
+            lenient().when(issueRepository.findStoredPullRequests(REPO_ID)).thenReturn(List.of());
             scriptedResponses.add(Mono.fromSupplier(() -> {
                 mirror.add(4);
                 return issuePage(List.of(1, 3), false, 2);

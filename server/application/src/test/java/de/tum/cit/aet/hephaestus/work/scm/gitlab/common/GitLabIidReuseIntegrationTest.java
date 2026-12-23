@@ -270,8 +270,6 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
             assertThat(result).isInstanceOf(GitLabItemWrite.Skipped.class);
             assertThat(row("ISSUE").deletedAt()).isNotNull();
             assertThat(row("ISSUE").id()).isEqualTo(before.id());
-            assertThat(issueRepository.findLiveIssueNumbersByRepositoryId(repository.getId()))
-                    .doesNotContain(IID);
         }
 
         @Test

@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.work.conformance.ListingContract;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredItem;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.ClassificationResult;
@@ -39,6 +40,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestConn
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
+import java.math.BigInteger;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
@@ -51,6 +53,7 @@ import java.util.Set;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
+import java.util.stream.IntStream;
 import java.util.stream.LongStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -224,12 +227,20 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
     }
 
     private void stubLocalNumbers(List<Integer> issues, List<Integer> pullRequests) {
-        lenient()
-                .when(issueRepository.findLiveIssueNumbersByRepositoryId(REPO_ID))
-                .thenReturn(issues);
-        lenient()
-                .when(issueRepository.findLivePullRequestNumbersByRepositoryId(REPO_ID))
-                .thenReturn(pullRequests);
+        lenient().when(issueRepository.findStoredIssues(REPO_ID)).thenReturn(visible(issues));
+        lenient().when(issueRepository.findStoredPullRequests(REPO_ID)).thenReturn(visible(pullRequests));
+    }
+
+    private static List<StoredItem> visible(List<Integer> numbers) {
+        return numbers.stream()
+                .map(number -> new StoredItem(number, 9_000L + number, null, false))
+                .toList();
+    }
+
+    private static List<StoredItem> hidden(int... numbers) {
+        return IntStream.of(numbers)
+                .mapToObj(number -> new StoredItem(number, 9_000L + number, Instant.EPOCH, false))
+                .toList();
     }
 
     /**
@@ -291,6 +302,62 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
         lenient().when(request.variable(anyString(), any())).thenReturn(request);
         lenient().when(request.execute()).thenAnswer(call -> response.get());
         return request;
+    }
+
+    /** The sweep hid these items before, and nobody edits them, so no other sync stores them again. */
+    @Nested
+    class ShowsWhatUpstreamListsAgain {
+
+        private ClientGraphQlResponse issues(int totalCount) {
+            GHIssue issue = new GHIssue();
+            issue.setNumber(2);
+            issue.setFullDatabaseId(BigInteger.valueOf(9_002));
+            GHIssueConnection connection = new GHIssueConnection();
+            connection.setNodes(List.of(issue));
+            connection.setPageInfo(pageInfo(false));
+            connection.setTotalCount(totalCount);
+            return validResponse("repository.issues", connection);
+        }
+
+        private ClientGraphQlResponse pullRequests() {
+            GHPullRequest pullRequest = new GHPullRequest();
+            pullRequest.setNumber(3);
+            pullRequest.setFullDatabaseId(BigInteger.valueOf(9_003));
+            GHPullRequestConnection connection = new GHPullRequestConnection();
+            connection.setNodes(List.of(pullRequest));
+            connection.setPageInfo(pageInfo(false));
+            connection.setTotalCount(1);
+            return validResponse("repository.pullRequests", connection);
+        }
+
+        private void stubHidden() {
+            lenient().when(issueRepository.findStoredIssues(REPO_ID)).thenReturn(hidden(2, 9));
+            lenient().when(issueRepository.findStoredPullRequests(REPO_ID)).thenReturn(hidden(3, 9));
+        }
+
+        @Test
+        void shouldShowTheHiddenItemsWhoseIdsACompleteListNames() {
+            scriptedResponses.add(Mono.just(issues(1)));
+            scriptedResponses.add(Mono.just(pullRequests()));
+            stubHidden();
+
+            service.sweepRepository(SCOPE_ID, repository(), handle);
+
+            verify(issueRepository).showIssues(eq(REPO_ID), eq(List.of(9_002L)), any(Instant.class));
+            verify(issueRepository).showPullRequests(eq(REPO_ID), eq(List.of(9_003L)), any(Instant.class));
+        }
+
+        @Test
+        void shouldShowNothingWhenTheListIsIncomplete() {
+            scriptedResponses.add(Mono.just(issues(2)));
+            scriptedResponses.add(Mono.just(pullRequestPage(List.of(), false, 0)));
+            stubHidden();
+
+            service.sweepRepository(SCOPE_ID, repository(), handle);
+
+            verify(issueRepository, never()).showIssues(anyLong(), anyCollection(), any());
+            verify(issueRepository, never()).showPullRequests(anyLong(), anyCollection(), any());
+        }
     }
 
     @Nested
@@ -378,12 +445,8 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
             // tombstone a brand-new issue; it would then stay invisible until the next daily sync
             // resurrected it.
             List<Integer> mirror = new ArrayList<>(List.of(1, 3));
-            lenient()
-                    .when(issueRepository.findLiveIssueNumbersByRepositoryId(REPO_ID))
-                    .thenAnswer(invocation -> List.copyOf(mirror));
-            lenient()
-                    .when(issueRepository.findLivePullRequestNumbersByRepositoryId(REPO_ID))
-                    .thenReturn(List.of());
+            lenient().when(issueRepository.findStoredIssues(REPO_ID)).thenAnswer(invocation -> visible(mirror));
+            lenient().when(issueRepository.findStoredPullRequests(REPO_ID)).thenReturn(List.of());
             scriptedResponses.add(Mono.fromSupplier(() -> {
                 mirror.add(4); // the webhook insert, landing mid-listing
                 return issuePage(List.of(1, 3), false, 2);
@@ -402,12 +465,8 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
             // The guard must not become a blanket amnesty: #2 was already in the mirror before the
             // listing started and upstream does not have it, so it is a genuine deletion.
             List<Integer> mirror = new ArrayList<>(List.of(1, 2, 3));
-            lenient()
-                    .when(issueRepository.findLiveIssueNumbersByRepositoryId(REPO_ID))
-                    .thenAnswer(invocation -> List.copyOf(mirror));
-            lenient()
-                    .when(issueRepository.findLivePullRequestNumbersByRepositoryId(REPO_ID))
-                    .thenReturn(List.of());
+            lenient().when(issueRepository.findStoredIssues(REPO_ID)).thenAnswer(invocation -> visible(mirror));
+            lenient().when(issueRepository.findStoredPullRequests(REPO_ID)).thenReturn(List.of());
             scriptedResponses.add(Mono.fromSupplier(() -> {
                 mirror.add(4);
                 return issuePage(List.of(1, 3), false, 2);
