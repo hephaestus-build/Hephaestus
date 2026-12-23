@@ -4,7 +4,7 @@ import { ClockAlertIcon, TriangleAlertIcon } from "lucide-react";
 import { cn } from "cn";
 import { useNow } from "@/components/common/use-now";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { asDate } from "@/lib/dates";
+import { asDate, timeAgo } from "@/lib/dates";
 
 /** `unknown` is a timestamp with no known cadence; `never` is no timestamp at all. */
 export type FreshnessTone = "never" | "unknown" | "fresh" | "stale" | "veryStale";
@@ -25,6 +25,8 @@ const FRESHNESS_LABEL = {
 
 export interface RelativeTimeProps {
 	value?: Date | string | null;
+	/** For a time that lies ahead, such as an expiry. Without it, the time never reads as later than now. */
+	upcoming?: boolean;
 	tone?: FreshnessTone;
 	/** Never pass "now" or similar: an absent time must not read as fresh. */
 	fallback?: string;
@@ -39,6 +41,7 @@ export interface RelativeTimeProps {
  */
 export function RelativeTime({
 	value,
+	upcoming = false,
 	tone,
 	fallback = "–",
 	tooltip = true,
@@ -52,7 +55,9 @@ export function RelativeTime({
 	}
 
 	const toneClass = tone ? FRESHNESS_CLASS[tone] : undefined;
-	const text = formatDistance(date, currentNow, { addSuffix: true });
+	const text = upcoming
+		? formatDistance(date, currentNow, { addSuffix: true })
+		: timeAgo(date, currentNow);
 	const adverseTone = tone === "stale" || tone === "veryStale" ? tone : undefined;
 	const statusLabel = adverseTone ? FRESHNESS_LABEL[adverseTone] : undefined;
 	const StatusIcon = adverseTone === "veryStale" ? TriangleAlertIcon : ClockAlertIcon;

@@ -1,4 +1,3 @@
-import { formatDistance } from "date-fns";
 import { PaperclipIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -6,6 +5,7 @@ import type { ConversationEntry, ConversationThreadSummary } from "@/api/types.g
 import { useNow } from "@/components/common/use-now";
 import { Button } from "@/components/ui/button";
 import { Marker, MarkerContent, MarkerIcon } from "@/components/ui/marker";
+import { timeAgo } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 
 import { ConversationMessage } from "./ConversationMessage";
@@ -66,7 +66,7 @@ function ThreadSummary({
 	const lastReply =
 		summary.lastReplyAt === undefined
 			? undefined
-			: `· Last reply ${formatDistance(summary.lastReplyAt, now, { addSuffix: true })}`;
+			: `· Last reply ${timeAgo(summary.lastReplyAt, now)}`;
 	const shown = lastReply === undefined ? replies : `${replies} ${lastReply}`;
 	return (
 		<Button
