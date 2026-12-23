@@ -208,8 +208,8 @@ public final class ReviewWithholdings {
 
     /**
      * Why a review stopped, as staff read it: a personal review keeps only the reasons that staff read there. One that
-     * stopped as {@code EVIDENCE_TOO_LARGE} reads as {@code EXECUTION_INCOMPLETE}, as a review does whose practices the
-     * runner stopped for another reason about a candidate.
+     * stopped as {@code EVIDENCE_TOO_LARGE} reads as {@code EXECUTION_INCOMPLETE}, the stop of a completed run in which
+     * the runner stopped a practice for another reason.
      */
     public static @Nullable ReviewStopReason stopShownToStaff(
             ReviewAudience audience, @Nullable ReviewStopReason stored) {

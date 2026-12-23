@@ -34,8 +34,6 @@ public final class OccasionSettlement {
         QUIET,
         /** A refusal that can pass. */
         WAIT,
-        /** A refusal that can pass and applies only to the occasion the request tried to pin. */
-        WAIT_NEWEST,
         /** An earlier review of the item still measures a practice that the window selects. */
         HOLD,
         /** A refusal of the whole window, such as no active practice. */
@@ -81,10 +79,6 @@ public final class OccasionSettlement {
             case REPLAYED -> newest ? Optional.of(new Next.Decide(ItemEventState.STARTED, null)) : Optional.empty();
             case QUIET -> Optional.of(new Next.Hold(ReviewRequestReason.QUIET_WINDOW));
             case WAIT -> Optional.of(new Next.Decide(ItemEventState.WAITING, Objects.requireNonNull(reason)));
-            case WAIT_NEWEST ->
-                newest
-                        ? Optional.of(new Next.Decide(ItemEventState.WAITING, Objects.requireNonNull(reason)))
-                        : Optional.empty();
             case HOLD -> Optional.of(new Next.Hold(ReviewRequestReason.REVIEW_IN_PROGRESS));
             case REFUSED, ITEM_UNAVAILABLE ->
                 Optional.of(new Next.Decide(ItemEventState.WITHHELD, Objects.requireNonNull(reason)));

@@ -277,8 +277,9 @@ public class ItemEventReviewListener {
                 // occasion's version only.
                 case SOURCE_TOO_LARGE ->
                     new Settlement(OccasionSettlement.Outcome.REFUSED_NEWEST, ReviewRequestReason.EVIDENCE_TOO_LARGE);
+                // It holds the whole window, as a person's AI choice ends the whole window: staff read both alike.
                 case CONSENT_WITHHELD ->
-                    new Settlement(OccasionSettlement.Outcome.WAIT_NEWEST, ReviewRequestReason.CONSENT_WITHHELD);
+                    new Settlement(OccasionSettlement.Outcome.WAIT, ReviewRequestReason.CONSENT_WITHHELD);
                 case SOURCE_NOT_READY, CAPTURE_FAILED, CHECKOUT_UNVERIFIED -> throw capture;
             };
         var refusal = (ReviewRequestRejected) stop;

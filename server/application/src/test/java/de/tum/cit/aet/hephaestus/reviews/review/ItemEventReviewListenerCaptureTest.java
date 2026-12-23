@@ -236,20 +236,20 @@ class ItemEventReviewListenerCaptureTest {
     }
 
     @Test
-    void shouldWaitOnlyOnTheOccasionWhosePinRefusedConsent() {
+    void shouldHoldEachOccasionOfTheWindowWhosePinRefusedConsent() {
         var older = twoOccasionWindow(ItemCaptureCode.CONSENT_WITHHELD);
 
         assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM)))
                 .doesNotThrowAnyException();
 
-        verify(events)
-                .decide(
-                        WORKSPACE,
-                        occasion,
-                        ItemEventState.RECORDED,
-                        ItemEventState.WAITING,
-                        ReviewRequestReason.CONSENT_WITHHELD);
-        verify(events, never()).decide(eq(WORKSPACE), eq(older), any(), any(), any());
+        for (var held : List.of(older, occasion))
+            verify(events)
+                    .decide(
+                            WORKSPACE,
+                            held,
+                            ItemEventState.RECORDED,
+                            ItemEventState.WAITING,
+                            ReviewRequestReason.CONSENT_WITHHELD);
     }
 
     @Test
