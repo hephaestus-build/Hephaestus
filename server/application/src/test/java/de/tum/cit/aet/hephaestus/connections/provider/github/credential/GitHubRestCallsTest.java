@@ -65,6 +65,7 @@ class GitHubRestCallsTest extends BaseUnitTest {
 
     private final Queue<ClientResponse> answers = new ArrayDeque<>();
     private int mints;
+    private int failedMints;
     private HttpStatus mintStatus = HttpStatus.CREATED;
     private GitHubCalls calls;
 
@@ -126,6 +127,7 @@ class GitHubRestCallsTest extends BaseUnitTest {
         assertThatThrownBy(() -> read(calls.ofWorkspace(1L)))
                 .hasRootCauseInstanceOf(WebClientResponseException.Unauthorized.class);
 
+        assertThat(mints).isEqualTo(1);
         assertThat(asked).isEmpty();
         verifyNoInteractions(problems);
     }
@@ -253,6 +255,16 @@ class GitHubRestCallsTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldReadAfterAnOutageWhileMinting() {
+        connect(1L, app(10L));
+        failedMints = 2;
+
+        assertThat(read(calls.ofWorkspace(1L))).isEqualTo("{}");
+
+        assertThat(asked).containsExactly("minted-3");
+    }
+
+    @Test
     void shouldNotSendTheTokenToAnotherServerThatALinkNames() {
         var github = calls.ofToken("token");
 
@@ -364,6 +376,7 @@ class GitHubRestCallsTest extends BaseUnitTest {
 
     private ClientResponse mint() {
         mints++;
+        if (mints <= failedMints) return answer(HttpStatus.BAD_GATEWAY, "{}").build();
         return answer(
                         mintStatus,
                         "{\"token\":\"minted-" + mints + "\",\"expires_at\":\""

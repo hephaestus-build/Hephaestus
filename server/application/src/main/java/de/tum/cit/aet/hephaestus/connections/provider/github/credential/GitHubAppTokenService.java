@@ -202,9 +202,9 @@ public class GitHubAppTokenService
         }
     }
 
-    private static UncheckedIOException mintFailure(long installationId, RuntimeException cause) {
-        return new UncheckedIOException(
-                new IOException("GitHub error minting installation token for " + installationId, cause));
+    /** The cause alone tells whether GitHub was away. An IOException of our own would make a refused key an outage. */
+    private static IllegalStateException mintFailure(long installationId, RuntimeException cause) {
+        return new IllegalStateException("GitHub error minting installation token for " + installationId, cause);
     }
 
     /**

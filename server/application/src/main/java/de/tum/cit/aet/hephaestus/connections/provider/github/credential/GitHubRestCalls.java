@@ -17,7 +17,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -141,13 +140,13 @@ class GitHubRestCalls implements GitHubCalls {
             public <T> ResponseEntity<T> readAs(
                     String accept, Duration longest, Class<T> body, String uri, Object... variables) {
                 URI address = address(uri, variables);
-                var current = new AtomicReference<@Nullable Credential>();
                 var renewed = new AtomicBoolean();
-                return reads.read(longest, () -> current.set(usable(credentials)), left -> {
+                return reads.read(longest, () -> {}, left -> {
                     Instant end = Instant.now().plus(left);
-                    var credential = Objects.requireNonNull(current.get());
+                    // Inside the attempt, because GitHub can fail while it makes the token too.
+                    var credential = usable(credentials);
                     try {
-                        return exchange(credential, left, body, get(address, accept));
+                        return exchange(credential, Duration.between(Instant.now(), end), body, get(address, accept));
                     } catch (WebClientResponseException.Unauthorized refusal) {
                         // GitHub can end an installation token early. A second refusal is about more than the token.
                         if (credential.installationId() == null || !renewed.compareAndSet(false, true)) throw refusal;
