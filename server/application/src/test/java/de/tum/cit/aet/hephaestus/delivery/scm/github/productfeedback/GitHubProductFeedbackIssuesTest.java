@@ -219,6 +219,26 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
                 .isInstanceOf(ProductFeedbackIssues.Unknown.class);
     }
 
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "https://api.github.example/repositories/42/issues?page=2",
+                "https://api.github.com/issues?page= 2"
+            })
+    void shouldReturnUnknownWhenThePageLinkIsNoneOfGitHub(String next) {
+        installationToken();
+        respond(200, "{\"slug\":\"hephaestus\"}");
+        github.enqueue(new MockResponse.Builder()
+                .code(200)
+                .addHeader("Content-Type", "application/json")
+                .addHeader("Link", "<" + next + ">; rel=\"next\"")
+                .body("[]")
+                .build());
+        assertThatThrownBy(() -> adapter.findByMarker(REPOSITORY, "<!-- marker -->", SINCE))
+                .isInstanceOf(ProductFeedbackIssues.Unknown.class);
+        assertThat(github.getRequestCount()).isEqualTo(2);
+    }
+
     @Test
     void shouldReturnUnknownWhenMarkerPageIsMalformed() {
         installationToken();
