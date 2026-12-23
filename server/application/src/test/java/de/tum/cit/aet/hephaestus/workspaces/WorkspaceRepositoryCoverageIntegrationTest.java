@@ -4,6 +4,8 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -190,8 +192,8 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         // Clear any suspended installation state from previous tests
         // This prevents test pollution when async syncs mark installations as suspended
         gitHubAppTokenService.markInstallationActive(INSTALLATION_ID);
-        // GitHub confirms the shared repository, at its mirror's id, to the token a token workspace stores.
-        when(gitHubClients.withToken(PAT))
+        // GitHub confirms the shared repository, at its mirror's id, to a token workspace.
+        when(gitHubClients.forConnection(anyLong(), any()))
                 .thenReturn(HttpGraphQlClient.builder(WebClient.builder()
                                 .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.OK)
                                         .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)

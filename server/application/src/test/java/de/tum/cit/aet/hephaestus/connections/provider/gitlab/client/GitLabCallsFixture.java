@@ -32,12 +32,12 @@ public final class GitLabCallsFixture {
 
     private GitLabCallsFixture() {}
 
-    public static GitLabCalls answeredBy(SourceCredentials connections, ExchangeFunction gitlab) {
+    public static GitLabClient answeredBy(SourceCredentials connections, ExchangeFunction gitlab) {
         return over(connections, () -> WebClient.builder().exchangeFunction(gitlab));
     }
 
     /** One workspace has an active connection, and it stays. */
-    public static GitLabCalls answeredBy(long workspaceId, String serverUrl, String token, ExchangeFunction gitlab) {
+    public static GitLabClient answeredBy(long workspaceId, String serverUrl, String token, ExchangeFunction gitlab) {
         return answeredBy(connected(workspaceId, serverUrl, token), gitlab);
     }
 
@@ -48,16 +48,16 @@ public final class GitLabCallsFixture {
                 .thenAnswer(call -> answeredBy(connections, gitlab).ofWorkspace(workspaceId));
     }
 
-    public static GitLabCalls over(SourceCredentials connections, GitLabWebClients webClients) {
+    public static GitLabClient over(SourceCredentials connections, GitLabWebClients webClients) {
         return over(connections, mock(ConnectionProblemRecorder.class), webClients);
     }
 
-    public static GitLabCalls over(
+    public static GitLabClient over(
             SourceCredentials connections, ConnectionProblemRecorder problems, GitLabWebClients webClients) {
         return calls(connections, problems, Clock.systemUTC(), new SimpleMeterRegistry(), webClients);
     }
 
-    static GitLabCalls calls(
+    static GitLabClient calls(
             SourceCredentials connections,
             ConnectionProblemRecorder problems,
             Clock clock,

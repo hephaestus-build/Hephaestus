@@ -13,8 +13,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabResourceAdapter;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -202,7 +202,7 @@ class GitLabWebhookCleanupClientTest extends BaseUnitTest {
     /** An operator took the private host of a connection off the list while its removal was open. */
     @Test
     void shouldLeaveTheRemovalOpenWhenTheServerNoLongerAcceptsTheAddress() {
-        var gitlab = mock(GitLabCalls.class);
+        var gitlab = mock(GitLabClient.class);
         when(gitlab.ofToken(any(), any())).thenThrow(new IllegalArgumentException("private host"));
         var adapter = adapter(new GitLabWebhookClient(gitlab));
 

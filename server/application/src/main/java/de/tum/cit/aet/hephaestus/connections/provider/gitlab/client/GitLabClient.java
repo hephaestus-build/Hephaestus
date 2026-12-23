@@ -35,7 +35,7 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 
 @Component
 @Slf4j
-class GitLabClient implements GitLabCalls {
+public class GitLabClient implements GitLabCalls {
     /** A page of 100 notes, or one item with a long description, can exceed the default limit of 256 KB. */
     private static final int MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
 
@@ -100,7 +100,12 @@ class GitLabClient implements GitLabCalls {
                         .orElseThrow(() -> new ConnectionEndedException(workspaceId)));
     }
 
-    @Override
+    /**
+     * A token that the caller holds, also one that GitLab has not seen yet. If GitLab refuses it, no connection hears of
+     * it. Only this adapter holds such a token, so {@link GitLabCalls} does not offer it.
+     *
+     * @throws IllegalArgumentException if the server may not be asked
+     */
     public Access ofToken(String serverUrl, String token) {
         endpoints.validate(serverUrl);
         var credential = new GitLabCredential(GitLabCalls.serverUrlOf(serverUrl), token, null);

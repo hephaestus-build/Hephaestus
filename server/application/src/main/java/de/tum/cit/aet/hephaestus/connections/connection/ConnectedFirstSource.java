@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -66,6 +67,18 @@ class ConnectedFirstSource implements FirstSource {
                         .map(repository -> new Repository(repository.nativeId(), repository.fullPath()))
                         .toList(),
                 new ConfirmedToken(connect, confirmed.config(), account.name(), request.token()));
+    }
+
+    @Override
+    public Owner findOwner(Request request) {
+        FirstSourceRules tool = rulesOf(request.tool());
+        return tool.findOwner(tool.serverUrl(request.serverUrl()), request.token(), request.account());
+    }
+
+    @Override
+    public Optional<Repository> findRepository(Request request, String nameWithOwner) {
+        FirstSourceRules tool = rulesOf(request.tool());
+        return tool.findRepository(tool.serverUrl(request.serverUrl()), request.token(), nameWithOwner);
     }
 
     private FirstSourceRules rulesOf(IntegrationKind tool) {

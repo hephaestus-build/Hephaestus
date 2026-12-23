@@ -37,13 +37,6 @@ public interface GitLabCalls {
      */
     Access afterRestore(long workspaceId, SourceConnection connection);
 
-    /**
-     * A token that the caller holds, also one that GitLab has not seen yet. If GitLab refuses it, no connection hears of it.
-     *
-     * @throws IllegalArgumentException if the server may not be asked
-     */
-    Access ofToken(String serverUrl, String token);
-
     /** What the server at {@code serverUrl} shows to everyone. */
     Access withoutToken(String serverUrl);
 

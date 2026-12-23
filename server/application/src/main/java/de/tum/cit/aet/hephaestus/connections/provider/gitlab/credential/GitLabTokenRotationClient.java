@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential;
 
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabClient;
 import de.tum.cit.aet.hephaestus.platform.provider.EgressExempt;
 import de.tum.cit.aet.hephaestus.platform.provider.EgressExemption;
 import java.time.Duration;
@@ -42,7 +42,7 @@ public class GitLabTokenRotationClient {
     private static final String SELF_TOKEN_ENDPOINT = "/personal_access_tokens/self";
     private static final ParameterizedTypeReference<Map<String, Object>> FIELDS = new ParameterizedTypeReference<>() {};
 
-    private final GitLabCalls gitlab;
+    private final GitLabClient gitlab;
 
     /** Frozen together from the connection that authorized this check. Never resolve a newer token between calls. */
     public record Credentials(long workspaceId, String serverUrl, String token) {

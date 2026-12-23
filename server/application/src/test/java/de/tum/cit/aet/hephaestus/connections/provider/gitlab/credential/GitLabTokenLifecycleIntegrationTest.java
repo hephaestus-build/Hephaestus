@@ -35,8 +35,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.WebhookRegistrar;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.egress.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
@@ -761,7 +761,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     /** The client of the application with its record of refused tokens, over a GitLab with one answer. */
-    private GitLabCalls gitlab(HttpStatus status, Supplier<String> body) {
+    private GitLabClient gitlab(HttpStatus status, Supplier<String> body) {
         return GitLabCallsFixture.over(
                 sourceCredentials,
                 problems,

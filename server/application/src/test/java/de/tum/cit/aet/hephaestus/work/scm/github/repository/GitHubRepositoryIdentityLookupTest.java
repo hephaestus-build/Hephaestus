@@ -39,7 +39,6 @@ import reactor.core.publisher.Mono;
 
 class GitHubRepositoryIdentityLookupTest extends BaseUnitTest {
     private static final long WORKSPACE_ID = 41L;
-    private static final String TOKEN = "synthetic-token-stored-with-the-connection";
 
     private final GitHubGraphQlClientProvider clients = mock(GitHubGraphQlClientProvider.class);
     private final SourceConnections connections = mock(SourceConnections.class);
@@ -54,7 +53,6 @@ class GitHubRepositoryIdentityLookupTest extends BaseUnitTest {
                 .when(connections.hasToken(WORKSPACE_ID, IntegrationKind.GITHUB))
                 .thenReturn(true);
         lenient().when(properties.graphqlTimeout()).thenReturn(Duration.ofSeconds(5));
-        lenient().when(clients.withToken(TOKEN)).thenReturn(client(answer));
         lenient()
                 .when(clients.forConnection(WORKSPACE_ID, connection.fencingToken()))
                 .thenReturn(client(answer));
@@ -73,17 +71,6 @@ class GitHubRepositoryIdentityLookupTest extends BaseUnitTest {
         assertThat(requests).hasValue(1);
         // Only the connection whose server was checked is asked, so the scope is not resolved again.
         verify(clients, never()).forScope(anyLong());
-    }
-
-    @Test
-    void shouldVerifyABootstrapRepositoryWithItsFrozenTokenBeforeAWorkspaceExists() {
-        var lookup = lookup(null, """
-                {"data":{"repository":{"databaseId":9101,"nameWithOwner":"shared-org/private-repository"}}}
-                """);
-        assertThat(lookup.resolve(TOKEN, "shared-org/private-repository"))
-                .contains(new RepositoryIdentity(9101L, "shared-org/private-repository"));
-        assertThat(requests).hasValue(1);
-        verifyNoInteractions(connections);
     }
 
     @ParameterizedTest

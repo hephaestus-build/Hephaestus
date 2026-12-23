@@ -8,8 +8,8 @@ import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabClient;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.dto.GitLabGroupDTO;
@@ -61,7 +61,7 @@ class GitLabTokenValidationServiceTest extends BaseUnitTest {
                 return Optional.of("https://gitlab.lrz.de");
             }
         };
-        GitLabCalls calls = GitLabCallsFixture.answeredBy(mock(SourceCredentials.class), request -> {
+        GitLabClient calls = GitLabCallsFixture.answeredBy(mock(SourceCredentials.class), request -> {
             asked.add(request);
             return gitlab.exchange(request);
         });

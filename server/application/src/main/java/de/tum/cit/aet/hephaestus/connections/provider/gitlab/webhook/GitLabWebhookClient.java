@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabClient;
 import de.tum.cit.aet.hephaestus.platform.provider.EgressExempt;
 import de.tum.cit.aet.hephaestus.platform.provider.EgressExemption;
 import java.io.Serial;
@@ -52,7 +53,7 @@ public class GitLabWebhookClient {
             new ParameterizedTypeReference<>() {};
     private static final ParameterizedTypeReference<List<HookEvent>> EVENTS = new ParameterizedTypeReference<>() {};
 
-    private final GitLabCalls gitlab;
+    private final GitLabClient gitlab;
 
     /**
      * Registers a group-level webhook.

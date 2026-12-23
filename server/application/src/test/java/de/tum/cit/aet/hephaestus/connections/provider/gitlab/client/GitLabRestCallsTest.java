@@ -61,7 +61,7 @@ class GitLabRestCallsTest extends BaseUnitTest {
     private final Queue<ClientResponse> answers = new ArrayDeque<>();
     private Duration answerTakes = Duration.ZERO;
 
-    private final GitLabCalls calls = GitLabCallsFixture.calls(
+    private final GitLabClient calls = GitLabCallsFixture.calls(
             connections,
             problems,
             clock,

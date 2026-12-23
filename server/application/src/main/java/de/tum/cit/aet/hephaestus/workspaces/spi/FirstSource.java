@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
@@ -38,6 +39,23 @@ public interface FirstSource {
      * @throws IllegalArgumentException if the tool cannot start a workspace
      */
     Confirmed confirm(Request request);
+
+    /**
+     * The person who owns the first workspace of a server. The start of the server asks it after {@link #confirm}, with
+     * the same request. No transaction may be open while the tool answers, and it writes nothing.
+     *
+     * @throws RuntimeException if the tool names no such person, or does not answer
+     */
+    Owner findOwner(Request request);
+
+    /**
+     * A repository that the settings of the server name by its path. The same rules as for {@link #findOwner} apply.
+     *
+     * @return empty if the tool shows no such repository to the token. The tool can report another path, for a
+     *     repository that was renamed
+     * @throws IllegalArgumentException if a workspace of the tool does not start with such repositories
+     */
+    Optional<Repository> findRepository(Request request, String nameWithOwner);
 
     /**
      * @param account the login or path of the account, as the person or the settings of the server name it
@@ -84,6 +102,19 @@ public interface FirstSource {
     interface Attachment {
         void attach(long workspaceId);
     }
+
+    /**
+     * A person as the tool reports them now.
+     *
+     * @param bot null if the tool does not say it
+     */
+    record Owner(
+            long nativeId,
+            @Nullable String login,
+            @Nullable String name,
+            @Nullable String avatarUrl,
+            @Nullable String htmlUrl,
+            @Nullable Boolean bot) {}
 
     /** A repository by the ID and path that the tool reports. */
     record Repository(long nativeId, String nameWithOwner) {}

@@ -60,11 +60,6 @@ public class GitHubGraphQlClientProvider {
         return gitHub.afterRestore(scopeId, connection).graphQl(LONGEST);
     }
 
-    /** For a token that is no stored credential. If GitHub refuses it, no connection hears of it. */
-    public HttpGraphQlClient withToken(String token) {
-        return gitHub.ofToken(token).graphQl(LONGEST);
-    }
-
     /** Whether a sync must stop now, so that it does not spend the last calls of the scope. */
     public boolean isRateLimitCritical(Long scopeId) {
         return getRateLimitRemaining(scopeId) < CRITICAL;

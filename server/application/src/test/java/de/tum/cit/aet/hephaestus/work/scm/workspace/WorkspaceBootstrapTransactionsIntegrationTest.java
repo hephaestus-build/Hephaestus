@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
-import de.tum.cit.aet.hephaestus.work.spi.BootstrapOwnerLookup;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
@@ -42,12 +41,14 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -331,25 +332,17 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
     /** The GitHub PAT bootstrap for {@code login}; this test answers for GitHub. */
     private WorkspaceProvisioningService gitHubService(
             String login, ErasedScmPeople erasure, long reportedNativeId, String reportedLogin) {
-        var github = new BootstrapOwnerLookup() {
-            @Override
-            public IntegrationKind kind() {
-                return IntegrationKind.GITHUB;
-            }
-
-            @Override
-            public Owner find(String serverUrl, String token, String asked) {
-                assertThat(TransactionSynchronizationManager.isActualTransactionActive())
-                        .isFalse();
-                assertThat(asked).isEqualTo(login);
-                return new Owner(
-                        reportedNativeId,
-                        reportedLogin,
-                        "Pat Owner",
-                        "https://avatars.example.com/p",
-                        "https://github.com/" + reportedLogin,
-                        null);
-            }
+        Function<String, FirstSource.Owner> github = asked -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive())
+                    .isFalse();
+            assertThat(asked).isEqualTo(login);
+            return new FirstSource.Owner(
+                    reportedNativeId,
+                    reportedLogin,
+                    "Pat Owner",
+                    "https://avatars.example.com/p",
+                    "https://github.com/" + reportedLogin,
+                    null);
         };
         var settings = new WorkspaceProperties(
                 true,
@@ -371,30 +364,20 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                 copies,
                 context.getBean(WorkspaceMemberships.class),
                 context.getBean(MembershipService.class),
-                new UnaskedSource(IntegrationKind.GITHUB, "https://github.com", connect, () -> {}),
+                new UnaskedSource(IntegrationKind.GITHUB, "https://github.com", connect, () -> {}, github),
                 context.getBean(SourceConnections.class),
-                List.of(github),
-                List.of(),
                 transactions,
                 List.of());
     }
 
     private WorkspaceProvisioningService service(
             String group, long nativeId, ConnectionProvisioning connector, AtomicInteger calls) {
-        var gitlab = new BootstrapOwnerLookup() {
-            @Override
-            public IntegrationKind kind() {
-                return IntegrationKind.GITLAB;
-            }
-
-            @Override
-            public Owner find(String serverUrl, String token, String account) {
-                assertThat(TransactionSynchronizationManager.isActualTransactionActive())
-                        .isFalse();
-                assertThat(workspaces.findAllByAccountLoginIgnoreCase(group)).isEmpty();
-                calls.incrementAndGet();
-                return new Owner(nativeId, group, "Bootstrap owner", null, null, false);
-            }
+        Function<String, FirstSource.Owner> gitlab = asked -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive())
+                    .isFalse();
+            assertThat(workspaces.findAllByAccountLoginIgnoreCase(group)).isEmpty();
+            calls.incrementAndGet();
+            return new FirstSource.Owner(nativeId, group, "Bootstrap owner", null, null, false);
         };
         var settings = new WorkspaceProperties(
                 false,
@@ -416,17 +399,19 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                 copies,
                 context.getBean(WorkspaceMemberships.class),
                 context.getBean(MembershipService.class),
-                new UnaskedSource(IntegrationKind.GITLAB, GITLAB, connector, calls::incrementAndGet),
+                new UnaskedSource(IntegrationKind.GITLAB, GITLAB, connector, calls::incrementAndGet, gitlab),
                 context.getBean(SourceConnections.class),
-                List.of(gitlab),
-                List.of(),
                 transactions,
                 List.of());
     }
 
     /** Confirms every token without a provider, and connects as the real one does. */
     private record UnaskedSource(
-            IntegrationKind kind, String serverUrl, ConnectionProvisioning connect, Runnable onConfirm)
+            IntegrationKind kind,
+            String serverUrl,
+            ConnectionProvisioning connect,
+            Runnable onConfirm,
+            Function<String, Owner> owner)
             implements FirstSource {
         @Override
         public boolean findsAccountById(IntegrationKind tool) {
@@ -436,6 +421,16 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
         @Override
         public void requireLinkedPerson(IntegrationKind tool, @Nullable String serverUrl) {
             throw new AssertionError("The start of the server has no signed-in person");
+        }
+
+        @Override
+        public Owner findOwner(Request request) {
+            return owner.apply(request.account());
+        }
+
+        @Override
+        public Optional<Repository> findRepository(Request request, String nameWithOwner) {
+            throw new AssertionError("The settings of this test name no repository");
         }
 
         @Override

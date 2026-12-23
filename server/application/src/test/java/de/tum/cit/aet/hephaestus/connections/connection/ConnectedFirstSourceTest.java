@@ -19,9 +19,11 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource.Confirmed;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource.Owner;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource.Repository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource.Request;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -147,6 +149,18 @@ class ConnectedFirstSourceTest extends BaseUnitTest {
         assertThatThrownBy(() -> source.confirm(request(null, null))).isInstanceOf(ResponseStatusException.class);
 
         verify(check, never()).check(any());
+    }
+
+    @Test
+    void shouldAskTheServerOfTheToolForTheOwnerAndTheRepositoriesOfTheSettings() {
+        var owner = new Owner(7L, "owner", null, null, null, null);
+        var repository = new Repository(5L, "my-group/five");
+        when(rules.serverUrl(null)).thenReturn(SERVER);
+        when(rules.findOwner(SERVER, "glpat-test", "my-group")).thenReturn(owner);
+        when(rules.findRepository(SERVER, "glpat-test", "my-group/five")).thenReturn(Optional.of(repository));
+
+        assertThat(source.findOwner(request(null, null))).isEqualTo(owner);
+        assertThat(source.findRepository(request(null, null), "my-group/five")).contains(repository);
     }
 
     @Test

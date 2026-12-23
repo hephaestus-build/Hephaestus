@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -65,7 +64,7 @@ class GitLabGraphQlTest extends BaseUnitTest {
 
     private final Queue<ClientResponse> answers = new ArrayDeque<>();
 
-    private final GitLabCalls calls = GitLabCallsFixture.calls(
+    private final GitLabClient calls = GitLabCallsFixture.calls(
             connections,
             problems,
             clock,

@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNamePars
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryIdentityLookup;
-import de.tum.cit.aet.hephaestus.work.spi.BootstrapRepositoryLookup;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryIdentity;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -23,7 +22,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  */
 @Component
 @RequiredArgsConstructor
-public class GitHubRepositoryIdentityLookup implements RepositoryIdentityLookup, BootstrapRepositoryLookup {
+public class GitHubRepositoryIdentityLookup implements RepositoryIdentityLookup {
     private static final String QUERY_DOCUMENT = "GetRepository";
 
     /** The only origin the GraphQL client asks; a token for another origin is never sent through it. */
@@ -54,11 +53,6 @@ public class GitHubRepositoryIdentityLookup implements RepositoryIdentityLookup,
                         && source.isAt(CLIENT_ORIGIN)
                         && connections.hasToken(workspaceId, IntegrationKind.GITHUB))
                 .flatMap(source -> resolve(clients.forConnection(workspaceId, source.fencingToken()), fullPath));
-    }
-
-    @Override
-    public Optional<RepositoryIdentity> resolve(String token, String fullPath) {
-        return resolve(clients.withToken(token), fullPath);
     }
 
     private Optional<RepositoryIdentity> resolve(HttpGraphQlClient client, String fullPath) {

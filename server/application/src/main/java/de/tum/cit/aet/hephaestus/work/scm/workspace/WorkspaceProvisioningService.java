@@ -10,9 +10,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
-import de.tum.cit.aet.hephaestus.work.spi.BootstrapOwnerLookup;
-import de.tum.cit.aet.hephaestus.work.spi.BootstrapRepositoryLookup;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryIdentity;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
@@ -61,8 +58,6 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
     private final MembershipService workspaceMembershipService;
     private final FirstSource firstSource;
     private final SourceConnections sources;
-    private final List<BootstrapOwnerLookup> ownerLookups;
-    private final List<BootstrapRepositoryLookup> identityLookups;
     private final TransactionTemplate writes;
     private final List<WorkspaceRepositoryExclusion> exclusions;
 
@@ -82,13 +77,10 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
             MembershipService workspaceMembershipService,
             FirstSource firstSource,
             SourceConnections sources,
-            List<BootstrapOwnerLookup> ownerLookups,
-            List<BootstrapRepositoryLookup> identityLookups,
             PlatformTransactionManager transactions,
             List<WorkspaceRepositoryExclusion> exclusions) {
         this.writes = new TransactionTemplate(transactions);
         this.exclusions = List.copyOf(exclusions);
-        this.identityLookups = identityLookups;
         this.workspaceProperties = workspaceProperties;
         this.workspaces = workspaces;
         this.workspaceLookup = workspaceLookup;
@@ -104,7 +96,6 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
         this.workspaceMembershipService = workspaceMembershipService;
         this.firstSource = firstSource;
         this.sources = sources;
-        this.ownerLookups = ownerLookups;
     }
 
     @Override
@@ -136,23 +127,20 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
         }
         String token = Objects.requireNonNull(config.token());
 
-        FirstSource.Confirmed confirmed = firstSource.confirm(
-                new FirstSource.Request(IntegrationKind.GITHUB, accountLogin, null, null, token, null));
-        Supplier<Long> owner = prepareGitHubUserForPAT(token, accountLogin);
+        var source = new FirstSource.Request(IntegrationKind.GITHUB, accountLogin, null, null, token, null);
+        FirstSource.Confirmed confirmed = firstSource.confirm(source);
+        Supplier<Long> owner = prepareGitHubUserForPAT(source, accountLogin);
         List<ExcludedRepository> excluded = exclusions.stream()
                 .flatMap(exclusion -> exclusion.current().stream())
                 .toList();
-        List<RepositoryIdentity> repositories = config.repositoriesToMonitor().stream()
+        List<FirstSource.Repository> repositories = config.repositoriesToMonitor().stream()
                 .map(repo -> repo == null ? null : repo.trim())
                 .filter(name -> !isBlank(name))
                 .filter(name -> excluded.stream().noneMatch(repository -> repository.hasName(name)))
                 .map(
-                        name -> identityLookups.stream()
-                                .filter(lookup -> lookup.kind() == IntegrationKind.GITHUB)
-                                .findFirst()
-                                .flatMap(lookup -> lookup.resolve(token, name))
-                                .filter(identity ->
-                                        identity.nativeId() > 0 && name.equalsIgnoreCase(identity.fullPath()))
+                        name -> firstSource
+                                .findRepository(source, name)
+                                .filter(found -> found.nativeId() > 0 && name.equalsIgnoreCase(found.nameWithOwner()))
                                 .orElseThrow(
                                         () -> new IllegalStateException(
                                                 "We could not verify the GitHub repository ID. Check the repository name and token access.")))
@@ -179,8 +167,8 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
 
             log.info("Created default PAT workspace: workspaceId={}", workspaceId);
 
-            for (var identity : repositories) {
-                monitorCommands.add(workspaceId, identity.fullPath(), identity.nativeId());
+            for (var repository : repositories) {
+                monitorCommands.add(workspaceId, repository.nameWithOwner(), repository.nativeId());
             }
 
             log.info("Completed PAT workspace provisioning: workspaceId={}", workspaceId);
@@ -239,10 +227,10 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
             return;
         }
 
-        FirstSource.Confirmed confirmed = firstSource.confirm(
-                new FirstSource.Request(IntegrationKind.GITLAB, groupPath, null, config.serverUrl(), token, null));
+        var source = new FirstSource.Request(IntegrationKind.GITLAB, groupPath, null, config.serverUrl(), token, null);
+        FirstSource.Confirmed confirmed = firstSource.confirm(source);
         String serverUrl = confirmed.serverUrl();
-        Supplier<Long> owner = prepareGitLabUserForPAT(token, serverUrl, groupPath);
+        Supplier<Long> owner = prepareGitLabUserForPAT(source, serverUrl, groupPath);
         writes.executeWithoutResult(status -> {
             holdCopiesBeforeOwner();
             if (!workspaceLookup.findByAccountLogin(groupPath).isEmpty()) return;
@@ -275,7 +263,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
         copies.holdForCapture();
     }
 
-    private Supplier<Long> prepareGitLabUserForPAT(String patToken, String serverUrl, String groupPath) {
+    private Supplier<Long> prepareGitLabUserForPAT(FirstSource.Request source, String serverUrl, String groupPath) {
         Long providerId =
                 identityProviders.findId(IdentityProviderType.GITLAB, serverUrl).orElse(null);
 
@@ -286,19 +274,11 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
             }
         }
 
-        var owner = ownerOf(IntegrationKind.GITLAB, serverUrl, patToken, groupPath);
+        var owner = firstSource.findOwner(source);
         return () -> upsertGitLabUser(owner, groupPath, serverUrl);
     }
 
-    private BootstrapOwnerLookup.Owner ownerOf(IntegrationKind kind, String serverUrl, String token, String account) {
-        return ownerLookups.stream()
-                .filter(lookup -> lookup.kind() == kind)
-                .findFirst()
-                .orElseThrow(() -> new IllegalStateException("No lookup for the owner of a " + kind + " workspace"))
-                .find(serverUrl, token, account);
-    }
-
-    private Long upsertGitLabUser(BootstrapOwnerLookup.Owner owner, String groupPath, String serverUrl) {
+    private Long upsertGitLabUser(FirstSource.Owner owner, String groupPath, String serverUrl) {
         long nativeId = owner.nativeId();
         String login = owner.login() != null ? owner.login() : groupPath;
         // GitLab says whether the token's owner is a bot, as it is for an access token's user.
@@ -377,7 +357,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
         return value == null || value.isBlank();
     }
 
-    private Supplier<Long> prepareGitHubUserForPAT(String patToken, String accountLogin) {
+    private Supplier<Long> prepareGitHubUserForPAT(FirstSource.Request source, String accountLogin) {
         Long providerId = identityProviders
                 .findId(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseThrow(() -> new IllegalStateException("IdentityProvider for GitHub not found"));
@@ -387,7 +367,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
             return existingOwner(accountLogin, providerId, existing.get().getId());
         }
 
-        var userInfo = ownerOf(IntegrationKind.GITHUB, "https://github.com", patToken, accountLogin);
+        var userInfo = firstSource.findOwner(source);
 
         long userId = userInfo.nativeId();
         String login = userInfo.login() != null ? userInfo.login() : accountLogin;

@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -252,9 +251,8 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                 catchThrowable(() -> monitorService.addRepositoryToMonitor(onServer.getWorkspaceSlug(), path));
 
         assertThat(refusal).isInstanceOf(RepositoryOriginNotSupportedException.class);
-        // Nothing reached GitHub's client: neither the scoped client nor one built from the stored token.
+        // Nothing reached GitHub's client: neither for the scope nor for its connection.
         verify(gitHubClients, never()).forScope(anyLong());
-        verify(gitHubClients, never()).withToken(anyString());
         verify(gitHubClients, never()).forConnection(anyLong(), any());
         assertThat(monitors.findByWorkspaceIdAndNameWithOwner(onServer.getId(), path))
                 .isEmpty();
@@ -352,7 +350,6 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
                     assertThat(requests).hasValue(1);
                     if (!gitLab) {
                         verify(gitHubClients, times(1)).forConnection(anyLong(), any());
-                        verify(gitHubClients, never()).withToken(anyString());
                         verify(gitHubClients, never()).forScope(anyLong());
                     }
                 } else {
