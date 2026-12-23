@@ -22,7 +22,7 @@ describe("why a review posted nothing on the work", () => {
 
 	it("points to the feedback when the reasons differ", () => {
 		expect(nothingPostedSentence([withheld("WORK_COPY_OFF"), withheld("NOT_SENT_AGAIN")])).toBe(
-			"Nothing was posted on the work. Each piece of withheld feedback says why.",
+			"Nothing was posted on the work. The withheld feedback gives each reason that Hephaestus shows here.",
 		);
 	});
 

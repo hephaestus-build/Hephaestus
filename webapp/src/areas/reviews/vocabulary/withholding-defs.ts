@@ -212,7 +212,7 @@ export function nothingPostedSentence(
 	const [reason] = reasons;
 	return reasons.size === 1 && reason !== undefined
 		? `Nothing was posted on the work. ${reason === REASON_NOT_SHOWN ? "Hephaestus does not show the reason here." : reason}`
-		: "Nothing was posted on the work. Each piece of withheld feedback says why.";
+		: "Nothing was posted on the work. The withheld feedback gives each reason that Hephaestus shows here.";
 }
 
 function isWithholdingReason(value: string): value is WithholdingReason {

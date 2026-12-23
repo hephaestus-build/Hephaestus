@@ -2,4 +2,4 @@
 "hephaestus": patch
 ---
 
-A comment with `/hephaestus review` now gets an answer also when Hephaestus reviewed the work and posts nothing on it. The answer says only that Hephaestus has no comment to post. For workspace admins, the review says in one line why nothing was posted on the work.
+A comment with `/hephaestus review` now also gets an answer when Hephaestus reviewed the work and has nothing to post on it. The answer says only that Hephaestus has no comment to post. The comment still gets no answer when the feedback could not be posted, or when it can still follow, for example after a workspace admin removes an incorrect mark. If all feedback for the work was withheld, the review tells workspace admins in one line that nothing was posted. The line gives the reason if there is only one and Hephaestus shows it there.
