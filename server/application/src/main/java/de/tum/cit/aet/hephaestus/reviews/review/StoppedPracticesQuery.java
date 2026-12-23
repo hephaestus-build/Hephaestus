@@ -28,13 +28,17 @@ class StoppedPracticesQuery implements StoppedPractices {
     @Override
     @Transactional(readOnly = true)
     public Set<Long> ofReview(long workspaceId, UUID reviewId) {
-        return Optional.ofNullable(ofReviews(workspaceId, List.of(reviewId)).get(reviewId))
+        return Optional.ofNullable(findStopped(workspaceId, List.of(reviewId)).get(reviewId))
                 .orElseThrow();
     }
 
     @Override
     @Transactional(readOnly = true)
     public Map<UUID, Set<Long>> ofReviews(long workspaceId, Collection<UUID> reviewIds) {
+        return findStopped(workspaceId, reviewIds);
+    }
+
+    private Map<UUID, Set<Long>> findStopped(long workspaceId, Collection<UUID> reviewIds) {
         var found = reviews.findByWorkspaceIdAndIdIn(workspaceId, reviewIds);
         var assigned =
                 assignments
