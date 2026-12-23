@@ -28,6 +28,8 @@ import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers.SlackConversation;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.EphemeralMessage;
+import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.HomeView;
+import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.Reader;
 import de.tum.cit.aet.hephaestus.mentor.spi.Route;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -119,7 +121,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
     void shouldSkipTheDirectHomeReplyWhileSilentModeIsEngaged() {
         silentModeEngaged = true;
         assertThatCode(() -> service.publishHomeView(
-                        7L, "T123", "U123", View.builder().build(), null, Purpose.WORK, () -> true))
+                        7L, "T123", "U123", new HomeView(View.builder().build(), null), Purpose.WORK, () -> true))
                 .doesNotThrowAnyException();
         verifyNoInteractions(grants);
     }
@@ -141,8 +143,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
                 assertThatThrownBy(() -> local.sendEphemeralForTeam(
                                 7L,
                                 "TOLD",
-                                "C123",
-                                "U123",
+                                new Reader("C123", "U123"),
                                 new EphemeralMessage(List.of(), "saved"),
                                 Purpose.CONSENT_WITHDRAWAL,
                                 eligible))
@@ -151,8 +152,7 @@ class SlackMessageServiceTest extends BaseUnitTest {
                                 7L,
                                 "TOLD",
                                 "U123",
-                                View.builder().build(),
-                                "original-view",
+                                new HomeView(View.builder().build(), "original-view"),
                                 Purpose.CONSENT_WITHDRAWAL,
                                 eligible))
                         .isInstanceOf(SlackSendException.class);
@@ -190,9 +190,9 @@ class SlackMessageServiceTest extends BaseUnitTest {
                         View.builder().type("home").callbackId("allowed-view").build();
                 var withdrawn =
                         View.builder().type("home").callbackId("withdrawn-view").build();
-                local.publishHomeView(7L, "T123", "U123", allowed, null, Purpose.WORK, eligible);
+                local.publishHomeView(7L, "T123", "U123", new HomeView(allowed, null), Purpose.WORK, eligible);
                 assertThatThrownBy(() -> local.publishHomeView(
-                                7L, "T123", "U123", withdrawn, "original-view", Purpose.WORK, eligible))
+                                7L, "T123", "U123", new HomeView(withdrawn, "original-view"), Purpose.WORK, eligible))
                         .isInstanceOfSatisfying(
                                 SlackSendException.class,
                                 refused -> assertThat(refused.slackError()).isEqualTo("hash_conflict"));

@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackConversationService;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackInteractiveReplyAdapter;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.EphemeralMessage;
+import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.Reader;
 import de.tum.cit.aet.hephaestus.mentor.slack.onboarding.SlackAppHomeService;
 import de.tum.cit.aet.hephaestus.platform.errors.JournalPendingException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -214,8 +215,7 @@ class SlackInteractivityHandlerTest extends BaseUnitTest {
                 .sendEphemeralForTeam(
                         eq(WORKSPACE_ID),
                         eq(TEAM),
-                        eq(CHANNEL),
-                        eq(USER),
+                        eq(new Reader(CHANNEL, USER)),
                         eq(new EphemeralMessage(
                                 SlackConsentBlocks.optOutConfirmation(), SlackConsentBlocks.confirmationText())),
                         eq(Purpose.CONSENT_WITHDRAWAL),

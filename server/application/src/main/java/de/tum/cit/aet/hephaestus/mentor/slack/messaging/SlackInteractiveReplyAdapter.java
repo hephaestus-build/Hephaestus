@@ -1,14 +1,14 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.messaging;
 
 import com.slack.api.model.block.LayoutBlock;
-import com.slack.api.model.view.View;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Purpose;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.EphemeralMessage;
+import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.HomeView;
+import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.Reader;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -28,22 +28,20 @@ public class SlackInteractiveReplyAdapter {
     public void sendEphemeralForTeam(
             long workspaceId,
             String teamId,
-            String channelId,
-            String actingUserId,
+            Reader reader,
             EphemeralMessage message,
             Purpose purpose,
             BooleanSupplier eligible) {
-        client.sendEphemeralForTeam(workspaceId, teamId, channelId, actingUserId, message, purpose, eligible);
+        client.sendEphemeralForTeam(workspaceId, teamId, reader, message, purpose, eligible);
     }
 
     public void publishHomeView(
             long workspaceId,
             String teamId,
             String actingUserId,
-            View view,
-            @Nullable String homeViewHash,
+            HomeView home,
             Purpose purpose,
             BooleanSupplier eligible) {
-        client.publishHomeView(workspaceId, teamId, actingUserId, view, homeViewHash, purpose, eligible);
+        client.publishHomeView(workspaceId, teamId, actingUserId, home, purpose, eligible);
     }
 }

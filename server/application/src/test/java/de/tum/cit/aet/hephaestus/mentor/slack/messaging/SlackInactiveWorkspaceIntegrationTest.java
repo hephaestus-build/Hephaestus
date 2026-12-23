@@ -16,7 +16,9 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.client.LocalSlack;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.EphemeralMessage;
+import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.HomeView;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.Outgoing;
+import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.Reader;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
@@ -106,7 +108,7 @@ class SlackInactiveWorkspaceIntegrationTest extends BaseIntegrationTest {
         assertRefused(() -> messages.postAdmitted(workspace, ANSWER, () -> true));
         assertRefused(() -> messages.joinPublicChannel(workspace, "C1"));
         assertRefused(() -> messages.publishHomeView(
-                workspace, team, "U1", View.builder().build(), null, Purpose.WORK, () -> true));
+                workspace, team, "U1", new HomeView(View.builder().build(), null), Purpose.WORK, () -> true));
         assertThat(messages.isConnected(workspace)).isFalse();
         assertThat(messages.connection(workspace)).isEmpty();
         assertThat(called).isEmpty();
@@ -115,8 +117,7 @@ class SlackInactiveWorkspaceIntegrationTest extends BaseIntegrationTest {
         messages.sendEphemeralForTeam(
                 workspace,
                 team,
-                "C1",
-                "U1",
+                new Reader("C1", "U1"),
                 new EphemeralMessage(List.of(), "Your choice is stored."),
                 Purpose.CONSENT_WITHDRAWAL,
                 () -> true);

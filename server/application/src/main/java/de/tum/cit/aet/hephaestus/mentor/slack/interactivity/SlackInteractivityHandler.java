@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackConversationService;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackInteractiveReplyAdapter;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.EphemeralMessage;
+import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.Reader;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.mentor.slack.onboarding.SlackAppHomeService;
 import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
@@ -220,8 +221,7 @@ public class SlackInteractivityHandler {
                 messageService.sendEphemeralForTeam(
                         event.workspaceId(),
                         teamId,
-                        event.channelId(),
-                        userId,
+                        new Reader(event.channelId(), userId),
                         new EphemeralMessage(
                                 SlackConsentBlocks.optOutConfirmation(), SlackConsentBlocks.confirmationText()),
                         Purpose.CONSENT_WITHDRAWAL,

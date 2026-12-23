@@ -395,8 +395,7 @@ public class SlackMessageService implements CapabilityImplementation {
             long workspaceId, String channelId, String slackUserId, List<LayoutBlock> blocks, String fallback) {
         sendEphemeral(
                 workspaceId,
-                channelId,
-                slackUserId,
+                new Reader(channelId, slackUserId),
                 new EphemeralMessage(blocks, fallback),
                 () -> access.find(workspaceId));
     }
@@ -404,35 +403,31 @@ public class SlackMessageService implements CapabilityImplementation {
     public void sendEphemeralForTeam(
             long workspaceId,
             String teamId,
-            String channelId,
-            String slackUserId,
+            Reader reader,
             EphemeralMessage message,
             Purpose purpose,
             BooleanSupplier eligible) {
-        sendEphemeral(
-                workspaceId,
-                channelId,
-                slackUserId,
-                message,
-                () -> access.find(workspaceId, teamId, purpose, eligible));
+        sendEphemeral(workspaceId, reader, message, () -> access.find(workspaceId, teamId, purpose, eligible));
     }
 
     private void sendEphemeral(
-            long workspaceId,
-            String channelId,
-            String slackUserId,
-            EphemeralMessage message,
-            Supplier<Optional<Grant>> connection) {
+            long workspaceId, Reader reader, EphemeralMessage message, Supplier<Optional<Grant>> connection) {
         ChatPostEphemeralRequest request = ChatPostEphemeralRequest.builder()
-                .channel(channelId)
-                .user(slackUserId)
+                .channel(reader.channelId())
+                .user(reader.slackUserId())
                 .blocks(message.blocks())
                 .text(message.fallback())
                 .build();
-        send(workspaceId, channelId, connection, methods -> methods.chatPostEphemeral(request));
+        send(workspaceId, reader.channelId(), connection, methods -> methods.chatPostEphemeral(request));
     }
 
     public record EphemeralMessage(List<LayoutBlock> blocks, String fallback) {}
+
+    /** The one person who sees an ephemeral message, and the channel that shows it. */
+    public record Reader(String channelId, String slackUserId) {}
+
+    /** @param replaces the hash of the view that this one may replace, or null for any */
+    public record HomeView(View view, @Nullable String replaces) {}
 
     /** Whether the workspace has an active Slack connection whose bot token Hephaestus can use. */
     public boolean isConnected(long workspaceId) {
@@ -673,8 +668,7 @@ public class SlackMessageService implements CapabilityImplementation {
             long workspaceId,
             String teamId,
             String slackUserId,
-            View view,
-            @Nullable String homeViewHash,
+            HomeView home,
             Purpose purpose,
             BooleanSupplier eligible) {
         try {
@@ -683,7 +677,7 @@ public class SlackMessageService implements CapabilityImplementation {
                     slackUserId,
                     () -> access.find(workspaceId, teamId, purpose, eligible),
                     methods -> methods.viewsPublish(
-                            req -> req.userId(slackUserId).view(view).hash(homeViewHash)));
+                            req -> req.userId(slackUserId).view(home.view()).hash(home.replaces())));
         } catch (SlackSendException e) {
             if (!"silent_mode_engaged".equals(e.slackError())) {
                 throw e;

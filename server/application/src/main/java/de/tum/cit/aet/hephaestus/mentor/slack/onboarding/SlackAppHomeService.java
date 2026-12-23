@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.Conse
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackInteractiveReplyAdapter;
+import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.HomeView;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationReadinessQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
@@ -107,8 +108,7 @@ public class SlackAppHomeService {
                 workspaceId,
                 teamId,
                 slackUserId,
-                buildHomeView(workspaceId, teamId, slackUserId),
-                homeViewHash,
+                new HomeView(buildHomeView(workspaceId, teamId, slackUserId), homeViewHash),
                 purpose,
                 eligible);
     }
