@@ -3,6 +3,11 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
@@ -956,6 +961,71 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         newSender().send(workspace.getId(), feedbackId);
         assertThat(provider.summaryCreates).isEqualTo(1);
         assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
+    }
+
+    @Test
+    void shouldAskTheProviderNothingAndWithholdTheFeedbackWhileTheWorkspaceIsSuspended() {
+        prepare(true);
+        workspaceStatus("SUSPENDED");
+        sender.send(workspace.getId(), feedbackId);
+
+        verify(gate, never()).syncSources(anyLong(), any());
+        assertThat(current().getState()).isEqualTo(FeedbackState.WITHHELD);
+        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.WORKSPACE_DISABLED);
+        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
+
+        workspaceStatus("ACTIVE");
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(provider.summaryCreates).as("a resume does not send it").isZero();
+    }
+
+    @Test
+    void shouldWriteNothingWhenTheWorkspaceIsSuspendedAfterTheFirstRead() {
+        prepare(true);
+        doAnswer(call -> {
+                    workspaceStatus("SUSPENDED");
+                    return null;
+                })
+                .when(gate)
+                .syncSources(anyLong(), any());
+        sender.send(workspace.getId(), feedbackId);
+
+        assertThat(provider.summaryCreates + provider.noteCreates).isZero();
+        assertThat(children()).noneMatch(copy -> copy.getWriteStartedAt() != null);
+        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.WORKSPACE_DISABLED);
+    }
+
+    @Test
+    void shouldRemoveAWithdrawnCopyOnlyAfterTheWorkspaceResumes() {
+        prepare(false);
+        sender.send(workspace.getId(), feedbackId);
+        withdraw();
+        workspaceStatus("SUSPENDED");
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(provider.updates).isZero();
+        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.PENDING);
+
+        workspaceStatus("ACTIVE");
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.RETRACTED);
+    }
+
+    @Test
+    void shouldStillReadBackAStartedWriteWhileTheWorkspaceIsSuspended() {
+        prepare(false);
+        provider.summaryFailure = Failure.AFTER_CREATE;
+        sender.send(workspace.getId(), feedbackId);
+        workspaceStatus("SUSPENDED");
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(provider.summaryCreates).isEqualTo(1);
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
+    }
+
+    private void workspaceStatus(String status) {
+        jdbc.update("UPDATE workspace SET status = ? WHERE id = ?", status, workspace.getId());
     }
 
     @Test

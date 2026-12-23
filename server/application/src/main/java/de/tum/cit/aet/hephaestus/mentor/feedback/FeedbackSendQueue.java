@@ -49,6 +49,9 @@ public class FeedbackSendQueue {
     /** The attempts of one send. A send whose write may have reached the provider reads back on each. */
     public static final int MAX_ATTEMPTS = 8;
 
+    /** The payload field that a send has only when it writes a copy. A send without it can only read or remove one. */
+    public static final String COPY_LANE = "copyLane";
+
     private static final String PREFIX = "feedback:";
 
     private final AgentActions actions;
@@ -239,7 +242,7 @@ public class FeedbackSendQueue {
             if (copy.getState() != FeedbackCopyState.PLANNED) continue;
             copy.setWriteMarker(DeliveryKeys.workMarker(copyLane, generation, key, WorkCopyDelivery.part(copy)));
         }
-        payload.put("copyLane", copyLane).put("copyGeneration", generation);
+        payload.put(COPY_LANE, copyLane).put("copyGeneration", generation);
         actions.enqueue(new ActionRequest(
                 kindOf(action),
                 workspaceId,

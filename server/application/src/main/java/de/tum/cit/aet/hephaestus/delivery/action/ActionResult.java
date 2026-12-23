@@ -26,6 +26,12 @@ public sealed interface ActionResult {
      */
     record Reread(Duration after) implements ActionResult {}
 
+    /**
+     * The write may have reached the provider, but nobody can read it back now, because the workspace is not active. The
+     * action keeps its fence and is taken again after {@code after}, and the attempt does not count.
+     */
+    record Unreadable(Duration after) implements ActionResult {}
+
     /** Not now, and nothing was written: a pace or a rate limit. The attempt does not count. */
     record Defer(Duration after) implements ActionResult {}
 

@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.spi.ReviewCommandReplies;
@@ -103,6 +104,11 @@ class ReviewCommandReplyAdapter implements ReviewCommandReplies, ActionAdapter {
         return connection != null
                 && connections.holdForActivity(workspace, connection)
                 && targets.find(workspace, answer.itemId()).isPresent();
+    }
+
+    @Override
+    public InactiveWorkspace whileInactive(String idempotencyKey, JsonNode payload) {
+        return InactiveWorkspace.WITHHELD;
     }
 
     @Override

@@ -261,6 +261,8 @@ class ActionStore {
                 actions.defer(id, epoch, defer.after().toSeconds());
             case ActionResult.Reread reread ->
                 actions.reread(id, epoch, reread.after().toSeconds());
+            case ActionResult.Unreadable unreadable ->
+                actions.keepStarted(id, epoch, unreadable.after().toSeconds());
             case ActionResult.Uncertain uncertain ->
                 actions.end(id, epoch, "UNCERTAIN", uncertain.reason().name(), null);
             case ActionResult.Failed failed ->

@@ -698,6 +698,19 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             """ + ENDED, nativeQuery = true)
     Optional<SettledRow> reread(@Param("id") UUID id, @Param("epoch") long epoch, @Param("after") long afterSeconds);
 
+    /** As {@link #reread}, without spending the attempt: nobody could read the provider back. */
+    @WorkspaceAgnostic("Settles one claimed action by its id and epoch")
+    @Query(value = """
+            WITH ended AS (
+              UPDATE agent_action
+                 SET attempts = attempts - 1, leased_until = clock_timestamp() + make_interval(secs => :after),
+                     next_attempt_at = clock_timestamp() + make_interval(secs => :after), updated_at = clock_timestamp()
+               WHERE id = :id AND lease_epoch = :epoch AND state = 'EXECUTING'
+              RETURNING id, workspace_id, kind, idempotency_key, state, stop_reason, readback_ref)
+            """ + ENDED, nativeQuery = true)
+    Optional<SettledRow> keepStarted(
+            @Param("id") UUID id, @Param("epoch") long epoch, @Param("after") long afterSeconds);
+
     /** Admits the action again without spending the attempt: nothing was written. */
     @WorkspaceAgnostic("Settles one claimed action by its id and epoch")
     @Query(value = """
