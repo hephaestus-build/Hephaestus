@@ -3,10 +3,11 @@
     <img alt="Hephaestus" width="484" src="./docs/public/img/brand/hephaestus-lockup-dark.png#gh-dark-mode-only">
     <img alt="Hephaestus" width="484" src="./docs/public/img/brand/hephaestus-lockup-light.png#gh-light-mode-only">
   </h1>
-  <!-- The headline, the tagline, the lead and the scope line: docs/contributor/practice-feedback-language.mdx § Tagline and lead. -->
+  <!-- The headline, the lead, the work line and the scope line: docs/contributor/practice-feedback-language.mdx § The product message. -->
   <h3>Your personal AI mentor.</h3>
-  <p><strong>Get better at the work you already do.</strong> Hephaestus reads your pull requests and issues, and it can tell you what matters, why, and what to try next.</p>
-  <p>Open source, from the Technical University of Munich. Works with GitHub and GitLab today.</p>
+  <p><strong>Let’s start with what you do well.</strong> I can show you examples from your own work and help you decide what to try next.</p>
+  <p>I give feedback on pull requests, merge requests, issues and reviews from GitHub and GitLab.</p>
+  <p>Open source · Developed at the Technical University of Munich</p>
 
   <p>
     <a href="https://docs.hephaestus.build/user/practice-feedback-example"><strong>See a worked example</strong></a> ·
@@ -23,22 +24,23 @@
   <p><a href="./FOUNDATIONS.md"><strong>Foundations</strong></a>: the purpose of Hephaestus and the principles behind it.</p>
 </div>
 
-## See it on one change
+## Can we still buy the last seat twice?
 
-A pull request fixes how a web shop rounds discounts, but adds no test.
-Hephaestus checks it against a practice, a way of working that the team agreed on: **Include tests with the change**.
-It cites the two lines of the cart total that changed, and says that no test checks a discounted total.
-Its next step: add a test that takes 15% off 9.99 and expects 8.49.
-The author adds the test, and the next review finds it.
+In this example, you open the booking page in two windows.
+Both let you buy the last seat, so you file bug report `#412`.
+Your fix in `#418`, “Prevent double bookings,” still needs a test.
 
-[Follow this example](https://docs.hephaestus.build/user/practice-feedback-example). The shop and the pull request are made up, and you do not need to sign in.
+A *practice* is a way of working your team agrees on.
+Your team chose **Include tests with the change**.
+I suggest turning your report into a test that starts both bookings at once.
+You add the test, and on my next look I can see it checks that only one booking succeeds.
 
-Other practices cover writing an issue someone can act on, reviewing a change, or handling failure.
-Hephaestus ships a catalog of practices, and a team can write its own.
+[See another example](https://docs.hephaestus.build/user/practice-feedback-example) without signing in.
+In a made-up web shop, pull request `#34` fixes how the cart rounds discounts.
 
 <div align="center">
-  <img alt="Illustration: a pull request that changes two lines of a cart total, and the note from Hephaestus that no test covers a discounted total, with its next step." src="./docs/images/readme/landing-hero-dark.png#gh-dark-mode-only" width="1280">
-  <img alt="Illustration: a pull request that changes two lines of a cart total, and the note from Hephaestus that no test covers a discounted total, with its next step." src="./docs/images/readme/landing-hero-light.png#gh-light-mode-only" width="1280">
+  <img alt="In this example, Hephaestus points out what makes a bug report and a code review clear. To help you start your first talk, it asks what happens when two people have tickets for the same seat." src="./docs/images/readme/landing-hero-dark.png#gh-dark-mode-only" width="1280">
+  <img alt="In this example, Hephaestus points out what makes a bug report and a code review clear. To help you start your first talk, it asks what happens when two people have tickets for the same seat." src="./docs/images/readme/landing-hero-light.png#gh-light-mode-only" width="1280">
 </div>
 
 ## How it works

@@ -740,6 +740,8 @@ jobs:
           path: |
             webapp/test-results
             docs/images/readme
+            docs/public/img/brand
+            docs/public/img/hephaestus-social-card.png
           retention-days: 14
           if-no-files-found: warn
       - name: Evaluate stories checks

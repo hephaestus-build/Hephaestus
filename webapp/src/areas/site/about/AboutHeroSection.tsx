@@ -1,3 +1,7 @@
+import type { StyleWithCustomProperties } from "../landing/custom-properties";
+import { Hephaestus } from "../landing/Hephaestus";
+import { LandingBubble } from "../landing/LandingCards";
+
 export function AboutHeroSection() {
 	return (
 		<section aria-labelledby="about-hero-heading" className="space-y-4">
@@ -5,12 +9,22 @@ export function AboutHeroSection() {
 				About Hephaestus
 			</h1>
 			<p className="text-xl font-semibold text-pretty">Your personal AI mentor.</p>
+			<div
+				className="flex items-center gap-3 py-2 sm:gap-5"
+				style={{ "--figure": "6.5rem" } satisfies StyleWithCustomProperties}
+			>
+				<Hephaestus mood="glad" />
+				<LandingBubble tail="left" speaker="Hephaestus says:">
+					<p className="text-base leading-snug font-semibold text-balance sm:text-lg">
+						I’d keep the part about the two windows.
+					</p>
+				</LandingBubble>
+			</div>
 			<p className="max-w-3xl text-lg leading-relaxed text-pretty text-muted-foreground">
-				Developers grow by doing real work and getting feedback from people who know the craft:
-				senior developers, reviewers, teachers and team leads. Hephaestus gives you feedback
-				alongside them, on the practices your team chose, such as writing clear issues or testing a
-				change. When a review finds a problem it can point to in your work, it can suggest a next
-				step. You can ask about the feedback in a conversation, and you decide what to do with it.
+				Imagine you’re writing a bug report. The booking page sold you the last seat twice. You
+				mention that you had the page open in two windows. That detail gives a teammate a way to try
+				it, too. I can point out what works in your report and explain why. I can make mistakes, so
+				check my feedback against your work.
 			</p>
 		</section>
 	);
