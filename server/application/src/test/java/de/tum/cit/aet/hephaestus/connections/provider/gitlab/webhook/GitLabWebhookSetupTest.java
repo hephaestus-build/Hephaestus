@@ -1584,6 +1584,8 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
             assertThat(result).isEqualTo(Outcome.REFUSED);
             assertThat(groupHookId()).isEqualTo(99L);
             assertThat(connection.released).isEmpty();
+            // The next run after 5 minutes does not ask again. The check of every webhook does.
+            assertThat(connection.isMissing(setup)).isFalse();
         }
 
         @Test
