@@ -698,30 +698,27 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             """ + ENDED, nativeQuery = true)
     Optional<SettledRow> reread(@Param("id") UUID id, @Param("epoch") long epoch, @Param("after") long afterSeconds);
 
-    /** As {@link #reread}, without spending the attempt: nobody could read the provider back. */
+    /**
+     * Lets the action wait without spending the attempt. Admits it again when nothing was written. A {@code started}
+     * write keeps its fence and its claim until the lease runs out, as in {@link #reread}: nobody could read the
+     * provider back.
+     */
     @WorkspaceAgnostic("Settles one claimed action by its id and epoch")
     @Query(value = """
             WITH ended AS (
               UPDATE agent_action
-                 SET attempts = attempts - 1, leased_until = clock_timestamp() + make_interval(secs => :after),
+                 SET state = CASE WHEN :started THEN state ELSE 'ADMITTED' END, attempts = attempts - 1,
+                     write_started_at = CASE WHEN :started THEN write_started_at END,
+                     leased_until = CASE WHEN :started THEN clock_timestamp() + make_interval(secs => :after) END,
                      next_attempt_at = clock_timestamp() + make_interval(secs => :after), updated_at = clock_timestamp()
                WHERE id = :id AND lease_epoch = :epoch AND state = 'EXECUTING'
               RETURNING id, workspace_id, kind, idempotency_key, state, stop_reason, readback_ref)
             """ + ENDED, nativeQuery = true)
-    Optional<SettledRow> keepStarted(
-            @Param("id") UUID id, @Param("epoch") long epoch, @Param("after") long afterSeconds);
-
-    /** Admits the action again without spending the attempt: nothing was written. */
-    @WorkspaceAgnostic("Settles one claimed action by its id and epoch")
-    @Query(value = """
-            WITH ended AS (
-              UPDATE agent_action
-                 SET state = 'ADMITTED', attempts = attempts - 1, write_started_at = NULL, leased_until = NULL,
-                     next_attempt_at = clock_timestamp() + make_interval(secs => :after), updated_at = clock_timestamp()
-               WHERE id = :id AND lease_epoch = :epoch AND state = 'EXECUTING'
-              RETURNING id, workspace_id, kind, idempotency_key, state, stop_reason, readback_ref)
-            """ + ENDED, nativeQuery = true)
-    Optional<SettledRow> defer(@Param("id") UUID id, @Param("epoch") long epoch, @Param("after") long afterSeconds);
+    Optional<SettledRow> defer(
+            @Param("id") UUID id,
+            @Param("epoch") long epoch,
+            @Param("after") long afterSeconds,
+            @Param("started") boolean started);
 
     /**
      * Cancels what expired before it started, or expired after it lost its lease before any write: nothing reached the
