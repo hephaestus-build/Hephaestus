@@ -1927,6 +1927,8 @@ A commit from before an image was renamed or added published nothing under that 
 - Quality legs run independently. In a merge group, a failed leg cancels the run.
 - The `Tooling and docs` leg runs in three jobs: the gates, and two halves of `test:tooling` and `test:agents`.
   Those two suites took 9 of the leg's 12 minutes in one job.
+  Each half runs one suite after the other, with four test files at a time.
+  If one suite fails, the other still runs, and the half fails.
   `HEPHAESTUS_NODE_TEST_SHARD` (`1/2` or `2/2`) passes Node's [`--test-shard`](https://nodejs.org/api/cli.html#--test-shard) to both suites, so each test file runs in exactly one half.
   Locally the variable is unset, and each suite runs whole.
 - The `Webapp` leg runs its gates and build in one job and its unit tests in three, with Vitest's `--shard`.

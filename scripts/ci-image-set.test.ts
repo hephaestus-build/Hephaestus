@@ -248,12 +248,26 @@ const SETTINGS: Settings[] = [
 	},
 ];
 
+/**
+ * One change for each distinct result of the filters. The workflow and the model read the filters, never
+ * the paths, so two changes with the same result are the same case.
+ */
+function distinctChanges(changed: readonly string[][]): Pick<Case, "paths" | "filters">[] {
+	const byFilters = new Map<string, Pick<Case, "paths" | "filters">>();
+	for (const paths of changed) {
+		const outputs = filterOutputs(paths);
+		const key = JSON.stringify(outputs);
+		if (!byFilters.has(key)) {
+			byFilters.set(key, { paths, filters: outputs });
+		}
+	}
+	return [...byFilters.values()];
+}
+
 function* cases(): Generator<Case> {
-	const changed = changes().map((paths) => ({ paths, filters: filterOutputs(paths) }));
-	const released = changed.map(({ paths }) => {
-		const withVersion = [...new Set([...paths, ...VERSION_FILES])];
-		return { paths: withVersion, filters: filterOutputs(withVersion) };
-	});
+	const all = changes();
+	const changed = distinctChanges(all);
+	const released = distinctChanges(all.map((paths) => [...new Set([...paths, ...VERSION_FILES])]));
 	for (const { event, aliasBase, images, releaseCandidate, queue, preflight, skips } of SETTINGS) {
 		const settings: Omit<Case, "event" | "paths" | "filters">[] = releaseCandidate.flatMap(
 			(candidate) =>

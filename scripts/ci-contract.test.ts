@@ -806,7 +806,7 @@ void test(
 		);
 		const script = runScript(workflow, ["jobs", "quality"], "Quality gates");
 		// The task runs under the step's deadline: `node scripts/ci-deadline.ts <seconds> <vp arguments>`.
-		const probe = `node() { printf 'deadline=%s %s\\n' "$1" "$2" >> "$GITHUB_OUTPUT"; shift 2; printf 'command=%s\\n' "$*" >> "$GITHUB_OUTPUT"; }\n${script}`;
+		const probe = `node() { printf 'deadline=%s %s\\nlimit=%s\\n' "$1" "$2" "\${VP_RUN_CONCURRENCY_LIMIT-}" >> "$GITHUB_OUTPUT"; shift 2; printf 'command=%s\\n' "$*" >> "$GITHUB_OUTPUT"; }\n${script}`;
 		// This suite itself runs in a tooling test job, so each probe sets the half explicitly.
 		for (const leg of ["server", "tooling", "webapp", "extension", "windows"]) {
 			const result = await runStep(probe, { LEG: leg, HEPHAESTUS_NODE_TEST_SHARD: "" });
@@ -821,7 +821,8 @@ void test(
 			);
 		}
 		const half = await runStep(probe, { LEG: "tooling", HEPHAESTUS_NODE_TEST_SHARD: "2/2" });
-		assert.equal(half.outputs.command, "vp run ci:tooling-tests");
+		assert.equal(half.outputs.command, "vp run --no-bail ci:tooling-tests");
+		assert.equal(half.outputs.limit, "1", "the suites of a half run one after the other");
 		const invalid = await runStep(probe, { LEG: "unknown" });
 		assert.equal(invalid.failed, true);
 		assert.deepEqual(invalid.outputs, {});
