@@ -86,7 +86,10 @@ public class TestContextKeyReporter implements TestExecutionListener {
         return known.getOrDefault(merged(testClass), testClass.getName());
     }
 
-    /** The smallest class name of each merged configuration, over every Spring test class below the root package. */
+    /**
+     * The smallest class name of each merged configuration, over the Spring test classes that the scan reads. It skips
+     * module tests: {@link #key} gives a class without a group its own name.
+     */
     private static Map<MergedContextConfiguration, String> scan() {
         var scanner = new ClassPathScanningCandidateComponentProvider(false) {
             // Nested test classes are inner classes, which the default rule leaves out.
