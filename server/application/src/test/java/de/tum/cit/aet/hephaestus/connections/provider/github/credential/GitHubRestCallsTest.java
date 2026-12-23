@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderLimits;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderReadsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
@@ -31,6 +32,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Queue;
@@ -39,6 +41,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -268,6 +271,62 @@ class GitHubRestCallsTest extends BaseUnitTest {
         github.read(LONGEST, String.class, "/users/{login}", "a/b");
 
         assertThat(addresses).containsExactly(link, "https://api.github.com/users/a%2Fb");
+    }
+
+    @Test
+    void shouldSendAWriteOnceWhenNobodyKnowsWhetherItArrived() {
+        answers.add(answer(HttpStatus.BAD_GATEWAY, "{}").build());
+
+        assertThatThrownBy(() -> send(calls.ofInstallation(INSTALLATION), operation -> {}))
+                .isInstanceOf(WebClientResponseException.BadGateway.class);
+
+        assertThat(asked).hasSize(1);
+    }
+
+    @Test
+    void shouldNotRepeatAWriteWithARefusedTokenButMintForTheNextOne() {
+        var github = calls.ofInstallation(INSTALLATION);
+        answers.add(answer(HttpStatus.UNAUTHORIZED, "{}").build());
+
+        assertThatThrownBy(() -> send(github, operation -> {}))
+                .isInstanceOf(WebClientResponseException.Unauthorized.class);
+        assertThat(asked).containsExactly("minted-1");
+
+        send(github, operation -> {});
+        assertThat(asked).containsExactly("minted-1", "minted-2");
+    }
+
+    @Test
+    void shouldSendNothingWhenTheWriterRefuses() {
+        var held = new IllegalStateException("held");
+        var operations = new ArrayList<String>();
+
+        assertThatThrownBy(() -> send(calls.ofToken("token"), operation -> {
+                    operations.add(operation);
+                    throw held;
+                }))
+                .isSameAs(held);
+
+        assertThat(operations).containsExactly("test.create");
+        assertThat(asked).isEmpty();
+    }
+
+    @Test
+    void shouldHoldAWriteWhileALimitThatAReadMetStillRuns() {
+        var github = calls.ofToken("token");
+        answers.add(answer(HttpStatus.FORBIDDEN, "{}")
+                .header(HttpHeaders.RETRY_AFTER, "60")
+                .build());
+        assertThatThrownBy(() -> read(github)).isInstanceOf(ProviderReply.ThrottleException.class);
+
+        assertThatThrownBy(() -> send(github, operation -> {})).isInstanceOf(ProviderReply.ThrottleException.class);
+
+        assertThat(asked).hasSize(1);
+    }
+
+    private static void send(GitHubCalls.Access github, ProviderWriteGuard guard) {
+        github.send(
+                LONGEST, guard, "test.create", HttpMethod.POST, Map.of("title", "a"), String.class, "/items/{id}", 1);
     }
 
     private static String read(GitHubCalls.Access github) {
