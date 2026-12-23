@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -11,6 +11,7 @@ import { currentUser } from "@/mocks/fixtures/auth";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
+import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
 import {
 	ROUTE_RENDER_WAIT,
 	renderRouteAt,
@@ -87,6 +88,50 @@ describe("provider resource cleanup routes", () => {
 		expect(target).toBe(cleanup.id);
 		expect(body).toStrictEqual({ confirmedGone: true, identityHash: cleanup.identityHash });
 		expect(screen.queryByRole("dialog")).toBeNull();
+	});
+
+	it("goes back to the last page with entries when a release empties the page", async () => {
+		const held = {
+			...cleanup,
+			id: "0f5a0a4e-6f0c-4c1b-9b1e-0d6f6a7f3a11",
+			resourceId: "still-held",
+		};
+		let pages = [[held], [cleanup]];
+		server.use(
+			http.get("*/admin/provider-resource-cleanup", ({ request }) => {
+				const index = Number(new URL(request.url).searchParams.get("page"));
+				return HttpResponse.json({
+					...page(pages.slice(index, index + 1).flat()),
+					totalPages: pages.length,
+				});
+			}),
+			http.post("*/admin/provider-resource-cleanup/:cleanupId/release", () => {
+				pages = [[held]];
+				return new HttpResponse(null, { status: 204 });
+			}),
+		);
+		const shown: string[] = [];
+		const observer = new MutationObserver((changes) => {
+			for (const { addedNodes } of changes) {
+				shown.push(...Array.from(addedNodes, (node) => String(node.textContent)));
+			}
+		});
+		// The app keeps a read fresh for a while, so page 1 has to be read again although it is cached.
+		renderRouteAt(
+			"/admin/provider-resource-cleanup",
+			testQueryClient({ staleTime: QUERY_STALE_TIME_MS }),
+		);
+		await screen.findByText("still-held", { exact: false }, ROUTE_RENDER_WAIT);
+		await userEvent.click(screen.getByRole("button", { name: "Next" }));
+		await screen.findByText("old-subscription", { exact: false });
+		observer.observe(document.body, { childList: true, subtree: true });
+
+		await confirm();
+
+		await screen.findByText("still-held", { exact: false });
+		await waitFor(() => expect(screen.queryByText(/Page \d of/u)).toBeNull());
+		observer.disconnect();
+		expect(shown.filter((text) => text.includes("Nothing waits for cleanup."))).toStrictEqual([]);
 	});
 
 	it("binds a workspace release to the connection that displayed the removal", async () => {

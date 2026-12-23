@@ -10,7 +10,9 @@ import { readRetry } from "@/components/common/panel-state";
 
 import {
 	listConnectionProviderResourceCleanupsOptions,
+	listConnectionProviderResourceCleanupsQueryKey,
 	listInstanceProviderResourceCleanupsOptions,
+	listInstanceProviderResourceCleanupsQueryKey,
 	releaseConnectionProviderResourceCleanupMutation,
 	releaseOrphanProviderResourceCleanupMutation,
 } from "@/api/@tanstack/react-query.gen";
@@ -19,6 +21,7 @@ import type {
 	ProviderResourceCleanup,
 } from "@/api/types.gen";
 import type { ProviderResourceCleanupsProps } from "@/areas/connections/admin/integrations/ProviderResourceCleanups";
+import { useClampedPage } from "@/hooks/use-clamped-page";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 interface ConnectionScope {
@@ -29,12 +32,14 @@ interface ConnectionScope {
 export function useInstanceProviderResourceCleanups() {
 	const [page, setPage] = useState(0);
 	const options = listInstanceProviderResourceCleanupsOptions({ query: { page, size: 25 } });
-	const query = useQuery(options);
-	return {
-		...useCleanupView({ kind: "instance" }, query, options.queryKey),
+	return useCleanupView({
+		scope: { kind: "instance" },
+		query: useQuery(options),
+		queryKey: options.queryKey,
+		allPagesKey: listInstanceProviderResourceCleanupsQueryKey(),
 		page,
 		onPageChange: setPage,
-	};
+	});
 }
 
 export function useConnectionProviderResourceCleanups(scope: ConnectionScope) {
@@ -43,23 +48,36 @@ export function useConnectionProviderResourceCleanups(scope: ConnectionScope) {
 		path: scope,
 		query: { page, size: 25 },
 	});
-	const query = useQuery(options);
-	return {
-		...useCleanupView({ kind: "workspace", ...scope }, query, options.queryKey),
+	return useCleanupView({
+		scope: { kind: "workspace", ...scope },
+		query: useQuery(options),
+		queryKey: options.queryKey,
+		allPagesKey: listConnectionProviderResourceCleanupsQueryKey({ path: scope }),
 		page,
 		onPageChange: setPage,
-	};
+	});
 }
 
-function useCleanupView(
-	scope: { kind: "instance" } | ({ kind: "workspace" } & ConnectionScope),
-	query: UseQueryResult<OffsetPageDtoProviderResourceCleanup, unknown>,
-	queryKey: QueryKey,
-) {
+function useCleanupView({
+	scope,
+	query,
+	queryKey,
+	allPagesKey,
+	page,
+	onPageChange,
+}: {
+	scope: { kind: "instance" } | ({ kind: "workspace" } & ConnectionScope);
+	query: UseQueryResult<OffsetPageDtoProviderResourceCleanup, unknown>;
+	queryKey: QueryKey;
+	allPagesKey: QueryKey;
+	page: number;
+	onPageChange: (page: number) => void;
+}) {
 	const client = useQueryClient();
 	useQueryReadRefusal(queryKey, query.isError, query.error);
+	useClampedPage(page, query.data?.totalPages, onPageChange);
 	const onSettled = async () => {
-		await client.invalidateQueries({ queryKey });
+		await client.invalidateQueries({ queryKey: allPagesKey });
 	};
 	const instanceRelease = useMutation({
 		...releaseOrphanProviderResourceCleanupMutation(),
@@ -91,7 +109,8 @@ function useCleanupView(
 			error: query.error,
 			...readRetry(query),
 		};
-	} else if (query.isPending) {
+	} else if (query.isPending || (page > 0 && page >= query.data.totalPages)) {
+		// Until the list is back on its last page, an empty page is no sign that nothing waits.
 		state = { status: "loading" };
 	} else {
 		state = { status: "ready", cleanups: query.data.content };
@@ -100,6 +119,8 @@ function useCleanupView(
 		state,
 		onRelease,
 		isReleasing: instanceRelease.isPending || connectionRelease.isPending,
+		page,
 		totalPages: query.data?.totalPages ?? 0,
+		onPageChange,
 	};
 }
