@@ -21,12 +21,19 @@ class GitHubClient implements GitHubCalls {
     private final GitHubLimits limits;
     private final GitHubRest rest;
     private final GitHubGraphQlClients graphQl;
+    private final PublicDataProperties publicData;
 
-    GitHubClient(GitHubCredentials credentials, GitHubLimits limits, GitHubRest rest, GitHubGraphQlClients graphQl) {
+    GitHubClient(
+            GitHubCredentials credentials,
+            GitHubLimits limits,
+            GitHubRest rest,
+            GitHubGraphQlClients graphQl,
+            PublicDataProperties publicData) {
         this.credentials = credentials;
         this.limits = limits;
         this.rest = rest;
         this.graphQl = graphQl;
+        this.publicData = publicData;
     }
 
     @Override
@@ -52,6 +59,12 @@ class GitHubClient implements GitHubCalls {
     @Override
     public Access ofInstallation(long installationId) {
         return access(credentials.ofInstallation(installationId));
+    }
+
+    @Override
+    public Optional<Access> ofThisServer() {
+        String token = publicData.authToken();
+        return token == null || token.isBlank() ? Optional.empty() : Optional.of(ofToken(token));
     }
 
     @Override

@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.contributors.ContributorDTO;
-import de.tum.cit.aet.hephaestus.work.contributors.ContributorProperties;
 import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
 import java.net.URI;
 import java.time.Duration;
@@ -17,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -32,8 +32,7 @@ class ContributorServiceTest extends BaseUnitTest {
         var builder = WebClient.builder().exchangeFunction(request -> {
             throw new AssertionError("Contributor fetching must be disabled without a token");
         });
-        var service = new ContributorService(
-                GitHubCallsFixture.over(builder, "unused"), new ContributorProperties(token), clock);
+        var service = new ContributorService(GitHubCallsFixture.ofServerWith(token, builder), clock);
 
         assertThat(service.getGlobalContributors()).isEmpty();
     }
@@ -77,8 +76,7 @@ class ContributorServiceTest extends BaseUnitTest {
                             """)
                     .build());
         });
-        var service = new ContributorService(
-                GitHubCallsFixture.over(builder, "unused"), new ContributorProperties("test-token"), clock);
+        var service = new ContributorService(GitHubCallsFixture.ofServerWith("test-token", builder), clock);
 
         assertThat(service.getGlobalContributors())
                 .extracting(ContributorDTO::name)
@@ -100,8 +98,7 @@ class ContributorServiceTest extends BaseUnitTest {
                     .body(body)
                     .build());
         });
-        return new ContributorService(
-                GitHubCallsFixture.over(builder, "unused"), new ContributorProperties("test-token"), clock);
+        return new ContributorService(GitHubCallsFixture.ofServerWith("test-token", builder), clock);
     }
 
     @Test
@@ -109,13 +106,13 @@ class ContributorServiceTest extends BaseUnitTest {
         var requests = new ArrayList<URI>();
         var builder = WebClient.builder().exchangeFunction(request -> {
             requests.add(request.url());
+            assertThat(request.headers().getFirst(HttpHeaders.AUTHORIZATION)).isEqualTo("Bearer test-token");
             return Mono.just(ClientResponse.create(HttpStatus.OK)
                     .header("Content-Type", "application/json")
                     .body("[]")
                     .build());
         });
-        var service = new ContributorService(
-                GitHubCallsFixture.over(builder, "unused"), new ContributorProperties("test-token"), clock);
+        var service = new ContributorService(GitHubCallsFixture.ofServerWith("test-token", builder), clock);
 
         assertThat(service.getGlobalContributors()).isEmpty();
         assertThat(requests)

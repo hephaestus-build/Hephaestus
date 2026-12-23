@@ -22,6 +22,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.net.URI;
 import java.time.Clock;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.support.DocumentSource;
 import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -67,6 +68,13 @@ public final class GitHubCallsFixture {
         return over(github, token, NO_MODEL, new SimpleMeterRegistry(), Clock.systemUTC());
     }
 
+    /** No workspace asks. The configuration of the server names {@code token} for public data. */
+    public static GitHubCalls ofServerWith(@Nullable String token, WebClient.Builder github) {
+        var none = new GitHubCredentials(
+                mock(SourceCredentials.class), mock(InstallationTokens.class), mock(ConnectionProblemRecorder.class));
+        return over(github, none, NO_MODEL, limits(Clock.systemUTC()), new PublicDataProperties(token));
+    }
+
     /** As {@link #over(WebClient.Builder, String)}, but {@code tokens} answers for each installation. */
     public static GitHubCalls over(WebClient.Builder github, String token, InstallationTokens tokens) {
         return over(github, token, tokens, NO_MODEL, limits(Clock.systemUTC()));
@@ -110,10 +118,20 @@ public final class GitHubCallsFixture {
 
     static GitHubCalls over(
             WebClient.Builder github, GitHubCredentials credentials, GitHubGraphQlModel model, GitHubLimits limits) {
+        return over(github, credentials, model, limits, new PublicDataProperties(null));
+    }
+
+    private static GitHubCalls over(
+            WebClient.Builder github,
+            GitHubCredentials credentials,
+            GitHubGraphQlModel model,
+            GitHubLimits limits,
+            PublicDataProperties publicData) {
         var reads = ProviderReadsFixture.withoutWaits();
         var graphQl =
                 new GitHubGraphQlClients(credentials, limits, reads, new GraphQlMutations(), model, github.clone());
-        return new GitHubClient(credentials, limits, new GitHubRest(limits, reads, github.clone()), graphQl);
+        return new GitHubClient(
+                credentials, limits, new GitHubRest(limits, reads, github.clone()), graphQl, publicData);
     }
 
     static GitHubLimits limits(Clock clock) {

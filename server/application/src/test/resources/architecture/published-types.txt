@@ -342,7 +342,6 @@ de.tum.cit.aet.hephaestus.work.api.ItemEventService is a Spring bean
 de.tum.cit.aet.hephaestus.work.api.ItemIndexService is a Spring bean
 de.tum.cit.aet.hephaestus.work.api.TeamItemAttribution is a Spring bean
 de.tum.cit.aet.hephaestus.work.chat.item.ThreadItemDescriptor is a Spring bean
-de.tum.cit.aet.hephaestus.work.contributors.ContributorProperties is a Spring bean
 de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource is a Spring bean
 de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor is a Spring bean
 de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry is a Spring bean
