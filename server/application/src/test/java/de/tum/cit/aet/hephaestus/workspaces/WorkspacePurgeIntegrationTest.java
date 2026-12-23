@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
@@ -18,8 +17,11 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceStore;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabTokenValidationService;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.SelectedRepositoryVerifier;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Answer;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabTokenCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
@@ -81,6 +83,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.invocation.InvocationOnMock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -101,13 +104,23 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             "item");
 
     @MockitoSpyBean
-    private GitLabTokenValidationService fixtureGitLabGroups;
+    private GitLabTokenCheck fixtureGitLabGroups;
+
+    /** GitLab has the group under the path that the request names. */
+    private static Answer confirmedGroup(InvocationOnMock call) {
+        Question question = call.getArgument(0);
+        String path = Objects.requireNonNullElse(question.accountName(), "my-group");
+        return new Answer.Confirmed(
+                new GitLabConfig(question.serverUrl(), 42L, null),
+                new TokenCheck.Account("42", path, AccountType.ORG),
+                List.of());
+    }
 
     @BeforeEach
     void confirmFixtureGroup() {
-        doAnswer(call -> new SelectedRepositoryVerifier.Account(42L, call.getArgument(2)))
+        doAnswer(WorkspacePurgeIntegrationTest::confirmedGroup)
                 .when(fixtureGitLabGroups)
-                .account(anyString(), any(), anyString());
+                .check(any());
     }
 
     @Autowired

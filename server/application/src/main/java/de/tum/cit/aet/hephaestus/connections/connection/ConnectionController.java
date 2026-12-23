@@ -181,6 +181,10 @@ public class ConnectionController {
             responseCode = "502",
             description = "The provider gave no answer that confirms or refuses the token",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "503",
+            description = "The provider limits requests; Retry-After says when to try again",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @Audited(ledger = AuditLedger.CONNECTION_AUDIT)
     public ResponseEntity<CreateConnectionResultDTO> createConnection(
             WorkspaceContext workspace,
@@ -206,16 +210,21 @@ public class ConnectionController {
                 yield connected(
                         workspace,
                         body.integration(),
-                        new ConnectInitiation.Install(token, confirmed.config()),
+                        new CheckedConnect.Install(token, confirmed.config()),
                         accountId);
             }
-            case ConnectInitiation.Inline inline -> connected(workspace, body.integration(), inline, accountId);
+            case ConnectInitiation.CheckDisconnected(var candidates) ->
+                connected(
+                        workspace,
+                        body.integration(),
+                        tokenChecks.requireOneConfirmed(body.integration(), candidates),
+                        accountId);
         };
     }
 
     private ResponseEntity<CreateConnectionResultDTO> connected(
-            WorkspaceContext workspace, IntegrationKind kind, ConnectInitiation.Inline inline, long accountId) {
-        var result = admin.createInlineConnection(workspace.id(), kind, inline, accountId);
+            WorkspaceContext workspace, IntegrationKind kind, CheckedConnect checked, long accountId) {
+        var result = admin.createInlineConnection(workspace.id(), kind, checked, accountId);
         var connected = new CreateConnectionResultDTO(ConnectionSummaryDTO.from(result.connection()), null);
         return result.created()
                 ? ResponseEntity.created(publicApiUrls.uri(

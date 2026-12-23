@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionControllerTest
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SummaryRow;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Erased;
@@ -678,14 +677,14 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
             return saved;
         });
         when(connectionRepository.saveAndFlush(any(Connection.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(connectionLifecycle.connect(any(Connection.class), any(ConnectInitiation.Inline.class), any()))
+        when(connectionLifecycle.connect(any(Connection.class), any(CheckedConnect.class), any()))
                 .thenAnswer(inv -> {
                     Connection conn = inv.getArgument(0);
                     ConnectionFixtures.reachState(conn, ConnectionState.ACTIVE);
                     return conn;
                 });
 
-        var checked = new ConnectInitiation.Install(
+        var checked = new CheckedConnect.Install(
                 new BearerToken("ol-test", null), new OutlineConfig("https://wiki.example.com", "200"));
         var inline = service.createInlineConnection(workspaceId, IntegrationKind.OUTLINE, checked, 42L);
 
@@ -711,7 +710,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> service.createInlineConnection(
                         99L,
                         IntegrationKind.OUTLINE,
-                        new ConnectInitiation.Install(
+                        new CheckedConnect.Install(
                                 new BearerToken("t", null), new OutlineConfig("https://wiki.example.com", "x")),
                         42L))
                 .isInstanceOf(EntityNotFoundException.class);
@@ -721,7 +720,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
     void shouldRefuseToConnectAToolThatNoWorkspaceCanConnect() {
         when(workspaces.findStateForUpdate(17L))
                 .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceState(17L, "test", "ACTIVE", true)));
-        var install = new ConnectInitiation.Install(new BearerToken("token", null), new TestTool.Settings(null));
+        var install = new CheckedConnect.Install(new BearerToken("token", null), new TestTool.Settings(null));
 
         assertThatThrownBy(() -> service.createInlineConnection(17L, IntegrationKind.FIGMA, install, 42L))
                 .isInstanceOf(IllegalStateException.class);
@@ -733,8 +732,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
         when(workspaces.findStateForUpdate(17L))
                 .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceState(17L, "test", "ACTIVE", true)));
         String origin = "https://gitlab.example.test";
-        var install =
-                new ConnectInitiation.Install(new BearerToken("fresh", null), new GitLabConfig(origin, 42L, null));
+        var install = new CheckedConnect.Install(new BearerToken("fresh", null), new GitLabConfig(origin, 42L, null));
 
         assertThatThrownBy(() -> service.createInlineConnection(17L, IntegrationKind.GITLAB, install, 42L))
                 .isInstanceOf(IllegalStateException.class);
@@ -762,7 +760,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 .when(entityManager)
                 .refresh(previous);
         var token = new BearerToken("fresh", null);
-        var reconnect = new ConnectInitiation.ReconnectSource(token, 99L, "group");
+        var reconnect = new CheckedConnect.ReconnectSource(token, 99L, "group");
 
         assertThatThrownBy(() -> service.createInlineConnection(17L, IntegrationKind.GITLAB, reconnect, 42L))
                 .isInstanceOf(TransientDataAccessResourceException.class);

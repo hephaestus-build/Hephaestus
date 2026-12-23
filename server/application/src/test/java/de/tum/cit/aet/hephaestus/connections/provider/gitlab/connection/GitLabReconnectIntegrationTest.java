@@ -2,14 +2,13 @@ package de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.CheckedConnect;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAdminService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAdminService.InlineConnection;
@@ -18,7 +17,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRows;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.InitiateRequest;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
@@ -39,10 +37,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
 
 /** From the token of the admin to the stored connection. Only the answers of GitLab are fakes. */
 class GitLabReconnectIntegrationTest extends BaseIntegrationTest {
@@ -175,16 +171,18 @@ class GitLabReconnectIntegrationTest extends BaseIntegrationTest {
     }
 
     /** What the check of the token at GitLab gives. */
-    private ConnectInitiation.Inline checked(Workspace workspace, long groupOfTheToken) {
+    private CheckedConnect checked(Workspace workspace, long groupOfTheToken) {
         var instance = mock(ConfiguredGitLabInstance.class);
         when(instance.require(null)).thenReturn(SERVER);
-        var tokenValidation = mock(GitLabTokenValidationService.class);
-        when(tokenValidation.account(eq("fresh"), eq(SERVER), anyLong())).thenAnswer(call -> {
-            if (call.<Long>getArgument(2) != groupOfTheToken)
-                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT);
-            return new SelectedRepositoryVerifier.Account(groupOfTheToken, "renamed-group");
-        });
-        return (ConnectInitiation.Inline) new GitLabConnectionStrategy(groups, roots, instance, tokenValidation)
-                .initiate(new InitiateRequest(workspace.getId(), IntegrationKind.GITLAB, null, "fresh", 3L));
+        var reached = new GitLabConnectionStrategy(groups, roots, instance)
+                        .initiate(new InitiateRequest(workspace.getId(), IntegrationKind.GITLAB, null, "fresh", 3L))
+                        .candidates()
+                        .stream()
+                        .filter(candidate -> Long.toString(groupOfTheToken)
+                                .equals(candidate.question().accountId()))
+                        .findFirst()
+                        .orElseThrow();
+        return new CheckedConnect.ReconnectSource(
+                new BearerToken("fresh", null), reached.connectionId(), "renamed-group");
     }
 }

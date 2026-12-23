@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation.ReconnectSource;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAvailability;
 import java.util.List;
@@ -43,7 +42,7 @@ final class ConnectableKinds {
     }
 
     /** Joins the transaction that connected the source again. */
-    void reconnected(IntegrationKind kind, long workspaceId, ReconnectSource source) {
-        strategies.require(kind).reconnected(workspaceId, source);
+    void reconnected(IntegrationKind kind, long workspaceId, String account) {
+        strategies.require(kind).reconnected(workspaceId, account);
     }
 }

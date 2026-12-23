@@ -7,7 +7,9 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -23,6 +25,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.workspaces.dto.CreateWorkspaceRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource.Attachment;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource.Confirmed;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource.Repository;
 import java.util.List;
@@ -50,22 +53,22 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
     private static final String TOKEN = "glpat-test";
     private static final String GITLAB = "https://gitlab.example.com";
 
+    /** Connects the confirmed account. */
+    private static final Attachment CONNECTION = mock(Attachment.class);
+
     private static final Confirmed CONFIRMED = new Confirmed(
             GITLAB,
             "my-group",
-            42L,
             AccountType.ORG,
             RepositorySelection.SELECTED,
-            List.of(new Repository(5L, "my-group/five"), new Repository(6L, "my-group/six")));
+            List.of(new Repository(5L, "my-group/five"), new Repository(6L, "my-group/six")),
+            CONNECTION);
 
     @Mock
     private WorkspaceService workspaces;
 
     @Mock
-    private FirstSource gitHub;
-
-    @Mock
-    private FirstSource gitLab;
+    private FirstSource source;
 
     @Mock
     private PersonDataCopyFence copies;
@@ -83,8 +86,8 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        service = new WorkspaceCreationService(
-                workspaces, List.of(gitHub, gitLab), copies, people, roles, transactionManager);
+        reset(CONNECTION);
+        service = new WorkspaceCreationService(workspaces, source, copies, people, roles, transactionManager);
         AccountPrincipal principal = () -> 3L;
         SecurityContextHolder.getContext().setAuthentication(new PreAuthenticatedAuthenticationToken(principal, null));
     }
@@ -94,15 +97,10 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
         SecurityContextHolder.clearContext();
     }
 
-    private void bothTools() {
-        when(gitHub.kind()).thenReturn(IntegrationKind.GITHUB);
-        when(gitLab.kind()).thenReturn(IntegrationKind.GITLAB);
-    }
-
     @Test
     void shouldConfirmTheSourceFirstAndThenCreateAndAttachInOneTransaction() {
-        bothTools();
-        when(gitLab.confirm(new FirstSource.Request("my-group", null, GITLAB, TOKEN, Set.of(5L, 6L))))
+        when(source.confirm(new FirstSource.Request(
+                        IntegrationKind.GITLAB, "my-group", null, GITLAB, TOKEN, Set.of(5L, 6L))))
                 .thenReturn(CONFIRMED);
         when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         when(people.holdForAccountWrite(3L)).thenReturn(true);
@@ -113,52 +111,50 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
         assertThat(service.create(request(RepositorySelection.SELECTED, List.of(5L, 6L)), false))
                 .isSameAs(workspace);
 
-        InOrder order = inOrder(gitLab, transactionManager, copies, people, workspaces);
-        order.verify(gitLab).requireLinkedPerson(GITLAB);
-        order.verify(gitLab).confirm(any());
+        InOrder order = inOrder(source, transactionManager, copies, people, workspaces, CONNECTION);
+        order.verify(source).requireLinkedPerson(IntegrationKind.GITLAB, GITLAB);
+        order.verify(source).confirm(any());
         order.verify(transactionManager).getTransaction(any());
         // The copy fence comes before every row, as an erasure takes it.
         order.verify(copies).holdForCapture();
         order.verify(people).holdForAccountWrite(3L);
         order.verify(workspaces).createWithSource("first-source", "First source", CONFIRMED, 3L);
-        order.verify(gitLab).attach(11L, CONFIRMED, TOKEN);
+        order.verify(CONNECTION).attach(11L);
         order.verify(transactionManager).commit(any());
-        verify(gitHub, never()).confirm(any());
     }
 
     @Test
     void shouldSendTheTokenNowhereForAPersonWithoutALink() {
-        bothTools();
-        doThrow(new ResponseStatusException(HttpStatus.CONFLICT)).when(gitLab).requireLinkedPerson(GITLAB);
+        doThrow(new ResponseStatusException(HttpStatus.CONFLICT))
+                .when(source)
+                .requireLinkedPerson(IntegrationKind.GITLAB, GITLAB);
 
         assertThatThrownBy(() -> service.create(request(null, null), false))
                 .isInstanceOf(ResponseStatusException.class);
 
-        verify(gitLab, never()).confirm(any());
+        verify(source, never()).confirm(any());
         verifyNoInteractions(transactionManager, workspaces);
     }
 
     @Test
     void shouldOpenNoTransactionWhenTheToolRefuses() {
-        bothTools();
-        when(gitLab.confirm(any())).thenThrow(new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT));
+        when(source.confirm(any())).thenThrow(new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT));
 
         assertThatThrownBy(() -> service.create(request(null, null), false))
                 .isInstanceOf(ResponseStatusException.class);
 
         verifyNoInteractions(transactionManager, copies, people, workspaces);
-        verify(gitLab, never()).attach(anyLong(), any(), anyString());
+        verifyNoInteractions(CONNECTION);
     }
 
     @Test
     void shouldRollBackTheWorkspaceWhenTheSourceCannotConnect() {
-        bothTools();
-        when(gitLab.confirm(any())).thenReturn(CONFIRMED);
+        when(source.confirm(any())).thenReturn(CONFIRMED);
         when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         when(people.holdForAccountWrite(3L)).thenReturn(true);
         when(workspaces.createWithSource(anyString(), anyString(), any(), anyLong()))
                 .thenReturn(TestEntities.workspace(13L, "first-source"));
-        doThrow(new IllegalStateException("not connected")).when(gitLab).attach(anyLong(), any(), anyString());
+        doThrow(new IllegalStateException("not connected")).when(CONNECTION).attach(anyLong());
 
         assertThatThrownBy(() -> service.create(request(null, null), false))
                 .isInstanceOf(IllegalStateException.class)
@@ -170,8 +166,7 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
 
     @Test
     void shouldCreateNothingWhenTheAccountEndsWhileTheToolAnswers() {
-        bothTools();
-        when(gitLab.confirm(any())).thenReturn(CONFIRMED);
+        when(source.confirm(any())).thenReturn(CONFIRMED);
         when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         when(people.holdForAccountWrite(3L)).thenReturn(false);
 
@@ -184,8 +179,7 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
 
     @Test
     void shouldCreateNothingWhenTheInstanceAdminLosesTheRoleWhileTheToolAnswers() {
-        bothTools();
-        when(gitLab.confirm(any())).thenReturn(CONFIRMED);
+        when(source.confirm(any())).thenReturn(CONFIRMED);
         when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         when(people.holdForAccountWrite(3L)).thenReturn(true);
         when(roles.hold(3L)).thenReturn(HeldRole.USER);
@@ -194,14 +188,13 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
                 .isInstanceOf(AccessForbiddenException.class);
 
         verifyNoInteractions(workspaces);
-        verify(gitLab, never()).attach(anyLong(), any(), anyString());
+        verifyNoInteractions(CONNECTION);
         verify(transactionManager).rollback(any());
     }
 
     @Test
     void shouldCreateForTheInstanceAdminWhoKeepsTheRole() {
-        bothTools();
-        when(gitLab.confirm(any())).thenReturn(CONFIRMED);
+        when(source.confirm(any())).thenReturn(CONFIRMED);
         when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         when(people.holdForAccountWrite(3L)).thenReturn(true);
         when(roles.hold(3L)).thenReturn(HeldRole.INSTANCE_ADMIN);
@@ -211,7 +204,7 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
 
         assertThat(service.create(request(null, null), true)).isSameAs(workspace);
 
-        verify(gitLab).attach(11L, CONFIRMED, TOKEN);
+        verify(CONNECTION).attach(11L);
     }
 
     @Test
@@ -221,40 +214,38 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
                         ResponseStatusException.class,
                         refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
 
-        verifyNoInteractions(gitHub, gitLab, transactionManager);
+        verifyNoInteractions(source, transactionManager);
     }
 
     @Test
     void shouldAskNoToolWhenItDoesNotFindAnAccountByItsId() {
-        bothTools();
-        when(gitLab.findsAccountById()).thenReturn(false);
+        when(source.findsAccountById(IntegrationKind.GITLAB)).thenReturn(false);
 
         assertThatThrownBy(() -> service.create(request(42L, null, null), false))
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
 
-        verify(gitLab, never()).requireLinkedPerson(any());
-        verify(gitLab, never()).confirm(any());
+        verify(source, never()).requireLinkedPerson(any(), any());
+        verify(source, never()).confirm(any());
         verifyNoInteractions(transactionManager, workspaces);
     }
 
     @Test
     void shouldHandTheAccountIdToAToolThatFindsAccountsByIt() {
-        bothTools();
-        when(gitLab.findsAccountById()).thenReturn(true);
-        when(gitLab.confirm(any())).thenThrow(new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT));
+        when(source.findsAccountById(IntegrationKind.GITLAB)).thenReturn(true);
+        when(source.confirm(any())).thenThrow(new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT));
 
         assertThatThrownBy(() -> service.create(request(42L, null, null), false))
                 .isInstanceOf(ResponseStatusException.class);
 
-        verify(gitLab).confirm(new FirstSource.Request("my-group", 42L, GITLAB, TOKEN, null));
+        verify(source).confirm(new FirstSource.Request(IntegrationKind.GITLAB, "my-group", 42L, GITLAB, TOKEN, null));
     }
 
     /** The request can reach a log line or an exception. */
     @Test
     void shouldNotPrintTheToken() {
-        assertThat(new FirstSource.Request("my-group", null, GITLAB, TOKEN, null))
+        assertThat(new FirstSource.Request(IntegrationKind.GITLAB, "my-group", null, GITLAB, TOKEN, null))
                 .asString()
                 .contains("my-group")
                 .doesNotContain(TOKEN);

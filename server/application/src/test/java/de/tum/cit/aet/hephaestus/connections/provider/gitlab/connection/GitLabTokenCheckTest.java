@@ -5,16 +5,20 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Account;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Answer;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -93,7 +97,7 @@ class GitLabTokenCheckTest extends BaseUnitTest {
     }
 
     private void assertConfirmed() {
-        assertThat(check()).isEqualTo(new Answer.Confirmed(new GitLabConfig(OWN_SERVER, 42L, null)));
+        assertThat(check()).isInstanceOf(Answer.Confirmed.class);
     }
 
     private void assertRefused(String reason) {
@@ -105,6 +109,157 @@ class GitLabTokenCheckTest extends BaseUnitTest {
 
     private void assertUnanswered() {
         assertThat(check()).isEqualTo(new Answer.Unanswered("GitLab did not confirm this token"));
+    }
+
+    private static Question named(@Nullable String accountId, String path, Long... chosen) {
+        return new Question(OWN_SERVER, "fresh", accountId, path, List.of(), new LinkedHashSet<>(List.of(chosen)));
+    }
+
+    /** Answers each path, still encoded, with a body. Every other path is an error of the test. */
+    private void answerPaths(Map<String, ClientResponse.Builder> answers) {
+        WebClient client = WebClient.builder()
+                .exchangeFunction(request -> {
+                    String path = request.url().getRawPath().replace("/api/v4/", "");
+                    asked.add(path);
+                    return Mono.just(
+                            Objects.requireNonNull(answers.get(path), path).build());
+                })
+                .build();
+        when(endpoints.clientFor(OWN_SERVER)).thenReturn(client);
+    }
+
+    private static ClientResponse.Builder group(long id, String path) {
+        return json(HttpStatus.OK, "{\"id\":" + id + ",\"full_path\":\"" + path + "\"}");
+    }
+
+    private static ClientResponse.Builder project(long id, String path) {
+        return json(HttpStatus.OK, "{\"id\":" + id + ",\"path_with_namespace\":\"" + path + "\"}");
+    }
+
+    @Test
+    void shouldNameTheGroupOfANewWorkspaceByItsPath() {
+        answerPaths(Map.of("groups/team%2Fsub", group(42L, "team/Sub")));
+
+        assertThat(check.check(named(null, "team/sub")))
+                .isEqualTo(new Answer.Confirmed(
+                        new GitLabConfig(OWN_SERVER, 42L, null),
+                        new Account("42", "team/Sub", AccountType.ORG),
+                        List.of()));
+    }
+
+    /** The path can belong to another group since the person chose, so only the ID is asked for. */
+    @Test
+    void shouldFindAChosenGroupByItsIdUnderItsPresentPath() {
+        answerPaths(Map.of("groups/42", group(42L, "renamed")));
+
+        assertThat(check.check(named("42", "team")))
+                .isInstanceOfSatisfying(
+                        Answer.Confirmed.class,
+                        confirmed -> assertThat(confirmed.account())
+                                .isEqualTo(new Account("42", "renamed", AccountType.ORG)));
+    }
+
+    @Test
+    void shouldRefuseAPathThatNowNamesAnotherGroup() {
+        answerPaths(Map.of("groups/team", group(42L, "moved")));
+
+        assertThat(check.check(named(null, "team")))
+                .isEqualTo(new Answer.Refused(
+                        "We could not verify the GitLab group. Check that it exists and that the token can read it."));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"id\":42}", "{\"full_path\":\"team\"}", "{}"})
+    void shouldNotTakeAnAnswerThatNamesNoGroupForAConfirmation(String body) {
+        answer(HttpStatus.OK, body);
+
+        assertUnanswered();
+    }
+
+    @Test
+    void shouldAskForTheGroupWithoutItsProjects() {
+        answer(HttpStatus.OK, "{\"id\":42,\"full_path\":\"group\"}");
+
+        assertConfirmed();
+
+        assertThat(asked).singleElement().asString().contains("with_projects=false");
+    }
+
+    @Test
+    void shouldReportTheChosenProjectsInsideTheGroupInTheirOrder() {
+        answerPaths(Map.of(
+                "groups/team", group(42L, "team"),
+                "projects/12", project(12L, "team/sub/nested"),
+                "projects/11", project(11L, "Team/direct")));
+
+        assertThat(check.check(named(null, "team", 12L, 11L)))
+                .isInstanceOfSatisfying(
+                        Answer.Confirmed.class,
+                        confirmed -> assertThat(confirmed.chosen())
+                                .containsExactly(
+                                        new TokenCheck.Repository(12L, "team/sub/nested"),
+                                        new TokenCheck.Repository(11L, "Team/direct")));
+    }
+
+    /** A project that is shared into the group keeps its own namespace, and a sibling group can share the prefix. */
+    @ParameterizedTest
+    @ValueSource(strings = {"other/shared", "team-two/lookalike", "team"})
+    void shouldRefuseAChosenProjectOutsideTheGroup(String path) {
+        answerPaths(Map.of("groups/team", group(42L, "team"), "projects/21", project(21L, path)));
+
+        assertThat(check.check(named(null, "team", 21L)))
+                .isEqualTo(new Answer.Refused("Project 21 is not in group team."));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "UNAUTHORIZED, GitLab does not accept this token.",
+        "FORBIDDEN, 'Project 32 was not found, or this token cannot read it.'",
+        "NOT_FOUND, 'Project 32 was not found, or this token cannot read it.'",
+    })
+    void shouldRefuseTheWholeChoiceWhenOneProjectCannotBeRead(HttpStatus refusal, String reason) {
+        answerPaths(Map.of(
+                "groups/team", group(42L, "team"),
+                "projects/31", project(31L, "team/readable"),
+                "projects/32", json(refusal, "{}")));
+
+        assertThat(check.check(named(null, "team", 31L, 32L)))
+                .isInstanceOfSatisfying(
+                        Answer.Refused.class,
+                        refused -> assertThat(refused.reason()).startsWith(reason));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"OK, '{\"id\":99,\"path_with_namespace\":\"team/a\"}'", "OK, '{\"id\":41}'", "OK, ''", "BAD_GATEWAY, {}"
+    })
+    void shouldNotDecideWhenGitLabMisreportsAChosenProject(HttpStatus status, String body) {
+        answerPaths(Map.of("groups/team", group(42L, "team"), "projects/41", json(status, body)));
+
+        assertThat(check.check(named(null, "team", 41L)))
+                .isEqualTo(new Answer.Unanswered("GitLab did not confirm this token"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"TOO_MANY_REQUESTS", "FORBIDDEN"})
+    void shouldTellALimitFromARefusedToken(HttpStatus limited) {
+        answerPaths(Map.of("groups/42", json(limited, "{}").header(HttpHeaders.RETRY_AFTER, "90")));
+
+        assertThat(check.check(new Question(OWN_SERVER, "fresh", "42", List.of())))
+                .isInstanceOfSatisfying(
+                        Answer.Unanswered.class,
+                        unanswered -> assertThat(unanswered.limit()).isNotNull());
+    }
+
+    @Test
+    void shouldPassOnTheLimitThatStopsAChosenProject() {
+        answerPaths(Map.of(
+                "groups/team", group(42L, "team"),
+                "projects/11", json(HttpStatus.TOO_MANY_REQUESTS, "{}").header(HttpHeaders.RETRY_AFTER, "90")));
+
+        assertThat(check.check(named(null, "team", 11L)))
+                .isInstanceOfSatisfying(
+                        Answer.Unanswered.class,
+                        unanswered -> assertThat(unanswered.limit()).isNotNull());
     }
 
     /**
@@ -132,9 +287,19 @@ class GitLabTokenCheckTest extends BaseUnitTest {
         assertRefused(reason);
     }
 
+    /** A replacement asks by the ID, and a new workspace by the path.. */
+    @Test
+    void shouldGiveTheSameAnswerForAReplacementAndForANewWorkspace() {
+        answer(HttpStatus.UNAUTHORIZED, "{}");
+
+        assertThat(check.check(named(null, "group")))
+                .isInstanceOf(Answer.Refused.class)
+                .isEqualTo(check());
+    }
+
     @ParameterizedTest
-    @ValueSource(ints = {429, 500, 503})
-    void shouldNotBlameTheTokenWhenGitLabFailsOrLimitsRequests(int answered) {
+    @ValueSource(ints = {500, 503})
+    void shouldNotBlameTheTokenWhenGitLabFails(int answered) {
         answer(HttpStatus.valueOf(answered), "{}");
 
         assertUnanswered();

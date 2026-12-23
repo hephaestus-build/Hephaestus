@@ -2,14 +2,18 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Account;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Answer;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -72,7 +76,7 @@ class GitHubTokenCheckTest extends BaseUnitTest {
     }
 
     private void assertConfirmed(long... monitored) {
-        assertThat(check(monitored)).isEqualTo(new Answer.Confirmed(new GitHubPatConfig("https://github.com")));
+        assertThat(check(monitored)).isEqualTo(new Answer.Confirmed(new GitHubPatConfig(null)));
     }
 
     private void assertRefused(String reason, long... monitored) {
@@ -188,5 +192,56 @@ class GitHubTokenCheckTest extends BaseUnitTest {
                 .isInstanceOf(Answer.Refused.class);
 
         assertThat(asked).isEmpty();
+    }
+
+    private Answer checkAccount(HttpStatus status, String body) {
+        answers.put("/users/octo", answer(status, body));
+        var github = WebClient.builder().exchangeFunction(request -> {
+            asked.add(request.url().getPath());
+            assertThat(request.headers().getFirst(HttpHeaders.AUTHORIZATION)).isEqualTo("Bearer " + TOKEN);
+            return Objects.requireNonNull(answers.get(request.url().getPath()));
+        });
+        return new GitHubTokenCheck(github, Duration.ofSeconds(5))
+                .check(new Question("https://github.com", TOKEN, null, "octo", List.of(), Set.of()));
+    }
+
+    /** A person stored as an organization would keep their name after their erasure, so GitHub decides the type. */
+    @ParameterizedTest
+    @CsvSource({"Organization, ORG", "User, USER"})
+    void shouldTakeTheTypeOfTheNamedAccountFromGitHub(String type, AccountType expected) {
+        assertThat(checkAccount(HttpStatus.OK, "{\"id\":42,\"type\":\"" + type + "\"}"))
+                .isEqualTo(new Answer.Confirmed(
+                        new GitHubPatConfig(null), new Account("42", "octo", expected), List.of()));
+
+        assertThat(asked).containsExactly("/users/octo");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "UNAUTHORIZED, GitHub does not accept this token",
+        "FORBIDDEN, GitHub does not let this token read octo",
+        "NOT_FOUND, GitHub has no organization or person with the name octo",
+    })
+    void shouldSayWhyItRefusesTheNamedAccount(HttpStatus github, String reason) {
+        assertThat(checkAccount(github, "{}"))
+                .isInstanceOfSatisfying(
+                        Answer.Refused.class,
+                        refused -> assertThat(refused.reason()).startsWith(reason));
+    }
+
+    /** A replacement asks for the account of the token, and a new workspace for the named one. */
+    @Test
+    void shouldGiveTheSameAnswerForAReplacementAndForANewWorkspace() {
+        answers.put("/user", answer(HttpStatus.UNAUTHORIZED, "{}"));
+
+        assertThat(checkAccount(HttpStatus.UNAUTHORIZED, "{}"))
+                .isInstanceOf(Answer.Refused.class)
+                .isEqualTo(check());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"TOO_MANY_REQUESTS, {}", "SERVICE_UNAVAILABLE, {}", "OK, {}", "OK, '{\"id\":42}'", "OK, not json"})
+    void shouldNotTakeAnUnreadableNamedAccountForAConfirmation(HttpStatus github, String body) {
+        assertUnanswered(checkAccount(github, body));
     }
 }

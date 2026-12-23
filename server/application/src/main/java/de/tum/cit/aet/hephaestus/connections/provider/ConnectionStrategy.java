@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.provider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.ProviderStep;
 import java.net.URI;
+import java.util.List;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
@@ -17,7 +18,7 @@ public interface ConnectionStrategy {
     IntegrationKind kind();
 
     /**
-     * Validate the request and return a redirect or the result of an inline credential check.
+     * Validate the request and return a redirect, or what the {@link TokenCheck} of the tool must confirm.
      */
     ConnectInitiation initiate(InitiateRequest request);
 
@@ -26,8 +27,12 @@ public interface ConnectionStrategy {
         return false;
     }
 
-    /** Runs in the transaction that connects the source again, after it locked the workspace. */
-    default void reconnected(long workspaceId, ConnectInitiation.ReconnectSource source) {}
+    /**
+     * Runs in the transaction that connects the source again, after it locked the workspace.
+     *
+     * @param account the login or path that the provider reports for the account now
+     */
+    default void reconnected(long workspaceId, String account) {}
 
     /**
      * What a disconnect does not do at the provider, so the admin has to.
@@ -57,20 +62,16 @@ public interface ConnectionStrategy {
         /** The {@link TokenCheck} of the tool must confirm this before the connection is stored. */
         record CheckToken(TokenCheck.Question question) implements ConnectInitiation {}
 
-        sealed interface Inline extends ConnectInitiation {
-            CredentialBundle credentials();
-        }
-
-        /** The adapter supplies the configuration it verified, including on a reinstall. */
-        record Install(CredentialBundle credentials, ConnectionConfig config) implements Inline {}
-
         /**
-         * Reuse the disconnected source and its scope. Its settings are read in the transaction that connects it, so a
-         * change after the credential check is kept.
+         * The connections that ended and that the token may connect again, the newest first. The first one that the
+         * {@link TokenCheck} of the tool confirms is connected.
          *
-         * @param account the login or path that the provider reports for the account now
+         * @param candidates at least one
          */
-        record ReconnectSource(CredentialBundle credentials, long connectionId, String account) implements Inline {}
+        record CheckDisconnected(List<Disconnected> candidates) implements ConnectInitiation {}
+
+        /** @param question asks for the account of the connection by its ID, which stays when the account is renamed */
+        record Disconnected(long connectionId, TokenCheck.Question question) {}
     }
 
     sealed interface ConnectFinalization permits ConnectFinalization.Completed, ConnectFinalization.Failed {

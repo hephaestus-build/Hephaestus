@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredGauges;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
@@ -66,16 +67,27 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
         rule.check(classes);
     }
 
-    /** A first source confirms the token with its provider. Another caller could activate one that nobody checked. */
+    /**
+     * Every way to start a workspace asks the check of its tool in this one place. A second first source could connect a
+     * token that nobody checked.
+     */
     @Test
-    void onlyAFirstSourceConnectsAWorkspaceByToken() {
+    void shouldStartAWorkspaceFromATokenInOnePlace() {
+        List<JavaClass> firstSources = classes.stream()
+                .filter(type -> type.isAssignableTo(FirstSource.class) && !type.isInterface())
+                .toList();
+        assertThat(firstSources)
+                .extracting(JavaClass::getPackageName)
+                .containsExactly(ConnectionProvisioning.class.getPackageName());
+
         ArchRule rule = noClasses()
                 .that()
-                .areNotAssignableTo(FirstSource.class)
+                .doNotBelongToAnyOf(
+                        firstSources.stream().map(JavaClass::reflect).toArray(Class<?>[]::new))
                 .should()
                 .callMethodWhere(target(owner(assignableTo(ConnectionProvisioning.class)))
                         .and(target(name("withToken"))))
-                .because("every way in confirms the token before the connection becomes active.");
+                .because("the token is confirmed before the connection becomes active.");
         rule.check(classes);
     }
 

@@ -68,6 +68,10 @@ public class ConnectionTokenController {
             responseCode = "502",
             description = "The provider gave no answer that confirms or refuses the token",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "503",
+            description = "The provider limits requests; Retry-After says when to try again",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_TOKEN")
     public ResponseEntity<Void> replaceConnectionToken(
             WorkspaceContext workspace,

@@ -28,7 +28,7 @@ import org.springframework.web.server.ResponseStatusException;
 class WorkspaceCreationService {
 
     private final WorkspaceService workspaces;
-    private final List<FirstSource> sources;
+    private final FirstSource source;
     private final PersonDataCopyFence copies;
     private final PersonDataWriteFence people;
     private final AccountRoleHold roles;
@@ -36,13 +36,13 @@ class WorkspaceCreationService {
 
     public WorkspaceCreationService(
             WorkspaceService workspaces,
-            List<FirstSource> sources,
+            FirstSource source,
             PersonDataCopyFence copies,
             PersonDataWriteFence people,
             AccountRoleHold roles,
             PlatformTransactionManager transactionManager) {
         this.workspaces = workspaces;
-        this.sources = sources;
+        this.source = source;
         this.copies = copies;
         this.people = people;
         this.roles = roles;
@@ -61,22 +61,18 @@ class WorkspaceCreationService {
                     "Choose all projects without project IDs, or choose SELECTED with at least one project ID."
                             + " Only GitLab workspaces choose projects.");
         }
-        String token = Objects.requireNonNull(request.accessToken(), "accessToken is required");
         List<Long> repositoryIds = request.selectedProjectIds();
-        FirstSource source = sources.stream()
-                .filter(candidate -> candidate.kind() == request.kind())
-                .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException(request.kind() + " cannot start a workspace"));
-        if (request.accountId() != null && !source.findsAccountById()) {
+        if (request.accountId() != null && !source.findsAccountById(request.kind())) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "Only GitLab workspaces name their account by ID.");
         }
-        source.requireLinkedPerson(request.serverUrl());
+        source.requireLinkedPerson(request.kind(), request.serverUrl());
         FirstSource.Confirmed confirmed = source.confirm(new FirstSource.Request(
+                request.kind(),
                 Objects.requireNonNull(request.accountLogin(), "accountLogin is required"),
                 request.accountId(),
                 request.serverUrl(),
-                token,
+                Objects.requireNonNull(request.accessToken(), "accessToken is required"),
                 repositoryIds == null ? null : new LinkedHashSet<>(repositoryIds)));
         long owner = SecurityUtils.getCurrentAccountId().orElseThrow();
         return Objects.requireNonNull(transactions.execute(status -> {
@@ -95,7 +91,7 @@ class WorkspaceCreationService {
                     Objects.requireNonNull(request.displayName(), "displayName is required"),
                     confirmed,
                     owner);
-            source.attach(workspace.getId(), confirmed, token);
+            confirmed.attach(workspace.getId());
             return workspace;
         }));
     }

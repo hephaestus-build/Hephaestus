@@ -71,6 +71,9 @@ class ConnectionControllerTest extends BaseUnitTest {
     @Mock
     private TokenCheck outlineCheck;
 
+    @Mock
+    private TokenCheck gitlabCheck;
+
     private FakeStrategy githubStrategy;
     private FakeStrategy gitlabStrategy;
     private ConnectionController controller;
@@ -96,6 +99,7 @@ class ConnectionControllerTest extends BaseUnitTest {
         githubStrategy = new FakeStrategy(IntegrationKind.GITHUB);
         gitlabStrategy = new FakeStrategy(IntegrationKind.GITLAB);
         when(outlineCheck.kind()).thenReturn(IntegrationKind.OUTLINE);
+        when(gitlabCheck.kind()).thenReturn(IntegrationKind.GITLAB);
         controller = controller(githubStrategy, gitlabStrategy);
     }
 
@@ -103,7 +107,7 @@ class ConnectionControllerTest extends BaseUnitTest {
         return new ConnectionController(
                 admin,
                 new ConnectionStrategies(List.of(strategies)),
-                new TokenChecks(List.of(outlineCheck)),
+                new TokenChecks(List.of(outlineCheck, gitlabCheck)),
                 BROWSER_BINDING,
                 PUBLIC_URLS);
     }
@@ -147,8 +151,15 @@ class ConnectionControllerTest extends BaseUnitTest {
     @Test
     void shouldAnswerOkWithTheConnectionWhenGitLabReconnects() {
         long workspaceId = 17L;
-        var reconnect = new ConnectInitiation.ReconnectSource(new BearerToken("glpat-fake", null), 99L, "group");
-        gitlabStrategy.nextInitiation = reconnect;
+        var reconnect = new CheckedConnect.ReconnectSource(new BearerToken("glpat-fake", null), 99L, "group");
+        var question = new Question("https://gitlab.com", "glpat-fake", "200", List.of());
+        gitlabStrategy.nextInitiation =
+                new ConnectInitiation.CheckDisconnected(List.of(new ConnectInitiation.Disconnected(99L, question)));
+        when(gitlabCheck.check(question))
+                .thenReturn(new Answer.Confirmed(
+                        new GitLabConfig("https://gitlab.com", 200L, null),
+                        new TokenCheck.Account("200", "group", AccountType.ORG),
+                        List.of()));
         Connection saved = newConnection(99L, workspaceId, IntegrationKind.GITLAB, ConnectionState.ACTIVE);
         when(admin.createInlineConnection(workspaceId, IntegrationKind.GITLAB, reconnect, 42L))
                 .thenReturn(new ConnectionAdminService.InlineConnection(saved, false));
@@ -171,7 +182,7 @@ class ConnectionControllerTest extends BaseUnitTest {
     @Test
     void shouldAnswerCreatedWithTheAddressOfANewConnection() {
         var outline = new FakeStrategy(IntegrationKind.OUTLINE);
-        var install = new ConnectInitiation.Install(
+        var install = new CheckedConnect.Install(
                 new BearerToken("ol-fake", null), new OutlineConfig("https://wiki.example.com", "team-1"));
         var question = new Question("https://wiki.example.com", "ol-fake", null, List.of());
         outline.nextInitiation = new ConnectInitiation.CheckToken(question);

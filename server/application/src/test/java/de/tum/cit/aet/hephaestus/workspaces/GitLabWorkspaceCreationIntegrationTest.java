@@ -4,13 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
@@ -29,18 +29,22 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixture
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Answer;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabTokenValidationService;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabTokenCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.ReconnectGitLabRequestDTO;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.SelectedRepositoryVerifier;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookService;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSignatureVerifier;
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
@@ -72,6 +76,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.invocation.InvocationOnMock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpHeaders;
@@ -95,19 +100,26 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
     private SystemSecrets systemSecrets;
 
     @MockitoSpyBean
-    private GitLabTokenValidationService fixtureGitLabGroups;
+    private GitLabTokenCheck fixtureGitLabGroups;
+
+    /** GitLab has the group under the path that the request names. */
+    private static Answer confirmedGroup(InvocationOnMock call) {
+        Question question = call.getArgument(0);
+        String path = Objects.requireNonNullElse(question.accountName(), "my-group");
+        String id = Objects.requireNonNullElse(question.accountId(), "42");
+        return new Answer.Confirmed(
+                new GitLabConfig(question.serverUrl(), Long.valueOf(id), null),
+                new TokenCheck.Account(id, path, AccountType.ORG),
+                List.of());
+    }
 
     @BeforeEach
     void confirmFixtureGroup() {
         PublicAddressRows.belongTo(jdbc, publicApiUrls);
         reset(webhookProvider);
-        doAnswer(call -> new SelectedRepositoryVerifier.Account(42L, call.getArgument(2)))
+        doAnswer(GitLabWorkspaceCreationIntegrationTest::confirmedGroup)
                 .when(fixtureGitLabGroups)
-                .account(anyString(), any(), anyString());
-        // A reconnect asks for the group of the connection by its ID.
-        doAnswer(call -> new SelectedRepositoryVerifier.Account(call.getArgument(2), "my-group"))
-                .when(fixtureGitLabGroups)
-                .account(anyString(), any(), anyLong());
+                .check(any());
     }
 
     @AfterEach
@@ -246,9 +258,9 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
     @Test
     void shouldKeepNoWorkspaceWhenGitLabCannotConfirmTheGroupId() {
         Consumer<HttpHeaders> caller = gitLabCaller("group-refused");
-        doThrow(new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "We could not verify the GitLab group."))
+        doReturn(new Answer.Refused("We could not verify the GitLab group."))
                 .when(fixtureGitLabGroups)
-                .account(anyString(), any(), anyString());
+                .check(any());
 
         postGitLabWorkspace(caller, "gitlab-group-refused", DEFAULT_INSTANCE)
                 .expectStatus()
@@ -262,12 +274,16 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
     /** The path went to another group after the person chose, and the new workspace follows every project of its group. */
     @Test
     void shouldFollowTheChosenGroupUnderItsPresentPathWhenItsOldPathBelongsToAnotherGroup() {
-        doReturn(new SelectedRepositoryVerifier.Account(99L, "my-group"))
+        doAnswer(call -> {
+                    boolean byId = "42".equals(call.<Question>getArgument(0).accountId());
+                    return new Answer.Confirmed(
+                            new GitLabConfig(DEFAULT_INSTANCE, byId ? 42L : 99L, null),
+                            new TokenCheck.Account(
+                                    byId ? "42" : "99", byId ? "renamed-group" : "my-group", AccountType.ORG),
+                            List.of());
+                })
                 .when(fixtureGitLabGroups)
-                .account(anyString(), any(), anyString());
-        doReturn(new SelectedRepositoryVerifier.Account(42L, "renamed-group"))
-                .when(fixtureGitLabGroups)
-                .account(anyString(), any(), eq(42L));
+                .check(any());
 
         createFor(gitLabCaller("chosen-by-id"), "gitlab-chosen-by-id", IntegrationKind.GITLAB, 42L)
                 .expectStatus()
@@ -318,10 +334,12 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
     void shouldKeepNothingWhenTheConnectionFailsAndCreateTheSameWorkspaceNextTime() {
         Consumer<HttpHeaders> caller = gitLabCaller("attach-failed");
         long connections = countConnections();
-        // GitLab numbers its groups from 1, so no connection can hold this one.
-        doAnswer(call -> new SelectedRepositoryVerifier.Account(0L, call.getArgument(2)))
+        // The connection reads its tool from the settings, after the workspace is stored.
+        ConnectionConfig unusable = mock(ConnectionConfig.class);
+        when(unusable.kind()).thenThrow(new InvalidInputException("The connection fails"));
+        doReturn(new Answer.Confirmed(unusable, new TokenCheck.Account("42", "my-group", AccountType.ORG), List.of()))
                 .when(fixtureGitLabGroups)
-                .account(anyString(), any(), anyString());
+                .check(any());
 
         postGitLabWorkspace(caller, "gitlab-attach-failed", DEFAULT_INSTANCE)
                 .expectStatus()
@@ -332,9 +350,9 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 .isEmpty();
         assertThat(countConnections()).isEqualTo(connections);
 
-        doAnswer(call -> new SelectedRepositoryVerifier.Account(42L, call.getArgument(2)))
+        doAnswer(GitLabWorkspaceCreationIntegrationTest::confirmedGroup)
                 .when(fixtureGitLabGroups)
-                .account(anyString(), any(), anyString());
+                .check(any());
         postGitLabWorkspace(caller, "gitlab-attach-failed", DEFAULT_INSTANCE)
                 .expectStatus()
                 .isCreated()
@@ -355,10 +373,10 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         List<Boolean> transactionOpen = new ArrayList<>();
         doAnswer(call -> {
                     transactionOpen.add(TransactionSynchronizationManager.isActualTransactionActive());
-                    return new SelectedRepositoryVerifier.Account(42L, call.getArgument(2));
+                    return confirmedGroup(call);
                 })
                 .when(fixtureGitLabGroups)
-                .account(anyString(), any(), anyString());
+                .check(any());
 
         postGitLabWorkspace(gitLabCaller("no-transaction"), "gitlab-no-transaction", DEFAULT_INSTANCE)
                 .expectStatus()
@@ -374,10 +392,10 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                     jdbc.update(
                             "UPDATE account SET status = 'DELETED', deleted_at = CURRENT_TIMESTAMP WHERE display_name = ?",
                             "erased-meanwhile");
-                    return new SelectedRepositoryVerifier.Account(42L, call.getArgument(2));
+                    return confirmedGroup(call);
                 })
                 .when(fixtureGitLabGroups)
-                .account(anyString(), any(), anyString());
+                .check(any());
 
         postGitLabWorkspace(gitLabCaller("erased-meanwhile"), "gitlab-erased-owner", DEFAULT_INSTANCE)
                 .expectStatus()
@@ -619,9 +637,9 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(DEFAULT_INSTANCE, 42L, null));
         ConnectionFixtures.reachState(previous, ConnectionState.DISCONNECTED);
         long id = persistedId(connectionRepository.saveAndFlush(previous).getId());
-        doThrow(new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "We could not verify the GitLab group."))
+        doReturn(new Answer.Refused("We could not verify the GitLab group."))
                 .when(fixtureGitLabGroups)
-                .account(anyString(), any(), anyLong());
+                .check(any());
 
         webTestClient
                 .post()

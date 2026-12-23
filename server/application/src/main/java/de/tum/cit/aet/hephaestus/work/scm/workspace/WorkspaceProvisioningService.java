@@ -66,7 +66,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
     private final PersonDataCopyFence copies;
     private final WorkspaceMemberships memberships;
     private final MembershipService workspaceMembershipService;
-    private final List<FirstSource> firstSources;
+    private final FirstSource firstSource;
     private final SourceConnections sources;
     private final WebClient webClient;
     private final List<BootstrapRepositoryLookup> identityLookups;
@@ -88,7 +88,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
             PersonDataCopyFence copies,
             WorkspaceMemberships memberships,
             MembershipService workspaceMembershipService,
-            List<FirstSource> firstSources,
+            FirstSource firstSource,
             SourceConnections sources,
             ScmServerEndpointPolicy endpoints,
             WebClient.Builder webClients,
@@ -112,7 +112,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
         this.copies = copies;
         this.memberships = memberships;
         this.workspaceMembershipService = workspaceMembershipService;
-        this.firstSources = firstSources;
+        this.firstSource = firstSource;
         this.sources = sources;
         this.webClient = webClients
                 .clientConnector(WebClientConnectors.systemDns())
@@ -151,9 +151,8 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
         }
         String token = Objects.requireNonNull(config.token());
 
-        FirstSource source = firstSource(IntegrationKind.GITHUB);
-        FirstSource.Confirmed confirmed =
-                source.confirm(new FirstSource.Request(accountLogin, null, null, token, null));
+        FirstSource.Confirmed confirmed = firstSource.confirm(
+                new FirstSource.Request(IntegrationKind.GITHUB, accountLogin, null, null, token, null));
         Supplier<Long> owner = prepareGitHubUserForPAT(token, accountLogin);
         List<RepositoryIdentity> repositories = config.repositoriesToMonitor().stream()
                 .map(repo -> repo == null ? null : repo.trim())
@@ -187,7 +186,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
             long workspaceId = workspace.getId();
             workspaces.selectRepositories(workspaceId, RepositorySelection.SELECTED);
 
-            source.attach(workspaceId, confirmed, token);
+            confirmed.attach(workspaceId);
 
             log.info("Created default PAT workspace: workspaceId={}", workspaceId);
 
@@ -251,9 +250,8 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
             return;
         }
 
-        FirstSource source = firstSource(IntegrationKind.GITLAB);
-        FirstSource.Confirmed confirmed =
-                source.confirm(new FirstSource.Request(groupPath, null, config.serverUrl(), token, null));
+        FirstSource.Confirmed confirmed = firstSource.confirm(
+                new FirstSource.Request(IntegrationKind.GITLAB, groupPath, null, config.serverUrl(), token, null));
         String serverUrl = confirmed.serverUrl();
         Supplier<Long> owner = prepareGitLabUserForPAT(token, serverUrl, groupPath);
         writes.executeWithoutResult(status -> {
@@ -271,7 +269,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
             long workspaceId = workspace.getId();
             workspaces.selectRepositories(workspaceId, RepositorySelection.ALL);
 
-            source.attach(workspaceId, confirmed, token);
+            confirmed.attach(workspaceId);
 
             log.info("Created default GitLab PAT workspace: workspaceId={}", workspaceId);
 
@@ -286,13 +284,6 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
      */
     private void holdCopiesBeforeOwner() {
         copies.holdForCapture();
-    }
-
-    private FirstSource firstSource(IntegrationKind kind) {
-        return firstSources.stream()
-                .filter(source -> source.kind() == kind)
-                .findFirst()
-                .orElseThrow(() -> new IllegalStateException(kind + " cannot start a workspace"));
     }
 
     private Supplier<Long> prepareGitLabUserForPAT(String patToken, String serverUrl, String groupPath) {
