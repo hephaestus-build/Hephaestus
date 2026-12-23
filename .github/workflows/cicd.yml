@@ -1256,8 +1256,9 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
-  # One scan on every event. The gate requires it, and so does every job that publishes: `Docker` and
-  # what follows it. The other legs run beside it (ci-cd.mdx § Network access in a merge group).
+  # One scan on every event. The gate requires it, and so does every job that publishes: `Docker`, what
+  # follows it, and `Visual-review`. The other legs run beside it, so they get no secret and no right to
+  # write (ci-cd.mdx § Network access in a merge group).
   Security:
     uses: ./.github/workflows/ci-security-scan.yml
     needs: [detect-changes]
@@ -1410,7 +1411,6 @@ jobs:
         needs.detect-changes.outputs.unfiltered == 'true'
       )
     permissions:
-      checks: write
       contents: read
       packages: read
     with:
@@ -1562,7 +1562,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
       packages: read
     with:
       postgres_base_sha: ${{ github.event.pull_request.base.sha || needs.detect-changes.outputs.merge-group-base || github.sha }}
@@ -1591,7 +1590,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
     with:
       should_skip: ${{ needs.detect-changes.outputs.should_skip }}
       application_server_changed: ${{ needs.detect-changes.outputs.server-tests }}
@@ -1615,7 +1613,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
       packages: read
     with:
       should_skip: ${{ needs.detect-changes.outputs.should_skip }}

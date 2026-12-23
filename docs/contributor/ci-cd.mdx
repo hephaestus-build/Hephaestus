@@ -699,7 +699,7 @@ The queue removes an entry when a required check fails or does not report within
 `CI Status Gate` needs every leg, so it cannot fail before the slowest leg ends.
 Two rules end a failed merge group early and free its runners.
 Pull requests keep independent legs running after failure.
-A failed `Security` scan blocks the image builds and everything that installs an image.
+A failed `Security` scan blocks the image builds, everything that installs an image, and `Visual review`.
 
 **A failed stage cancels the run.**
 Each stage and each top-level job of `cicd.yml` after `Changes` has a dependent cancel job.
@@ -735,13 +735,14 @@ A fork's token cannot write statuses, so a fork's run publishes no `All CI Passe
 Its `CI Status Gate` job ends in the verdict instead.
 
 **Only what publishes waits for Security.**
-`Images` starts only after `Security / Dependencies, secrets and policy` succeeded or skipped, in every event.
+`Images` and `Visual review` start only after `Security / Dependencies, secrets and policy` succeeded or skipped, in every event.
 `Kubernetes`, `Chart upgrade`, `Sandbox qualification`, `Server image startup`, the seeded upgrade and `Release evidence preflight` wait through `Images`.
 Thus, no image is built or published from a tree that the scan refused ([ADR 0174](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0174-a-change-fails-on-the-advisories-it-introduces-and-a-release-fails-on-every-advisory.md)).
 
-Every other leg runs beside `Security`, because a wait adds the time of the scan to every run.
+The other legs run beside `Security`, because a wait adds the time of the scan to every run.
+They get no secret and no permission to write.
 `CI Status Gate` needs `Security`, so a refused change does not merge.
-In a merge group, a failed scan also cancels the other legs.
+In a merge group, a failed scan also cancels the other legs. In a pull request, they run to their end.
 
 One `Security` job calls the scan in every event.
 The image advisory snapshot and the pinned upstream image scan do not wait for it.
@@ -786,7 +787,8 @@ The failed job was a top-level job, a stage with one server, or the last integra
 - A stage workflow has no cancel job and no `actions: write`.
 - No workflow, action or script force-cancels a run.
 - Only the cancel jobs, and the listed exceptions, have `actions: write`.
-- Only the image legs wait for `Security`, and the gate needs it in every event.
+- The image legs wait for `Security`, and the gate needs it in every event.
+- The other legs run beside `Security` without a secret and without a permission to write.
 - The reporter reads the gate's `verdict` output.
 
 ## Security and supply-chain controls

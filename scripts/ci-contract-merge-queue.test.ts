@@ -2806,8 +2806,20 @@ void test("only what publishes waits for the one Security scan, and the gate nee
 	for (const leg of PUBLISHED_IMAGE_LEGS) {
 		assert.ok(needsClosure(workflow, leg).has("Security"), leg);
 	}
+	const jobs = asRecord(asRecord(workflow.toJSON(), "cicd.yml").jobs, "cicd.yml jobs");
 	for (const leg of LEGS_BESIDE_SECURITY) {
 		assert.ok(!needsClosure(workflow, leg).has("Security"), leg);
+		// It runs a tree that the scan can still refuse, so it gets no secret and no right to write. A
+		// called workflow cannot ask for more than its caller grants.
+		const { permissions, secrets } = asRecord(jobs[leg], leg);
+		assert.deepEqual(
+			Object.values(asRecord(permissions, `${leg} permissions`)).filter(
+				(right) => right !== "read",
+			),
+			[],
+			leg,
+		);
+		assert.equal(secrets, undefined, leg);
 	}
 	for (const event of ["merge_group", "pull_request", "push", "workflow_dispatch"]) {
 		for (const security of ["success", "failure", "cancelled"]) {
