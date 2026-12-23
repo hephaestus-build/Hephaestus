@@ -74,6 +74,7 @@ class FeedbackHistoryEntryTest extends BaseUnitTest {
                 authority,
                 null,
                 true,
-                recorded);
+                recorded,
+                null);
     }
 }

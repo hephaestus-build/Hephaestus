@@ -351,7 +351,7 @@ class EmailAdapterTest extends BaseUnitTest {
         var adapter = new EmailAdapter(
                 Optional.of(sender),
                 new EmailProperties("noreply@hephaestus.example", "Hephaestus", null),
-                new OutboundEgressGuard(() -> silentMode, () -> false),
+                EgressGuards.of(() -> silentMode, () -> false),
                 new EmailDeliveryMetrics(registry),
                 rateLimiter,
                 MAPPER,
