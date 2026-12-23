@@ -14934,6 +14934,10 @@ export type ReleaseOrphanProviderResourceCleanupErrors = {
 	 */
 	403: ProblemDetail;
 	/**
+	 * No removal at a provider has this ID
+	 */
+	404: ProblemDetail;
+	/**
 	 * The confirmation does not match, or an earlier step at the provider is not finished
 	 */
 	409: ProblemDetail;
@@ -21294,7 +21298,7 @@ export type ReleaseConnectionProviderResourceCleanupErrors = {
 	 */
 	403: ProblemDetail;
 	/**
-	 * The workspace does not exist, or the account cannot open it
+	 * The workspace or the removal at the provider does not exist, or the account cannot open the workspace
 	 */
 	404: ProblemDetail;
 	/**
