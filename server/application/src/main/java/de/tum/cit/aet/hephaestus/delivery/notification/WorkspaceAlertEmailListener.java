@@ -263,7 +263,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
                             "GitLab",
                             "/scm",
                             "token",
-                            "Give the token the Owner role on the group, or the Maintainer role on its projects. If it has the role, ask your instance operator to check the server log.");
+                            "Give the token the Owner role on the group, or the Maintainer role on its projects. If the token already has one of these roles, ask your instance operator to check the server log.");
                 case SLACK ->
                     new Tool(
                             "Slack",

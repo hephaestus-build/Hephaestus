@@ -50,8 +50,25 @@ export const WebhookUnavailableForSomeProjects = meta.story({
 			canvas.getByText("New work in some projects shows only after a sync"),
 		).toBeVisible();
 		const notice = canvas.getByRole("status");
-		await expect(notice).toHaveTextContent("the webhook of 2 projects: acme/api and acme/web.");
+		await expect(notice).toHaveTextContent("the webhooks of 2 projects: acme/api and acme/web.");
 		await expect(notice).toHaveTextContent("Maintainer role on these projects");
+	},
+});
+
+export const WebhookUnavailableForOneProject = meta.story({
+	args: {
+		...GITLAB,
+		problem: {
+			type: "WEBHOOK_UNAVAILABLE",
+			action: "GRANT_WEBHOOK_ACCESS",
+			projects: ["acme/api"],
+		},
+	},
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		const notice = canvas.getByRole("status");
+		await expect(notice).toHaveTextContent("the webhook of 1 project: acme/api.");
+		await expect(notice).toHaveTextContent("Maintainer role on this project");
 	},
 });
 
@@ -81,7 +98,7 @@ export const WebhookUnavailableForManyProjects = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("status")).toHaveTextContent(
-			"12 projects: acme/platform/service-1, acme/platform/service-2, acme/platform/service-3 and 9 more.",
+			"the webhooks of 12 projects: acme/platform/service-1, acme/platform/service-2, acme/platform/service-3 and 9 more.",
 		);
 	},
 });

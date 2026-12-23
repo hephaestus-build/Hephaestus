@@ -44,7 +44,7 @@ const TOKEN: ToolWords = {
 	credential: "token",
 	replace: "Enter a new token on the tool’s page.",
 	webhookAccess:
-		"Give the token permission to manage webhooks. If it has the permission, ask your instance operator to check the server log.",
+		"Give the token permission to manage webhooks. If the token already has the permission, ask your instance operator to check the server log.",
 };
 
 export const TOOL_WORDS = {
@@ -53,7 +53,7 @@ export const TOOL_WORDS = {
 		credential: "token",
 		replace: "Enter a new token under Access token.",
 		webhookAccess:
-			"Give the token the Owner role on the group, or the Maintainer role on its projects. If it has the role, ask your instance operator to check the server log.",
+			"Give the token the Owner role on the group, or the Maintainer role on its projects. If the token already has one of these roles, ask your instance operator to check the server log.",
 	},
 	SLACK: {
 		...TOKEN,
@@ -82,13 +82,16 @@ const RETRIED_WEBHOOK =
 
 const NAMED_PROJECTS = 3;
 
-/** "2 projects: acme/api and acme/web". The list is empty while no project of the report is monitored any more. */
-function projectList(projects: string[]) {
-	if (projects.length === 0) return "some projects";
+/** "the webhooks of 2 projects: acme/api and acme/web". The list is empty while no project of the report is monitored any more. */
+function webhooksOf(projects: string[]) {
+	if (projects.length === 0) return "the webhooks of some projects";
 	const named = projects.slice(0, NAMED_PROJECTS);
 	const more = projects.length - named.length;
-	const count = projects.length === 1 ? "1 project" : `${projects.length} projects`;
-	return `${count}: ${andList.format(more > 0 ? [...named, `${more} more`] : named)}`;
+	const webhooks =
+		projects.length === 1
+			? "the webhook of 1 project"
+			: `the webhooks of ${projects.length} projects`;
+	return `${webhooks}: ${andList.format(more > 0 ? [...named, `${more} more`] : named)}`;
 }
 
 export const PROBLEM_COPY = {
@@ -136,9 +139,8 @@ export const PROBLEM_COPY = {
 		projects
 			? {
 					title: "New work in some projects shows only after a sync",
-					happened: `Hephaestus could not confirm the webhook of ${projectList(projects)}. Changes there may show only after the scheduled sync or Sync now.`,
-					repair:
-						"Give the token the Maintainer role on these projects, or stop monitoring them. If it has the role, ask your instance operator to check the server log.",
+					happened: `Hephaestus could not confirm ${webhooksOf(projects)}. Changes there may show only after the scheduled sync or Sync now.`,
+					repair: `Give the token the Maintainer role on ${projects.length === 1 ? "this project, or stop monitoring it" : "these projects, or stop monitoring them"}. If the token already has the role, ask your instance operator to check the server log.`,
 					afterwards: RETRIED_WEBHOOK,
 				}
 			: {

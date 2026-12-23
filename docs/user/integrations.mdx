@@ -187,7 +187,7 @@ If someone suspends the GitHub App, Hephaestus suspends the workspace instead: [
 | Another workspace uses the same GitLab token | Create a separate token for this workspace in GitLab, then [replace the token](./workspace#replace-a-refused-token). |
 | Slack did not confirm this token | If someone removed the app in Slack, select **Disconnect Slack**. If not, [reconnect Slack](#reconnect-slack), or ask your instance operator to check [the allowed addresses of the Slack app](/admin/connect-slack#undo). |
 | The GitLab token is about to expire | [Replace the token](./workspace#replace-a-refused-token) before it expires. |
-| New work shows only after a sync, or new work in some projects does | [Give the GitLab token more access](#gitlab-shows-new-work-shows-only-after-a-sync). |
+| New work shows only after a sync, or new work in some projects does | For GitLab, [give the token more access](#gitlab-shows-new-work-shows-only-after-a-sync). For Outline, check that the owner of the API key can manage webhooks. If they can, ask your instance operator to check the server log. |
 | New work shows only after a sync, because the webhook uses another address | Ask your instance operator which address is right. |
 | GitLab reported a failed webhook delivery | Ask your instance operator to fix it, then test the webhook again in GitLab. |
 

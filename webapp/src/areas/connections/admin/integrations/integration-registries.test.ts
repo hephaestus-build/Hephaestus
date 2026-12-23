@@ -36,17 +36,30 @@ describe("integration registries", () => {
 	});
 
 	it.each([
-		[["acme/api"], "Hephaestus could not confirm the webhook of 1 project: acme/api."],
+		[
+			["acme/api"],
+			"Hephaestus could not confirm the webhook of 1 project: acme/api.",
+			"on this project, or stop monitoring it.",
+		],
+		[
+			["acme/api", "acme/web"],
+			"Hephaestus could not confirm the webhooks of 2 projects: acme/api and acme/web.",
+			"on these projects, or stop monitoring them.",
+		],
 		// The admin stopped monitoring the only project, and the next check has not run yet.
-		[[], "Hephaestus could not confirm the webhook of some projects."],
-	])("says which projects have no webhook: %j", (projects, sentence) => {
+		[
+			[],
+			"Hephaestus could not confirm the webhooks of some projects.",
+			"on these projects, or stop monitoring them.",
+		],
+	])("says which projects have no webhook: %j", (projects, happened, repair) => {
 		const copy = connectionProblemCopy(
 			{ type: "WEBHOOK_UNAVAILABLE", action: "GRANT_WEBHOOK_ACCESS", projects },
 			"GITLAB",
 			"GitLab",
 		);
-		expect(copy.happened).toContain(sentence);
-		expect(copy.repair).toContain("on these projects");
+		expect(copy.happened).toContain(happened);
+		expect(copy.repair).toContain(repair);
 	});
 
 	it("tells an Outline admin nothing about the roles of GitLab", () => {
