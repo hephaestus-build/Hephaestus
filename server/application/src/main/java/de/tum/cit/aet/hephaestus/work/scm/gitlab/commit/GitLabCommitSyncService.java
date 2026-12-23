@@ -4,7 +4,7 @@ import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeFo
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebClients;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
@@ -16,12 +16,8 @@ import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -37,9 +33,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Service;
-import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 /**
@@ -65,25 +59,22 @@ public class GitLabCommitSyncService {
     private final CommitRepository commitRepository;
     private final CommitContributorRepository contributorRepository;
     private final CommitAuthorResolver authorResolver;
-    private final GitLabTokenService tokenService;
+    private final GitLabCalls gitlab;
     private final ApplicationEventPublisher eventPublisher;
-    private final WebClient webClient;
     private final GitLabProjectAdmission admission;
 
     public GitLabCommitSyncService(
             CommitRepository commitRepository,
             CommitContributorRepository contributorRepository,
             CommitAuthorResolver authorResolver,
-            GitLabTokenService tokenService,
+            GitLabCalls gitlab,
             ApplicationEventPublisher eventPublisher,
-            GitLabWebClients webClientBuilder,
             GitLabProjectAdmission admission) {
         this.commitRepository = commitRepository;
         this.contributorRepository = contributorRepository;
         this.authorResolver = authorResolver;
-        this.tokenService = tokenService;
+        this.gitlab = gitlab;
         this.eventPublisher = eventPublisher;
-        this.webClient = webClientBuilder.builder().build();
         this.admission = admission;
     }
 
@@ -117,17 +108,17 @@ public class GitLabCommitSyncService {
         }
 
         Long providerId = Objects.requireNonNull(repository.getProviderId());
-        var access = tokenService.access(scopeId);
+        var access = gitlab.ofWorkspace(scopeId);
         long nativeId = repository.getNativeId();
 
         int totalSynced = 0;
         int page = 1;
         boolean hasMore = true;
-        boolean errorAborted = false;
+        SyncResult.Status aborted = null;
 
         try {
             while (hasMore && page <= MAX_PAGES) {
-                List<Map<String, Object>> commits = fetchCommitPage(scopeId, access, nativeId, branch, since, page);
+                List<Map<String, Object>> commits = fetchCommitPage(access, nativeId, branch, since, page);
 
                 if (commits == null || commits.isEmpty()) {
                     hasMore = false;
@@ -144,6 +135,13 @@ public class GitLabCommitSyncService {
                 hasMore = commits.size() == PER_PAGE;
                 page++;
             }
+        } catch (ProviderReply.ThrottleException limited) {
+            log.info(
+                    "Commit sync stopped at the rate limit: project={}, page={}, until={}",
+                    safeProjectPath,
+                    page,
+                    limited.until());
+            aborted = SyncResult.Status.ABORTED_RATE_LIMIT;
         } catch (WebClientResponseException e) {
             log.warn(
                     "Commit sync REST error: project={}, reply={}, page={}",
@@ -151,10 +149,10 @@ public class GitLabCommitSyncService {
                     ProviderReply.classify(ProviderReply.signalOf(e), Instant.now()),
                     page,
                     e);
-            errorAborted = true;
+            aborted = SyncResult.Status.ABORTED_ERROR;
         } catch (Exception e) {
             log.warn("Commit sync failed: project={}, page={}", safeProjectPath, page, e);
-            errorAborted = true;
+            aborted = SyncResult.Status.ABORTED_ERROR;
         }
 
         if (totalSynced > 0) {
@@ -162,40 +160,19 @@ public class GitLabCommitSyncService {
         }
 
         if (!admission.current(read)) return SyncResult.completed(0);
-        if (errorAborted) return SyncResult.abortedError(totalSynced);
+        if (aborted != null) return new SyncResult(aborted, totalSynced);
         // A later run starts from the same page, so stopping here for a retry would never reach the rest.
         return hasMore ? SyncResult.completedWithWarnings(totalSynced) : SyncResult.completed(totalSynced);
     }
 
-    @Nullable
-    @SuppressWarnings("unchecked")
-    private List<Map<String, Object>> fetchCommitPage(
-            long scopeId,
-            ServerAccess access,
-            long projectId,
-            String branch,
-            @Nullable OffsetDateTime since,
-            int page) {
-        String commitUrl = access.serverUrl()
-                + "/api/v4/projects/"
-                + projectId
-                + "/repository/commits?ref_name="
-                + URLEncoder.encode(branch, StandardCharsets.UTF_8)
-                + "&per_page="
-                + PER_PAGE
-                + "&page="
-                + page
-                + (since != null ? "&since=" + URLEncoder.encode(since.toString(), StandardCharsets.UTF_8) : "");
-
-        var request = webClient
-                .get()
-                .uri(commitUrl)
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + access.token())
-                .attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, scopeId);
-
-        return (List<Map<String, Object>>) (List<?>) request.retrieve()
-                .bodyToMono(new ParameterizedTypeReference<List<Map<String, Object>>>() {})
-                .block(REQUEST_TIMEOUT);
+    private static @Nullable List<Map<String, Object>> fetchCommitPage(
+            GitLabCalls.Access access, long projectId, String branch, @Nullable OffsetDateTime since, int page) {
+        String uri = "/projects/{project}/repository/commits?ref_name={branch}&per_page=" + PER_PAGE + "&page={page}";
+        var body = new ParameterizedTypeReference<List<Map<String, Object>>>() {};
+        return (since == null
+                        ? access.read(REQUEST_TIMEOUT, body, uri, projectId, branch, page)
+                        : access.read(REQUEST_TIMEOUT, body, uri + "&since={since}", projectId, branch, page, since))
+                .getBody();
     }
 
     private void processCommit(Map<String, Object> commitData, Repository repository, Long providerId, Long scopeId) {

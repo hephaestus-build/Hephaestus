@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.common;
 
 import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubToken;
 import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitLab;
-import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.ReplacedGitLabConnection.pair;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -13,11 +12,13 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebClients;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
@@ -34,9 +35,11 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.collaborator.GitLabP
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission.ProjectRead;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabScmTokenSource;
+import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import java.util.Optional;
-import java.util.function.Function;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -45,91 +48,89 @@ import org.mockito.quality.Strictness;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
-/** Each request to GitLab uses the server and the token of one read of the workspace's connection. */
+/** Reads that belong together stay on the connection that they began with, and its token goes only to its server. */
 class GitLabServerAccessTest extends BaseUnitTest {
 
     private static final long WORKSPACE = 1L;
     private static final long PROJECT = 7L;
 
-    private final ReplacedGitLabConnection connection = new ReplacedGitLabConnection(WORKSPACE);
+    private final SourceCredentials credentials = mock(SourceCredentials.class);
+
+    /** The server and the authorization of each request that reached GitLab, in order. */
+    private final List<String> requests = new ArrayList<>();
 
     @Test
-    void shouldReadEveryPageOfCommitsWithOneConnection() {
+    void shouldReadNoFurtherPageOfCommitsAfterAReplacement() {
         var full = Collections.nCopies(100, "{\"id\":\"%s\"}".formatted("a".repeat(40)));
+        connect(1);
 
-        commits(
-                        connection.tokens(),
-                        answering(
-                                request -> json(request.url().getQuery().contains("&page=1") ? full.toString() : "[]")))
+        var result = commits(replacedAfterEachAnswer(json(full.toString())))
                 .syncCommitsForRepository(WORKSPACE, repository(), null, mock(ProjectRead.class));
 
-        assertThat(connection.requests()).containsExactly(pair(1), pair(1));
+        assertThat(result).isEqualTo(SyncResult.abortedError(100));
+        assertThat(requests).containsExactly(pair(1));
     }
 
     @Test
-    void shouldReadEveryPageOfProjectUsersWithOneConnection() throws InterruptedException {
-        var users = users(
-                connection.tokens(),
-                answering(request -> request.url().getQuery().endsWith("page=1")
-                        ? json("[{\"id\":1}]", "2")
-                        : json("[{\"id\":2}]", "")));
+    void shouldReadNoFurtherPageOfProjectUsersAfterAReplacement() {
+        connect(1);
+        var users = users(replacedAfterEachAnswer(json("[{\"id\":1}]", "2")));
 
-        assertThat(users.list(WORKSPACE, PROJECT)).containsExactlyInAnyOrder(1L, 2L);
-        assertThat(connection.requests()).containsExactly(pair(1), pair(1));
+        assertThatThrownBy(() -> users.list(WORKSPACE, PROJECT)).isInstanceOf(ConnectionEndedException.class);
+
+        assertThat(requests).containsExactly(pair(1));
     }
 
     @Test
-    void shouldReadTheLinksOfEveryIssueWithOneConnection() {
-        dependencies(connection.tokens(), answering(request -> json("[]")))
+    void shouldReadTheLinksOfNoFurtherIssueAfterAReplacement() {
+        connect(1);
+
+        dependencies(replacedAfterEachAnswer(json("[]")))
                 .syncDependenciesForRepository(WORKSPACE, repository(), mock(ProjectRead.class));
 
-        assertThat(connection.requests()).containsExactly(pair(1), pair(1));
+        assertThat(requests).containsExactly(pair(1));
     }
 
     @Test
     void shouldReadOnlyTheNewConnectionAfterAReplacement() {
-        var closing = new GitLabClosingIssueClient(connection.tokens(), answering(request -> json("[]")));
-        var approvals = new GitLabApprovalClient(connection.tokens(), answering(request -> json("{}")));
+        connect(1);
+        var closing = new GitLabClosingIssueClient(replacedAfterEachAnswer(json("[]")));
+        var approvals = new GitLabApprovalClient(replacedAfterEachAnswer(json("{}")));
 
         assertThat(closing.closesIssues(WORKSPACE, PROJECT, 3)).isEmpty();
         assertThat(approvals.read(WORKSPACE, PROJECT, 3)).isNotNull();
 
-        assertThat(connection.requests()).containsExactly(pair(1), pair(2));
+        assertThat(requests).containsExactly(pair(1), pair(2));
     }
 
     @ParameterizedTest(name = "active GitHub connection: {0}")
     @ValueSource(booleans = {false, true})
     void shouldSendNothingWithoutAnActiveGitLabConnection(boolean gitHub) {
-        var credentials = mock(SourceCredentials.class);
         when(credentials.withToken(WORKSPACE))
                 .thenReturn(
                         gitHub
                                 ? Optional.of(new SourceAccess(
                                         gitHubToken(5L, "https://github.com"), new BearerToken("ghp-test-token", null)))
                                 : Optional.empty());
-        var tokens = new GitLabTokenService(credentials);
-        var clients = answering(request -> json("[]"));
+        var gitlab = replacedAfterEachAnswer(json("[]"));
         var read = mock(ProjectRead.class);
 
-        assertThat(new GitLabClosingIssueClient(tokens, clients).closesIssues(WORKSPACE, PROJECT, 3))
+        assertThat(new GitLabClosingIssueClient(gitlab).closesIssues(WORKSPACE, PROJECT, 3))
                 .isNull();
-        assertThat(new GitLabApprovalClient(tokens, clients).read(WORKSPACE, PROJECT, 3))
-                .isNull();
-        var users = users(tokens, clients);
+        assertThat(new GitLabApprovalClient(gitlab).read(WORKSPACE, PROJECT, 3)).isNull();
+        var users = users(gitlab);
         assertThatThrownBy(() -> users.list(WORKSPACE, PROJECT)).isInstanceOf(IllegalStateException.class);
-        var commits = commits(tokens, clients);
+        var commits = commits(gitlab);
         assertThatThrownBy(() -> commits.syncCommitsForRepository(WORKSPACE, repository(), null, read))
                 .isInstanceOf(IllegalStateException.class);
-        var dependencies = dependencies(tokens, clients);
+        var dependencies = dependencies(gitlab);
         assertThatThrownBy(() -> dependencies.syncDependenciesForRepository(WORKSPACE, repository(), read))
                 .isInstanceOf(IllegalStateException.class);
 
-        assertThat(connection.requests()).isEmpty();
+        assertThat(requests).isEmpty();
     }
 
     @Test
@@ -137,7 +138,7 @@ class GitLabServerAccessTest extends BaseUnitTest {
         var sources = mock(
                 SourceConnections.class,
                 withSettings().defaultAnswer(CALLS_REAL_METHODS).strictness(Strictness.LENIENT));
-        var source = new GitLabScmTokenSource(sources, connection.tokens());
+        var source = new GitLabScmTokenSource(sources, new GitLabTokenService(credentials));
 
         when(sources.findActive(WORKSPACE)).thenReturn(Optional.of(gitLab(5L, 41L, "https://gitlab.example.test/")));
         assertThat(source.serverUrl(WORKSPACE)).contains("https://gitlab.example.test");
@@ -149,29 +150,47 @@ class GitLabServerAccessTest extends BaseUnitTest {
         assertThat(source.serverUrl(WORKSPACE)).isEmpty();
     }
 
-    private GitLabWebClients answering(Function<ClientRequest, ClientResponse> answer) {
-        return () ->
-                connection.recorded(WebClient.builder().exchangeFunction(request -> Mono.just(answer.apply(request))));
+    /** The workspace gets a connection to another server after each answer. */
+    private GitLabCalls replacedAfterEachAnswer(ClientResponse answer) {
+        return GitLabCallsFixture.answeredBy(
+                credentials,
+                request -> Mono.fromSupplier(() -> {
+                    requests.add("https://" + request.url().getHost() + " "
+                            + request.headers().getFirst(HttpHeaders.AUTHORIZATION));
+                    connect(requests.size() + 1);
+                    return answer.mutate().build();
+                }));
     }
 
-    private static GitLabCommitSyncService commits(GitLabTokenService tokens, GitLabWebClients clients) {
+    private void connect(int number) {
+        when(credentials.withToken(WORKSPACE))
+                .thenReturn(Optional.of(new SourceAccess(
+                        gitLab(number, 41L, "https://gitlab-" + number + ".example.test"),
+                        new BearerToken("token-" + number, null))));
+    }
+
+    private static String pair(int number) {
+        return "https://gitlab-" + number + ".example.test Bearer token-" + number;
+    }
+
+    private static GitLabCommitSyncService commits(GitLabCalls gitlab) {
         var admission = mock(GitLabProjectAdmission.class);
         lenient().when(admission.runWrite(any(), any())).thenReturn(true);
+        lenient().when(admission.current(any())).thenReturn(true);
         return new GitLabCommitSyncService(
                 mock(CommitRepository.class),
                 mock(CommitContributorRepository.class),
                 mock(CommitAuthorResolver.class),
-                tokens,
+                gitlab,
                 event -> {},
-                clients,
                 admission);
     }
 
-    private static GitLabProjectUsersClient users(GitLabTokenService tokens, GitLabWebClients clients) {
-        return new GitLabProjectUsersClient(tokens, mock(GitLabGraphQlClientProvider.class), clients);
+    private static GitLabProjectUsersClient users(GitLabCalls gitlab) {
+        return new GitLabProjectUsersClient(gitlab, mock(GitLabGraphQlClientProvider.class));
     }
 
-    private static GitLabIssueDependencySyncService dependencies(GitLabTokenService tokens, GitLabWebClients clients) {
+    private static GitLabIssueDependencySyncService dependencies(GitLabCalls gitlab) {
         var issues = mock(IssueRepository.class);
         when(issues.findAllIssuesByRepositoryId(anyLong()))
                 .thenReturn(IntStream.of(1, 2)
@@ -185,9 +204,8 @@ class GitLabServerAccessTest extends BaseUnitTest {
         return new GitLabIssueDependencySyncService(
                 issues,
                 mock(RepositoryRepository.class),
-                tokens,
+                gitlab,
                 mock(GitLabRateLimitTracker.class),
-                clients,
                 mock(GitLabProjectAdmission.class));
     }
 

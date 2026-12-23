@@ -17,6 +17,7 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -31,8 +32,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifie
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService.ServerAccess;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGraphQlConfig;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.credentials.GitLabCredentialHealthFilter;
@@ -455,19 +454,15 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
 
     /** The production client of the project's users, answered by {@link #projectUsersAnswers} page by page. */
     private GitLabProjectUsersClient projectUsers() {
-        var tokens = mock(GitLabTokenService.class);
-        lenient()
-                .when(tokens.access(2L))
-                .thenReturn(new ServerAccess("https://gitlab.example.test", "workspace-token"));
         return new GitLabProjectUsersClient(
-                tokens,
-                graphQlClientProvider,
-                () -> WebClient.builder().exchangeFunction(request -> {
+                GitLabCallsFixture.answeredBy(2L, "https://gitlab.example.test", "workspace-token", request -> {
                     usersAsked.add(request.url().toString());
                     assertThat(request.headers().getFirst(HttpHeaders.AUTHORIZATION))
                             .isEqualTo("Bearer workspace-token");
-                    return Mono.just(projectUsersAnswers.get(usersAsked.size() - 1));
-                }));
+                    return Mono.just(
+                            projectUsersAnswers.get(Math.min(usersAsked.size(), projectUsersAnswers.size()) - 1));
+                }),
+                graphQlClientProvider);
     }
 
     private static ClientResponse usersPage(String nextPage, long... ids) {

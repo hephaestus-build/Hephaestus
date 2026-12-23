@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.lenient;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -31,7 +32,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.label.GitLabLabelSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
@@ -124,9 +124,9 @@ class GitLabSyncCallCountTest extends BaseUnitTest {
 
         var results = sync(gitlab, Duration.ofSeconds(30));
 
-        // The labels wait before the budget is spent. REST reads no budget, so its last two requests are refused.
-        assertThat(gitlab.counts()).isEqualTo(new Counts(LABEL_PAGES + ISSUES, 2, 1));
-        assertThat(results).containsExactly(SyncResult.completed(LABEL_PAGES), SyncResult.completedWithWarnings(0));
+        // The labels wait before the budget is spent. REST reads no budget, so GitLab refuses the ninth issue.
+        assertThat(gitlab.counts()).isEqualTo(new Counts(LABEL_PAGES + ISSUES - 1, 1, 1));
+        assertThat(results).containsExactly(SyncResult.completed(LABEL_PAGES), SyncResult.abortedRateLimit(0));
     }
 
     @Test
@@ -145,15 +145,14 @@ class GitLabSyncCallCountTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldSendNoMoreThanOneRequestForEachIssueAfterALimitInRest() {
+    void shouldSendNothingMoreAfterALimitInRest() {
         var gitlab = new CountingGitLab(2000);
         gitlab.limitAt = LABEL_PAGES + 4;
 
         var results = sync(gitlab, Duration.ofSeconds(30));
 
-        // REST does not stop at a limit: GitLab refuses the fourth issue and each one after it.
-        assertThat(gitlab.counts()).isEqualTo(new Counts(LABEL_PAGES + ISSUES, ISSUES - 3, 0));
-        assertThat(results).containsExactly(SyncResult.completed(LABEL_PAGES), SyncResult.completedWithWarnings(0));
+        assertThat(gitlab.counts()).isEqualTo(new Counts(LABEL_PAGES + 4, 1, 0));
+        assertThat(results).containsExactly(SyncResult.completed(LABEL_PAGES), SyncResult.abortedRateLimit(0));
     }
 
     @Test
@@ -176,8 +175,9 @@ class GitLabSyncCallCountTest extends BaseUnitTest {
     private List<SyncResult> sync(CountingGitLab gitlab, Duration timeout) {
         server.setDispatcher(gitlab);
         var tracker = new GitLabRateLimitTracker(meters);
-        var links = new GitLabIssueDependencySyncService(
-                issueRepository, repositories, tokens, tracker, WebClient::builder, admission);
+        var calls = GitLabCallsFixture.over(
+                GitLabCallsFixture.connected(WORKSPACE, origin(), "synthetic-token"), WebClient::builder);
+        var links = new GitLabIssueDependencySyncService(issueRepository, repositories, calls, tracker, admission);
         return List.of(
                 labelSync(tracker, timeout).syncLabelsForRepository(WORKSPACE, project),
                 links.syncDependenciesForRepository(WORKSPACE, project));
@@ -206,7 +206,7 @@ class GitLabSyncCallCountTest extends BaseUnitTest {
                 new GitLabGraphQlResponseHandler(new GitLabExceptionClassifier(meters)),
                 labels,
                 labelRepository,
-                new GitLabProperties(origin(), timeout, timeout, Duration.ZERO),
+                new GitLabSyncProperties(timeout, timeout, Duration.ZERO),
                 admission);
     }
 
