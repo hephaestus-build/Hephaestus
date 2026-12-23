@@ -280,7 +280,6 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
         var response = write.send(request, GRAPHQL_TIMEOUT);
         if (response == null || !response.getErrors().isEmpty())
             throw new FeedbackDeliveryException("GitHub did not confirm the review operation");
-        gitHubProvider.trackRateLimit(workspace, response);
         return response;
     }
 
@@ -443,7 +442,6 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
                                 && !response.getErrors().isEmpty())) {
                     throw new FeedbackDeliveryException("GitHub review-thread lookup returned no answer");
                 }
-                gitHubProvider.trackRateLimit(scopeId, response);
 
                 Map<String, Object> connection =
                         response.field("repository.pullRequest.reviewThreads").getValue();

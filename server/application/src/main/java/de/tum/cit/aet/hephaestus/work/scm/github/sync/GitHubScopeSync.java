@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.github.check.GitHubHeadCheckRunsReread;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.RateLimitTracker;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuedependency.GitHubIssueDependencySyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuetype.GitHubIssueTypeSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.subissue.GitHubSubIssueSyncService;
@@ -45,7 +45,7 @@ public class GitHubScopeSync {
     private final GitHubIssueTypeSyncService issueTypeSyncService;
     private final GitHubIssueDependencySyncService issueDependencySyncService;
     private final GitHubTeamSyncService teamSyncService;
-    private final RateLimitTracker rateLimitTracker;
+    private final GitHubGraphQlClientProvider graphQlClientProvider;
     private final GitHubHeadCheckRunsReread headCheckRunsReread;
 
     public GitHubScopeSync(
@@ -57,7 +57,7 @@ public class GitHubScopeSync {
             GitHubIssueTypeSyncService issueTypeSyncService,
             GitHubIssueDependencySyncService issueDependencySyncService,
             GitHubTeamSyncService teamSyncService,
-            RateLimitTracker rateLimitTracker,
+            GitHubGraphQlClientProvider graphQlClientProvider,
             GitHubHeadCheckRunsReread headCheckRunsReread) {
         this.headCheckRunsReread = headCheckRunsReread;
         this.syncTargetProvider = syncTargetProvider;
@@ -68,7 +68,7 @@ public class GitHubScopeSync {
         this.issueTypeSyncService = issueTypeSyncService;
         this.issueDependencySyncService = issueDependencySyncService;
         this.teamSyncService = teamSyncService;
-        this.rateLimitTracker = rateLimitTracker;
+        this.graphQlClientProvider = graphQlClientProvider;
     }
 
     /**
@@ -123,11 +123,11 @@ public class GitHubScopeSync {
                     // get synced even when rate limit is exhausted mid-loop. Without this,
                     // skipped repos would have stale/NULL sync timestamps and miss both
                     // incremental updates and historical backfill eligibility.
-                    if (rateLimitTracker.isCritical(session.scopeId())) {
+                    if (graphQlClientProvider.isRateLimitCritical(session.scopeId())) {
                         log.info(
                                 "Rate limit critical during scheduled sync, waiting for reset: scopeId={}, remaining={}, totalRepos={}, reposProcessed={}, reposRemaining={}",
                                 session.scopeId(),
-                                rateLimitTracker.getRemaining(session.scopeId()),
+                                graphQlClientProvider.getRateLimitRemaining(session.scopeId()),
                                 session.syncTargets().size(),
                                 reposProcessed,
                                 session.syncTargets().size() - reposProcessed);
@@ -177,7 +177,7 @@ public class GitHubScopeSync {
 
                 // A read of check runs that lagged its hook is made up here: only a later suite or status of the
                 // head would read them again.
-                if (!rateLimitTracker.isCritical(session.scopeId())) {
+                if (!graphQlClientProvider.isRateLimitCritical(session.scopeId())) {
                     for (SyncTarget target : session.syncTargets()) {
                         headCheckRunsReread.reread(session.scopeId(), target.repositoryNameWithOwner());
                     }
@@ -194,7 +194,7 @@ public class GitHubScopeSync {
 
                 // Sub-issues and dependencies are scope-level relationships that need issues/PRs to
                 // already exist; skip when rate limit is critically low to avoid wasting calls.
-                if (!rateLimitTracker.isCritical(session.scopeId())) {
+                if (!graphQlClientProvider.isRateLimitCritical(session.scopeId())) {
                     reportPhase(
                             handle,
                             SyncPhase.ISSUES,
@@ -207,7 +207,7 @@ public class GitHubScopeSync {
                     log.warn(
                             "Skipped sub-issue and dependency sync: reason=rateLimitCritical, scopeId={}, remaining={}",
                             session.scopeId(),
-                            rateLimitTracker.getRemaining(session.scopeId()));
+                            graphQlClientProvider.getRateLimitRemaining(session.scopeId()));
                     reportWarning(handle);
                 }
 
@@ -299,11 +299,11 @@ public class GitHubScopeSync {
         }
 
         // Skip if rate limit is critically low to avoid wasting API calls
-        if (rateLimitTracker.isCritical(session.scopeId())) {
+        if (graphQlClientProvider.isRateLimitCritical(session.scopeId())) {
             log.warn(
                     "Skipped team sync: reason=rateLimitCritical, scopeId={}, remaining={}",
                     session.scopeId(),
-                    rateLimitTracker.getRemaining(session.scopeId()));
+                    graphQlClientProvider.getRateLimitRemaining(session.scopeId()));
             reportWarning(handle);
             return;
         }

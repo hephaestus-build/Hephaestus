@@ -123,7 +123,6 @@ public class GitHubSummaryWriter implements SummaryWriter {
             return CopyUpdateReceipt.transientFailure(
                     content.copyId(), "The updateIssueComment mutation returned no response");
         }
-        gitHubProvider.trackRateLimit(scopeId, response);
 
         // A deleted comment, one that the token cannot see and one that the account may not edit all
         // surface as a top-level GraphQL error.

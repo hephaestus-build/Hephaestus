@@ -265,7 +265,6 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
 
             assertThat(refreshed).isTrue();
             verify(requestSpec).variable("number", PR_NUMBER);
-            verify(graphQlClientProvider).trackRateLimit(SCOPE_ID, response);
             ArgumentCaptor<GitHubPullRequestDTO> captor = ArgumentCaptor.forClass(GitHubPullRequestDTO.class);
             verify(pullRequestProcessor).process(captor.capture(), any(ProcessingContext.class));
             assertThat(captor.getValue().number()).isEqualTo(PR_NUMBER);

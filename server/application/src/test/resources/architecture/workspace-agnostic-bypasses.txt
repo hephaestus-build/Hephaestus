@@ -516,7 +516,6 @@ de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipReposito
 de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository.findDistinctUserIdsOfTeams(java.lang.String, java.lang.Long)
 de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitMirrorRetention
 de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackThreadStateRepository.find(long, java.lang.Long)
-de.tum.cit.aet.hephaestus.work.scm.github.common.ScopedRateLimitTracker
 de.tum.cit.aet.hephaestus.work.scm.github.installation.InstallationRepositoryListing
 de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubClosedWorkspaceErasure
 de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabTokenValidationService

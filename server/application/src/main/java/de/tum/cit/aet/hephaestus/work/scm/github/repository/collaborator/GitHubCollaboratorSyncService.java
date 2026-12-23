@@ -265,7 +265,6 @@ public class GitHubCollaboratorSyncService {
                             "invalidResponse");
                 }
 
-                graphQlClientProvider.trackRateLimit(scopeId, graphQlResponse);
                 if (graphQlResponse.field("repository").getValue() == null) {
                     return stopped(
                             grant,

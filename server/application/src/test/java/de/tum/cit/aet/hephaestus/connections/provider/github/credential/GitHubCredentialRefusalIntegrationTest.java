@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.scm.github.credentials;
+package de.tum.cit.aet.hephaestus.connections.provider.github.credential;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -10,14 +10,14 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.RateLimitObservationSink;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import java.time.Instant;
+import java.time.Duration;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -43,10 +43,7 @@ class GitHubCredentialRefusalIntegrationTest extends AbstractWorkspaceIntegratio
     private WorkspaceRepository workspaces;
 
     @Autowired
-    private GitHubGraphQlClientProvider clients;
-
-    @Autowired
-    private RateLimitObservationSink rateLimits;
+    private GitHubCalls gitHub;
 
     @Autowired
     private SyncTargetProvider syncTargets;
@@ -56,11 +53,11 @@ class GitHubCredentialRefusalIntegrationTest extends AbstractWorkspaceIntegratio
         long workspace = workspaceWithToken("ghp-refused");
 
         // A 403 (an organization policy, a missing scope) refuses one call, not the token.
-        call(clients.forScope(workspace), HttpStatus.FORBIDDEN);
+        call(client(workspace), HttpStatus.FORBIDDEN, () -> {});
         assertThat(syncTargets.isScopeActiveForSync(workspace)).isTrue();
         assertThat(problems(workspace)).isEmpty();
 
-        call(clients.forScope(workspace), HttpStatus.UNAUTHORIZED);
+        call(client(workspace), HttpStatus.UNAUTHORIZED, () -> {});
 
         assertThat(problems(workspace)).containsExactly(ConnectionProblemType.CREDENTIAL_REFUSED);
         assertThat(syncTargets.getSyncSession(workspace, IntegrationKind.GITHUB))
@@ -78,10 +75,12 @@ class GitHubCredentialRefusalIntegrationTest extends AbstractWorkspaceIntegratio
     @Test
     void shouldKeepAReplacementTokenWhenGitHubRefusesTheTokenItReplaced() {
         long workspace = workspaceWithToken("ghp-old");
-        HttpGraphQlClient inFlight = clients.forScope(workspace);
-        ConnectionFixtures.storeToken(tokenReplacement, repository, workspace, IntegrationKind.GITHUB, "ghp-new");
 
-        call(inFlight, HttpStatus.UNAUTHORIZED);
+        call(
+                client(workspace),
+                HttpStatus.UNAUTHORIZED,
+                () -> ConnectionFixtures.storeToken(
+                        tokenReplacement, repository, workspace, IntegrationKind.GITHUB, "ghp-new"));
 
         assertThat(problems(workspace)).isEmpty();
         assertThat(syncTargets.isScopeActiveForSync(workspace)).isTrue();
@@ -93,19 +92,24 @@ class GitHubCredentialRefusalIntegrationTest extends AbstractWorkspaceIntegratio
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         repository.save(connection);
         ConnectionFixtures.storeToken(tokenReplacement, repository, workspace.getId(), IntegrationKind.GITHUB, token);
-        // An observed rate limit keeps the client from probing the real GitHub REST API.
-        rateLimits.updateFromRestRateLimit(workspace.getId(), 5000, 5000, null, Instant.now());
         return workspace.getId();
     }
 
+    private HttpGraphQlClient client(long workspace) {
+        return gitHub.ofWorkspace(workspace).graphQl(Duration.ofSeconds(10));
+    }
+
     /** Sends the call through the client's own filters. GitHub's answer is stubbed at the transport. */
-    private static void call(HttpGraphQlClient client, HttpStatus status) {
-        client.mutate()
-                .webClient(builder -> builder.exchangeFunction(request -> Mono.just(ClientResponse.create(status)
-                        .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                        .body("{\"message\":\"Bad credentials\"}")
-                        .build())))
-                .build()
+    private static void call(HttpGraphQlClient client, HttpStatus status, Runnable whileItIsOnItsWay) {
+        ScriptedGitHub.answering(
+                        client,
+                        request -> Mono.fromSupplier(() -> {
+                            whileItIsOnItsWay.run();
+                            return ClientResponse.create(status)
+                                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                                    .body("{\"message\":\"Bad credentials\"}")
+                                    .build();
+                        }))
                 .document("query { viewer { login } }")
                 .execute()
                 .onErrorResume(error -> Mono.empty())

@@ -61,7 +61,11 @@ values. An unknown note count cannot skip discussion sync.
 
 ### A provider limits requests
 
-For ordinary GitHub and GitLab GraphQL requests, each server remembers the retry deadline for the endpoint and credential.
+For ordinary GitLab GraphQL requests, each server remembers the retry deadline for the endpoint and credential.
+For GitHub, `ProviderLimits` keeps the deadline for each credential.
+A spent count stops only the calls of that count, REST or GraphQL.
+A secondary limit stops each call with that credential.
+
 A request before that deadline returns the same limit without contacting the provider.
 The shared page reader waits up to two minutes and retries the same page once.
 The wait does not use the request timeout.
@@ -83,7 +87,7 @@ A GitHub or GitLab connection whose provider refused its credential (`CREDENTIAL
 Thus, the scheduled sync, a manual sync, the backfills and the push fetches stop for that workspace.
 A GitLab run that sees the refusal stops before its next repository.
 
-A GitHub refusal is an HTTP 401 on a GraphQL call made with the stored personal access token (`GitHubCredentialRefusalFilter`).
+A GitHub refusal is an HTTP 401 on a REST or GraphQL call made with the stored personal access token (`GitHubCredentials.refused`).
 A 403 refuses one call, not the token, and an installation token has no stored copy, so neither records a problem.
 `ConnectionProblemService.observeCredential` ignores a refusal of a token that was already replaced.
 `ConnectionProblemService` logs the change once, and `workspace.sync.paused` counts each paused sync.

@@ -74,7 +74,6 @@ public class GitHubCommentReplySink implements ScmCommentReplySink {
         WorkMarkerPages.pages(
                 after -> {
                     var response = WorkMarkerPages.request(client, COMMENTS, Map.of("id", subject), "after", after);
-                    gitHub.trackRateLimit(workspaceId, response);
                     return WorkMarkerPages.graphField(response, "node.comments");
                 },
                 "hasNextPage",
@@ -97,7 +96,6 @@ public class GitHubCommentReplySink implements ScmCommentReplySink {
                 .variable("subjectId", target.subject())
                 .variable("body", body);
         var response = write.send(request, GRAPHQL_TIMEOUT);
-        if (response != null) gitHub.trackRateLimit(workspaceId, response);
         if (response == null
                 || !response.isValid()
                 || !response.getErrors().isEmpty()

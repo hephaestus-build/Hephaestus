@@ -241,9 +241,6 @@ public class GitHubPullRequestReviewSyncService {
                     break;
                 }
 
-                // Track rate limit from response
-                graphQlClientProvider.trackRateLimit(scopeId, response);
-
                 // Check if we should pause due to rate limiting
                 if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
                     if (!graphQlSyncHelper.waitForRateLimitIfNeeded(
@@ -540,9 +537,6 @@ public class GitHubPullRequestReviewSyncService {
                             response != null ? response.getErrors() : "null");
                     break;
                 }
-
-                // Track rate limit from response
-                graphQlClientProvider.trackRateLimit(scopeId, response);
 
                 // Check if we should pause due to rate limiting
                 if (graphQlClientProvider.isRateLimitCritical(scopeId)) {

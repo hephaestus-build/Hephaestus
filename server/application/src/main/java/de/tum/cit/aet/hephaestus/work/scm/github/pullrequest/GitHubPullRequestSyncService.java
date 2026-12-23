@@ -327,8 +327,6 @@ public class GitHubPullRequestSyncService {
                     break;
                 }
 
-                graphQlClientProvider.trackRateLimit(scopeId, response);
-
                 if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
                     if (!graphQlSyncHelper.waitForRateLimitIfNeeded(
                             scopeId, "pull request sync", "repoName", safeNameWithOwner, log)) {
@@ -676,7 +674,6 @@ public class GitHubPullRequestSyncService {
                         response != null ? response.getErrors() : "null");
                 return false;
             }
-            graphQlClientProvider.trackRateLimit(scopeId, response);
             GHPullRequest graphQlPullRequest =
                     response.field("repository.pullRequest").toEntity(GHPullRequest.class);
             closingIssueClient.completeReferences(scopeId, graphQlPullRequest);

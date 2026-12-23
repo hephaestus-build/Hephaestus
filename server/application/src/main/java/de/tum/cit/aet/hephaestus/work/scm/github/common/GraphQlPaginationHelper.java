@@ -193,9 +193,6 @@ public final class GraphQlPaginationHelper {
                 return new PaginationResult(pageCount, TerminationReason.INVALID_RESPONSE);
             }
 
-            // Track rate limit
-            graphQlClientProvider.trackRateLimit(request.scopeId(), response);
-
             // Check rate limit threshold
             if (graphQlClientProvider.isRateLimitCritical(request.scopeId())) {
                 if (!graphQlSyncHelper.waitForRateLimitIfNeeded(

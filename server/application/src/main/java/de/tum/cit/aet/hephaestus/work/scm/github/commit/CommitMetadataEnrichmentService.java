@@ -371,8 +371,6 @@ public class CommitMetadataEnrichmentService {
                     break;
                 }
 
-                graphQlClientProvider.trackRateLimit(scopeId, response);
-
                 return processResponse(grant, response, batch, repositoryId, nameWithOwner);
             } catch (ConnectionEndedException e) {
                 throw e;
@@ -995,8 +993,6 @@ public class CommitMetadataEnrichmentService {
                             response != null ? response.getErrors() : "null");
                     break;
                 }
-
-                graphQlClientProvider.trackRateLimit(scopeId, response);
 
                 String fullPath = "repository." + connectionPath;
                 ClientResponseField field = response.field(fullPath);

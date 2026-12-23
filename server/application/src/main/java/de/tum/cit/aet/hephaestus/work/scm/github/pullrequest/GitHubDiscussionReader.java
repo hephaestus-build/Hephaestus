@@ -72,7 +72,6 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
         if (response == null) return Outcome.PROVIDER_ERROR;
         if (!response.isValid() || !response.getErrors().isEmpty())
             return ScmGraphQlRead.rateLimited(response) ? Outcome.RATE_LIMITED : Outcome.PROVIDER_ERROR;
-        clients.trackRateLimit(workspaceId, response);
         String root = pull ? "repository.pullRequest" : "repository.issue";
         var conversation = response.field(root + ".comments");
         var coverage = page(conversation.getValue());

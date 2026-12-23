@@ -62,6 +62,7 @@ The alert or the objective tells the operator when the answer needs work.
 | Do pages show their content fast enough? | `web_vital_duration_seconds` | `HephaestusPageExperiencePoor`, `HephaestusPageExperiencePoorWeekly` |
 | Does a conversation answer, and how fast does it start? | `conversation_turn_completed_total`, `agent_run_first_token_seconds` | `HephaestusConversationTurnsFailing` and the conversation objective |
 | Can the server read and prepare live conversation updates? | `conversation_live_read_failures_total` | `HephaestusConversationLiveReadsFailing` |
+| Does GitHub limit the requests of Hephaestus? | `github_limits_received_total` counts each limit that GitHub sent. A call that waits for an earlier limit does not count | None. The connection page shows the wait |
 | Do provider events arrive and get processed? | `webhook_publish_total`, `integration_inbox_*` | The webhook and provider event alerts |
 | Does a workspace sync wait for a new credential? | `workspace_sync_paused_total`, by `kind` and `reason` | None. Workspace admins receive the connection alert |
 | Does GitLab limit the requests of Hephaestus? | `gitlab_limits_received_total` counts each limit that GitLab sent. A call that waits for an earlier limit does not count | None. The connection page shows the wait |

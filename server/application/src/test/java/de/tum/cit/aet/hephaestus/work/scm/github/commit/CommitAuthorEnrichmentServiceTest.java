@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
@@ -29,7 +30,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordin
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlTestResponses;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -327,20 +327,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             verify(graphQlSyncCoordinator, never()).handleGraphQlClassification(any());
         }
 
-        @Test
-        void shouldEndTheReadAtA403ThatNamesItsLimitOnlyByRetryAfter() {
-            var headers = new HttpHeaders();
-            headers.add("Retry-After", "120");
-            headers.add("X-RateLimit-Remaining", "4000");
-            var actors = refuse(WebClientResponseException.create(403, "Forbidden", headers, new byte[0], null));
-
-            assertThat(actors.paused())
-                    .as("a secondary limit with an empty body is a wait, not an authorization miss")
-                    .isTrue();
-            assertThat(actors.pausedUntil()).isAfter(Instant.now().plusSeconds(100));
-        }
-
-        private CommitAuthorEnrichmentService.CommitActors refuse(WebClientResponseException refusal) {
+        private CommitAuthorEnrichmentService.CommitActors refuse(RuntimeException refusal) {
             var client = mock(HttpGraphQlClient.class);
             var request = mock(GraphQlClient.RequestSpec.class);
             when(graphQlClientProvider.forCredential(eq(1L), eq(credential), any()))
@@ -348,13 +335,6 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             when(client.document(anyString())).thenReturn(request);
             when(request.execute()).thenReturn(Mono.error(refusal));
             return service.fetchCommitActors("owner/repo", 1L, credential, List.of(SHA, "b".repeat(40)));
-        }
-
-        private static WebClientResponseException refusal(int status, String header, String value, String body) {
-            var headers = new HttpHeaders();
-            headers.add(header, value);
-            return WebClientResponseException.create(
-                    status, "refused", headers, body.getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8);
         }
 
         @Test
@@ -367,47 +347,16 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             assertThat(actors.outage()).isTrue();
         }
 
+        /** The client gives each limit in one form, whatever the answer of GitHub looked like. */
         @Test
-        void shouldEndTheReadAtA429WithoutWaitingForItsReset() {
-            var actors = refuse(refusal(
-                    429,
-                    "X-RateLimit-Reset",
-                    Long.toString(Instant.now().plusSeconds(3600).getEpochSecond()),
-                    "{\"message\":\"API rate limit exceeded\"}"));
+        void shouldEndTheReadUntilTheTimeOfTheLimitThatTheClientMet() {
+            var until = Instant.now().plusSeconds(600);
+            var actors = refuse(new GraphQlTransportException(
+                    "limited", new ProviderReply.ThrottleException(until), mock(GraphQlRequest.class)));
 
-            assertThat(actors.paused()).isTrue();
-            assertThat(actors.bySha()).isEmpty();
-            verify(graphQlSyncCoordinator, never()).handleGraphQlClassification(any());
-        }
-
-        @Test
-        void shouldFindTheRefusalInsideTheTransportExceptionThatTheClientThrows() {
-            var client = mock(HttpGraphQlClient.class);
-            var request = mock(GraphQlClient.RequestSpec.class);
-            when(graphQlClientProvider.forCredential(eq(1L), eq(credential), any()))
-                    .thenReturn(client);
-            when(client.document(anyString())).thenReturn(request);
-            // The GraphQL client wraps an HTTP error in its transport exception.
-            when(request.execute())
-                    .thenReturn(Mono.error(new GraphQlTransportException(
-                            "refused", refusal(429, "Retry-After", "600", "{}"), mock(GraphQlRequest.class))));
-
-            var actors = service.fetchCommitActors("owner/repo", 1L, credential, List.of(SHA));
-
-            assertThat(actors.paused()).isTrue();
+            assertThat(actors.pausedUntil()).isEqualTo(until);
             assertThat(actors.outage()).isFalse();
-            assertThat(actors.pausedUntil()).isAfter(Instant.now().plusSeconds(500));
-        }
-
-        @Test
-        void shouldEndTheReadAtA403ThatNamesItsLimitOnlyInTheBody() {
-            var actors = refuse(refusal(
-                    403,
-                    "X-RateLimit-Remaining",
-                    "4000",
-                    "{\"message\":\"You have exceeded a secondary rate limit.\"}"));
-
-            assertThat(actors.paused()).isTrue();
+            assertThat(actors.bySha()).isEmpty();
             verify(graphQlSyncCoordinator, never()).handleGraphQlClassification(any());
         }
 

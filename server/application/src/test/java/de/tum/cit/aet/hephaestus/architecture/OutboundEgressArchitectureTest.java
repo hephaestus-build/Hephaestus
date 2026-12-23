@@ -266,8 +266,9 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
     }
 
     private static final DescribedPredicate<JavaAccess<?>> TAKES_A_WRITING_GRAPHQL_CLIENT = DescribedPredicate.describe(
-            "take the GraphQL client of GitLab that can write",
-            access -> access.getTargetOwner().isAssignableTo(GitLabCalls.Access.class)
+            "take the GraphQL client of a provider that can write",
+            access -> (access.getTargetOwner().isAssignableTo(GitLabCalls.Access.class)
+                            || access.getTargetOwner().isAssignableTo(GitHubCalls.Access.class))
                     && access.getTarget() instanceof AccessTarget.CodeUnitAccessTarget method
                     && method.getName().equals("graphQl")
                     && method.getRawParameterTypes().stream()
@@ -403,18 +404,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .callMethod(MutationGuardInterceptor.class, "httpAttemptFilter")
                 .andShould()
                 .callMethod(HttpGraphQlClient.Builder.class, "interceptor", GraphQlClientInterceptor[].class)
-                .because("the client factory of GitHub must install both mutation tagging and its enforcement")
-                .check(classes);
-
-        classes()
-                .that()
-                .haveSimpleNameEndingWith("GraphQlConfig")
-                .and()
-                .resideInAPackage("..work.scm.github.graphql..")
-                .should()
-                .dependOnClassesThat()
-                .areAssignableTo(ProviderGraphQlClientFactory.class)
-                .because("the GraphQL configuration of GitHub must use its fail-closed client factory")
+                .because("the client factory must install both mutation tagging and its enforcement")
                 .check(classes);
 
         noClasses()

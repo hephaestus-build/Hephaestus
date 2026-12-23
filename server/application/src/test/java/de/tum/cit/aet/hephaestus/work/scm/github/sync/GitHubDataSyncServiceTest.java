@@ -35,7 +35,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.commit.CommitAuthorEnrichmentSe
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.CommitMetadataEnrichmentService;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.GitHubCommitBackfillService;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.RateLimitTracker;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuedependency.GitHubIssueDependencySyncService;
@@ -178,7 +178,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
     private InstallationSuspensionTracker suspensions;
 
     @Mock
-    private RateLimitTracker rateLimitTracker;
+    private GitHubGraphQlClientProvider graphQlClientProvider;
 
     private GitHubDataSyncService service;
 
@@ -215,7 +215,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 exceptionClassifier,
                 sources,
                 suspensions,
-                rateLimitTracker,
+                graphQlClientProvider,
                 activityLedgerRepair,
                 commentSyncService);
 

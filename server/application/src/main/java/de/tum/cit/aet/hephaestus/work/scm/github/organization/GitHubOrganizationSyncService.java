@@ -161,9 +161,6 @@ public class GitHubOrganizationSyncService {
                 return null;
             }
 
-            // Track rate limit from response
-            graphQlClientProvider.trackRateLimit(scopeId, graphQlResponse);
-
             // Check if we should pause due to rate limiting
             if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
                 if (!graphQlSyncHelper.waitForRateLimitIfNeeded(
@@ -338,9 +335,6 @@ public class GitHubOrganizationSyncService {
                         graphQlResponse != null ? graphQlResponse.getErrors().size() : 0);
                 break;
             }
-
-            // Track rate limit from response
-            graphQlClientProvider.trackRateLimit(scopeId, graphQlResponse);
 
             // Check if we should pause due to rate limiting
             if (graphQlClientProvider.isRateLimitCritical(scopeId)) {

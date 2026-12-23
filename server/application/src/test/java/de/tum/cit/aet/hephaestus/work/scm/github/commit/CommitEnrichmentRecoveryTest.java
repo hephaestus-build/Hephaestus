@@ -15,11 +15,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
-import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
@@ -32,8 +30,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifie
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.ClassificationResult;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRestRateLimitSeeder;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.RateLimitTracker;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
 import java.time.Clock;
 import java.time.Instant;
@@ -86,9 +82,6 @@ class CommitEnrichmentRecoveryTest extends BaseUnitTest {
     @Mock
     private GitHubExceptionClassifier exceptionClassifier;
 
-    @Mock
-    private RateLimitTracker rateLimitTracker;
-
     private GraphQlClient.RequestSpec requestSpec;
     private GitHubGraphQlClientProvider provider;
 
@@ -97,13 +90,7 @@ class CommitEnrichmentRecoveryTest extends BaseUnitTest {
         HttpGraphQlClient client = mock(HttpGraphQlClient.class);
         requestSpec = mock(GraphQlClient.RequestSpec.class);
         lenient().when(client.document(anyString())).thenReturn(requestSpec);
-        provider = spy(new GitHubGraphQlClientProvider(
-                mock(HttpGraphQlClient.class),
-                mock(SourceCredentials.class),
-                mock(GitHubInstallationTokens.class),
-                rateLimitTracker,
-                mock(GitHubRestRateLimitSeeder.class),
-                mock(ProviderGraphQlClientFactory.class)));
+        provider = spy(new GitHubGraphQlClientProvider(mock(GitHubCalls.class)));
         lenient().doReturn(client).when(provider).forScope(SCOPE_ID);
     }
 

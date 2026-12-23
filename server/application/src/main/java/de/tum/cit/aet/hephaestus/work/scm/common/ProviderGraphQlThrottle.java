@@ -23,9 +23,6 @@ public final class ProviderGraphQlThrottle implements GraphQlClientInterceptor {
 
     private static final String ATTRIBUTE = ProviderGraphQlThrottle.class.getName();
 
-    /** An installation's quota survives the refresh of its short-lived access token. */
-    public static final String INSTALLATION_ATTRIBUTE = ATTRIBUTE + ".installation";
-
     private record Credential(String endpoint, String digest) {}
 
     private static final class Read {
@@ -55,10 +52,8 @@ public final class ProviderGraphQlThrottle implements GraphQlClientInterceptor {
                             ProviderReply.headersOf(response.headers().asHttpHeaders())));
             // A caller with its own exchange decides about the limit itself, so nothing holds its reads back.
             if (request.attribute(callerExchangeAttribute).isPresent()) return answer;
-            String identity = request.attribute(INSTALLATION_ATTRIBUTE)
-                    .map(id -> "installation:" + id)
-                    .orElseGet(() -> digest(request.headers().getFirst(HttpHeaders.AUTHORIZATION)));
-            Credential credential = new Credential(request.url().toString(), identity);
+            Credential credential = new Credential(
+                    request.url().toString(), digest(request.headers().getFirst(HttpHeaders.AUTHORIZATION)));
             read.credential = credential;
             Instant now = clock.instant();
             Instant until =

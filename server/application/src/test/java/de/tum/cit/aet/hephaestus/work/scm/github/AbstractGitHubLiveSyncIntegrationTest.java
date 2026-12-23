@@ -9,9 +9,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
-import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
@@ -35,7 +35,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
@@ -67,10 +66,7 @@ public abstract class AbstractGitHubLiveSyncIntegrationTest extends BaseGitHubLi
     protected ConnectionRepository connectionRepository;
 
     @Autowired
-    protected HttpGraphQlClient gitHubGraphQlClient;
-
-    @Autowired
-    private ProviderGraphQlClientFactory graphQlClients;
+    private GitHubCalls gitHub;
 
     protected final List<String> repositoriesToDelete = new ArrayList<>();
     protected final List<TeamToDelete> teamsToDelete = new ArrayList<>();
@@ -88,9 +84,7 @@ public abstract class AbstractGitHubLiveSyncIntegrationTest extends BaseGitHubLi
         assumeGitHubCredentialsConfigured();
         String token = installationTokens.installationToken(githubInstallationId());
         fixtureService = new GitHubTestFixtureService(
-                graphQlClients.withWriteGuard(
-                        graphQlClients.withBearerToken(gitHubGraphQlClient, token), operation -> {}),
-                token);
+                gitHub.ofToken(token).graphQl(Duration.ofSeconds(60), operation -> {}), token);
     }
 
     @BeforeEach

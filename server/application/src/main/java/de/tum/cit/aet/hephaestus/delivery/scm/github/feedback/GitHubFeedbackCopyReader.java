@@ -59,7 +59,6 @@ public class GitHubFeedbackCopyReader implements FeedbackCopyReader {
                     .execute()
                     .block(GRAPHQL_TIMEOUT);
             if (response == null || !response.getErrors().isEmpty()) return unavailable(copies);
-            provider.trackRateLimit(workspace, response);
             String viewer = response.field("viewer.login").getValue();
             Object payload = response.field("nodes").getValue();
             JsonNode nodes = PROVIDER_JSON.valueToTree(payload);

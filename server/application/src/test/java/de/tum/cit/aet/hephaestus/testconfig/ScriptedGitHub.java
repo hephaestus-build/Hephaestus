@@ -11,6 +11,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
+import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -35,7 +36,7 @@ import tools.jackson.databind.node.ObjectNode;
  * a context never read each other's comments. A document it has no answer for fails as a GraphQL error, as a
  * refusing provider does.
  */
-public final class ScriptedGitHub implements ExchangeFunction {
+public final class ScriptedGitHub {
 
     private static final Pattern OPERATION = Pattern.compile("^\\s*(?:query|mutation)\\s+(\\w+)", Pattern.MULTILINE);
 
@@ -136,17 +137,15 @@ public final class ScriptedGitHub implements ExchangeFunction {
     }
 
     /**
-     * The REST reads that the application makes on its way to the GraphQL endpoint: the budget, which the provider asks
-     * once per scope before its first call, and the reads that check a token: its account, the account of a new
-     * workspace, and a monitored repository. Every other request passes on.
+     * Answers the GraphQL endpoint, and the REST reads that check a token: its account, the account of a new workspace, and
+     * a monitored repository. Every other request passes on.
      */
-    public ExchangeFilterFunction rest() {
+    public ExchangeFilterFunction answers() {
         return (request, next) -> {
             // A client that names its server later gives an address without a host here.
             if (!"api.github.com".equals(request.url().getHost())) return next.exchange(request);
             String path = request.url().getPath();
-            if (path.equals("/rate_limit"))
-                return ok(Map.of("resources", Map.of("graphql", Map.of("limit", 5000, "remaining", 5000, "reset", 0))));
+            if (path.equals("/graphql")) return exchange(request);
             String authorization = request.headers().getFirst(HttpHeaders.AUTHORIZATION);
             boolean checksToken =
                     path.equals("/user") || path.startsWith("/users/") || path.matches("/repositories/\\d+");
@@ -165,6 +164,15 @@ public final class ScriptedGitHub implements ExchangeFunction {
         };
     }
 
+    /** The client of the application with the answers of one test in place of this script. */
+    public static HttpGraphQlClient answering(HttpGraphQlClient client, ExchangeFunction github) {
+        // The first filter of the client puts in the token. The script comes after it.
+        return client.mutate()
+                .webClient(builder ->
+                        builder.filters(filters -> filters.add(1, (request, next) -> github.exchange(request))))
+                .build();
+    }
+
     private Mono<ClientResponse> ok(Map<String, Object> body) {
         return Mono.just(ClientResponse.create(HttpStatus.OK)
                 .header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
@@ -176,8 +184,7 @@ public final class ScriptedGitHub implements ExchangeFunction {
         return Mono.just(ClientResponse.create(status).build());
     }
 
-    @Override
-    public Mono<ClientResponse> exchange(ClientRequest request) {
+    private Mono<ClientResponse> exchange(ClientRequest request) {
         if (refusedTokens.contains(
                 Objects.requireNonNullElse(request.headers().getFirst(HttpHeaders.AUTHORIZATION), "")))
             return empty(HttpStatus.UNAUTHORIZED);

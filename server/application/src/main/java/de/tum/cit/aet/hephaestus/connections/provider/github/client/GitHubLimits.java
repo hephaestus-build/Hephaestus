@@ -13,10 +13,12 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
-import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 /**
  * The names of GitHub's limits, and what an answer says about one.
@@ -28,7 +30,17 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
  */
 @Component
 public class GitHubLimits {
-    private static final String CORE = "core";
+    /** A group of calls that GitHub counts together. */
+    public enum Count {
+        REST("core"),
+        GRAPHQL("graphql");
+
+        private final String resource;
+
+        Count(String resource) {
+            this.resource = resource;
+        }
+    }
 
     private final ProviderLimits limits;
     private final Counter received;
@@ -67,49 +79,63 @@ public class GitHubLimits {
         return clock.instant();
     }
 
-    /** @throws ProviderReply.ThrottleException while a REST call with this credential must wait */
-    public void checkRest(String credential) {
+    /** @throws ProviderReply.ThrottleException while a call of this count must wait */
+    public void check(String credential, Count count) {
         limits.check(credential);
-        limits.check(credential + CORE);
+        limits.check(credential + count.resource);
     }
 
-    /** GitHub answered a REST call that began at {@code askedAt}. */
-    public void answered(String credential, Instant askedAt, HttpHeaders headers) {
-        limits.accepted(credential, askedAt);
-        if (isCore(headers)) limits.observed(credential + CORE, snapshot(headers, null));
-    }
-
-    /** The wait that GitHub asks for, or null if it refused the REST call for another reason. */
-    public ProviderReply.@Nullable ThrottleException limited(
-            String credential, Instant askedAt, WebClientResponseException refusal) {
-        HttpHeaders headers = refusal.getHeaders();
-        if (!(ProviderReply.classify(ProviderReply.signalOf(refusal), now())
-                instanceof ProviderReply.Throttled throttled)) {
-            // An answer to a credential that GitHub does not accept says nothing about its limits.
-            if (refusal.getStatusCode().is4xxClientError()
-                    && !(refusal instanceof WebClientResponseException.Unauthorized)) {
-                answered(credential, askedAt, headers);
-            }
+    /**
+     * Learns from the answer to a call that began at {@code askedAt}. A failure of GitHub's servers says nothing about a
+     * limit.
+     *
+     * @return the wait that GitHub asks for, or null if this call met no limit
+     */
+    public ProviderReply.@Nullable ThrottleException answered(
+            String credential, Count count, Instant askedAt, ProviderReply.Signal answer) {
+        Map<String, String> headers = answer.headers();
+        // A REST call can fall under another count, such as search. Its numbers say nothing about this one.
+        boolean ownCount = count.resource.equals(headers.getOrDefault("x-ratelimit-resource", count.resource));
+        if (!(ProviderReply.classify(answer, now()) instanceof ProviderReply.Throttled throttled)) {
+            // An answer to a credential that GitHub does not accept says nothing about its limits either.
+            if (answer.status() >= 500 || answer.status() == 401) return null;
+            limits.accepted(credential, askedAt);
+            if (ownCount) limits.observed(credential + count.resource, snapshot(headers, null));
             return null;
         }
         received.increment();
-        boolean spent = "0".equals(headers.getFirst("x-ratelimit-remaining"));
-        if (!spent && headers.getFirst(HttpHeaders.RETRY_AFTER) == null) {
+        boolean spent = "0".equals(headers.get("x-ratelimit-remaining"));
+        if (!spent && !headers.containsKey("retry-after")) {
             return new ProviderReply.ThrottleException(limits.refusedWithoutTime(credential, askedAt));
         }
         limits.observed(
-                spent && isCore(headers) ? credential + CORE : credential, snapshot(headers, throttled.until()));
+                spent && ownCount ? credential + count.resource : credential, snapshot(headers, throttled.until()));
         return new ProviderReply.ThrottleException(throttled.until());
     }
 
-    /** A REST call can fall under another count, such as {@code search}. Its numbers say nothing about {@code core}. */
-    private static boolean isCore(HttpHeaders headers) {
-        String resource = headers.getFirst("x-ratelimit-resource");
-        return resource == null || resource.equals(CORE);
+    /** As {@link #answered}, for a call that GitHub accepted. */
+    public void accepted(String credential, Count count, Instant askedAt, HttpHeaders headers) {
+        var answer = new ProviderReply.Signal(200, ProviderReply.headersOf(headers), List.of(), null, null);
+        answered(credential, count, askedAt, answer);
     }
 
-    private RateLimitSnapshot snapshot(HttpHeaders headers, @Nullable Instant until) {
-        String reset = headers.getFirst("x-ratelimit-reset");
+    /**
+     * What is known of one count, with the later wait of the count and of its whole credential. Empty when GitHub has
+     * answered no such call since this server started.
+     */
+    public Optional<RateLimitSnapshot> latest(String credential, Count count) {
+        var own = limits.latest((credential + count.resource)::equals);
+        var whole = limits.latest(credential::equals);
+        if (own.isEmpty() || whole.isEmpty()) return own.or(() -> whole);
+        Instant until = own.get().throttledUntil();
+        Instant wholeUntil = whole.get().throttledUntil();
+        if (wholeUntil == null || (until != null && until.isAfter(wholeUntil))) return own;
+        return own.map(last ->
+                new RateLimitSnapshot(last.limit(), last.remaining(), last.resetAt(), last.observedAt(), wholeUntil));
+    }
+
+    private RateLimitSnapshot snapshot(Map<String, String> headers, @Nullable Instant until) {
+        String reset = headers.get("x-ratelimit-reset");
         return new RateLimitSnapshot(
                 count(headers, "x-ratelimit-limit"),
                 count(headers, "x-ratelimit-remaining"),
@@ -118,8 +144,8 @@ public class GitHubLimits {
                 until);
     }
 
-    private static @Nullable Integer count(HttpHeaders headers, String name) {
-        String value = headers.getFirst(name);
+    private static @Nullable Integer count(Map<String, String> headers, String name) {
+        String value = headers.get(name);
         return value != null && value.matches("[0-9]{1,9}") ? Integer.valueOf(value) : null;
     }
 }

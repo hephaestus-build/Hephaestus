@@ -293,9 +293,6 @@ public class GitHubIssueSyncService {
                     break;
                 }
 
-                // Track rate limit from response (per-scope tracking)
-                graphQlClientProvider.trackRateLimit(scopeId, response);
-
                 // Check if we should pause due to rate limiting
                 if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
                     if (!graphQlSyncHelper.waitForRateLimitIfNeeded(

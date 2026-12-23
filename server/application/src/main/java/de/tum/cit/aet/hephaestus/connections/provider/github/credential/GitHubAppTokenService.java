@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubLimits;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubLimits.Count;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubProperties;
 import de.tum.cit.aet.hephaestus.platform.cache.CacheLoads;
 import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;
@@ -160,7 +161,7 @@ public class GitHubAppTokenService
         }
 
         String app = GitHubLimits.app(appId);
-        limits.checkRest(app);
+        limits.check(app, Count.REST);
         Instant askedAt = limits.now();
         try {
             String appJwt = generateAppJWT();
@@ -172,7 +173,7 @@ public class GitHubAppTokenService
                     .retrieve()
                     .toEntity(InstallationTokenResponse.class)
                     .block();
-            if (answer != null) limits.answered(app, askedAt, answer.getHeaders());
+            if (answer != null) limits.accepted(app, Count.REST, askedAt, answer.getHeaders());
             var response = answer == null ? null : answer.getBody();
 
             if (response == null || response.token() == null) {
@@ -182,7 +183,7 @@ public class GitHubAppTokenService
             return new CachedToken(response.token(), response.expiresAt());
         } catch (WebClientResponseException e) {
             // GitHub also limits an App with a 403. A limit says nothing about the installation.
-            var limited = limits.limited(app, askedAt, e);
+            var limited = limits.answered(app, Count.REST, askedAt, ProviderReply.signalOf(e));
             if (limited != null) throw limited;
             if (e.getStatusCode().isSameCodeAs(HttpStatus.NOT_FOUND)) {
                 // The installation was deleted or is inaccessible. A failed mint is not cached, and resolveToken()

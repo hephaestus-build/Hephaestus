@@ -21,8 +21,8 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.ExponentialBackoff;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.Category;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.ClassificationResult;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.RateLimitTracker;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuedependency.GitHubIssueDependencySyncService;
@@ -128,7 +128,7 @@ public class GitHubDataSyncService {
     private final GitHubExceptionClassifier exceptionClassifier;
     private final SourceConnections sources;
     private final InstallationSuspensionTracker suspensions;
-    private final RateLimitTracker rateLimitTracker;
+    private final GitHubGraphQlClientProvider graphQlClientProvider;
 
     public GitHubDataSyncService(
             SyncSchedulerProperties syncSchedulerProperties,
@@ -153,7 +153,7 @@ public class GitHubDataSyncService {
             GitHubExceptionClassifier exceptionClassifier,
             SourceConnections sources,
             InstallationSuspensionTracker suspensions,
-            RateLimitTracker rateLimitTracker,
+            GitHubGraphQlClientProvider graphQlClientProvider,
             ActivityLedgerRepair activityLedgerRepair,
             GitHubIssueCommentSyncService commentSyncService) {
         this.syncSchedulerProperties = syncSchedulerProperties;
@@ -178,7 +178,7 @@ public class GitHubDataSyncService {
         this.exceptionClassifier = exceptionClassifier;
         this.sources = sources;
         this.suspensions = suspensions;
-        this.rateLimitTracker = rateLimitTracker;
+        this.graphQlClientProvider = graphQlClientProvider;
         this.activityLedgerRepair = activityLedgerRepair;
         this.commentSyncService = commentSyncService;
     }
@@ -612,12 +612,12 @@ public class GitHubDataSyncService {
                 // Without this, repos skipped here would have NULL issues_synced_at/
                 // pull_requests_synced_at and be ineligible for historical backfill
                 // until the next daily cron run.
-                if (rateLimitTracker.isCritical(scopeId)) {
+                if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
                     log.info(
                             "Rate limit critical during startup sync, waiting for reset: scopeId={}, remaining={},"
                                     + " totalRepos={}, reposProcessed={}, reposRemaining={}",
                             scopeId,
-                            rateLimitTracker.getRemaining(scopeId),
+                            graphQlClientProvider.getRateLimitRemaining(scopeId),
                             syncTargets.size(),
                             reposProcessed,
                             syncTargets.size() - reposProcessed);
@@ -838,11 +838,11 @@ public class GitHubDataSyncService {
     private void syncScopeLevelRelationships(Long scopeId) {
         // Skip if rate limit is critically low to avoid wasting API calls
         // that will all fail with rate limit errors
-        if (rateLimitTracker.isCritical(scopeId)) {
+        if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
             log.warn(
                     "Skipped scope-level relationship sync: reason=rateLimitCritical, scopeId={}, remaining={}",
                     scopeId,
-                    rateLimitTracker.getRemaining(scopeId));
+                    graphQlClientProvider.getRateLimitRemaining(scopeId));
             return;
         }
 
@@ -1174,7 +1174,7 @@ public class GitHubDataSyncService {
     /**
      * Waits for the rate limit to reset before continuing sync.
      * <p>
-     * Uses {@link RateLimitTracker#waitIfNeeded(Long)} which blocks until the reset
+     * Uses {@link GitHubGraphQlClientProvider#waitIfRateLimitLow(Long)} which blocks until the reset
      * time passes. If the rate limit is still critical after waiting (e.g. due to
      * clock skew or stale cached values), retries up to {@link #MAX_RATE_LIMIT_WAIT_CYCLES}
      * times before giving up.
@@ -1190,7 +1190,7 @@ public class GitHubDataSyncService {
 
     /**
      * Maximum single sleep slice when a cancellation source is supplied, so a manual "Stop" request
-     * is observed within seconds instead of after {@link RateLimitTracker}'s own up-to-5-minute
+     * is observed within seconds instead of after {@link GitHubGraphQlClientProvider}'s own up-to-5-minute
      * blocking wait.
      */
     private static final Duration MAX_CANCELLABLE_WAIT_SLICE = Duration.ofSeconds(30);
@@ -1198,7 +1198,7 @@ public class GitHubDataSyncService {
     /**
      * Same as {@link #waitForRateLimitReset(Long)}, additionally polling {@code cancelRequested}
      * between sleep slices of at most {@link #MAX_CANCELLABLE_WAIT_SLICE} instead of delegating the
-     * whole wait to {@link RateLimitTracker#waitIfNeeded}, whose single call can block up to 5
+     * whole wait to {@link GitHubGraphQlClientProvider#waitIfRateLimitLow}, whose single call can block up to 5
      * minutes. Behavior for {@code cancelRequested == null} is unchanged (existing scheduler/startup
      * callers).
      *
@@ -1210,12 +1210,12 @@ public class GitHubDataSyncService {
     void waitForRateLimitReset(Long scopeId, @Nullable BooleanSupplier cancelRequested) throws InterruptedException {
         if (cancelRequested == null) {
             for (int cycle = 0; cycle < MAX_RATE_LIMIT_WAIT_CYCLES; cycle++) {
-                rateLimitTracker.waitIfNeeded(scopeId);
-                if (!rateLimitTracker.isCritical(scopeId)) {
+                graphQlClientProvider.waitIfRateLimitLow(scopeId);
+                if (!graphQlClientProvider.isRateLimitCritical(scopeId)) {
                     log.info(
                             "Rate limit recovered, resuming sync: scopeId={}, remaining={}, waitCycles={}",
                             scopeId,
-                            rateLimitTracker.getRemaining(scopeId),
+                            graphQlClientProvider.getRateLimitRemaining(scopeId),
                             cycle + 1);
                     return;
                 }
@@ -1224,14 +1224,14 @@ public class GitHubDataSyncService {
                 log.debug(
                         "Rate limit still critical after wait, retrying: scopeId={}, remaining={}, cycle={}/{}",
                         scopeId,
-                        rateLimitTracker.getRemaining(scopeId),
+                        graphQlClientProvider.getRateLimitRemaining(scopeId),
                         cycle + 1,
                         MAX_RATE_LIMIT_WAIT_CYCLES);
             }
             log.warn(
                     "Rate limit wait cycles exhausted, proceeding anyway: scopeId={}, remaining={}, maxCycles={}",
                     scopeId,
-                    rateLimitTracker.getRemaining(scopeId),
+                    graphQlClientProvider.getRateLimitRemaining(scopeId),
                     MAX_RATE_LIMIT_WAIT_CYCLES);
             return;
         }
@@ -1244,17 +1244,17 @@ public class GitHubDataSyncService {
                 log.info(
                         "Rate limit wait cancelled: scopeId={}, remaining={}",
                         scopeId,
-                        rateLimitTracker.getRemaining(scopeId));
+                        graphQlClientProvider.getRateLimitRemaining(scopeId));
                 return;
             }
-            if (!rateLimitTracker.isCritical(scopeId)) {
+            if (!graphQlClientProvider.isRateLimitCritical(scopeId)) {
                 log.info(
                         "Rate limit recovered, resuming sync: scopeId={}, remaining={}",
                         scopeId,
-                        rateLimitTracker.getRemaining(scopeId));
+                        graphQlClientProvider.getRateLimitRemaining(scopeId));
                 return;
             }
-            Instant resetAt = rateLimitTracker.getResetAt(scopeId);
+            Instant resetAt = graphQlClientProvider.getRateLimitResetAt(scopeId);
             Duration untilReset =
                     resetAt == null ? MAX_CANCELLABLE_WAIT_SLICE : Duration.between(Instant.now(), resetAt);
             Duration sleepFor =
@@ -1267,6 +1267,6 @@ public class GitHubDataSyncService {
         log.warn(
                 "Rate limit wait deadline exhausted, proceeding anyway: scopeId={}, remaining={}",
                 scopeId,
-                rateLimitTracker.getRemaining(scopeId));
+                graphQlClientProvider.getRateLimitRemaining(scopeId));
     }
 }

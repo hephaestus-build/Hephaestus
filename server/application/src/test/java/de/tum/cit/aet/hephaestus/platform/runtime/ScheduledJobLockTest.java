@@ -76,7 +76,6 @@ class ScheduledJobLockTest {
             Map.entry("SyncJobService#flushBufferedProgress", "LOCAL"),
             Map.entry("SyncJobZombieSweeper#hourlySweep", "ROW"),
             Map.entry("SyncEventHub#sendHeartbeats", "LOCAL"),
-            Map.entry("ScopedRateLimitTracker#evictStaleEntries", "LOCAL"),
             Map.entry("SlackRateLimitTracker#evictStaleEntries", "LOCAL"),
             Map.entry("ConversationFeedbackTtlSweeper#sweep", "ROW"),
             Map.entry("MentorReviewPass#run", "ROW"),

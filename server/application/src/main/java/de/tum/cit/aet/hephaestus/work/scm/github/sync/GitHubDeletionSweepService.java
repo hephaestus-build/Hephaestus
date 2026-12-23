@@ -573,8 +573,6 @@ public class GitHubDeletionSweepService {
                 return UpstreamListing.incomplete("graphQlError");
             }
 
-            graphQlClientProvider.trackRateLimit(scopeId, response);
-
             if (!GitHubListedPage.belongsTo(response, "repository.databaseId", nativeId)) {
                 return UpstreamListing.incomplete("repositoryIdNotConfirmed");
             }

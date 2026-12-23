@@ -226,9 +226,6 @@ public class GitHubTeamSyncService {
                     break;
                 }
 
-                // Track rate limit from response
-                graphQlClientProvider.trackRateLimit(scopeId, graphQlResponse);
-
                 // Check if we should pause due to rate limiting
                 if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
                     if (!graphQlSyncHelper.waitForRateLimitIfNeeded(scopeId, "team sync", "scopeId", logScopeId, log)) {
@@ -807,9 +804,6 @@ public class GitHubTeamSyncService {
                 return new Edges<>(List.of(), Listing.TEAM_CHANGED);
             }
 
-            // Track rate limit from response
-            graphQlClientProvider.trackRateLimit(scopeId, graphQlResponse);
-
             // Check if we should pause due to rate limiting
             if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
                 if (!graphQlSyncHelper.waitForRateLimitIfNeeded(
@@ -935,9 +929,6 @@ public class GitHubTeamSyncService {
             if (pageTeamId == null || !pageTeamId.equals(team.getDatabaseId())) {
                 return new Edges<>(List.of(), Listing.TEAM_CHANGED);
             }
-
-            // Track rate limit from response
-            graphQlClientProvider.trackRateLimit(scopeId, graphQlResponse);
 
             // Check if we should pause due to rate limiting
             if (graphQlClientProvider.isRateLimitCritical(scopeId)) {

@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.work.spi.BootstrapRepositoryLookup;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryIdentity;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -56,15 +55,11 @@ public class GitHubRepositoryIdentityLookup implements RepositoryIdentityLookup,
                                 .orElse(null))
                 .orElse(null);
         if (connection == null || connection.bearer().token().isBlank()) return Optional.empty();
-        return resolve(connection.bearer().token(), fullPath, workspaceId);
+        return resolve(connection.bearer().token(), fullPath);
     }
 
     @Override
     public Optional<RepositoryIdentity> resolve(String token, String fullPath) {
-        return resolve(token, fullPath, null);
-    }
-
-    private Optional<RepositoryIdentity> resolve(String token, String fullPath, @Nullable Long workspaceId) {
         if (TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("Repository lookup requires no active database transaction");
         var name = GitHubRepositoryNameParser.parse(fullPath).orElse(null);
@@ -77,7 +72,6 @@ public class GitHubRepositoryIdentityLookup implements RepositoryIdentityLookup,
                 .block(syncProperties.graphqlTimeout());
         // A refusal, a repository the token cannot see and a partial answer all confirm nothing.
         if (response == null || !response.isValid() || !response.getErrors().isEmpty()) return Optional.empty();
-        if (workspaceId != null) clients.trackRateLimit(workspaceId, response);
         GHRepository repository = response.field("repository").toEntity(GHRepository.class);
         if (repository == null) return Optional.empty();
         var databaseId = repository.getDatabaseId();

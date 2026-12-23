@@ -5,23 +5,15 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
+import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRestRateLimitSeeder;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.ScopedRateLimitTracker;
-import de.tum.cit.aet.hephaestus.work.scm.github.credentials.GitHubCredentialRefusalFilter;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlConfig;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueSyncService;
@@ -129,9 +121,7 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
         assertThat(github.refusals).isEqualTo(1);
         assertThat(github.callsBeforeTheDeadline).isZero();
         // The page waits and then succeeds, so no caller sees this limit.
-        assertThat(metrics.counter("github.sync.errors.total", "category", "rate_limited")
-                        .count())
-                .isEqualTo(1);
+        assertThat(metrics.counter("github.limits.received").count()).isEqualTo(1);
     }
 
     @Test
@@ -186,30 +176,12 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
     }
 
     private GitHubGraphQlClientProvider clients() {
-        var credentials = mock(SourceCredentials.class);
-        when(credentials.withToken(42L))
-                .thenReturn(Optional.of(new SourceAccess(SourceConnectionFixtures.gitHubApp(10L, 77L), null)));
-        var tokens = mock(GitHubInstallationTokens.class);
-        when(tokens.installationToken(77L)).thenReturn("installation");
-        var config = new GitHubGraphQlConfig(metrics, Clock.systemUTC());
-        var factory = new ProviderGraphQlClientFactory();
         var address = URI.create("http://127.0.0.1:" + server.getPort() + "/graphql");
         var http = WebClient.builder()
                 .filter((request, next) ->
                         next.exchange(ClientRequest.from(request).url(address).build()));
-        var client = config.gitHubGraphQlClient(
-                config.gitHubGraphQlWebClient(
-                        JsonMapper.builder().build(),
-                        http,
-                        new GitHubCredentialRefusalFilter(mock(ConnectionProblemRecorder.class))),
-                factory);
-        return new GitHubGraphQlClientProvider(
-                client,
-                credentials,
-                tokens,
-                new ScopedRateLimitTracker(metrics),
-                mock(GitHubRestRateLimitSeeder.class),
-                factory);
+        return new GitHubGraphQlClientProvider(GitHubCallsFixture.over(
+                http, "token", new GitHubGraphQlConfig(JsonMapper.builder().build()), metrics, Clock.systemUTC()));
     }
 
     /** The two ways in which GitHub refuses a GraphQL call for a limit. */

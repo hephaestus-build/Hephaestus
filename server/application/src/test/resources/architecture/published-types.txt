@@ -359,11 +359,9 @@ de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier is a 
 de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubMisfiledWork is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRestRateLimitSeeder is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlPaginationHelper is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.common.ProcessingContextFactory is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.github.common.ScopedRateLimitTracker is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationRepositoriesEventHandler is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationTargetEventHandler is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.installation.InstallationRepositoryListing is a Spring bean

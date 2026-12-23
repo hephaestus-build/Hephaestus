@@ -251,9 +251,6 @@ public class GitHubRepositorySyncService {
                 return Optional.empty();
             }
 
-            // Track rate limit from response
-            graphQlClientProvider.trackRateLimit(scopeId, response);
-
             if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
                 if (!graphQlSyncHelper.waitForRateLimitIfNeeded(
                         scopeId, "repository sync", "repoName", safeNameWithOwner, log)) {

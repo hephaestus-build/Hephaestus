@@ -702,8 +702,6 @@ public class GitHubHistoricalBackfillService {
                     break;
                 }
 
-                graphQlClientProvider.trackRateLimit(scopeId, response);
-
                 GHIssueConnection connection =
                         response.field("repository.issues").toEntity(GHIssueConnection.class);
                 if (connection == null
@@ -905,8 +903,6 @@ public class GitHubHistoricalBackfillService {
                             response.getErrors());
                     break;
                 }
-
-                graphQlClientProvider.trackRateLimit(scopeId, response);
 
                 GHPullRequestConnection connection =
                         response.field("repository.pullRequests").toEntity(GHPullRequestConnection.class);
@@ -1668,18 +1664,6 @@ public class GitHubHistoricalBackfillService {
             String message = cause.getMessage();
             String className = cause.getClass().getSimpleName();
             String fullClassName = cause.getClass().getName();
-
-            // Check for GitHubGraphQlException with 5xx status
-            if (className.equals("GitHubGraphQlException") && message != null) {
-                isTransientError = true;
-                break;
-            }
-
-            // Check for TransportException (connection closed mid-response, etc.)
-            if (className.equals("TransportException")) {
-                isTransientError = true;
-                break;
-            }
 
             // Check for PrematureCloseException (connection closed during response)
             if (fullClassName.contains("PrematureCloseException")) {

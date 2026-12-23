@@ -498,9 +498,6 @@ public class CommitAuthorEnrichmentService {
                     break;
                 }
 
-                // Track rate limit
-                graphQlClientProvider.trackRateLimit(scopeId, response);
-
                 // Extract results from aliased fields
                 onResponse.accept(response);
                 break; // Success — exit retry loop
@@ -551,11 +548,13 @@ public class CommitAuthorEnrichmentService {
                         batch,
                         actors);
             } catch (RuntimeException failure) {
+                var limited = ProviderReply.causeOf(failure, ProviderReply.ThrottleException.class);
+                if (limited != null) return new CommitActors(actors, limited.until());
                 var refusal = ProviderReply.refusalOf(failure);
                 reply = refusal == null
                         ? new ProviderReply.Failed(failure.getClass().getSimpleName())
                         : ProviderReply.classify(ProviderReply.signalOf(refusal), Instant.now());
-                if (!(reply instanceof ProviderReply.Throttled) && TransientFailures.isTransient(failure)) {
+                if (TransientFailures.isTransient(failure)) {
                     return new CommitActors(actors, Instant.now().plus(ProviderReply.UNNAMED_WAIT), true);
                 }
             }
@@ -589,7 +588,6 @@ public class CommitAuthorEnrichmentService {
         if (response == null) {
             return new ProviderReply.Failed("no response");
         }
-        graphQlClientProvider.trackRateLimit(scopeId, response);
         var reply = ProviderReply.classify(
                 ProviderReply.graphQlSignal(response, exchange, error -> commitAlias(error) != null), Instant.now());
         if (reply instanceof ProviderReply.Ok || reply instanceof ProviderReply.Throttled) {

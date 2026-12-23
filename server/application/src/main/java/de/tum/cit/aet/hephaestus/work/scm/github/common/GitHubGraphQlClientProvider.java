@@ -2,173 +2,113 @@ package de.tum.cit.aet.hephaestus.work.scm.github.common;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
-import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
-import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlClientFactory;
-import de.tum.cit.aet.hephaestus.work.scm.common.ProviderGraphQlThrottle;
-import de.tum.cit.aet.hephaestus.work.scm.github.credentials.GitHubCredentialRefusalFilter;
-import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHRateLimit;
+import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Optional;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
-import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Component;
 
-/** Creates authenticated GitHub GraphQL clients. Only {@link #forWrites} gives one that may send a mutation. */
+/**
+ * The GraphQL client of {@link GitHubCalls} for a workspace, and when a sync slows down for GitHub's count. Only
+ * {@link #forWrites} gives a client that may send a mutation.
+ */
 @Component
+@RequiredArgsConstructor
+@Slf4j
 public class GitHubGraphQlClientProvider {
+    /** What a sync assumes before GitHub has named the real ceiling, which grows with the installation. */
+    private static final int ASSUMED_LIMIT = 5000;
 
-    private final HttpGraphQlClient baseClient;
-    private final SourceCredentials credentials;
-    private final GitHubInstallationTokens installationTokens;
-    private final RateLimitTracker rateLimitTracker;
-    private final GitHubRestRateLimitSeeder rateLimitSeeder;
-    private final ProviderGraphQlClientFactory clientFactory;
+    private static final int CRITICAL = 100;
 
-    public GitHubGraphQlClientProvider(
-            HttpGraphQlClient gitHubGraphQlClient,
-            SourceCredentials credentials,
-            GitHubInstallationTokens installationTokens,
-            RateLimitTracker rateLimitTracker,
-            GitHubRestRateLimitSeeder rateLimitSeeder,
-            ProviderGraphQlClientFactory clientFactory) {
-        this.baseClient = gitHubGraphQlClient;
-        this.credentials = credentials;
-        this.installationTokens = installationTokens;
-        this.rateLimitTracker = rateLimitTracker;
-        this.rateLimitSeeder = rateLimitSeeder;
-        this.clientFactory = clientFactory;
-    }
+    /** Longer than every time that a caller here blocks for, so the caller's own time ends all attempts of a call. */
+    private static final Duration LONGEST = Duration.ofSeconds(135);
 
-    /**
-     * Returns an authenticated HttpGraphQlClient for the given scope.
-     * <p>
-     * The client is created by cloning the base client and adding the appropriate
-     * authentication header based on the scope's git provider mode:
-     * <ul>
-     * <li>GitHub App Installation: Uses short-lived installation tokens</li>
-     * <li>Personal Access Token: Uses the stored PAT</li>
-     * </ul>
-     *
-     * @param scopeId the scope ID to authenticate for
-     * @return authenticated HttpGraphQlClient ready for use
-     * @throws IllegalArgumentException if scope not found
-     * @throws IllegalStateException    if scope has invalid authentication
-     *                                  config
-     */
+    private static final Duration LONGEST_PAUSE = Duration.ofMinutes(5);
+
+    private final GitHubCalls gitHub;
+
+    /** @throws IllegalStateException if the scope has no active GitHub connection with a usable credential */
     public HttpGraphQlClient forScope(Long scopeId) {
-        var access = access(scopeId);
-        String token = tokenOf(access);
-        // Learn this scope's real GraphQL ceiling from REST GET /rate_limit while it has nothing observed.
-        // Fire-and-forget and self-throttled, so it costs the sync neither latency nor quota (GitHub
-        // documents that endpoint as not counting against the limit) — see GitHubRestRateLimitSeeder.
-        rateLimitSeeder.seedIfUnobserved(scopeId, token);
-        var client = clientFactory.withBearerTokenAndAttribute(
-                baseClient, token, GitHubCredentialRefusalFilter.SCOPE_ID_ATTRIBUTE, scopeId);
-        Long installationId = access.source().installationId();
-        return installationId != null
-                ? clientFactory.withAttribute(client, ProviderGraphQlThrottle.INSTALLATION_ATTRIBUTE, installationId)
-                : client;
+        return gitHub.ofWorkspace(scopeId).graphQl(LONGEST);
     }
 
     /** As {@link #forScope(Long)}, for a caller that writes: a mutation asks {@code guard} first and is sent once. */
     public HttpGraphQlClient forWrites(Long scopeId, ProviderWriteGuard guard) {
-        return clientFactory.withWriteGuard(forScope(scopeId), guard);
+        return gitHub.ofWorkspace(scopeId).graphQl(LONGEST, guard);
     }
 
-    /** The request attribute that names a {@link ProviderReply.Exchange} for the response's status and headers. */
-    public static final String EXCHANGE_ATTRIBUTE = GitHubGraphQlClientProvider.class.getName() + ".exchange";
-
-    /** Uses the same credential snapshot that admitted the commit identity read. */
-    public HttpGraphQlClient forCredential(long scopeId, SourceAccess credential, ProviderReply.Exchange exchange) {
-        var client = clientFactory.withBearerTokenAndAttribute(
-                baseClient, tokenOf(credential), GitHubCredentialRefusalFilter.SCOPE_ID_ATTRIBUTE, scopeId);
-        return clientFactory.withAttribute(client, EXCHANGE_ATTRIBUTE, exchange);
+    /** Reads through the connection that admitted the commit identity read. The caller decides about each limit. */
+    public HttpGraphQlClient forCredential(long scopeId, SourceAccess credential, ProviderReply.Exchange answer) {
+        var connection = credential.source().fencingToken();
+        return gitHub.ofWorkspace(scopeId, connection).graphQl(LONGEST, answer);
     }
 
     /** A restore read must not record a credential refusal. */
     public HttpGraphQlClient forRestoreRead(SourceAccess credential) {
-        return withToken(tokenOf(credential));
-    }
-
-    /**
-     * Returns an authenticated HttpGraphQlClient using the provided token.
-     * <p>
-     * Use this method when you already have a valid token (e.g., from a webhook
-     * context
-     * or cached installation token).
-     *
-     * @param token the OAuth/installation token
-     * @return authenticated HttpGraphQlClient
-     */
-    public HttpGraphQlClient withToken(String token) {
-        return clientFactory.withBearerToken(baseClient, token);
-    }
-
-    /**
-     * Extracts rate limit data from the {@code rateLimit} field of a GraphQL response and updates the
-     * tracker for the given scope. Call after every GraphQL query execution.
-     *
-     * @return the extracted rate limit info, or null if not present
-     */
-    @Nullable
-    public GHRateLimit trackRateLimit(Long scopeId, @Nullable ClientGraphQlResponse response) {
-        return rateLimitTracker.updateFromResponse(scopeId, response);
-    }
-
-    public RateLimitTracker getRateLimitTracker() {
-        return rateLimitTracker;
-    }
-
-    /**
-     * Call before making GraphQL requests in a loop to proactively avoid hitting the rate limit.
-     *
-     * @return true if the method waited, false if no waiting was needed
-     * @throws InterruptedException if the thread is interrupted while waiting
-     */
-    public boolean waitIfRateLimitLow(Long scopeId) throws InterruptedException {
-        return rateLimitTracker.waitIfNeeded(scopeId);
-    }
-
-    /** Use to decide whether to abort a sync operation early. */
-    public boolean isRateLimitCritical(Long scopeId) {
-        return rateLimitTracker.isCritical(scopeId);
-    }
-
-    public int getRateLimitRemaining(Long scopeId) {
-        return rateLimitTracker.getRemaining(scopeId);
-    }
-
-    /** @return the reset instant, or null if unknown */
-    public @Nullable Instant getRateLimitResetAt(Long scopeId) {
-        return rateLimitTracker.getResetAt(scopeId);
-    }
-
-    private SourceAccess access(Long scopeId) {
-        // Fail fast for suspended/inactive scopes - don't waste API calls
-        return credentials
-                .withToken(scopeId)
-                .orElseThrow(() -> new IllegalStateException(
-                        "Scope " + scopeId + " is not active or has no active GitHub connection."));
-    }
-
-    private String tokenOf(SourceAccess access) {
-        var source = access.source();
-        if (source.kind() != IntegrationKind.GITHUB) throw new IllegalStateException("Expected a GitHub connection");
-        if (source.authMode() == AuthMode.INSTALLATION_APP) {
-            Long installationId = source.installationId();
-            if (installationId == null) {
-                throw new IllegalStateException("Connection " + source.connectionId() + " has no installation ID.");
-            }
-            return installationTokens.installationToken(installationId);
-        }
-        if (access.bearer() == null || access.bearer().token().isBlank()) {
+        if (credential.source().kind() != IntegrationKind.GITHUB)
+            throw new IllegalStateException("Expected a GitHub connection");
+        Long installationId = credential.source().installationId();
+        if (installationId != null) return gitHub.ofInstallation(installationId).graphQl(LONGEST);
+        if (credential.bearer() == null || credential.bearer().token().isBlank()) {
             throw new IllegalStateException(
-                    "Connection " + source.connectionId() + " uses a personal access token but none is stored.");
+                    "Connection " + credential.source().connectionId() + " has no stored token.");
         }
-        return access.bearer().token();
+        return withToken(credential.bearer().token());
+    }
+
+    /** For a token that is no stored credential. If GitHub refuses it, no connection hears of it. */
+    public HttpGraphQlClient withToken(String token) {
+        return gitHub.ofToken(token).graphQl(LONGEST);
+    }
+
+    /** Whether a sync must stop now, so that it does not spend the last calls of the scope. */
+    public boolean isRateLimitCritical(Long scopeId) {
+        return getRateLimitRemaining(scopeId) < CRITICAL;
+    }
+
+    /** The calls that a sync may count on. Never show it to a person: it is a guess until GitHub names a number. */
+    public int getRateLimitRemaining(Long scopeId) {
+        return remaining(gitHub.limitOf(scopeId));
+    }
+
+    /** When GitHub counts from zero again, or null if that is unknown or over. */
+    public @Nullable Instant getRateLimitResetAt(Long scopeId) {
+        return gitHub.limitOf(scopeId).map(RateLimitSnapshot::resetAt).orElse(null);
+    }
+
+    /** Pauses the thread until GitHub counts from zero again, for five minutes at most, if few calls are left. */
+    public boolean waitIfRateLimitLow(Long scopeId) throws InterruptedException {
+        var count = gitHub.limitOf(scopeId);
+        int remaining = remaining(count);
+        Instant resetAt = count.map(RateLimitSnapshot::resetAt).orElse(null);
+        if (remaining >= CRITICAL || resetAt == null) return false;
+        Duration pause = Duration.between(Instant.now(), resetAt);
+        if (!pause.isPositive()) return false;
+        if (pause.compareTo(LONGEST_PAUSE) > 0) pause = LONGEST_PAUSE;
+        log.warn(
+                "Pausing for GitHub's GraphQL limit: scopeId={}, remaining={}, waitSeconds={}, resetAt={}",
+                scopeId,
+                remaining,
+                pause.toSeconds(),
+                resetAt);
+        Thread.sleep(pause);
+        return true;
+    }
+
+    /** A window that is over says nothing about the next one, so its count is unknown too. */
+    private static int remaining(Optional<RateLimitSnapshot> count) {
+        if (count.isEmpty()) return ASSUMED_LIMIT;
+        Integer remaining = count.get().remaining();
+        if (remaining != null) return remaining;
+        Integer limit = count.get().limit();
+        return limit != null ? limit : ASSUMED_LIMIT;
     }
 }

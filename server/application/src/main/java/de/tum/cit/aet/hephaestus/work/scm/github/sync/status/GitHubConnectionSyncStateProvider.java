@@ -6,9 +6,9 @@ import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.ScopedRateLimitTracker;
 import de.tum.cit.aet.hephaestus.work.scm.github.sync.backfill.GitHubHistoricalBackfillService.BackfillProgress;
 import de.tum.cit.aet.hephaestus.work.scm.sync.status.ScmBackfillRollup;
 import de.tum.cit.aet.hephaestus.work.scm.sync.status.ScmResourceCountReader;
@@ -40,7 +40,7 @@ import org.springframework.stereotype.Component;
 public class GitHubConnectionSyncStateProvider implements ConnectionSyncStateProvider {
 
     private final SourceConnections sources;
-    private final ScopedRateLimitTracker rateLimitTracker;
+    private final GitHubCalls gitHub;
     private final InstallationSuspensionTracker suspensionTracker;
     private final SyncSchedulerProperties syncSchedulerProperties;
     private final WorkspaceRepositoryMonitors monitors;
@@ -50,7 +50,7 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
 
     public GitHubConnectionSyncStateProvider(
             SourceConnections sources,
-            ScopedRateLimitTracker rateLimitTracker,
+            GitHubCalls gitHub,
             InstallationSuspensionTracker suspensionTracker,
             SyncSchedulerProperties syncSchedulerProperties,
             WorkspaceRepositoryMonitors monitors,
@@ -58,7 +58,7 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
             ScmResourceCountReader countReader,
             Clock clock) {
         this.sources = sources;
-        this.rateLimitTracker = rateLimitTracker;
+        this.gitHub = gitHub;
         this.suspensionTracker = suspensionTracker;
         this.syncSchedulerProperties = syncSchedulerProperties;
         this.monitors = monitors;
@@ -92,7 +92,7 @@ public class GitHubConnectionSyncStateProvider implements ConnectionSyncStatePro
                 webhookRegistered,
                 CronSchedules.nextRun(syncSchedulerProperties.cron(), clock),
                 CronSchedules.interval(syncSchedulerProperties.cron(), clock),
-                rateLimitTracker.snapshot(workspaceId),
+                gitHub.limitOf(workspaceId).orElse(null),
                 ScmBackfillRollup.summarize(
                         syncSchedulerProperties.backfill().enabled(),
                         monitors.monitors(workspaceId).stream()

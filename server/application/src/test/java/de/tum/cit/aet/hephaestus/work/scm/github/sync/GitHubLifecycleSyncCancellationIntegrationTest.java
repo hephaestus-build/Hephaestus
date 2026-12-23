@@ -29,7 +29,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.commit.CommitAuthorEnrichmentSe
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.CommitMetadataEnrichmentService;
 import de.tum.cit.aet.hephaestus.work.scm.github.commit.GitHubCommitBackfillService;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.RateLimitTracker;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuedependency.GitHubIssueDependencySyncService;
@@ -116,7 +116,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     private final GitHubIssueSyncService issues = mock(GitHubIssueSyncService.class);
     private final GitHubPullRequestSyncService pullRequests = mock(GitHubPullRequestSyncService.class);
     private final GitHubTeamSyncService teams = mock(GitHubTeamSyncService.class);
-    private final RateLimitTracker rateLimit = mock(RateLimitTracker.class);
+    private final GitHubGraphQlClientProvider graphQlClients = mock(GitHubGraphQlClientProvider.class);
     private final List<Long> processed = new ArrayList<>();
     private Workspace workspace;
     private Repository first;
@@ -172,7 +172,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     void shouldRecordCancelledWhenRateLimitWaitStopsBeforeRepositoryWork(boolean app) {
         Run run = connect(app);
         AtomicBoolean firstObservation = new AtomicBoolean(true);
-        when(rateLimit.isCritical(workspace.getId())).thenAnswer(invocation -> {
+        when(graphQlClients.isRateLimitCritical(workspace.getId())).thenAnswer(invocation -> {
             if (firstObservation.getAndSet(false)) {
                 requestCancellation(run.connection());
                 return true;
@@ -286,7 +286,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     @ValueSource(booleans = {false, true})
     void shouldKeepUnreportedFailureWhenCancellationWasRequestedButNoCheckpointStoppedWork(boolean app) {
         Run run = connect(app);
-        when(rateLimit.isCritical(workspace.getId())).thenAnswer(invocation -> {
+        when(graphQlClients.isRateLimitCritical(workspace.getId())).thenAnswer(invocation -> {
             requestCancellation(run.connection());
             throw new IllegalStateException("Rate budget observation failed");
         });
@@ -352,7 +352,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 exceptionClassifier,
                 sources,
                 mock(InstallationSuspensionTracker.class),
-                rateLimit,
+                graphQlClients,
                 mock(ActivityLedgerRepair.class),
                 mock(GitHubIssueCommentSyncService.class));
         StaticListableBeanFactory beans = new StaticListableBeanFactory();

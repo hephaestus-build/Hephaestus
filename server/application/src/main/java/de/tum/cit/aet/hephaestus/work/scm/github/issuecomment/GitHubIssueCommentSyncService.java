@@ -274,8 +274,6 @@ public class GitHubIssueCommentSyncService {
                     break;
                 }
 
-                graphQlClientProvider.trackRateLimit(scopeId, response);
-
                 if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
                     if (!graphQlSyncHelper.waitForRateLimitIfNeeded(
                             scopeId, "remaining comment sync", "issueNumber", issue.getNumber(), log)) {

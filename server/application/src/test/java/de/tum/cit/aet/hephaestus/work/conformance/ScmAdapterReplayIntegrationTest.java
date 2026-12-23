@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubWebhookProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
@@ -211,12 +212,10 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                     : new GraphQlReplay(replay, Vendor.GITLAB, "GetProjectMilestones", "project");
             Supplier<Object> sync = github ? githubListing(pages) : gitlabListing(pages);
 
-            // GitLab's client knows the wait, so the sync waits and asks once more.
-            if (github) pages.serve("throttled");
-            else pages.serve("throttled", "throttled");
+            // The client knows the wait, so the sync waits and asks once more.
+            pages.serve("throttled", "throttled");
             Object throttled = sync.get();
-            if (github) pages.verifyRequests("<start>");
-            else pages.verifyRequests("<start>", "<start>");
+            pages.verifyRequests("<start>", "<start>");
             assertThat(stored()).containsExactly(new Item(1, "Renamed", "OPEN"));
             assertThat(throttled)
                     .as("Expected failure #6397 on GitHub: HTTP 429 loses the throttle result")
@@ -344,7 +343,8 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
             long scope = workspace.getId();
             var clients = mock(GitHubGraphQlClientProvider.class);
             when(clients.forScope(scope))
-                    .thenReturn(pages.client(context.getBean("gitHubGraphQlClient", HttpGraphQlClient.class)));
+                    .thenReturn(pages.client(
+                            context.getBean(GitHubCalls.class).ofToken("test").graphQl(Duration.ofSeconds(30))));
             when(clients.getRateLimitRemaining(scope)).thenReturn(5000);
             var service = new GitHubMilestoneSyncService(
                     milestones,

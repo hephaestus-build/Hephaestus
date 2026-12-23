@@ -89,7 +89,6 @@ class GitHubPrNodeIdResolver {
         if (response == null) {
             throw new FeedbackDeliveryException("The lookup of the " + kind + " node ID returned no response: " + ref);
         }
-        gitHubProvider.trackRateLimit(scopeId, response);
 
         String nodeId = response.field(idField).getValue();
         if (nodeId == null) {

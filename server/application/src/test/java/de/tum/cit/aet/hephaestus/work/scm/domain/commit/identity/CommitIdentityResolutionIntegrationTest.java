@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReplyTest;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReplyTest.ReplyCase;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
@@ -36,6 +37,7 @@ import de.tum.cit.aet.hephaestus.core.database.CommitIdentityResolutionSeedChang
 import de.tum.cit.aet.hephaestus.core.database.GitLabCommitIdentityResolutionSeedChange;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
+import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
@@ -100,7 +102,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpHeaders;
@@ -189,8 +190,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     private ReplaceToken tokenReplacement;
 
     @Autowired
-    @Qualifier("gitHubGraphQlClient")
-    private HttpGraphQlClient githubClient;
+    private GitHubCalls gitHub;
 
     @Autowired
     private WebClient.Builder applicationWebClients;
@@ -361,8 +361,11 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         }
         var clients = mock(GitHubGraphQlClientProvider.class);
         when(clients.forCredential(anyLong(), any(), any()))
-                .thenAnswer(call -> redirect(
-                        githubClient, endpoint, GitHubGraphQlClientProvider.EXCHANGE_ATTRIBUTE, call.getArgument(2)));
+                .thenAnswer(call -> answeredAt(
+                        endpoint,
+                        // A limit that one case meets must not hold the next one.
+                        gitHub.ofToken(UUID.randomUUID().toString())
+                                .graphQl(Duration.ofSeconds(30), call.<ProviderReply.Exchange>getArgument(2))));
         var users = mock(GitHubUserProcessor.class);
         var reader = new CommitAuthorEnrichmentService(
                 commits,
@@ -394,15 +397,12 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 pauses);
     }
 
-    /** Keep the real client filters and codecs. Use an HTTP socket in place of the shared scripted exchange. */
-    private static HttpGraphQlClient redirect(
-            HttpGraphQlClient client, String endpoint, String attribute, ProviderReply.Exchange exchange) {
-        return client.mutate()
-                .webClient(builder -> builder.baseUrl(endpoint)
-                        .exchangeFunction(ExchangeFunctions.create(
-                                new ReactorClientHttpConnector(), ExchangeStrategies.withDefaults()))
-                        .defaultRequest(request -> request.attribute(attribute, exchange)))
-                .build();
+    private static HttpGraphQlClient answeredAt(String endpoint, HttpGraphQlClient client) {
+        var socket = ExchangeFunctions.create(new ReactorClientHttpConnector(), ExchangeStrategies.withDefaults());
+        return ScriptedGitHub.answering(
+                client,
+                request -> socket.exchange(
+                        ClientRequest.from(request).url(URI.create(endpoint)).build()));
     }
 
     private static void assertDeadline(
