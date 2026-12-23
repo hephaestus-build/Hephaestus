@@ -39,7 +39,7 @@ on:
         type: string
         default: "false"
       windows_changed:
-        description: "Whether the run selects the Windows leg"
+        description: "Whether the pull request changes Windows inputs or requests the queue tier"
         required: false
         type: string
         default: "true"
@@ -516,10 +516,9 @@ jobs:
       NODE_TEST_SHARD: "2/2"
     steps: *quality-steps
 
-  # cicd.yml leaves this leg out of a merge group. quality-nightly.yml runs it on main.
   windows:
     name: Windows
-    if: inputs.should_skip != 'true' && inputs.tooling_changed == 'true' && inputs.windows_changed != 'false'
+    if: inputs.should_skip != 'true' && inputs.tooling_changed == 'true' && (github.event_name != 'pull_request' || inputs.windows_changed != 'false')
     runs-on: windows-latest
     timeout-minutes: 20
     permissions:
