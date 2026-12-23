@@ -87,11 +87,9 @@ public class ConnectionQuery
     }
 
     @Override
-    public Optional<ConnectionProblem> findProblem(long workspaceId, long connectionId) {
+    public boolean hasProblem(long workspaceId, long connectionId) {
         return connections.findSummaryRows(workspaceId).stream()
-                .filter(row -> row.id() == connectionId)
-                .findFirst()
-                .map(ConnectionRepository.SummaryRow::problem);
+                .anyMatch(row -> row.id() == connectionId && row.problem() != null);
     }
 
     @Override

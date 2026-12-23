@@ -336,7 +336,14 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
     }
 
     private Optional<ConnectionProblem> problemOf(Connection connection) {
-        return syncConnections.findProblem(connection.getWorkspaceId(), connection.getId());
+        var problem = connections.findSummaryRows(connection.getWorkspaceId()).stream()
+                .filter(row -> row.id() == connection.getId())
+                .findFirst()
+                .map(ConnectionRepository.SummaryRow::problem);
+        // A sync asks only whether there is one.
+        assertThat(syncConnections.hasProblem(connection.getWorkspaceId(), connection.getId()))
+                .isEqualTo(problem.isPresent());
+        return problem;
     }
 
     private List<ConnectionLifecycleEvent.SuspensionReported> suspensionsOf(Connection connection) {

@@ -14,7 +14,7 @@ public interface SyncConnections {
     /** Reads the current state under the lifecycle lock. The caller must insert the job in this transaction. */
     Optional<Source> holdForSync(long workspaceId, long connectionId);
 
-    Optional<ConnectionProblem> findProblem(long workspaceId, long connectionId);
+    boolean hasProblem(long workspaceId, long connectionId);
 
     @NamedInterface(name = "connection", propagate = false)
     record Source(
