@@ -117,6 +117,9 @@ function WorkspaceSettingsPage() {
 		]);
 	};
 
+	// Some changes ask for a recent sign-in; the refusal opens that ask instead of a toast.
+	const [challenge, setChallenge] = useState<StepUpChallenge>();
+	const confirmAccess = useConfirmAccess(challenge !== undefined);
 	const silentModeMutation = useMutation({
 		...adminUpdateSilentModeMutation(),
 		onSuccess: async (data) => {
@@ -130,6 +133,11 @@ function WorkspaceSettingsPage() {
 			await refreshRevisions();
 		},
 		onError: async (error) => {
+			const stepUp = stepUpChallengeOf(error);
+			if (stepUp) {
+				setChallenge(stepUp);
+				return;
+			}
 			if (problemStatusOf(error) === 412) {
 				await refreshRevisions();
 				toast.error("The instance settings changed. Check the current state, then try again.");
@@ -152,9 +160,6 @@ function WorkspaceSettingsPage() {
 	const policyQuery = useQuery(policyOptions);
 	const policyLoad = queryLoadState(policyQuery);
 	useQueryReadRefusal(policyOptions.queryKey, policyQuery.isError, policyQuery.error);
-	// Changing who may publish asks for a recent sign-in; the refusal opens that ask instead of a toast.
-	const [challenge, setChallenge] = useState<StepUpChallenge>();
-	const confirmAccess = useConfirmAccess(challenge !== undefined);
 	const policyMutation = useMutation({
 		...updatePublicActivityPolicyMutation(),
 		onSuccess: async (data) => {
@@ -447,44 +452,48 @@ function WorkspaceSettingsPage() {
 		settingsQuery.isError && !queryErrorIsRetryable(settingsQuery.error)
 			? undefined
 			: settingsQuery.data;
-	let body: ReactNode;
-	if (settings !== undefined) {
+	let body: ReactNode = <Skeleton className="h-52 w-full rounded-xl" />;
+	if (settings !== undefined || settingsQuery.isError) {
 		body = (
 			<div className="space-y-4">
 				{settingsQuery.isError ? (
 					<QueryErrorAlert
 						error={settingsQuery.error}
-						title="We could not verify the current instance settings"
+						title={
+							settings === undefined
+								? "We could not load instance settings"
+								: "We could not verify the current instance settings"
+						}
 						retrySubject="instance settings"
 						{...readRetry(settingsQuery)}
 					/>
 				) : null}
-				<SilentModeCard
-					key={settings.etag}
-					settings={settings}
-					pending={silentModeMutation.isPending}
-					releaseDisabled={settingsQuery.isError}
-					onEngage={(reason) => silentModeMutation.mutate({ body: { engaged: true, reason } })}
-					onRelease={() =>
-						silentModeMutation.mutate({
-							headers: { "If-Match": settings.etag },
-							body: { engaged: false },
-						})
-					}
-				/>
+				{settings !== undefined || queryErrorIsRetryable(settingsQuery.error) ? (
+					<SilentModeCard
+						settings={settings}
+						pending={silentModeMutation.isPending}
+						releaseDisabled={settingsQuery.isError}
+						onEngage={(reason, onSaved) =>
+							silentModeMutation.mutate({ body: { engaged: true, reason } }, { onSuccess: onSaved })
+						}
+						onRelease={(close) => {
+							if (settings !== undefined) {
+								silentModeMutation.mutate(
+									{ headers: { "If-Match": settings.etag }, body: { engaged: false } },
+									{
+										onError: (error) => {
+											if (stepUpChallengeOf(error)) {
+												close();
+											}
+										},
+									},
+								);
+							}
+						}}
+					/>
+				) : null}
 			</div>
 		);
-	} else if (settingsQuery.isError) {
-		body = (
-			<QueryErrorAlert
-				error={settingsQuery.error}
-				title="We could not load instance settings"
-				retrySubject="instance settings"
-				{...readRetry(settingsQuery)}
-			/>
-		);
-	} else {
-		body = <Skeleton className="h-52 w-full rounded-xl" />;
 	}
 
 	return (
