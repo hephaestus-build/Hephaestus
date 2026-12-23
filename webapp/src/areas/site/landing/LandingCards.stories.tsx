@@ -37,7 +37,7 @@ export const IssueWithAStrength = meta.story({
 				<LandingPractice name="State a problem a maintainer can act on" color="violet" />
 				<LandingNoteText>
 					<LandingGoingWell />
-					<p>Now a teammate can try it, too.</p>
+					<p className="mt-1.5">Now a teammate can try it, too.</p>
 				</LandingNoteText>
 			</LandingNote>
 		</>

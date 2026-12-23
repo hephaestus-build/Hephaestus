@@ -18,9 +18,9 @@ interface Try {
 const TALK: Try = {
 	label: "Open a talk",
 	mood: "glad",
-	you: "“We both bought the last seat. Which of us gets to sit down?” And then?",
+	you: "How about this? “We both bought the last seat. Which of us gets to sit down?”",
 	hephaestus:
-		"Give them a moment to think. Then show them the two windows. Both showed the seat as free before either of you booked it.",
+		"I’d pause right there. Give them a moment to pick a side. Then show them the two windows.",
 };
 
 /** Each answer rests on work or documents that Hephaestus can read in the app. */
@@ -84,7 +84,7 @@ export function LandingRehearsalSection() {
 							className="grid w-full grid-cols-2 group-data-[orientation=horizontal]/tabs:h-auto sm:inline-flex sm:w-fit"
 						>
 							{TRIES.map(({ label }) => (
-								<TabsTrigger key={label} value={label}>
+								<TabsTrigger key={label} value={label} className="py-1.5 xl:px-2 xl:text-base">
 									{label}
 								</TabsTrigger>
 							))}

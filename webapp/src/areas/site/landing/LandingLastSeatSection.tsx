@@ -5,6 +5,7 @@ import { HephaestusHolds } from "./Hephaestus";
 import {
 	LandingCard,
 	LandingGoingWell,
+	LandingNextStep,
 	LandingNote,
 	LandingNoteText,
 	LandingPractice,
@@ -54,33 +55,52 @@ function LastRow() {
 	);
 }
 
-/** The fix with its test, held up by Hephaestus. */
+/** One piece of feedback from start to end: the suggestion, the test, and the second look. */
 export function LandingLastSeatIllustration() {
 	return (
 		<figure className={styles.lastSeat}>
-			<HephaestusHolds mood="glad" className="mx-auto max-w-2xl">
+			<HephaestusHolds mood="curious" className="mx-auto max-w-2xl">
 				<LandingCard tilt={-1.5}>
 					<LandingWorkItem kind="pull request" number={418} title="Prevent double bookings" />
-					<div className="overflow-x-auto border-t py-2 font-mono text-xs leading-relaxed sm:text-sm">
-						{TEST.map(({ line, text }) => (
-							<p key={line} className="flex gap-3 bg-success-wash px-3.5">
-								<span className="w-5 shrink-0 text-right text-muted-foreground tabular-nums">
-									{line}
-								</span>
-								<span className="whitespace-pre-wrap">{text}</span>
-							</p>
-						))}
-					</div>
 				</LandingCard>
-				<LandingNote tilt={1.2} className="sm:ml-auto sm:max-w-md">
+				<LandingNote tilt={1} className="sm:ml-auto sm:max-w-md">
 					<LandingPractice name="Include tests with the change" color="amber" />
 					<LandingNoteText>
-						<LandingGoingWell />
-						<p className="text-base">
-							Your test starts both bookings at once and checks that only one person gets the seat.
-						</p>
+						<p className="text-base">I’d turn your bug report into a test.</p>
 					</LandingNoteText>
+					<LandingNextStep>
+						Start both bookings at once. Check that only one succeeds.
+					</LandingNextStep>
 				</LandingNote>
+				<div className={styles.later}>
+					<LandingCard tilt={-1}>
+						<p className="px-3.5 pt-3 text-sm font-semibold">You add a test</p>
+						<div className="overflow-x-auto pt-2 pb-3 font-mono text-xs leading-relaxed sm:text-sm">
+							{TEST.map(({ line, text }) => (
+								<p key={line} className="flex gap-3 bg-success-wash px-3.5">
+									<span className="w-5 shrink-0 text-right text-muted-foreground tabular-nums">
+										{line}
+									</span>
+									<span className="whitespace-pre-wrap">{text}</span>
+								</p>
+							))}
+						</div>
+					</LandingCard>
+				</div>
+				<div className={styles.later}>
+					<LandingNote tilt={1} className="sm:ml-auto sm:max-w-md">
+						<LandingNoteText>
+							<p className="mb-1.5 flex items-center gap-2 text-sm font-semibold">
+								I looked again
+								<LandingGoingWell />
+							</p>
+							<p className="text-base">
+								Your test starts both bookings at once and checks that only one person gets the
+								seat.
+							</p>
+						</LandingNoteText>
+					</LandingNote>
+				</div>
 			</HephaestusHolds>
 			<figcaption className="mt-5 text-right text-sm text-muted-foreground">
 				Example · A fix for double bookings
@@ -98,7 +118,7 @@ export function LandingLastSeatSection() {
 			<div className={cn(styles.wrap, "grid items-center gap-14 lg:grid-cols-2")}>
 				<div>
 					<h2 id="landing-work-heading" className={styles.headline}>
-						I can point out what’s worth keeping.
+						Can we still buy the last seat twice?
 					</h2>
 					<p className="mt-6 max-w-xl text-lg leading-relaxed text-pretty text-muted-foreground sm:text-xl">
 						Your team chooses what I look for, like a clear explanation or a test for a fix. On

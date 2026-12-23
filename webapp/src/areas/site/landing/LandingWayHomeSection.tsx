@@ -13,7 +13,7 @@ import styles from "./LandingScenes.module.css";
 const HOUSES = [
 	{ x: 0, width: 150, height: 190, lit: [1, 6] },
 	{ x: 160, width: 110, height: 260, lit: [2] },
-	{ x: 280, width: 170, height: 150, lit: [0, 5] },
+	{ x: 280, width: 170, height: 150, lit: [4] },
 	{ x: 640, width: 130, height: 210, lit: [3] },
 	{ x: 780, width: 180, height: 140, lit: [1] },
 	{ x: 1090, width: 120, height: 250, lit: [4, 7] },
@@ -93,9 +93,7 @@ export function LandingWayHomeSection() {
 							<LandingNoteText>
 								<LandingMessage from="hephaestus">
 									<p className="text-lg leading-snug sm:text-xl">
-										You turned those two open windows in{" "}
-										<span className="underline underline-offset-4">#412</span> into a story people
-										took home.
+										Now I’m curious. Did they decide who gets to sit down?
 									</p>
 								</LandingMessage>
 							</LandingNoteText>
@@ -124,7 +122,7 @@ export function LandingWayHomeSection() {
 									<div className="px-3.5 pt-2 pb-4">
 										<LandingMessage from="you">
 											<p className="text-base leading-snug font-semibold">
-												Which of us gets to sit down?
+												“We both bought the last seat. Which of us gets to sit down?”
 											</p>
 										</LandingMessage>
 									</div>

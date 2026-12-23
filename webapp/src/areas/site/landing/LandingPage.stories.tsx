@@ -88,7 +88,10 @@ export const KeyboardPath = meta.story({
 			await expect(link).toHaveFocus();
 		}
 		closing.getByRole("button", { name: "Sign in" }).focus();
-		for (const link of [footer.getByRole("link", { name: /^AET Team/u })]) {
+		for (const link of [
+			closing.getByRole("link", { name: /^Set up Hephaestus/u }),
+			footer.getByRole("link", { name: /^AET Team/u }),
+		]) {
 			await userEvent.tab();
 			await expect(link).toHaveFocus();
 		}

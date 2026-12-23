@@ -1,7 +1,9 @@
 import { cn } from "cn";
 import { ArrowRight } from "lucide-react";
 
+import { OutboundMark } from "@/components/common/outbound-link";
 import { Button } from "@/components/ui/button";
+import { docUrl } from "@/lib/docs-url";
 
 import { Hephaestus, HephaestusHand } from "./Hephaestus";
 import styles from "./LandingScenes.module.css";
@@ -28,10 +30,20 @@ export function LandingClosingSection({ onSignIn }: LandingClosingSectionProps) 
 						<h2 id="landing-closing-heading" className={cn(styles.headline, "max-w-2xl")}>
 							What shall we look at together?
 						</h2>
-						<Button size="lg" onClick={onSignIn} className="mt-8">
-							Sign in
-							<ArrowRight data-icon="inline-end" />
-						</Button>
+						<div className="mt-8 flex flex-wrap gap-3">
+							<Button size="lg" onClick={onSignIn}>
+								Sign in
+								<ArrowRight data-icon="inline-end" />
+							</Button>
+							<Button
+								size="lg"
+								variant="outline"
+								render={<a href={docUrl("firstSteps")} target="_blank" rel="noopener noreferrer" />}
+							>
+								Set up Hephaestus
+								<OutboundMark />
+							</Button>
+						</div>
 					</div>
 					<span className={cn(styles.waves, "md:mr-16")}>
 						<Hephaestus mood="glad" follows />

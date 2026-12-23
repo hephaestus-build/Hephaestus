@@ -67,6 +67,10 @@
 	--figure: clamp(7.5rem, 13vw, 11rem);
 }
 
+.later {
+	margin-top: 1.1rem;
+}
+
 .lastRow {
 	--seat: clamp(6.5rem, 11.5vw, 10.5rem);
 
@@ -260,9 +264,20 @@
 	list-style: none;
 }
 
+/* The way that Hephaestus came: from the board to where it is now, one light after the other. */
+.trail {
+	width: 0.5rem;
+	height: 4rem;
+	margin: -1rem 0 -1rem 3rem;
+	background: radial-gradient(circle, var(--highlight) 0.16rem, transparent 0.2rem) 50% 0 / 0.5rem
+		1.3rem no-repeat round;
+}
+
 /* What was before stands at the street like a billboard, on two posts. */
 .sign {
 	position: relative;
+	/* Above the light of the bulb. */
+	z-index: 1;
 	width: min(100%, 19rem);
 }
 
@@ -294,14 +309,15 @@
 		border-block: 0;
 	}
 
-	/* The way that Hephaestus came: from the board along the street, one light after the other. */
 	.trail {
 		flex: 1;
 		align-self: flex-end;
+		width: auto;
 		height: 0.5rem;
 		margin: 0 1.25rem 0.7rem -2.4rem;
-		background: radial-gradient(circle, var(--highlight) 0.16rem, transparent 0.2rem) 0 50% / 1.6rem
-			0.5rem;
+		background-position: 0 50%;
+		background-size: 1.6rem 0.5rem;
+		background-repeat: round no-repeat;
 		mask-image: linear-gradient(90deg, rgb(0 0 0 / 0.2), black);
 	}
 }
@@ -554,6 +570,10 @@
 	box-shadow: 0 1rem 1.75rem -0.9rem color-mix(in oklab, var(--foreground) 40%, transparent);
 }
 
+:global(.dark) .tool {
+	box-shadow: 0 1rem 1.75rem -0.6rem black;
+}
+
 .tool svg {
 	width: 52%;
 	height: 52%;
@@ -593,6 +613,12 @@
 			animation: wave linear both;
 			animation-timeline: view();
 			animation-range: entry 20% cover 60%;
+		}
+
+		.later {
+			animation: later linear both;
+			animation-timeline: view();
+			animation-range: entry 0% cover 30%;
 		}
 
 		/* Hephaestus walks the last steps of the way home with the reader. */
@@ -666,6 +692,12 @@
 	}
 }
 
+@keyframes later {
+	from {
+		transform: translateY(4rem);
+	}
+}
+
 @keyframes lights {
 	from {
 		clip-path: inset(0 100% 0 0);
@@ -684,7 +716,7 @@
 
 @keyframes land {
 	from {
-		transform: translateY(-6rem) rotate(calc(var(--tilt) - 14deg));
+		transform: translateY(-3rem) rotate(calc(var(--tilt) - 14deg));
 	}
 }
 

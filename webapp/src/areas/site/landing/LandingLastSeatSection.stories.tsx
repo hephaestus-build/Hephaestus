@@ -13,6 +13,8 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Example · A fix for double bookings")).toBeVisible();
+		// It shows what to improve before it says what went well.
+		await expect(canvas.getByText("Next step")).toBeVisible();
 		await expect(canvas.getByText(/only one person gets the seat/u)).toBeVisible();
 	},
 });

@@ -100,7 +100,7 @@ export function LandingPractice({ name, color }: LandingPracticeProps) {
 
 export function LandingGoingWell() {
 	return (
-		<Badge variant="success" className="mb-1.5">
+		<Badge variant="success">
 			<CircleCheck />
 			{STANDING_LABEL.STRENGTH}
 		</Badge>

@@ -43,7 +43,9 @@ const CARDS = [
 		note: (
 			<>
 				<LandingGoingWell />
-				<p>I’m glad you mentioned the two windows. Now a teammate can try it, too.</p>
+				<p className="mt-1.5">
+					I’m glad you mentioned the two windows. Now a teammate can try it, too.
+				</p>
 			</>
 		),
 	},
@@ -68,8 +70,8 @@ const CARDS = [
 		note: (
 			<LandingMessage from="hephaestus">
 				<p>
-					I’d open with your story from <span className="underline underline-offset-2">#412</span>.
-					“We both bought the last seat. Which of us gets to sit down?”
+					Remember the two windows in <span className="underline underline-offset-2">#412</span>?
+					Imagine both ticket holders show up. What happens next?
 				</p>
 			</LandingMessage>
 		),
@@ -86,7 +88,9 @@ const CARDS = [
 		note: (
 			<>
 				<LandingGoingWell />
-				<p>I’d keep “every row.” It tells your teammate why highlighting pairs would help.</p>
+				<p className="mt-1.5">
+					I’d keep “every row.” It tells your teammate why highlighting pairs would help.
+				</p>
 			</>
 		),
 	},

@@ -18,7 +18,7 @@ it("introduces Hephaestus and opens the example of feedback for a signed-out vis
 	expect(
 		main.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
 	).toStrictEqual([
-		"I can point out what’s worth keeping.",
+		"Can we still buy the last seat twice?",
 		"Want to try it on me first?",
 		"We can pick up where we left off.",
 		"Imagine you’re the mentor.",

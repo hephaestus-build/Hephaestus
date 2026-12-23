@@ -90,6 +90,14 @@
 	list-style: none;
 }
 
+/* A phone shows the two cards that belong together, so that the page goes on soon. */
+@media (width < 40rem) {
+	.cluster[data-about="goal"],
+	.cluster[data-about="feedback"] {
+		display: none;
+	}
+}
+
 @media (width >= 40rem) {
 	.hero {
 		--figure: 13rem;
