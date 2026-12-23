@@ -1,0 +1,37 @@
+name: CI / Quality nightly
+
+# The merge queue runs neither the Windows leg nor the client generators. A pull request runs them only when it
+# changes their inputs. A change elsewhere, or two changes together, can still break them, so both run each night on
+# main. A failure goes to the one issue that CI / Scheduled failures keeps for this workflow.
+
+on:
+  schedule:
+    - cron: "11 3 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: quality-nightly
+  cancel-in-progress: false
+
+jobs:
+  Quality:
+    name: "Quality"
+    uses: ./.github/workflows/ci-quality-gates.yml
+    # A called workflow may not ask for more than its caller grants, also for the jobs that skip here,
+    # so this grants what cicd.yml's Quality call grants.
+    permissions:
+      checks: write
+      contents: read
+      packages: read
+    # Expressions, so that actionlint reads each value as the string that the input declares, not as a boolean.
+    # zizmor's obfuscation audit would fold them back into the literals that actionlint rejects.
+    with:
+      webapp_changed: ${{ 'false' }} # zizmor: ignore[obfuscation]
+      extension_changed: ${{ 'false' }} # zizmor: ignore[obfuscation]
+      application_server_changed: ${{ 'false' }} # zizmor: ignore[obfuscation]
+      tooling_changed: ${{ 'true' }} # zizmor: ignore[obfuscation]
+      windows_changed: ${{ 'true' }} # zizmor: ignore[obfuscation]
+      client_generators_changed: ${{ 'true' }} # zizmor: ignore[obfuscation]
+      story_plays: ${{ 'false' }} # zizmor: ignore[obfuscation]

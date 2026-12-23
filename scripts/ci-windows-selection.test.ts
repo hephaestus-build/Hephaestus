@@ -64,7 +64,7 @@ function windows(paths: string[], event = "pull_request", queueTier = "false", s
 	});
 }
 
-void test("server, documentation, release notes and instructions keep Windows verification in the queue", () => {
+void test("server, documentation, release notes and instructions leave Windows to the nightly run", () => {
 	const paths = [
 		"server/application/src/main/java/Example.java",
 		"server/application/src/test/resources/fixture.json",
@@ -75,9 +75,10 @@ void test("server, documentation, release notes and instructions keep Windows ve
 		"server/CLAUDE.md",
 	];
 	assert.equal(windows(paths), "false");
-	for (const event of ["merge_group", "push", "workflow_dispatch"]) {
+	for (const event of ["schedule", "push", "workflow_dispatch"]) {
 		assert.equal(windows(paths, event), "true", event);
 	}
+	assert.equal(windows([...paths, "scripts/check-toolchain.ts"], "merge_group", "true"), "false");
 	assert.equal(windows(paths, "pull_request", "true"), "true");
 	assert.equal(windows(paths, "pull_request", ""), "true");
 	assert.equal(windows(paths, "pull_request", "false", ""), "true");
@@ -106,4 +107,30 @@ void test("Windows inputs and unknown paths also select the PR leg in a mixed ch
 	]) {
 		assert.equal(windows(["docs/contributor/ci-cd.mdx", path]), "true", path);
 	}
+});
+
+void test("the client generators run on a pull request and at night, not in the merge queue", () => {
+	for (const [event, runs] of [
+		["pull_request", "true"],
+		["schedule", "true"],
+		["merge_group", "false"],
+	] as const) {
+		const selected = evaluate(quality.getIn(["jobs", "client-generators", "if"]), {
+			github: { event_name: event },
+			inputs: { should_skip: "false", client_generators_changed: "true", verified_legs: "[]" },
+		});
+		assert.equal(selected, runs, event);
+	}
+});
+
+void test("the nightly run on main selects the legs that the merge queue leaves out", async () => {
+	const nightly = parseDocument(await readFile(".github/workflows/quality-nightly.yml", "utf8"));
+	assert.ok(nightly.hasIn(["on", "schedule"]));
+	const inputs = nightly.getIn(["jobs", "Quality", "with"]);
+	assert.ok(isMap(inputs));
+	for (const name of ["tooling_changed", "windows_changed", "client_generators_changed"]) {
+		assert.equal(evaluate(inputs.get(name), {}), "true", name);
+	}
+	const reporter = await readFile(".github/workflows/scheduled-failures.yml", "utf8");
+	assert.ok(reporter.includes(`- "${asString(nightly.get("name"), "workflow name")}"`));
 });

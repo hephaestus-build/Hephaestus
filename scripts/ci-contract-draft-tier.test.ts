@@ -577,15 +577,16 @@ void describe("ci-contract: draft tier", () => {
 		);
 	});
 
-	// The merge group is the only full gate, so every leg that a draft or a layer defers must run there.
-	void test("a merge group runs every leg that a draft or a layer leaves to a later run", () => {
+	// The merge group is the only full gate, so each leg that a draft or a layer defers must run there. Windows is the
+	// exception: quality-nightly.yml runs it on main, and ci-windows-selection.test.ts proves that.
+	void test("a merge group runs each leg that a draft or a layer leaves to a later run, except Windows", () => {
 		const group = simulate({ draft: false, full: "false" }, CHANGE, "merge_group");
 		assert.equal(group.outputs["draft-tier"], "false");
 		assert.deepEqual(
 			[...NOT_IN_A_LAYER, ...READY_ONLY, ...FULL_INTEGRATION, ...QUEUE_ONLY].filter(
 				(leg) => !group.legs.includes(leg),
 			),
-			[],
+			["Quality / Windows"],
 		);
 	});
 

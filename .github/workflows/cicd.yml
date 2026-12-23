@@ -623,8 +623,8 @@ jobs:
               - '.vscode/settings.json'
             evals:
               - 'evals/**'
-            # Select Windows early for paths outside the excluded trees and instruction files.
-            # The merge queue retains the full tooling leg.
+            # Select Windows for paths outside the excluded trees and instruction files.
+            # quality-nightly.yml runs it each night for every path. The merge queue does not run it.
             windows:
               - '**'
               - '!server/**'
