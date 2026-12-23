@@ -38,10 +38,12 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Queue;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
@@ -232,6 +234,22 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
         assertThat(provider.upstream).containsOnlyKeys(freshId);
         assertThat(provider.removals).containsExactly(target.resourceId());
         assertThat(rows.existsById(id)).isTrue();
+    }
+
+    @Test
+    void shouldEndWithoutAnAdminWhenTheProviderLimitsTheFirstRemovalAndConfirmsTheSecond() {
+        UUID id = pending();
+        provider.answers.addAll(
+                List.of(ProviderResourceAdapter.Removal.LIMITED, ProviderResourceAdapter.Removal.TERMINAL_SUCCESS));
+
+        dispatcher.dispatch(id);
+        assertThat(rows.findById(id).orElseThrow().getState())
+                .isEqualTo(ProviderResourceOperation.State.AWAITING_CONFIRMATION);
+        clock.now = clock.now.plusSeconds(61);
+        dispatcher.dispatch(id);
+
+        assertThat(provider.removals).hasSize(2);
+        assertThat(rows.existsById(id)).isFalse();
     }
 
     @ParameterizedTest
@@ -641,6 +659,7 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
         CrashPoint crash = CrashPoint.NONE;
         final Map<String, String> upstream = new ConcurrentHashMap<>();
         final List<String> removals = new ArrayList<>();
+        final Queue<Removal> answers = new ArrayDeque<>();
 
         @Override
         public IntegrationKind kind() {
@@ -662,7 +681,7 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
                 crash = CrashPoint.NONE;
                 throw new SimulatedCrash();
             }
-            return Removal.AWAITING_CONFIRMATION;
+            return Objects.requireNonNullElse(answers.poll(), Removal.AWAITING_CONFIRMATION);
         }
 
         void completeAcceptedRemovals() {

@@ -57,6 +57,7 @@ public class GitLabResourceAdapter implements ProviderResourceAdapter {
             return remove(client, resource, bearer, beforeDispatch);
         } catch (RuntimeException failure) {
             if (refusesCredential(failure)) return Removal.NEEDS_AUTHORIZATION;
+            if (failure instanceof ProviderReply.ThrottleException) return Removal.LIMITED;
             if (isUnconfirmed(failure)) return Removal.AWAITING_CONFIRMATION;
             throw failure;
         }
@@ -70,12 +71,13 @@ public class GitLabResourceAdapter implements ProviderResourceAdapter {
     }
 
     /**
-     * Whether {@code failure} is a request that failed, timed out or waits for the end of a limit, or an answer that the
-     * client cannot read.
+     * Whether {@code failure} is a request that failed, timed out, waits for the end of a limit or was not sent, or an
+     * answer that the client cannot read.
      */
     private static boolean isUnconfirmed(RuntimeException failure) {
         return failure instanceof WebClientException
                 || failure instanceof ProviderReply.ThrottleException
+                || failure instanceof GitLabWebhookClient.NotSentException
                 || failure instanceof CodecException
                 // Reactor's block(Duration) has no exception type of its own for its timeout.
                 || (failure instanceof IllegalStateException && failure.getCause() instanceof TimeoutException);

@@ -52,6 +52,8 @@ public interface ProviderResourceAdapter {
         DIFFERENT_OWNER,
         /** The provider gave no usable answer, or it accepted the removal without a receipt. */
         AWAITING_CONFIRMATION,
+        /** A limit of the provider refused or held a call, so the resource is as it was. */
+        LIMITED,
         /** Hephaestus has no client or credential for the target, or the provider refuses the credential. */
         NEEDS_AUTHORIZATION,
         TERMINAL_SUCCESS,

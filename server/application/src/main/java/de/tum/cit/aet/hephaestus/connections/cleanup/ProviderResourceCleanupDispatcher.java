@@ -219,7 +219,8 @@ public class ProviderResourceCleanupDispatcher {
                 : (outcome == Removal.NEEDS_AUTHORIZATION
                         ? ProviderResourceOperation.State.NEEDS_AUTHORIZATION
                         : ProviderResourceOperation.State.AWAITING_CONFIRMATION);
-        operation.transition(next, clock.instant());
+        if (outcome == Removal.LIMITED) operation.limited(clock.instant());
+        else operation.transition(next, clock.instant());
         log.info(
                 "Provider resource operation remains unresolved: operationId={}, kind={}, outcome={}",
                 id,

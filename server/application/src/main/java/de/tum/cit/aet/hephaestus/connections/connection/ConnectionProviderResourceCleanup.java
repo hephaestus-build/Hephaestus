@@ -63,6 +63,7 @@ public class ConnectionProviderResourceCleanup {
         this.clock = clock;
     }
 
+    /** Records what is still to remove. Each recorded removal has its own wake, and its dispatcher calls the provider. */
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void on(ConnectionProviderResourceCleanupRequested requested) {
         transactions.executeWithoutResult(status -> {
@@ -81,9 +82,6 @@ public class ConnectionProviderResourceCleanup {
                             captureIfNeeded(connection);
                     });
         });
-        for (var operation : operations.forConnection(requested.workspaceId(), requested.connectionId())) {
-            dispatcher.dispatch(operation.getId());
-        }
     }
 
     @ApplicationModuleListener

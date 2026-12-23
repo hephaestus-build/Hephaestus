@@ -106,13 +106,8 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                     new Escape(
                             Set.of(
                                     "connections.connection.CredentialUnreadableException",
-                                    "platform.security.EncryptionException",
-                                    "connections.provider.github.InstallationNotFoundException",
-                                    "platform.errors.InvalidInputException",
-                                    "connections.provider.outline.OutlineApiException",
-                                    "connections.provider.ProviderReply$ThrottleException",
-                                    "connections.provider.slack.connection.SlackOAuthException"),
-                            "#5196: provider failures outside the recorded removal")),
+                                    "platform.security.EncryptionException"),
+                            "#5196: the stored credential cannot be read when the removal is recorded")),
             Map.entry(
                     "reviews.review.ReviewCommandListener.on(reviews.events.BotCommandReceivedEvent)",
                     new Escape(

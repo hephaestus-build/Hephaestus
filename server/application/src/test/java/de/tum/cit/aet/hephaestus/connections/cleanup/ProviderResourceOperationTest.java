@@ -70,4 +70,22 @@ class ProviderResourceOperationTest extends BaseUnitTest {
         operation.transition(State.PENDING, NOW);
         assertThat(operation.firstAttemptEnded()).isTrue();
     }
+
+    @Test
+    void shouldGiveBackOnlyThePermitOfTheAttemptThatALimitStopped() {
+        operation.transition(State.CHECKING, NOW);
+        operation.transition(State.DISPATCHING, NOW);
+        operation.limited(NOW);
+        assertThat(operation.getRemovalAttempts()).isZero();
+        assertThat(operation.getState()).isEqualTo(State.AWAITING_CONFIRMATION);
+
+        operation.transition(State.CHECKING, NOW);
+        operation.transition(State.DISPATCHING, NOW);
+        operation.transition(State.AWAITING_CONFIRMATION, NOW);
+        operation.transition(State.CHECKING, NOW);
+        operation.limited(NOW);
+        assertThat(operation.getRemovalAttempts())
+                .as("the earlier attempt can have reached the provider")
+                .isEqualTo(1);
+    }
 }
