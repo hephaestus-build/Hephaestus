@@ -1,6 +1,6 @@
 /**
- * The contact policy of ADR 0139 and its decisions over the stored facts: whether the mentor may reach a person now,
- * and why it stays silent.
+ * The stored contact settings of a person (ADR 0139). Nothing reads or writes them yet; the person export and erasure
+ * cover the table.
  */
 @NullMarked
 package de.tum.cit.aet.hephaestus.mentor.contact;
