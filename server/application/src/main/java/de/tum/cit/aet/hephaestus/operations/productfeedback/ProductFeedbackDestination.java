@@ -37,12 +37,11 @@ public class ProductFeedbackDestination {
     @Column(name = "private_repository", length = 200)
     private @Nullable String privateRepository;
 
-    /**
-     * GitHub's ID of the private repository, which a rename keeps and a new repository of the same name does not have.
-     * Null until GitHub answered for a row that an earlier release wrote.
-     */
+    /** A new repository of the same name does not have this ID. */
     @Setter(AccessLevel.NONE)
-    @Column(name = "private_repository_native_id")
+    @Column(
+            name = "private_repository_native_id",
+            comment = "ID of private_repository at GitHub. A rename keeps it. Null until the server has read it.")
     private @Nullable Long privateRepositoryNativeId;
 
     /** The instance-level chat model that drafts issues, or null for none. */
