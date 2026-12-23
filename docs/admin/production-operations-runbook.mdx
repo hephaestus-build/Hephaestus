@@ -386,8 +386,10 @@ When this run fails, new events are not lost: an event that no month covers goes
 But no expired month is deleted, so repair it on the same day.
 
 1. Read the PostgreSQL log at the time of the run. The line that starts with `pg_partman maintenance skipped partition set` names the cause.
-   For `would overlap partition`, continue with step 2. Remove any other cause first, such as a full disk, and go to step 4.
-   If there is no such line, another maintenance ran at the same time. Go to step 4.
+   - For `would overlap partition`, continue with step 2.
+   - For `would be violated by some row`, events are in `auth_event_default` because no month covered their time. Continue with step 3, without the two marked lines.
+   - Remove any other cause first, such as a full disk, and go to step 4.
+   - If there is no such line, read the error in the server log. If another maintenance ran at the same time, go to step 4.
 2. List the limits of the months as `hephaestus_owner` or as an administrator:
 
    ```sql
@@ -405,7 +407,9 @@ But no expired month is deleted, so repair it on the same day.
    For an external database, send the same statements in one run of `psql` as an administrator.
    Do not enter them one at a time: a sign-in waits at most 10 seconds for the table.
    After that, its event is lost or the sign-in fails.
-   If the copy can take longer, because the months have many events, first stop the servers with `server.stopped=true`.
+   With many events, the copy can take longer than a few seconds.
+   Then first stop the servers with `server.stopped=true`.
+   Start them again with `server.stopped=false` after step 4.
 
    ```bash
    kubectl --namespace <release namespace> exec -i <release>-postgresql-0 -c postgresql -- \
@@ -413,11 +417,13 @@ But no expired month is deleted, so repair it on the same day.
    BEGIN;
    SET LOCAL ROLE hephaestus_owner;
    SET LOCAL TIME ZONE 'Europe/Berlin';
+   SET LOCAL lock_timeout = '2s';
    LOCK TABLE auth_event IN ACCESS EXCLUSIVE MODE;
    CREATE TABLE auth_event_moved AS TABLE auth_event_default;
    TRUNCATE auth_event_default;
    INSERT INTO auth_event_moved SELECT * FROM auth_event_p20270101; -- each month
    DROP TABLE auth_event_p20270101; -- each month
+   SELECT maintain_auth_event_partitions();
    SELECT partman.create_partition_time('public.auth_event', array_agg(month))
      FROM (SELECT generate_series(date_trunc('month', coalesce(min(occurred_at), now())),
                                   coalesce(max(occurred_at), now()), interval '1 month')
@@ -430,6 +436,7 @@ But no expired month is deleted, so repair it on the same day.
    ```
 
    If a statement fails, `psql` stops and the table is unchanged.
+   For `canceling statement due to lock timeout`, another session uses the table. Run the command again.
    The last statement deletes the months that are past their retention period.
 4. Run `SELECT maintain_auth_event_partitions();`. It ends without an error.
    Run `SELECT count(*) FROM auth_event_default;`. It returns 0.

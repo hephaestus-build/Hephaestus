@@ -101,10 +101,12 @@ class AuthEventPartitionMaintenanceDatabaseTest {
                     BEGIN;
                     SET LOCAL ROLE hephaestus_owner;
                     SET LOCAL TIME ZONE 'Europe/Berlin';
+                    SET LOCAL lock_timeout = '2s';
                     LOCK TABLE auth_event IN ACCESS EXCLUSIVE MODE;
                     CREATE TABLE auth_event_moved AS TABLE auth_event_default;
                     TRUNCATE auth_event_default;
                     """ + drops + """
+                    SELECT maintain_auth_event_partitions();
                     SELECT partman.create_partition_time('public.auth_event', array_agg(month))
                       FROM (SELECT generate_series(date_trunc('month', coalesce(min(occurred_at), now())),
                                                    coalesce(max(occurred_at), now()), interval '1 month')
