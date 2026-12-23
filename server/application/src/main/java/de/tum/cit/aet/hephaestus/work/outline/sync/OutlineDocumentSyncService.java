@@ -35,7 +35,6 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -569,7 +568,7 @@ public class OutlineDocumentSyncService {
             if (upstream == null) {
                 continue;
             }
-            writeCollection(ctx, row, "catalog", target -> {
+            mirrorWriter.updateCollection(ctx.grant(), row.getCollectionId(), "catalog", target -> {
                 target.setName(upstream.getName());
                 target.setUrlId(upstream.getUrlId());
                 target.setColor(upstream.getColor());
@@ -597,7 +596,7 @@ public class OutlineDocumentSyncService {
                     ? CollectionOutcome.SYNCED
                     : CollectionOutcome.FAILED;
         } catch (ObjectOptimisticLockingFailureException e) {
-            abortIncomplete(ctx, collection, collection.getCollectionId());
+            abortIncomplete(ctx, collection.getCollectionId());
             return CollectionOutcome.LOCKED;
         } catch (OutlineApiException e) {
             String message = e.getMessage() == null ? "Outline API call failed" : e.getMessage();
@@ -656,7 +655,7 @@ public class OutlineDocumentSyncService {
         int skippedForBudget = 0;
         for (OutlineDocumentModel meta : metas) {
             if (cancelled.getAsBoolean()) {
-                abortIncomplete(ctx, collection, collectionId);
+                abortIncomplete(ctx, collectionId);
                 return true;
             }
             if (meta.getId() == null) {
@@ -665,7 +664,7 @@ public class OutlineDocumentSyncService {
             seen.add(meta.getId());
             UpsertOutcome outcome = upsert(ctx, collection, nodeById.get(meta.getId()), meta, existing, pass, now);
             if (outcome == UpsertOutcome.INCOMPLETE) {
-                abortIncomplete(ctx, collection, collectionId);
+                abortIncomplete(ctx, collectionId);
                 return false;
             }
             if (outcome == UpsertOutcome.SKIPPED_FOR_BUDGET) {
@@ -676,7 +675,7 @@ public class OutlineDocumentSyncService {
         // so a clean pass does not tombstone them.
         for (OutlineSyncMapping.FlatNode node : flat) {
             if (cancelled.getAsBoolean()) {
-                abortIncomplete(ctx, collection, collectionId);
+                abortIncomplete(ctx, collectionId);
                 return true;
             }
             if (!seen.add(node.id())) {
@@ -684,7 +683,7 @@ public class OutlineDocumentSyncService {
             }
             UpsertOutcome outcome = upsert(ctx, collection, node, null, existing, pass, now);
             if (outcome == UpsertOutcome.INCOMPLETE) {
-                abortIncomplete(ctx, collection, collectionId);
+                abortIncomplete(ctx, collectionId);
                 return false;
             }
             if (outcome == UpsertOutcome.SKIPPED_FOR_BUDGET) {
@@ -694,14 +693,14 @@ public class OutlineDocumentSyncService {
 
         OptionalInt archived = syncArchivedDocuments(ctx, collection, existing, seen, pass, now, cancelled);
         if (archived.isEmpty()) {
-            abortIncomplete(ctx, collection, collectionId);
+            abortIncomplete(ctx, collectionId);
             return false;
         }
         skippedForBudget += archived.getAsInt();
         if (cancelled.getAsBoolean()) {
             // The archived pass may have stopped part-way, so `seen` is short by an unknown number of
             // archived documents — exactly the rows the sweep must never touch.
-            abortIncomplete(ctx, collection, collectionId);
+            abortIncomplete(ctx, collectionId);
             return true;
         }
 
@@ -710,7 +709,7 @@ public class OutlineDocumentSyncService {
         int documentsUpstream = seen.size();
         int skipped = skippedForBudget;
         if (skipped > 0) {
-            writeCollection(ctx, collection, "progress", target -> {
+            mirrorWriter.updateCollection(ctx.grant(), collectionId, "progress", target -> {
                 target.setDocumentsUpstream(documentsUpstream);
                 target.setExportsSkippedForBudget(skipped);
                 target.setSyncStatus(SyncStatus.PENDING);
@@ -734,7 +733,7 @@ public class OutlineDocumentSyncService {
                     collectionId,
                     ctx.workspaceId());
         }
-        writeCollection(ctx, collection, "progress", target -> {
+        mirrorWriter.updateCollection(ctx.grant(), collectionId, "progress", target -> {
             target.setDocumentsUpstream(documentsUpstream);
             target.setExportsSkippedForBudget(skipped);
             target.setDocumentsSyncedAt(now);
@@ -752,12 +751,13 @@ public class OutlineDocumentSyncService {
      * enumeration, and this one is not. PENDING is what makes the catch-up tick pick the collection back up,
      * so a cancelled job leaves the mirror converging rather than frozen mid-collection.
      */
-    private void abortIncomplete(SyncContext ctx, OutlineCollection collection, String collectionId) {
+    private void abortIncomplete(SyncContext ctx, String collectionId) {
         log.info(
                 "outline.sync: collection sync incomplete for workspaceId={}, collectionId={} — left PENDING",
                 ctx.workspaceId(),
                 collectionId);
-        writeCollection(ctx, collection, "incomplete", target -> target.setSyncStatus(SyncStatus.PENDING));
+        mirrorWriter.updateCollection(
+                ctx.grant(), collectionId, "incomplete", target -> target.setSyncStatus(SyncStatus.PENDING));
     }
 
     /**
@@ -987,20 +987,11 @@ public class OutlineDocumentSyncService {
                 .toList();
     }
 
-    /**
-     * Persist a mutation of a registered collection's bookkeeping row in its own short transaction. The
-     * mutator runs against the row as re-read inside that transaction, never against the possibly-stale
-     * copy this pass is iterating — which is also what makes it safely replayable on a lock conflict.
-     */
-    private void writeCollection(
-            SyncContext ctx, OutlineCollection collection, String purpose, Consumer<OutlineCollection> mutator) {
-        mirrorWriter.updateCollection(ctx.grant(), collection.getCollectionId(), purpose, mutator);
-    }
-
     /** Record a per-collection failure on the admin-facing {@code lastSyncError}, clamped to the column width. */
     private void recordCollectionError(SyncContext ctx, OutlineCollection collection, String message) {
         String clamped = OutlineSyncMapping.truncate(message, MAX_ERROR_LENGTH);
-        writeCollection(ctx, collection, "error", target -> target.setLastSyncError(clamped));
+        mirrorWriter.updateCollection(
+                ctx.grant(), collection.getCollectionId(), "error", target -> target.setLastSyncError(clamped));
     }
 
     private static void logRateLimited(long workspaceId, ThrottleException e) {
