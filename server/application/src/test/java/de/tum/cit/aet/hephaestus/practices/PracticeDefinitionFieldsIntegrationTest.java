@@ -27,7 +27,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Two places decide what a change of a definition means: the review digest in the database, and the check for changed
- * criteria. This table holds both to one answer for each field, so a new field cannot reach neither.
+ * criteria. This table says for each field which of the two must notice a change, so a new field needs a row.
  */
 class PracticeDefinitionFieldsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
