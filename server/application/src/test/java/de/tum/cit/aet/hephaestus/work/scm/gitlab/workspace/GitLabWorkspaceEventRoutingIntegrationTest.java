@@ -1022,6 +1022,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         verify(teamSyncService, times(1)).fetchGroup(connected.getId(), GROUP_ID);
         assertThat(eventJdbc.queryForObject("SELECT count(*) FROM provider_event WHERE state = 'DEAD'", Long.class))
                 .isZero();
+        // It waits for longer than this test, and tearDown() waits until no event is open.
+        eventJdbc.update("DELETE FROM provider_event WHERE credential_wait_started_at IS NOT NULL");
     }
 
     @Test
