@@ -319,7 +319,6 @@ de.tum.cit.aet.hephaestus.reviews.review.admission.ReviewOutputService is a Spri
 de.tum.cit.aet.hephaestus.reviews.scan.ScanBudget is a Spring bean
 de.tum.cit.aet.hephaestus.work.activity.ActivityEventListener is a Spring bean
 de.tum.cit.aet.hephaestus.work.activity.ActivityEventService is a Spring bean
-de.tum.cit.aet.hephaestus.work.activity.ActivityFactDelivery is a Spring bean
 de.tum.cit.aet.hephaestus.work.activity.ActivityLedgerReconciler is a Spring bean
 de.tum.cit.aet.hephaestus.work.activity.ActivityPersonWriteAdmission is a Spring bean
 de.tum.cit.aet.hephaestus.work.activity.CommitIdentityCorrectionListener is a Spring bean

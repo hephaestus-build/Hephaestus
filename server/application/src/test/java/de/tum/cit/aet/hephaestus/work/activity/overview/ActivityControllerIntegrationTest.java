@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.work.activity.ActivityAutomationRepository;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityTargetType;
+import de.tum.cit.aet.hephaestus.work.activity.EveryActivityEvent;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityActionDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityContributorKind;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityFacetsDTO;
@@ -80,6 +81,10 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipR
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.permission.TeamRepositoryPermission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.permission.TeamRepositoryPermissionRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
+import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
+import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
+import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabProjectResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.GitLabProjectProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
@@ -114,6 +119,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -2953,6 +2959,86 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 null,
                 Set.of(monitored.getNameWithOwner()));
         assertThat(detail.counts().contributions()).isEqualTo(1);
+    }
+
+    /** The events of a provider, through the listener that records them. */
+    @Nested
+    class RecordedWithItsChange {
+        @Autowired
+        private ApplicationEventPublisher publisher;
+
+        @Test
+        void shouldShowAMergeAsSoonAsItIsStored() {
+            PullRequest pull = pullRequest(ada, monitored, work -> work);
+
+            transactions.executeWithoutResult(ignored -> {
+                PullRequest merged =
+                        pullRequestRepository.findById(pull.getId()).orElseThrow();
+                merged.setState(Issue.State.MERGED);
+                merged.setMerged(true);
+                merged.setMergedAt(DAY.plusSeconds(60));
+                publisher.publishEvent(new ScmDomainEvent.PullRequestMerged(
+                        ScmEventPayload.PullRequestData.from(pullRequestRepository.save(merged)),
+                        EventContext.forSync(
+                                workspace.getId(),
+                                RepositoryRef.from(monitored),
+                                IdentityProviderType.GITHUB,
+                                DAY.plusSeconds(90))));
+            });
+
+            assertThat(work(uri -> uri).content())
+                    .singleElement()
+                    .satisfies(entry -> assertThat(entry.actions())
+                            .extracting(ActivityActionDTO::kind, ActivityActionDTO::count)
+                            .containsExactly(tuple(ActivityKind.PULL_REQUEST_MERGED, 1)));
+            assertThat(summary(uri -> uri).pullRequestsMerged()).isEqualTo(1);
+        }
+
+        @Test
+        void shouldCountAndExportOneEventOfEachKind() {
+            PullRequest pull = pullRequest(ada, monitored, work -> work);
+            long thread = Objects.requireNonNull(
+                    jdbc.queryForObject("""
+                    INSERT INTO pull_request_review_thread(native_id,provider_id,pull_request_id,state,resolved_by_id)
+                    VALUES (-172,?,?,'RESOLVED',?) RETURNING id
+                    """, Long.class, monitored.getProviderId(), pull.getId(), zoe.getId()));
+            Issue issue = issue(monitored, Issue.State.CLOSED, ada);
+            issue.setAuthor(ada);
+            issueRepository.save(issue);
+            var events = new EveryActivityEvent(
+                    workspace.getId(),
+                    Objects.requireNonNull(RepositoryRef.from(monitored)),
+                    ada.getId(),
+                    zoe.getId(),
+                    pull.getId(),
+                    issue.getId(),
+                    review(pull, zoe, PullRequestReview.State.APPROVED).getId(),
+                    comment(pull, zoe).getId(),
+                    -171L,
+                    thread,
+                    -173L);
+
+            for (var type : ActivityEventType.values()) {
+                transactions.executeWithoutResult(ignored -> publisher.publishEvent(events.of(type)));
+            }
+
+            assertThat(summary(uri -> uri.queryParam("login", "z-ada")))
+                    .isEqualTo(new TypeCounts(1, 1, 1, 0, 0, 0, 0, 0, 1, 1));
+            assertThat(summary(uri -> uri.queryParam("login", "a-zoe")))
+                    .isEqualTo(new TypeCounts(0, 0, 0, 1, 1, 1, 1, 1, 0, 0));
+            // The export also holds the deletion of an item that the person wrote, which names no actor.
+            assertThat(exported(ada)).isEqualTo(18);
+            assertThat(exported(zoe)).isEqualTo(13);
+        }
+
+        private int exported(User person) {
+            var scope = new PersonScope(null, List.of(), List.of(person.getId()));
+            var store = personDataRegistry.stores().stream()
+                    .filter(candidate -> candidate.store().equals("activity_event"))
+                    .findFirst()
+                    .orElseThrow();
+            return store.export(store.select(scope), scope).size();
+        }
     }
 
     @Nested

@@ -46,9 +46,11 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
             List.of("all", "twelve-owners", "connections-folders", "connections-final-names");
 
     /** The last names of listeners that a later release removed. Their moves stay in the fixtures, their handlers do not. */
-    private static final Set<String> REMOVED =
-            Set.of("de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabConnectionStateListener.onDeactivated("
-                    + "de.tum.cit.aet.hephaestus.connections.api" + ".ConnectionLifecycleEvent$Deactivated)");
+    private static final Set<String> REMOVED = Set.of(
+            "de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabConnectionStateListener.onDeactivated("
+                    + "de.tum.cit.aet.hephaestus.connections.api" + ".ConnectionLifecycleEvent$Deactivated)",
+            "de.tum.cit.aet.hephaestus.work.activity" + ".ActivityFactDelivery.on("
+                    + "de.tum.cit.aet.hephaestus.work.activity" + ".ActivityFact)");
 
     /** Listener methods that went to another class. No class moved, so they are in no fixture and have a test of their own. */
     private static final Change CREDENTIAL_LISTENER = new Change(

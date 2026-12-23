@@ -321,7 +321,7 @@ Do not carry an inbox step into a later job by thread-local context.
 | Listener | Boundary and retry decision |
 | --- | --- |
 | `ScmItemEventRecorder`, `ScmRepositoryItemLifecycle`, `ConnectionProblemService` and `ConnectionProviderResourceCleanup.onActivated` | Synchronous or `BEFORE_COMMIT` writes join the publisher's transaction and inbox step. Item event identities also prevent duplicate occasions. |
-| `ActivityEventListener` | Its `AFTER_COMMIT` methods open separate transactions and catch recording failures. The activity write is best-effort. Redelivery skips a committed handler step, so it cannot repair a missing activity row. |
+| `ActivityEventListener` | Its `BEFORE_COMMIT` methods write the act in the publisher's transaction and inbox step. A failed write rolls both back. The inbox or the sync then handles it as a change that was not stored. A missing workspace, a repository that the workspace does not follow and an erased person get no act and no failure. `onCommitAuthorsReconciled` is async work with no inbox scope. It sets the author of recorded commits. |
 | `CommitEnrichmentEventListener` | Async work has no inbox scope. It enriches commits without contributor rows; the next repository sync repairs a missed enrichment. |
 | GitHub, GitLab, Slack and Outline connection-state listeners, `SlackDataSyncScheduler`, `OutlineCollectionAdminService.onCollectionResumed` and `WorkspaceActivationService.onResumed` | Start independent initialization, sync or removal work after commit. Their sync, connection generation and provider-registration rules own repeated execution. |
 | `ConnectionActivityRecorder` and `SyncPushService` | Invalidate local lookups or send UI refresh hints after commit. These effects do not write provider state. |

@@ -102,7 +102,6 @@ import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.activity.ActivityFact;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -2414,7 +2413,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         allStores.seedOutline(firstWorkspace, Objects.requireNonNull(outlineConnection.getId()), outlineSubject);
         var otherSourceRows = new PersonErasureAllStoresFixture(jdbc, 995100L);
         otherSourceRows.seedScm(other.getId(), Objects.requireNonNull(scm.getId()), 997100L);
-        otherSourceRows.seedActivityPublication(firstWorkspace, other.getId(), "other-person-activity");
         otherSourceRows.seedReplyCoverage(
                 Objects.requireNonNull(otherAccount.getId()), firstWorkspace, "other-person-coverage");
         var otherGitHub = users.saveAndFlush(TestUserFactory.createUser(8484L, "other-github", github));
@@ -2608,7 +2606,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 });
 
         assertThat(counts.get("person_evidence_copy")).isEqualTo(2L);
-        assertThat(counts.get("activity_publication")).isEqualTo(1L);
         assertThat(export.path("stores").path("review_job"))
                 .extracting(row -> row.path("id").asString())
                 .containsExactlyInAnyOrderElementsOf(targetDerived.stream()
@@ -2796,15 +2793,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         }
 
         allStores.assertNoPersonalContentOrReferences(subject, mapper);
-        assertThat(jdbc.queryForList(
-                        "SELECT serialized_event FROM event_publication WHERE event_type = ?",
-                        String.class,
-                        ActivityFact.class.getName()))
-                .as("queued activity facts: the person's are deleted, the other person's stay")
-                .singleElement()
-                .asString()
-                .contains("\"actorId\":" + other.getId())
-                .doesNotContain(PersonErasureAllStoresFixture.CANARY);
         assertThat(otherSourceRows.snapshot())
                 .as("another person's GitHub, GitLab and Outline source rows")
                 .isEqualTo(preservedSourceRows);

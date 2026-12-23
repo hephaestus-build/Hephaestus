@@ -36,8 +36,10 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
     private static final Set<String> RENAMES = Set.of("connections-final-names");
 
     /** Events whose last registered listener is gone. A later move finds no listener for them, so it leaves their names. */
-    private static final Set<String> WITHOUT_LISTENER =
-            Set.of(ROOT + "connections.api" + ".ConnectionLifecycleEvent$Deactivated");
+    private static final Set<String> WITHOUT_LISTENER = Set.of(
+            ROOT + "connections.api" + ".ConnectionLifecycleEvent$Deactivated",
+            ROOT + "work.activity" + ".ActivityFact",
+            ROOT + "work.activity" + ".ActivityFactDelivery");
 
     private static final Pattern PAIR = Pattern.compile("\\('([^']+)', '([^']+)'\\)");
     /** The arguments of a string_agg call, with one level of nested parentheses. */

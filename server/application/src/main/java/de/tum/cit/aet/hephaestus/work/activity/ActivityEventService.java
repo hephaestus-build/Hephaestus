@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.activity;
 
 import de.tum.cit.aet.hephaestus.work.activity.metrics.ActivityMetrics;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityRecorder;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -28,6 +29,8 @@ public class ActivityEventService implements ActivityRecorder {
     private final ActivityEventRepository eventRepository;
     private final ActivityPersonWriteAdmission admission;
     private final WorkspaceSummaryQuery workspaceQueries;
+    private final ActivityLedgerRepository ledger;
+    private final WorkspaceActorSelector actors;
     private final Counter eventsRecordedCounter;
     private final Counter eventsDuplicateCounter;
     private final Counter eventsFailedCounter;
@@ -39,9 +42,13 @@ public class ActivityEventService implements ActivityRecorder {
             ActivityEventRepository eventRepository,
             WorkspaceSummaryQuery workspaceQueries,
             MeterRegistry meterRegistry,
-            ActivityPersonWriteAdmission admission) {
+            ActivityPersonWriteAdmission admission,
+            ActivityLedgerRepository ledger,
+            WorkspaceActorSelector actors) {
         this.eventRepository = eventRepository;
         this.admission = admission;
+        this.ledger = ledger;
+        this.actors = actors;
         this.workspaceQueries = workspaceQueries;
         this.eventsRecordedCounter = Counter.builder(ActivityMetrics.ACTIVITY_EVENTS_RECORDED)
                 .description("Number of activity events recorded")
@@ -50,7 +57,7 @@ public class ActivityEventService implements ActivityRecorder {
                 .description("Number of duplicate activity events skipped")
                 .register(meterRegistry);
         this.eventsFailedCounter = Counter.builder(ActivityMetrics.ACTIVITY_EVENTS_FAILED)
-                .description("Number of activity events that failed to record after retries")
+                .description("Number of activity events that were not recorded")
                 .register(meterRegistry);
         this.meterRegistry = meterRegistry;
     }
@@ -98,12 +105,16 @@ public class ActivityEventService implements ActivityRecorder {
     }
 
     /**
-     * Records the activity of one provider event. A {@code sourceKey}, the event's own identity, keys the row in place
-     * of {@code occurredAt}, so a redelivery that names a later stored time is still the same row.
+     * Records the act of one provider event in the transaction of its change. A workspace that does not follow the
+     * repository gets no act, and neither does an erased person. Any other failure rolls the change back too, so the
+     * inbox or the sync handles it as a change that was not stored.
      *
-     * @return false for a duplicate event key or missing workspace; true when inserted
+     * <p>A {@code sourceKey}, the event's own identity, keys the row in place of {@code occurredAt}, so a redelivery
+     * that names a later stored time is still the same row.
+     *
+     * @return true when inserted; false for a duplicate event key or an act that must not be recorded
      */
-    @Transactional
+    @Transactional(propagation = Propagation.MANDATORY)
     public boolean record(
             Long workspaceId,
             ActivityEventType eventType,
@@ -113,7 +124,22 @@ public class ActivityEventService implements ActivityRecorder {
             ActivityTargetType targetType,
             Long targetId,
             @Nullable String sourceKey) {
-        return persist(workspaceId, eventType, occurredAt, actorId, repositoryId, targetType, targetId, sourceKey);
+        try {
+            if (repositoryId != null && !follows(workspaceId, repositoryId)) {
+                eventsFailedCounter.increment();
+                return false;
+            }
+            return persist(workspaceId, eventType, occurredAt, actorId, repositoryId, targetType, targetId, sourceKey);
+        } catch (RuntimeException failure) {
+            eventsFailedCounter.increment();
+            throw failure;
+        }
+    }
+
+    private boolean follows(long workspaceId, long repositoryId) {
+        return actors.connectedProviderId(workspaceId)
+                .filter(providerId -> ledger.isMonitored(workspaceId, repositoryId, providerId))
+                .isPresent();
     }
 
     private boolean persist(

@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798059600000-1" author="hephaestus">
+        <comment>The server now writes an act in the transaction of its change, so no stored event waits for that step. This writes the act of each event that still waits, under the conditions and the key of the server: the workspace exists and follows the repository, the person is known, and a review that only replies is no act. An act of a person whose data is erased is not written, also when only the item names that person. Then it removes the events, also the completed ones, which the server has handled: most hold the id of a person. The names are the one of today and the one before the move of the classes. It stops if an act is missing or a count does not add up. A person-data request keys its selections, counts and receipts by store, and a server fails a request that names a store it does not know, so each request loses the key of the store of these events. Stopped upgrade only: an earlier server would store new events that nothing reads.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+
+UPDATE public.person_data_request SET selections_json = (CAST(selections_json AS jsonb) - 'activity_publication')::text WHERE jsonb_exists(CAST(selections_json AS jsonb), 'activity_publication');
+UPDATE public.person_data_request SET counts_json = (CAST(counts_json AS jsonb) - 'activity_publication')::text WHERE jsonb_exists(CAST(counts_json AS jsonb), 'activity_publication');
+UPDATE public.person_data_request SET completed_json = (CAST(completed_json AS jsonb) - 'activity_publication')::text WHERE jsonb_exists(CAST(completed_json AS jsonb), 'activity_publication');
+
+DO $waiting$
+DECLARE
+    names CONSTANT text[] := ARRAY[
+        'de.tum.cit.aet.hephaestus.work.activity.ActivityFact',
+        'de.tum.cit.aet.hephaestus.activity.ActivityFact'];
+    stored record;
+    act text;
+    moment text;
+    act_key text;
+    author bigint;
+    only_replies bigint;
+    total bigint;
+    completed bigint;
+    added bigint;
+    recorded bigint := 0;
+    present bigint := 0;
+    refused bigint := 0;
+BEGIN
+    SELECT count(*) INTO total FROM public.event_publication WHERE event_type = ANY (names);
+    DELETE FROM public.event_publication WHERE event_type = ANY (names) AND completion_date IS NOT NULL;
+    GET DIAGNOSTICS completed = ROW_COUNT;
+
+    FOR stored IN
+        SELECT p.id, f.*
+        FROM public.event_publication p
+        CROSS JOIN LATERAL jsonb_to_record(p.serialized_event::jsonb) AS f(
+            "workspaceId" bigint, "eventType" text, "occurredAt" text, "actorId" bigint, "repositoryId" bigint,
+            "targetType" text, "targetId" bigint, "sourceKey" text)
+        WHERE p.event_type = ANY (names)
+        ORDER BY p.publication_date, p.id
+    LOOP
+        act := upper(replace(stored."eventType", '.', '_'));
+        author := COALESCE(stored."actorId", CASE stored."targetType"
+            WHEN 'issue' THEN (SELECT i.author_id FROM public.issue i WHERE i.id = stored."targetId")
+            WHEN 'pull_request' THEN (SELECT i.author_id FROM public.issue i WHERE i.id = stored."targetId")
+            WHEN 'issue_comment' THEN (SELECT c.author_id FROM public.issue_comment c WHERE c.id = stored."targetId")
+            WHEN 'review' THEN (SELECT r.author_id FROM public.pull_request_review r WHERE r.id = stored."targetId")
+            WHEN 'review_comment' THEN
+                (SELECT c.author_id FROM public.pull_request_review_comment c WHERE c.id = stored."targetId")
+            WHEN 'commit' THEN (SELECT c.author_id FROM public.git_commit c WHERE c.id = stored."targetId")
+            END);
+        only_replies := (
+            SELECT r.id FROM public.pull_request_review r
+            WHERE r.id = CASE act
+                    WHEN 'REVIEW_COMMENTED' THEN stored."targetId"
+                    WHEN 'REVIEW_COMMENT_CREATED' THEN (
+                        SELECT c.review_id FROM public.pull_request_review_comment c WHERE c.id = stored."targetId")
+                    END
+              AND r.state IN ('COMMENTED', 'DISMISSED') AND COALESCE(r.body, '') !~ '[^[:space:]]'
+              AND EXISTS (SELECT 1 FROM public.pull_request_review_comment c
+                  WHERE c.review_id = r.id AND c.in_reply_to_id IS NOT NULL)
+              AND NOT EXISTS (SELECT 1 FROM public.pull_request_review_comment c
+                  WHERE c.review_id = r.id AND c.in_reply_to_id IS NULL));
+
+        IF NOT EXISTS (SELECT 1 FROM public.workspace w WHERE w.id = stored."workspaceId")
+            OR (stored."repositoryId" IS NOT NULL AND NOT EXISTS (
+                SELECT 1
+                FROM public.workspace_source_provider s
+                JOIN public.repository r ON r.provider_id = s.provider_id
+                JOIN public.repository_to_monitor m
+                  ON m.workspace_id = s.workspace_id AND m.native_id = r.native_id
+                WHERE s.workspace_id = stored."workspaceId" AND r.id = stored."repositoryId"))
+            OR (stored."actorId" IS NOT NULL
+                AND NOT EXISTS (SELECT 1 FROM public."user" u WHERE u.id = stored."actorId"))
+            OR EXISTS (
+                SELECT 1 FROM public."user" u
+                WHERE u.id = author AND public.person_identity_erased(u.provider_id, u.native_id::text, ''))
+            OR (stored."actorId" IS NULL AND stored."targetType" = 'commit' AND EXISTS (
+                SELECT 1 FROM public.commit_contributor c JOIN public."user" u ON u.id = c.user_id
+                WHERE c.commit_id = stored."targetId" AND c.role IN ('AUTHOR', 'CO_AUTHOR')
+                  AND public.person_identity_erased(u.provider_id, u.native_id::text, '')))
+            OR (act = 'REVIEW_COMMENTED' AND only_replies IS NOT NULL)
+        THEN
+            refused := refused + 1;
+            CONTINUE;
+        END IF;
+
+        IF act = 'REVIEW_COMMENT_CREATED' THEN
+            DELETE FROM public.activity_event e
+            WHERE e.workspace_id = stored."workspaceId" AND e.target_type = 'review' AND e.target_id = only_replies
+              AND e.event_type = 'REVIEW_COMMENTED';
+        END IF;
+
+        -- The server's key drops everything below the millisecond, and a cast to a timestamp would round it.
+        moment := rtrim(stored."occurredAt", 'Z');
+        act_key := stored."eventType" || ':' || stored."targetId" || ':' || COALESCE(
+            stored."sourceKey",
+            ((extract(epoch FROM (split_part(moment, '.', 1) || 'Z')::timestamptz) * 1000)::bigint
+                + rpad(left(split_part(moment, '.', 2), 3), 3, '0')::bigint)::text);
+        INSERT INTO public.activity_event (
+            id, event_key, event_type, occurred_at, actor_id, workspace_id, repository_id, target_type, target_id,
+            ingested_at)
+        VALUES (
+            gen_random_uuid(), act_key, act, stored."occurredAt"::timestamptz, stored."actorId",
+            stored."workspaceId", stored."repositoryId", stored."targetType", stored."targetId", now())
+        ON CONFLICT (workspace_id, event_key) DO NOTHING;
+        GET DIAGNOSTICS added = ROW_COUNT;
+        recorded := recorded + added;
+        present := present + 1 - added;
+        IF NOT EXISTS (
+            SELECT 1 FROM public.activity_event e
+            WHERE e.workspace_id = stored."workspaceId" AND e.event_key = act_key) THEN
+            RAISE EXCEPTION 'The waiting activity event % has no act', stored.id;
+        END IF;
+    END LOOP;
+
+    DELETE FROM public.event_publication WHERE event_type = ANY (names);
+    GET DIAGNOSTICS added = ROW_COUNT;
+    IF added <> recorded + present + refused OR total <> completed + added THEN
+        RAISE EXCEPTION 'Activity events do not add up: % stored, % completed, % recorded, % already recorded, % refused',
+            total, completed, recorded, present, refused;
+    END IF;
+    RAISE NOTICE 'Activity events: % stored, % completed, % recorded, % already recorded, % refused',
+        total, completed, recorded, present, refused;
+END
+$waiting$;
+        ]]></sql>
+        <rollback><stop>Stop every role, restore the verified pre-upgrade database backup and start the previous release.</stop></rollback>
+    </changeSet>
+</databaseChangeLog>

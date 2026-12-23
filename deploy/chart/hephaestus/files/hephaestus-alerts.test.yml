@@ -491,7 +491,7 @@ tests:
     input_series:
       - series: 'event_publications_overdue{job="hephaestus",instance="server:9090",listener="AccountSecurityEmailListener.on"}'
         values: "1x30"
-      - series: 'event_publications_overdue{job="hephaestus",instance="server:9090",listener="ActivityFactDelivery.on"}'
+      - series: 'event_publications_overdue{job="hephaestus",instance="server:9090",listener="ReviewCommandListener.on"}'
         values: "1x5 0x25"
     alert_rule_test:
       - eval_time: 10m
