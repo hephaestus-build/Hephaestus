@@ -319,7 +319,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                 () -> receiver.receive(IntegrationKind.GITHUB, issue("20009"), "deleted-recipient", BODY));
         deleting.commitAfter(receiving);
 
-        assertThat(receiving.get(10, TimeUnit.SECONDS)).isEqualTo(1);
+        assertThat(receiving.get(10, TimeUnit.SECONDS)).isEqualTo(new Stored(1));
         assertThat(jdbc.queryForList(
                         "SELECT workspace_id FROM provider_event WHERE delivery_key = ?",
                         Long.class,
