@@ -60,6 +60,14 @@ public class ErasedNamespaceAdminController {
                             mediaType = "application/json",
                             schema = @Schema(implementation = ErasedNamespaceResultDTO.class)))
     @ApiResponse(
+            responseCode = "400",
+            description = "The list of connections is missing or not valid",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "403",
+            description = "The account is not an instance admin, or must sign in again",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
             responseCode = "409",
             description = "The workspace is not a purged personal workspace with this namespace left, or a connection"
                     + " is not one of its source-control connections",

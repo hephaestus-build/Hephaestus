@@ -223,7 +223,11 @@ class ErasedNamespaceRemedyIntegrationTest extends AbstractWorkspaceIntegrationT
         long memberId = Objects.requireNonNull(persistAccount("Plain member").getId());
         String body = "{\"workspaceId\":" + mixed.workspace() + ",\"connectionIds\":[" + mixed.named() + "]}";
 
+        // The sign-in check answers before the operation, so the specification names no 401 for it.
         webTestClient
+                .mutate()
+                .filters(List::clear)
+                .build()
                 .post()
                 .uri(URI)
                 .headers(TestAuthUtils.withCsrf(TestAuthUtils.fetchCsrfToken(webTestClient)))
