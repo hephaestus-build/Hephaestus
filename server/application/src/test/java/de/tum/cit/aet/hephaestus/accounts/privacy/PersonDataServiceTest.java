@@ -72,6 +72,7 @@ class PersonDataServiceTest extends BaseUnitTest {
 
     @BeforeEach
     void createService() {
+        Mockito.lenient().when(resolver.atEveryAddress(ArgumentMatchers.any())).thenAnswer(call -> call.getArgument(0));
         service = new PersonDataService(
                 new PersonDataScopeResolver(resolver, List.of(evidence), mock(OwnerScope.class)),
                 registry,

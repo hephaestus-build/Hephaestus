@@ -217,7 +217,8 @@ final class PersonDataRecovery implements SmartLifecycle {
             reason = FailureReason.IDENTITY_INVALID;
             var skippedIdentities = new AtomicInteger();
             var settled = settledReplies(replays);
-            List<Subject> subjects = subjects(replays, skippedIdentities);
+            List<PersonIdentity> restrictOnly = new ArrayList<>();
+            List<Subject> subjects = subjects(replays, skippedIdentities, restrictOnly);
             reason = FailureReason.MANIFEST_INVALID;
             Long administrator = manifest.administratorAccountId();
             if (subjects.stream().anyMatch(Subject::needsAdministrator)
@@ -227,6 +228,7 @@ final class PersonDataRecovery implements SmartLifecycle {
             reason = FailureReason.ERASURE_INCOMPLETE;
             steps.reapply(replays, manifest.restorePoint());
             int skippedStops = workspaceSteps.reapply(replays, manifest.restorePoint());
+            erasures.restrict(restrictOnly);
             Erasures people = reapplyPeople(subjects, administrator, manifest.restorePoint(), settled);
             steps.reapplyAccountFacts(replays, manifest.restorePoint());
             int releasesWithoutDisclosure =
@@ -327,23 +329,35 @@ final class PersonDataRecovery implements SmartLifecycle {
         return Set.copyOf(digests);
     }
 
-    private List<Subject> subjects(List<Replay> replays, AtomicInteger skippedIdentities) {
+    private List<Subject> subjects(
+            List<Replay> replays, AtomicInteger skippedIdentities, List<PersonIdentity> restrictOnly) {
         Map<Long, Subject> accounts = new LinkedHashMap<>();
         List<Subject> subjects = new ArrayList<>();
         for (var fact : replays) {
             if (fact.kind() != PrivacyJournalKind.PERSON_ERASED && fact.kind() != PrivacyJournalKind.ACCOUNT_ERASED)
                 continue;
             List<PersonIdentity> identities = new ArrayList<>();
+            Long accountId = (Long) fact.refs().get("accountId");
+            boolean removed = Boolean.TRUE.equals(fact.refs().get("externalCopiesRemoved"));
+            boolean unconfirmed = !removed && Boolean.TRUE.equals(fact.refs().get("externalCopiesUnconfirmed"));
             if (fact.kind() == PrivacyJournalKind.PERSON_ERASED) {
                 for (var identity : RecoveryOrder.identities(fact)) {
                     @Nullable PersonIdentity resolved = resolve(identity);
-                    if (resolved == null) skippedIdentities.incrementAndGet();
-                    else identities.add(resolved);
+                    if (resolved != null) {
+                        identities.add(resolved);
+                        continue;
+                    }
+                    var elsewhere = erasures.unfinishedAtKnownAddresses(
+                            identity.providerType(), identity.subject(), identity.teamId(), accountId);
+                    if (elsewhere.isEmpty()) skippedIdentities.incrementAndGet();
+                    for (var known : elsewhere) {
+                        // Nothing to erase needs no administrator, only the restriction that the fact stands for.
+                        if (!erasures.holdsRowsOf(known)) restrictOnly.add(known);
+                        // One subject for each address: two accounts that no one signed in to can link the person.
+                        else subjects.add(new Subject(null, List.of(known), removed, unconfirmed));
+                    }
                 }
             }
-            boolean removed = Boolean.TRUE.equals(fact.refs().get("externalCopiesRemoved"));
-            boolean unconfirmed = !removed && Boolean.TRUE.equals(fact.refs().get("externalCopiesUnconfirmed"));
-            Long accountId = (Long) fact.refs().get("accountId");
             if (accountId == null) {
                 if (!identities.isEmpty()) subjects.add(new Subject(null, identities, removed, unconfirmed));
                 continue;
@@ -545,7 +559,7 @@ final class PersonDataRecovery implements SmartLifecycle {
                 Objects.requireNonNull(service.get(request).request().getScopeJson()), PersonScope.class);
     }
 
-    /** An identity of a provider that the restored inventory lacks is skipped: the restore has no data under it. */
+    /** Null for an identity of an address that the restored inventory lacks. */
     private @Nullable PersonIdentity resolve(NativeIdentity identity) {
         boolean nativeSubject = switch (identity.providerType()) {
             case "GITHUB", "GITLAB" ->

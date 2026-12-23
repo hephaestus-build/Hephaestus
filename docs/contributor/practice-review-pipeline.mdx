@@ -199,6 +199,16 @@ The review ends `CANCELLED` with that reason, and its job ends with the same can
 Moved sources alone end nothing: the run captures the sources again.
 A started review, a person's requested review, a trial, a scheduled or backfill review, and a review in an inactive workspace are never ended here.
 
+The dispatch asks whether the tool refuses this server's access to the work for now (`ItemSource.refusedForNow`), for example while Slack refuses the token.
+The run then waits for one hour with the hold `SOURCE`. It spends no retry and no sandbox starts for it.
+The claim asks again, because the refusal can start while the sandbox starts. The run then waits in the same way and gives its sandbox back.
+
+Only the claim ends a queued review that a person declined or that became obsolete. Such a review also waits here before it ends, and no model reads it.
+If an attempt runs when the refusal starts, that attempt can fail and spends its retry.
+A run that composes waits in the same way, and its composition leaves both private destinations open.
+After 7 days the review no longer waits, and its attempts bound it.
+An item event that finds the tool in this state decides nothing: its occasion stays open, and the ledger offers it again.
+
 A job ends with the job reason of the stop that its review recorded.
 That holds at claim, in the cancellation listener, and for a review that ended before its claim.
 A person's cancellation is `CANCELLED_BY_REQUESTER`. `REPLACED`, `SOURCES_MOVED` and `STALE_ROLLOUT_REVISION` keep their own names. Any other stop is `REVIEW_ENDED`.
@@ -350,8 +360,14 @@ The API sends a list of reasons and counts together with the total.
 
 GitHub and GitLab adapters preserve provider-specific snapshot coalescing and deletion behavior.
 An issue edit can end current proof without erasing history.
-A tombstone holds new review work. Disconnect erases the connected source through its eraser.
+A tombstone holds new review work.
 Restoration and a later eligible event can permit a fresh review.
+
+Disconnect erases the connected source through its eraser.
+It also cancels each queued or running review of that source.
+It erases what the reviews of the source stored.
+The removal of an Outline collection does the same for the reviews of its documents. A tombstone does not.
+A review of other work that read the source stays, with its results.
 
 The issue evidence version includes its captured sub-issue progress and its source.
 Provider summaries are authoritative. Positive stored-child counts are a lower bound.
@@ -929,7 +945,38 @@ Thus, a session that uses only these tools reads and cites only its declared sou
 Admission refuses an undeclared citation. Freshness records only the sources that decide the practice's result.
 [ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md#update--2026-11-17-freshness-reads-a-practices-own-sources) accepts this gap and names its residual risk.
 
-An omitted source requires continuous reads from line 1 through EOF.
+For a practice that reads the diff, the runner estimates how many model calls a full read needs.
+It reserves five calls for the opening and recording, then adds one call per 200 lines or part thereof.
+The estimate allows 256 bytes per annotated line under the read tool's 50 KiB and 2,000-line limits.
+If the estimate fits the configured limit, Met requires the whole diff.
+
+If the full diff does not fit, the first tool call must be `scope_review`.
+The session uses the criteria and the diff index to select the [review scope for a practice](./practice-review-glossary.mdx).
+The host refuses an empty selection, unknown paths and unknown hunk numbers.
+It records the selected ranges, file and line counts inside and outside the scope, and the session's explanation.
+It also records up to 50 excluded paths.
+
+Every practice keeps its full `PI_PRACTICE_MODEL_CALLS` budget.
+The runner also estimates how many calls the selected lines need.
+If the estimate exceeds the limit, the runner tells the session once how many lines fit.
+The session can still submit confirmed problems.
+
+If the remaining calls cannot cover the unread ranges and submission, a Met attempt ends the practice.
+A second Met attempt with unread ranges has the same effect.
+The session must submit or retract drafted problems before it can end without a result.
+
+The coverage ledger records `NOT_REACHED`.
+The script report records the stop reason `too-large`.
+The server records `EVIDENCE_TOO_LARGE` on the assignment.
+If this is the only reason for missing results, the completed run closes the review as Partial with the same reason.
+
+If the host required a scope, admission refuses Met without the stored scope.
+A Met applies only to the selected changes.
+The scope stays in the evidence and does not appear in feedback.
+
+Admission checks that complete read receipts cover every selected range of the same patch.
+A citation outside the scope also requires a read of the cited file.
+Every other omitted source requires continuous reads from line 1 through EOF.
 A failed read or an unread range of a required or cited source prevents complete coverage.
 A later complete read can close the gap.
 
@@ -988,7 +1035,7 @@ When these are a source's only limitations, the capture holds the whole text of 
 A search over that text can then back an absence, if the result names each unread kind as its limit.
 
 The search `boundary` must name each kind.
-The summary, the explanation or a problem must name each kind too, for example "among the text on the board (images were not read)".
+The summary, the explanation or a problem must name each kind too, for example "among the text on the board, without its images".
 Otherwise admission withholds the result as `absence_unbounded`, and a correction can add the names.
 Admission checks only that a whole word for each kind is present (`UnreadBoundary`).
 It does not parse what the text says about the kind.
@@ -1029,11 +1076,43 @@ Emphasis, inline code and a hyphen do not hide a marker. Only `no-op` and `all-i
 
 The Met rule leaves a Met about only the cited elements, a Not met and any result on a whole capture unchanged.
 A refusal from the verifier or from the absence search comes first, and staging records the first refusal.
+This order also applies to the problem rule that follows.
+
+A problem is a defect that the review read and confirmed.
+A part of the work that the review did not read is a limit of the review, not a defect.
+Thus, admission withholds a result as `problem_unconfirmed` when one of its problems states such a part.
+What the review did not read goes in the open questions of the result.
+
+A problem states such a part only when it has two signals.
+First, its summary says that a part is unverified, unconfirmed or not settled.
+The summary also says how much of the work the part covers, such as "unverified for 38 of 40 connectors".
+Instead, the summary can qualify a claim, such as "the claim is unverified".
+It can also speak as the reviewer, such as "I did not read the other transports".
+
+Second, its explanation says that the review did not read that part.
+Examples are "the other 38 transports were not read" and "we did not open the session module".
+
+A word such as "unverified" or "unchecked" can also describe a defect in the work.
+Examples are "TLS certificates are not verified for 2 of 3 HTTP clients" and "the issue was closed with 3 of 5 task boxes unchecked".
+The explanation of such a defect says what the code or the record does, not what the review did not read.
+Thus, the summary alone never decides.
+The read phrase is in the past tense and names no actor other than the review.
+Thus, "is not read by the client" and "was not read by the parser" describe code, and they are no signals.
+
+`UnconfirmedProblems` and `pi-session-reads.ts` hold the same two marker lists.
+`unconfirmed-problem-vectors.json` holds the test cases of both.
+
+The runner refuses such a problem at `upsert_problem` and at `submit_result`.
+The session then reads the part and confirms a defect, or it retracts the problem.
+A review that must record its result and confirmed no other problem submits `NOT_REACHED`.
+The practice then ends without a result, with the reason `BUDGET`.
+A question session cannot read and cannot end without an answer.
+Thus, the runner asks it to answer no only for a defect that the brief shows, and otherwise to answer open.
 
 Before the runner keeps a practice's first result, it sends the result to `POST /internal/llm/check-result`.
 That check runs the same admission and stores nothing.
 It returns each refusal that a correction can answer, including one from the candidate parser.
-These are `citation_element_unresolved`, `quote_unverified`, `duty_quote_unverified`, `basis_citation_out_of_range`, `absence_not_searched`, `absence_hits_unexplained`, `absence_unbounded` and `met_on_incomplete_capture`.
+These are `citation_element_unresolved`, `quote_unverified`, `duty_quote_unverified`, `basis_citation_out_of_range`, `absence_not_searched`, `absence_hits_unexplained`, `absence_unbounded`, `met_on_incomplete_capture` and `problem_unconfirmed`.
 A team citation refusal names the elements that the cited range crosses, at most three, with their lines.
 
 When a check gets no answer, the runner sends it once more.
@@ -2160,8 +2239,21 @@ GitLab refreshes a merge request's head after a push, so the send also reads the
 
 If the head moved past the reviewed version, the piece is withheld as `REVIEWED_VERSION_CHANGED` and nothing is written.
 If the provider does not answer, or its rate limit allows no read, the send writes nothing and tries again later.
+A rate limit before the first write of new feedback spends no attempt.
+The copy deadline still ends the wait of a send that a review's seal made on its own.
+
+An edit of posted feedback waits in the same way.
+If a rate limit stops it after its first write, the other copies stay planned and the send continues when the limit ends.
+If the limit refuses the change of a copy, that copy is planned again, because nothing was changed.
+Each of these waits spends an attempt and lasts one minute or more.
+No copy is written twice.
+
+The attempts or the connection can also end during the wait.
+If the result of each started write is known, the other copies then fail, and an admin can retry them.
+If a check at egress refuses the feedback during the wait, for example because delivery is paused, the other copies are withheld.
+
 If the send uses all its attempts, the copy ends Failed.
-The copy detail says if the rate limit blocked the check or if the head check failed.
+The copy detail says that the head check failed.
 An admin can retry the failed copy.
 
 GitLab writes a package to the merge request's number, and GitLab can give a deleted request's number to a new request.
@@ -2217,6 +2309,8 @@ Of several such rows, the newest with a reason in `FeedbackStopReason.PERSON_ACT
 A `REPLACED` row is not the card's row when it has no posted copy:
 
 - A repair that edited a posted copy replaces it, so the card reads the newest edit.
+  A correction of the same review replaces the copy only when each comment shows the new words.
+  Until then, the card reads the copy that it corrects: `POSTED`, with the links to all its comments.
 - A newer send of the same work and person replaces a copy before its first write.
   The card then reads the copy of the newest send in that copy lane. Without one, it has no copy.
 
@@ -2232,8 +2326,21 @@ So the card compares the highest generation of the replaced copies.
    An admin's later withdrawal does not change it, so the card stays as the person saw it.
    Its words list only the copies that reached the work: posted, retracted, or written with an unknown result.
    A copy that is still on the work while its retraction waits or failed is `POSTED`.
+   After a withdrawal, a retracted copy counts as posted when the provider did not confirm its restore (`TRANSIENT`).
 2. `UNCONFIRMED` feedback is `POSTING` while its send runs, and `READBACK_FAILED` after the send ends.
+   Rule 3 comes first for an edit that is not confirmed on each comment.
+   The comments of such an edit are on the work.
 3. Any posted copy is `POSTED`. This includes a partial post.
+   While an edit of that copy is not on each of its comments, the card's `edit` field says so.
+   It is `RUNNING` until the send of the edit ends.
+   After that it is `PARTIAL` if the edit is on some of the comments.
+   It is also `PARTIAL` if the result of a write is unknown.
+   It is absent if the edit reached no comment.
+   It is also absent after a withdrawal.
+   An edit by a later review has its own card.
+   While its send runs, that card is also `POSTED`, with no command.
+   After an end with an unknown write, the card stays like this, with `PARTIAL`.
+   It links all comments. If the edit of one comment failed and no result is unknown, it links only those with the new words.
 4. A restore of retracted copies is `POSTING` while its send runs.
    The send restores only a copy whose result is not marked incorrect.
    Its start time is the later of the time that its send was queued and the restore decision.
@@ -2267,7 +2374,9 @@ The card that the command checks is read again under the feedback lock.
 
 `allowedCommands` is empty while a send of the copy is pending or running, while a command is open, or when the feedback was replaced.
 A `POSTED` card allows `WITHDRAW`.
-After a withdrawal, it allows `WITHDRAW` again only while the provider did not confirm the removal of a posted copy (`TRANSIENT`).
+After a withdrawal, it allows `WITHDRAW` again only while another try can remove a copy from the work.
+This is so for a posted copy when the provider did not confirm the removal (`TRANSIENT`), or when another account wrote the copy (`WRITTEN_BY_ANOTHER_ACCOUNT`).
+It is also so for a retracted copy when the provider did not confirm its restore, because its words can be back on the work.
 That is the rule of an admin's retry, and the runbook names the path for a removal that cannot succeed.
 
 A `DEADLINE_PASSED` card allows `POST_EXACT` when no admin approves the copy first and no newer feedback of the same work and person was queued to post.
@@ -2301,7 +2410,7 @@ The command stays `PENDING` until the sends of the copy end.
 A decision that cancels the send before it starts, such as an admin's rejection, settles the command in its own transaction.
 
 `WITHDRAW` is `DONE` when every copy is confirmed off the work.
-A copy that is posted, or whose write has an unknown result, makes it `REFUSED`.
+A copy that is posted, or whose write or restore has an unknown result, makes it `REFUSED`.
 The reason is `restored` when a restore undid the withdrawal, `deadline` when the send expired, and `attempt-limit` otherwise.
 
 `POST_EXACT` is `DONE` when a copy is posted and every other copy that it acts on is on the work too.
@@ -2327,12 +2436,48 @@ The send service reconciles any started copy before it requests supported provid
 Correction edits the stored provider reference in place, so the note keeps its position and its replies.
 Unsupported correction leaves the actual posted appearance visible with its recorded reason.
 
-Removing the mark rechecks current policy, then restores what the mark withdrew and no other copy.
+A workspace can change its token to another account, and the provider can then refuse to change a comment of the earlier account.
+The copy then keeps its state and records `WRITTEN_BY_ANOTHER_ACCOUNT`.
+An edit or a thread change that stops for this cause records the same reason.
+GitLab gives one answer for a deleted note and for a note that the account cannot edit.
+GitHub gives one answer for a deleted comment and for a comment that the token cannot see.
+Thus, a summary or line comment is gone only when a read does not find it and the item is readable.
+
+Removing the mark leaves the feedback as if the mark had never been set.
+It restores what the mark withdrew and no other copy.
 A copy stays withdrawn until the last mark on its support is gone.
+Feedback that another reason withheld before the mark keeps that reason.
+
 A restored note gets its original words back in the same provider note.
-A copy that the mark held back before any write gets its first post.
 Restoration never reposts an earlier confirmed copy.
 A provider note that no longer exists stays retracted with its recorded reason.
+
+A copy that the mark held back before any write gets its first post.
+It passes every check of a first post: the delivery policy, the current head and the place of the note.
+A copy that a check refuses is not posted, and it records the reason.
+
+Before the first send, the copy goes out in that send, with the same deadline.
+A send that already ended leaves no deadline, so the removal of the mark posts the copy after the same checks.
+While a send runs, the end of that send restores the copy, and a new send posts only the missing copy.
+When the other copies missed their deadline or failed, the copy joins them, so the next command or retry posts them together.
+
+When newer feedback for the same person and work was queued, the removal posts nothing.
+Feedback that has no post yet then ends as replaced, also when a withdrawal ends.
+Its withheld copies have no stop reason: the later generation of their lane records that newer feedback was queued.
+Feedback that was withheld before its first send was queued has no lane, so Hephaestus cannot see the newer feedback.
+
+A mark that is removed while the feedback is withdrawn restores nothing until the withdrawal ends.
+After a restore of the database, a send can find its own copies on the work.
+A copy that a mark withheld in that send stays withheld, because it can also be on the work already.
+
+On the practice page and in conversation, the feedback is ready again as soon as its last mark is gone.
+The policy is checked each time that the page is read or Hephaestus claims the feedback to show it in a conversation.
+So the order in which the marks and another refusal end does not matter.
+
+Feedback that a person read, or that Hephaestus showed in a conversation, before the mark stays delivered.
+Conversation feedback that waited 14 days expires, also after its mark is removed.
+A later review does not replace private feedback while a mark withholds it.
+After the removal, the page or Hephaestus can thus have two pieces about one practice to show.
 
 An accepted mark removes a result from open-problem lists without changing its outcome.
 Neither mark ends the current result or restores older proof.

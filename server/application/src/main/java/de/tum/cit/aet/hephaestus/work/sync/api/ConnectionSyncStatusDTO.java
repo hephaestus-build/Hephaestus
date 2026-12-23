@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.sync.api;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import org.jspecify.annotations.NonNull;
@@ -13,12 +13,15 @@ public record ConnectionSyncStatusDTO(
         @NonNull @Schema(description = "Integration kind") IntegrationKind kind,
 
         @NonNull @Schema(description = "Raw connection lifecycle state")
-        IntegrationState connectionState,
+        ConnectionState connectionState,
 
         @NonNull @Schema(description = "Derived health") ConnectionHealth health,
 
         @Schema(description = "Most recent successful job's finish time") @Nullable
         Instant lastSuccessfulSyncAt,
+
+        @NonNull @Schema(description = "How old lastSuccessfulSyncAt is, measured against the schedule")
+        SyncFreshness freshness,
 
         @Schema(description = "Currently PENDING/RUNNING job, if any") @Nullable
         SyncJobDTO activeJob,
@@ -28,15 +31,6 @@ public record ConnectionSyncStatusDTO(
 
         @Schema(description = "When the next periodic reconciliation is expected") @Nullable
         Instant nextScheduledSyncAt,
-
-        @Schema(
-                description = "The periodic reconciliation's cadence in seconds, when the schedule has a regular one. "
-                        + "This is what makes a resource's lastSyncedAt judgeable: \"synced 4h ago\" is only stale if the "
-                        + "cadence is hourly, and a client cannot know that without this. Null when the schedule is "
-                        + "irregular or unparseable — clients must then decline to judge staleness rather than assume a "
-                        + "default, exactly as the server's own stale rollup does.")
-        @Nullable
-        Long syncIntervalSeconds,
 
         @Schema(description = "Whether the vendor webhook registration is present; null if not applicable/unknown")
         @Nullable

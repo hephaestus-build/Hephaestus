@@ -12,13 +12,11 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.api.Capability;
-import de.tum.cit.aet.hephaestus.connections.api.CopyNotSentReason;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeQuery;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
@@ -26,6 +24,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyForm;
+import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateReceipt;
@@ -59,9 +58,11 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckFacts;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDecisionOutcome;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -75,6 +76,7 @@ import de.tum.cit.aet.hephaestus.work.spi.LookupPresence;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -171,7 +173,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         feedbackId = FeedbackIds.onWork(workspace.getId(), reviewId, developerId);
         target = new FeedbackTarget(
                 new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), 42L, null, null),
-                new IntegrationRef(IntegrationKind.GITHUB, workspace.getId(), "https://example.test"),
+                new WorkspaceConnectionRef(IntegrationKind.GITHUB, workspace.getId(), "https://example.test", 1L),
                 new ItemVersion("v1", null));
         provider = new Provider();
         sender = newSender();
@@ -319,6 +321,34 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         return accountId;
     }
 
+    /** The on-work feedback of another review of the same work and person, with a summary copy. */
+    protected Feedback onAnotherReview(FeedbackState state, FeedbackCopyState copyState) {
+        UUID review = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO"
+                        + " review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
+                        + " VALUES (?,?,?,'ITEM','v1','REQUEST','RUNNING',?,?,'ITEM_REVISION','PERSONAL')",
+                review,
+                workspace.getId(),
+                itemId,
+                Timestamp.from(AT),
+                Timestamp.from(AT));
+        var onWork = feedback.saveAndFlush(Feedback.builder()
+                .id(FeedbackIds.onWork(workspace.getId(), review, developerId))
+                .workspaceId(workspace.getId())
+                .reviewId(review)
+                .itemId(itemId)
+                .developerId(developerId)
+                .destination(FeedbackDestination.ON_WORK)
+                .state(state)
+                .body("Name the failure case.")
+                .createdAt(AT)
+                .deliveredAt(state == FeedbackState.DELIVERED ? AT : null)
+                .build());
+        summary(onWork, copyState);
+        return onWork;
+    }
+
     protected Feedback current() {
         return feedback.findById(feedbackId).orElseThrow();
     }
@@ -333,6 +363,14 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                 feedbackId,
                 developerId,
                 new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Withdraw this guidance."));
+    }
+
+    protected FeedbackDecisionOutcome endWithdrawal() {
+        return store.decide(
+                workspace.getId(),
+                feedbackId,
+                developerId,
+                new FeedbackDecisionInput(FeedbackDecisionAction.RESTORE, null, "Restore this guidance."));
     }
 
     protected void due() {
@@ -467,6 +505,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
     protected enum Failure {
         NONE,
         NOT_SENT,
+        LIMITED,
         BEFORE_CREATE,
         AFTER_CREATE
     }
@@ -483,6 +522,10 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         LookupPresence readback = LookupPresence.FOUND;
         LiveHead head = LiveHead.CURRENT;
         CopyUpdateKind retraction = CopyUpdateKind.GONE;
+
+        /** Whether the workspace now uses another account than the one that wrote the copies, which may edit none. */
+        boolean otherAccount;
+
         boolean fallback;
 
         /** The provider that this fake stands in for. */
@@ -544,9 +587,11 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         public CopyUpdateReceipt updateSummary(FeedbackTarget target, SummaryHandle existing, SummaryContent content) {
             during();
             updates++;
+            if (updateFailure == Failure.LIMITED) return CopyUpdateReceipt.limited(content.copyId());
             corrected.add(content.copyId());
             if (updateFailure == Failure.BEFORE_CREATE)
                 throw new IllegalStateException("The quiet edit response was lost.");
+            if (otherAccount) return CopyUpdateReceipt.writtenByAnotherAccount(content.copyId());
             UUID id = UUID.fromString(existing.externalRef());
             if (!physical.containsKey(id))
                 return new CopyUpdateReceipt(
@@ -642,6 +687,9 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
             during();
             return notes.stream()
                     .map(note -> {
+                        if (otherAccount)
+                            return CopyUpdateReceipt.writtenByAnotherAccount(
+                                    note.copy().copyId());
                         UUID id = UUID.fromString(note.copy().externalRef());
                         if (updateFailure == Failure.BEFORE_CREATE)
                             return CopyUpdateReceipt.transientFailure(
@@ -665,6 +713,9 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
             during();
             return notes.stream()
                     .map(note -> {
+                        if (otherAccount)
+                            return CopyUpdateReceipt.writtenByAnotherAccount(
+                                    note.copy().copyId());
                         restored.add(note.copy().copyId());
                         corrected.add(note.copy().copyId());
                         var gone = !physical.containsKey(note.copy().copyId());
@@ -683,6 +734,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
             during();
             return receipts.stream()
                     .map(receipt -> {
+                        if (otherAccount) return CopyUpdateReceipt.writtenByAnotherAccount(receipt.copyId());
                         retracted.add(receipt.copyId());
                         corrected.add(receipt.copyId());
                         if (retraction == CopyUpdateKind.GONE) physical.remove(receipt.copyId());

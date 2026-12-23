@@ -25,7 +25,7 @@ PostgreSQL holds all Hephaestus state in three workspace-scoped tables:
 
 | Table | Holds |
 | --- | --- |
-| `conversation` | One main conversation for each account and workspace, and one row for each thread. `account_id` names the owner. A main conversation can carry the Slack team, the Slack user, and the Slack channel id of the direct message. |
+| `conversation` | One main conversation for each account and workspace, and one row for each thread. `account_id` names the owner. A main conversation can carry the Slack workspace, the Slack user, and the Slack channel id of the direct message. |
 | `conversation_entry` | Each question, answer, tool result, system entry, summary, and retired weekly digest. The column `seq` orders the entries of one conversation. `surface` tells whether a message was written in the app or in Slack. |
 | `conversation_turn` | One question's run: status, lease, attempt, usage, and error. The partial answer is not stored. |
 
@@ -423,10 +423,16 @@ The Slack app subscribes to no session-stop event.
 
 ### Slack disconnect
 
-A Slack disconnect, an uninstall of the app, or a revoked token erases every Hephaestus entry of the workspace that was written in Slack.
-It also stops their running turns (`SlackWorkspaceContentEraser`).
-A disconnect takes the lifecycle lock of the Slack connection before it erases.
-A Slack question is stored in one transaction that takes the same lock and checks that the connection is still active for the Slack team (`SlackBindings.whileConnected`).
+A Slack disconnect erases every Hephaestus entry of the workspace that was written in Slack.
+It also stops their running turns (`SlackDataEraser`).
+An uninstall of the app or a revoked token closes access at once, and the same erasure runs 7 days later (`ConnectionDataSweeper`).
+Until then, the model gets no entry written in Slack and no tool result that can copy Slack data (`ConversationEntryRepository.MODEL_HISTORY`).
+It also gets no answer from before the removal, because such an answer can repeat Slack data.
+
+A disconnect and the erasure after it each lock the row of the Slack connection.
+A Slack question is stored in one transaction that shares this row (`ConnectionLocks.share`).
+The transaction checks that the connection and its token did not change since the question arrived.
+If they changed, the inbox delivers the question again. This spends no attempt.
 Thus, a question that arrives during a disconnect is either not stored or erased by it.
 
 ## Conversation sandbox
@@ -913,10 +919,10 @@ A tombstone, a collection removal or a disconnect publishes `OutlineDocumentsEra
 It then revokes the sandboxes of the accounts whose turns still read the document or whose entries it erased.
 
 For a tombstone or a collection removal, every other turn of the workspace runs on.
-A disconnect still revokes every sandbox of the workspace through the connection lifecycle (`ConnectionLifecycleEffects`).
+A disconnect still revokes every sandbox of the workspace through `ConnectionLifecycle`.
 A turn whose build read the document before the erasure is refused when its handoff binds it, and the loop asks for its context again.
 An attempt that read a document that is gone by its end stores nothing (`ConversationBasis.lostSource`).
-A workspace purge publishes nothing, because it deletes the conversations itself.
+A workspace purge first ends the workspace's connections in the same way. It then deletes the conversations itself.
 
 The archive's repository files, document fetches and `load_context` are not in the basis yet.
 Their copies follow the copying tool results ([Personal data](#personal-data)).

@@ -76,7 +76,7 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     "work.scm.domain.workdir.GitRepositoryManager$GitOperationException",
                                     "platform.errors.InvalidInputException",
                                     "work.spi.ItemCaptureException",
-                                    "work.scm.domain.workdir.GitRepositoryManager$RepositoryFetchException",
+                                    "work.scm.domain.workdir.RepositoryFetchException",
                                     "reviews.review.ReviewRequestRefused"),
                             "#5196: kept on purpose. The listener settles the item's absence, an unavailable version,"
                                     + " missing occasion evidence, a record that Hephaestus cannot read"
@@ -94,71 +94,44 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
             Map.entry(
                     "reviews.review.ItemEventReviewListener.on(work.api.ItemSourceObserved)",
                     new Escape(
-                            Set.of(
-                                    "work.spi.ItemCaptureException",
-                                    "work.scm.domain.workdir.GitRepositoryManager$RepositoryFetchException"),
+                            Set.of("work.spi.ItemCaptureException", "work.scm.domain.workdir.RepositoryFetchException"),
                             "#5196: kept on purpose. The freshness read already turns a capture failure into an"
                                     + " unverifiable source, but the walk sees only catches in this class. A Git fetch"
                                     + " failure is an outage or a busy mirror that the next attempt survives, and no"
                                     + " occasion is involved")),
             Map.entry(
-                    "connections.repair.ProviderResourceRepairDispatcher.on(connections.api.ConnectionCredentialsReplacedEvent)",
+                    "connections.connection.ConnectionProviderResourceCleanup.on(connections.connection.ConnectionProviderResourceCleanupRequested)",
                     new Escape(
                             Set.of(
-                                    "connections.api.CredentialUnreadableException",
-                                    "platform.security.EncryptionException",
-                                    "platform.errors.InvalidInputException"),
-                            "#5196: kept on purpose. The walk sees only catches in this class. The credential read is"
-                                    + " ProviderResourceRepairs.retainedCredential, which settles an unreadable"
-                                    + " credential as a repair without a token, and the adapter stops it as"
-                                    + " NEEDS_AUTHORIZATION. InvalidInputException comes only from the GitLabConfig"
-                                    + " constructor, when withoutWebhooks copies a configuration that"
-                                    + " already passed it.")),
-            Map.entry(
-                    "connections.repair.ProviderResourceRepairDispatcher.on(connections.repair.ProviderResourceRepairRequested)",
-                    new Escape(
-                            Set.of(
-                                    "connections.api.CredentialUnreadableException",
-                                    "platform.security.EncryptionException",
-                                    "platform.errors.InvalidInputException"),
-                            "#5196: kept on purpose. The walk sees only catches in this class. The credential read is"
-                                    + " ProviderResourceRepairs.retainedCredential, which settles an unreadable"
-                                    + " credential as a repair without a token, and the adapter stops it as"
-                                    + " NEEDS_AUTHORIZATION. InvalidInputException comes only from the GitLabConfig"
-                                    + " constructor, when withoutWebhooks copies a configuration that"
-                                    + " already passed it.")),
-            Map.entry(
-                    "connections.connection.ProviderTeardown.on(connections.connection.ProviderTeardownRequested)",
-                    new Escape(
-                            Set.of(
-                                    "connections.api.CredentialUnreadableException",
-                                    "platform.security.EncryptionException",
-                                    "work.scm.domain.common.exception.InstallationNotFoundException",
-                                    "platform.errors.InvalidInputException",
-                                    "connections.outline.OutlineApiException",
-                                    "connections.outline.OutlineRateLimitedException",
-                                    "mentor.slack.connect.SlackOAuthException"),
-                            "#5196: provider failures outside the recorded removal")),
+                                    "connections.connection.CredentialUnreadableException",
+                                    "platform.security.EncryptionException"),
+                            "#5196: the stored credential cannot be read when the removal is recorded")),
             Map.entry(
                     "reviews.review.ReviewCommandListener.on(reviews.events.BotCommandReceivedEvent)",
                     new Escape(
                             Set.of(
-                                    "connections.api.CredentialUnreadableException",
-                                    "connections.api.FeedbackDeliveryException",
+                                    "connections.connection.CredentialUnreadableException",
+                                    "delivery.spi.FeedbackDeliveryException",
                                     "work.scm.domain.workdir.GitRepositoryManager$GitOperationException",
-                                    "work.scm.domain.common.exception.InstallationNotFoundException",
-                                    "work.scm.domain.common.exception.InstallationSuspendedException",
-                                    "connections.egress.OutboundEgressSuppressedException",
-                                    "work.scm.domain.workdir.GitRepositoryManager$RepositoryFetchException",
+                                    "connections.provider.github.InstallationNotFoundException",
+                                    "connections.provider.github.InstallationSuspendedException",
+                                    "delivery.egress.OutboundEgressSuppressedException",
+                                    "work.scm.domain.workdir.RepositoryFetchException",
                                     "reviews.review.ReviewRequestRefused"),
                             "#5196: the reply or the requested review cannot proceed")),
             Map.entry(
                     "mentor.slack.events.SlackPersonErasureService.onOptOutResultErasure(mentor.slack.events.SlackPersonErasureService$OptOutResultErasure)",
                     new Escape(
-                            Set.of("accounts.privacy.spi.PersonDataCopyUnresolved"),
+                            Set.of(
+                                    "accounts.privacy.spi.PersonDataCopyUnresolved",
+                                    "platform.errors.InvalidInputException",
+                                    "work.spi.ItemCaptureException"),
                             "#5196: kept on purpose. A copy of feedback on the person's results has a provider"
                                     + " write or an answer that nothing settled yet. The erasure must not delete the"
-                                    + " feedback past it, and a later attempt finds the copy settled")),
+                                    + " feedback past it, and a later attempt finds the copy settled. The other two"
+                                    + " come from the read of an item's current version when the review of that item"
+                                    + " ends. This erasure ends only item reviews of threads, and ProductItemQuery"
+                                    + " reads no source for the version of a thread, but the walk cannot tell")),
             Map.entry(
                     "mentor.slack.interactivity.SlackInteractivityHandler.onOptOutConfirmation(mentor.slack.interactivity.SlackInteractivityHandler$OptOutConfirmation)",
                     new Escape(
@@ -166,8 +139,8 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     "mentor.conversation.turn.exception.ConversationRefusedException",
                                     "platform.errors.EntityNotFoundException",
                                     "platform.errors.JournalPendingException",
-                                    "connections.egress.OutboundEgressSuppressedException",
-                                    "connections.api.FeedbackDeliveryException"),
+                                    "delivery.egress.OutboundEgressSuppressedException",
+                                    "delivery.spi.FeedbackDeliveryException"),
                             "#5196: the privacy journal is not ready, or the confirmation cannot be sent; the"
                                     + " try-with-resources of the copy fence passes these on")));
 

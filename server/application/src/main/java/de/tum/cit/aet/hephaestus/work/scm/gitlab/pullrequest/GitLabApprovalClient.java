@@ -1,9 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebClients;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
@@ -16,9 +15,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Service;
-import org.springframework.web.reactive.function.client.WebClient;
 
 /** Reads native standing-row creation dates; the approvals route does not expose the originally approved commit. */
 @Service
@@ -27,28 +24,22 @@ public class GitLabApprovalClient {
     private static final Logger log = LoggerFactory.getLogger(GitLabApprovalClient.class);
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
 
-    private final GitLabTokenService tokenService;
-    private final WebClient webClient;
+    private final GitLabCalls gitlab;
 
-    public GitLabApprovalClient(GitLabTokenService tokenService, GitLabWebClients builder) {
-        this.tokenService = tokenService;
-        this.webClient = builder.builder().build();
+    public GitLabApprovalClient(GitLabCalls gitlab) {
+        this.gitlab = gitlab;
     }
 
     public @Nullable Snapshot read(Long scopeId, long projectId, int iid) {
         try {
-            return webClient
-                    .get()
-                    .uri(
-                            tokenService.resolveServerUrl(scopeId)
-                                    + "/api/v4/projects/{project}/merge_requests/{iid}/approvals",
+            return gitlab.ofWorkspace(scopeId)
+                    .read(
+                            REQUEST_TIMEOUT,
+                            Snapshot.class,
+                            "/projects/{project}/merge_requests/{iid}/approvals",
                             projectId,
                             iid)
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenService.getAccessToken(scopeId))
-                    .attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, scopeId)
-                    .retrieve()
-                    .bodyToMono(Snapshot.class)
-                    .block(REQUEST_TIMEOUT);
+                    .getBody();
         } catch (RuntimeException failure) {
             log.warn(
                     "Could not read native approval dates: projectId={}, iid={}, reason={}",

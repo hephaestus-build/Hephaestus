@@ -25,7 +25,7 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
 
     /**
      * Hold the slug that GitHub checked for this team until the grant commits. The stored organization is not
-     * compared: it keeps its earlier login after GitHub renames the organization.
+     * compared: it can have an earlier login after GitHub renames the organization.
      */
     @Lock(LockModeType.PESSIMISTIC_READ)
     Optional<Team> findByNativeIdAndProviderIdAndSlugIgnoreCase(long nativeId, long providerId, String slug);
@@ -63,18 +63,39 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
 
         if (slug != null && !slug.equals(team.getSlug())) {
             if (team.getOrganization() != null) {
-                // Release the old slug before assigning it. A unique constraint failure aborts the transaction. The
-                // constraint covers the stored organization, which can differ from the current login after a rename.
-                findByOrganizationAndSlugAndProviderId(team.getOrganization(), slug, providerId)
-                        .filter(previous -> previous.getNativeId() != nativeId)
-                        .ifPresent(previous -> {
-                            previous.setSlug("RENAMED_" + previous.getId());
-                            saveAndFlush(previous);
-                        });
+                // The constraint covers the stored organization, which can differ from the current login after a
+                // rename.
+                releaseSlug(nativeId, providerId, team.getOrganization(), slug);
             }
             team.setSlug(slug);
         }
         return team;
+    }
+
+    /** Stores the team below another organization path, in one change with its slug there. */
+    default void moveForWrite(Team team, long providerId, String organization, @Nullable String slug) {
+        if (slug != null) {
+            releaseSlug(team.getNativeId(), providerId, organization, slug);
+            team.setSlug(slug);
+        }
+        team.setOrganization(organization);
+    }
+
+    /** Stores each team below {@code from} below {@code to}. The team keeps its row and its slug. */
+    default void moveAllForWrite(String from, String to, long providerId) {
+        findAllByOrganizationIgnoreCaseAndProviderId(from, providerId).stream()
+                .filter(team -> !to.equals(team.getOrganization()))
+                .forEach(team -> moveForWrite(team, providerId, to, team.getSlug()));
+    }
+
+    /** Release a slug before another team takes it. A unique constraint failure aborts the transaction. */
+    default void releaseSlug(long nativeId, long providerId, String organization, String slug) {
+        findByOrganizationAndSlugAndProviderId(organization, slug, providerId)
+                .filter(previous -> previous.getNativeId() != nativeId)
+                .ifPresent(previous -> {
+                    previous.setSlug("RENAMED_" + previous.getId());
+                    saveAndFlush(previous);
+                });
     }
 
     /**

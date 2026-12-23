@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+  <changeSet id="1797981300000-1" author="hephaestus">
+    <comment>The history of a connection had two foreign keys to it. sfk_connection_audit_connection_workspace on the ID and the workspace stays and refuses each row that this one refuses. No row is read or changed.</comment>
+    <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE connection_audit DROP CONSTRAINT fk_connection_audit_connection</sql>
+    <rollback>
+      <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE connection_audit ADD CONSTRAINT fk_connection_audit_connection FOREIGN KEY (connection_id) REFERENCES connection (id)</sql>
+    </rollback>
+  </changeSet>
+</databaseChangeLog>

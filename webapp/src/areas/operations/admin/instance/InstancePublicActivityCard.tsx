@@ -55,6 +55,7 @@ export function InstancePublicActivityCard({
 					<QueryErrorAlert
 						error={state.error}
 						title="We could not load the public activity setting"
+						retrySubject="public activity setting"
 						onRetry={state.onRetry}
 						pending={state.pending}
 						retryRef={retryRef}
@@ -63,7 +64,11 @@ export function InstancePublicActivityCard({
 				{state.status === "ready" && (
 					<div className="flex flex-col gap-3">
 						{state.refreshFailure !== undefined && (
-							<QueryErrorAlert title="This setting may be out of date" {...state.refreshFailure} />
+							<QueryErrorAlert
+								title="This setting may be out of date"
+								retrySubject="public activity setting"
+								{...state.refreshFailure}
+							/>
 						)}
 						<Field orientation="horizontal">
 							<FieldContent>

@@ -4,44 +4,44 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries.ConnectionView;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SettingsRow;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLinkableConnections.LinkableConnection;
 import java.util.List;
-import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 
 class WorkspaceLinkableConnectionsAdapterTest extends BaseUnitTest {
 
     @Mock
-    private ConnectionQueries connections;
+    private ConnectionRepository connections;
 
     @Test
     void slackAndOutlineConnectionsAreLinkableAndSourceConnectionsAreNot() {
-        when(connections.findByWorkspaceId(1L))
+        when(connections.findSettingsRows(1L))
                 .thenReturn(List.of(
-                        new ConnectionView(
+                        new SettingsRow(
                                 7L,
                                 IntegrationKind.GITHUB,
-                                IntegrationState.ACTIVE,
-                                new ConnectionConfig.GitHubPatConfig("org", null, Set.of()),
+                                ConnectionState.ACTIVE,
+                                new GitHubPatConfig(null),
                                 "org",
                                 null),
-                        new ConnectionView(
+                        new SettingsRow(
                                 8L,
                                 IntegrationKind.SLACK,
-                                IntegrationState.UNINSTALLED,
-                                new ConnectionConfig.SlackConfig("T123", "Engineering", null, Set.of()),
+                                ConnectionState.DISCONNECTED,
+                                new SlackConfig("T123", "Engineering", null),
                                 "ignored",
                                 "Team chat"),
-                        new ConnectionView(
+                        new SettingsRow(
                                 9L,
                                 IntegrationKind.OUTLINE,
-                                IntegrationState.ACTIVE,
-                                new ConnectionConfig.OutlineConfig("https://docs.example.org", null, null, Set.of()),
+                                ConnectionState.ACTIVE,
+                                new OutlineConfig("https://docs.example.org", "team"),
                                 "team",
                                 null)));
 

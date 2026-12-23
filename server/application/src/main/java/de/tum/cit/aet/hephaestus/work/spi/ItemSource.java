@@ -39,6 +39,15 @@ public interface ItemSource {
     ItemSnapshot pin(ItemRef item, @Nullable ItemVersion requested);
 
     /**
+     * Whether the tool refuses this server's access to {@code item} now and can accept it again, with the work itself
+     * still stored and consented. {@link #pin} then fails with {@link ItemCaptureCode#SOURCE_NOT_READY}. A caller waits
+     * for the item, and spends no attempt on it and decides nothing about it.
+     */
+    default boolean refusedForNow(ItemRef item) {
+        return false;
+    }
+
+    /**
      * Pins the version that the occasion {@code eventId} recorded on {@code item}. A source that retained the occasion
      * returns its state and roles as recorded, after it checks current access; any other source pins as
      * {@link #pin} does. Only an event review uses this; requested reviews and scans pin the current work.

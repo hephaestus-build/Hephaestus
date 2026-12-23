@@ -1,0 +1,33 @@
+package de.tum.cit.aet.hephaestus.connections.provider.github.connection;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRequestType;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionSettingsType;
+import java.util.Set;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+@Configuration(proxyBeanMethods = false)
+class GitHubConnectConfiguration {
+
+    @Bean
+    ConnectableTool gitHubTool() {
+        return new ConnectableTool(IntegrationKind.GITHUB, true, Set.of("/webhooks/github"));
+    }
+
+    @Bean
+    ConnectionRequestType gitHubConnectionRequest() {
+        return new ConnectionRequestType(IntegrationKind.GITHUB, ConnectGitHubRequestDTO.class);
+    }
+
+    @Bean
+    static ConnectionSettingsType gitHubAppSettings() {
+        return new ConnectionSettingsType(IntegrationKind.GITHUB, "GITHUB_APP", GitHubAppConfig.class);
+    }
+
+    @Bean
+    static ConnectionSettingsType gitHubTokenSettings() {
+        return new ConnectionSettingsType(IntegrationKind.GITHUB, "GITHUB_PAT", GitHubPatConfig.class);
+    }
+}

@@ -6,16 +6,16 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.provider.FigmaApp;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderRepository;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.PinnedOAuthApp;
+import de.tum.cit.aet.hephaestus.platform.http.BlockedAddressException;
 import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.platform.security.SecurityHeaders;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.OfflineNetwork;
 import java.net.URI;
-import java.net.UnknownHostException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -51,26 +51,24 @@ class AuthSecurityConfigGuardedClientsTest extends BaseUnitTest {
     }
 
     private static AuthSecurityConfig config() {
-        return config(mock(PinnedOAuthApp.class));
+        return config(mock(FigmaApp.class));
     }
 
-    private static AuthSecurityConfig config(PinnedOAuthApp figma) {
+    private static AuthSecurityConfig config(FigmaApp figma) {
         return new AuthSecurityConfig(
                 mock(LoginProviderRepository.class),
                 RestClient.builder(),
                 new RestTemplateBuilder(),
                 WebClient.builder(),
-                new ScmServerEndpointPolicy(
-                        new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
+                new ScmServerEndpointPolicy(new MockEnvironment(), new ScmEgressProperties(List.of())),
                 new SecurityHeaders(URI.create("https://hephaestus.build")),
                 figma);
     }
 
     @Test
     void figmaUsesTheStableIdEvenWhenTheHandleIsAbsent() {
-        var figma = mock(PinnedOAuthApp.class);
-        when(figma.profile("test-token"))
-                .thenReturn(Optional.of(new PinnedOAuthApp.Profile("stable-id", "Figma account")));
+        var figma = mock(FigmaApp.class);
+        when(figma.profile("test-token")).thenReturn(Optional.of(new FigmaApp.Profile("stable-id", "Figma account")));
         var registration = ClientRegistration.withClientRegistration(registration())
                 .providerConfigurationMetadata(Map.of("hephaestus.pinned-provider", true))
                 .build();
@@ -110,7 +108,7 @@ class AuthSecurityConfigGuardedClientsTest extends BaseUnitTest {
         var token = new OAuth2AccessToken(OAuth2AccessToken.TokenType.BEARER, "token", Instant.now(), null);
 
         assertThatThrownBy(() -> config().oauthUserService().loadUser(new OAuth2UserRequest(registration(), token)))
-                .hasRootCauseInstanceOf(UnknownHostException.class)
+                .hasRootCauseInstanceOf(BlockedAddressException.class)
                 .rootCause()
                 .hasMessageContaining("(SSRF guard)");
     }
@@ -132,7 +130,7 @@ class AuthSecurityConfigGuardedClientsTest extends BaseUnitTest {
         assertThatThrownBy(() -> config().guardedTokenClient()
                         .getTokenResponse(new OAuth2AuthorizationCodeGrantRequest(
                                 registration, new OAuth2AuthorizationExchange(request, response))))
-                .hasRootCauseInstanceOf(UnknownHostException.class)
+                .hasRootCauseInstanceOf(BlockedAddressException.class)
                 .rootCause()
                 .hasMessageContaining("(SSRF guard)");
     }
@@ -148,10 +146,9 @@ class AuthSecurityConfigGuardedClientsTest extends BaseUnitTest {
                 RestClient.builder(),
                 new RestTemplateBuilder(),
                 WebClient.builder(),
-                new ScmServerEndpointPolicy(
-                        new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
+                new ScmServerEndpointPolicy(new MockEnvironment(), new ScmEgressProperties(List.of())),
                 new SecurityHeaders(URI.create("https://hephaestus.build")),
-                mock(PinnedOAuthApp.class));
+                mock(FigmaApp.class));
         var registration = ClientRegistration.withClientRegistration(registration())
                 .registrationId("github")
                 .userInfoUri("https://api.github.com/user")
@@ -159,7 +156,7 @@ class AuthSecurityConfigGuardedClientsTest extends BaseUnitTest {
         var token = new OAuth2AccessToken(OAuth2AccessToken.TokenType.BEARER, "token", Instant.now(), null);
 
         assertThatThrownBy(() -> config.oauthUserService().loadUser(new OAuth2UserRequest(registration, token)))
-                .hasRootCauseInstanceOf(UnknownHostException.class)
+                .hasRootCauseInstanceOf(BlockedAddressException.class)
                 .rootCause()
                 .hasMessageContaining("(SSRF guard)");
     }
@@ -176,17 +173,16 @@ class AuthSecurityConfigGuardedClientsTest extends BaseUnitTest {
                 RestClient.builder(),
                 new RestTemplateBuilder(),
                 WebClient.builder(),
-                new ScmServerEndpointPolicy(
-                        new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
+                new ScmServerEndpointPolicy(new MockEnvironment(), new ScmEgressProperties(List.of())),
                 new SecurityHeaders(URI.create("https://hephaestus.build")),
-                mock(PinnedOAuthApp.class));
+                mock(FigmaApp.class));
         var registration = ClientRegistration.withClientRegistration(registration())
                 .userInfoUri("https://api.github.com.signin-rebound.corp.example/user")
                 .build();
         var token = new OAuth2AccessToken(OAuth2AccessToken.TokenType.BEARER, "token", Instant.now(), null);
 
         assertThatThrownBy(() -> config.oauthUserService().loadUser(new OAuth2UserRequest(registration, token)))
-                .hasRootCauseInstanceOf(UnknownHostException.class)
+                .hasRootCauseInstanceOf(BlockedAddressException.class)
                 .rootCause()
                 .hasMessageContaining("(SSRF guard)");
     }

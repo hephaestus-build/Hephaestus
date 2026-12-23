@@ -1,10 +1,11 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
@@ -17,7 +18,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import org.springframework.jdbc.core.ConnectionCallback;
@@ -63,13 +63,18 @@ public final class WorkspaceTestFixtures {
             WorkspaceBuilder builder,
             long installationId) {
         Workspace saved = workspaceRepository.save(builder.build());
-        ConnectionConfig.GitHubAppConfig cfg = new ConnectionConfig.GitHubAppConfig(
-                installationId, saved.getAccountLogin(), /* serverUrl */ null, Set.of());
-        Connection connection = new Connection(saved, IntegrationKind.GITHUB, Long.toString(installationId), cfg);
-        connection.setDisplayName(saved.getAccountLogin());
-        ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
-        connectionRepository.save(connection);
+        connectGitHubApp(connectionRepository, saved, installationId);
         return saved;
+    }
+
+    /** Gives {@code workspace} an active connection to the GitHub App installation {@code installationId}. */
+    public static void connectGitHubApp(
+            ConnectionRepository connectionRepository, Workspace workspace, long installationId) {
+        GitHubAppConfig cfg = new GitHubAppConfig(installationId, /* serverUrl */ null);
+        Connection connection = new Connection(workspace.getId(), IntegrationKind.GITHUB, cfg);
+        connection.setDisplayName(workspace.getAccountLogin());
+        ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
+        connectionRepository.save(connection);
     }
 
     /**
@@ -89,10 +94,11 @@ public final class WorkspaceTestFixtures {
 
     /** Gives {@code workspace} an active GitLab connection to {@code serverUrl}. */
     public static void connectGitLab(ConnectionRepository connectionRepository, Workspace workspace, String serverUrl) {
-        ConnectionConfig.GitLabConfig cfg = new ConnectionConfig.GitLabConfig(serverUrl, 42L, null, Set.of(), null);
-        Connection connection = new Connection(workspace, IntegrationKind.GITLAB, serverUrl, cfg);
+        GitLabConfig cfg = new GitLabConfig(serverUrl, 42L, null);
+        Connection connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, cfg);
+
         connection.setDisplayName(workspace.getAccountLogin());
-        ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
+        ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
         connectionRepository.save(connection);
     }
 
@@ -112,7 +118,7 @@ public final class WorkspaceTestFixtures {
                 JOIN repository r ON r.name_with_owner = m.name_with_owner AND r.native_id = m.native_id
                 JOIN identity_provider p ON p.id = r.provider_id
                 JOIN membership reader ON reader.workspace_id = m.workspace_id AND reader.left_at IS NULL
-                JOIN identity i ON i.account_id = reader.account_id AND i.team_key = '' AND i.disabled_at IS NULL
+                JOIN identity i ON i.account_id = reader.account_id AND i.provider_team_id = '' AND i.disabled_at IS NULL
                     AND i.provider_id = r.provider_id
                 JOIN "user" u ON u.provider_id = i.provider_id AND CAST(u.native_id AS text) = i.provider_user_key
                 WHERE m.workspace_id = ? AND NOT (r.id = ANY (CAST(? AS bigint[])))

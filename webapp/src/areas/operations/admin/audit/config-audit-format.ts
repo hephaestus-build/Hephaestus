@@ -19,7 +19,7 @@ const RENAMED_ENTITY_TYPE_LABELS = {
 } satisfies Partial<Record<EntityType, string>>;
 
 export const ENTITY_TYPE_LABELS: Record<EntityType, string> = {
-	PROVIDER_RESOURCE_RELEASE: "Provider removal release",
+	PROVIDER_RESOURCE_RELEASE: "Provider resource cleanup release",
 	PRACTICE_REVIEW_SETTINGS: "Review settings",
 	MODEL_ASSIGNMENT: "Model assignment",
 	WORKSPACE_ROLE: "Workspace role",
@@ -29,6 +29,8 @@ export const ENTITY_TYPE_LABELS: Record<EntityType, string> = {
 	TEAM_WORK_RETENTION: "Team work end",
 	TEAM_PROJECT_WORK_END: "Team project work end",
 	WORKSPACE_SUPPORT_RESOURCES: "Support resources",
+	PROJECT_SELECTION: "Followed GitLab projects",
+	STOPPED_PROJECT_WORK: "Work of a stopped GitLab project",
 	WORKSPACE_STATUS: "Workspace status",
 	WORKSPACE_TOKEN: "Access token",
 	WORKSPACE_VISIBILITY: "Visibility",

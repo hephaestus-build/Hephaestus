@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.scm.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ProviderLogin;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ProviderPersonLookup;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -32,5 +34,10 @@ public class ScmPersonMirrorLookup implements ProviderPersonLookup {
         }
         return users.findByNativeIdAndProviderId(nativeId, identity.providerId()).map(user -> user.getId()).stream()
                 .toList();
+    }
+
+    @Override
+    public List<ProviderLogin> logins(Collection<Long> mirrorIds) {
+        return mirrorIds.isEmpty() ? List.of() : users.findProviderLogins(mirrorIds);
     }
 }

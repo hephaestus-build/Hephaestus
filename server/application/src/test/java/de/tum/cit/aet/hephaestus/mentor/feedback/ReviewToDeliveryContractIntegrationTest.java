@@ -49,13 +49,13 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.PostedText;
@@ -1321,7 +1321,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 assertThat(before).as("before the erasure").isTrue();
 
                 jdbc.update(
-                        "INSERT INTO identity_restriction(id, provider_id, provider_user_key, team_key, kind)"
+                        "INSERT INTO identity_restriction(id, provider_id, provider_user_key, provider_team_id, kind)"
                                 + " VALUES (gen_random_uuid(), ?, ?, '', 'ERASED')",
                         provider.getId(),
                         reviewer.subject());
@@ -6693,13 +6693,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         identities.saveAndFlush(identity);
         long installation = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
         // A token connection: the provider reads its stored token instead of minting one from GitHub.
-        var connection = new Connection(
-                workspace,
-                IntegrationKind.GITHUB,
-                null,
-                new ConnectionConfig.GitHubPatConfig("delivery-contract", null, Set.of()));
+        var connection = new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubPatConfig(null));
         connection.setCredentials(new BearerToken("contract-token-" + installation, null), credentials);
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
         var now = Instant.now();
         var repository = new Repository();

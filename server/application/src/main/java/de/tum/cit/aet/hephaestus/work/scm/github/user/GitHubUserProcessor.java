@@ -1,21 +1,19 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.user;
 
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.dto.GitHubUserDTO;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import java.time.Duration;
 import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.core.retry.RetryPolicy;
 import org.springframework.core.retry.RetryTemplate;
 import org.springframework.dao.CannotAcquireLockException;
-import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -25,19 +23,11 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class GitHubUserProcessor {
     private static final Logger log = LoggerFactory.getLogger(GitHubUserProcessor.class);
-    private static final RetryPolicy CONFLICTS = RetryPolicy.builder()
-            .includes(PessimisticLockingFailureException.class)
-            .maxRetries(3)
-            .delay(Duration.ofMillis(100))
-            .jitter(Duration.ofMillis(50))
-            .multiplier(2)
-            .maxDelay(Duration.ofSeconds(1))
-            .build();
 
     private final UserRepository userRepository;
     private final ErasedScmPeople erased;
     private final TransactionTemplate requiresNewTransaction;
-    private final RetryTemplate retries = new RetryTemplate(CONFLICTS);
+    private final RetryTemplate retries = new RetryTemplate(SourceWrites.CONTENTION);
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -124,6 +114,11 @@ public class GitHubUserProcessor {
      */
     public boolean erased(long providerId, @Nullable Long nativeId) {
         return nativeId != null && erased.erased(providerId, nativeId);
+    }
+
+    /** The stored person of {@code dto}, for a removal: it must not store someone only to remove them. */
+    public Optional<User> stored(GitHubUserDTO dto, long providerId) {
+        return userRepository.findByNativeIdAndProviderId(Objects.requireNonNull(dto.getDatabaseId()), providerId);
     }
 
     public @Nullable User ensureExists(GitHubUserDTO dto, Long providerId) {

@@ -4,17 +4,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.egress.RestoreBarrierQuery;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrier;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreChecks;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackHephaestusUiLinks;
@@ -63,7 +64,7 @@ class MentorSlackEffectRestoreIntegrationTest extends BaseIntegrationTest {
     private AgentActions actions;
 
     @Autowired
-    private RestoreBarrierQuery barrier;
+    private RestoreBarrier barrier;
 
     @Autowired
     private ModelLinkHosts linkHosts;
@@ -197,7 +198,7 @@ class MentorSlackEffectRestoreIntegrationTest extends BaseIntegrationTest {
 
     private MentorSlackEffectAdapter adapter() {
         SlackMessageService slack = mock();
-        when(slack.bind(ROUTE)).thenReturn(Optional.of(bound));
+        when(slack.bind(eq(ROUTE), any())).thenReturn(Optional.of(bound));
         return new MentorSlackEffectAdapter(
                 provider(slack),
                 provider(mock(SlackHephaestusUiLinks.class)),

@@ -7,7 +7,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebClients;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabWebClients;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -22,16 +23,15 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullReq
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabItemIdentity;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.metrics.GitLabMetrics;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceLinkService;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.time.Clock;
@@ -218,11 +218,11 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     /**
-     * A cancel at a page boundary leaves parents unread: the pass is not complete, nothing is deleted, and the cancel
+     * A cancel before the first parent leaves parents unread: the pass is not complete, nothing is deleted, and the cancel
      * that stopped it is reported once.
      */
     @Test
-    void shouldReportAnIncompletePassAndOneCancelWhenCancelledAtAPageBoundary() {
+    void shouldReportAnIncompletePassAndOneCancelWhenCancelledBeforeTheFirstParent() {
         var note = comment(issue, 5250);
         AtomicInteger calls = new AtomicInteger();
         var service = service(request -> {
@@ -423,7 +423,9 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
 
         var result = service.reconcileParent(workspaceId, repository, stored.parent(), null);
 
-        assertThat(parentReads).hasValue(2);
+        // The first read of the parent answers. The client makes three attempts for the last one, because GitLab has an
+        // outage.
+        assertThat(parentReads).hasValue(1 + 3);
         assertThat(result).isEqualTo(new GitLabNoteReconciliationService.Outcome(0, true, 1));
         assertUntouched(stored);
     }
@@ -590,19 +592,17 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     private GitLabNoteReconciliationService service(String serverUrl, GitLabWebClients clients) {
-        var tokens = mock(GitLabTokenService.class);
-        when(tokens.getAccessToken(workspaceId)).thenReturn("stored-token");
-        when(tokens.resolveServerUrl(workspaceId)).thenReturn(serverUrl);
-        var links = mock(GitLabWorkspaceLinkService.class);
+        var gitlab =
+                GitLabCallsFixture.over(GitLabCallsFixture.connected(workspaceId, serverUrl, "stored-token"), clients);
+        var links = mock(GitLabOrganizationLinkService.class);
         when(links.mayWriteRepository(workspaceId, repository)).thenReturn(true);
-        var properties =
-                new GitLabProperties("https://gitlab.com", Duration.ofSeconds(5), Duration.ofSeconds(5), Duration.ZERO);
+        var properties = new GitLabSyncProperties(Duration.ofSeconds(5), Duration.ofSeconds(5), Duration.ZERO);
         return new GitLabNoteReconciliationService(
                 issues,
                 comments,
                 diffComments,
                 threads,
-                new GitLabNoteClient(tokens, properties, clients, new GitLabItemIdentity(meters)),
+                new GitLabNoteClient(gitlab, properties, new GitLabItemIdentity(meters)),
                 transactions,
                 links,
                 events,

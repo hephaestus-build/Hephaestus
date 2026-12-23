@@ -41,9 +41,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.dto.GitLabWebhookProject
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.dto.GitLabWebhookUser;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issue.dto.GitLabIssueEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -99,9 +97,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        GitLabProperties properties = new GitLabProperties(
-                "https://gitlab.lrz.de", Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ofMillis(200));
-
         processor = new GitLabIssueProcessor(
                 gitLabUserService,
                 issueRepository,
@@ -110,7 +105,6 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                 issueTypeRepository,
                 userRepository,
                 labelRepository,
-                properties,
                 eventPublisher,
                 new GitLabItemIdentity(new SimpleMeterRegistry()));
 

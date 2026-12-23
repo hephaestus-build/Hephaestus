@@ -2,18 +2,23 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccountRefusedException;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.practices.PracticeService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.scm.github.installation.adoption.GitHubInstallationAccountKind;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.exception.InvalidWorkspaceSlugException;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolationException;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -33,25 +38,28 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private WorkspaceRepository workspaceRepository;
 
     @Autowired
-    private ConnectionService connectionService;
+    private SourceConnections sources;
 
     @Autowired
     private OrganizationService organizationService;
 
     @Autowired
+    private PracticeService practiceService;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     @ParameterizedTest
-    @EnumSource(GitHubInstallationAccountKind.class)
-    void shouldKeepInstallationsSeparateWhenTheProviderAccountIdentityIsUnproven(GitHubInstallationAccountKind kind) {
+    @EnumSource(WorkspaceSetup.AccountType.class)
+    void shouldKeepInstallationsSeparateWhenTheProviderAccountIdentityIsUnproven(WorkspaceSetup.AccountType kind) {
         User formerAccount = persistUser("reused-personal-account");
         Workspace existing = createWorkspace(
                 "reused-personal-account",
                 "Existing",
                 "reused-personal-account",
-                kind == GitHubInstallationAccountKind.USER ? AccountType.USER : AccountType.ORG,
+                kind == WorkspaceSetup.AccountType.USER ? AccountType.USER : AccountType.ORG,
                 formerAccount);
-        if (kind == GitHubInstallationAccountKind.ORGANIZATION) {
+        if (kind == WorkspaceSetup.AccountType.ORGANIZATION) {
             existing.setOrganizationId(organizationService
                     .upsertIdentity(
                             998880L,
@@ -61,21 +69,17 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
             workspaceRepository.saveAndFlush(existing);
         }
 
-        Workspace incoming = installationProvisioning.createOrUpdateFromInstallation(
-                998881L, 998882L, "reused-personal-account", kind, null, RepositorySelection.ALL);
+        Workspace incoming = installationReported(998881L, 998882L, "reused-personal-account", kind, null);
 
-        assertNotNull(incoming);
         assertThat(incoming.getId()).isNotEqualTo(existing.getId());
         assertThat(incoming.getWorkspaceSlug()).isNotEqualTo(existing.getWorkspaceSlug());
-        assertThat(connectionService.findActiveGitHubAppConfig(existing.getId()))
+        assertThat(sources.findActive(existing.getId()).map(SourceConnection::installationId))
                 .isEmpty();
         assertThat(workspaceMembershipRepository.findByWorkspace_IdAndId_AccountId(
                         incoming.getId(), accountId(formerAccount)))
                 .isEmpty();
 
-        Workspace renamed = installationProvisioning.createOrUpdateFromInstallation(
-                998881L, 998882L, "renamed-installed-account", kind, null, RepositorySelection.ALL);
-        assertNotNull(renamed);
+        Workspace renamed = installationReported(998881L, 998882L, "renamed-installed-account", kind, null);
         assertThat(renamed.getId()).isEqualTo(incoming.getId());
     }
 
@@ -84,15 +88,9 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         User formerLoginOwner = persistUser("reassigned-installation");
         long installedAccountId = 998877L;
 
-        Workspace workspace = installationProvisioning.createOrUpdateFromInstallation(
-                998878L,
-                installedAccountId,
-                "reassigned-installation",
-                GitHubInstallationAccountKind.USER,
-                null,
-                RepositorySelection.ALL);
+        Workspace workspace = installationReported(
+                998878L, installedAccountId, "reassigned-installation", WorkspaceSetup.AccountType.USER, null);
 
-        assertNotNull(workspace);
         var installedActor = userRepository
                 .findByNativeIdAndProviderId(
                         installedAccountId,
@@ -119,15 +117,13 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         String installedLogin = "installed-" + UUID.randomUUID();
         User loginHolder = persistUser(installedLogin);
 
-        Workspace workspace = installationProvisioning.createOrUpdateFromInstallation(
+        Workspace workspace = installationReported(
                 998893L,
                 erasedOwner.getNativeId(),
                 installedLogin,
-                GitHubInstallationAccountKind.USER,
-                "https://avatars.example.com/erased",
-                RepositorySelection.ALL);
+                WorkspaceSetup.AccountType.USER,
+                "https://avatars.example.com/erased");
 
-        assertNotNull(workspace);
         assertThat(workspaceMembershipRepository.findByWorkspace_Id(workspace.getId()))
                 .as("no human owner")
                 .noneMatch(member -> member.getRole() == Membership.WorkspaceRole.OWNER);
@@ -152,7 +148,8 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void createWorkspaceAssignsOwnerMembership() {
         User owner = persistUser("OwnerLogin");
 
-        Workspace workspace = createWorkspace("acme-org", "Acme Org", "acme", AccountType.ORG, owner);
+        Workspace workspace =
+                workspaceService.createWorkspace("acme-org", "Acme Org", "acme", AccountType.ORG, owner.getId());
 
         assertThat(workspace.getWorkspaceSlug()).isEqualTo("acme-org");
         assertThat(workspace.getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
@@ -206,24 +203,58 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // "PAT_ORG without token" shape the migration replaces. The lifecycle listener
         // should promote it cleanly to a GitHub App Connection.
 
-        Workspace promoted = installationProvisioning.createOrUpdateFromInstallation(
-                95711017L,
-                95711018L,
-                "ls1intum",
-                GitHubInstallationAccountKind.ORGANIZATION,
-                null,
-                RepositorySelection.ALL);
+        Workspace promoted =
+                installationReported(95711017L, 95711018L, "ls1intum", WorkspaceSetup.AccountType.ORGANIZATION, null);
 
         // provider mode + installation id live on the Connection
         // registry now, not on Workspace.
-        assertNotNull(promoted);
         assertThat(promoted.getId()).isEqualTo(workspace.getId());
-        assertThat(connectionService.findActiveProviderKind(promoted.getId())).hasValue(IntegrationKind.GITHUB);
-        assertThat(connectionService.findActiveGitHubAppConfig(promoted.getId()))
-                .hasValueSatisfying(cfg -> assertThat(cfg.installationId()).isEqualTo(95711017L));
-        assertThat(connectionService.findActiveBearerToken(promoted.getId(), IntegrationKind.GITHUB))
+        assertThat(sources.findActive(promoted.getId(), IntegrationKind.GITHUB).map(SourceConnection::installationId))
+                .contains(95711017L);
+        assertThat(sources.hasToken(promoted.getId(), IntegrationKind.GITHUB))
                 .as("App-mode Connections do not store a bearer credential blob")
+                .isFalse();
+        assertThat(promoted.getPracticeCatalogInstalledAt())
+                .as("a workspace that exists already keeps the practices it has")
+                .isNull();
+    }
+
+    @Test
+    void shouldCreateAnInstallationsWorkspaceWithThePracticesOnceAndOnTheNextTryAfterAFailedCopy() {
+        ensureGitHubProvider();
+        long installation = 998894L;
+        long organization = 998895L;
+        String login = "installed-practices";
+        Supplier<Workspace> event = () ->
+                installationReported(installation, organization, login, WorkspaceSetup.AccountType.ORGANIZATION, null);
+
+        databaseTestUtils.withFailingCatalogCopy(
+                () -> assertThatThrownBy(event::get).isInstanceOf(InvalidInputException.class));
+        assertThat(workspaceRepository.findAllByAccountLoginIgnoreCase(login))
+                .as("nothing is left of the first try")
                 .isEmpty();
+
+        Workspace created = event.get();
+        assertThat(created.getWorkspaceSlug()).isEqualTo(login);
+        assertThat(practices(created)).isNotEmpty();
+
+        // An admin removes a practice of the catalog. A later event of the installation does not bring it back.
+        List<String> before = practices(created);
+        practiceService.deletePractice(WorkspaceContext.fromWorkspace(created, null, null), before.getFirst());
+        assertThat(event.get().getId()).isEqualTo(created.getId());
+        assertThat(practices(created)).isEqualTo(before.subList(1, before.size()));
+        assertThat(workspaceRepository.findAllByAccountLoginIgnoreCase(login)).hasSize(1);
+    }
+
+    private List<String> practices(Workspace workspace) {
+        return jdbc
+                .queryForList(
+                        "SELECT slug FROM practice WHERE workspace_id = ? ORDER BY slug",
+                        String.class,
+                        workspace.getId())
+                .stream()
+                .map(Objects::requireNonNull)
+                .toList();
     }
 
     /** An optional caller catches a refused identity and still commits its own work (#6185). */

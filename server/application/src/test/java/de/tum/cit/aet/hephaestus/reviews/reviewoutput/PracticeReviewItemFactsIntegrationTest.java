@@ -6,10 +6,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -28,7 +30,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import java.time.Instant;
 import java.util.Objects;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -136,10 +137,11 @@ class PracticeReviewItemFactsIntegrationTest extends BaseIntegrationTest {
                 .findByTypeAndServerUrl(type, origin)
                 .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(type, origin)));
         ConnectionConfig config = type == IdentityProviderType.GITHUB
-                ? new ConnectionConfig.GitHubAppConfig(123L, "pilot", null, Set.of())
-                : new ConnectionConfig.GitLabConfig(origin, 42L, null, Set.of(), null);
-        var connection = new Connection(scenario.workspace(), provider.kind(), "pilot", config);
-        ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
+                ? new GitHubAppConfig(123L, null)
+                : new GitLabConfig(origin, 42L, null);
+        var connection = new Connection(scenario.workspace().getId(), provider.kind(), config);
+
+        ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
         var repository = new Repository();
         repository.setProviderId(Objects.requireNonNull(provider.getId()));

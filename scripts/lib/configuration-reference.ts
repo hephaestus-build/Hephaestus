@@ -9,6 +9,7 @@ import {
 	renderDeployTopology,
 } from "./deploy-topology.ts";
 import { isRecord, parseJson } from "./json.ts";
+import { renamedVariables } from "./renamed-settings.ts";
 
 export const REPO_ROOT = path.resolve(import.meta.dirname, "../..");
 export const REFERENCE_PAGE = "docs/admin/configuration-reference.mdx";
@@ -536,9 +537,16 @@ export async function readSources(root = REPO_ROOT): Promise<Sources> {
 			async (file) => [file, await readFile(path.join(root, file), "utf8")] as const,
 		),
 	);
+	// The chart still hands over a Secret key with an old name, only so that the server refuses it. It sets nothing.
+	const pairs = await renamedVariables();
+	const oldNames = new Set(pairs.map(([before]) => before));
+	const containers = readDeployContainers(renderDeployTopology(root)).map((container) => ({
+		...container,
+		environment: new Map([...container.environment].filter(([name]) => !oldNames.has(name))),
+	}));
 	return {
 		bindings: readSpringBindings(files),
-		containers: readDeployContainers(renderDeployTopology(root)),
+		containers,
 		values: chartRows(
 			parseJson(await readFile(path.join(root, CHART, "values.schema.json"), "utf8")),
 			parse(await readFile(path.join(root, CHART, "values.yaml"), "utf8")),

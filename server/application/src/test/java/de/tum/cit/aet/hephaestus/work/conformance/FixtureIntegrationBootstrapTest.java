@@ -9,10 +9,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationMessageHandlerRegistry;
-import de.tum.cit.aet.hephaestus.connections.webhook.IntegrationKindRouting;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeGuidance;
 import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
@@ -37,6 +35,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -115,21 +114,17 @@ class FixtureIntegrationBootstrapTest extends BaseUnitTest {
     private IntegrationFrameworkBootstrap bootstrap() {
         return new IntegrationFrameworkBootstrap(
                 new IntegrationManifestRegistry(List.of(FixtureIntegration.manifest())),
+                List.of(new ConnectableTool(FixtureIntegration.KIND, true)),
                 List.of(FixtureIntegration.summaryWriter()),
-                List.of(),
-                List.of(),
-                List.of(),
-                List.of(FixtureIntegration.credentialProvider()),
-                validator(),
-                new IntegrationKindRouting());
+                validator());
     }
 
     private static ReviewContractValidator validator() {
         return new ReviewContractValidator(
                 new ItemDescriptorRegistry(List.of(FixtureIntegration.descriptor())),
-                new IntegrationMessageHandlerRegistry(List.of(
+                List.of(
                         FixtureIntegration.handler(FixtureIntegration.ASSEMBLY_EVENT),
-                        FixtureIntegration.handler(FixtureIntegration.SHIPMENT_EVENT))));
+                        FixtureIntegration.handler(FixtureIntegration.SHIPMENT_EVENT)));
     }
 
     private static DeclaredItemEventCoverage coverage(boolean connected) {
@@ -137,19 +132,17 @@ class FixtureIntegrationBootstrapTest extends BaseUnitTest {
         // Lenient: half these tests only ask the compiled question, which never consults a
         // connection.
         lenient()
-                .when(connections.hasConnectionInState(
-                        anyLong(), eq(FixtureIntegration.KIND), eq(IntegrationState.ACTIVE)))
-                .thenReturn(connected);
+                .when(connections.findActive(anyLong(), eq(FixtureIntegration.KIND)))
+                .thenReturn(connected ? Optional.of(mock(ConnectionQueries.ConnectionView.class)) : Optional.empty());
         return new DeclaredItemEventCoverage(
                 new IntegrationManifestRegistry(List.of(FixtureIntegration.manifest())), connections);
     }
 
     private static DeclaredItemEventCoverage splitCoverage() {
         ConnectionQueries connections = mock(ConnectionQueries.class);
-        when(connections.hasConnectionInState(WORKSPACE_ID, FixtureIntegration.KIND, IntegrationState.ACTIVE))
-                .thenReturn(true);
-        when(connections.hasConnectionInState(WORKSPACE_ID, UNCONNECTED_KIND, IntegrationState.ACTIVE))
-                .thenReturn(false);
+        when(connections.findActive(WORKSPACE_ID, FixtureIntegration.KIND))
+                .thenReturn(Optional.of(mock(ConnectionQueries.ConnectionView.class)));
+        when(connections.findActive(WORKSPACE_ID, UNCONNECTED_KIND)).thenReturn(Optional.empty());
         return new DeclaredItemEventCoverage(
                 new IntegrationManifestRegistry(List.of(
                         FixtureIntegration.manifest(

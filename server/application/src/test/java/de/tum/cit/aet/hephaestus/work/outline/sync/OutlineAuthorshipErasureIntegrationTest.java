@@ -9,12 +9,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.outline.adapter.IntegrationOutlinePersonDataCatalog;
@@ -28,7 +29,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -96,12 +96,9 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
     void setUp() {
         workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(
                 "outline-erased-" + UUID.randomUUID().toString().substring(0, 8)));
-        var outline = new Connection(
-                workspace,
-                IntegrationKind.OUTLINE,
-                TEAM,
-                new ConnectionConfig.OutlineConfig(SERVER, null, null, Set.of()));
-        ConnectionFixtures.reachState(outline, IntegrationState.ACTIVE);
+        var outline = new Connection(workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig(SERVER, TEAM));
+
+        ConnectionFixtures.reachState(outline, ConnectionState.ACTIVE);
         connection = connections.saveAndFlush(outline);
         var collection = new OutlineCollection();
         collection.setWorkspaceId(workspace.getId());
@@ -174,6 +171,36 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
+     * #5834: a disabled identity is no restriction, so the document keeps its author, and the write neither fails nor
+     * enables the identity again. The next document of the pass is written too.
+     */
+    @Test
+    void shouldWriteTheDocumentOfADisabledAuthorAndTheNextOne() {
+        String disabled = other();
+        export(disabled, "Ada", null, null, List.of());
+        assertThat(jdbc.update(
+                        "UPDATE identity SET disabled_at = now() WHERE provider_id = ? AND provider_user_key = ?",
+                        providerId,
+                        disabled))
+                .isOne();
+
+        OutlineDocument row = export(disabled, "Ada", disabled, "Ada", List.of(disabled));
+        String next = other();
+        OutlineDocument following = export(next, "Grace", null, null, List.of());
+
+        assertTeamWords(row);
+        assertThat(row.getCreatedBySubject()).isEqualTo(disabled);
+        assertTeamWords(following);
+        assertThat(following.getCreatedBySubject()).isEqualTo(next);
+        assertThat(jdbc.queryForObject(
+                        "SELECT disabled_at IS NOT NULL FROM identity WHERE provider_id = ? AND provider_user_key = ?",
+                        Boolean.class,
+                        providerId,
+                        disabled))
+                .isTrue();
+    }
+
+    /**
      * A6: an export while the person's erasure holds the write fence waits for it, then writes no field of the person.
      * Without the fence, it would write the person before the restriction exists.
      */
@@ -219,14 +246,19 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
         var erasedOnce = new AtomicBoolean();
         Instant archivedAt = Instant.now();
 
-        mirror.updateDocument(outlineAccess.require(workspace.getId()).grant(), written.getDocumentId(), null, doc -> {
-            if (erasedOnce.compareAndSet(false, true)) {
-                // Another transaction erases the row after this one read it.
-                CompletableFuture.runAsync(() -> store.erase(store.select(person), person))
-                        .join();
-            }
-            doc.setArchivedAt(archivedAt);
-        });
+        mirror.updateDocument(
+                outlineAccess.require(workspace.getId()),
+                written.getDocumentId(),
+                null,
+                doc -> {
+                    if (erasedOnce.compareAndSet(false, true)) {
+                        // Another transaction erases the row after this one read it.
+                        CompletableFuture.runAsync(() -> store.erase(store.select(person), person))
+                                .join();
+                    }
+                    doc.setArchivedAt(archivedAt);
+                },
+                EventAttempt.none());
 
         OutlineDocument row = documents
                 .findByWorkspaceIdAndConnectionIdAndDocumentId(
@@ -240,7 +272,7 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
 
     private void restrict(String subject) {
         jdbc.update(
-                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind) VALUES (?,?,?,?,'ERASED')",
+                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind) VALUES (?,?,?,?,'ERASED')",
                 UUID.randomUUID(),
                 providerId,
                 subject,
@@ -277,18 +309,23 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
             @Nullable String editorName,
             List<String> collaborators) {
         String documentId = UUID.randomUUID().toString();
-        mirror.upsertDocument(outlineAccess.require(workspace.getId()).grant(), documentId, Instant.now(), doc -> {
-            doc.setCollectionId(COLLECTION);
-            doc.setTitle("Release guide");
-            doc.setSlug("release-guide");
-            doc.setBodyMarkdown("Tag the release, then publish it.");
-            doc.setContentHash("hash");
-            doc.setCreatedBySubject(creator);
-            doc.setCreatedByName(creatorName);
-            doc.setUpdatedBySubject(editor);
-            doc.setUpdatedByName(editorName);
-            doc.setCollaboratorSubjects(collaborators.isEmpty() ? null : collaborators);
-        });
+        mirror.upsertDocument(
+                outlineAccess.require(workspace.getId()),
+                documentId,
+                Instant.now(),
+                doc -> {
+                    doc.setCollectionId(COLLECTION);
+                    doc.setTitle("Release guide");
+                    doc.setSlug("release-guide");
+                    doc.setBodyMarkdown("Tag the release, then publish it.");
+                    doc.setContentHash("hash");
+                    doc.setCreatedBySubject(creator);
+                    doc.setCreatedByName(creatorName);
+                    doc.setUpdatedBySubject(editor);
+                    doc.setUpdatedByName(editorName);
+                    doc.setCollaboratorSubjects(collaborators.isEmpty() ? null : collaborators);
+                },
+                EventAttempt.none());
         return documents
                 .findByWorkspaceIdAndConnectionIdAndDocumentId(workspace.getId(), connection.getId(), documentId)
                 .orElseThrow();

@@ -46,9 +46,11 @@ export const FEEDBACK_SEND_ACTION_LABELS: Record<FeedbackSendAction, string> = {
 
 /**
  * Where removing withdrawn feedback from the work stands, read from the copies' receipts and not from
- * the send alone: a finished send can leave a copy on the work. `retryable` means a posted copy waits
- * on a removal the provider did not acknowledge. `needsAttention` means a copy may still be on the
- * work and a retry cannot remove it: the provider cannot correct it, or its write was never confirmed.
+ * the send alone: a finished send can leave a copy on the work, and the outbox deletes an ended send.
+ * `retryable` means that another try can remove a copy: the provider did not acknowledge its removal
+ * or its restore, or another account than the current one wrote it. `needsAttention` means a copy may
+ * still be on the work and a retry cannot remove it: the provider cannot correct it, or its write was
+ * never confirmed.
  * Undefined when nothing on the work is being withdrawn.
  */
 export type WithdrawalCorrection = "pending" | "retryable" | "needsAttention" | "complete";
@@ -65,13 +67,20 @@ export function withdrawalCorrection(
 	if (copiesStillOnWork(feedback.copies).length === 0) {
 		return "complete";
 	}
-	return feedback.sends.some((send) => send.action === "RETRACT") &&
-		feedback.copies.some(
-			(copy) =>
-				copy.state === "POSTED" && hasText(copy.externalRef) && copy.readback === "TRANSIENT",
-		)
+	return feedback.copies.some(
+		(copy) =>
+			hasText(copy.externalRef) &&
+			(restoreUnconfirmed(copy) ||
+				(copy.state === "POSTED" &&
+					(copy.readback === "TRANSIENT" || writtenByAnotherAccount(copy)))),
+	)
 		? "retryable"
 		: "needsAttention";
+}
+
+/** Whether the last change of a copy stopped because the current account did not write it. */
+export function writtenByAnotherAccount(copy: Pick<FeedbackCopy, "stopReason">): boolean {
+	return copy.stopReason === "WRITTEN_BY_ANOTHER_ACCOUNT";
 }
 
 /**
@@ -110,12 +119,21 @@ export function deliveryCheck(
 	return send.action === "POST" || send.action === "EDIT" ? "checking" : undefined;
 }
 
-/** Copies that are, or may be, on the work: posted, or written without a receipt proving them absent. */
+/** Whether a restore of a retracted copy lost its answer, so its words may be back on the work. */
+export function restoreUnconfirmed(copy: Pick<FeedbackCopy, "state" | "readback">): boolean {
+	return copy.state === "RETRACTED" && copy.readback === "TRANSIENT";
+}
+
+/**
+ * Copies that are, or may be, on the work: posted, written without a receipt proving them absent, or
+ * restored without an answer.
+ */
 export function copiesStillOnWork(copies: readonly FeedbackCopy[]): FeedbackCopy[] {
 	return copies.filter(
 		(copy) =>
 			copy.state === "POSTED" ||
 			copy.state === "WRITE_STARTED" ||
+			restoreUnconfirmed(copy) ||
 			(copy.state === "FAILED" && copy.writeStartedAt !== null && copy.readback !== "ABSENT"),
 	);
 }

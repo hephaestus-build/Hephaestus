@@ -1,0 +1,484 @@
+package de.tum.cit.aet.hephaestus.connections.provider.github.client;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces.Row;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
+import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
+import java.io.IOException;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Objects;
+import java.util.concurrent.TimeoutException;
+import mockwebserver3.MockWebServer;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.graphql.client.ClientGraphQlResponse;
+import org.springframework.graphql.client.GraphQlTransportException;
+import org.springframework.graphql.client.HttpGraphQlClient;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.client.reactive.ClientHttpRequest;
+import org.springframework.web.reactive.function.client.ClientRequest;
+import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
+import reactor.core.publisher.Mono;
+import reactor.netty.http.client.HttpClientRequest;
+import reactor.test.StepVerifier;
+
+class GitHubGraphQlClientsTest extends AbstractGitHubCallsTest {
+    private static final String QUERY = "query ReadThing { thing }";
+    private static final String MUTATION = "mutation AddThing { addThing }";
+    private static final String READ = "{\"data\":{\"thing\":\"a\"}}";
+    private static final String LIMITED = "\"errors\":[{\"type\":\"RATE_LIMITED\",\"message\":\"limit\"}]}";
+
+    @Test
+    void shouldReadGitHubWithTheTokenOfTheConnection() {
+        connect(1L, token(10L, 0L, "stored"));
+        answers.add(answer(HttpStatus.OK, READ).build());
+
+        assertThat(run(calls.ofWorkspace(1L).graphQl(LONGEST), QUERY).<Object>getData())
+                .hasToString("{thing=a}");
+
+        assertThat(asked).containsExactly("stored");
+        assertThat(addresses).containsExactly("https://api.github.com/graphql");
+    }
+
+    @Test
+    void shouldMintAgainWhenGitHubRefusesAnInstallationTokenAndReportNothing() {
+        connect(1L, app(10L));
+        answers.add(answer(HttpStatus.UNAUTHORIZED, "{}").build());
+
+        run(calls.ofWorkspace(1L).graphQl(LONGEST), QUERY);
+
+        assertThat(asked).containsExactly("minted-1", "minted-2");
+        verifyNoInteractions(problems);
+    }
+
+    @Test
+    void shouldEndTheReadWhenGitHubRefusesTheNewTokenToo() {
+        answers.add(answer(HttpStatus.UNAUTHORIZED, "{}").build());
+        answers.add(answer(HttpStatus.UNAUTHORIZED, "{}").build());
+
+        var failure = failureOf(calls.ofInstallation(INSTALLATION).graphQl(LONGEST), QUERY);
+
+        assertThat(failure).hasCauseInstanceOf(WebClientResponseException.Unauthorized.class);
+        assertThat(asked).containsExactly("minted-1", "minted-2");
+    }
+
+    @Test
+    void shouldReportTheStoredTokenThatGitHubRefuses() {
+        connect(1L, token(10L, 0L, "stored"));
+        answers.add(answer(HttpStatus.UNAUTHORIZED, "{}").build());
+
+        var failure = failureOf(calls.ofWorkspace(1L).graphQl(LONGEST), QUERY);
+
+        assertThat(failure).hasCauseInstanceOf(WebClientResponseException.Unauthorized.class);
+        assertThat(asked).containsExactly("stored");
+        verify(problems).observeCredential(IntegrationKind.GITHUB, 1L, "stored", true);
+    }
+
+    @Test
+    void shouldReportNothingWhenGitHubRefusesOnlyTheRead() {
+        connect(1L, token(10L, 0L, "stored"));
+        answers.add(answer(HttpStatus.FORBIDDEN, "{\"message\":\"Resource not accessible\"}")
+                .build());
+
+        failureOf(calls.ofWorkspace(1L).graphQl(LONGEST), QUERY);
+
+        verifyNoInteractions(problems);
+    }
+
+    @Test
+    void shouldReadTheNextPageWithARenewedTokenAndSendNothingAfterAReconnect() {
+        connect(1L, token(10L, 0L, "first"));
+        var github = calls.ofWorkspace(1L).graphQl(LONGEST);
+        run(github, QUERY);
+        connect(1L, token(10L, 0L, "renewed"));
+        run(github, QUERY);
+        connect(1L, token(10L, 1L, "of the new connection"));
+
+        assertThat(failureOf(github, QUERY)).hasCauseInstanceOf(ConnectionEndedException.class);
+        assertThat(asked).containsExactly("first", "renewed");
+    }
+
+    @Test
+    void shouldGiveAClientAfterAnOutageWhileMinting() {
+        connect(1L, app(10L));
+        failedMints = 2;
+
+        run(calls.ofWorkspace(1L).graphQl(LONGEST), QUERY);
+
+        assertThat(asked).containsExactly("minted-3");
+    }
+
+    @Test
+    void shouldAskOnceForTheTokenOfAWriter() {
+        connect(1L, app(10L));
+        failedMints = 1;
+        var github = calls.ofWorkspace(1L);
+
+        assertThatThrownBy(() -> github.graphQl(LONGEST, operation -> {})).isInstanceOf(IllegalStateException.class);
+
+        assertThat(mints).isEqualTo(1);
+    }
+
+    @Test
+    void shouldAskOnceWhenGitHubRefusesTheKeyOfTheApp() {
+        connect(1L, app(10L));
+        mintStatus = HttpStatus.UNAUTHORIZED;
+        var github = calls.ofWorkspace(1L);
+
+        assertThatThrownBy(() -> github.graphQl(LONGEST))
+                .hasRootCauseInstanceOf(WebClientResponseException.Unauthorized.class);
+
+        assertThat(mints).isEqualTo(1);
+    }
+
+    @Test
+    void shouldGiveNoClientForAConnectionThatHasEndedSinceTheCallerReadIt() {
+        var read = token(10L, 0L, "first").fence();
+        connect(1L, token(10L, 1L, "of the new connection"));
+        var github = calls.ofWorkspace(1L, read);
+
+        assertThatThrownBy(() -> github.graphQl(LONGEST)).isInstanceOf(ConnectionEndedException.class);
+    }
+
+    @Test
+    void shouldGiveNoClientWithoutAGitHubCredential() {
+        connect(
+                2L,
+                new Row(
+                        SourceConnectionFixtures.gitLab(11L, 41L, "https://gitlab.example.test"),
+                        new BearerToken("stored", null)));
+        connect(3L, new Row(SourceConnectionFixtures.gitHubApp(12L, null), null));
+
+        for (long workspace : new long[] {1L, 2L}) {
+            assertThatThrownBy(() -> calls.ofWorkspace(workspace)).isInstanceOf(IllegalStateException.class);
+        }
+        var access = calls.ofWorkspace(3L);
+        assertThatThrownBy(() -> access.graphQl(LONGEST)).isInstanceOf(IllegalStateException.class);
+        assertThat(mints).isZero();
+    }
+
+    @Test
+    void shouldRepeatAReadAfterAnOutageAndGiveUpAfterTheThirdAttempt() {
+        var github = calls.ofToken("token").graphQl(LONGEST);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            answers.add(answer(HttpStatus.BAD_GATEWAY, "{}").build());
+        }
+        run(github, QUERY);
+        assertThat(asked).hasSize(3);
+
+        for (int attempt = 0; attempt < 4; attempt++) {
+            answers.add(answer(HttpStatus.BAD_GATEWAY, "{}").build());
+        }
+        assertThat(failureOf(github, QUERY)).hasCauseInstanceOf(WebClientResponseException.BadGateway.class);
+        assertThat(asked).hasSize(6);
+        assertThat(received()).isZero();
+    }
+
+    /** The three forms in which GitHub refuses a call for a limit, and the calls that must then wait. */
+    private enum Limit {
+        SPENT_COUNT(HttpStatus.OK, "{" + LIMITED, "X-RateLimit-Remaining", "0", false),
+        SECONDARY(HttpStatus.FORBIDDEN, "{\"message\":\"secondary rate limit\"}", HttpHeaders.RETRY_AFTER, "600", true),
+        SECONDARY_IN_AN_ANSWER(HttpStatus.OK, "{" + LIMITED, HttpHeaders.RETRY_AFTER, "600", true);
+
+        private final HttpStatus status;
+        private final String body;
+        private final String header;
+        private final String value;
+        private final boolean holdsRest;
+
+        Limit(HttpStatus status, String body, String header, String value, boolean holdsRest) {
+            this.status = status;
+            this.body = body;
+            this.header = header;
+            this.value = value;
+            this.holdsRest = holdsRest;
+        }
+
+        ClientResponse answer(Instant until) {
+            return AbstractGitHubCallsTest.answer(status, body)
+                    .header(header, value)
+                    .header("X-RateLimit-Reset", Long.toString(until.getEpochSecond()))
+                    .header("X-RateLimit-Resource", "graphql")
+                    .build();
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void shouldSendNothingUntilTheTimeThatGitHubNames(Limit limit) {
+        Instant until = clock.instant().plusSeconds(600);
+        answers.add(limit.answer(until));
+        var access = calls.ofToken("token");
+        var github = access.graphQl(LONGEST);
+
+        assertThat(limitOf(failureOf(github, QUERY))).isEqualTo(until);
+        assertThat(limitOf(failureOf(github, QUERY))).isEqualTo(until);
+        assertThat(asked).hasSize(1);
+        assertThat(received()).isEqualTo(1);
+
+        var rest = catchThrowable(() -> access.read(LONGEST, String.class, "/user"));
+        if (limit.holdsRest) assertThat(rest).isInstanceOf(ThrottleException.class);
+        else assertThat(rest).isNull();
+
+        clock.advance(Duration.ofMinutes(10));
+        run(github, QUERY);
+    }
+
+    @Test
+    void shouldEndAReadThatNamesALimitBesideItsDataUnlessTheCallerDecides() {
+        String partly = "{\"data\":{\"thing\":\"a\"}," + LIMITED;
+        var seen = new ArrayList<ProviderReply.Exchange>();
+        answers.add(answer(HttpStatus.OK, partly)
+                .header(HttpHeaders.RETRY_AFTER, "60")
+                .build());
+        assertThat(limitOf(failureOf(calls.ofToken("one").graphQl(LONGEST), QUERY)))
+                .isNotNull();
+
+        answers.add(answer(HttpStatus.OK, partly)
+                .header(HttpHeaders.RETRY_AFTER, "60")
+                .build());
+        var deciding = calls.ofToken("other").graphQlAnswers(LONGEST, seen::add);
+        assertThat(run(deciding, QUERY).<Object>getData()).hasToString("{thing=a}");
+        assertThat(seen).singleElement().satisfies(exchange -> {
+            assertThat(exchange.status()).isEqualTo(200);
+            assertThat(exchange.headers()).containsEntry("retry-after", "60");
+        });
+
+        assertThat(limitOf(failureOf(deciding, QUERY))).isNotNull();
+        assertThat(asked).containsExactly("one", "other");
+    }
+
+    @Test
+    void shouldGiveTheWriterAnAnswerWithAValueAlsoBesideALimitAndHoldTheNextCall() {
+        var github = calls.ofToken("token").graphQl(LONGEST, operation -> {});
+        answers.add(answer(HttpStatus.OK, "{\"data\":{\"addThing\":\"a\"}," + LIMITED)
+                .header(HttpHeaders.RETRY_AFTER, "60")
+                .build());
+
+        assertThat(run(github, MUTATION).<Object>getData()).hasToString("{addThing=a}");
+
+        assertThat(limitOf(failureOf(github, MUTATION))).isNotNull();
+        assertThat(asked).hasSize(1);
+    }
+
+    @Test
+    void shouldFailAWriteThatALimitRefused() {
+        var github = calls.ofToken("token").graphQl(LONGEST, operation -> {});
+        answers.add(answer(HttpStatus.OK, "{\"data\":{\"addThing\":null}," + LIMITED)
+                .header(HttpHeaders.RETRY_AFTER, "60")
+                .build());
+
+        assertThat(limitOf(failureOf(github, MUTATION))).isNotNull();
+    }
+
+    /** The mutation may have written, so its writer must read GitHub before it writes again. */
+    @Test
+    void shouldGiveTheWriterAnErrorThatNamesNoLimitAlsoWhenItSpentTheLastCall() {
+        var github = calls.ofToken("token").graphQl(LONGEST, operation -> {});
+        Instant reset = clock.instant().plusSeconds(600);
+        answers.add(answer(
+                        HttpStatus.OK,
+                        "{\"data\":{\"addThing\":null},\"errors\":[{\"message\":\"We couldn't respond in time.\"}]}")
+                .header("X-RateLimit-Limit", "5000")
+                .header("X-RateLimit-Remaining", "0")
+                .header("X-RateLimit-Reset", Long.toString(reset.getEpochSecond()))
+                .header("X-RateLimit-Resource", "graphql")
+                .build());
+
+        assertThat(run(github, MUTATION).getErrors())
+                .singleElement()
+                .satisfies(error -> assertThat(error.getMessage()).contains("respond in time"));
+
+        assertThat(limitOf(failureOf(github, MUTATION)))
+                .as("the next call waits")
+                .isEqualTo(reset);
+        assertThat(asked).hasSize(1);
+    }
+
+    /** An answer of this type reaches the client as an answer of GraphQL, although its status is a refusal. */
+    @ParameterizedTest
+    @CsvSource({"429, 5", "403, 0"})
+    void shouldFailAWriteThatAStatusRefusedForALimit(int status, String remaining) {
+        var github = calls.ofToken("token").graphQl(LONGEST, operation -> {});
+        answers.add(ClientResponse.create(HttpStatus.valueOf(status))
+                .header(HttpHeaders.CONTENT_TYPE, "application/graphql-response+json")
+                .header("X-RateLimit-Remaining", remaining)
+                .body("{\"errors\":[{\"message\":\"Retry later\"}]}")
+                .build());
+
+        assertThat(limitOf(failureOf(github, MUTATION))).isNotNull();
+        assertThat(limitOf(failureOf(github, MUTATION))).isNotNull();
+        assertThat(asked).hasSize(1);
+    }
+
+    @Test
+    void shouldSendAMutationOnceWhenNobodyKnowsWhetherItArrived() {
+        var github = calls.ofToken("token").graphQl(LONGEST, operation -> {});
+        answers.add(answer(HttpStatus.BAD_GATEWAY, "{}").build());
+
+        assertThat(failureOf(github, MUTATION)).hasCauseInstanceOf(WebClientResponseException.BadGateway.class);
+
+        assertThat(asked).hasSize(1);
+    }
+
+    @Test
+    void shouldNotRepeatAMutationWithARefusedTokenButMintForTheNextOne() {
+        var github = calls.ofInstallation(INSTALLATION).graphQl(LONGEST, operation -> {});
+        answers.add(answer(HttpStatus.UNAUTHORIZED, "{}").build());
+
+        assertThat(failureOf(github, MUTATION)).hasCauseInstanceOf(WebClientResponseException.Unauthorized.class);
+        assertThat(asked).containsExactly("minted-1");
+
+        run(github, MUTATION);
+        assertThat(asked).containsExactly("minted-1", "minted-2");
+    }
+
+    @Test
+    void shouldAskTheWriterLastAndSendNothingWhenItRefuses() {
+        var held = new IllegalStateException("held");
+        var operations = new ArrayList<String>();
+        var github = calls.ofToken("token").graphQl(LONGEST, operation -> {
+            operations.add(operation);
+            throw held;
+        });
+
+        assertThatThrownBy(() -> github.document(MUTATION)
+                        .operationName("AddThing")
+                        .execute()
+                        .block())
+                .cause()
+                .isSameAs(held);
+        assertThat(operations).containsExactly("scm.graphql.AddThing");
+        assertThat(asked).isEmpty();
+
+        answers.add(answer(HttpStatus.FORBIDDEN, "{}")
+                .header(HttpHeaders.RETRY_AFTER, "60")
+                .build());
+        failureOf(github, QUERY);
+        failureOf(github, MUTATION);
+        assertThat(operations).as("a write that waits asks nobody").hasSize(1);
+    }
+
+    @Test
+    void shouldRefuseAMutationOfAClientThatOnlyReads() {
+        assertThat(failureOf(calls.ofToken("token").graphQl(LONGEST), MUTATION))
+                .hasCauseInstanceOf(IllegalStateException.class);
+        assertThat(failureOf(calls.ofToken("token").graphQlAnswers(LONGEST, _ -> {}), MUTATION))
+                .hasCauseInstanceOf(IllegalStateException.class);
+
+        assertThat(asked).isEmpty();
+    }
+
+    /** The time is longer than any that the server sets by itself, so a limit of the client below it would show. */
+    @ParameterizedTest
+    @ValueSource(strings = {QUERY, MUTATION})
+    void shouldWaitAsLongAsTheCallerSaysAndNoLonger(String document) {
+        var longest = Duration.ofSeconds(200);
+        var sent = new ArrayList<ClientRequest>();
+        var github = GitHubCallsFixture.over(
+                        (request, _) -> {
+                            sent.add(request);
+                            return Mono.never();
+                        },
+                        "token")
+                .ofToken("token")
+                .graphQl(longest, operation -> {});
+
+        StepVerifier.withVirtualTime(() -> github.document(document).execute())
+                .expectSubscription()
+                .expectNoEvent(longest.minusSeconds(1))
+                .thenAwait(Duration.ofSeconds(2))
+                .verifyErrorSatisfies(failure -> assertThat(failure).hasCauseInstanceOf(TimeoutException.class));
+
+        var onTheWire = mock(HttpClientRequest.class);
+        var transport = mock(ClientHttpRequest.class);
+        when(transport.getNativeRequest()).thenReturn(onTheWire);
+        Objects.requireNonNull(sent.getFirst().httpRequest()).accept(transport);
+        verify(onTheWire).responseTimeout(longest);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {QUERY, MUTATION})
+    void shouldEndACallToAServerThatNeverAnswers(String document) throws IOException {
+        try (var silent = new MockWebServer()) {
+            silent.start();
+            var github = GitHubCallsFixture.over(
+                            GitHubCallsFixture.answeredBy(silent.url("/").toString()), "token")
+                    .ofToken("token")
+                    .graphQl(Duration.ofMillis(300), operation -> {});
+
+            failureOf(github, document);
+
+            assertThat(silent.getRequestCount()).isPositive();
+        }
+    }
+
+    @Test
+    void shouldKnowTheCountOfAWorkspaceFromItsLastAnswer() {
+        // The end of a window is compared with the real time.
+        clock.advance(Duration.between(clock.instant(), Instant.now()));
+        connect(1L, app(10L));
+        assertThat(calls.limitOf(1L)).isEmpty();
+        assertThat(mints).as("a look at the count mints no token").isZero();
+        Instant reset = Instant.now().plusSeconds(1800);
+        answers.add(answer(HttpStatus.OK, READ)
+                .header("X-RateLimit-Limit", "12500")
+                .header("X-RateLimit-Remaining", "4200")
+                .header("X-RateLimit-Reset", Long.toString(reset.getEpochSecond()))
+                .header("X-RateLimit-Resource", "graphql")
+                .build());
+
+        run(calls.ofWorkspace(1L).graphQl(LONGEST), QUERY);
+
+        assertThat(calls.limitOf(1L)).hasValueSatisfying(count -> {
+            assertThat(count.limit()).isEqualTo(12_500);
+            assertThat(count.remaining()).isEqualTo(4200);
+            assertThat(count.throttledUntil()).isNull();
+        });
+
+        answers.add(answer(HttpStatus.FORBIDDEN, "{}")
+                .header(HttpHeaders.RETRY_AFTER, "60")
+                .build());
+        var rest = calls.ofWorkspace(1L);
+        assertThatThrownBy(() -> rest.read(LONGEST, String.class, "/user")).isInstanceOf(ThrottleException.class);
+        assertThat(calls.limitOf(1L))
+                .map(RateLimitSnapshot::throttledUntil)
+                .as("a secondary limit that a REST call met holds this count too")
+                .contains(clock.instant().plusSeconds(60));
+    }
+
+    private static ClientGraphQlResponse run(HttpGraphQlClient github, String document) {
+        return Objects.requireNonNull(github.document(document).execute().block(LONGEST));
+    }
+
+    private static Throwable failureOf(HttpGraphQlClient github, String document) {
+        var failure = catchThrowable(() -> run(github, document));
+        assertThat(failure).isInstanceOf(GraphQlTransportException.class);
+        return failure;
+    }
+
+    private static @Nullable Instant limitOf(Throwable failure) {
+        var limited = ProviderReply.causeOf(failure, ThrottleException.class);
+        return limited == null ? null : limited.until();
+    }
+}

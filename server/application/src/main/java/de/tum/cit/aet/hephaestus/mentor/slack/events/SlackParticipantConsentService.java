@@ -31,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class SlackParticipantConsentService {
 
     private final SlackParticipantConsentRepository participantConsentRepository;
+    private final SlackParticipantConsentGate gate;
 
     private final PrivacyJournal journal;
     private final SlackPersonErasureService erasure;
@@ -39,11 +40,13 @@ public class SlackParticipantConsentService {
 
     public SlackParticipantConsentService(
             SlackParticipantConsentRepository participantConsentRepository,
+            SlackParticipantConsentGate gate,
             PrivacyJournal journal,
             SlackPersonErasureService erasure,
             PersonDataWriteFence writeFence,
             SlackConversationIdentityResolver identities) {
         this.participantConsentRepository = participantConsentRepository;
+        this.gate = gate;
         this.journal = journal;
         this.erasure = erasure;
         this.writeFence = writeFence;
@@ -150,8 +153,8 @@ public class SlackParticipantConsentService {
     }
 
     @Transactional(readOnly = true)
-    public boolean isCurrentWithdrawal(long workspaceId, String userId, Instant decidedAt) {
-        return !participantConsentRepository.isPersonProcessingSuppressed(workspaceId, userId)
+    public boolean isCurrentWithdrawal(long workspaceId, String slackTeamId, String userId, Instant decidedAt) {
+        return !gate.isErased(slackTeamId, userId)
                 && participantConsentRepository.existsByWorkspaceIdAndSlackUserIdAndDecidedAtAndIngestionOptedOutTrue(
                         workspaceId, userId, decidedAt);
     }

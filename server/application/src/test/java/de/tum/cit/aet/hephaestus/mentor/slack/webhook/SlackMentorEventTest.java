@@ -2,10 +2,8 @@ package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.mentor.spi.IngressKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -15,8 +13,6 @@ import tools.jackson.databind.node.ObjectNode;
 class SlackMentorEventTest extends BaseUnitTest {
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
-    private static final ConnectionConfig.SlackConfig BINDING =
-            new ConnectionConfig.SlackConfig("T1", "UBOT", null, "Slack", null, Set.of());
 
     @Test
     void shouldReadTheTeamFromTheAuthorizationWhenTheEnvelopeNamesNone() {
@@ -24,7 +20,7 @@ class SlackMentorEventTest extends BaseUnitTest {
                         {"type":"event_callback","event_id":"Ev1","authorizations":[{"team_id":"T1"}],
                          "event":{"type":"message","channel":"D1","channel_type":"im","user":"U1",
                                   "ts":"1790000000.000100","thread_ts":"1790000000.000100"}}
-                        """), BINDING).orElseThrow();
+                        """), "T1", "UBOT").orElseThrow();
 
         assertThat(event.kind()).isEqualTo(IngressKind.MESSAGE);
         assertThat(event.threadRoot()).isNull();
@@ -37,7 +33,7 @@ class SlackMentorEventTest extends BaseUnitTest {
                         {"type":"event_callback","event_id":"Ev1","team_id":"T1",
                          "event":{"type":"message","subtype":"message_deleted","channel":"D1",
                                   "deleted_ts":"1790000000.000100","event_ts":"1790000009.000100"}}
-                        """), BINDING).orElseThrow();
+                        """), "T1", "UBOT").orElseThrow();
 
         assertThat(event.author()).isNull();
         assertThat(event.sourceTs()).isEqualTo("1790000000.000100");
@@ -50,7 +46,7 @@ class SlackMentorEventTest extends BaseUnitTest {
                         {"type":"event_callback","event_id":"Ev1","team_id":"T1",
                          "event":{"type":"message","channel":"D1","channel_type":"im","user":"UBOT",
                                   "ts":"1790000000.000100"}}
-                        """), BINDING).orElseThrow();
+                        """), "T1", "UBOT").orElseThrow();
 
         assertThat(event.fromApp()).isTrue();
     }
@@ -100,6 +96,6 @@ class SlackMentorEventTest extends BaseUnitTest {
         envelope.put("type", "event_callback").put("event_id", "Ev1");
         ((ObjectNode) envelope.path("event")).put("type", "message");
 
-        assertThat(SlackMentorEvent.from(envelope, BINDING)).isEmpty();
+        assertThat(SlackMentorEvent.from(envelope, "T1", "UBOT")).isEmpty();
     }
 }

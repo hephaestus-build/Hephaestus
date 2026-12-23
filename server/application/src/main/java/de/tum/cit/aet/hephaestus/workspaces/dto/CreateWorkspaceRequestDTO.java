@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.workspaces.dto;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.web.ReadableName;
-import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.validation.ScmServerUrl;
 import de.tum.cit.aet.hephaestus.workspaces.validation.WorkspaceSlug;
@@ -19,11 +18,9 @@ import org.jspecify.annotations.Nullable;
 /**
  * DTO for creating a new workspace.
  *
- * <p>Supports PAT-backed GitHub and GitLab workspaces. {@code kind} discriminates;
- * {@code personalAccessToken} carries the PAT (encrypted at rest by the registry);
- * {@code serverUrl} is optional for self-hosted instances. GitHub App workspaces are
- * provisioned automatically from their GitHub App installation, not via this endpoint. A GitLab workspace
- * monitors every project of its group unless {@code repositorySelection} is {@code SELECTED}.
+ * <p>The workspace reads its work with {@code accessToken}. Which fields a {@code kind} allows is for its tool to say, so
+ * {@code WorkspaceCreationService} asks it. This record checks only that its own fields agree. An installation of the
+ * GitHub App starts its workspace without this request.
  */
 @Schema(description = "Request to create a new workspace")
 public record CreateWorkspaceRequestDTO(
@@ -51,27 +48,31 @@ public record CreateWorkspaceRequestDTO(
         @Nullable
         String accountLogin,
 
-        @NotNull(message = "Account type is required") @Schema(description = "Type of account (USER or ORG)")
-        AccountType accountType,
+        @Positive(message = "Account ID must be positive")
+        @Schema(
+                description =
+                        "GitLab only. The ID of the group. If it is given, it decides which group the workspace follows, and the workspace takes the present path of that group. Without it, accountLogin decides.",
+                requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+        @Nullable
+        Long accountId,
 
         @NotNull(message = "Integration kind is required")
         @Schema(
-                description = "Integration kind to provision. SLACK flows through OAuth, not this endpoint.",
-                allowableValues = {"GITHUB", "GITLAB"},
-                example = "GITLAB")
+                description =
+                        "The source control provider that the workspace reads its work from. The server refuses any other kind.")
         IntegrationKind kind,
 
-        @Size(max = 512, message = "Personal access token must not exceed 512 characters")
+        @NotBlank(message = "Access token is required")
+        @Size(max = 512, message = "Access token must not exceed 512 characters")
         @Schema(
-                description =
-                        "Personal Access Token. Required for both kinds (GitLab API or GitHub PAT). Stored encrypted at rest.",
+                description = "A GitLab access token or a GitHub personal access token. Stored encrypted at rest.",
                 example = "glpat-...")
         @Nullable
-        String personalAccessToken,
+        String accessToken,
 
         @Schema(
                 description =
-                        "For GitLab, the default GitLab instance this server reads from, which is also used when omitted; any other instance is refused.",
+                        "The server that this instance reads: https://github.com for GitHub, or its default GitLab instance. Used when omitted; any other server is refused.",
                 example = "https://gitlab.example.com")
         @Nullable
         @ScmServerUrl
@@ -90,35 +91,24 @@ public record CreateWorkspaceRequestDTO(
                 requiredMode = Schema.RequiredMode.NOT_REQUIRED)
         @Nullable
         List<@NotNull @Positive Long> selectedProjectIds) {
-    @AssertTrue(message = "Personal access token is required")
-    @Schema(hidden = true)
-    private boolean isTokenProvided() {
-        return personalAccessToken != null && !personalAccessToken.isBlank();
-    }
-
-    @AssertTrue(message = "kind must be GITHUB or GITLAB. Use OAuth to create a SLACK workspace.")
-    @Schema(hidden = true)
-    private boolean isKindSupported() {
-        return kind == IntegrationKind.GITHUB || kind == IntegrationKind.GITLAB;
-    }
-
-    @AssertTrue(
-            message = "Choose all projects without project IDs, or choose SELECTED with at least one project ID."
-                    + " Only GitLab workspaces choose projects.")
+    @AssertTrue(message = "Choose all projects without project IDs, or choose SELECTED with at least one project ID.")
     @Schema(hidden = true)
     private boolean isRepositorySelectionConsistent() {
         return hasConsistentRepositorySelection();
     }
 
+    @Override
+    public String toString() {
+        return "CreateWorkspaceRequestDTO[workspaceSlug=" + workspaceSlug + ", accountLogin=" + accountLogin + ", kind="
+                + kind + ", accessToken=***, serverUrl=" + serverUrl + "]";
+    }
+
     /**
-     * Whether the selection fields agree: a GitHub request sends neither, a GitLab request sends project IDs exactly
-     * when it chooses {@code SELECTED}, and every ID is positive. Workspace creation applies this rule to in-process
-     * callers too, which bean validation does not reach.
+     * Whether the selection fields agree: the request has project IDs exactly when it chooses {@code SELECTED}, and every
+     * ID is positive. Workspace creation applies this rule to in-process callers too, which bean validation does not
+     * reach.
      */
     public boolean hasConsistentRepositorySelection() {
-        if (kind != IntegrationKind.GITLAB) {
-            return repositorySelection == null && selectedProjectIds == null;
-        }
         if (repositorySelection != RepositorySelection.SELECTED) {
             return selectedProjectIds == null;
         }

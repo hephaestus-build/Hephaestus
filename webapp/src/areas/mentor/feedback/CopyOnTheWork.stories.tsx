@@ -275,6 +275,63 @@ export const Posted = meta.story({
 	},
 });
 
+const TWO_COMMENTS = [
+	{
+		id: "c-1",
+		kind: "REVIEW",
+		postedAt: hoursBefore(3),
+		externalUrl: "https://github.com/acme/shop/pull/42#pullrequestreview-1",
+	},
+	{
+		id: "c-2",
+		kind: "LINE_NOTE",
+		postedAt: hoursBefore(3),
+		externalUrl: "https://github.com/acme/shop/pull/42#discussion_r2",
+	},
+];
+
+/** An edit runs, or waits for a limit of the provider: the links and the withdrawal stay. */
+export const EditRunning = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			copy: {
+				...postedCopy(),
+				allowedCommands: ["WITHDRAW"],
+				copies: TWO_COMMENTS,
+				edit: "RUNNING",
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/^Hephaestus is changing it\./u)).toBeVisible();
+		await expect(canvas.getAllByRole("link", { name: /on the work/u })).toHaveLength(2);
+		await expect(canvas.getByRole("button", { name: "Withdraw" })).toBeEnabled();
+	},
+});
+
+/** The edit ended before each comment showed its words. */
+export const EditPartial = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			copy: {
+				...postedCopy(),
+				allowedCommands: ["WITHDRAW"],
+				copies: TWO_COMMENTS,
+				edit: "PARTIAL",
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText(/^Hephaestus could not confirm its last change on every comment\./u),
+		).toBeVisible();
+		await expect(canvas.getAllByRole("link", { name: /on the work/u })).toHaveLength(2);
+		await expect(canvas.getByRole("button", { name: "Withdraw" })).toBeEnabled();
+	},
+});
+
 /** The send ended, and nothing confirmed the copy on the work: an admin's recheck settles it. */
 export const NotConfirmed = meta.story({
 	args: {

@@ -40,6 +40,13 @@ describe("label mapping", () => {
 	it("names the end of team work without assuming a course", () => {
 		expect(entityTypeLabel("TEAM_WORK_RETENTION")).toBe("Team work end");
 	});
+	it("names a removed stopped project by its GitLab ID, because the path is not stored", () => {
+		expect(
+			subjectLabel(
+				entry({ entityType: "STOPPED_PROJECT_WORK", entityId: "7702", action: "DELETED" }),
+			).label,
+		).toBe("Work of a stopped GitLab project #7702");
+	});
 	it("names which purse a budget row is about, under either spelling", () => {
 		expect(entityTypeLabel("WORKSPACE_INSTANCE_LLM_BUDGET")).toBe("Shared-model AI budget");
 		expect(entityTypeLabel("WORKSPACE_LLM_BUDGET")).toBe("Shared-model AI budget");

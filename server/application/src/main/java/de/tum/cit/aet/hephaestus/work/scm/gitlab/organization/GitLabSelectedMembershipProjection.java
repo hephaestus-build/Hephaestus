@@ -28,8 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
-import java.util.TreeSet;
+import java.util.TreeMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -133,11 +132,12 @@ public class GitLabSelectedMembershipProjection {
 
     /**
      * Everyone a selected project or a group between the connected group and a selected project grants access
-     * itself, each once; empty when one listing is incomplete or answers for another project.
+     * itself, each once; empty when one listing is incomplete or answers for another project or subgroup.
      */
     private Optional<Collection<GitLabUserLookup>> readGrants(Snapshot snapshot) throws InterruptedException {
         Map<String, GitLabUserLookup> granted = new LinkedHashMap<>();
-        Set<String> subgroups = new TreeSet<>();
+        // Each subgroup with one selected project below it, which GitLab names again with the members.
+        Map<String, Monitored> subgroups = new TreeMap<>();
         for (Monitored project : snapshot.monitors().values()) {
             Optional<ProjectMembers> listing = collaboratorSync.listProjectMembers(
                     snapshot.workspaceId(), project.path(), PROJECT_GRANT_RELATIONS);
@@ -150,10 +150,14 @@ public class GitLabSelectedMembershipProjection {
                     granted.putIfAbsent(member.globalId(), member.lookup());
                 }
             }
-            subgroups.addAll(groupsBetween(snapshot.group(), project.path()));
+            for (String subgroup : groupsBetween(snapshot.group(), project.path())) {
+                subgroups.putIfAbsent(subgroup, project);
+            }
         }
-        for (String subgroup : subgroups) {
-            Optional<List<GitLabUserLookup>> members = teamSync.listOwnGroupMembers(snapshot.workspaceId(), subgroup);
+        for (var subgroup : subgroups.entrySet()) {
+            Monitored project = subgroup.getValue();
+            Optional<List<GitLabUserLookup>> members = teamSync.listOwnGroupMembers(
+                    snapshot.workspaceId(), subgroup.getKey(), project.path(), project.nativeId());
             if (members.isEmpty()) {
                 return Optional.empty();
             }

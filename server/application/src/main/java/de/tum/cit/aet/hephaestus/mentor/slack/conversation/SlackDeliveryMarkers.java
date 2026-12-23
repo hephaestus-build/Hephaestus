@@ -1,12 +1,14 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.conversation;
 
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
+import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackAccess;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
+import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,7 +22,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 @RequiredArgsConstructor
 class SlackDeliveryMarkers implements DeliveryMarkers {
-    private final CredentialReader credentials;
+    private final SlackAccess access;
     private final SlackMessageService slack;
 
     @Override
@@ -53,7 +55,7 @@ class SlackDeliveryMarkers implements DeliveryMarkers {
         if (oldest == null || (conversation.latestTs() != null && (latest == null || latest.isBefore(oldest))))
             return new Incomplete("invalid-target");
         try {
-            var bot = credentials.findActiveSlackBot(workspaceId, conversation.team());
+            var bot = access.findBot(workspaceId, conversation.team(), ConnectionPurpose.RESTORE_READBACK);
             if (bot.isEmpty()) return new Incomplete("no-binding");
             if (conversation.channel().startsWith("dm-user:")) {
                 String prefix = "dm-user:" + conversation.team() + ":";
@@ -117,7 +119,7 @@ class SlackDeliveryMarkers implements DeliveryMarkers {
             return new Complete(List.copyOf(markers.values()));
         } catch (SlackSendException e) {
             return new Incomplete(e.slackError());
-        } catch (EncryptionException e) {
+        } catch (CredentialUnreadableException | MissingCredentialKeyException e) {
             return new Incomplete("credential-unavailable");
         }
     }

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressSuppressedException;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
@@ -14,9 +14,12 @@ import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.spi.ReviewCommandReplies;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -29,9 +32,12 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class ReviewCommandReplyAdapter implements ReviewCommandReplies, ActionAdapter {
+    private static final Duration SHORTEST_WAIT = Duration.ofSeconds(1);
+
     private final AgentActions actions;
     private final List<ScmCommentReplySink> sinks;
     private final ObjectMapper mapper;
+    private final Clock clock;
 
     record Payload(IntegrationKind provider, String command, long itemId, String address, String text) {}
 
@@ -69,6 +75,20 @@ class ReviewCommandReplyAdapter implements ReviewCommandReplies, ActionAdapter {
         var payload = mapper.treeToValue(attempt.payload(), Payload.class);
         var sink = sink(payload).orElse(null);
         if (sink == null) return new ActionResult.Failed(ActionStopReason.NOT_CONFIGURED);
+        try {
+            return answer(sink, workspaceId, payload, attempt);
+        } catch (RuntimeException failure) {
+            var limited = ProviderReply.causeOf(failure, ProviderReply.ThrottleException.class);
+            // A deferral clears the mark of an earlier write, and the answer of that write can be on the provider.
+            if (limited == null || attempt.writeStarted()) throw failure;
+            // A provider that limits a write did not write, so the wait costs no attempt.
+            Duration wait = Duration.between(clock.instant(), limited.until());
+            return new ActionResult.Defer(wait.compareTo(SHORTEST_WAIT) > 0 ? wait : SHORTEST_WAIT);
+        }
+    }
+
+    private static ActionResult answer(
+            ScmCommentReplySink sink, long workspaceId, Payload payload, ActionAttempt attempt) {
         String marker = DeliveryKeys.replyMarker(attempt.deliveryKey());
         // Even a new admission can follow a restore or the expiry of a previous receipt.
         var target = sink.read(workspaceId, payload.address(), payload.command(), marker);
@@ -88,11 +108,17 @@ class ReviewCommandReplyAdapter implements ReviewCommandReplies, ActionAdapter {
         var payload = mapper.treeToValue(check.payload(), Payload.class);
         var sink = sink(payload).orElse(null);
         if (sink == null) return new CheckResult.Unknown();
-        var target = sink.read(
-                Objects.requireNonNull(check.workspaceId()),
-                payload.address(),
-                payload.command(),
-                DeliveryKeys.replyMarker(check.deliveryKey()));
+        ScmCommentReplySink.Target target;
+        try {
+            target = sink.read(
+                    Objects.requireNonNull(check.workspaceId()),
+                    payload.address(),
+                    payload.command(),
+                    DeliveryKeys.replyMarker(check.deliveryKey()));
+        } catch (ScmCommentReplySink.ForeignAnswerException foreign) {
+            // No later read can change who wrote the answer, and a check that repeats holds every send.
+            return new CheckResult.Unprovable("foreign-marker");
+        }
         return target.receipt() == null ? new CheckResult.Absent() : new CheckResult.Found(target.receipt());
     }
 }

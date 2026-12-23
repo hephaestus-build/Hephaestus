@@ -1,17 +1,18 @@
 import { CircleCheckIcon, CircleXIcon, RotateCcwIcon, TriangleAlertIcon } from "lucide-react";
 import { useId } from "react";
 
-import type { ConsumerDeadLetter } from "@/api/types.gen";
+import type { DeadLetter } from "@/api/types.gen";
 import { EmptyState } from "@/components/common/EmptyState";
 import { InfiniteListEnd, LOADING_MORE_ROWS } from "@/components/common/InfiniteListEnd";
 import type { PanelState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { RelativeTime } from "@/components/common/RelativeTime";
-import { definitionFor, type StatusDefs, UNKNOWN_STATUS_DEF } from "@/components/common/status-def";
+import { definitionFor, type StatusDefs } from "@/components/common/status-def";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";
 import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
-import { GitHubIcon, GitLabIcon, OutlineIcon, SlackIcon } from "@/components/icons/brand";
+import { useNow } from "@/components/common/use-now";
+import { getProviderIcon } from "@/components/icons/integration-provider-icons";
 import { Button } from "@/components/ui/button";
 import {
 	Table,
@@ -21,15 +22,8 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
+import { getProviderLabel } from "@/lib/provider/provider-labels";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
-
-/** The inbox names a provider in lower case, unlike the integration catalog. */
-const PROVIDERS = {
-	github: { label: "GitHub", icon: GitHubIcon },
-	gitlab: { label: "GitLab", icon: GitLabIcon },
-	slack: { label: "Slack", icon: SlackIcon },
-	outline: { label: "Outline", icon: OutlineIcon },
-} satisfies Record<string, { label: string; icon: typeof GitHubIcon }>;
 
 const STATUS_DEFS = {
 	failed: {
@@ -54,7 +48,7 @@ const STATUS_DEFS = {
 } satisfies StatusDefs<string>;
 
 /** A replay answers with the old failure and its own time, so the later of the two is the current fact. */
-function statusOf({ failedAt, replayedAt }: ConsumerDeadLetter): keyof typeof STATUS_DEFS {
+function statusOf({ failedAt, replayedAt }: DeadLetter): keyof typeof STATUS_DEFS {
 	if (replayedAt === undefined) {
 		return "failed";
 	}
@@ -65,10 +59,10 @@ const SKELETON_COLUMNS = ["w-28", "w-40", "w-24", "w-24", "w-28", "w-20"];
 
 export interface FailedEventsProps {
 	/** The failed events, and the events replayed on this page. */
-	state: PanelState<{ events: ConsumerDeadLetter[] } & MorePages>;
+	state: PanelState<{ events: DeadLetter[] } & MorePages>;
 	/** The events whose replay request has no answer yet. */
 	replaying: ReadonlySet<number>;
-	onReplay: (event: ConsumerDeadLetter) => void;
+	onReplay: (event: DeadLetter) => void;
 }
 
 /** The events from connected tools that Hephaestus stopped trying to handle, each with its replay. */
@@ -160,24 +154,27 @@ function FailedEventRow({
 	replaying,
 	onReplay,
 }: {
-	event: ConsumerDeadLetter;
+	event: DeadLetter;
 	replaying: boolean;
 	onReplay: () => void;
 }) {
 	const statusId = useId();
 	const replayRef = useFocusOnLeave(statusId);
-	const provider = definitionFor(PROVIDERS, event.provider, {
-		label: event.provider,
-		icon: UNKNOWN_STATUS_DEF.icon,
-	});
+	const ProviderIcon = getProviderIcon(event.provider);
+	const providerName = getProviderLabel(event.provider, "Another provider");
 	const status = statusOf(event);
+	const now = useNow();
+	const waitsForProvider =
+		status === "replayed" &&
+		event.earliestRetryAt !== undefined &&
+		event.earliestRetryAt.getTime() > now;
 	return (
 		<TableRow>
 			<TableCell>
 				<span className="flex items-center gap-2 whitespace-nowrap">
-					<provider.icon className="size-4 shrink-0" aria-hidden />
+					<ProviderIcon className="size-4 shrink-0" aria-hidden />
 					<span>
-						<span className="font-medium">{provider.label}</span>{" "}
+						<span className="font-medium">{providerName}</span>{" "}
 						<span className="text-muted-foreground tabular-nums">event {event.id}</span>
 					</span>
 				</span>
@@ -196,6 +193,12 @@ function FailedEventRow({
 						<div className="mt-1 text-xs text-muted-foreground">
 							{status === "failedAgain" && "Replayed "}
 							<RelativeTime value={event.replayedAt} />
+						</div>
+					)}
+					{waitsForProvider && (
+						<div className="mt-1 max-w-48 text-xs whitespace-normal text-muted-foreground">
+							{providerName} limits requests. Hephaestus tries again{" "}
+							<RelativeTime value={event.earliestRetryAt} />.
 						</div>
 					)}
 				</div>

@@ -14,9 +14,9 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.delivery.notification.reports.ProductFeedbackUpdatedEvent;
+import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssueUpdates;
+import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssueUpdates;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssues;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
@@ -132,6 +132,9 @@ class TransferIssueAdapter implements ActionAdapter {
             return new ActionResult.Failed(ActionStopReason.REJECTED);
         } catch (ProductFeedbackIssues.Held held) {
             return new ActionResult.Defer(FileIssueAdapter.HELD_WAIT);
+        } catch (ProductFeedbackIssues.Limited limited) {
+            // The executor waits until the limit ends. Before a write that spends no attempt.
+            throw limited;
         } catch (RuntimeException unclear) {
             return fenced || attempt.writeStarted()
                     ? new ActionResult.Reread(ActionExecutor.backoff(attempt.attempt()))

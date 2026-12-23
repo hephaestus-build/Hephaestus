@@ -25,7 +25,9 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackDeliveryPolicy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackMarkListener;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackVisibilityService;
@@ -72,6 +74,7 @@ class FeedbackDecisionServiceTest {
             new FeedbackSendQueue(
                     actions,
                     new ObjectMapper(),
+                    feedback,
                     copies,
                     mock(FeedbackVisibilityService.class),
                     mock(ConfigAuditPort.class),
@@ -79,7 +82,9 @@ class FeedbackDecisionServiceTest {
                     deliveryTargets,
                     basis,
                     generations,
-                    new StaticListableBeanFactory().getBeanProvider(CardCommandSettlement.class)));
+                    new StaticListableBeanFactory().getBeanProvider(CardCommandSettlement.class)),
+            mock(FeedbackMarkListener.class),
+            mock(FeedbackDeliveryPolicy.class));
     Feedback row;
 
     @BeforeEach

@@ -1,23 +1,119 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import tools.jackson.databind.JsonNode;
 
 /** Stores one event for a workspace and claims until the consumer has handled it, as the claimers would. */
 public final class StoredEventHandling {
 
+    private static final byte[] EMPTY = "{}".getBytes(StandardCharsets.UTF_8);
+
     private StoredEventHandling() {}
+
+    /** A handler of {@code key} that does the {@code work} of a test. */
+    static ProviderEventHandler<JsonNode> handler(EventTypeKey key, Consumer<EventAttempt> work) {
+        return new ProviderEventHandler<>() {
+            @Override
+            public EventTypeKey key() {
+                return key;
+            }
+
+            @Override
+            public Class<JsonNode> payloadType() {
+                return JsonNode.class;
+            }
+
+            @Override
+            public void handle(JsonNode payload, EventAttempt attempt) {
+                work.accept(attempt);
+            }
+        };
+    }
+
+    /** Does {@code work} as the handling of a {@link #leased} event. Returns whether it erased that event. */
+    public static boolean dispatch(
+            ProviderEventDispatch inbox, long id, int leaseEpoch, Instant receivedAt, Consumer<EventAttempt> work) {
+        var event = new ProviderEvent("test.event", Map.of(), EMPTY, receivedAt);
+        return dispatch(inbox, id, leaseEpoch, event, handler(new EventTypeKey(IntegrationKind.GITHUB, "test"), work));
+    }
+
+    /** Handles {@code event} as the one that a {@link #leased} row holds. */
+    public static boolean dispatch(
+            ProviderEventDispatch inbox,
+            long id,
+            int leaseEpoch,
+            ProviderEvent event,
+            ProviderEventHandler<?> handler) {
+        return dispatch(inbox, new ProviderEventStore.Claimed(id, null, event, 1, 0, leaseEpoch, null), handler);
+    }
+
+    public static boolean dispatch(
+            ProviderEventDispatch inbox, ProviderEventStore.Claimed claimed, ProviderEventHandler<?> handler) {
+        return inbox.dispatch(claimed, handler, (attempt, handling) -> handling.run());
+    }
+
+    public static ProviderEventHandlerResolver dispatcher(
+            ProviderEventHandlerRegistry registry, List<SubjectParser> parsers) {
+        return new ProviderEventHandlerResolver(registry, new ProviderEventSubjects(parsers));
+    }
+
+    /** Runs the claim query with a share of two leases for each workspace, and returns its measured plan. */
+    static List<String> explainClaim(
+            JdbcTemplate jdbc, List<String> providers, List<String> keys, Duration lease, boolean relax) {
+        var claim = Arrays.stream(ProviderEventRepository.class.getDeclaredMethods())
+                .filter(method -> method.getName().equals("claim"))
+                .findFirst()
+                .orElseThrow();
+        String sql = Objects.requireNonNull(claim.getAnnotation(Query.class)).value();
+        return new NamedParameterJdbcTemplate(jdbc)
+                .query(
+                        "EXPLAIN (ANALYZE, BUFFERS) " + sql.replaceAll(":#\\{#search\\.(\\w+)\\(\\)}", ":$1"),
+                        new MapSqlParameterSource()
+                                .addValue("leaseSeconds", lease.toSeconds())
+                                .addValue("providers", providers)
+                                .addValue("fullProvider", "")
+                                .addValue("allowance", 2)
+                                .addValue("relax", relax)
+                                .addValue("served", "{}")
+                                .addValue("keys", keys)
+                                .addValue("skipped", "{}")
+                                .addValue("afterTime", Timestamp.from(Instant.EPOCH))
+                                .addValue("afterId", 0L),
+                        (row, line) -> Objects.requireNonNull(row.getString(1)));
+    }
+
+    /** Claims once on a fresh server. The caller controls the lifetime of the lease. */
+    public static Optional<ProviderEventStore.Claimed> claim(
+            ProviderEventStore store, ProviderEventHandlerResolver resolver, Duration lease) {
+        return new ProviderEventClaimers.Slots(1, resolver)
+                .claim(store, lease)
+                .map(ProviderEventStore.Assignment::event);
+    }
 
     /** Stores one event for a workspace, or an installation event, and returns its id. */
     public static long stored(ProviderEventStore store, JdbcTemplate jdbc, @Nullable Long workspaceId, String subject) {
         String delivery = UUID.randomUUID().toString();
-        String provider = subject.substring(0, subject.indexOf('.'));
-        store.store(List.of(
-                new ProviderEventStore.Arrival(workspaceId, provider, subject, delivery, Map.of(), new byte[0])));
+        var provider = IntegrationKind.valueOf(
+                subject.substring(0, subject.indexOf('.')).toUpperCase(Locale.ROOT));
+        store.store(
+                List.of(new InboxArrivals.Arrival(workspaceId, provider, subject, delivery, false, Map.of(), EMPTY)));
         Long id = jdbc.queryForObject("SELECT id FROM provider_event WHERE delivery_key = ?", Long.class, delivery);
         if (id == null) throw new IllegalStateException("The event was not stored");
         return id;
@@ -41,9 +137,10 @@ public final class StoredEventHandling {
             String subject,
             byte[] payload) {
         String delivery = UUID.randomUUID().toString();
-        String provider = subject.substring(0, subject.indexOf('.'));
+        var provider = IntegrationKind.valueOf(
+                subject.substring(0, subject.indexOf('.')).toUpperCase(Locale.ROOT));
         store.store(
-                List.of(new ProviderEventStore.Arrival(workspaceId, provider, subject, delivery, Map.of(), payload)));
+                List.of(new InboxArrivals.Arrival(workspaceId, provider, subject, delivery, false, Map.of(), payload)));
         for (int attempt = 0; attempt < 100; attempt++) {
             String state = jdbc.queryForObject(
                     "SELECT state FROM provider_event WHERE delivery_key = ?", String.class, delivery);

@@ -1,16 +1,10 @@
 package de.tum.cit.aet.hephaestus.connections.provider;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.CredentialBundle;
-import de.tum.cit.aet.hephaestus.connections.api.Capability;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.SignedState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.ProviderStep;
 import java.net.URI;
-import java.util.Map;
-import java.util.Optional;
+import java.util.List;
 import java.util.Set;
-import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -20,121 +14,105 @@ import org.jspecify.annotations.Nullable;
  * (GitHub App install click vs GitLab PAT paste vs Slack OAuth)
  * live in per-kind implementations; the orchestrator stays vendor-neutral.
  */
-public interface ConnectionStrategy extends CapabilityImplementation {
-    @Override
-    default Capability capability() {
-        return Capability.CONNECT;
-    }
+public interface ConnectionStrategy {
+    IntegrationKind kind();
 
     /**
-     * Validate the request and return a redirect or the result of an inline credential check.
+     * Validate the request and return a redirect, or what the {@link TokenCheck} of the tool must confirm.
      */
     ConnectInitiation initiate(InitiateRequest request);
 
-    /**
-     * Complete a redirect-style flow: the vendor sent the user back via
-     * callback with code/state/etc.
-     */
-    ConnectFinalization finalizeConnect(IntegrationRef ref, Map<String, String> callbackParams);
-
-    /**
-     * Holds the provider instance of a verified callback, so that the provider's own event on it waits for the result.
-     * Joins the transaction that completes the connection, after the copy fence and before any workspace or connection
-     * row.
-     */
-    default void holdForCompletion(IntegrationRef target) {}
-
-    /** Updates the adapter's own records in the same transaction, after the connection is active. */
-    default void afterCompletion(IntegrationRef target) {}
-
-    /**
-     * Where a callback carrying no state goes when it is the provider ending a flow started on its own site rather
-     * than from a workspace: a path in the application, such as {@code /} for home. It connects nothing, so the
-     * callback sends the person there instead of reporting a failure. Empty when the callback is not one.
-     */
-    default Optional<String> providerInitiatedLanding(Map<String, String> callbackParams) {
-        return Optional.empty();
+    /** Whether {@link #initiate} connects the source again that the workspace had before a disconnect. */
+    default boolean reconnectsSource() {
+        return false;
     }
 
     /**
-     * Erases the data this integration mirrored into the workspace. Joins the caller's transaction and
-     * throws on failure, so a disconnect that cannot erase leaves the connection as it was. Idempotent.
+     * Runs in the transaction that connects the source again, after it locked the workspace.
+     *
+     * @param account the login or path that the provider reports for the account now
      */
-    void eraseLocalData(IntegrationRef ref);
+    default void reconnected(long workspaceId, String account) {}
 
     /**
-     * Erases the data as {@link #eraseLocalData} does, inside a workspace purge. The purge holds the workspace row
-     * exclusively and deletes the workspace's conversations itself. So an integration that tells the conversations of
-     * an erasure tells them nothing here: their listener would take the context fence after that row ({@code
-     * docs/contributor/transactions.mdx} § Lock in one order).
+     * What a disconnect does not do at the provider, so the admin has to.
+     *
+     * @param appInstallation whether the connection is an installation of the provider's app, which Hephaestus asks the
+     *     provider to remove, and not a credential that a person issued
      */
-    default void eraseLocalDataForPurge(IntegrationRef ref) {
-        eraseLocalData(ref);
-    }
+    Set<ProviderStep> stepsAfterDisconnect(boolean appInstallation);
 
     record InitiateRequest(
             long workspaceId,
             IntegrationKind kind,
             @Nullable String serverUrl, // present for a kind whose request names a server
             @Nullable String token, // present for a kind that connects with a pasted token
-            @Nullable Long actorAccountId // initiating admin, woven into the OAuth state so the audit row attributes it
-            ) {}
+            long actorAccountId // initiating admin, whom the callback checks again and the history names
+            ) {
+        @Override
+        public String toString() {
+            return "InitiateRequest[workspaceId=" + workspaceId + ", kind=" + kind + ", serverUrl=" + serverUrl
+                    + ", token=***, actorAccountId=" + actorAccountId + "]";
+        }
+    }
 
     sealed interface ConnectInitiation {
         record RedirectToVendor(URI vendorUrl, SignedState state) implements ConnectInitiation {}
 
-        sealed interface Inline extends ConnectInitiation {
-            CredentialBundle credentials();
-
-            String instanceKey();
-        }
-
-        /** The adapter supplies the configuration it verified, including on a reinstall. */
-        record Install(CredentialBundle credentials, String instanceKey, ConnectionConfig config) implements Inline {}
+        /** The {@link TokenCheck} of the tool must confirm this before the connection is stored. */
+        record CheckToken(TokenCheck.Question question) implements ConnectInitiation {}
 
         /**
-         * Reuse the disconnected source and its scope. Its settings are read in the transaction that connects it, so a
-         * change after the credential check is kept.
+         * The connections that ended and that the token may connect again, the newest first. The first one that the
+         * {@link TokenCheck} of the tool confirms is connected.
+         *
+         * @param candidates at least one
          */
-        record ReconnectSource(CredentialBundle credentials, String instanceKey) implements Inline {}
+        record CheckDisconnected(List<Disconnected> candidates) implements ConnectInitiation {}
+
+        /** @param question asks for the account of the connection by its ID, which stays when the account is renamed */
+        record Disconnected(long connectionId, TokenCheck.Question question) {}
     }
 
     sealed interface ConnectFinalization permits ConnectFinalization.Completed, ConnectFinalization.Failed {
         /**
          * Successful finalization. Nullable {@code config} lets strategies stamp vendor
-         * metadata onto the Connection row; null keeps the placeholder set by
-         * {@code findOrCreatePendingConnection}.
+         * metadata onto the Connection row; null keeps the config that the row has.
          */
         record Completed(
-                String instanceKey,
+                String providerAccountId,
                 @Nullable CredentialBundle credentials,
                 @Nullable String displayName,
                 @Nullable ConnectionConfig config,
-                @Nullable UUID exchangeAttemptId)
+                @Nullable Evidence evidence)
                 implements ConnectFinalization {
             public Completed(
-                    String instanceKey,
+                    String providerAccountId,
                     @Nullable CredentialBundle credentials,
                     @Nullable String displayName,
                     @Nullable ConnectionConfig config) {
-                this(instanceKey, credentials, displayName, config, null);
+                this(providerAccountId, credentials, displayName, config, null);
             }
 
             /** 3-arg overload for strategies that don't need to upgrade the config blob. */
-            public Completed(String instanceKey, @Nullable CredentialBundle credentials, @Nullable String displayName) {
-                this(instanceKey, credentials, displayName, null);
-            }
-
-            /** An installation of the GitHub App {@code appId} on the account {@code login}. It has no credential. */
-            public static Completed ofGitHubInstallation(long installationId, long appId, String login) {
-                return new Completed(
-                        Long.toString(installationId),
-                        null,
-                        login,
-                        new ConnectionConfig.GitHubAppConfig(installationId, appId, login, null, Set.of()));
+            public Completed(
+                    String providerAccountId, @Nullable CredentialBundle credentials, @Nullable String displayName) {
+                this(providerAccountId, credentials, displayName, null);
             }
         }
 
-        record Failed(String reason) implements ConnectFinalization {}
+        /** What an adapter verified beyond the connection. Only its own strategy reads it, when it stores the connection. */
+        interface Evidence {}
+
+        /**
+         * @param failure the reason that the browser gets
+         * @param reason the text for a caller that accepts only JSON
+         */
+        record Failed(ConnectFailure failure, String reason) implements ConnectFinalization {
+            /** A failure that leaves the person nothing to do but start again. */
+            public Failed(String reason) {
+                this(ConnectFailure.FINALIZE_FAILED, reason);
+            }
+        }
     }
 }

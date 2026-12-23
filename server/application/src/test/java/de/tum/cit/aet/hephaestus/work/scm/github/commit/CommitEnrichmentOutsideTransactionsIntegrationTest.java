@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.commit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -11,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.ErasedCommitActors;
@@ -101,7 +103,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         created.setProviderId(Objects.requireNonNull(provider.getId()));
         repository = repositories.save(created);
 
-        when(clients.forScope(SCOPE_ID)).thenReturn(client);
+        when(clients.forScope(eq(SCOPE_ID), any())).thenReturn(client);
         var spec = mock(RequestSpec.class);
         when(client.document(anyString())).thenReturn(spec);
         when(spec.execute()).thenAnswer(invocation -> {
@@ -115,7 +117,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
                 clients,
                 context.getBean(GitHubGraphQlSyncCoordinator.class),
                 context.getBean(GitHubExceptionClassifier.class),
-                new TransactionTemplate(transactionManager),
+                SourceWritesFixture.over(new TransactionTemplate(transactionManager)),
                 new ErasedCommitActors(commits, context.getBean(PersonDataWriteFence.class)));
     }
 

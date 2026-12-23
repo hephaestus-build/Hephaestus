@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.sync;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.sync.status.SlackIntegrationSyncRunner;
@@ -56,7 +56,7 @@ public class SlackDataSyncScheduler {
     private final SlackMonitoredChannelRepository monitoredChannelRepository;
     private final SlackChannelMetadataRefresher metadataRefresher;
     private final SlackChannelHistorySyncService historySyncService;
-    private final SlackBindings connections;
+    private final ConnectionQueries connections;
     private final SyncJobService syncJobService;
     private final SlackSyncProperties properties;
     private final Executor activationSyncs;
@@ -70,7 +70,7 @@ public class SlackDataSyncScheduler {
             SlackMonitoredChannelRepository monitoredChannelRepository,
             SlackChannelMetadataRefresher metadataRefresher,
             SlackChannelHistorySyncService historySyncService,
-            SlackBindings connections,
+            ConnectionQueries connections,
             SyncJobService syncJobService,
             SlackSyncProperties properties) {
         this(
@@ -90,7 +90,7 @@ public class SlackDataSyncScheduler {
             SlackMonitoredChannelRepository monitoredChannelRepository,
             SlackChannelMetadataRefresher metadataRefresher,
             SlackChannelHistorySyncService historySyncService,
-            SlackBindings connections,
+            ConnectionQueries connections,
             SyncJobService syncJobService,
             SlackSyncProperties properties,
             Executor activationSyncs) {
@@ -111,7 +111,7 @@ public class SlackDataSyncScheduler {
         }
     }
 
-    @Scheduled(cron = "${hephaestus.sync.slack.cron}")
+    @Scheduled(cron = "${hephaestus.integration.slack.sync.cron}")
     @SchedulerLock(name = "slack-data-sync", lockAtMostFor = "PT4H", lockAtLeastFor = "PT1M")
     public void syncDataCron() {
         List<Long> workspaceIds = monitoredChannelRepository.findDistinctWorkspaceIdsByConsentState("ACTIVE");
@@ -154,7 +154,7 @@ public class SlackDataSyncScheduler {
         syncJobService.run(
                 new SyncJobRequest(
                         workspaceId,
-                        Objects.requireNonNull(connection.get().connectionId()),
+                        connection.get().connectionId(),
                         IntegrationKind.SLACK,
                         SyncJobType.RECONCILIATION,
                         SyncJobTrigger.SCHEDULED,
@@ -251,20 +251,18 @@ public class SlackDataSyncScheduler {
                 .orElseGet(SlackChannelHistorySyncService.WorkspaceSyncSummary::notConnected);
     }
 
-    private Optional<IntegrationRef> activeBinding(long workspaceId) {
-        var refs = connections.findActiveRefs(workspaceId);
+    private Optional<WorkspaceConnectionRef> activeBinding(long workspaceId) {
+        var refs = connections.findActiveRefs(workspaceId, IntegrationKind.SLACK);
         if (refs.size() != 1) return Optional.empty();
         var ref = refs.getFirst();
-        return ref.connectionId() != null
-                        && ref.instanceKey() != null
-                        && !ref.instanceKey().isBlank()
+        return ref.providerAccountId() != null && !ref.providerAccountId().isBlank()
                 ? Optional.of(ref)
                 : Optional.empty();
     }
 
     /** The job belongs to the admitted team and connection, even if a replacement is now active. */
     public SlackChannelHistorySyncService.WorkspaceSyncSummary syncWorkspaceNow(
-            IntegrationRef binding, @Nullable SyncExecutionHandle handle) {
+            WorkspaceConnectionRef binding, @Nullable SyncExecutionHandle handle) {
         long workspaceId = binding.workspaceId();
         BooleanSupplier cancelled = () -> {
             if (handle != null && handle.isCancellationRequested()) return true;
@@ -274,7 +272,8 @@ public class SlackDataSyncScheduler {
         };
         if (cancelled.getAsBoolean()) return SlackChannelHistorySyncService.WorkspaceSyncSummary.notConnected();
         if (properties.metadataEnabled()) {
-            metadataRefresher.refreshWorkspace(workspaceId, Objects.requireNonNull(binding.instanceKey()), cancelled);
+            metadataRefresher.refreshWorkspace(
+                    workspaceId, Objects.requireNonNull(binding.providerAccountId()), cancelled);
             if (cancelled.getAsBoolean()) return SlackChannelHistorySyncService.WorkspaceSyncSummary.notConnected();
         }
         SlackChannelHistorySyncService.WorkspaceSyncSummary summary =

@@ -15,9 +15,6 @@ import { deferred } from "@/test/async";
 const meta = preview.meta({
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
-	beforeEach: () => () => {
-		toast.dismiss();
-	},
 });
 
 async function notifications() {

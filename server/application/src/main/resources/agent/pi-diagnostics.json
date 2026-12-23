@@ -28,6 +28,7 @@
 		"practice.program_step",
 		"practice.questions",
 		"practice.result_refused",
+		"practice.scope",
 		"practice.staging_failed",
 		"practice.unsubmitted",
 		"practice.verification_step",
@@ -85,6 +86,9 @@
 		"attempts": "count",
 		"brief_chars_max": "count",
 		"call_budget": "count",
+		"diff_lines": "count",
+		"scope_lines": "count",
+		"scope_files": "count",
 		"calls": "count",
 		"calls_per_practice": "count",
 		"ceiling_ms": "count",
@@ -183,6 +187,7 @@
 			"safety",
 			"schema_version",
 			"stalled",
+			"too-large",
 			"unparsable",
 			"unreadable",
 			"verification_timeout"
@@ -237,6 +242,7 @@
 			"read",
 			"read_problem",
 			"remove_problem",
+			"scope_review",
 			"submit_result",
 			"upsert_problem",
 			"other"

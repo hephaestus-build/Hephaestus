@@ -1,17 +1,188 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import org.jspecify.annotations.Nullable;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
-/** Test setup follows the same legal transitions as the aggregate. It cannot reset an existing lifecycle to PENDING. */
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.CheckedConnect.ReconnectSource;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection.StoredToken;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import java.time.Instant;
+import java.util.Objects;
+import java.util.Set;
+import org.jspecify.annotations.Nullable;
+import org.springframework.test.util.ReflectionTestUtils;
+
+/**
+ * Test setup follows the same rules as the aggregate. A connection ends only after it was active. The activation is
+ * before every event that a test sends.
+ */
 public final class ConnectionFixtures {
     private ConnectionFixtures() {}
 
-    public static void reachState(Connection connection, IntegrationState target) {
-        reachState(connection, target, null);
+    /** A connection that its provider removed and whose data stays until {@code eraseAfter}. */
+    public static void removeAndKeepData(Connection connection, Instant eraseAfter) {
+        reachState(connection, ConnectionState.DISCONNECTED);
+        connection.keepDataUntil(eraseAfter);
     }
 
-    public static void reachState(Connection connection, IntegrationState target, @Nullable String reason) {
-        connection.transitionTo(target, "INITIATE", reason);
+    /** Both steps of a disconnect, as its endpoint runs them: the connection ends, and then its data is erased. */
+    public static void disconnect(
+            ConnectionLifecycle lifecycle,
+            ConnectionErasures erasures,
+            Connection connection,
+            Cause cause,
+            ConnectionStrategy strategy) {
+        lifecycle.disconnect(connection, cause, strategy);
+        erasures.eraseDue(connection.getWorkspaceId(), connection.getId());
+    }
+
+    public static void reachState(Connection connection, ConnectionState target) {
+        boolean active = connection.getState() == ConnectionState.ACTIVE;
+        if (!active && (target == ConnectionState.ACTIVE || connection.getLifecycleGeneration() == 0)) {
+            connection.connect(ConnectAuthority.CHECKED_AT_PROVIDER, Instant.EPOCH);
+        }
+        if (target == ConnectionState.DISCONNECTED && connection.getState() == ConnectionState.ACTIVE) {
+            connection.end();
+        }
+    }
+
+    /**
+     * Connects a stored connection as a person does who comes back from the provider. A GitHub token names no account, so
+     * its connection connects as an admin does whose credential the provider accepted.
+     */
+    public static Connection connect(ConnectionLifecycle lifecycle, Connection connection) {
+        String providerAccountId = connection.getProviderAccountId();
+        if (providerAccountId == null) {
+            var checked = new ReconnectSource(new BearerToken("checked", null), connection.getId(), "group");
+            return lifecycle.connect(connection, checked, null);
+        }
+        return lifecycle.connect(connection, new ConnectFinalization.Completed(providerAccountId, null, null), null);
+    }
+
+    /** Ends a stored connection without an erasure. The caller reads the row again to use it afterwards. */
+    public static void end(ConnectionLifecycle lifecycle, Connection connection) {
+        lifecycle.replace(connection, new Cause("REPLACED", "SYSTEM", null, null, null));
+    }
+
+    /** The real store over these mocks, for a service under test that stores a credential. */
+    public static StoreCredential storeCredential(
+            ConnectionRepository connections, CredentialBundleConverter converter) {
+        return new StoreCredential(
+                connections,
+                new ConnectionChangeLogWriter(connections, mock(ConnectionAuditRepository.class)),
+                converter,
+                CredentialReaders.forTests(converter),
+                event -> {});
+    }
+
+    /** Stores a token on the active connection as it is now, as after a provider that accepted it. */
+    public static void storeToken(
+            ReplaceToken tokens,
+            ConnectionRepository connections,
+            long workspaceId,
+            IntegrationKind kind,
+            String token) {
+        var current = connections.findActive(workspaceId, kind).orElseThrow().fencingToken();
+        assertThat(tokens.replace(
+                        workspaceId,
+                        new BearerToken(token, null),
+                        current,
+                        Cause.credentialReplaced(current.connectionId(), null)))
+                .isPresent();
+    }
+
+    /** What the server offers for a reported problem, for a test of a surface that shows it. */
+    public static ConnectionProblemAction actionOf(ConnectionProblemType reported, ConnectionConfig config) {
+        return ConnectionProblems.action(reported, config.credentialUse());
+    }
+
+    /** As after a comparison of the stored tokens ({@link SharedTokens}). */
+    public static void nameToken(Connection connection, String token) {
+        connection.recordTokenDigest(TokenDigest.of(token));
+    }
+
+    /** As the previous release stored it. */
+    public static void forgetToken(Connection connection) {
+        ReflectionTestUtils.setField(connection, "tokenDigest", null);
+    }
+
+    /** What the comparison reads of a stored connection. */
+    static StoredToken storedToken(Connection connection) {
+        return new StoredToken() {
+            @Override
+            public long getId() {
+                return Objects.requireNonNull(connection.getId());
+            }
+
+            @Override
+            public long getWorkspaceId() {
+                return connection.getWorkspaceId();
+            }
+
+            @Override
+            public long getLifecycleGeneration() {
+                return connection.fencingToken().lifecycleGeneration();
+            }
+
+            @Override
+            public long getCredentialsGeneration() {
+                return connection.fencingToken().credentialGeneration();
+            }
+
+            @Override
+            public String getOrigin() {
+                return Objects.requireNonNull(connection.getOrigin());
+            }
+
+            @Override
+            public byte[] getCiphertext() {
+                return Objects.requireNonNull(connection.getCredentialsEncrypted());
+            }
+
+            @Override
+            public @Nullable Integer getKeyVersion() {
+                return (Integer) ReflectionTestUtils.getField(connection, "credentialsKeyVersion");
+            }
+
+            @Override
+            public String getCredentialsAssociatedData() {
+                return (String)
+                        Objects.requireNonNull(ReflectionTestUtils.getField(connection, "credentialsAssociatedData"));
+            }
+
+            @Override
+            public @Nullable String getTokenDigest() {
+                return connection.getTokenDigest();
+            }
+
+            @Override
+            public boolean getReportedAsShared() {
+                return connection.hasReported(ConnectionProblemType.CREDENTIAL_SHARED);
+            }
+        };
+    }
+
+    public static String digestOf(String token) {
+        return TokenDigest.of(token);
+    }
+
+    public static void report(Connection connection, ConnectionProblemType type, Instant since) {
+        connection.reportProblem(type, since);
+    }
+
+    /** What is reported about the connection, also when a page shows only the first or nothing. */
+    public static void endProblem(Connection connection, ConnectionProblemType type) {
+        connection.endProblems(type);
+    }
+
+    public static Set<ConnectionProblemType> problemsOf(Connection connection) {
+        return connection.getProblems().keySet();
     }
 }

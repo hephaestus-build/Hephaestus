@@ -6,8 +6,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.endsWith;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -15,13 +15,16 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.GeneralReviewCommentContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
@@ -197,7 +200,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         var monitor = WorkspaceTestFixtures.repositoryMonitor(workspace, name, base);
         monitorId = Objects.requireNonNull(monitors.saveAndFlush(monitor).getId());
 
-        when(clients.forScope(workspaceId)).thenReturn(client);
+        when(clients.forScope(eq(workspaceId), any())).thenReturn(client);
         lenient().when(clients.getRateLimitRemaining(workspaceId)).thenReturn(5000);
         lenient().when(clients.isRateLimitCritical(workspaceId)).thenAnswer(invocation -> critical.get());
         lenient().when(client.documentName(anyString())).thenAnswer(invocation -> mock(RequestSpec.class));
@@ -219,7 +222,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                         properties,
                         classifier,
                         coordinator,
-                        transactionManager));
+                        SourceWritesFixture.over(new TransactionTemplate(transactionManager))));
         reviewComments = transactional(
                 GitHubPullRequestReviewCommentSyncService.class,
                 new GitHubPullRequestReviewCommentSyncService(
@@ -230,7 +233,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                         properties,
                         classifier,
                         coordinator,
-                        new TransactionTemplate(transactionManager)));
+                        SourceWritesFixture.over(new TransactionTemplate(transactionManager))));
         var issueComments = transactional(
                 GitHubIssueCommentSyncService.class,
                 new GitHubIssueCommentSyncService(
@@ -240,7 +243,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                         classifier,
                         coordinator,
                         repositories,
-                        new TransactionTemplate(transactionManager)));
+                        SourceWritesFixture.over(new TransactionTemplate(transactionManager))));
         var transactions = new TransactionTemplate(transactionManager);
         sync = new GitHubPullRequestSyncService(
                 repositories,
@@ -252,7 +255,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 reviewComments,
                 context.getBean(GitHubIssueCommentProcessor.class),
                 issueComments,
-                transactions,
+                SourceWritesFixture.over(transactions),
                 properties,
                 context.getBean(SyncSchedulerProperties.class),
                 classifier,
@@ -273,7 +276,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 issueComments,
                 pullRequests,
                 repositories,
-                transactions,
+                SourceWritesFixture.over(transactions),
                 context.getBean("monitoringExecutor", Executor.class),
                 context.getBean(ActivityLedgerRepair.class),
                 context.getBean(GitHubBackfillRepair.class));
@@ -391,7 +394,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 reviewComments,
                 pullRequests,
                 context.getBean(IssueRepository.class),
-                new TransactionTemplate(transactionManager));
+                SourceWritesFixture.over(new TransactionTemplate(transactionManager)));
     }
 
     @Test
@@ -551,7 +554,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         metadata.put("repository_full_name", repositoryName);
         metadata.put("pull_request_id", id);
         metadata.put("pr_number", NUMBER);
-        var capture = ScmCaptureFixtures.context(metadata, workspaceId, false);
+        var capture = ScmCaptureFixtures.context(metadata, false, integration());
         var sources = ScmDiscussionSource.PULL_REQUEST;
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             var inline = context.getBean(PullRequestContentSource.class)
@@ -614,7 +617,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
             metadata.put("issue_id", id);
             var version = context.getBean(IssueEvidenceVersion.class).of(ScmEventPayload.IssueData.from(stored));
             var capture =
-                    ScmCaptureFixtures.withVersion(ScmCaptureFixtures.context(metadata, workspaceId, true), version);
+                    ScmCaptureFixtures.withVersion(ScmCaptureFixtures.context(metadata, true, integration()), version);
             var kind = IssueContentSource.COMMENTS;
             var result = context.getBean(IssueContentSource.class).capture(capture, Set.of(kind));
             assertThat(result.completeness())
@@ -882,12 +885,21 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         when(spec.execute()).thenReturn(Mono.just(response));
     }
 
+    /** The connection of the workspace, which a review pins and compares before it reads the repository. */
+    private WorkspaceConnectionRef integration() {
+        long connectionId = Objects.requireNonNull(connections
+                .findActive(workspaceId, IntegrationKind.GITHUB)
+                .orElseThrow()
+                .getId());
+        return new WorkspaceConnectionRef(IntegrationKind.GITHUB, workspaceId, null, connectionId);
+    }
+
     private CaptureContribution threadCapture(long pullRequestId) {
         var metadata = JsonMapper.builder().build().createObjectNode();
         metadata.put("repository_id", repositoryId);
         metadata.put("pull_request_id", pullRequestId);
         return threadSource.capture(
-                ScmCaptureFixtures.context(metadata, workspaceId, false), Set.of(ReviewThreadContentSource.KIND));
+                ScmCaptureFixtures.context(metadata, false, integration()), Set.of(ReviewThreadContentSource.KIND));
     }
 
     private void stubThreadPagerHittingACriticalRateLimit() {
@@ -896,13 +908,10 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         when(spec.variable(anyString(), any())).thenReturn(spec);
         var pager = mock(ClientGraphQlResponse.class);
         lenient().when(pager.isValid()).thenReturn(true);
-        when(spec.execute()).thenReturn(Mono.just(pager));
-        doAnswer(invocation -> {
-                    critical.set(true);
-                    return null;
-                })
-                .when(clients)
-                .trackRateLimit(eq(workspaceId), eq(pager));
+        when(spec.execute()).thenAnswer(invocation -> {
+            critical.set(true);
+            return Mono.just(pager);
+        });
     }
 
     private static <T> ClientGraphQlResponse valid(String path, Class<T> type, T entity) {
@@ -912,6 +921,10 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         var field = mock(ClientResponseField.class);
         when(response.field(path)).thenReturn(field);
         when(field.toEntity(type)).thenReturn(entity);
+        // Each mocked page says whether more follow; the value comes from the entity.
+        var nextPageFlag = mock(ClientResponseField.class);
+        lenient().when(nextPageFlag.getValue()).thenReturn(false);
+        lenient().when(response.field(endsWith(".pageInfo.hasNextPage"))).thenReturn(nextPageFlag);
         return response;
     }
 

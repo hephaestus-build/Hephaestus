@@ -15,6 +15,8 @@ import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
+import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembership;
@@ -76,6 +78,9 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private TeamRepository teams;
+
+    @Autowired
+    private OrganizationRepository organizations;
 
     @Autowired
     private TeamMembershipRepository teamMemberships;
@@ -253,6 +258,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         ensureAdminMembership(workspace);
         connectActivitySource(
                 workspace, providers.findById(owner.getProviderId()).orElseThrow());
+        var organization = linkOrganization(workspace, owner, "member-search-org-now");
         var alpha = persistUser("zulu-login");
         alpha.setName("Searchable Alpha");
         userRepository.saveAndFlush(alpha);
@@ -263,12 +269,12 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         ensureMembership(workspace, beta, WorkspaceRole.MEMBER);
         var team = memberTeam(
                 "own",
-                workspace.getAccountLogin(),
+                organization.getLogin(),
                 providers.findById(owner.getProviderId()).orElseThrow(),
                 900_001);
         var foreignTeam = memberTeam(
                 "foreign",
-                "another-organization",
+                workspace.getAccountLogin(),
                 providers.findById(owner.getProviderId()).orElseThrow(),
                 900_002);
         for (var actor : List.of(alpha, beta)) {
@@ -327,6 +333,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         ensureAdminMembership(workspace);
         connectActivitySource(
                 workspace, providers.findById(owner.getProviderId()).orElseThrow());
+        linkOrganization(workspace, owner, workspace.getAccountLogin());
         var fallback = persistUser("alpha-fallback");
         fallback.setName(null);
         userRepository.saveAndFlush(fallback);
@@ -441,6 +448,17 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .returnResult()
                 .getResponseBody());
         return page.content().stream().map(member -> member.account().id()).toList();
+    }
+
+    private Organization linkOrganization(Workspace workspace, User owner, String login) {
+        var organization = new Organization();
+        organization.setNativeId(900_000L);
+        organization.setProviderId(Objects.requireNonNull(owner.getProviderId()));
+        organization.setLogin(login);
+        organization = organizations.save(organization);
+        workspace.setOrganizationId(organization.getId());
+        workspaceRepository.save(workspace);
+        return organization;
     }
 
     private Team memberTeam(String slug, String organization, IdentityProvider provider, long nativeId) {

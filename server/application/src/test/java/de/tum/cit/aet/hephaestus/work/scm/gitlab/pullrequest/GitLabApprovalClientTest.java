@@ -1,12 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebClients;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -17,7 +14,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
 class GitLabApprovalClientTest extends BaseUnitTest {
@@ -28,18 +24,12 @@ class GitLabApprovalClientTest extends BaseUnitTest {
 
     @Test
     void shouldDecodeTheNativeStandingRowDateThroughTheAuthenticatedProjectRoute() {
-        var tokens = mock(GitLabTokenService.class);
-        when(tokens.resolveServerUrl(9L)).thenReturn("https://gitlab.example");
-        when(tokens.getAccessToken(9L)).thenReturn("test-token");
-        var client = new GitLabApprovalClient(
-                tokens,
-                () -> WebClient.builder().exchangeFunction(request -> {
+        var client = new GitLabApprovalClient(GitLabCallsFixture.answeredBy(
+                9L, "https://gitlab.example", "test-token", request -> {
                     assertThat(request.url().toString())
                             .isEqualTo("https://gitlab.example/api/v4/projects/273327/merge_requests/11/approvals");
                     assertThat(request.headers().getFirst(HttpHeaders.AUTHORIZATION))
                             .isEqualTo("Bearer test-token");
-                    assertThat(request.attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE))
-                            .contains(9L);
                     return Mono.just(ClientResponse.create(HttpStatus.OK)
                             .header(HttpHeaders.CONTENT_TYPE, "application/json")
                             .body("""
@@ -62,16 +52,14 @@ class GitLabApprovalClientTest extends BaseUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {"{\"approved_by\":[{\"user\":{\"id\":90393},\"approved_at\":\"not-a-date\"}]}", "not-json"})
     void shouldLeaveAResponseThatCannotBeDecodedUnread(String body) {
-        var tokens = mock(GitLabTokenService.class);
-        when(tokens.resolveServerUrl(9L)).thenReturn("https://gitlab.example");
-        when(tokens.getAccessToken(9L)).thenReturn("test-token");
-        var client = new GitLabApprovalClient(
-                tokens,
-                () -> WebClient.builder()
-                        .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.OK)
-                                .header(HttpHeaders.CONTENT_TYPE, "application/json")
-                                .body(body)
-                                .build())));
+        var client = new GitLabApprovalClient(GitLabCallsFixture.answeredBy(
+                9L,
+                "https://gitlab.example",
+                "test-token",
+                request -> Mono.just(ClientResponse.create(HttpStatus.OK)
+                        .header(HttpHeaders.CONTENT_TYPE, "application/json")
+                        .body(body)
+                        .build())));
 
         assertThat(client.read(9L, 273327, 11)).isNull();
     }

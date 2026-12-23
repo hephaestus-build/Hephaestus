@@ -6,8 +6,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -15,11 +15,12 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
@@ -31,7 +32,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFi
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
@@ -88,10 +88,9 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
                 new GitLabGraphQlResponseHandler(mock(GitLabExceptionClassifier.class)),
                 issueProcessor,
                 noteSyncService,
-                new GitLabProperties(
-                        "https://gitlab.lrz.de", Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ZERO),
+                new GitLabSyncProperties(Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ZERO),
                 projectAdmission);
-        when(graphQlClientProvider.forScope(SCOPE_ID)).thenReturn(client);
+        when(graphQlClientProvider.forScope(eq(SCOPE_ID), any())).thenReturn(client);
         when(graphQlClientProvider.getRateLimitRemaining(SCOPE_ID)).thenReturn(100);
         when(client.documentName(anyString())).thenReturn(requestSpec);
         when(requestSpec.variable(anyString(), any())).thenReturn(requestSpec);
@@ -107,12 +106,11 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldStopForALongDeadlineWithoutChargingTheCircuitBreaker() {
+    void shouldStopForALongRateLimitDeadline() {
         var deadline = Instant.now().plusSeconds(600);
         when(requestSpec.execute()).thenReturn(Mono.error(new ProviderReply.ThrottleException(deadline)));
 
         assertThat(service.syncIssues(SCOPE_ID, repository(), null)).isEqualTo(SyncResult.abortedRateLimit(0));
-        verify(graphQlClientProvider, never()).recordFailure(any());
     }
 
     @Test
@@ -127,7 +125,6 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
         when(issueProcessor.processFromSync(any(), any())).thenReturn(new GitLabItemWrite.Stored<>(new Issue()));
 
         assertThat(service.syncIssues(SCOPE_ID, repository(), null)).isEqualTo(SyncResult.completed(1));
-        verify(graphQlClientProvider, never()).recordFailure(any());
     }
 
     @Test
@@ -220,7 +217,6 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
 
         assertThat(service.syncIssues(SCOPE_ID, repository, null)).isEqualTo(SyncResult.completed(2));
         assertThat(scriptedResponses).isEmpty();
-        verify(graphQlClientProvider, never()).recordFailure(any());
         assertThat(appender.list)
                 .noneMatch(
                         event -> event.getFormattedMessage().equals("Mirror write conflicts with another transaction"));
@@ -251,7 +247,6 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
     }
 
     private void assertConcurrentWriteStayedLocal() {
-        verify(graphQlClientProvider, never()).recordFailure(any());
         assertThat(appender.list)
                 .filteredOn(
                         event -> event.getFormattedMessage().equals("Mirror write conflicts with another transaction"))
@@ -266,7 +261,7 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
                                     "integration.mirror.write.conflict",
                                     "error.type",
                                     ObjectOptimisticLockingFailureException.class.getName(),
-                                    "integration.scope.id",
+                                    "workspace.id",
                                     SCOPE_ID));
                     assertThat(event.getArgumentArray()).isNullOrEmpty();
                 });

@@ -26,7 +26,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.dto.GitLabNoteEven
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO.NoteAttributes;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment.GitLabDiffNoteWebhookProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Instant;
@@ -68,12 +67,11 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
             PullRequestRepository pullRequestRepository,
             UserRepository userRepository,
             LabelRepository labelRepository,
-            GitLabProperties gitLabProperties,
             ApplicationEventPublisher eventPublisher,
             EntityManager entityManager,
             Clock clock,
             GitLabItemIdentity identity) {
-        super(gitLabUserService, userRepository, labelRepository, gitLabProperties);
+        super(gitLabUserService, userRepository, labelRepository);
         this.entityManager = entityManager;
         this.commentRepository = commentRepository;
         this.diffNotes = diffNotes;
@@ -360,7 +358,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
             return null;
         }
         boolean isNew = existingOpt.isEmpty();
-        // An older hook would restore older words (sync-lifecycle.mdx).
+        // An older webhook would restore older words (sync-lifecycle.mdx).
         Instant eventUpdatedAt = attrs.updatedAt() == null ? null : parseGitLabTimestamp(attrs.updatedAt());
         if (!isNew
                 && eventUpdatedAt != null

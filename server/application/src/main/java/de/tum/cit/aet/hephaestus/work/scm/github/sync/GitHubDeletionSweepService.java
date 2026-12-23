@@ -1,14 +1,13 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.sync;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.JITTER_FACTOR;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.MAX_PAGINATION_PAGES;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_INITIAL_BACKOFF;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_BACKOFF;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_RETRIES;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
-import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -18,6 +17,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordin
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNameParser;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNameParser.RepositoryOwnerAndName;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubListedPage;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestConnection;
@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -42,8 +41,6 @@ import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.ClientResponseField;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
-import reactor.core.publisher.Mono;
-import reactor.util.retry.Retry;
 
 /**
  * Deletion reconciliation for issues and pull requests — the half of "sync" that upserts cannot do.
@@ -134,6 +131,7 @@ public class GitHubDeletionSweepService {
     private final GitHubGraphQlSyncCoordinator graphQlSyncHelper;
     private final GitHubSyncProperties syncProperties;
     private final SyncTargetProvider syncTargetProvider;
+    private final SourceWrites sourceWrites;
 
     public GitHubDeletionSweepService(
             IssueRepository issueRepository,
@@ -141,13 +139,15 @@ public class GitHubDeletionSweepService {
             GitHubGraphQlClientProvider graphQlClientProvider,
             GitHubGraphQlSyncCoordinator graphQlSyncHelper,
             GitHubSyncProperties syncProperties,
-            SyncTargetProvider syncTargetProvider) {
+            SyncTargetProvider syncTargetProvider,
+            SourceWrites sourceWrites) {
         this.issueRepository = issueRepository;
         this.repositoryRepository = repositoryRepository;
         this.graphQlClientProvider = graphQlClientProvider;
         this.graphQlSyncHelper = graphQlSyncHelper;
         this.syncProperties = syncProperties;
         this.syncTargetProvider = syncTargetProvider;
+        this.sourceWrites = sourceWrites;
     }
 
     /** Which of the two entity classes a listing/diff pass is operating on. */
@@ -225,7 +225,7 @@ public class GitHubDeletionSweepService {
     }
 
     /**
-     * Sweeps every monitored repository of a scope, reporting {@link SyncPhase#SWEEP} progress and
+     * Sweeps every monitored repository of a scope that the sync covers, reporting {@link SyncPhase#SWEEP} progress and
      * honoring cancellation between repositories.
      *
      * <p>One repository's failure never stops the pass: an unsweepable repository is skipped and the
@@ -236,7 +236,13 @@ public class GitHubDeletionSweepService {
      * @param handle  live job handle for progress + cancellation; {@code null} outside a recorded job
      */
     public SweepOutcome sweepScope(Long scopeId, @Nullable SyncExecutionHandle handle) {
-        List<Repository> repositories = repositoryRepository.findAllByWorkspaceMonitors(scopeId);
+        // The operator's lists can keep a monitored repository out of the sync, and then the sweep leaves it alone too.
+        List<SyncTargetProvider.SyncTarget> targets = syncTargetProvider.getSyncTargetsForScope(scopeId);
+        Set<Long> synced =
+                targets.stream().map(SyncTargetProvider.SyncTarget::nativeId).collect(Collectors.toSet());
+        List<Repository> repositories = repositoryRepository.findAllByWorkspaceMonitors(scopeId).stream()
+                .filter(repository -> synced.contains(repository.getNativeId()))
+                .toList();
         if (repositories.isEmpty()) {
             return SweepOutcome.NOTHING;
         }
@@ -249,7 +255,7 @@ public class GitHubDeletionSweepService {
         int total = repositories.size();
 
         // GitHub no longer answers for these, so their stored names prove nothing until a sync finds them again.
-        Set<Long> unavailable = syncTargetProvider.getSyncTargetsForScope(scopeId).stream()
+        Set<Long> unavailable = targets.stream()
                 .filter(target -> syncTargetProvider.isRepositoryUnavailable(scopeId, target.id()))
                 .map(SyncTargetProvider.SyncTarget::nativeId)
                 .collect(Collectors.toSet());
@@ -277,6 +283,8 @@ public class GitHubDeletionSweepService {
             SweepOutcome outcome;
             try {
                 outcome = sweepRepository(scopeId, repository, handle);
+            } catch (ConnectionEndedException e) {
+                throw e;
             } catch (RuntimeException e) {
                 // sweepRepository is not expected to throw, but a sweep failure must never abort the
                 // reconciliation job — this is drift repair, not the sync itself.
@@ -362,6 +370,7 @@ public class GitHubDeletionSweepService {
             return SweepOutcome.NOTHING;
         }
 
+        SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
         int issuesTombstoned = 0;
         int pullRequestsTombstoned = 0;
         boolean skipped = false;
@@ -410,8 +419,11 @@ public class GitHubDeletionSweepService {
                                 scopeId);
                 continue;
             }
-            int tombstoned = tombstoneMissing(
-                    repository.getId(), entity, localBeforeListing, listing.numbers(), safeNameWithOwner);
+            Set<Integer> upstream = listing.numbers();
+            int tombstoned = sourceWrites.write(
+                    grant,
+                    () -> tombstoneMissing(
+                            repository.getId(), entity, localBeforeListing, upstream, safeNameWithOwner));
             if (entity == SweptEntity.ISSUE) {
                 issuesTombstoned = tombstoned;
             } else {
@@ -487,8 +499,7 @@ public class GitHubDeletionSweepService {
             SweptEntity entity,
             String safeNameWithOwner,
             @Nullable SyncExecutionHandle handle) {
-        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
-        Duration timeout = syncProperties.graphqlTimeout();
+        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, syncProperties.graphqlTimeout());
 
         Set<Integer> numbers = new LinkedHashSet<>();
         String cursor = null;
@@ -508,22 +519,14 @@ public class GitHubDeletionSweepService {
             pageCount++;
 
             ClientGraphQlResponse response;
-            String currentCursor = cursor;
             try {
-                response = ScmGraphQlRead.execute(
-                        Mono.defer(() -> client.documentName(entity.document)
-                                        .variable("owner", ownerAndName.owner())
-                                        .variable("name", ownerAndName.name())
-                                        .variable("first", SWEEP_PAGE_SIZE)
-                                        .variable("after", currentCursor)
-                                        .execute())
-                                .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                                        .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                                        .jitter(JITTER_FACTOR)
-                                        .filter(ScmTransportErrors::isTransportError)),
-                        timeout);
+                response = ScmGraphQlRead.execute(client.documentName(entity.document)
+                        .variable("owner", ownerAndName.owner())
+                        .variable("name", ownerAndName.name())
+                        .variable("first", SWEEP_PAGE_SIZE)
+                        .variable("after", cursor));
             } catch (RuntimeException e) {
-                // Includes the transport retries being exhausted and the block() timeout. Whatever the
+                // Includes an outage that the client's repeats did not pass, and the end of its time. Whatever the
                 // cause, the set is short — refuse it.
                 log.warn(
                         "Deletion sweep listing failed: entity={}, repoName={}, page={}, message={}",
@@ -553,11 +556,7 @@ public class GitHubDeletionSweepService {
                 return UpstreamListing.incomplete("graphQlError");
             }
 
-            graphQlClientProvider.trackRateLimit(scopeId, response);
-
-            // Checked on every page: the name can pass to another repository between two of them.
-            Long answeredId = readLongField(response, "repository.databaseId");
-            if (!nativeId.equals(answeredId)) {
+            if (!GitHubListedPage.belongsTo(response, "repository.databaseId", nativeId)) {
                 return UpstreamListing.incomplete("repositoryIdNotConfirmed");
             }
 
@@ -662,14 +661,6 @@ public class GitHubDeletionSweepService {
             ClientResponseField field = response.field(path);
             Object value = field == null ? null : field.getValue();
             return value instanceof Boolean bool ? bool : null;
-        } catch (RuntimeException e) {
-            return null;
-        }
-    }
-
-    private static @Nullable Long readLongField(ClientGraphQlResponse response, String path) {
-        try {
-            return response.field(path).getValue() instanceof Number number ? number.longValue() : null;
         } catch (RuntimeException e) {
             return null;
         }

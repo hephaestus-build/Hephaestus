@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.dto.GitLabWebhookLabel;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issue.dto.GitLabIssueEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.sync.ProviderStateVersion;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashSet;
@@ -73,10 +72,9 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
             IssueTypeRepository issueTypeRepository,
             UserRepository userRepository,
             LabelRepository labelRepository,
-            GitLabProperties gitLabProperties,
             ApplicationEventPublisher eventPublisher,
             GitLabItemIdentity identity) {
-        super(gitLabUserService, userRepository, labelRepository, gitLabProperties);
+        super(gitLabUserService, userRepository, labelRepository);
         this.issueRepository = issueRepository;
         this.issueWriter = issueWriter;
         this.milestoneRepository = milestoneRepository;
@@ -93,13 +91,13 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
     }
 
     /**
-     * What a hook did to its issue.
+     * What a webhook did to its issue.
      *
-     * @param previous the issue as stored before this hook, read under its lock; null when none was stored
+     * @param previous the issue as stored before this webhook, read under its lock; null when none was stored
      */
     private record Processed(Issue issue, boolean superseded, ScmEventPayload.@Nullable IssueData previous) {}
 
-    /** Null when the hook is skipped, or refused because its number holds another issue. */
+    /** Null when the webhook is skipped, or refused because its number holds another issue. */
     @Nullable
     private Processed processInternal(GitLabIssueEventDTO event, ProcessingContext context) {
         var attrs = event.objectAttributes();
@@ -111,14 +109,14 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
             log.debug("Skipped confidential issue: iid={}", attrs.iid());
             return null;
         }
-        // An older hook would restore older work (sync-lifecycle.mdx). The row lock makes the compare and the write
+        // An older webhook would restore older work (sync-lifecycle.mdx). The row lock makes the compare and the write
         // after it one step.
         long repositoryId = Objects.requireNonNull(context.repository()).getId();
         issueRepository.lockByRepositoryIdAndNumber(repositoryId, attrs.iid());
         Issue stored = issueRepository
                 .findByRepositoryIdAndNumber(repositoryId, attrs.iid())
                 .orElse(null);
-        // Identity before version: a hook about another issue is never compared with this one.
+        // Identity before version: a webhook about another issue is never compared with this one.
         if (stored != null
                 && identity.refuses(
                         GitLabItemIdentity.Path.ISSUE_WEBHOOK,
@@ -131,7 +129,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         if (stored != null
                 && ProviderStateVersion.cannotReplace(parseGitLabTimestamp(attrs.updatedAt()), stored.getUpdatedAt())) {
             log.debug(
-                    "Skipped stale issue hook: iid={}, existingUpdatedAt={}, eventUpdatedAt={}",
+                    "Skipped stale issue webhook: iid={}, existingUpdatedAt={}, eventUpdatedAt={}",
                     attrs.iid(),
                     stored.getUpdatedAt(),
                     attrs.updatedAt());
@@ -550,7 +548,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         return issue;
     }
 
-    /** {@code context} under the identity of this reopen, which the hook dates. */
+    /** {@code context} under the identity of this reopen, which the webhook dates. */
     private EventContext reopened(GitLabIssueEventDTO event, Issue issue, EventContext context) {
         var attrs = event.objectAttributes();
         return context.withSourceKey(ScmEventIdentity.transition(

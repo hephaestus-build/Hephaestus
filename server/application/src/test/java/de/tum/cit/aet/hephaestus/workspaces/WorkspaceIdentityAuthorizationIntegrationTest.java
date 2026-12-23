@@ -71,7 +71,7 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
                 "unlinked-creation",
                 "Unlinked",
                 "unlinked",
-                AccountType.ORG,
+                null,
                 IntegrationKind.GITHUB,
                 "test-token",
                 null,
@@ -104,15 +104,7 @@ class WorkspaceIdentityAuthorizationIntegrationTest extends AbstractWorkspaceInt
             identities.saveAndFlush(link);
         }
         var request = new CreateWorkspaceRequestDTO(
-                "github-owner",
-                "GitHub owner",
-                "github-owner",
-                AccountType.ORG,
-                IntegrationKind.GITHUB,
-                "t",
-                null,
-                null,
-                null);
+                "github-owner", "GitHub owner", "github-owner", null, IntegrationKind.GITHUB, "t", null, null, null);
 
         client.post()
                 .uri("/workspaces")

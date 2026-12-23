@@ -1,11 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.workspace.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
-import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
-import de.tum.cit.aet.hephaestus.connections.connection.GitHubSource;
-import de.tum.cit.aet.hephaestus.connections.connection.GitLabSource;
+import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetFactory;
@@ -18,7 +16,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.RepositorySyncScope.SyncedPart;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncContextProvider;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -28,9 +25,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The sync targets of the monitored repositories: the sync scope that Workspaces stores, with the credentials of the
- * workspace's active connection. Each read resolves the connection in the caller's transaction, so a rotated credential
- * is never served from a cache.
+ * The sync targets of the monitored repositories: the sync scope that Workspaces stores, with the active connection of
+ * the workspace. Each read resolves the connection in the caller's transaction.
  */
 @Component
 public class RepositorySyncTargets implements SyncTargetProvider {
@@ -38,13 +34,11 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     private static final Logger log = LoggerFactory.getLogger(RepositorySyncTargets.class);
 
     private final RepositorySyncScope scope;
-    private final ConnectionSources sources;
-    private final SourceCredentials credentials;
+    private final SourceConnections sources;
 
-    public RepositorySyncTargets(RepositorySyncScope scope, ConnectionSources sources, SourceCredentials credentials) {
+    public RepositorySyncTargets(RepositorySyncScope scope, SourceConnections sources) {
         this.scope = scope;
         this.sources = sources;
-        this.credentials = credentials;
     }
 
     @Override
@@ -54,7 +48,7 @@ public class RepositorySyncTargets implements SyncTargetProvider {
                 .map(ws -> {
                     List<RepositoryToMonitor> monitors = scope.monitorsForSync(scopeId);
                     List<SyncTarget> targets = monitors.stream()
-                            .flatMap(rtm -> SyncTargetFactory.create(ws, rtm, sources, credentials).stream())
+                            .flatMap(rtm -> SyncTargetFactory.create(ws, rtm, sources).stream())
                             .toList();
                     if (targets.isEmpty() && !monitors.isEmpty()) {
                         log.info(
@@ -105,16 +99,6 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     @Override
     public void recordRepositoryReaders(ReadersRead read, ReaderListing listing) {
         scope.recordRepositoryReaders(read, listing);
-    }
-
-    @Override
-    public void recordReaderRemoved(long providerId, long readerNativeId, Collection<Long> repositoryNativeIds) {
-        scope.recordReaderRemoved(providerId, readerNativeId, repositoryNativeIds);
-    }
-
-    @Override
-    public void recordRepositoryReadersStale(long providerId, long repositoryNativeId) {
-        scope.recordRepositoryReadersStale(providerId, repositoryNativeId);
     }
 
     @Override
@@ -184,9 +168,7 @@ public class RepositorySyncTargets implements SyncTargetProvider {
     private Optional<SyncTarget> loadSyncTarget(Long syncTargetId) {
         return scope.monitor(syncTargetId).flatMap(rtm -> {
             var workspace = rtm.getWorkspace();
-            return workspace == null
-                    ? Optional.empty()
-                    : SyncTargetFactory.create(workspace, rtm, sources, credentials);
+            return workspace == null ? Optional.empty() : SyncTargetFactory.create(workspace, rtm, sources);
         });
     }
 
@@ -284,29 +266,15 @@ public class RepositorySyncTargets implements SyncTargetProvider {
         return scope.syncScope(scopeId, kind).map(this::toSyncSession);
     }
 
-    @Override
-    public SyncStatistics getSyncStatistics() {
-        var counts = scope.syncCounts();
-        return new SyncStatistics(
-                counts.totalScopes(),
-                counts.skippedByStatus(),
-                counts.skippedByFilter(),
-                counts.activeAndAllowed(),
-                counts.filterActive());
-    }
-
     private SyncSession toSyncSession(Workspace workspace) {
         List<SyncTarget> syncTargets = scope.allowedMonitors(workspace).stream()
-                .flatMap(rtm -> SyncTargetFactory.create(workspace, rtm, sources, credentials).stream())
+                .flatMap(rtm -> SyncTargetFactory.create(workspace, rtm, sources).stream())
                 .toList();
 
         long workspaceId = workspace.getId();
-        var github = sources.findActiveGitHub(workspaceId);
-        Long installationId = github.map(GitHubSource::installationId).orElse(null);
-        String serverUrl = sources.findActiveGitLab(workspaceId)
-                .map(GitLabSource::serverUrl)
-                .or(() -> github.map(GitHubSource::serverUrl))
-                .orElse(null);
+        var source = sources.findActive(workspaceId);
+        Long installationId = source.map(SourceConnection::installationId).orElse(null);
+        String serverUrl = source.map(SourceConnection::serverUrl).orElse(null);
 
         SyncContextProvider.SyncContext syncContext = new SyncContextProvider.SyncContext(
                 workspaceId, workspace.getWorkspaceSlug(), workspace.getDisplayName(), installationId);

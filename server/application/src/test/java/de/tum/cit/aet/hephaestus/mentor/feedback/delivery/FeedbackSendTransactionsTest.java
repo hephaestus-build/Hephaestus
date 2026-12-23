@@ -8,18 +8,21 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
-import de.tum.cit.aet.hephaestus.connections.api.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
+import de.tum.cit.aet.hephaestus.delivery.action.UncertaintyResolution;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyForm;
+import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
@@ -28,13 +31,13 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyReadback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackMarkListener;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackOutcomes;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPublicationContext;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackStoreService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackVisibilityService;
-import de.tum.cit.aet.hephaestus.mentor.feedback.WorkCopyGenerationRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.CopyCorrectionTransactions.CorrectionAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
@@ -56,6 +59,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import tools.jackson.databind.node.JsonNodeFactory;
 
@@ -89,7 +93,7 @@ class FeedbackSendTransactionsTest {
             mock(ItemIndexService.class),
             mock(FeedbackPublicationContext.class),
             parents,
-            mock(WorkCopyGenerationRepository.class));
+            mock(FeedbackMarkListener.class));
     final CopyCorrectionTransactions corrections =
             new CopyCorrectionTransactions(store, copies, actions, visibility, privacy, parents);
 
@@ -217,6 +221,17 @@ class FeedbackSendTransactionsTest {
         if (reason == CopyNotSentReason.DRAFTS_DISCARDED)
             verify(copies).recordAbsent(1, id, copyId, "Provider proved the copy was not created.");
         else verify(copies).recordAbsent(1, id, copyId, reason.error());
+    }
+
+    @Test
+    void shouldStartNoCopyAndEndASendThatALaterOneOvertook() {
+        when(store.check(row)).thenReturn(allowed());
+        when(sendQueue.overtaken(1, owner)).thenReturn(true);
+
+        assertThat(transactions.fence(1, id, owner, List.of(copyId), List.of())).isFalse();
+        assertThat(transactions.finish(1, id, owner))
+                .isEqualTo(new ActionResult.Cancelled(ActionStopReason.SUPERSEDED));
+        verify(copies, never()).beginWrite(anyLong(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -364,14 +379,46 @@ class FeedbackSendTransactionsTest {
                 .externalRef("note-1");
         when(copies.lockByFeedbackId(1, id))
                 .thenReturn(List.of(copy.stopReason(FeedbackStopReason.NO_AI).build()));
-        transactions.ended(1, id, ActionState.DONE, ActionStopReason.COMPLETED, false);
+        transactions.ended(1, id, UUID.randomUUID(), ActionState.DONE, ActionStopReason.COMPLETED, false);
         verify(sendQueue, never()).follow(any(), any());
 
         // Without the recorded refusal, the same copy asks for its restore.
         when(copies.lockByFeedbackId(1, id))
                 .thenReturn(List.of(copy.stopReason(null).build()));
-        transactions.ended(1, id, ActionState.DONE, ActionStopReason.COMPLETED, false);
+        transactions.ended(1, id, UUID.randomUUID(), ActionState.DONE, ActionStopReason.COMPLETED, false);
         verify(sendQueue).follow(row, FeedbackSendAction.RETRACT);
+    }
+
+    /** Such an end would otherwise hold back every later send of the same work, and nobody could prove it. */
+    @ParameterizedTest
+    @CsvSource({"POSTED, 1", "WRITE_STARTED, 0"})
+    void shouldReleaseTheWorkWhenTheAttemptsEndWithEachStartedWriteKnown(FeedbackCopyState started, int released) {
+        when(parents.lockByIdAndWorkspaceId(id, 1)).thenReturn(Optional.of(row));
+        boolean posted = started == FeedbackCopyState.POSTED;
+        when(copies.lockByFeedbackId(1, id))
+                .thenReturn(List.of(
+                        FeedbackCopy.builder()
+                                .id(copyId)
+                                .feedbackId(id)
+                                .workspaceId(1)
+                                .state(started)
+                                .writeStartedAt(now)
+                                .postedAt(posted ? now : null)
+                                .externalRef(posted ? "note-1" : null)
+                                .build(),
+                        FeedbackCopy.builder()
+                                .id(UUID.randomUUID())
+                                .feedbackId(id)
+                                .workspaceId(1)
+                                .state(FeedbackCopyState.PLANNED)
+                                .build()));
+        var action = UUID.randomUUID();
+
+        transactions.ended(1, id, action, ActionState.UNCERTAIN, ActionStopReason.WRITE_UNCONFIRMED, false);
+
+        verify(actions, times(released)).resolveUncertainty(1, action, UncertaintyResolution.FOUND);
+        verify(actions, times(released)).resolveUncertainty(anyLong(), any(), any());
+        verify(copies, times(released)).failUnstarted(1, id);
     }
 
     private FeedbackCheck allowed() {

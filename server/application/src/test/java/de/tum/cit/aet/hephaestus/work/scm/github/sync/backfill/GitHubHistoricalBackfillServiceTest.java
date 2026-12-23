@@ -12,9 +12,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
@@ -170,7 +171,7 @@ class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
                 .thenReturn(true);
         assertThat(service.backfillRepository(target, 50, BackfillPageObserver.NOOP))
                 .isFalse();
-        verify(graphQlClientProvider, never()).forScope(any());
+        verify(graphQlClientProvider, never()).forScope(any(), any());
         verify(backfillRepair, never()).findRepository(any());
     }
 
@@ -191,7 +192,7 @@ class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
                 mock(GitHubIssueCommentSyncService.class),
                 mock(PullRequestRepository.class),
                 repositoryRepository,
-                transactionTemplate,
+                SourceWritesFixture.over(transactionTemplate),
                 Runnable::run // synchronous executor for tests
                 ,
                 mock(ActivityLedgerRepair.class),
@@ -459,7 +460,7 @@ class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
             boolean result = service.backfillRepository(target, 50, BackfillPageObserver.NOOP);
 
             assertThat(result).isFalse();
-            verify(graphQlClientProvider, never()).forScope(anyLong());
+            verify(graphQlClientProvider, never()).forScope(anyLong(), any());
         }
     }
 

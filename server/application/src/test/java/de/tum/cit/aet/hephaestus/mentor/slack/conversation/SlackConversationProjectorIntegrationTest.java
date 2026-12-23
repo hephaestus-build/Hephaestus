@@ -20,20 +20,22 @@ import static org.mockito.Mockito.when;
 import com.slack.api.model.block.MarkdownBlock;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackCredentialProvider;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.client.LocalSlack;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.adapter.ActionPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionInput;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
@@ -42,6 +44,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerEvents;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSearch;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
@@ -52,16 +55,13 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.mentor.feedback.ConversationFeedbackRows;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionService;
-import de.tum.cit.aet.hephaestus.mentor.slack.SlackProperties;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelErasure;
-import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackGatewayTestSupport;
+import de.tum.cit.aet.hephaestus.mentor.slack.messaging.LocalSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
-import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackRateLimitTracker;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
-import de.tum.cit.aet.hephaestus.mentor.slack.metrics.SlackMetrics;
-import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackWorkspaceContentEraser;
+import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.testconfig.ConversationReceipts;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -73,8 +73,8 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -84,7 +84,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -137,6 +136,9 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
 
     @Autowired
     private ConversationEntryService entries;
+
+    @Autowired
+    private ConversationSearch searches;
 
     @Autowired
     private ConversationSlackMessages messages;
@@ -201,7 +203,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     private ActionExecutor executorFor(SlackMessageService transport) {
-        return executorFor(transport, new OutboundEgressGuard(() -> false, () -> false));
+        return executorFor(transport, EgressGuards.open());
     }
 
     private ActionExecutor executorFor(SlackMessageService transport, OutboundEgressGuard guard) {
@@ -466,7 +468,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
             return Optional.empty();
         });
 
-        var expiredExecutor = executorFor(slack, new OutboundEgressGuard(() -> false, () -> false), pausedSummaries);
+        var expiredExecutor = executorFor(slack, EgressGuards.open(), pausedSummaries);
         ActionTestSupport.due(jdbc, key(asked));
         assertThat(ActionTestSupport.runLane(expiredExecutor, jdbc, key(asked)))
                 .hasValueSatisfying(result -> assertThat(result).isInstanceOf(ActionResult.Abandoned.class));
@@ -755,8 +757,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     void shouldRetryAReplyWhenTheCallIsCancelledDuringAdmissionAndSlackHistoryIsEmpty() throws Exception {
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         end(claims.claim(asked.turn()), "Complete");
-        var credentials = mock(SlackCredentialProvider.class);
-        when(credentials.resolve(any())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
+        var grants = LocalSlack.grants(() -> "xoxb-test");
         var currentCall = new AtomicReference<Call>();
         var listener = new EventListener() {
             @Override
@@ -765,7 +766,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
             }
         };
         var cancelFirst = new AtomicBoolean(true);
-        var guard = new OutboundEgressGuard(
+        var guard = EgressGuards.of(
                 () -> {
                     // The deadline may cancel the transport while the admission transaction still owns the question
                     // lock.
@@ -781,8 +782,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                     .body("{\"ok\":true,\"messages\":[],\"has_more\":false}")
                     .build());
             slackApi.enqueue(acceptedPost());
-            try (var gateway = SlackGatewayTestSupport.withConnectionListener(
-                    new SlackProperties(slackApi.url("/").toString()), credentials, listener)) {
+            try (var gateway = new LocalSlackMessages(grants, LocalSlack.calls(slackApi, grants, listener))) {
                 var outbox = executorFor(gateway, guard);
                 assertThat(ActionTestSupport.runLane(outbox, jdbc, key(asked)))
                         .contains(new ActionResult.Reread(ConversationSlackReplies.REREAD));
@@ -864,17 +864,16 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     void shouldWithdrawTheReplyWhenItsQuestionIsDeletedDuringCredentialLookup() throws Exception {
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         end(claims.claim(asked.turn()), "Complete reply to the deleted question");
-        var credentials = mock(SlackCredentialProvider.class);
-        when(credentials.resolve(any())).thenAnswer(invocation -> {
+        var grants = LocalSlack.grants(() -> {
             // The adapter has built the reply. Commit deletion before the gateway authorizes its write.
             entries.deleteMessage(workspace.getId(), asked.question().getId());
-            return Optional.of(new BearerToken("xoxb-test", null));
+            return "xoxb-test";
         });
 
         try (var slackApi = new MockWebServer()) {
             slackApi.start();
             slackApi.enqueue(acceptedPost());
-            try (var gateway = gateway(slackApi, credentials)) {
+            try (var gateway = gateway(slackApi, grants)) {
                 assertThat(ActionTestSupport.runLane(executorFor(gateway), jdbc, key(asked)))
                         .contains(new ActionResult.Cancelled(ActionStopReason.WITHDRAWN));
             }
@@ -902,19 +901,18 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                 .stream()
                 .map(Objects::requireNonNull)
                 .toList();
-        var credentials = mock(SlackCredentialProvider.class);
         var redacted = new AtomicBoolean();
-        when(credentials.resolve(any())).thenAnswer(invocation -> {
+        var grants = LocalSlack.grants(() -> {
             // The adapter has built the reply. Commit the redaction before the gateway admits its write.
             if (redacted.compareAndSet(false, true))
                 transactions.executeWithoutResult(status -> redaction.redact(answers));
-            return Optional.of(new BearerToken("xoxb-test", null));
+            return "xoxb-test";
         });
 
         try (var slackApi = new MockWebServer()) {
             slackApi.start();
             slackApi.enqueue(acceptedPost());
-            try (var gateway = gateway(slackApi, credentials)) {
+            try (var gateway = gateway(slackApi, grants)) {
                 var outbox = executorFor(gateway);
                 assertThat(ActionTestSupport.runLane(outbox, jdbc, key(asked)))
                         .hasValueSatisfying(result -> assertThat(result).isInstanceOf(ActionResult.Abandoned.class));
@@ -945,12 +943,12 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         var where = inThread ? conversations.openThread(workspace.getId(), read) : main;
         var asked = ask(where, ConversationTurn.Surface.SLACK);
         var running = claims.claim(asked.turn());
-        assertThat(entries.searchForTurn(
+        assertThat(searches.searchForTurn(
                         workspace.getId(),
                         running.getId(),
-                        new ConversationEntryService.SearchQuery(
-                                "reviews", ConversationEntryService.SearchScope.ALL, null, null, 20)))
-                .extracting(ConversationEntryService.SearchHit::entryId)
+                        new ConversationSearch.SearchQuery(
+                                "reviews", ConversationSearch.SearchScope.ALL, null, null, 20)))
+                .extracting(ConversationSearch.SearchHit::entryId)
                 .contains(read);
         end(running, "Reply that repeats the earlier message");
         Runnable delete = () -> entries.deleteMessage(workspace.getId(), read);
@@ -985,15 +983,14 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         end(claims.claim(asked.turn()), "Complete reply");
         var actionId = action(asked);
-        var credentials = mock(SlackCredentialProvider.class);
-        when(credentials.resolve(any())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
+        var grants = LocalSlack.grants(() -> "xoxb-test");
         var silentModeEngaged = new AtomicBoolean();
-        var guard = new OutboundEgressGuard(silentModeEngaged::get, () -> false);
+        var guard = EgressGuards.of(silentModeEngaged::get, () -> false);
 
         try (var slackApi = new MockWebServer()) {
             slackApi.start();
             slackApi.enqueue(acceptedPost());
-            try (var gateway = gateway(slackApi, credentials, guard)) {
+            try (var gateway = gateway(slackApi, grants, guard)) {
                 var outbox = executorFor(gateway, guard);
                 var questionLock = HeldTransaction.holdIn(
                         transactions,
@@ -1022,10 +1019,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     void shouldScheduleTheNextPostAtOrAfterTheRecordedThrottleDeadline() throws Exception {
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         end(claims.claim(asked.turn()), "Complete reply");
-        var credentials = mock(SlackCredentialProvider.class);
-        when(credentials.resolve(any())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
-        var metrics = new SimpleMeterRegistry();
-        var throttles = new SlackRateLimitTracker(metrics);
+        var grants = LocalSlack.grants(() -> "xoxb-test");
 
         try (var slackApi = new MockWebServer()) {
             slackApi.start();
@@ -1034,12 +1028,8 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                     .addHeader("Retry-After", "121")
                     .build());
             slackApi.enqueue(acceptedPost());
-            try (var gateway = new SlackMessageService(
-                    credentials,
-                    throttles,
-                    new OutboundEgressGuard(() -> false, () -> false),
-                    new SlackMetrics(metrics),
-                    new SlackProperties(slackApi.url("/").toString()))) {
+            var calls = LocalSlack.calls(slackApi, grants);
+            try (var gateway = new LocalSlackMessages(grants, calls)) {
                 var outbox = executorFor(gateway);
                 long workspaceId = workspace.getId();
                 assertThatThrownBy(() -> gateway.postAdmitted(
@@ -1049,7 +1039,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                         .isInstanceOfSatisfying(
                                 SlackSendException.class,
                                 failure -> assertThat(failure.isRateLimited()).isTrue());
-                var observation = Objects.requireNonNull(throttles.snapshot(workspaceId));
+                var observation = calls.latestLimit("T1").orElseThrow();
                 var deadline = Timestamp.from(Objects.requireNonNull(observation.throttledUntil()));
 
                 assertThat(ActionTestSupport.runLane(outbox, jdbc, key(asked)))
@@ -1069,8 +1059,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     void shouldWithdrawTheReplyWhenItsQuestionIsDeletedDuringSlackBackoff() throws Exception {
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         end(claims.claim(asked.turn()), "Complete reply to the deleted question");
-        var credentials = mock(SlackCredentialProvider.class);
-        when(credentials.resolve(any())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
+        var grants = LocalSlack.grants(() -> "xoxb-test");
 
         try (var slackApi = new MockWebServer()) {
             slackApi.start();
@@ -1081,7 +1070,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                     .body("{\"ok\":false,\"error\":\"ratelimited\"}")
                     .build());
             slackApi.enqueue(acceptedPost());
-            try (var gateway = gateway(slackApi, credentials)) {
+            try (var gateway = gateway(slackApi, grants)) {
                 var outbox = executorFor(gateway);
                 assertThat(ActionTestSupport.runLane(outbox, jdbc, key(asked)))
                         .contains(new ActionResult.Defer(ConversationSlackReplies.REREAD));
@@ -1101,8 +1090,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     void shouldWithdrawTheReplyWhenItsQuestionIsDeletedDuringTheRetryConnectionSetup() throws Exception {
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         end(claims.claim(asked.turn()), "Complete reply to the deleted question");
-        var credentials = mock(SlackCredentialProvider.class);
-        when(credentials.resolve(any())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
+        var grants = LocalSlack.grants(() -> "xoxb-test");
         var requests = new AtomicInteger();
         var deleted = new AtomicBoolean();
         var listener = new EventListener() {
@@ -1130,8 +1118,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                     .body("{\"ok\":false,\"error\":\"ratelimited\"}")
                     .build());
             slackApi.enqueue(acceptedPost());
-            try (var gateway = SlackGatewayTestSupport.withConnectionListener(
-                    new SlackProperties(slackApi.url("/").toString()), credentials, listener)) {
+            try (var gateway = new LocalSlackMessages(grants, LocalSlack.calls(slackApi, grants, listener))) {
                 var outbox = executorFor(gateway);
                 assertThat(ActionTestSupport.runLane(outbox, jdbc, key(asked)))
                         .contains(new ActionResult.Defer(ConversationSlackReplies.REREAD));
@@ -1172,11 +1159,12 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                 channel);
         channelRows.seedMessage(workspace.getId(), "T1", channel, "100.000001", null, words);
         context.getBean(ProviderEventStore.class)
-                .store(List.of(new ProviderEventStore.Arrival(
+                .store(List.of(new InboxArrivals.Arrival(
                         workspace.getId(),
-                        "slack",
+                        IntegrationKind.SLACK,
                         "slack.T1." + channel + ".message",
                         "slack-" + UUID.randomUUID(),
+                        false,
                         Map.of(),
                         words.getBytes(StandardCharsets.UTF_8))));
         var colleague = persistUser("slack-outbox-colleague");
@@ -1273,13 +1261,12 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     void shouldTurnLinkAndMediaPreviewsOffWhenAReplyIsPosted() throws Exception {
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         end(claims.claim(asked.turn()), "See <https://example.test/item> and https://example.test/figure.png");
-        var credentials = mock(SlackCredentialProvider.class);
-        when(credentials.resolve(any())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
+        var grants = LocalSlack.grants(() -> "xoxb-test");
 
         try (var slackApi = new MockWebServer()) {
             slackApi.start();
             slackApi.enqueue(acceptedPost());
-            try (var gateway = gateway(slackApi, credentials)) {
+            try (var gateway = gateway(slackApi, grants)) {
                 assertThat(ActionTestSupport.runLane(executorFor(gateway), jdbc, key(asked))
                                 .orElseThrow())
                         .isInstanceOf(ActionResult.Done.class);
@@ -1296,8 +1283,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     void shouldNotResendTheReplyWhenSlackReturns503AfterItsQuestionIsDeleted() throws Exception {
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         end(claims.claim(asked.turn()), "Complete reply to the deleted question");
-        var credentials = mock(SlackCredentialProvider.class);
-        when(credentials.resolve(any())).thenReturn(Optional.of(new BearerToken("xoxb-test", null)));
+        var grants = LocalSlack.grants(() -> "xoxb-test");
         var firstRequest = new AtomicBoolean(true);
 
         try (var slackApi = new MockWebServer()) {
@@ -1313,7 +1299,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                 }
             });
             slackApi.start();
-            try (var gateway = gateway(slackApi, credentials)) {
+            try (var gateway = gateway(slackApi, grants)) {
                 var result = ActionTestSupport.runLane(executorFor(gateway), jdbc, key(asked));
 
                 assertThat(slackApi.getRequestCount())
@@ -1330,19 +1316,12 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         }
     }
 
-    private static SlackMessageService gateway(MockWebServer slackApi, SlackCredentialProvider credentials) {
-        return gateway(slackApi, credentials, new OutboundEgressGuard(() -> false, () -> false));
+    private static LocalSlackMessages gateway(MockWebServer slackApi, SlackGrants grants) {
+        return gateway(slackApi, grants, EgressGuards.open());
     }
 
-    private static SlackMessageService gateway(
-            MockWebServer slackApi, SlackCredentialProvider credentials, OutboundEgressGuard guard) {
-        var metrics = new SimpleMeterRegistry();
-        return new SlackMessageService(
-                credentials,
-                new SlackRateLimitTracker(metrics),
-                guard,
-                new SlackMetrics(metrics),
-                new SlackProperties(slackApi.url("/").toString()));
+    private static LocalSlackMessages gateway(MockWebServer slackApi, SlackGrants grants, OutboundEgressGuard guard) {
+        return new LocalSlackMessages(grants, LocalSlack.calls(slackApi, grants), guard);
     }
 
     private static MockResponse acceptedPost() {
@@ -1382,7 +1361,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         end(running, "Private complete answer");
         var id = action(asked);
 
-        if (disconnect) context.getBean(SlackWorkspaceContentEraser.class).eraseWorkspace(workspace.getId());
+        if (disconnect) context.getBean(SlackDataEraser.class).eraseWorkspace(workspace.getId());
         else entries.deleteMessage(workspace.getId(), asked.question().getId());
         attempt(asked);
 
@@ -1523,9 +1502,8 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     private Result readableFeedbackSupport() {
         long workspaceId = workspace.getId();
         String team = "T" + workspaceId;
-        var connection = new Connection(
-                workspace, IntegrationKind.SLACK, team, new ConnectionConfig.SlackConfig(team, null, null, Set.of()));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        var connection = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(team, null, null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
         return new SlackThreadTestSupport(jdbc)
                 .readableFeedbackSupport(practiceRows, workspace, team, account, FEEDBACK_TEXT);
@@ -1828,5 +1806,30 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         end(running, "Only in app");
         changed(running);
         verifyNoInteractions(slack);
+    }
+
+    @Test
+    void shouldWithholdAnAnswerOfASuspendedWorkspaceAndNotSendItAfterTheResume() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        end(running, "Complete");
+        when(slack.postAdmitted(anyLong(), any(), any())).thenAnswer(_ -> {
+            // The suspension commits after the answer was queued.
+            status(WorkspaceStatus.SUSPENDED);
+            throw new SlackSendException(workspace.getId(), "D9", "no_active_slack_connection");
+        });
+        changed(running);
+
+        assertThat(jdbc.queryForMap("SELECT state, stop_reason FROM agent_action WHERE id = ?", action(asked)))
+                .isEqualTo(Map.of("state", "CANCELLED", "stop_reason", "WORKSPACE_INACTIVE"));
+
+        status(WorkspaceStatus.ACTIVE);
+        changed(running);
+        assertThat(ActionTestSupport.runLane(executor, jdbc, key(asked))).isEmpty();
+        verify(slack, times(1)).postAdmitted(anyLong(), any(), any());
+    }
+
+    private void status(WorkspaceStatus status) {
+        jdbc.update("UPDATE workspace SET status = ? WHERE id = ?", status.name(), workspace.getId());
     }
 }

@@ -1,0 +1,227 @@
+package de.tum.cit.aet.hephaestus.connections.inbox;
+
+import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.time.Instant;
+import java.util.List;
+import java.util.OptionalLong;
+import java.util.function.BiConsumer;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * Write-step claims join business transactions; the handling of an event holds no transaction across provider calls.
+ * A step that an attempt committed stays committed, so a retry or a replay of the event skips it.
+ */
+@Service
+@ConditionalOnServerRole
+public class ProviderEventDispatch {
+    private static final int MAX_STEP_LENGTH = 200;
+
+    // A handler can span transactions. Its helper threads must not inherit the right to claim a step.
+    private static final ThreadLocal<@Nullable Context> CURRENT = new ThreadLocal<>();
+
+    private record Context(
+            ProviderEventDispatch inbox,
+            long eventId,
+            int leaseEpoch,
+            EventTypeKey handler,
+            ProviderEvent stored,
+            boolean isLastCounted,
+            DispatchStatus status)
+            implements EventAttempt {
+
+        @Override
+        public void once(Runnable writes) {
+            inbox.transactions.executeWithoutResult(ignored -> {
+                if (claim("handler." + handler.kind() + "." + handler.eventType())) writes.run();
+            });
+        }
+
+        @Override
+        public boolean claim(String step) {
+            requireCurrent();
+            if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+                throw new IllegalStateException("An inbox step must share its business transaction");
+            }
+            if (step.isBlank() || step.length() > MAX_STEP_LENGTH) {
+                throw new IllegalArgumentException("An inbox step needs a name of at most 200 characters");
+            }
+            try {
+                return inbox.store.claimStep(eventId, leaseEpoch, step);
+            } catch (RuntimeException failure) {
+                throw rejected(this, failure);
+            }
+        }
+
+        @Override
+        public boolean completed(String step) {
+            requireCurrent();
+            return Boolean.TRUE.equals(inbox.transactions.execute(ignored -> inbox.store.hasStep(eventId, step)));
+        }
+
+        @Override
+        public boolean isEvent() {
+            return true;
+        }
+
+        @Override
+        public Instant receivedAtOr(Instant fallback) {
+            return stored.receivedAt();
+        }
+
+        @Override
+        public boolean isTooLateToRespond() {
+            requireCurrent();
+            // After an outage of this length the event would be a dead letter.
+            var limit = inbox.properties.retry().transientWindow();
+            // Only a replay makes an event younger than its receipt, so most events need no query.
+            if (stored.receivedAt().plus(limit).isAfter(Instant.now())) return false;
+            return Boolean.TRUE.equals(inbox.transactions.execute(ignored -> inbox.store.isOlderThan(eventId, limit)));
+        }
+
+        @SuppressWarnings("ReferenceEquality") // An equal record can be another attempt.
+        private void requireCurrent() {
+            if (CURRENT.get() != this) throw new IllegalStateException("The event is not handled on this thread");
+        }
+    }
+
+    private static final class DispatchStatus {
+        private @Nullable RuntimeException rejectedWrite;
+        private boolean erasedByHandler;
+    }
+
+    private final ProviderEventStore store;
+    private final TransactionTemplate transactions;
+    private final ObjectMapper mapper;
+    private final ProviderEventConsumerProperties properties;
+
+    public ProviderEventDispatch(
+            ProviderEventStore store,
+            TransactionTemplate transactions,
+            ObjectMapper mapper,
+            ProviderEventConsumerProperties properties) {
+        this.store = store;
+        this.transactions = transactions;
+        this.mapper = mapper;
+        this.properties = properties;
+    }
+
+    private static RejectedWriteException rejected(Context context, RuntimeException failure) {
+        context.status().rejectedWrite = failure;
+        return new RejectedWriteException(failure);
+    }
+
+    // Installed for every write transaction on the dispatch thread, including REQUIRES_NEW natural-key upserts.
+    // A named step prevents deletion early while allowing renewal. Every writer checks the epoch again at commit.
+    static void fenceTransaction() {
+        Context context = CURRENT.get();
+        if (context != null) {
+            TransactionSynchronizationManager.registerSynchronization(new WriteFence(context));
+        }
+    }
+
+    private static final class WriteFence implements TransactionSynchronization {
+        private final Context context;
+        private boolean fenced;
+
+        private WriteFence(Context context) {
+            this.context = context;
+        }
+
+        @Override
+        public void beforeCommit(boolean readOnly) {
+            if (!readOnly && !fenced) {
+                try {
+                    context.inbox().store.fenceStep(context.eventId(), context.leaseEpoch());
+                } catch (RuntimeException failure) {
+                    throw rejected(context, failure);
+                }
+            }
+        }
+    }
+
+    /** Whether a stored event is handled on this thread. */
+    static boolean isHandling() {
+        return CURRENT.get() != null;
+    }
+
+    /** The id of the event that is handled on this thread. */
+    static OptionalLong handledEvent() {
+        Context context = CURRENT.get();
+        return context == null ? OptionalLong.empty() : OptionalLong.of(context.eventId());
+    }
+
+    static boolean isTooLateToRespond() {
+        Context context = CURRENT.get();
+        return context != null && context.isTooLateToRespond();
+    }
+
+    static void erasedByHandler(List<ProviderEventRepository.ErasedRow> erased) {
+        Context context = CURRENT.get();
+        if (context == null) return;
+        var current =
+                erased.stream().filter(row -> row.getId() == context.eventId()).findFirst();
+        if (current.isEmpty()) return;
+        var row = current.get();
+        if (!"LEASED".equals(row.getState()) || row.getLeaseEpoch() != context.leaseEpoch()) {
+            throw rejected(context, new ProviderEventFenceException(ProviderEventFenceException.Reason.LEASE_LOST));
+        }
+        // DELETE locked and returned the same lease in this transaction. It remains fenced through commit.
+        for (var synchronization : TransactionSynchronizationManager.getSynchronizations()) {
+            if (synchronization instanceof WriteFence fence) fence.fenced = true;
+        }
+        TransactionCallbacks.afterCommit(() -> context.status().erasedByHandler = true);
+    }
+
+    /**
+     * Runs {@code handler} for one claimed event, where {@code admission} lets it run. Returns whether the handler
+     * committed the deletion of its own event row.
+     */
+    public boolean dispatch(
+            ProviderEventStore.Claimed claimed,
+            ProviderEventHandler<?> handler,
+            BiConsumer<EventAttempt, Runnable> admission) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("An event cannot hold a transaction across handler preparation");
+        }
+        var context = new Context(
+                this,
+                claimed.id(),
+                claimed.leaseEpoch(),
+                handler.key(),
+                claimed.event(),
+                properties.retry().isLastCountedAttempt(claimed.failures()),
+                new DispatchStatus());
+        Context previous = CURRENT.get();
+        CURRENT.set(context);
+        try {
+            admission.accept(context, () -> handle(handler, context));
+        } catch (RejectedWriteException refused) {
+            // The check below also catches a handler that contained the refusal.
+            if (context.status().rejectedWrite == null) throw refused;
+        } finally {
+            if (previous == null) CURRENT.remove();
+            else CURRENT.set(previous);
+        }
+        RuntimeException rejected = context.status().rejectedWrite;
+        if (rejected != null) throw rejected;
+        return context.status().erasedByHandler;
+    }
+
+    private <T> void handle(ProviderEventHandler<T> handler, Context context) {
+        T payload;
+        try {
+            payload = mapper.readValue(context.stored().payload(), handler.payloadType());
+        } catch (JacksonException failure) {
+            throw new PayloadParsingException("The payload of the event cannot be read", failure);
+        }
+        if (payload == null) throw new PayloadParsingException("The event has no payload");
+        handler.handle(payload, context);
+    }
+}

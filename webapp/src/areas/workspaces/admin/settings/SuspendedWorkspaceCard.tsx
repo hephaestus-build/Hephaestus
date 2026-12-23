@@ -11,7 +11,7 @@ export interface SuspendedWorkspaceCardProps {
 	workspaceName: string;
 	/** GitHub can suspend the app independently of an admin. */
 	github: boolean;
-	/** The GitHub app was uninstalled. Only a new installation on the same GitHub organization reopens the workspace. */
+	/** The GitHub App was uninstalled. Only a new installation on the same GitHub organization reopens the workspace. */
 	closed: boolean;
 	resuming: boolean;
 	/** Why the last resume failed, in the server's words. */

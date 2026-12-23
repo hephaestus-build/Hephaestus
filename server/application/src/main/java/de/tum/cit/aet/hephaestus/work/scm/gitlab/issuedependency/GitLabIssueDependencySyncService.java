@@ -2,13 +2,14 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.issuedependency;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebClients;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.work.scm.common.RepeatedOutage;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import java.time.Duration;
@@ -22,9 +23,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Service;
-import org.springframework.web.reactive.function.client.WebClient;
 
 /**
  * Syncs issue dependency (blocking) relationships for GitLab issues.
@@ -34,8 +33,8 @@ import org.springframework.web.reactive.function.client.WebClient;
  * link types to the {@code issue_blocking} join table.
  * <p>
  * Every run reads the links of every issue, because no webhook reports a link change. The calls run one at a time, and
- * {@link GitLabRateLimitTracker} stops the run when the rate limit is critically low. A run that stops, or that could
- * not read some issues' links, does not report itself complete.
+ * the run stops when GitLab limits them. A run that stops, or that could not read some issues' links, does not report
+ * itself complete.
  * <p>
  * GitLab reports a link from both of its issues, so the blocked issue's own read removes an edge that GitLab dropped.
  * <p>
@@ -51,24 +50,18 @@ public class GitLabIssueDependencySyncService {
 
     private final IssueRepository issueRepository;
     private final RepositoryRepository repositoryRepository;
-    private final GitLabTokenService tokenService;
-    private final GitLabRateLimitTracker rateLimitTracker;
-    private final WebClient webClient;
+    private final GitLabCalls gitlab;
     private final GitLabProjectAdmission admission;
 
     public GitLabIssueDependencySyncService(
             IssueRepository issueRepository,
             RepositoryRepository repositoryRepository,
-            GitLabTokenService tokenService,
-            GitLabRateLimitTracker rateLimitTracker,
-            GitLabWebClients webClientBuilder,
+            GitLabCalls gitlab,
             GitLabProjectAdmission admission) {
         this.issueRepository = issueRepository;
         this.repositoryRepository = repositoryRepository;
-        this.tokenService = tokenService;
-        this.rateLimitTracker = rateLimitTracker;
+        this.gitlab = gitlab;
         this.admission = admission;
-        this.webClient = webClientBuilder.builder().build();
     }
 
     /** Syncs the blocking and blocked-by relationships of every issue in {@code repository}. */
@@ -94,26 +87,27 @@ public class GitLabIssueDependencySyncService {
                 .toList();
         if (issuesToProcess.isEmpty()) return SyncResult.completed(0);
 
-        String serverUrl = tokenService.resolveServerUrl(scopeId);
-        String token = tokenService.getAccessToken(scopeId);
+        var access = gitlab.ofWorkspace(scopeId);
         long nativeId = repository.getNativeId();
 
         int totalDeps = 0;
         int unread = 0;
+        var outage = new RepeatedOutage();
 
-        for (Issue issue : issuesToProcess) {
-            // Check rate limit before each API call
-            if (rateLimitTracker.isCritical(scopeId)) {
-                log.info(
-                        "Rate limit critical, stopping dependency sync: project={}, remaining={}",
-                        safeProjectPath,
-                        rateLimitTracker.getRemaining(scopeId));
-                return SyncResult.abortedRateLimit(totalDeps);
-            }
-
+        for (Issue issue : RepeatedOutage.inRandomOrder(issuesToProcess)) {
             try {
-                int deps = processIssueDependencies(scopeId, serverUrl, token, nativeId, issue, repository, read);
+                int deps = processIssueDependencies(access, nativeId, issue, repository, admission.renewed(read));
                 totalDeps += deps;
+                outage.answered();
+            } catch (ProviderReply.ThrottleException limited) {
+                log.info(
+                        "GitLab dependency sync stopped at the rate limit: project={}, until={}",
+                        safeProjectPath,
+                        limited.until());
+                return admission.current(read) ? SyncResult.abortedRateLimit(totalDeps) : SyncResult.completed(0);
+            } catch (ConnectionEndedException ended) {
+                log.info("GitLab dependency sync stopped, its connection ended: project={}", safeProjectPath);
+                return admission.current(read) ? SyncResult.abortedError(totalDeps) : SyncResult.completed(0);
             } catch (Exception e) {
                 unread++;
                 log.debug(
@@ -121,6 +115,12 @@ public class GitLabIssueDependencySyncService {
                         safeProjectPath,
                         issue.getNumber(),
                         e);
+                outage.failed(e);
+                if (outage.endsThePass()) {
+                    log.warn(
+                            "Stopped GitLab dependency sync: reason=twoFailedReadsInARow, project={}", safeProjectPath);
+                    return admission.current(read) ? SyncResult.abortedError(totalDeps) : SyncResult.completed(0);
+                }
             }
         }
 
@@ -142,23 +142,19 @@ public class GitLabIssueDependencySyncService {
         return unread > 0 ? SyncResult.completedWithWarnings(totalDeps) : SyncResult.completed(totalDeps);
     }
 
-    @SuppressWarnings("unchecked")
     private int processIssueDependencies(
-            long scopeId,
-            String serverUrl,
-            String token,
+            GitLabCalls.Access access,
             long projectId,
             Issue issue,
             Repository repository,
             GitLabProjectAdmission.ProjectRead read) {
-        List<Map<String, Object>> links = webClient
-                .get()
-                .uri(serverUrl + "/api/v4/projects/{projectId}/issues/{iid}/links", projectId, issue.getNumber())
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                .attribute(GitLabWebClients.SCOPE_ID_ATTRIBUTE, scopeId)
-                .retrieve()
-                .bodyToMono(new ParameterizedTypeReference<List<Map<String, Object>>>() {})
-                .block(REQUEST_TIMEOUT);
+        List<Map<String, Object>> links = access.read(
+                        REQUEST_TIMEOUT,
+                        new ParameterizedTypeReference<List<Map<String, Object>>>() {},
+                        "/projects/{project}/issues/{iid}/links",
+                        projectId,
+                        issue.getNumber())
+                .getBody();
 
         return admission
                 .write(

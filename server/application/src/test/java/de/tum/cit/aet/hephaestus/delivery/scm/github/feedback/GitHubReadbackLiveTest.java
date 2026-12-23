@@ -3,13 +3,14 @@ package de.tum.cit.aet.hephaestus.delivery.scm.github.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assumptions.assumeThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
@@ -70,12 +71,14 @@ class GitHubReadbackLiveTest {
                 .toEntity(new ParameterizedTypeReference<Map<String, Object>>() {})
                 .block(TIMEOUT));
         FeedbackTarget target = ScmFeedbackFixtures.target(
-                new IntegrationRef(IntegrationKind.GITHUB, 1L, null),
+                new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1L, null, 1L),
                 pull,
                 String.valueOf(head.get("baseRefOid")),
                 String.valueOf(head.get("headRefOid")));
         var provider = mock(GitHubGraphQlClientProvider.class);
-        when(provider.forScope(anyLong())).thenReturn(client);
+        when(provider.getRateLimitRemaining(anyLong())).thenReturn(5000);
+        when(provider.forScope(anyLong(), any())).thenReturn(client);
+        when(provider.forWrites(anyLong(), any(), any())).thenReturn(client);
         var nodeIds = mock(GitHubPrNodeIdResolver.class);
         when(nodeIds.resolve(1L, pr.owner(), pr.name(), pr.number())).thenReturn(String.valueOf(head.get("id")));
         var current = writer(provider, nodeIds, ScmFeedbackFixtures.formatter("readback"));

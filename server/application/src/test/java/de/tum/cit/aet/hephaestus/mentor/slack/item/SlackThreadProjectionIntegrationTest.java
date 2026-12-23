@@ -8,11 +8,11 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,7 +37,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import tools.jackson.databind.node.ObjectNode;
 
-@TestPropertySource(properties = "hephaestus.integration.slack.conversation-ingest.enabled=true")
+@TestPropertySource(properties = "hephaestus.integration.slack.channel-messages.enabled=true")
 class SlackThreadProjectionIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
@@ -97,11 +96,8 @@ class SlackThreadProjectionIntegrationTest extends BaseIntegrationTest {
 
     private void connect(Workspace workspace) {
         var connection = new Connection(
-                workspace,
-                IntegrationKind.SLACK,
-                "T" + workspace.getId(),
-                new ConnectionConfig.SlackConfig("T" + workspace.getId(), null, null, Set.of()));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+                workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T" + workspace.getId(), null, null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
     }
 

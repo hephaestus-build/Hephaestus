@@ -16,8 +16,8 @@ public interface WorkspaceEventScope {
     /** The workspace, when it is active and inside the instance's workspace scope filter. */
     Optional<Admitted> admitted(long workspaceId);
 
-    /** As {@link #admitted}, and also a paused workspace: only for a notice that ends one of its connections. */
-    Optional<Admitted> admittedForRemoval(long workspaceId);
+    /** As {@link #admitted}, and also a paused workspace: only for an event that it handles in that state too. */
+    Optional<Admitted> admittedWhilePaused(long workspaceId);
 
     /** The repositories that the workspace monitors and that the instance's repository scope filter allows. */
     Set<String> monitoredRepositories(long workspaceId);

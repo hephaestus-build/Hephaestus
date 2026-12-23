@@ -26,7 +26,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventArrivalFixture;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRepository;
@@ -39,6 +40,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackConversationService;
+import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentGate;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackPersonErasureService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackInteractiveReplyAdapter;
@@ -185,7 +187,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
 
     private SlackInteractivityHandler handler;
     private SlackConversationIdentityResolver identityResolver;
-    private SlackBindings connections;
+    private SlackStoredConnections connections;
     private GitProviderRegistry providers;
     private long slackProviderId;
     private long workspaceId;
@@ -213,8 +215,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
         memberships.createMembership(workspace, otherMemberId, Membership.WorkspaceRole.MEMBER);
         practice = savePractice(workspace);
 
-        connections = mock(SlackBindings.class);
-        when(connections.resolveWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
+        connections = mock(SlackStoredConnections.class);
         identityResolver = mock(SlackConversationIdentityResolver.class);
         when(identityResolver.resolveAccountId(anyLong(), anyString(), anyString()))
                 .thenReturn(Optional.empty());
@@ -231,6 +232,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                 .thenAnswer(invocation -> accountIdentities.resolveHolderAccountId(
                         slackProviderId, invocation.getArgument(1), invocation.getArgument(0)));
         when(connections.findActiveTeamId(workspaceId)).thenReturn(Optional.of(TEAM));
+        when(connections.findStoredTeamId(workspaceId)).thenReturn(Optional.of(TEAM));
         providers = mock(GitProviderRegistry.class);
         when(providers.findProviderId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL))
                 .thenReturn(Optional.of(slackProviderId));
@@ -243,11 +245,11 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
     /** The opt-out path from the App Home action to the erasure, with every Slack identity lookup on {@code resolver}. */
     private SlackInteractivityHandler handlerWith(SlackConversationIdentityResolver resolver) {
         return new SlackInteractivityHandler(
-                connections,
                 resolver,
                 mock(SlackAppHomeService.class),
                 new SlackParticipantConsentService(
                         participantConsentRepository,
+                        mock(SlackParticipantConsentGate.class),
                         journal,
                         new SlackPersonErasureService(
                                 messageRepository,
@@ -279,7 +281,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
         identity.setAccount(accounts.findById(meMemberId).orElseThrow());
         identity.setProviderId(slackProviderId);
         identity.setProviderUserKey(OPTING_OUT_SLACK_USER);
-        identity.setTeamKey(TEAM);
+        identity.setProviderTeamId(TEAM);
         identity.setLinkedVia(Identity.LinkedVia.MANUAL);
         identity.setDisabledAt(Instant.now());
         identities.saveAndFlush(identity);
@@ -422,7 +424,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(meMemberId);
         assertThat(jdbcTemplate.update(
                         "UPDATE identity SET disabled_at = now()"
-                                + " WHERE provider_id = ? AND provider_user_key = ? AND team_key = ?",
+                                + " WHERE provider_id = ? AND provider_user_key = ? AND provider_team_id = ?",
                         slackProviderId,
                         OPTING_OUT_SLACK_USER,
                         TEAM))
@@ -575,7 +577,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
         var optOut =
                 action(SlackAppHomeService.ACTION_CHANNEL_MESSAGES_OPT_OUT, unlinkedSlackUser, "1793000010.000100");
         handleBlockActions(optOut);
-        transactions.executeWithoutResult(status -> handler.handleBlockActions(optOut, Instant.now(), true));
+        transactions.executeWithoutResult(status -> handler.receive(optOut, EventArrivalFixture.of(workspaceId)));
 
         assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, "unlinked.1"))
                 .isFalse();
@@ -617,7 +619,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private void handleBlockActions(ObjectNode action) {
-        transactions.executeWithoutResult(status -> handler.handleBlockActions(action, Instant.now(), false));
+        transactions.executeWithoutResult(status -> handler.receive(action, EventArrivalFixture.of(workspaceId)));
     }
 
     private UUID seedOwnConversationDm() {

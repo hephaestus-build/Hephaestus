@@ -16,11 +16,12 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunLease;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
-import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
-import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
@@ -42,6 +43,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -82,6 +84,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 @SpringBootTest(
@@ -89,7 +92,8 @@ import tools.jackson.databind.node.JsonNodeFactory;
         properties = {
             "hephaestus.evaluation.controlled-clock.enabled=true",
             "hephaestus.auth.assurance-enforced=false",
-            "hephaestus.integration.slack.signing-secret=hephaestus-evaluation"
+            "hephaestus.integration.slack.signing-secret=hephaestus-evaluation",
+            "hephaestus.integration.slack.signing-secret-previous="
         })
 @ActiveProfiles("test")
 @AutoConfigureWebTestClient(timeout = "30s")
@@ -207,13 +211,14 @@ class EvaluationIntegrationTest {
         long workspace = newWorkspace();
         long item = newItem(workspace);
         String delivery = UUID.randomUUID().toString();
-        assertThat(events.store(List.of(new ProviderEventStore.Arrival(
+        assertThat(events.store(List.of(new InboxArrivals.Arrival(
                         workspace,
-                        "github",
+                        IntegrationKind.GITHUB,
                         "github.evaluation.repo.scenario",
                         delivery,
+                        false,
                         Map.of("workspace", Long.toString(workspace), "item", Long.toString(item)),
-                        new byte[0]))))
+                        "{}".getBytes(StandardCharsets.UTF_8)))))
                 .isEqualTo(1);
         long id = jdbc.sql("SELECT id FROM provider_event WHERE delivery_key = :delivery")
                 .param("delivery", delivery)
@@ -291,8 +296,14 @@ class EvaluationIntegrationTest {
     @Test
     void shouldReportAProviderEventWithoutAWorkspace() {
         String delivery = UUID.randomUUID().toString();
-        assertThat(events.store(List.of(new ProviderEventStore.Arrival(
-                        null, "github", "github.evaluation.installation.scenario", delivery, Map.of(), new byte[0]))))
+        assertThat(events.store(List.of(new InboxArrivals.Arrival(
+                        null,
+                        IntegrationKind.GITHUB,
+                        "github.evaluation.installation.scenario",
+                        delivery,
+                        false,
+                        Map.of(),
+                        "{}".getBytes(StandardCharsets.UTF_8)))))
                 .isEqualTo(1);
         long id = jdbc.sql("SELECT id FROM provider_event WHERE delivery_key = :delivery")
                 .param("delivery", delivery)
@@ -482,17 +493,24 @@ class EvaluationIntegrationTest {
     static class EventHandlerConfiguration {
 
         @Bean
-        IntegrationMessageHandler evaluationEventHandler(ItemEventService events, ControlledClock clock) {
-            return new IntegrationMessageHandler() {
+        ProviderEventHandler<?> evaluationEventHandler(ItemEventService events, ControlledClock clock) {
+            return new ProviderEventHandler<JsonNode>() {
                 @Override
                 public EventTypeKey key() {
                     return new EventTypeKey(IntegrationKind.GITHUB, "repository.scenario");
                 }
 
                 @Override
-                public void onMessage(ProviderEvent event) {
-                    long workspace = Long.parseLong(Objects.requireNonNull(event.header("workspace")));
-                    long item = Long.parseLong(Objects.requireNonNull(event.header("item")));
+                public Class<JsonNode> payloadType() {
+                    return JsonNode.class;
+                }
+
+                @Override
+                public void handle(JsonNode payload, EventAttempt attempt) {
+                    long workspace = Long.parseLong(
+                            Objects.requireNonNull(attempt.stored().header("workspace")));
+                    long item = Long.parseLong(
+                            Objects.requireNonNull(attempt.stored().header("item")));
                     var _ = events.record(new ItemEventInput(
                             workspace,
                             item,

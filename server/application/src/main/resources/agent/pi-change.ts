@@ -91,7 +91,7 @@ export function annotateDiff(patch: Buffer): Buffer {
  * `diff --git` header without the prefix (`a/<old> b/<new>`): what lets a large diff be read one file
  * at a time.
  */
-function diffSections(annotated: string): Map<string, [number, number]> {
+export function diffSections(annotated: string): Map<string, [number, number]> {
 	const lines = annotated.split("\n");
 	const sections = new Map<string, [number, number]>();
 	let header: string | null = null;

@@ -3,6 +3,9 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.commit;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
@@ -13,16 +16,15 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInterceptor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteWrites;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -40,9 +42,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataAccessException;
 import org.springframework.graphql.client.ClientGraphQlResponse;
+import org.springframework.graphql.client.GraphQlClientException;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -77,7 +82,7 @@ public class GitLabCommitMergeRequestLinker {
     private final ErasedScmPeople erased;
     private final GitLabGraphQlClientProvider graphQlClientProvider;
     private final GitLabGraphQlResponseHandler responseHandler;
-    private final GitLabProperties gitLabProperties;
+    private final GitLabSyncProperties gitLabProperties;
     private final ApplicationEventPublisher eventPublisher;
     private final GitLabRouteWrites routeWrites;
     private final TransactionTemplate transactions;
@@ -91,7 +96,7 @@ public class GitLabCommitMergeRequestLinker {
             ErasedScmPeople erased,
             GitLabGraphQlClientProvider graphQlClientProvider,
             GitLabGraphQlResponseHandler responseHandler,
-            GitLabProperties gitLabProperties,
+            GitLabSyncProperties gitLabProperties,
             ApplicationEventPublisher eventPublisher,
             GitLabRouteWrites routeWrites,
             TransactionTemplate transactions,
@@ -117,9 +122,9 @@ public class GitLabCommitMergeRequestLinker {
      */
     private int whileActive(GitLabProjectAdmission.ProjectRead read, IntSupplier write) {
         return Objects.requireNonNull(transactions.execute(status -> {
-            if (!admission.hold(read)) return 0;
-            var route = GitLabRouteAdmission.current();
+            var route = GitLabEventInterceptor.current();
             if (route.isPresent() && !routeWrites.holdActive(route.get())) return 0;
+            if (!admission.hold(read)) return 0;
             return write.getAsInt();
         }));
     }
@@ -170,13 +175,13 @@ public class GitLabCommitMergeRequestLinker {
         Map<Long, Set<String>> authorEmails = new HashMap<>();
 
         try {
+            HttpGraphQlClient client =
+                    graphQlClientProvider.forScope(scopeId, gitLabProperties.extendedGraphqlTimeout());
             do {
                 if (page >= GitLabSyncConstants.MAX_PAGINATION_PAGES) {
                     log.warn("Reached max pagination pages: scopeId={}, projectPath={}", scopeId, safeProjectPath);
                     break;
                 }
-
-                graphQlClientProvider.acquirePermission();
 
                 try {
                     graphQlClientProvider.waitIfRateLimitLow(scopeId);
@@ -190,27 +195,19 @@ public class GitLabCommitMergeRequestLinker {
                 int remaining = graphQlClientProvider.getRateLimitRemaining(scopeId);
                 int pageSize = GitLabSyncConstants.adaptPageSize(GitLabSyncConstants.LINK_COMMITS_PAGE_SIZE, remaining);
 
-                HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
+                var pageRead = admission.renewed(read);
 
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                        client.documentName(LINK_COMMITS_DOCUMENT)
-                                .variable("fullPath", projectPath)
-                                .variable("first", pageSize)
-                                .variable("after", cursor)
-                                .variable("updatedAfter", updatedAfter != null ? updatedAfter.toString() : null),
-                        gitLabProperties.extendedGraphqlTimeout());
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(LINK_COMMITS_DOCUMENT)
+                        .variable("fullPath", projectPath)
+                        .variable("first", pageSize)
+                        .variable("after", cursor)
+                        .variable("updatedAfter", updatedAfter != null ? updatedAfter.toString() : null));
 
                 var handleResult = responseHandler.handle(response, "commit→MR link for " + safeProjectPath, log);
-                if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
-                    continue;
-                }
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                    graphQlClientProvider.recordFailure(new GitLabSyncException("Invalid GraphQL response"));
                     errorAborted = true;
                     break;
                 }
-
-                graphQlClientProvider.recordSuccess();
 
                 @SuppressWarnings({"unchecked", "rawtypes"})
                 List<Map<String, Object>> nodes = (List) Objects.requireNonNull(response)
@@ -248,7 +245,7 @@ public class GitLabCommitMergeRequestLinker {
                         int inserted = 0;
                         if (!shas.isEmpty()) {
                             inserted = whileActive(
-                                    read,
+                                    pageRead,
                                     () -> commitRepository.linkPullRequestToCommits(repositoryId, nativeId, shas));
                             totalLinks += inserted;
                         }
@@ -268,7 +265,7 @@ public class GitLabCommitMergeRequestLinker {
                                     fallbackShas.add(node.sha());
                                 }
                                 int fallbackInserted = whileActive(
-                                        read,
+                                        pageRead,
                                         () -> commitRepository.linkPullRequestToCommits(
                                                 repositoryId, nativeId, fallbackShas));
                                 totalLinks += fallbackInserted;
@@ -285,7 +282,11 @@ public class GitLabCommitMergeRequestLinker {
 
                         harvestAuthorEmails(commitNodes, authorEmails);
                         mrsProcessed++;
-                    } catch (Exception e) {
+                    } catch (DataAccessException
+                            | TransactionException
+                            | ClassCastException
+                            | IllegalArgumentException
+                            | IllegalStateException e) {
                         log.warn(
                                 "Failed to link commits for MR: projectPath={}, iid={}, error={}",
                                 safeProjectPath,
@@ -323,8 +324,15 @@ public class GitLabCommitMergeRequestLinker {
                     break;
                 }
             } while (true);
-        } catch (Exception e) {
-            graphQlClientProvider.recordFailure(e);
+        } catch (GraphQlClientException
+                | ProviderReply.ThrottleException
+                | CredentialUnreadableException
+                | EncryptionException
+                | DataAccessException
+                | TransactionException
+                | ClassCastException
+                | IllegalArgumentException
+                | IllegalStateException e) {
             log.error("commit→MR linker failed: scopeId={}, projectPath={}", scopeId, safeProjectPath, e);
             errorAborted = true;
         }
@@ -453,29 +461,20 @@ public class GitLabCommitMergeRequestLinker {
         int page = 0;
 
         try {
+            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, gitLabProperties.graphqlTimeout());
             while (page < GitLabSyncConstants.MAX_PAGINATION_PAGES) {
-                graphQlClientProvider.acquirePermission();
                 graphQlClientProvider.waitIfRateLimitLow(scopeId);
 
-                HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                        client.documentName(GET_MR_ALL_COMMITS_DOCUMENT)
-                                .variable("fullPath", projectPath)
-                                .variable("iid", Integer.toString(iid))
-                                .variable("first", GitLabSyncConstants.LARGE_PAGE_SIZE)
-                                .variable("after", cursor),
-                        gitLabProperties.graphqlTimeout());
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(GET_MR_ALL_COMMITS_DOCUMENT)
+                        .variable("fullPath", projectPath)
+                        .variable("iid", Integer.toString(iid))
+                        .variable("first", GitLabSyncConstants.LARGE_PAGE_SIZE)
+                        .variable("after", cursor));
 
                 var handleResult = responseHandler.handle(response, "fallback MR commits for " + context, log);
-                if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
-                    continue;
-                }
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                    graphQlClientProvider.recordFailure(new GitLabSyncException("Invalid GraphQL response"));
                     return null;
                 }
-
-                graphQlClientProvider.recordSuccess();
 
                 List<Map<String, Object>> mrNodes =
                         (List<Map<String, Object>>) (List<?>) Objects.requireNonNull(response)
@@ -541,29 +540,20 @@ public class GitLabCommitMergeRequestLinker {
         int page = 0;
 
         try {
+            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, gitLabProperties.graphqlTimeout());
             while (cursor != null && page < GitLabSyncConstants.MAX_PAGINATION_PAGES) {
-                graphQlClientProvider.acquirePermission();
                 graphQlClientProvider.waitIfRateLimitLow(scopeId);
 
-                HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                        client.documentName(GET_MR_COMMITS_DOCUMENT)
-                                .variable("fullPath", projectPath)
-                                .variable("iid", Integer.toString(iid))
-                                .variable("first", GitLabSyncConstants.LARGE_PAGE_SIZE)
-                                .variable("after", cursor),
-                        gitLabProperties.graphqlTimeout());
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(GET_MR_COMMITS_DOCUMENT)
+                        .variable("fullPath", projectPath)
+                        .variable("iid", Integer.toString(iid))
+                        .variable("first", GitLabSyncConstants.LARGE_PAGE_SIZE)
+                        .variable("after", cursor));
 
                 var handleResult = responseHandler.handle(response, "remaining MR commits for " + context, log);
-                if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
-                    continue;
-                }
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                    graphQlClientProvider.recordFailure(new GitLabSyncException("Invalid GraphQL response"));
                     return null;
                 }
-
-                graphQlClientProvider.recordSuccess();
 
                 List<Map<String, Object>> mrNodes =
                         (List<Map<String, Object>>) (List<?>) Objects.requireNonNull(response)

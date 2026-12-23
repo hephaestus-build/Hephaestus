@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797976800000-1" author="hephaestus">
+        <comment>One GitLab token belongs to one active connection. The server fills in the digest of each stored token, because the database cannot read a credential. Connections that already share a token report it, and the index leaves them out, so they keep running.</comment>
+        <sql><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.connection ADD COLUMN token_digest varchar(64);
+
+ALTER TABLE public.connection DROP CONSTRAINT ck_connection_problems;
+ALTER TABLE public.connection ADD CONSTRAINT ck_connection_problems CHECK (
+    jsonb_typeof(problems) = 'object' AND problems - ARRAY[
+        'PROVIDER_SUSPENDED', 'CREDENTIAL_REFUSED', 'CREDENTIAL_SHARED', 'CREDENTIAL_EXPIRING',
+        'WEBHOOK_UNAVAILABLE', 'WEBHOOK_AT_OTHER_ADDRESS', 'WEBHOOK_CONNECTION_ERROR', 'WEBHOOK_HTTP_ERROR']::text[] = '{}'::jsonb
+    -- In strict mode, a value that is no object, or has no revision, makes the comparison unknown.
+    AND NOT jsonb_path_exists(problems,
+        'strict $.* ? (@.revision.type() != "number" || (@.revision.type() == "number") is unknown)', '{}', true));
+
+CREATE UNIQUE INDEX uq_connection_one_active_holder_per_token ON public.connection (origin, token_digest)
+    WHERE state = 'ACTIVE' AND problems -> 'CREDENTIAL_SHARED' IS NULL;
+]]></sql>
+        <rollback>
+            <sql><![CDATA[
+SET LOCAL lock_timeout = '5s';
+DROP INDEX public.uq_connection_one_active_holder_per_token;
+ALTER TABLE public.connection DROP CONSTRAINT ck_connection_problems;
+-- The previous release does not know this problem, and it cannot read a row that names it.
+UPDATE public.connection SET problems = problems - 'CREDENTIAL_SHARED' WHERE problems -> 'CREDENTIAL_SHARED' IS NOT NULL;
+ALTER TABLE public.connection ADD CONSTRAINT ck_connection_problems CHECK (
+    jsonb_typeof(problems) = 'object' AND problems - ARRAY[
+        'PROVIDER_SUSPENDED', 'CREDENTIAL_REFUSED', 'CREDENTIAL_EXPIRING',
+        'WEBHOOK_UNAVAILABLE', 'WEBHOOK_AT_OTHER_ADDRESS', 'WEBHOOK_CONNECTION_ERROR', 'WEBHOOK_HTTP_ERROR']::text[] = '{}'::jsonb
+    -- In strict mode, a value that is no object, or has no revision, makes the comparison unknown.
+    AND NOT jsonb_path_exists(problems,
+        'strict $.* ? (@.revision.type() != "number" || (@.revision.type() == "number") is unknown)', '{}', true));
+ALTER TABLE public.connection DROP COLUMN token_digest;
+
+-- The previous release cannot read an alert that names this problem. An alert about an expiring token asks for the same action.
+UPDATE event_publication
+SET serialized_event = replace(serialized_event, '"problem":"CREDENTIAL_SHARED"', '"problem":"CREDENTIAL_EXPIRING"')
+WHERE serialized_event LIKE '%"problem":"CREDENTIAL_SHARED"%';
+ALTER TABLE agent_action DISABLE TRIGGER agent_action_lifecycle;
+UPDATE agent_action SET payload = jsonb_set(payload, '{event,change,problem}', '"CREDENTIAL_EXPIRING"')
+WHERE kind = 'EMAIL' AND payload #>> '{event,change,problem}' = 'CREDENTIAL_SHARED';
+ALTER TABLE agent_action ENABLE TRIGGER agent_action_lifecycle;
+]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

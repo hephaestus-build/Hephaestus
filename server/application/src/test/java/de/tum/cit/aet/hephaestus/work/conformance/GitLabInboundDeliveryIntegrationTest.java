@@ -1,21 +1,50 @@
 package de.tum.cit.aet.hephaestus.work.conformance;
 
+import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.MACSigner;
+import com.nimbusds.jwt.SignedJWT;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabRouteCredential;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSecretToken;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import java.text.ParseException;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 
 class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
-    private static final String ORIGIN = "https://gitlab.example";
     private static final long GROUP = 42L;
 
     @Autowired
-    private GitLabRouteCredential routes;
+    private GitLabWebhookSecretToken routes;
+
+    @Value("${hephaestus.connections.webhook.signing-key}")
+    private String presentKey;
+
+    @Autowired
+    private GitLabInstance gitLab;
+
+    @Autowired
+    private IdentityProviderRepository providers;
+
+    @Autowired
+    private RepositoryRepository repositories;
+
+    @Autowired
+    private RepositoryToMonitorRepository monitors;
 
     @Override
     IntegrationKind kind() {
@@ -24,7 +53,13 @@ class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
 
     @Override
     Connection connection(Workspace workspace) {
-        return connection(workspace, ORIGIN, new ConnectionConfig.GitLabConfig(ORIGIN, GROUP, null, Set.of(), null));
+        String origin = gitLab.defaultServerUrl();
+        return connection(workspace, new GitLabConfig(origin, GROUP, null));
+    }
+
+    @Override
+    WebhookSet hooks() {
+        return ConnectionWebhookFixtures.groupHook(41L, null);
     }
 
     @Override
@@ -38,25 +73,86 @@ class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     }
 
     @Override
-    Delivery delivery(Connection connection, String event, String id) {
+    String presentKey() {
+        return presentKey;
+    }
+
+    @Override
+    String retiredKey() {
+        return "test-retired-routing-key-not-real-0123456789";
+    }
+
+    @Override
+    Delivery delivery(Connection connection, String event, String id, String key) {
+        return signed(key, connection, "tag_push".equals(event) ? "Tag Push Hook" : "Push Hook", id, """
+                {"object_kind":"%s","private":"%s"}
+                """.formatted(
+                        event, id));
+    }
+
+    @Override
+    Change change(Connection connection) {
+        var workspace = workspace(connection);
+        long nativeId = Objects.requireNonNull(workspace.getId());
+        String path = workspace.getAccountLogin() + "/app";
+        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, path, nativeId));
+        var provider =
+                providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, gitLab.defaultServerUrl()));
+        return MilestoneChange.inRepository(
+                jdbc,
+                repositories,
+                provider,
+                nativeId,
+                path,
+                (title, updatedAt, id) -> signed(presentKey, connection, "Milestone Hook", id, """
+                        {"object_kind":"milestone","event_type":"milestone","action":"update",
+                         "project":{"id":%d,"name":"app","path_with_namespace":"%s"},
+                         "object_attributes":{"id":801,"iid":1,"project_id":%d,"title":"%s","state":"active",
+                          "created_at":"2026-01-01T00:00:00Z","updated_at":"%s"}}
+                        """.formatted(
+                                nativeId, path, nativeId, title, updatedAt)));
+    }
+
+    private Delivery signed(String key, Connection connection, String hook, String id, String body) {
         long connectionId = Objects.requireNonNull(connection.getId());
-        var workspace = connection.getWorkspace();
-        var issued = routes.issue(new GitLabRouteCredential.Route(
-                connectionId, Objects.requireNonNull(workspace.getId()), ORIGIN, GROUP, workspace.getAccountLogin()));
+        var workspace = workspace(connection);
+        var held = held(connection);
+        var route = new GitLabWebhookRoute(
+                connectionId,
+                Objects.requireNonNull(workspace.getId()),
+                gitLab.defaultServerUrl(),
+                GROUP,
+                Objects.requireNonNull(held.registration()),
+                held.single().orElseThrow().id(),
+                null);
+        String keyId = routingMac(key, "hephaestus-gitlab-route-key").substring(0, 16);
+        String routeId = routingMac(key, "hephaestus-gitlab-route-id\n" + route.canonical())
+                .substring(0, 22);
         return new Delivery(
-                "/webhooks/gitlab/connections/" + connectionId + "/" + issued.keyId() + "/" + issued.routeId(),
+                "/webhooks/gitlab/connections/" + connectionId + "/" + keyId + "/" + routeId,
                 Map.of(
                         signatureHeader(),
-                        issued.token(),
+                        token(route, keyId, key),
                         "X-Gitlab-Event",
-                        "tag_push".equals(event) ? "Tag Push Hook" : "Push Hook",
+                        hook,
                         "X-Gitlab-Event-UUID",
                         id,
                         "X-Gitlab-Webhook-UUID",
                         id),
-                """
-                {"object_kind":"%s","private":"%s"}
-                """.formatted(event, id));
+                body);
+    }
+
+    /** The token that the server issues for {@code route}, signed with {@code key}. */
+    private String token(GitLabWebhookRoute route, String keyId, String key) {
+        try {
+            var issued = SignedJWT.parse(routes.issue(route).token());
+            var signed = new SignedJWT(
+                    new JWSHeader.Builder(issued.getHeader()).keyID(keyId).build(), issued.getJWTClaimsSet());
+            signed.sign(new MACSigner(key));
+            return signed.serialize();
+        } catch (ParseException | JOSEException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     @Override
@@ -66,6 +162,6 @@ class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
 
     @Override
     String bodyNotSignedBecause() {
-        return "GitLab sends the secret token of the hook and signs no body";
+        return "GitLab sends the secret token of the webhook and signs no body";
     }
 }

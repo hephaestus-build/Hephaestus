@@ -24,7 +24,6 @@ import de.tum.cit.aet.hephaestus.practices.PracticeGroupRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeService;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.ReviewedBy;
 import de.tum.cit.aet.hephaestus.practices.SourceContractPins;
@@ -91,11 +90,8 @@ class PracticeRepositorySyncTest extends BaseUnitTest {
     private final PracticeDrafts drafts = mock(PracticeDrafts.class);
     private final PracticeGroupRepository groups = mock(PracticeGroupRepository.class);
     private final PracticeVersionService versions = mock(PracticeVersionService.class);
-    private final PracticeVersionRepository versionRows = mock(PracticeVersionRepository.class);
-    /** Passes each definition through unchanged; a test stubs the check of a save. */
-    private final SourceContractPins pins = mock(
-            SourceContractPins.class,
-            call -> call.getMethod().getName().equals("forEdit") ? call.getArgument(0) : null);
+    /** A test stubs the check of a save. */
+    private final SourceContractPins pins = mock(SourceContractPins.class);
 
     private final List<Practice> existing = new ArrayList<>();
     private final PracticeRepositorySync sync;
@@ -112,7 +108,6 @@ class PracticeRepositorySyncTest extends BaseUnitTest {
                 drafts,
                 groups,
                 versions,
-                versionRows,
                 pins,
                 WorkspacePortFixtures.queries(workspaces),
                 MAPPER,
@@ -128,6 +123,13 @@ class PracticeRepositorySyncTest extends BaseUnitTest {
         when(versions.definitionOf(any()))
                 .thenAnswer(call -> MAPPER.treeToValue(
                         call.<PracticeVersion>getArgument(0).getDefinition(), PracticeDefinition.class));
+        // Each definition keeps the pin it names: SourceContractPinsTest owns the rule.
+        when(versions.asEdit(any(), any())).thenAnswer(call -> call.getArgument(1));
+        when(versions.isCurrent(any(), any()))
+                .thenAnswer(call -> call.<Practice>getArgument(0)
+                        .getCurrentVersion()
+                        .getDefinition()
+                        .equals(MAPPER.valueToTree(call.getArgument(1))));
     }
 
     @Test
@@ -138,7 +140,7 @@ class PracticeRepositorySyncTest extends BaseUnitTest {
         var report = apply(Map.of("explain", valid(DEFINITION)));
 
         verify(practices).createFromRepository(CONTEXT, "explain", document(DEFINITION), COMMIT);
-        // No trial ran the new version's review digest.
+        // No trial ran the review of the new version.
         assertThat(report.practices()).containsExactly(untried("explain", PracticeSyncStatus.CREATED));
     }
 
@@ -149,14 +151,12 @@ class PracticeRepositorySyncTest extends BaseUnitTest {
 
         when(practices.takeOverDraft(CONTEXT, draft, document(DEFINITION), COMMIT))
                 .thenReturn(draft);
-        when(versionRows.existsTrialWithDigest(
-                        7L, draft.getId(), draft.getCurrentVersion().getReviewDigest()))
-                .thenReturn(true);
+        when(versions.wasTried(draft)).thenReturn(true);
 
         var report = apply(Map.of("explain", valid(DEFINITION)));
 
         verify(practices).takeOverDraft(CONTEXT, draft, document(DEFINITION), COMMIT);
-        // A trial of the draft ran this review digest.
+        // A trial of the draft ran this review.
         assertThat(report.practices()).containsExactly(result("explain", PracticeSyncStatus.TAKEN_OVER));
     }
 
@@ -172,12 +172,12 @@ class PracticeRepositorySyncTest extends BaseUnitTest {
         assertThat(report.practices()).containsExactly(untried("explain", PracticeSyncStatus.UPDATED));
     }
 
-    /** A folder that still pins the predecessor contract equals the version that its first change saved at 3.1.0. */
+    /** A folder that still pins the predecessor contract can equal a version that was saved at 3.1.0. */
     @Test
     void shouldTakeAFolderOnThePredecessorContractAsUnchangedWhenItsSavedFormIsTheStoredVersion() {
         var folder = DefinitionTestFixtures.onPredecessorContract(CHANGED);
-        practice("explain", CHANGED, PracticeEditedIn.REPOSITORY);
-        doReturn(CHANGED).when(pins).forEdit(folder);
+        var practice = practice("explain", CHANGED, PracticeEditedIn.REPOSITORY);
+        doReturn(true).when(versions).isCurrent(practice, folder);
 
         var report = apply(Map.of("explain", valid(folder)));
 
@@ -320,7 +320,7 @@ class PracticeRepositorySyncTest extends BaseUnitTest {
                 .thenReturn(detached("explain", DEFINITION, PracticeEditedIn.REPOSITORY));
         doThrow(new InvalidInputException("Choose the current source contract for a new definition."))
                 .when(pins)
-                .validate(KIND, retired(DEFINITION));
+                .validateKeepingPin(KIND, retired(DEFINITION));
 
         var report = apply(Map.of("explain", valid(DEFINITION)));
 

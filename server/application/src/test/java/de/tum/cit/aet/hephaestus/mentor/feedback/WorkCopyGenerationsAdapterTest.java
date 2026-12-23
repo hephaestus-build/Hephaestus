@@ -11,8 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeQuery;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
@@ -32,6 +31,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.WorkCopyGenerations;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackOwnCopyEditor;
+import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
@@ -264,7 +264,7 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
     @ParameterizedTest
     @EnumSource(
             value = CopyUpdateKind.class,
-            names = {"UNSUPPORTED", "TRANSIENT"})
+            names = {"UNSUPPORTED", "TRANSIENT", "WRITTEN_BY_ANOTHER_ACCOUNT"})
     void leavesPublishedHistoryEmptyWhenTheProviderRefusesOrCannotConfirmTheEdit(CopyUpdateKind outcome) {
         prepare(false);
         String oldKey = DeliveryKeys.key(DeliveryKeys.Kind.WORK, workspace.getId(), "lost copy");
@@ -413,7 +413,9 @@ class WorkCopyGenerationsAdapterTest extends AbstractFeedbackDeliveryIntegration
         long workspaceId = workspace.getId();
         doReturn(Optional.of(providerTarget)).when(deliveryTargets).find(workspaceId, itemId);
         target = new FeedbackTarget(
-                target.item(), new IntegrationRef(kind, workspaceId, "https://example.test"), target.version());
+                target.item(),
+                new WorkspaceConnectionRef(kind, workspaceId, "https://example.test", 1L),
+                target.version());
         prepare(true);
         var note = children().get(1);
         var anchor = new FeedbackAnchor("src/A.java", 10, 12, note.getSide());

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797983100000-1" author="hephaestus">
+        <comment>The configuration audit admits a change of the project selection and the removal of a stopped project's work.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE config_audit_event DROP CONSTRAINT ck_config_audit_event_entity_type, ADD CONSTRAINT ck_config_audit_event_entity_type CHECK (entity_type IN ('PROVIDER_RESOURCE_RELEASE', 'PRACTICE_REVIEW_SETTINGS', 'MODEL_ASSIGNMENT', 'AGENT_BINDING', 'AGENT_CONFIG', 'AI_CONFIG_BINDING', 'WORKSPACE_ROLE', 'ACTIVITY_AUTOMATION', 'WORKSPACE_FEATURES', 'WORKSPACE_STATUS', 'WORKSPACE_TOKEN', 'WORKSPACE_VISIBILITY', 'PRACTICE_ACTIVE', 'PRACTICE_USAGE', 'PRACTICE_DEFINITION', 'PRACTICE_GROUP', 'PRACTICE_REPOSITORY', 'CATALOG_PRACTICE', 'CATALOG_GROUP', 'WORKSPACE_INSTANCE_LLM_BUDGET', 'WORKSPACE_OWN_PROVIDER_LLM_BUDGET', 'WORKSPACE_LLM_BUDGET', 'WORKSPACE_BYO_LLM_BUDGET', 'REVIEW_BATCH', 'REVIEW_SCHEDULE', 'FEEDBACK_DELIVERY_RECHECK', 'WORKSPACE_LLM_CONNECTION', 'WORKSPACE_LLM_MODEL', 'TEAM_PROJECT', 'WORKSPACE_SUPPORT_RESOURCES', 'TEAM_WORK_RETENTION', 'TEAM_PROJECT_WORK_END', 'PROJECT_SELECTION', 'STOPPED_PROJECT_WORK')) NOT VALID</sql>
+        <rollback><sql splitStatements="false"><![CDATA[
+DO $project_selection_config_audit_event_rollback$
+BEGIN
+    SET LOCAL lock_timeout = '5s';
+    LOCK TABLE config_audit_event IN SHARE ROW EXCLUSIVE MODE;
+    IF EXISTS (SELECT 1 FROM config_audit_event WHERE entity_type IN ('PROJECT_SELECTION', 'STOPPED_PROJECT_WORK')) THEN
+        RAISE EXCEPTION 'The configuration audit holds changes of the project selection; keep the check that admits them';
+    END IF;
+    ALTER TABLE config_audit_event DROP CONSTRAINT ck_config_audit_event_entity_type, ADD CONSTRAINT ck_config_audit_event_entity_type CHECK (entity_type IN ('PROVIDER_RESOURCE_RELEASE', 'PRACTICE_REVIEW_SETTINGS', 'MODEL_ASSIGNMENT', 'AGENT_BINDING', 'AGENT_CONFIG', 'AI_CONFIG_BINDING', 'WORKSPACE_ROLE', 'ACTIVITY_AUTOMATION', 'WORKSPACE_FEATURES', 'WORKSPACE_STATUS', 'WORKSPACE_TOKEN', 'WORKSPACE_VISIBILITY', 'PRACTICE_ACTIVE', 'PRACTICE_USAGE', 'PRACTICE_DEFINITION', 'PRACTICE_GROUP', 'PRACTICE_REPOSITORY', 'CATALOG_PRACTICE', 'CATALOG_GROUP', 'WORKSPACE_INSTANCE_LLM_BUDGET', 'WORKSPACE_OWN_PROVIDER_LLM_BUDGET', 'WORKSPACE_LLM_BUDGET', 'WORKSPACE_BYO_LLM_BUDGET', 'REVIEW_BATCH', 'REVIEW_SCHEDULE', 'FEEDBACK_DELIVERY_RECHECK', 'WORKSPACE_LLM_CONNECTION', 'WORKSPACE_LLM_MODEL', 'TEAM_PROJECT', 'WORKSPACE_SUPPORT_RESOURCES', 'TEAM_WORK_RETENTION', 'TEAM_PROJECT_WORK_END'));
+END
+$project_selection_config_audit_event_rollback$;
+        ]]></sql></rollback>
+    </changeSet>
+    <changeSet id="1797983100000-2" author="hephaestus">
+        <comment>Validates the wider check apart from its change, so the trail is not locked during the scan.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE config_audit_event VALIDATE CONSTRAINT ck_config_audit_event_entity_type</sql>
+        <!-- Validation adds nothing that the rollback of the change set before it does not undo. -->
+        <rollback><sql>SELECT 1;</sql></rollback>
+    </changeSet>
+</databaseChangeLog>

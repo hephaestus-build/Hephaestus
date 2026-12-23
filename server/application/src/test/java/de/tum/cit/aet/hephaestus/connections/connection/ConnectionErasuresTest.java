@@ -1,0 +1,291 @@
+package de.tum.cit.aet.hephaestus.connections.connection;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAudit;
+import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRepository;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects;
+import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Erased;
+import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Kept;
+import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.ProviderStep;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.test.util.ReflectionTestUtils;
+
+class ConnectionErasuresTest extends BaseUnitTest {
+    private static final WorkspaceConnectionRef REF =
+            new WorkspaceConnectionRef(IntegrationKind.OUTLINE, 7L, "team", 55L);
+
+    private static final Instant NOW = Instant.parse("2026-11-03T12:00:00Z");
+
+    private final ConnectionRepository connections = mock(ConnectionRepository.class);
+    private final ConnectionAuditRepository audits = mock(ConnectionAuditRepository.class);
+    private final WorkspaceSummaryQuery workspaces = mock(WorkspaceSummaryQuery.class);
+    private final List<String> steps = new ArrayList<>();
+    private final RecordingPrivacyJournal journal = new RecordingPrivacyJournal();
+    private final Owner results = new Owner("results", ConnectionDataErasure.Rows.DERIVED, IntegrationKind.OUTLINE);
+    private final Owner documents = new Owner("documents", ConnectionDataErasure.Rows.SOURCE, IntegrationKind.OUTLINE);
+    private final Owner messages = new Owner("messages", ConnectionDataErasure.Rows.SOURCE, IntegrationKind.SLACK);
+
+    /** The beans come in another order than the erasure needs. */
+    @Test
+    void shouldHoldEveryOwnerThenFenceThenEraseTheResultsBeforeTheirSources() {
+        erasures(List.of(), documents, messages, results).erase(REF);
+
+        assertThat(steps)
+                .containsExactly("hold results", "hold documents", "fence 7", "erase results", "erase documents");
+        assertThat(journal.facts())
+                .containsExactly(new RecordingPrivacyJournal.Fact(
+                        PrivacyJournalKind.CONNECTION_ERASED, Map.of("workspaceId", 7L, "connectionId", 55L)));
+    }
+
+    @Test
+    void shouldRecordNothingWhenTheLastOwnerFails() {
+        documents.failure = new IllegalStateException("the documents stay");
+        var erasures = erasures(List.of(), documents, results);
+
+        assertThatThrownBy(() -> erasures.erase(REF)).hasMessage("the documents stay");
+
+        assertThat(journal.facts()).isEmpty();
+    }
+
+    @Test
+    void shouldRefuseToStartWhenNobodyErasesTheDataOfAToolThatTheServerConnects() {
+        assertThatThrownBy(() -> erasures(List.of(IntegrationKind.SLACK), documents, messages, results)
+                        .afterSingletonsInstantiated())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("SLACK")
+                .hasMessageContaining("DERIVED");
+        assertThatThrownBy(() ->
+                        erasures(List.of(IntegrationKind.OUTLINE), results).afterSingletonsInstantiated())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("OUTLINE")
+                .hasMessageContaining("SOURCE");
+    }
+
+    /** An admin reads the lists in the order of the categories, not in the order of the erasure. */
+    @Test
+    void shouldNameWhatEveryOwnerErasesAndKeeps() {
+        var effects = erasures(List.of(IntegrationKind.OUTLINE), results, documents, messages)
+                .effects(IntegrationKind.OUTLINE, Set.of(ProviderStep.REVOKE_API_KEY));
+
+        assertThat(effects)
+                .isEqualTo(new DisconnectEffects(
+                        List.of(Erased.DOCUMENTS, Erased.PRACTICE_RESULTS),
+                        List.of(
+                                Kept.PROVIDER_CONTENT,
+                                Kept.WORKSPACE,
+                                Kept.CONVERSATIONS,
+                                Kept.REVIEW_RECORDS,
+                                Kept.CONNECTION_HISTORY,
+                                Kept.SHARED_WORK),
+                        List.of(ProviderStep.REVOKE_API_KEY)));
+    }
+
+    @Test
+    void shouldLeaveAStepAtTheProviderOnlyForAConnectionThatStillRuns() {
+        var erasures = erasures(List.of(IntegrationKind.OUTLINE), results, documents, messages);
+
+        assertThat(erasures.effects(IntegrationKind.OUTLINE, false, false)
+                        .orElseThrow()
+                        .atProvider())
+                .containsExactly(ProviderStep.REVOKE_ACCESS_TOKEN);
+        assertThat(erasures.effects(IntegrationKind.OUTLINE, true, false)
+                        .orElseThrow()
+                        .atProvider())
+                .isEmpty();
+        assertThat(erasures.effects(IntegrationKind.SLACK, false, false))
+                .as("an integration that is turned off")
+                .isEmpty();
+    }
+
+    @Test
+    void shouldRefuseToStartWhenTwoOwnersEraseTheSameRows() {
+        assertThatThrownBy(() -> erasures(List.of(IntegrationKind.OUTLINE), documents, documents, results)
+                        .afterSingletonsInstantiated())
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    /** A server can be built without a tool, and a worker connects none. */
+    @Test
+    void shouldStartWhenEveryConnectedToolHasItsOwners() {
+        assertThatCode(() -> erasures(List.of(IntegrationKind.OUTLINE), documents, messages, results)
+                        .afterSingletonsInstantiated())
+                .doesNotThrowAnyException();
+        assertThatCode(() -> erasures(List.of()).afterSingletonsInstantiated()).doesNotThrowAnyException();
+    }
+
+    @Test
+    void shouldEraseADueConnectionOnceAndClearItsDate() {
+        var ended = ended(NOW);
+        var erasures = erasures(List.of(IntegrationKind.OUTLINE), documents, results);
+
+        assertThat(erasures.eraseDue(7L, 55L)).isTrue();
+        assertThat(erasures.eraseDue(7L, 55L)).isFalse();
+
+        assertThat(steps)
+                .filteredOn(step -> step.startsWith("erase"))
+                .containsExactly("erase results", "erase documents");
+        assertThat(ended.getEraseAfter()).isNull();
+        var audit = ArgumentCaptor.forClass(ConnectionAudit.class);
+        verify(audits).save(audit.capture());
+        assertThat(audit.getValue().getEventType()).isEqualTo("DATA_ERASED");
+    }
+
+    @Test
+    void shouldEraseNothingBeforeTheDateOrAfterAReconnect() {
+        var ended = ended(NOW.plusSeconds(1));
+        var erasures = erasures(List.of(IntegrationKind.OUTLINE), documents, results);
+        assertThat(erasures.eraseDue(7L, 55L)).isFalse();
+
+        ConnectionFixtures.reachState(ended, ConnectionState.ACTIVE);
+        assertThat(erasures.eraseDue(7L, 55L)).isFalse();
+
+        assertThat(steps).isEmpty();
+        verifyNoInteractions(audits);
+    }
+
+    @Test
+    void shouldStayDueWhenAnOwnerFails() {
+        var ended = ended(NOW);
+        documents.failure = new IllegalStateException("the documents stay");
+        var erasures = erasures(List.of(IntegrationKind.OUTLINE), documents, results);
+
+        assertThatThrownBy(() -> erasures.eraseDue(7L, 55L)).hasMessage("the documents stay");
+
+        assertThat(ended.getEraseAfter()).isEqualTo(NOW);
+        verifyNoInteractions(audits);
+    }
+
+    /** Connect refuses while an erasure is due, so this protects only the data of a race. */
+    @Test
+    void shouldNotEraseTheDataOfALiveConnectionOfTheSameTool() {
+        var ended = ended(NOW);
+        var live = outline(56L);
+        ConnectionFixtures.reachState(live, ConnectionState.ACTIVE);
+        when(connections.findByWorkspaceId(7L)).thenReturn(List.of(ended, live));
+        var erasures = erasures(List.of(IntegrationKind.OUTLINE), documents, results);
+
+        assertThatThrownBy(() -> erasures.eraseDue(7L, 55L)).hasMessageContaining("live connection");
+
+        assertThat(steps).isEmpty();
+        assertThat(ended.getEraseAfter()).isEqualTo(NOW);
+    }
+
+    private Connection ended(Instant eraseAfter) {
+        var connection = outline(55L);
+        ConnectionFixtures.removeAndKeepData(connection, eraseAfter);
+        when(workspaces.findStateForUpdate(7L))
+                .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceState(7L, "test", "ACTIVE", true)));
+        when(connections.findAndLockLifecycleConnection(55L, 7L)).thenReturn(Optional.of(55L));
+        when(connections.findByIdAndWorkspaceId(55L, 7L)).thenReturn(Optional.of(connection));
+        return connection;
+    }
+
+    private static Connection outline(long id) {
+        var connection =
+                new Connection(7L, IntegrationKind.OUTLINE, new OutlineConfig("https://docs.example.test", "team"));
+        ReflectionTestUtils.setField(connection, "id", id);
+        return connection;
+    }
+
+    private ConnectionErasures erasures(List<IntegrationKind> connectable, Owner... owners) {
+        var beans = new StaticListableBeanFactory();
+        for (int i = 0; i < owners.length; i++) beans.addBean("owner" + i, owners[i]);
+        for (IntegrationKind kind : connectable) {
+            var strategy = mock(ConnectionStrategy.class);
+            lenient().when(strategy.kind()).thenReturn(kind);
+            lenient().when(strategy.stepsAfterDisconnect(false)).thenReturn(Set.of(ProviderStep.REVOKE_ACCESS_TOKEN));
+            beans.addBean("strategy" + kind, strategy);
+        }
+        var fence = new ConversationContextLocks() {
+            @Override
+            public void exclude(Collection<Long> workspaceIds) {
+                workspaceIds.forEach(id -> steps.add("fence " + id));
+            }
+
+            @Override
+            public void requireExcluded(long workspaceId) {}
+        };
+        return new ConnectionErasures(
+                beans.getBeanProvider(ConnectionDataErasure.class),
+                beans.getBeanProvider(ConnectionStrategy.class),
+                fence,
+                journal,
+                connections,
+                new ConnectionChangeLogWriter(connections, audits),
+                workspaces,
+                Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    private final class Owner implements ConnectionDataErasure {
+        private final String name;
+        private final Rows rows;
+        private final IntegrationKind kind;
+        private @Nullable RuntimeException failure;
+
+        private Owner(String name, Rows rows, IntegrationKind kind) {
+            this.name = name;
+            this.rows = rows;
+            this.kind = kind;
+        }
+
+        @Override
+        public boolean covers(IntegrationKind candidate) {
+            return candidate == kind;
+        }
+
+        @Override
+        public Rows rows() {
+            return rows;
+        }
+
+        @Override
+        public Set<Erased> erases(IntegrationKind candidate) {
+            return rows == Rows.DERIVED ? Set.of(Erased.PRACTICE_RESULTS) : Set.of(Erased.DOCUMENTS);
+        }
+
+        @Override
+        public Set<Kept> keeps(IntegrationKind candidate) {
+            return rows == Rows.DERIVED ? Set.of(Kept.REVIEW_RECORDS) : Set.of(Kept.SHARED_WORK);
+        }
+
+        @Override
+        public void hold(WorkspaceConnectionRef ref) {
+            steps.add("hold " + name);
+        }
+
+        @Override
+        public void erase(WorkspaceConnectionRef ref) {
+            if (failure != null) throw failure;
+            steps.add("erase " + name);
+        }
+    }
+}

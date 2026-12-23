@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment;
 
+import static de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt.handle;
+import static de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt.handleTooLate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
@@ -10,7 +12,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
@@ -34,7 +35,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -50,15 +50,8 @@ class GitHubReviewCommandTest extends BaseUnitTest {
     private final PullRequestRepository pullRequests = mock(PullRequestRepository.class);
     private final ScmPullRequestItems items = mock(ScmPullRequestItems.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
-    private final GitHubIssueCommentMessageHandler handler = new GitHubIssueCommentMessageHandler(
-            contexts,
-            mock(GitHubIssueProcessor.class),
-            comments,
-            pullRequests,
-            items,
-            events,
-            mock(EventPayloadDeserializer.class),
-            mock(TransactionTemplate.class));
+    private final GitHubIssueCommentEventHandler handler = new GitHubIssueCommentEventHandler(
+            contexts, mock(GitHubIssueProcessor.class), comments, pullRequests, items, events);
 
     @BeforeEach
     void workspaceItem() {
@@ -85,7 +78,7 @@ class GitHubReviewCommandTest extends BaseUnitTest {
 
     @Test
     void shouldAskForAReviewWhenANewCommentIsExactlyTheCommand() throws IOException {
-        handler.handleEvent(event("created", " /Hephaestus Review \n", "User"));
+        handle(handler, event("created", " /Hephaestus Review \n", "User"));
 
         var published = ArgumentCaptor.forClass(BotCommandReceivedEvent.class);
         verify(events).publishEvent(published.capture());
@@ -101,22 +94,30 @@ class GitHubReviewCommandTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldStoreTheCommentButNotAskWhenTheDeliveryWaitedTooLong() throws IOException {
+        handleTooLate(handler, event("created", "/hephaestus review", "User"));
+
+        verify(comments).processWithParentCreation(any(), any(), any());
+        verify(events, never()).publishEvent(any(Object.class));
+    }
+
+    @Test
     void shouldNotAskWhenTheCommentWasEdited() throws IOException {
-        handler.handleEvent(event("edited", "/hephaestus review", "User"));
+        handle(handler, event("edited", "/hephaestus review", "User"));
 
         verify(events, never()).publishEvent(any(Object.class));
     }
 
     @Test
     void shouldNotAskWhenABotWroteTheComment() throws IOException {
-        handler.handleEvent(event("created", "/hephaestus review", "Bot"));
+        handle(handler, event("created", "/hephaestus review", "Bot"));
 
         verify(events, never()).publishEvent(any(Object.class));
     }
 
     @Test
     void shouldNotAskWhenTheCommentSaysMoreThanTheCommand() throws IOException {
-        handler.handleEvent(event("created", "/hephaestus review please", "User"));
+        handle(handler, event("created", "/hephaestus review please", "User"));
 
         verify(events, never()).publishEvent(any(Object.class));
     }
@@ -125,7 +126,7 @@ class GitHubReviewCommandTest extends BaseUnitTest {
     void shouldNotAskWhenTheWorkspaceHasNoItemForThePullRequest() throws IOException {
         when(items.find(WORKSPACE_ID, PULL_REQUEST_ID)).thenReturn(Optional.empty());
 
-        handler.handleEvent(event("created", "/hephaestus review", "User"));
+        handle(handler, event("created", "/hephaestus review", "User"));
 
         verify(events, never()).publishEvent(any(Object.class));
     }

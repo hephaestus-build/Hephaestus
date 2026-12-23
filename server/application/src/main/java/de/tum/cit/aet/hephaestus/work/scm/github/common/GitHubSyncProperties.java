@@ -39,8 +39,7 @@ import org.springframework.validation.annotation.Validated;
  *   <li>{@code PT30S} – ISO-8601 format</li>
  * </ul>
  *
- * @param graphqlTimeout         default timeout for GraphQL operations; used when blocking on
- *                               reactive GraphQL client responses (default: 30 seconds)
+ * @param graphqlTimeout         longest time of one GraphQL call with its repeats (default: 30 seconds)
  * @param extendedGraphqlTimeout extended timeout for complex GraphQL operations such as syncing
  *                               review comments with nested thread structures (default: 60 seconds)
  * @param backfillGraphqlTimeout Timeout for backfill operations, which fetch pull requests with their reviews,

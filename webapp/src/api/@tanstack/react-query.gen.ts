@@ -86,6 +86,7 @@ export { addRepositoryToMonitorMutation } from "./react-query/addRepositoryToMon
 export { addTeamProjectMemberMutation } from "./react-query/addTeamProjectMember.gen.js";
 export { adminCheckReleaseMutation } from "./react-query/adminCheckRelease.gen.js";
 export { adminCompleteLlmModelPriceMutation } from "./react-query/adminCompleteLlmModelPrice.gen.js";
+export { adminConfirmPublicAddressMutation } from "./react-query/adminConfirmPublicAddress.gen.js";
 export {
 	adminCountAuthEventsOptions,
 	adminCountAuthEventsQueryKey,
@@ -138,6 +139,10 @@ export {
 	adminGetPersonDataRequestQueryKey,
 } from "./react-query/adminGetPersonDataRequest.gen.js";
 export {
+	adminGetPublicAddressOptions,
+	adminGetPublicAddressQueryKey,
+} from "./react-query/adminGetPublicAddress.gen.js";
+export {
 	adminGetReleaseOptions,
 	adminGetReleaseQueryKey,
 } from "./react-query/adminGetRelease.gen.js";
@@ -147,6 +152,7 @@ export {
 	adminGetRestoreBarrierOptions,
 	adminGetRestoreBarrierQueryKey,
 } from "./react-query/adminGetRestoreBarrier.gen.js";
+export { adminHoldProviderChangesMutation } from "./react-query/adminHoldProviderChanges.gen.js";
 export { adminHoldRestoreSendsMutation } from "./react-query/adminHoldRestoreSends.gen.js";
 export {
 	adminListAuthEventsInfiniteOptions,
@@ -246,7 +252,6 @@ export {
 } from "./react-query/authorizeMcpClient.gen.js";
 export { bindPracticeGroupMutation } from "./react-query/bindPracticeGroup.gen.js";
 export { callbackGetOptions, callbackGetQueryKey } from "./react-query/callbackGet.gen.js";
-export { callbackPostMutation } from "./react-query/callbackPost.gen.js";
 export { cancelErasureMutation } from "./react-query/cancelErasure.gen.js";
 export { cancelReviewMutation } from "./react-query/cancelReview.gen.js";
 export { changePracticeEditedInMutation } from "./react-query/changePracticeEditedIn.gen.js";
@@ -476,9 +481,9 @@ export {
 	getOperatorStatementQueryKey,
 } from "./react-query/getOperatorStatement.gen.js";
 export {
-	getOutlineTokenStatusOptions,
-	getOutlineTokenStatusQueryKey,
-} from "./react-query/getOutlineTokenStatus.gen.js";
+	getOutlineApiKeyStatusOptions,
+	getOutlineApiKeyStatusQueryKey,
+} from "./react-query/getOutlineApiKeyStatus.gen.js";
 export { getOwnActivityOptions, getOwnActivityQueryKey } from "./react-query/getOwnActivity.gen.js";
 export {
 	getOwnActivityWorkInfiniteOptions,
@@ -730,7 +735,6 @@ export {
 	getWorkspaceSyncProgressOptions,
 	getWorkspaceSyncProgressQueryKey,
 } from "./react-query/getWorkspaceSyncProgress.gen.js";
-export { gitLabPreflightMutation } from "./react-query/gitLabPreflight.gen.js";
 export { grantSlackPersonalContextMutation } from "./react-query/grantSlackPersonalContext.gen.js";
 export { joinTeamProjectMutation } from "./react-query/joinTeamProject.gen.js";
 export { keepMyProductFeedbackPrivateMutation } from "./react-query/keepMyProductFeedbackPrivate.gen.js";
@@ -743,11 +747,11 @@ export {
 } from "./react-query/listAdoptablePractices.gen.js";
 export { listCheckInsOptions, listCheckInsQueryKey } from "./react-query/listCheckIns.gen.js";
 export {
-	listConnectionProviderRepairsInfiniteOptions,
-	listConnectionProviderRepairsInfiniteQueryKey,
-	listConnectionProviderRepairsOptions,
-	listConnectionProviderRepairsQueryKey,
-} from "./react-query/listConnectionProviderRepairs.gen.js";
+	listConnectionProviderResourceCleanupsInfiniteOptions,
+	listConnectionProviderResourceCleanupsInfiniteQueryKey,
+	listConnectionProviderResourceCleanupsOptions,
+	listConnectionProviderResourceCleanupsQueryKey,
+} from "./react-query/listConnectionProviderResourceCleanups.gen.js";
 export {
 	listConnectionSyncJobsInfiniteOptions,
 	listConnectionSyncJobsInfiniteQueryKey,
@@ -759,17 +763,17 @@ export {
 	listConnectionSyncResourcesQueryKey,
 } from "./react-query/listConnectionSyncResources.gen.js";
 export {
-	listConsumerDeadLettersInfiniteOptions,
-	listConsumerDeadLettersInfiniteQueryKey,
-	listConsumerDeadLettersOptions,
-	listConsumerDeadLettersQueryKey,
-} from "./react-query/listConsumerDeadLetters.gen.js";
-export {
 	listConversationEntriesInfiniteOptions,
 	listConversationEntriesInfiniteQueryKey,
 	listConversationEntriesOptions,
 	listConversationEntriesQueryKey,
 } from "./react-query/listConversationEntries.gen.js";
+export {
+	listDeadLettersInfiniteOptions,
+	listDeadLettersInfiniteQueryKey,
+	listDeadLettersOptions,
+	listDeadLettersQueryKey,
+} from "./react-query/listDeadLetters.gen.js";
 export {
 	listFeedbackDecisionsOptions,
 	listFeedbackDecisionsQueryKey,
@@ -794,17 +798,17 @@ export {
 	listIdentityProvidersQueryKey,
 } from "./react-query/listIdentityProviders.gen.js";
 export {
-	listInstallationDeadLettersInfiniteOptions,
-	listInstallationDeadLettersInfiniteQueryKey,
-	listInstallationDeadLettersOptions,
-	listInstallationDeadLettersQueryKey,
-} from "./react-query/listInstallationDeadLetters.gen.js";
+	listInstanceDeadLettersInfiniteOptions,
+	listInstanceDeadLettersInfiniteQueryKey,
+	listInstanceDeadLettersOptions,
+	listInstanceDeadLettersQueryKey,
+} from "./react-query/listInstanceDeadLetters.gen.js";
 export {
-	listInstanceProviderRepairsInfiniteOptions,
-	listInstanceProviderRepairsInfiniteQueryKey,
-	listInstanceProviderRepairsOptions,
-	listInstanceProviderRepairsQueryKey,
-} from "./react-query/listInstanceProviderRepairs.gen.js";
+	listInstanceProviderResourceCleanupsInfiniteOptions,
+	listInstanceProviderResourceCleanupsInfiniteQueryKey,
+	listInstanceProviderResourceCleanupsOptions,
+	listInstanceProviderResourceCleanupsQueryKey,
+} from "./react-query/listInstanceProviderResourceCleanups.gen.js";
 export {
 	listLinkedIdentitiesOptions,
 	listLinkedIdentitiesQueryKey,
@@ -1057,8 +1061,8 @@ export { refuseMcpConsentRequestMutation } from "./react-query/refuseMcpConsentR
 export { registerOutlineCollectionMutation } from "./react-query/registerOutlineCollection.gen.js";
 export { registerPasskeyMutation } from "./react-query/registerPasskey.gen.js";
 export { registerSlackChannelMutation } from "./react-query/registerSlackChannel.gen.js";
-export { releaseConnectionProviderRepairMutation } from "./react-query/releaseConnectionProviderRepair.gen.js";
-export { releaseOrphanProviderRepairMutation } from "./react-query/releaseOrphanProviderRepair.gen.js";
+export { releaseConnectionProviderResourceCleanupMutation } from "./react-query/releaseConnectionProviderResourceCleanup.gen.js";
+export { releaseOrphanProviderResourceCleanupMutation } from "./react-query/releaseOrphanProviderResourceCleanup.gen.js";
 export { releaseResearchDatasetMutation } from "./react-query/releaseResearchDataset.gen.js";
 export { removeLabelFromTeamMutation } from "./react-query/removeLabelFromTeam.gen.js";
 export { removeMemberMutation } from "./react-query/removeMember.gen.js";
@@ -1073,8 +1077,8 @@ export { reorderCatalogGroupsMutation } from "./react-query/reorderCatalogGroups
 export { reorderPracticeGroupsMutation } from "./react-query/reorderPracticeGroups.gen.js";
 export { replaceConnectionTokenMutation } from "./react-query/replaceConnectionToken.gen.js";
 export { replaceOwnFeedbackResponseMutation } from "./react-query/replaceOwnFeedbackResponse.gen.js";
-export { replayConsumerDeadLetterMutation } from "./react-query/replayConsumerDeadLetter.gen.js";
-export { replayInstallationDeadLetterMutation } from "./react-query/replayInstallationDeadLetter.gen.js";
+export { replayDeadLetterMutation } from "./react-query/replayDeadLetter.gen.js";
+export { replayInstanceDeadLetterMutation } from "./react-query/replayInstanceDeadLetter.gen.js";
 export { reportBrowserFaultsMutation } from "./react-query/reportBrowserFaults.gen.js";
 export { reportWebVitalsMutation } from "./react-query/reportWebVitals.gen.js";
 export { requestDataExportMutation } from "./react-query/requestDataExport.gen.js";
@@ -1164,6 +1168,7 @@ export { updateUserSettingsMutation } from "./react-query/updateUserSettings.gen
 export { updateWorkspaceLlmBudgetMutation } from "./react-query/updateWorkspaceLlmBudget.gen.js";
 export { updateWorkspacePasskeyPolicyMutation } from "./react-query/updateWorkspacePasskeyPolicy.gen.js";
 export { updateWorkspaceSupportResourcesMutation } from "./react-query/updateWorkspaceSupportResources.gen.js";
+export { validateGitLabTokenMutation } from "./react-query/validateGitLabToken.gen.js";
 export { verifyPasskeyMutation } from "./react-query/verifyPasskey.gen.js";
 export { withdrawPersonalAiScopeMutation } from "./react-query/withdrawPersonalAiScope.gen.js";
 export { withdrawPublicUsageMutation } from "./react-query/withdrawPublicUsage.gen.js";

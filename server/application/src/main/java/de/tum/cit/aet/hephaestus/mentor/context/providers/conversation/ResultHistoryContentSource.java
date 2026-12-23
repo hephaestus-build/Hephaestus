@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.context.providers.conversation;
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultCoverage;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
@@ -168,7 +169,7 @@ public class ResultHistoryContentSource implements ContentSource {
             row.set("criteria", objectMapper.valueToTree(entry.criteria()));
             row.set("evidence", objectMapper.valueToTree(entry.evidence()));
             row.set("example", objectMapper.valueToTree(entry.example()));
-            row.set("coverage", objectMapper.valueToTree(entry.coverage()));
+            row.set("coverage", objectMapper.valueToTree(ResultCoverage.projected(objectMapper, entry.coverage())));
             row.set("openQuestions", objectMapper.valueToTree(entry.openQuestions()));
         }
         return row;

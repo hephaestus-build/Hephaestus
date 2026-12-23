@@ -3,6 +3,13 @@
 **Status:** Accepted
 **Date:** 2026-05-25
 
+> **Amendment (2026-12-22):** `instanceKey` is now `credentialsAssociatedData`, in the column
+> `connection.credentials_associated_data`. A new connection gets a random UUID, so the text names nothing, and two rows
+> of one workspace and provider never share it. An existing row keeps its text, character for character, so its
+> credential needs no new encryption. A row that had no text and has a credential keeps the empty text.
+> The ID of the provider account is in its own column, and only the encryption reads this one:
+> `CredentialsAssociatedDataTest` enforces it.
+
 ## Context
 
 The first AES-GCM credential-encryption implementation (commit `8c86831de`) used a

@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.slack.api.model.Message;
@@ -23,6 +24,8 @@ import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Duration;
 import java.util.List;
 import java.util.Set;
@@ -40,6 +43,7 @@ class SlackConsentAdapterTest extends BaseUnitTest {
     private static final String KEY = "channel:v1:" + "ab".repeat(20);
     private static final String EARLIER_KEY = "channel:v1:" + "cd".repeat(20);
     private final JsonMapper mapper = JsonMapper.builder().build();
+    private final WorkspaceSummaryQuery workspaces = WorkspaceSummaryFixtures.active(WS);
 
     @Mock
     private SlackMessageService client;
@@ -51,7 +55,7 @@ class SlackConsentAdapterTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        adapter = SlackConsentTestSupport.adapter(client, activation, mapper);
+        adapter = SlackConsentTestSupport.adapter(client, activation, workspaces, mapper);
         when(activation.isCurrent(eq(WS), any())).thenReturn(true);
         when(client.lookupConversationDetailed(WS, CHANNEL))
                 .thenReturn(new SlackMessageService.ConversationLookup.Found(
@@ -190,5 +194,27 @@ class SlackConsentAdapterTest extends BaseUnitTest {
                 .thenReturn(new SlackMessageService.ConversationLookup.NotFound("channel_not_found"));
         assertThat(adapter.execute(attempt(true, false)))
                 .isEqualTo(new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED));
+    }
+
+    @Test
+    void shouldWaitWithTheAnnouncementUntilTheWorkspaceResumes() {
+        when(client.postAdmitted(eq(WS), any(), any()))
+                .thenAnswer(admittedPost(_ -> new SlackMessageService.Posted(CHANNEL, "101.123456")));
+        WorkspaceSummaryFixtures.suspend(workspaces, WS);
+        assertThat(adapter.execute(attempt(false, false))).isEqualTo(new ActionResult.Defer(Duration.ofMinutes(5)));
+        verifyNoInteractions(client);
+
+        WorkspaceSummaryFixtures.resume(workspaces, WS);
+        assertThat(adapter.execute(attempt(false, false))).isEqualTo(new ActionResult.Done("101123456"));
+    }
+
+    @Test
+    void shouldWaitWithTheAnnouncementWhenTheWorkspaceStopsDuringTheAttempt() {
+        when(client.postAdmitted(eq(WS), any(), any())).thenAnswer(_ -> {
+            WorkspaceSummaryFixtures.suspend(workspaces, WS);
+            throw new SlackSendException(WS, CHANNEL, "no_active_slack_connection");
+        });
+
+        assertThat(adapter.execute(attempt(false, false))).isEqualTo(new ActionResult.Defer(Duration.ofMinutes(5)));
     }
 }

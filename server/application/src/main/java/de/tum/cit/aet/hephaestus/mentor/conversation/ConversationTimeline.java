@@ -169,8 +169,11 @@ public class ConversationTimeline {
         return views.dtos(owner(entry), List.of(entry)).getFirst();
     }
 
-    /** Checks ownership before a writer locks and loads the entry. An entry that the app no longer shows is absent. */
-    @Transactional(readOnly = true)
+    /**
+     * Checks ownership before a writer locks and loads the entry. An entry that the app no longer shows is absent. The
+     * caller's transaction can still commit then.
+     */
+    @Transactional(readOnly = true, noRollbackFor = EntityNotFoundException.class)
     public void requireOwnedEntry(long workspaceId, long accountId, UUID entryId) {
         if (entries.findAccountIdByIdAndWorkspaceId(entryId, workspaceId)
                         .filter(owner -> owner == accountId)

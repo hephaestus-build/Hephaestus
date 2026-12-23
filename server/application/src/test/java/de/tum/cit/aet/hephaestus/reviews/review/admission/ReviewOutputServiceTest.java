@@ -1177,8 +1177,11 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 .isEqualTo("malformed_candidate");
     }
 
-    @Test
-    void shouldAdmitACompletedPracticeWhenAnotherExhaustsItsRuntimeBudget() {
+    @ParameterizedTest
+    @EnumSource(
+            value = ReviewStopReason.class,
+            names = {"BUDGET", "EVIDENCE_TOO_LARGE"})
+    void shouldAdmitACompletedPracticeWhenAnotherReachesItsLimit(ReviewStopReason reason) {
         acceptReadReceipts();
         when(verifier.verifyCandidate(eq(attemptEvidence), any(), eq(ReviewKind.ITEM), any(), any()))
                 .thenAnswer(invocation -> invocation.getArgument(3));
@@ -1204,7 +1207,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 job.getId(),
                 0,
                 submission("clear-names", "docs:one").results(),
-                List.of(new RuntimeNonResultDTO("other-practice", ReviewStopReason.BUDGET)),
+                List.of(new RuntimeNonResultDTO("other-practice", reason)),
                 null);
         var prepared = prepare(job, request);
         verifyNoInteractions(results, membership);
@@ -1215,7 +1218,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 .satisfies(result -> assertThat(result.practiceId()).isEqualTo(31));
         assertThat(Objects.requireNonNull(job.getCapture()).path("nonResults"))
                 .isEqualTo(mapper.valueToTree(request.nonResults()));
-        verify(membership).fail(eq(1L), eq(second.id()), eq(job.getId()), eq(ReviewStopReason.BUDGET), any());
+        verify(membership).fail(eq(1L), eq(second.id()), eq(job.getId()), eq(reason), any());
     }
 
     @Test
@@ -2378,6 +2381,34 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         assertThat(staged)
                 .singleElement()
                 .satisfies(result -> assertThat(result.outcome()).isEqualTo(ResultOutcome.NOT_MET));
+    }
+
+    @Test
+    void shouldWithholdAProblemWhenItsSummaryStatesAPartThatTheReviewDidNotCheck() {
+        captureOf(DOCUMENT, List.of("HIDDEN"));
+        var notMet = mapper.readTree("""
+            {"outcome":"NOT_MET","summary":"The guide's time limit does not hold",
+             "explanation":"The guide says every pull ends within its limit.","citations":[],
+             "problems":[{"severity":"MAJOR",
+               "summary":"The universal time-limit claim is unverified for 38 of 40 connectors",
+               "explanation":"The remaining 38 transports were not read.",
+               "citations":[{"sourceKind":"docs.document.core","sourcePath":"context/body.txt","path":"document/body",
+                 "startLine":1,"endLine":1,"quote":"Clear names"}],
+               "basis":{"type":"introduced","head":0,"explanation":"The claim is in the submitted version."}}],
+             "evidence":{},
+             "coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],"complete":true}}
+            """);
+        var request = submitted(notMet);
+
+        assertThat(service.check(job, request))
+                .extracting(ReviewOutputService.Refused::reason)
+                .containsExactly(CandidateRefusal.PROBLEM_UNCONFIRMED);
+        verifyNoInteractions(membership, results);
+        prepare(job, request).record(job);
+
+        assertWithheldAs(
+                CandidateRefusal.PROBLEM_UNCONFIRMED,
+                "Problem 1 says \"The universal time-limit claim is unverified for 38 of 40 connectors\"");
     }
 
     @Test

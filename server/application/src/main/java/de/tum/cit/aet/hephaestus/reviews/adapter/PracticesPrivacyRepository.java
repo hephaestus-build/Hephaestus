@@ -3,38 +3,55 @@ package de.tum.cit.aet.hephaestus.reviews.adapter;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import java.time.Instant;
-import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 interface PracticesPrivacyRepository extends Repository<Result, UUID> {
-    String CONVERSATION_RESULTS =
-            "SELECT r.id FROM result r JOIN item i ON i.id=r.item_id AND i.workspace_id=r.workspace_id"
-                    + " WHERE r.workspace_id=:ws AND i.kind='chat.thread'";
+    /** The items of {@link ErasedWork}. An item keeps its kind and its source id after its source goes. */
+    String ERASED_ITEMS = "i.workspace_id=:ws AND i.kind LIKE :kinds"
+            + " AND (:everySource OR i.source_id=ANY(CAST(:sources AS bigint[])))";
 
-    @Query(value = CONVERSATION_RESULTS, nativeQuery = true)
-    List<UUID> conversationResultIds(long ws);
+    /**
+     * Locks every review of the work, in the id order of every result deletion: a review of an item, one that lists an
+     * item, and one that a result about the person belongs to.
+     */
+    @Query(value = """
+        SELECT v.id AS "id", v.status AS "status" FROM review v WHERE v.workspace_id=:ws AND v.id IN (
+            SELECT q.id FROM review q JOIN item i ON i.id=q.item_id AND i.workspace_id=q.workspace_id
+            WHERE CAST(:person AS bigint) IS NULL AND\s""" + ERASED_ITEMS + """
+             UNION SELECT m.review_id FROM review_item m JOIN item i ON i.id=m.item_id AND i.workspace_id=m.workspace_id
+            WHERE (CAST(:person AS bigint) IS NULL OR m.detail->>'developerId'=CAST(CAST(:person AS bigint) AS text)) AND\s""" + ERASED_ITEMS + """
+             UNION SELECT r.review_id FROM result r JOIN item i ON i.id=r.item_id AND i.workspace_id=r.workspace_id
+            WHERE (CAST(:person AS bigint) IS NULL OR r.person_account_id=CAST(:person AS bigint)) AND\s""" + ERASED_ITEMS + """
+            ) ORDER BY v.id FOR UPDATE
+        """, nativeQuery = true)
+    List<LockedReview> lockReviews(long ws, String kinds, boolean everySource, Long[] sources, @Nullable Long person);
 
-    @Query(value = CONVERSATION_RESULTS + " AND i.source_id IN (:threads)", nativeQuery = true)
-    List<UUID> conversationResultIdsForThreads(long ws, Collection<Long> threads);
+    interface LockedReview {
+        UUID getId();
 
-    @Query(value = CONVERSATION_RESULTS + " AND r.person_account_id=:account", nativeQuery = true)
-    List<UUID> conversationResultIdsForDeveloper(long ws, long account);
+        String getStatus();
+    }
+
+    /** The reviews among {@code reviews} with a job that is active or not settled, in id order. */
+    @Query(value = """
+        SELECT DISTINCT j.review_id FROM review_job j
+         WHERE j.workspace_id=:ws AND j.review_id=ANY(CAST(:reviews AS uuid[]))
+           AND (j.status IN ('QUEUED','RUNNING') OR j.processing_status IN ('NONE','PENDING'))
+         ORDER BY j.review_id
+        """, nativeQuery = true)
+    List<UUID> reviewsWithOpenJob(long ws, UUID[] reviews);
 
     @Query(
-            value = "SELECT r.id FROM result r JOIN item i ON i.id=r.item_id AND i.workspace_id=r.workspace_id"
-                    + " WHERE r.workspace_id=:ws AND i.kind LIKE 'scm.%'",
+            value = "SELECT r.id FROM result r JOIN item i ON i.id=r.item_id AND i.workspace_id=r.workspace_id WHERE "
+                    + ERASED_ITEMS
+                    + " AND (CAST(:person AS bigint) IS NULL OR r.person_account_id=CAST(:person AS bigint))",
             nativeQuery = true)
-    List<UUID> scmResultIds(long ws);
-
-    @Query(
-            value = "SELECT r.id FROM result r JOIN item i ON i.id=r.item_id AND i.workspace_id=r.workspace_id"
-                    + " WHERE r.workspace_id=:ws AND i.kind LIKE 'docs.%'",
-            nativeQuery = true)
-    List<UUID> documentResultIds(long ws);
+    List<UUID> resultIds(long ws, String kinds, boolean everySource, Long[] sources, @Nullable Long person);
 
     @Modifying
     @Query(value = "DELETE FROM result WHERE workspace_id=:ws AND id=ANY(CAST(:ids AS uuid[]))", nativeQuery = true)

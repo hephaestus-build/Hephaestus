@@ -24,18 +24,23 @@ A delivery that arrives again with the same identifier adds no event:
 
 Each server claims due events from the inbox.
 A workspace handles the events of one resource, such as a repository or a Slack channel, one at a time and in arrival order.
+
 `server.inboxClaimers` sets how many events one server handles at once. The default is 8.
+With more than one active provider, the server keeps one slot for a different provider.
+With one slot, the server takes turns across providers and workspaces. With zero slots, it claims no events.
 [Replay a failed webhook event](./webhook-replay.mdx) gives the retries, the dead letters and their replay.
 
 ## Receiver answers
 
 | Answer | Cause | Log record |
 | --- | --- | --- |
-| `202` | The inbox stored the delivery. A duplicate, or a delivery that no active connection admits, adds no event. | `Stored <kind> webhook`, or `Webhook admission refused` with the reason |
-| `202` with `status: dropped` | No handler reads the event, or the Slack channel has no consent to ingest messages. The inbox adds no event. | For an unhandled event, `webhook.unhandled` increases. |
-| `401` with the detail `invalid` | No configured signing secret made the signature. | `Webhook rejected for kind=<kind>`. `webhook.rejected` counts `reason=unverified`, but not for the press of a button in Slack. |
+| `202` | The inbox stored the delivery. A duplicate, a delivery that no active connection admits, or a message from a Slack channel without consent adds no event. | `Stored <kind> webhook`, or `<kind> webhook added no event`. `Webhook admission refused` gives the reason of a connection, and `Slack channel message not stored` names the workspace of a channel without consent. |
+| `200` without a body | The press of a button in Slack, in each case that otherwise gets `202`. What the person decided is stored before the answer. | As for `202`. |
+| `202` with `status: dropped` | No handler reads the event. The inbox adds no event. | `webhook.unhandled` increases. |
+| `401` with the detail `invalid` | The delivery has no valid signature or token, its Slack or Outline timestamp is too old, or the provider does not use this address. The answer does not say which. | `Webhook rejected for kind=<kind>`, for a missing signature only at the level `DEBUG`. A GitLab webhook that Hephaestus [replaces after an update](./connect-gitlab#after-an-update) counts with `reason=earlier-version`. Otherwise `webhook.rejected` counts `reason=unverified`, but not for a missing signature or an old timestamp. |
+| `500` | The server failed while it checked the signature. This is a fault of the server, not a wrong secret. The inbox adds no event. | An `ERROR` record names the failure, for each provider event as `Signature check failed for kind=<kind>`. `http.server.requests` counts the answer with `status=500`. |
+| `400` with the detail `invalid-json` | The receiver verified the delivery, but the body is not JSON text that the inbox can store. | `Refused webhook body`. `webhook.rejected` counts `reason=invalid-json`. |
 | `503` with the detail `store-failed` | PostgreSQL did not store the delivery in time. | `event.name=webhook.publish.failed`. The message names the exception class. |
-| `503` with the detail `gate-unavailable` | The publish gate of the provider could not read the database. | `Publish gate for kind=<kind> unavailable` |
 | `503` with the detail `busy` and `Retry-After: 30` | Large deliveries fill the memory that the receiver holds for them. See [Payload size](#payload-size). | None. `webhook.rejected` counts `reason=busy`. |
 | `408` with the detail `too-slow` | The body did not arrive within 30 seconds. | None. `webhook.rejected` counts `reason=too-slow`. |
 
@@ -43,16 +48,16 @@ A transaction that commits after a `503` adds no event when the provider sends t
 
 ## Failed GitLab deliveries
 
-Every six hours, Hephaestus checks the latest event that GitLab recorded for each registered group or project hook.
+Every six hours, Hephaestus checks the latest event that GitLab recorded for each registered group or project webhook.
 The workspace integration page shows a warning if a delivery failed.
-Check **Settings → Webhooks** in GitLab for the affected hook and test it after the repair.
+Check **Settings → Webhooks** in GitLab for the affected webhook and test it after the repair.
 Keep certificate verification on.
 If GitLab does not give a reason for a connection failure, check the address and certificate from the GitLab network.
 
 GitLab can record only failed deliveries.
 In that case a warning can remain until the failure leaves the seven-day history.
 If the server cannot read the history, it keeps the previous warning.
-A check that finds no recent failures clears it.
+A check that finds no recent failures clears it, and a sync then reads what the failed deliveries reported.
 The server stores only the reason category.
 It does not copy event payloads or headers into the connection or log.
 
@@ -108,7 +113,7 @@ After three days, only the reconciliation sync recovers its effect.
 | Provider | Delivers a failed event again | What else recovers it |
 | --- | --- | --- |
 | GitHub | Hephaestus asks GitHub to redeliver, on the schedule above. | Manual redelivery for three days, then reconciliation. |
-| GitLab | No. GitLab does not retry a failed webhook. It disables a hook after 4 failures in a row, for 1 minute up to 24 hours, and permanently after 40. See [GitLab webhooks](https://docs.gitlab.com/user/project/integrations/webhooks/). | Reconciliation over `config.sync.timeframeDays` days. |
+| GitLab | No. GitLab does not retry a failed webhook. It disables a webhook after 4 failures in a row, for 1 minute up to 24 hours, and permanently after 40. See [GitLab webhooks](https://docs.gitlab.com/user/project/integrations/webhooks/). | Reconciliation over `config.sync.timeframeDays` days. |
 | Slack | Yes. Slack retries 3 times: at once, after 1 minute and after 5 minutes. With [Delayed Events](https://docs.slack.dev/apis/events-api/) on in the Slack app, it also retries every hour for 24 hours. | Reconciliation of monitored channels. |
 | Outline | No. Outline waits 5 seconds and does not retry. It disables a subscription when 80 % of its deliveries in 24 hours fail. | Reconciliation of the Outline connection. |
 
@@ -122,27 +127,81 @@ The server exports these meters on its private management listener.
 | Meter | Type | What it counts | Shipped alert |
 | --- | --- | --- | --- |
 | `webhook.publish` | counter | Deliveries that the inbox stored (`outcome=success`) or did not store (`outcome=failure`), by `stream`, which names the provider. | `HephaestusWebhookPublishFailing` |
-| `webhook.rejected` | counter | Deliveries that the receiver refused, by `provider` and `reason`, such as `busy`, `too-slow`, `unverified` or `connection-not-active`. | `HephaestusWebhookReceiverBusy` (`reason=busy`), `HephaestusWebhookSignatureRefused` (`reason=unverified`) |
-| `integration.consumer.oldest.due.seconds` | gauge (s) | Seconds since the oldest due event of a `provider` became due. 0 when none is due. | `HephaestusProviderEventsWaiting` |
-| `integration.message.lag` | timer | How long an event waited in the inbox before its first handling, by `kind`. | `HephaestusEventsDelayed` |
-| `integration.message.process.duration` | timer | How long the handling of one event took, by `kind` and `outcome`: `completed`, `failed`, `retried`, `dropped` or `timed_out`. | `HephaestusConsumerHandlerTimedOut` (`outcome=timed_out`) |
-| `integration.consumer.backlog` | gauge | Events in the inbox, by `provider` and `state`: `QUEUED`, `LEASED` or `DEAD`. | None |
-| `integration.consumer.backlog.sampler.failures` | counter | Passes that could not read the backlog. The gauges keep their last values. | `HephaestusProviderEventBacklogUnsampled` |
-| `integration.consumer.retry` | counter | Attempts that failed and wait for a retry, by `kind`. | `HephaestusConsumerRetryStalled` |
-| `integration.consumer.poison` | counter | Events that became dead letters, by `kind`. | None |
-| `integration.consumer.newest_dead.timestamp_seconds` | gauge (s) | Unix time when the newest dead letter in the inbox ended, by `provider`. 0 when there is none. | `HephaestusConsumerPoison` |
-| `integration.message.dropped` | counter | Attempts that the write fence stopped, by `kind` and `reason`: `erased-during-processing` or `lease-lost`. | None |
-| `integration.consumer.inbox.retention.failures` | counter | Retention passes that failed. | `HephaestusInboxRetentionFailing` |
+| `webhook.rejected` | counter | Deliveries that the receiver refused, by `provider` and `reason`, such as `busy`, `too-slow`, `unverified`, `earlier-version` or `connection-not-active`. | `HephaestusWebhookReceiverBusy` (`reason=busy`), `HephaestusWebhookSignatureRefused` (`reason=unverified`) |
+| `integration.inbox.oldest.lock.wait.seconds` | gauge (s) | Age of the oldest continuous lock wait by `provider`. It includes the delay between retries. A provider wait ends the lock wait. An event that waits for the resume of its workspace does not count. | `HephaestusProviderEventLockWait` |
+| `integration.inbox.oldest.due.seconds` | gauge (s) | Age since receipt of the oldest due event that waits for no lock, by `provider`. An event that waits for the resume of its workspace counts. An event that waits for a new credential does not. 0 if no such event exists. | `HephaestusProviderEventsWaiting` |
+| `integration.event.lag` | timer | How long an event waited in the inbox before its first handling, by `kind`. An event that failed and then waited for a credential counts again when it is handled after the wait. | `HephaestusEventsDelayed` |
+| `integration.event.process.duration` | timer | How long the handling of one event took, by `kind` and `outcome`: `completed`, `skipped` (the connection refused admission), `failed`, `retried`, `dropped` or `timed_out`. | `HephaestusInboxHandlerTimedOut` (`outcome=timed_out`) |
+| `integration.inbox.backlog` | gauge | Events in the inbox, by `provider` and `state`: `QUEUED`, `LEASED` or `DEAD`. | None |
+| `integration.gauge.read.timestamp` | gauge (s) | Unix time when this server last read the backlog, with `gauge="integration_inbox_backlog"`. After a failed read, the gauges keep their last values. | `HephaestusConnectionGaugesUnsampled` |
+| `integration.inbox.retry` | counter | Attempts that failed and wait for a retry, by `kind`. An event that waits for the end of a GitHub or GitLab rate limit counts once, not every few minutes. | `HephaestusInboxRetryStalled` |
+| `integration.inbox.dead.letters` | counter | Events that became dead letters, by `kind`. | None |
+| `integration.inbox.newest_dead.timestamp_seconds` | gauge (s) | Unix time when the newest dead letter in the inbox ended, by `provider`. 0 when there is none. | `HephaestusInboxDeadLetter` |
+| `integration.event.dropped` | counter | Attempts that the write fence stopped, by `kind` and `reason`: `erased-during-processing` or `lease-lost`. | None |
+| `integration.inbox.claim.failures` | counter | Claims that failed before handling, including a database timeout. An empty queue does not count. | `HephaestusProviderEventsWaiting` alerts on the resulting delay. |
+| `integration.inbox.retention.failures` | counter | Retention passes that failed. | `HephaestusInboxRetentionFailing` |
 | `webhook.unhandled` | counter | Verified deliveries skipped because no handler reads them, by `provider` and `event_type`. Unknown event names count as `other`. | None |
 | `github.app.subscription.drift` | gauge | Count of the App's extra or missing event subscriptions, by `change`. Shows NaN until the first successful check and keeps the last result if a check fails. | `HephaestusGitHubAppSubscriptionDrift` |
-| `gitlab.webhook.delivery.failures` | counter | Connection checks that found a failure in the latest recorded event of at least one GitLab hook. | `HephaestusGitLabWebhookDeliveryFailed` |
+| `gitlab.webhook.delivery.failures` | counter | Connection checks that found a failure in the latest recorded event of at least one GitLab webhook. | `HephaestusGitLabWebhookDeliveryFailed` |
 | `github.webhook.redelivery` | counter | Redelivery requests that GitHub accepted (`requested`) or refused (`refused`). Runs that could not read the deliveries (`unavailable`), only probed a failing receiver (`paused`), or stopped listing at a bound (`truncated`). | `HephaestusWebhookRedeliveryNotRunning` (`refused`, `unavailable`), `HephaestusWebhookRedeliveryTruncated` (`truncated`), `HephaestusWebhookRedeliveriesRequested` (`requested`) |
 | `github.webhook.redelivery.position.age` | gauge, seconds | How far back the stored position lies, as one server last read or wrote it. Use the lowest value of all servers. | `HephaestusWebhookRedeliveryPositionStale` |
 | `github.webhook.unrecovered` | gauge | GitHub events that failed all six attempts, the last one in the past two hours. | `HephaestusWebhookEventsUnrecovered` |
 
-The events of a suspended workspace are not claimed, but they count in `integration.consumer.oldest.due.seconds`.
-A notice that the Slack app was removed is the exception. Hephaestus handles it also while the workspace is suspended.
+The events of a suspended workspace are not claimed, but they count in `integration.inbox.oldest.due.seconds`, also after a lock wait.
+If an admin suspends the workspace while a handler runs, the event returns to the queue and waits for the resume.
+A notice that the Slack app was removed is the exception. Hephaestus handles it also while the workspace is suspended, so its lock wait counts as usual.
 An `erased-during-processing` drop is the expected result of an erasure while a handler runs. Do not replay it.
+
+## When an event waits for a new credential
+
+A provider can refuse the token or API key of a connection.
+An event that cannot be handled without it then fails once and waits. It uses none of its attempts and does not hold the later events of the same resource.
+A read that only completes the stored work, such as the approvals of a merge request, does not make its event wait. The event is handled without it.
+
+The admin sees the refusal as a problem of the connection, and `HephaestusConnectionCredentialRefused` fires.
+The server log has one `integration.event.credential_wait` record for each such attempt.
+
+When the provider accepts a credential again, Hephaestus handles the waiting events. You do not replay them.
+If the connection ends, they do not wait longer.
+
+Hephaestus only updates its stored data from an event that it handles more than 6 hours after its arrival.
+It starts no review from it, and it does not follow a `/hephaestus review` command.
+It neither answers nor stores a Slack direct message of that age.
+The 6 hours are `hephaestus.connections.inbox.retry.transient-window`. A replay starts them again.
+
+Two things have no such limit. Hephaestus still sends the fixed reply about self-harm, normally once for each message.
+If a deletion of the message, or an edit without those words, follows before Hephaestus handles the message, it does not send the reply.
+Hephaestus also reviews a Slack thread as it is stored, also when its messages came late or from the history of the channel.
+
+An event that still waits 30 days after its arrival is deleted. The log record `provider_event.wait_expired` gives the count.
+After such a wait, the sync brings the current work.
+
+A GitHub `403` refuses one request, not the token. Such an event does not wait: it is retried and can become a dead letter.
+
+## When an event waits for a handler
+
+A server can accept an event that another server cannot handle.
+After the first upgrade, the second server leaves that event in the queue.
+The age of the event counts toward `integration.inbox.oldest.due.seconds`.
+The event also holds later events for the same resource in the queue.
+
+1. Check the server versions and enabled integrations. During the first upgrade, stop the old webhook workers before a new server receives events.
+2. If the delay continues, check which handler keys are due. The query reads no payloads.
+
+   ```sql
+   SELECT provider, handler_key, count(*), min(available_at)
+   FROM provider_event
+   WHERE state = 'QUEUED' AND available_at <= clock_timestamp()
+   GROUP BY provider, handler_key
+   ORDER BY min(available_at);
+   ```
+
+3. Run a server that supports the event type. A null key means that the server must first read the route from the subject.
+   If a server cannot parse an older subject, it keeps the event as a dead letter. Fix the parser before you [replay the event](./webhook-replay.mdx).
+4. If no supported release has the handler, keep the event queued.
+   Give the maintainer the provider, handler key and server versions.
+   Restore the handler or migrate the event with a release that supports it.
+   Do not mark the event complete or delete it to release the queue.
 
 ## How long the inbox keeps an event
 
@@ -150,13 +209,15 @@ An `erased-during-processing` drop is the expected result of an erasure while a 
 | --- | --- |
 | Handled | 3 days after its handling |
 | Dead letter | 30 days after its failure |
-| Queued or leased | Until it is handled or becomes a dead letter. An erasure of the workspace's Slack data also deletes the queued Slack events. |
+| Waiting for a new credential | At most 30 days after its arrival or its last replay |
+| Otherwise queued or leased | Until it is handled or becomes a dead letter. An erasure of the workspace's Slack data also deletes the queued Slack events. |
 
 The chart does not change these periods.
 The handled events cover the three days in which GitHub can redeliver, so a late redelivery is not handled twice.
 Plan PostgreSQL space for 3 days of webhook traffic, plus the dead letters of 30 days.
 
-One server deletes the ended events every hour.
+One server deletes the ended events and the events that waited too long every hour.
+If someone deletes a Slack message while its event waits for a new credential, Hephaestus empties the event and does not handle it. In a suspended workspace, the deletion waits for the resume.
 Deleting a workspace deletes its events.
 See the [personal-data map](./dsms/personal-data-map.mdx) for how person erasure applies to leased events.
 

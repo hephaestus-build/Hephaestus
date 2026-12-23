@@ -67,9 +67,8 @@ ConfigAuditEntryViewDTO.workspaceId  # identifier
 ConnectionDetailDTO.id  # identifier
 ConnectionSummaryDTO.id  # identifier
 ConnectionSyncStatusDTO.connectionId  # identifier
-ConnectionSyncStatusDTO.syncIntervalSeconds
-ConsumerDeadLetterDTO.id  # identifier
-ConsumerDeadLetterDTO.replayedBy  # the account that replayed it, an identifier
+DeadLetterDTO.id  # identifier
+DeadLetterDTO.replayedBy  # the account that replayed it, an identifier
 ContributorDTO.contributions  # contributions of one named project contributor
 ContributorDTO.id  # identifier
 ConversationDTO.latestSeq
@@ -89,6 +88,10 @@ CurrentUserViewDTO.accessTokenExpiresAt
 CurrentUserViewDTO.id  # identifier
 DeliveredWorkFeedbackCopyDTO.endLine
 DeliveredWorkFeedbackCopyDTO.startLine
+DiffReviewScope.filesIn
+DiffReviewScope.filesOut
+DiffReviewScope.linesIn
+DiffReviewScope.linesOut
 DispatchHoldEvidenceDTO.admitted  # review queue holds
 DispatchHoldEvidenceDTO.congested  # review queue holds
 DispatchHoldEvidenceDTO.full  # review queue holds
@@ -124,10 +127,9 @@ FeedbackSourceCountDTO.count
 FeedbackWorkspaceRefDTO.id  # identifier
 FrozenModelDTO.options  # opaque: model options
 FxRateInfoDTO.ratePerUsd
-GitHubInstallationRequestDTO.installationId  # identifier
-GitLabConnectionWebhookController.ingest()  # opaque: a webhook acknowledgement
+GitHubInstallationDTO.installationId  # identifier
 GitLabGroupDTO.id  # identifier
-GitLabPreflightResponseDTO.userId  # identifier
+GitLabTokenValidationResponseDTO.userId  # identifier
 GitLabProjectDTO.id  # identifier
 HostCoverage.failedReads
 HostCoverage.reads
@@ -211,7 +213,6 @@ ModelAssignmentDTO.workspaceModelId  # identifier
 ModelDTO.id  # identifier
 MyProductFeedbackDTO.issueNumber
 OAuthCallbackController.callbackGet()  # opaque: an OAuth redirect
-OAuthCallbackController.callbackPost()  # opaque: an OAuth redirect
 OffsetPageDTO.page
 OffsetPageDTO.size
 OffsetPageDTO.totalPages
@@ -222,7 +223,6 @@ OutcomeVectorDTO.notMet
 OutlineCollectionDTO.documentCount
 OutlineCollectionDTO.documentsUpstream
 OutlineCollectionDTO.exportsSkippedForBudget
-OutlineWebhookController.ingest()  # opaque: a webhook acknowledgement
 OwnerDTO.connectionId  # identifier
 PersonDataProviderDTO.id  # identifier
 PersonDataRequestDTO.completed
@@ -293,6 +293,8 @@ QueueStallEvidenceDTO.finishedLastHour  # reviews
 QueueStallEvidenceDTO.oldestWaitSeconds
 QueueStallEvidenceDTO.queueP90Seconds
 QueueStallEvidenceDTO.waiting  # reviews
+Range.end  # a line of the review scope in the staged patch
+Range.start  # a line of the review scope in the staged patch
 RateLimitSnapshotDTO.limit
 RateLimitSnapshotDTO.remaining
 ReadReceipt.endLine
@@ -442,7 +444,7 @@ ScopeEvidenceDTO.selectedRepositories
 Session.calls
 Settled.watermark  # last acknowledged evaluation observation sequence
 SlackPersonalContextDTO.termsVersion  # the version of the retention and export terms
-SlackUserWorkspacePreferencesDTO.activeMonitoredChannelCount  # channels
+WorkspaceSlackPreferencesDTO.activeMonitoredChannelCount  # channels
 SubmittedVersionDTO.number  # the version's position in its team item
 SupportOccurrenceDTO.evidence  # opaque: the evidence of one observation
 SupportShareDTO.readCount  # reads of the caller's own share by its one recipient

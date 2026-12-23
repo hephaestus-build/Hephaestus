@@ -94,11 +94,6 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
     @Query("SELECT m.workspace.id FROM RepositoryToMonitor m WHERE m.nameWithOwner = :nameWithOwner"
             + " ORDER BY m.workspace.id")
     List<Long> findWorkspaceIdsByNameWithOwner(@Param("nameWithOwner") String nameWithOwner);
-    /** Every workspace that holds this path in any case, because a provider's paths ignore case. */
-    @WorkspaceAgnostic("An excluded repository leaves every workspace that monitors it")
-    @Query("SELECT m FROM RepositoryToMonitor m JOIN FETCH m.workspace WHERE LOWER(m.nameWithOwner) ="
-            + " LOWER(:nameWithOwner) ORDER BY m.workspace.id")
-    List<RepositoryToMonitor> findAllWithWorkspaceByNameIgnoringCase(@Param("nameWithOwner") String nameWithOwner);
 
     /** Resolve monitors by provider-stable id across workspaces; a renamed path cannot serve as the lookup key. */
     @WorkspaceAgnostic(
@@ -168,25 +163,24 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
             nativeQuery = true)
     List<Long> findSourceRepositoryIdsOfMonitor(@Param("monitorId") Long monitorId);
 
-    /** Withdrawal must also clear retained work when the monitor and mirror disagree after a rename. */
-    @WorkspaceAgnostic("Keyed by the monitor being withdrawn, restricted to its provider and native repository id")
+    /** A removal must also reach the mirror when the monitor and mirror disagree after a rename. */
+    @WorkspaceAgnostic("Keyed by the monitor being removed, restricted to its provider and native repository id")
     @Query(
             value = "SELECT r.id FROM repository_to_monitor rtm JOIN repository r ON"
                     + " r.native_id = rtm.native_id WHERE rtm.id = :monitorId AND "
                     + MonitoredRepositoryScope.NATIVE_RTM_R,
             nativeQuery = true)
-    List<Long> findSourceRepositoryIdsForWithdrawal(@Param("monitorId") Long monitorId);
+    List<Long> findSourceRepositoryIdsForRemoval(@Param("monitorId") Long monitorId);
 
     /**
-     * Remaining monitors of this exact source repository; a foreign same-named repository does not
-     * count.
+     * Remaining monitors of this exact source repository, also under a path that the mirror does not have yet: a
+     * project can move before its row records the move. A foreign same-named repository does not count.
      */
-    @WorkspaceAgnostic(
-            "deleteRepositoryIfOrphaned deletes a shared mirror repository only when no workspace monitors it, so it"
-                    + " counts the monitors of every workspace")
+    @WorkspaceAgnostic("A shared mirror repository is deleted only when no workspace monitors it, so the deletion"
+            + " counts the monitors of every workspace")
     @Query(
             value = "SELECT COUNT(*) FROM repository_to_monitor rtm JOIN repository r ON"
-                    + " r.name_with_owner = rtm.name_with_owner WHERE r.id = :repositoryId AND "
+                    + " r.native_id = rtm.native_id WHERE r.id = :repositoryId AND "
                     + MonitoredRepositoryScope.NATIVE_RTM_R,
             nativeQuery = true)
     long countForRepository(@Param("repositoryId") Long repositoryId);

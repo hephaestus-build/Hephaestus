@@ -11,16 +11,14 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackCredentialProvider;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.client.LocalSlack;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
-import de.tum.cit.aet.hephaestus.mentor.slack.SlackProperties;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
@@ -29,24 +27,25 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsentRepo
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelConsentGate;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelErasure;
+import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentGate;
 import de.tum.cit.aet.hephaestus.mentor.slack.identity.SlackRosterIdentityResolver;
+import de.tum.cit.aet.hephaestus.mentor.slack.messaging.LocalSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMembershipUnavailableException;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
-import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackRateLimitTracker;
-import de.tum.cit.aet.hephaestus.mentor.slack.metrics.SlackMetrics;
 import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipRoster;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -71,6 +70,9 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @DisplayName("Slack ingest outside transactions")
 class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
+
+    @Autowired
+    private WorkspaceLocks workspaceLocks;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -111,6 +113,12 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private StoredEvents providerEvents;
+
+    @Autowired
+    private ProviderEventStore eventStore;
+
     private final SlackMessageService slack = mock(SlackMessageService.class);
 
     /** Whether a transaction was open when the ingest asked Slack for a name. */
@@ -147,18 +155,20 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
 
     /** The inbox handler over the real ingest, consent gates and identity resolver; only Slack itself is scripted. */
     private SlackChannelMessageHandler handler(SlackMessageService gateway) {
-        SlackBindings workspaceResolver = mock(SlackBindings.class);
+        SlackStoredConnections workspaceResolver = mock(SlackStoredConnections.class);
         when(workspaceResolver.resolveWorkspaceId(team)).thenReturn(Optional.of(workspaceId));
         var ingest = new SlackIngestService(
                 workspaceResolver,
+                workspaceLocks,
                 channels,
                 new SlackChannelConsentGate(channels),
-                new SlackParticipantConsentGate(participantConsent),
+                new SlackParticipantConsentGate(participantConsent, providers, suppression),
                 messages,
                 threads,
                 new SlackRosterIdentityResolver(providers, memberships, gateway, suppression),
                 new SlackChannelErasure(
-                        mock(ProviderEventStore.class),
+                        new SlackChannelLocks(workspaceLocks, channels),
+                        providerEvents,
                         threads,
                         channels,
                         mock(SlackChannelConsentEventRepository.class),
@@ -171,10 +181,7 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
                 true,
                 new TransactionTemplate(transactionManager),
                 (kind, refs) -> {});
-        return new SlackChannelMessageHandler(
-                ingest,
-                new EventPayloadDeserializer(JsonMapper.builder().build()),
-                new TransactionTemplate(transactionManager));
+        return new SlackChannelMessageHandler(ingest);
     }
 
     @ParameterizedTest
@@ -182,7 +189,6 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
     void shouldRosterAndStoreChannelMessagesOnlyForFullMembers(
             @Nullable Boolean restricted, boolean ultraRestricted, int expected) throws IOException {
         String name = "Sender " + team;
-        var meters = new SimpleMeterRegistry();
         try (var api = new MockWebServer()) {
             api.start();
             api.enqueue(new MockResponse.Builder()
@@ -192,15 +198,8 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
                             "is_bot":false,"is_app_user":false,"deleted":false,"profile":{"display_name":"%s"}}}
                             """.formatted(team, restricted, ultraRestricted, name))
                     .build());
-            var credentials = mock(SlackCredentialProvider.class);
-            when(credentials.resolve(new IntegrationRef(IntegrationKind.SLACK, workspaceId, null)))
-                    .thenReturn(Optional.of(new BearerToken("xoxb-test-" + team, null)));
-            var gateway = new SlackMessageService(
-                    credentials,
-                    new SlackRateLimitTracker(meters),
-                    new OutboundEgressGuard(() -> false, () -> false),
-                    new SlackMetrics(meters),
-                    new SlackProperties(api.url("/").toString()));
+            var grants = LocalSlack.grants(() -> "xoxb-test-" + team);
+            var gateway = new LocalSlackMessages(grants, LocalSlack.calls(api, grants));
             String payload = """
                     {"team_id":"%s","event":{"type":"message","channel":"%s","ts":"700.1","user":"U3","text":"hi"}}
                     """.formatted(team, channel);
@@ -210,20 +209,18 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
             try (gateway) {
                 var handler = handler(gateway);
                 if (restricted == null) {
-                    assertThatThrownBy(() -> handler.onMessage(event))
+                    assertThatThrownBy(() -> handle(handler, event))
                             .isInstanceOf(SlackMembershipUnavailableException.class);
                 } else {
-                    handler.onMessage(event);
+                    handle(handler, event);
                 }
             }
 
             assertThat(api.getRequestCount()).isOne();
-        } finally {
-            meters.close();
         }
         assertThat(jdbc.queryForMap("""
                 SELECT (SELECT count(*) FROM account WHERE display_name = ?) AS accounts,
-                       (SELECT count(*) FROM identity WHERE team_key = ? AND provider_user_key = 'U3') AS identities,
+                       (SELECT count(*) FROM identity WHERE provider_team_id = ? AND provider_user_key = 'U3') AS identities,
                        (SELECT count(*) FROM membership WHERE workspace_id = ?) AS memberships,
                        (SELECT count(*) FROM slack_message WHERE workspace_id = ? AND slack_channel_id = ?) AS messages
                 """, name, team, workspaceId, workspaceId, channel))
@@ -239,8 +236,9 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
                 {"team_id":"%s","event":{"type":"message","channel":"%s","ts":"500.1","user":"U1","text":"hi"}}
                 """.formatted(team, channel);
 
-        handler(slack)
-                .onMessage(ProviderEvents.event(
+        handle(
+                handler(slack),
+                ProviderEvents.event(
                         "slack." + team + "." + channel + ".message", payload.getBytes(StandardCharsets.UTF_8)));
 
         assertThat(transactionOpenAtLookup).containsExactly(false);
@@ -261,11 +259,63 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
                 {"team_id":"%s","event":{"type":"message","channel":"%s","ts":"600.1","user":"U2","text":"bye"}}
                 """.formatted(team, channel);
 
-        handler(slack)
-                .onMessage(ProviderEvents.event(
+        handle(
+                handler(slack),
+                ProviderEvents.event(
                         "slack." + team + "." + channel + ".message", payload.getBytes(StandardCharsets.UTF_8)));
 
         assertThat(messages.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, channel, "600.1"))
                 .isFalse();
+    }
+
+    @Test
+    void shouldEndOnlyTheWaitingEventsOfAMessageThatIsDeleted() {
+        long message = stored("\"ts\":\"800.1\",\"user\":\"U1\",\"text\":\"private\"");
+        long edit =
+                stored("\"subtype\":\"message_changed\",\"ts\":\"800.5\",\"message\":{\"ts\":\"800.1\",\"user\":\"U1\","
+                        + "\"text\":\"changed\",\"edited\":{\"ts\":\"800.5\"}}");
+        long other = stored("\"ts\":\"800.2\",\"user\":\"U1\",\"text\":\"stays\"");
+
+        var deletion = ProviderEvents.event(
+                "slack." + team + "." + channel + ".message",
+                envelope("\"subtype\":\"message_deleted\",\"ts\":\"800.9\",\"deleted_ts\":\"800.1\""));
+        new TransactionTemplate(transactionManager).executeWithoutResult(ignored -> handle(handler(slack), deletion));
+
+        assertThat(stateAndSize(message)).isEqualTo("DONE/0");
+        assertThat(stateAndSize(edit)).isEqualTo("DONE/0");
+        assertThat(stateAndSize(other)).startsWith("QUEUED/").isNotEqualTo("QUEUED/0");
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM slack_message WHERE workspace_id = ? AND text IS NOT NULL",
+                        Long.class,
+                        workspaceId))
+                .isZero();
+    }
+
+    private byte[] envelope(String event) {
+        return "{\"team_id\":\"%s\",\"event\":{\"type\":\"message\",\"channel\":\"%s\",%s}}"
+                .formatted(team, channel, event)
+                .getBytes(StandardCharsets.UTF_8);
+    }
+
+    private long stored(String event) {
+        byte[] payload = envelope(event);
+        var verified =
+                new SlackSubjectKeyDeriver().read(JsonMapper.builder().build().readTree(payload));
+        String delivery = "slack-" + UUID.randomUUID();
+        eventStore.store(List.of(new InboxArrivals.Arrival(
+                workspaceId,
+                IntegrationKind.SLACK,
+                verified.subject(),
+                delivery,
+                verified.endsAccess(),
+                verified.headers(),
+                payload)));
+        return Objects.requireNonNull(
+                jdbc.queryForObject("SELECT id FROM provider_event WHERE delivery_key = ?", Long.class, delivery));
+    }
+
+    private String stateAndSize(long event) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT state || '/' || octet_length(payload) FROM provider_event WHERE id = ?", String.class, event));
     }
 }

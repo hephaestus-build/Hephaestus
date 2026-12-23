@@ -50,10 +50,10 @@ public final class FeedbackSendStateMachine {
                         && copies.stream().allMatch(copy -> copy.getState() == FeedbackCopyState.WITHHELD))) {
             @Nullable FeedbackStopReason reason = withheldReason;
             for (FeedbackCopy copy : copies) {
-                if (copy.getStopReason() != null) {
-                    reason = copy.getStopReason();
-                    break;
-                }
+                if (copy.getStopReason() == null) continue;
+                reason = copy.getStopReason();
+                // A mark holds back only its own copies, so what withheld the others is the reason of the feedback.
+                if (reason != FeedbackStopReason.RESULT_MARKED_INCORRECT) break;
             }
             if (reason == null) {
                 throw new IllegalArgumentException("Withheld feedback needs its recorded reason.");

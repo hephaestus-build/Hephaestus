@@ -177,6 +177,7 @@ class PublicHistoryContentSourceTest extends BaseUnitTest {
                 complete,
                 projection,
                 true,
-                true);
+                true,
+                null);
     }
 }

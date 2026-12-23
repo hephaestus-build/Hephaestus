@@ -2,11 +2,7 @@ package de.tum.cit.aet.hephaestus.connections;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.dto.GitHubPullRequestEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.dto.GitLabMergeRequestEventDTO;
 import java.io.InputStream;
@@ -22,9 +18,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Pins the tolerant-reader contract for the SCM webhook DTOs through the REAL production path:
- * {@link EventPayloadDeserializer} over the Spring-Boot-autoconfigured Jackson&nbsp;3
- * {@code tools.jackson.databind.ObjectMapper}.
+ * Pins the tolerant-reader contract for the SCM webhook DTOs with the mapper that the inbox reads
+ * a payload with: the Spring-Boot-autoconfigured Jackson&nbsp;3 {@code tools.jackson.databind.ObjectMapper}.
  *
  * <p>Booting the real auto-config (rather than hand-building a mapper) is the point: unknown-field
  * tolerance is mapper <em>configuration</em> ({@code spring.jackson.fail-on-unknown-properties:
@@ -46,15 +41,6 @@ class MultiVersionFixtureTest {
 
     @Autowired
     private ObjectMapper jackson3;
-
-    private @Nullable EventPayloadDeserializer deserializer;
-
-    private EventPayloadDeserializer deserializer() {
-        if (deserializer == null) {
-            deserializer = new EventPayloadDeserializer(jackson3);
-        }
-        return deserializer;
-    }
 
     @Test
     void githubPullRequestV1_extractsKnownFields() throws Exception {
@@ -148,16 +134,9 @@ class MultiVersionFixtureTest {
         assertThat(dto.project().pathWithNamespace()).isEqualTo("hephaestustest/smoke");
     }
 
-    /**
-     * Drives the real production deserialization path: wrap the fixture bytes in a provider inbox
-     * {@link Message} and call {@link EventPayloadDeserializer#deserialize}, exactly as the live
-     * message handlers do.
-     */
+    /** Reads a fixture as the inbox reads a stored payload. */
     private <T> T deserialize(String classpath, Class<T> type) throws Exception {
-        byte[] payload = readBytes(classpath);
-        ProviderEvent message = mock(ProviderEvent.class);
-        when(message.payload()).thenReturn(payload);
-        return deserializer().deserialize(message, type);
+        return jackson3.readValue(readBytes(classpath), type);
     }
 
     private byte[] readBytes(String classpath) throws Exception {

@@ -68,6 +68,7 @@ The review digest includes the name, `guidance.whyItMatters`, applicability, Abo
 The agent reads the name and the reason with the criteria.
 The digest excludes the rest of the guidance, reviewOn, lineNotes and group organization.
 A scheduling change changes the full definition but not what the same evidence establishes.
+The digest covers the source contract that the reads pin. [Compatible predecessor](./item-source-contract.mdx#compatible-predecessor) says when a new version keeps that pin.
 
 The digest of a definition with questions starts with `v8:`. It includes each key and text in order, without the space around the text.
 The digest of any other definition starts with `v7:`.
@@ -75,7 +76,7 @@ The digest of any other definition starts with `v7:`.
 The database generates the digest from its canonical JSONB projection.
 Known-field presence distinguishes an unknown historical role from explicit About null.
 Java and TypeScript do not maintain separate canonical digest implementations.
-Reuse also requires the exact practice version and frozen model-slot method.
+Reuse requires the same review digest and the frozen model-slot method. It does not require the same practice version.
 
 ## Practice identity
 

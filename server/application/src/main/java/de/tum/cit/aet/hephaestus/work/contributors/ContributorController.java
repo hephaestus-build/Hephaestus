@@ -24,7 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 @WorkspaceAgnostic("Lists the contributors of the Hephaestus project from GitHub; it reads no workspace data")
 public class ContributorController {
 
-    private final ContributorService contributorService;
+    private final ProjectContributors contributors;
 
     /**
      * List all Hephaestus project contributors.
@@ -37,6 +37,6 @@ public class ContributorController {
             description = "Returns contributors to the Hephaestus project (for the About page)")
     @SecurityRequirements
     public ResponseEntity<List<ContributorDTO>> listGlobalContributors() {
-        return ResponseEntity.ok(contributorService.getGlobalContributors());
+        return ResponseEntity.ok(contributors.getGlobalContributors());
     }
 }

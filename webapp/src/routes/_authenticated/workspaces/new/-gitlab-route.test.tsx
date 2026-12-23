@@ -5,14 +5,17 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import type {
 	CreateWorkspaceRequest,
-	GitLabPreflightRequest,
-	GitLabPreflightResponse,
+	CursorPageDtoGitLabGroup,
+	GitLabGroup,
+	GitLabTokenValidationRequest,
+	GitLabTokenValidationResponse,
 	GitLabProject,
 	CursorPageDtoGitLabProject,
+	WorkspaceProviders,
 } from "@/api/types.gen";
 import { identityProviders } from "@/mocks/fixtures/auth";
 import { server } from "@/mocks/server";
-import { deferred } from "@/test/async";
+import { deferred, nextFrame } from "@/test/async";
 import {
 	loadRouteCode,
 	renderRouteAt,
@@ -56,8 +59,25 @@ const PROJECTS: Record<string, GitLabProject[]> = {
 	"ls1intum/artemis": [project(21, "Server", "ls1intum/artemis")],
 };
 
+const GROUPS: GitLabGroup[] = [
+	{ id: 1, name: "Hephaestus", fullPath: "ls1intum/hephaestus" },
+	{ id: 2, name: "Artemis", fullPath: "ls1intum/artemis" },
+];
+
 /** Small pages, so a test can step through them. */
-const PROJECT_PAGE_SIZE = 2;
+const PAGE_SIZE = 2;
+
+/** The page of the matching items that the request asks for, as GitLab searches and pages a list. */
+function pageOf<Item extends { name: string }>(items: Item[], url: URL) {
+	const page = Number(url.searchParams.get("cursor") ?? "1");
+	const search = (url.searchParams.get("search") ?? "").toLowerCase();
+	const matching = items.filter(({ name }) => name.toLowerCase().includes(search));
+	const end = page * PAGE_SIZE;
+	return {
+		content: matching.slice(end - PAGE_SIZE, end),
+		...(matching.length > end ? { nextCursor: String(page + 1) } : {}),
+	};
+}
 
 /** The server's rule for a GitLab request's project choice: IDs exactly with SELECTED, each positive. */
 function consistentSelection({ repositorySelection, selectedProjectIds }: CreateWorkspaceRequest) {
@@ -73,55 +93,57 @@ function consistentSelection({ repositorySelection, selectedProjectIds }: Create
 
 /**
  * The server creates GitLab workspaces on `instance`. Every token validates; the first validation
- * answers only once `firstPreflightHeld` settles, and the first project list once
+ * answers only once `firstTokenValidationHeld` settles, and the first project list once
  * `firstProjectsHeld` does.
  */
 function serveGitLab({
 	instance = lrz,
-	firstPreflightHeld,
+	groups = GROUPS,
+	firstTokenValidationHeld,
 	firstProjectsHeld,
 }: {
 	instance?: string;
-	firstPreflightHeld?: Promise<void>;
+	groups?: GitLabGroup[];
+	firstTokenValidationHeld?: Promise<void>;
 	firstProjectsHeld?: Promise<void>;
 } = {}) {
 	const requests = {
-		preflight: [] as GitLabPreflightRequest[],
-		groups: [] as GitLabPreflightRequest[],
-		projects: [] as { body: GitLabPreflightRequest; url: URL }[],
+		tokenValidation: [] as GitLabTokenValidationRequest[],
+		groups: [] as GitLabTokenValidationRequest[],
+		groupUrls: [] as URL[],
+		projects: [] as { body: GitLabTokenValidationRequest; url: URL }[],
 		create: [] as CreateWorkspaceRequest[],
 	};
 	server.use(
 		http.get("*/workspaces/providers", () =>
 			HttpResponse.json({
 				creationPolicy: "SELF_SERVICE",
-				gitlab: { defaultServerUrl: instance },
-			}),
+				available: [{ kind: "GITLAB", setupUrl: instance }],
+			} satisfies WorkspaceProviders),
 		),
-		http.post<PathParams, GitLabPreflightRequest>(
-			"*/workspaces/gitlab/preflight",
+		http.post<PathParams, GitLabTokenValidationRequest>(
+			"*/workspaces/gitlab/token-validation",
 			async ({ request }) => {
-				requests.preflight.push(await request.json());
-				if (requests.preflight.length === 1) {
-					await firstPreflightHeld;
+				requests.tokenValidation.push(await request.json());
+				if (requests.tokenValidation.length === 1) {
+					await firstTokenValidationHeld;
 				}
 				return HttpResponse.json({
-					valid: true,
 					username: "hephaestus",
-				} satisfies GitLabPreflightResponse);
+					userId: 42,
+				} satisfies GitLabTokenValidationResponse);
 			},
 		),
-		http.post<PathParams, GitLabPreflightRequest>(
+		http.post<PathParams, GitLabTokenValidationRequest>(
 			"*/workspaces/gitlab/groups",
 			async ({ request }) => {
+				const url = new URL(request.url);
 				requests.groups.push(await request.json());
-				return HttpResponse.json([
-					{ id: 1, name: "Hephaestus", fullPath: "ls1intum/hephaestus" },
-					{ id: 2, name: "Artemis", fullPath: "ls1intum/artemis" },
-				]);
+				requests.groupUrls.push(url);
+				return HttpResponse.json(pageOf(groups, url) satisfies CursorPageDtoGitLabGroup);
 			},
 		),
-		http.post<PathParams, GitLabPreflightRequest>(
+		http.post<PathParams, GitLabTokenValidationRequest>(
 			"*/workspaces/gitlab/projects",
 			async ({ request }) => {
 				const body = await request.json();
@@ -130,16 +152,12 @@ function serveGitLab({
 				if (requests.projects.length === 1) {
 					await firstProjectsHeld;
 				}
-				const page = Number(url.searchParams.get("cursor") ?? "1");
-				const search = (url.searchParams.get("search") ?? "").toLowerCase();
-				const matching = (PROJECTS[body.groupFullPath ?? ""] ?? []).filter((candidate) =>
-					candidate.name.toLowerCase().includes(search),
+				return HttpResponse.json(
+					pageOf(
+						PROJECTS[body.groupFullPath ?? ""] ?? [],
+						url,
+					) satisfies CursorPageDtoGitLabProject,
 				);
-				const end = page * PROJECT_PAGE_SIZE;
-				return HttpResponse.json({
-					content: matching.slice(end - PROJECT_PAGE_SIZE, end),
-					...(matching.length > end ? { nextCursor: String(page + 1) } : {}),
-				} satisfies CursorPageDtoGitLabProject);
 			},
 		),
 		http.post<PathParams, CreateWorkspaceRequest>("*/workspaces", async ({ request }) => {
@@ -157,6 +175,28 @@ function serveGitLab({
 		http.get("*/workspaces", () => HttpResponse.json(requests.create.map(created))),
 	);
 	return requests;
+}
+
+/** Holds the answer to one search of groups until `until` settles; resolves once it was sent. */
+async function holdGroupSearch(search: string, until: Promise<void>): Promise<void> {
+	const isHeld = (request: Request) => new URL(request.url).searchParams.get("search") === search;
+	const sent = deferred();
+	server.use(
+		http.post("*/workspaces/gitlab/groups", async ({ request }) => {
+			if (isHeld(request)) {
+				await until;
+			}
+			return HttpResponse.json(
+				pageOf(GROUPS, new URL(request.url)) satisfies CursorPageDtoGitLabGroup,
+			);
+		}),
+	);
+	server.events.on("response:mocked", ({ request }) => {
+		if (isHeld(request)) {
+			sent.resolve();
+		}
+	});
+	return sent.promise;
 }
 
 /** A provider cursor may name a page other than the next integer. */
@@ -205,14 +245,18 @@ describe("GitLab workspace wizard", () => {
 			expect(router.state.location.pathname).toBe("/w/hephaestus/activity");
 		});
 		expect(
-			[...requests.preflight, ...requests.groups, ...requests.create].map((r) => r.serverUrl),
+			[...requests.tokenValidation, ...requests.groups, ...requests.create].map((r) => r.serverUrl),
 		).toStrictEqual([lrz, lrz, lrz]);
 	});
 
 	it("announces a token that reads no groups in a live region mounted before the step", async () => {
 		const user = userEvent.setup();
 		serveGitLab();
-		server.use(http.post("*/workspaces/gitlab/groups", () => HttpResponse.json([])));
+		server.use(
+			http.post("*/workspaces/gitlab/groups", () =>
+				HttpResponse.json({ content: [] } satisfies CursorPageDtoGitLabGroup),
+			),
+		);
 		renderRouteAtWithRouter("/workspaces/new/gitlab");
 
 		await screen.findByDisplayValue(lrz, {}, ROUTE_RENDER_WAIT);
@@ -229,18 +273,39 @@ describe("GitLab workspace wizard", () => {
 		expect(regionsBefore).toContain(region);
 	});
 
-	it("shows the server's reason when it turns a token check away", async () => {
+	it.each([
+		{
+			answer: "GitLab refuses the token",
+			status: 422,
+			detail: "GitLab does not accept this token. Check that you copied all of it.",
+			title: "Token not accepted",
+		},
+		{
+			answer: "GitLab limits requests",
+			status: 503,
+			detail: "GitLab limits requests at the moment. Try again in 2 minutes.",
+			title: "We could not check that token",
+		},
+		{
+			answer: "GitLab does not answer",
+			status: 502,
+			detail: "GitLab did not answer the token check. Try again in a moment.",
+			title: "We could not check that token",
+		},
+		{
+			answer: "the server limits this account",
+			status: 429,
+			detail: "Too many requests. Wait 420 seconds, then try again.",
+			title: "We could not check that token",
+		},
+	])("shows the server's sentence when $answer", async ({ status, detail, title }) => {
 		const user = userEvent.setup();
 		serveGitLab();
 		server.use(
-			http.post("*/workspaces/gitlab/preflight", () =>
+			http.post("*/workspaces/gitlab/token-validation", () =>
 				HttpResponse.json(
-					{
-						title: "Too many requests",
-						status: 429,
-						detail: "Too many requests. Wait 420 seconds, then try again.",
-					},
-					{ status: 429, headers: { "Content-Type": "application/problem+json" } },
+					{ title: "Refused", status, detail },
+					{ status, headers: { "Content-Type": "application/problem+json" } },
 				),
 			),
 		);
@@ -250,14 +315,39 @@ describe("GitLab workspace wizard", () => {
 		await user.type(screen.getByLabelText("Access token"), "glpat-secret");
 		await user.click(screen.getByRole("button", { name: "Validate token" }));
 
-		await screen.findByText("Too many requests. Wait 420 seconds, then try again.");
-		expect(screen.queryByText(/did not answer/u)).toBeNull();
+		await screen.findByText(detail);
+		screen.getByText(title);
+		expect(screen.queryByText("Token valid")).toBeNull();
+		expect(screen.getByRole<HTMLButtonElement>("button", { name: "Next" }).disabled).toBe(true);
+	});
+
+	it("drops the refusal once the token is edited", async () => {
+		const user = userEvent.setup();
+		serveGitLab();
+		const detail = "GitLab does not accept this token. Check that you copied all of it.";
+		server.use(
+			http.post("*/workspaces/gitlab/token-validation", () =>
+				HttpResponse.json(
+					{ title: "Unprocessable Content", status: 422, detail },
+					{ status: 422, headers: { "Content-Type": "application/problem+json" } },
+				),
+			),
+		);
+		renderRouteAt("/workspaces/new/gitlab");
+
+		const token = await screen.findByLabelText("Access token", {}, ROUTE_RENDER_WAIT);
+		await user.type(token, "glpat-secret");
+		await user.click(screen.getByRole("button", { name: "Validate token" }));
+		await screen.findByText(detail);
+		await user.type(token, "2");
+
+		expect(screen.queryByText(detail)).toBeNull();
 	});
 
 	it("ignores a validation that answers after the token was edited", async () => {
 		const user = userEvent.setup();
 		const firstAnswer = deferred();
-		const requests = serveGitLab({ firstPreflightHeld: firstAnswer.promise });
+		const requests = serveGitLab({ firstTokenValidationHeld: firstAnswer.promise });
 		renderRouteAt("/workspaces/new/gitlab");
 
 		const token = await screen.findByLabelText("Access token", {}, ROUTE_RENDER_WAIT);
@@ -279,7 +369,7 @@ describe("GitLab workspace wizard", () => {
 		await user.click(screen.getByRole("button", { name: "Next" }));
 
 		await waitFor(() => {
-			expect(requests.groups.map((r) => r.personalAccessToken)).toStrictEqual(["glpat-new"]);
+			expect(requests.groups.map((r) => r.accessToken)).toStrictEqual(["glpat-new"]);
 		});
 	});
 
@@ -471,8 +561,8 @@ describe("GitLab workspace wizard: workspace address", () => {
 	);
 });
 
-/** Validates a token, chooses `group` and arrives at the configure step. */
-async function configure(user: ReturnType<typeof userEvent.setup>, group = /Hephaestus/u) {
+/** Validates a token and arrives at the first page of groups. */
+async function listGroups(user: ReturnType<typeof userEvent.setup>) {
 	await user.type(
 		await screen.findByLabelText("Access token", {}, ROUTE_RENDER_WAIT),
 		"glpat-secret",
@@ -480,7 +570,13 @@ async function configure(user: ReturnType<typeof userEvent.setup>, group = /Heph
 	await user.click(screen.getByRole("button", { name: "Validate token" }));
 	await screen.findByText("Token valid");
 	await user.click(screen.getByRole("button", { name: "Next" }));
-	await user.click(await screen.findByRole("radio", { name: group }));
+	await screen.findByRole("radiogroup", { name: "Available GitLab groups" });
+}
+
+/** Validates a token, chooses `group` and arrives at the configure step. */
+async function configure(user: ReturnType<typeof userEvent.setup>, group = /Hephaestus/u) {
+	await listGroups(user);
+	await user.click(screen.getByRole("radio", { name: group }));
 	await user.click(screen.getByRole("button", { name: "Next" }));
 	await screen.findByRole("radio", { name: /^All projects/u });
 }
@@ -490,6 +586,193 @@ function createButton() {
 		name: "Create workspace",
 	});
 }
+
+describe("GitLab workspace wizard: groups to choose from", () => {
+	const threeGroups = [...GROUPS, { id: 101, name: "Zeta", fullPath: "ls1intum/zeta" }];
+
+	it("keeps a group of the second page chosen through other pages and a search", async () => {
+		const user = userEvent.setup();
+		const requests = serveGitLab({ groups: threeGroups });
+		renderRouteAt("/workspaces/new/gitlab");
+		await listGroups(user);
+
+		expect(screen.queryByRole("radio", { name: /Zeta/u })).toBeNull();
+		await user.click(screen.getByRole("button", { name: "Next page" }));
+		await user.click(await screen.findByRole("radio", { name: /Zeta/u }));
+
+		await user.click(screen.getByRole("button", { name: "Previous page" }));
+		await screen.findByRole("radio", { name: /Hephaestus/u });
+		screen.getByText("Selected: ls1intum/zeta");
+		await user.type(screen.getByRole("searchbox", { name: "Search groups" }), "arte{Enter}");
+		await waitFor(() => {
+			expect(screen.queryByRole("radio", { name: /Hephaestus/u })).toBeNull();
+		});
+		await screen.findByRole("radio", { name: /Artemis/u });
+		screen.getByText("Selected: ls1intum/zeta");
+
+		await user.click(screen.getByRole("button", { name: "Next" }));
+		await user.click(
+			await within(screen.getByRole("main")).findByRole("button", { name: "Create workspace" }),
+		);
+		await screen.findByText("Workspace “Zeta” created");
+		expect(requests.create.map((body) => body.accountLogin)).toStrictEqual(["ls1intum/zeta"]);
+		expect(
+			requests.groupUrls.map(({ searchParams }) => [
+				searchParams.get("cursor"),
+				searchParams.get("search"),
+			]),
+		).toStrictEqual([
+			[null, null],
+			["2", null],
+			[null, null],
+			[null, "arte"],
+		]);
+		expect(requests.groupUrls.some(({ href }) => href.includes("glpat"))).toBe(false);
+	});
+
+	it("finds a group of a later page with a search", async () => {
+		const user = userEvent.setup();
+		serveGitLab({ groups: threeGroups });
+		renderRouteAt("/workspaces/new/gitlab");
+		await listGroups(user);
+
+		await user.type(screen.getByRole("searchbox", { name: "Search groups" }), "zeta{Enter}");
+
+		await screen.findByRole("radio", { name: /Zeta/u });
+	});
+
+	it("says that a search matches nothing without blaming the token", async () => {
+		const user = userEvent.setup();
+		serveGitLab();
+		renderRouteAt("/workspaces/new/gitlab");
+		await listGroups(user);
+
+		await user.type(screen.getByRole("searchbox", { name: "Search groups" }), "zzz{Enter}");
+
+		await screen.findByText("No matching groups.");
+		expect(screen.queryByText(/No groups found/u)).toBeNull();
+		// The search stays, so it can be changed.
+		screen.getByRole("searchbox", { name: "Search groups" });
+	});
+
+	it("keeps the answer to the last search when an earlier one answers after it", async () => {
+		const user = userEvent.setup();
+		serveGitLab();
+		const earlierAnswer = deferred();
+		renderRouteAt("/workspaces/new/gitlab");
+		try {
+			await listGroups(user);
+			const earlierArrived = holdGroupSearch("heph", earlierAnswer.promise);
+			const search = screen.getByRole("searchbox", { name: "Search groups" });
+			await user.type(search, "heph{Enter}");
+			await user.clear(search);
+			await user.type(search, "arte{Enter}");
+			await screen.findByRole("radio", { name: /Artemis/u });
+
+			earlierAnswer.resolve();
+			await earlierArrived;
+			await nextFrame();
+
+			screen.getByRole("radio", { name: /Artemis/u });
+			expect(screen.queryByRole("radio", { name: /Hephaestus/u })).toBeNull();
+		} finally {
+			earlierAnswer.resolve();
+			server.events.removeAllListeners("response:mocked");
+		}
+	});
+
+	it("names the wait when GitLab limits a later page, and reads that page on retry", async () => {
+		const user = userEvent.setup();
+		serveGitLab({ groups: threeGroups });
+		renderRouteAt("/workspaces/new/gitlab");
+		await listGroups(user);
+		await user.click(screen.getByRole("radio", { name: /Artemis/u }));
+		const detail = "GitLab limits requests at the moment. Try again in 2 minutes.";
+		server.use(
+			http.post(
+				"*/workspaces/gitlab/groups",
+				() =>
+					HttpResponse.json(
+						{ title: "Service Unavailable", status: 503, detail },
+						{
+							status: 503,
+							headers: { "Content-Type": "application/problem+json", "Retry-After": "90" },
+						},
+					),
+				{ once: true },
+			),
+		);
+
+		await user.click(screen.getByRole("button", { name: "Next page" }));
+
+		await screen.findByText(detail);
+		screen.getByText("Selected: ls1intum/artemis");
+		await user.click(screen.getByRole("button", { name: "Retry" }));
+		await screen.findByRole("radio", { name: /Zeta/u });
+		screen.getByText("Page 2");
+	});
+
+	/** The second page of groups fails, and every later read of groups waits for `answers`. */
+	async function retryAFailedPage(
+		user: ReturnType<typeof userEvent.setup>,
+		answers: Promise<void>,
+	) {
+		serveGitLab({ groups: threeGroups });
+		renderRouteAt("/workspaces/new/gitlab");
+		await listGroups(user);
+		server.use(
+			http.post("*/workspaces/gitlab/groups", () =>
+				HttpResponse.json({ title: "Bad Gateway", status: 502 }, { status: 502 }),
+			),
+		);
+		await user.click(screen.getByRole("button", { name: "Next page" }));
+		await screen.findByText("We could not load your groups");
+		server.use(
+			http.post("*/workspaces/gitlab/groups", async ({ request }) => {
+				await answers;
+				return HttpResponse.json(
+					pageOf(threeGroups, new URL(request.url)) satisfies CursorPageDtoGitLabGroup,
+				);
+			}),
+		);
+		await user.click(screen.getByRole("button", { name: "Retry" }));
+	}
+
+	it("shows no earlier error while a search that replaced the retry loads", async () => {
+		const user = userEvent.setup();
+		const answers = deferred();
+		try {
+			await retryAFailedPage(user, answers.promise);
+
+			await user.type(screen.getByRole("searchbox", { name: "Search groups" }), "arte{Enter}");
+
+			await screen.findByText("Loading groups…");
+			expect(screen.queryByText("We could not load your groups")).toBeNull();
+			answers.resolve();
+			await screen.findByRole("radio", { name: /Artemis/u });
+		} finally {
+			answers.resolve();
+		}
+	});
+
+	it("shows no earlier error while the groups load again after Back", async () => {
+		const user = userEvent.setup();
+		const answers = deferred();
+		try {
+			await retryAFailedPage(user, answers.promise);
+
+			await user.click(screen.getByRole("button", { name: "Back to previous step" }));
+			await user.click(await screen.findByRole("button", { name: "Next" }));
+
+			expect(screen.queryByText("We could not load your groups")).toBeNull();
+			answers.resolve();
+			await screen.findByRole("radio", { name: /Hephaestus/u });
+			screen.getByText("Page 1");
+		} finally {
+			answers.resolve();
+		}
+	});
+});
 
 describe("GitLab workspace wizard: projects to monitor", () => {
 	it("creates a workspace for all projects without listing them or sending project IDs", async () => {
@@ -536,12 +819,14 @@ describe("GitLab workspace wizard: projects to monitor", () => {
 		await screen.findByText("Workspace “Hephaestus” created");
 
 		expect(requests.create[0]).toMatchObject({
+			accountLogin: "ls1intum/hephaestus",
+			accountId: 1,
 			repositorySelection: "SELECTED",
 			selectedProjectIds: [11, 13],
 		});
 		expect(
 			requests.projects.map(({ body, url }) => ({
-				token: body.personalAccessToken,
+				token: body.accessToken,
 				group: body.groupFullPath,
 				cursor: url.searchParams.get("cursor"),
 				search: url.searchParams.get("search"),
@@ -678,7 +963,7 @@ describe("GitLab workspace wizard: projects to monitor", () => {
 		await user.type(screen.getByRole("searchbox", { name: "Search projects" }), "zzz");
 		await user.click(screen.getByRole("button", { name: "Search" }));
 
-		await screen.findByText("No matching projects on this page.");
+		await screen.findByText("No matching projects.");
 		expect(createButton().disabled).toBe(true);
 	});
 });

@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.subissue;
 import static de.tum.cit.aet.hephaestus.work.scm.GraphQlResponseStubValidator.Vendor.GITLAB;
 import static de.tum.cit.aet.hephaestus.work.scm.GraphQlResponseStubValidator.assertVendorCouldReturn;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.SoftAssertions.assertSoftly;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -127,32 +126,6 @@ class GitLabSubIssueSyncServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRepeatInitialNullCursorAndParentIssueWhenHandlerReturnsRetryThenContinue() {
-        var repository = TestEntities.repository(REPO_ID, "acme/widgets");
-        GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
-        var parentIssue = issue(PARENT_IID * 100L, PARENT_IID);
-        var childIssue = issue(CHILD_IID * 100L, CHILD_IID);
-        when(issueRepository.findAllIssuesByRepositoryId(REPO_ID)).thenReturn(List.of(childIssue, parentIssue));
-
-        mockSequentialResponses(
-                mock(ClientGraphQlResponse.class),
-                mockWorkItemPage(new GitLabPageInfo(false, null), workItemNode(CHILD_IID, PARENT_IID, "acme/widgets")));
-        // This exercises the consumer action contract, without provider classification or the handler's wait.
-        when(responseHandler.handle(any(), anyString(), any()))
-                .thenReturn(
-                        new HandleResult(HandleResult.Action.RETRY, null),
-                        new HandleResult(HandleResult.Action.CONTINUE, null));
-
-        var result = service.syncSubIssuesForRepository(SCOPE_ID, repository);
-
-        assertSoftly(softly -> {
-            softly.assertThat(childIssue.getParentIssue()).isSameAs(parentIssue);
-            softly.assertThat(result).isEqualTo(SyncResult.completed(1));
-            softly.assertThat(requestedCursors).containsExactly(null, null);
-        });
-    }
-
-    @Test
     void shouldPreserveStoredParentWithoutCleanupWhenHandlerAbortsFirstPage() {
         var repository = TestEntities.repository(REPO_ID, "acme/widgets");
         GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
@@ -170,35 +143,6 @@ class GitLabSubIssueSyncServiceTest extends BaseUnitTest {
         assertThat(childIssue.getParentIssue()).isSameAs(parentIssue);
         assertThat(result).isEqualTo(SyncResult.abortedError(0));
         assertThat(requestedCursors).singleElement().isNull();
-    }
-
-    @Test
-    void shouldRepeatLaterCursorAndParentBothIssuesWhenHandlerRetriesLaterPage() {
-        var repository = TestEntities.repository(REPO_ID, "acme/widgets");
-        GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
-        var parentIssue = issue(PARENT_IID * 100L, PARENT_IID);
-        var childIssue = issue(CHILD_IID * 100L, CHILD_IID);
-        var laterChild = issue((CHILD_IID + 1) * 100L, CHILD_IID + 1);
-        when(issueRepository.findAllIssuesByRepositoryId(REPO_ID))
-                .thenReturn(List.of(childIssue, parentIssue, laterChild));
-
-        mockSequentialResponses(
-                mockWorkItemPage(new GitLabPageInfo(true, "next"), workItemNode(CHILD_IID, PARENT_IID, "acme/widgets")),
-                mock(ClientGraphQlResponse.class),
-                mockWorkItemPage(
-                        new GitLabPageInfo(false, null), workItemNode(CHILD_IID + 1, PARENT_IID, "acme/widgets")));
-        when(responseHandler.handle(any(), anyString(), any()))
-                .thenReturn(
-                        new HandleResult(HandleResult.Action.CONTINUE, null),
-                        new HandleResult(HandleResult.Action.RETRY, null),
-                        new HandleResult(HandleResult.Action.CONTINUE, null));
-
-        var result = service.syncSubIssuesForRepository(SCOPE_ID, repository);
-
-        assertThat(childIssue.getParentIssue()).isSameAs(parentIssue);
-        assertThat(laterChild.getParentIssue()).isSameAs(parentIssue);
-        assertThat(result).isEqualTo(SyncResult.completed(2));
-        assertThat(requestedCursors).containsExactly(null, "next", "next");
     }
 
     private static Issue issue(long id, int number) {
@@ -232,7 +176,7 @@ class GitLabSubIssueSyncServiceTest extends BaseUnitTest {
 
     private void mockSequentialResponses(ClientGraphQlResponse first, ClientGraphQlResponse... rest) {
         HttpGraphQlClient client = mock(HttpGraphQlClient.class);
-        when(graphQlClientProvider.forScope(anyLong())).thenReturn(client);
+        when(graphQlClientProvider.forScope(anyLong(), any())).thenReturn(client);
 
         GraphQlClient.RequestSpec requestSpec = mock(GraphQlClient.RequestSpec.class);
         when(client.documentName(anyString())).thenReturn(requestSpec);

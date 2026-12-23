@@ -11,6 +11,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
+import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -35,7 +36,7 @@ import tools.jackson.databind.node.ObjectNode;
  * a context never read each other's comments. A document it has no answer for fails as a GraphQL error, as a
  * refusing provider does.
  */
-public final class ScriptedGitHub implements ExchangeFunction {
+public final class ScriptedGitHub {
 
     private static final Pattern OPERATION = Pattern.compile("^\\s*(?:query|mutation)\\s+(\\w+)", Pattern.MULTILINE);
 
@@ -48,7 +49,9 @@ public final class ScriptedGitHub implements ExchangeFunction {
     private final Map<String, Long> personComments = new ConcurrentHashMap<>();
     private final Map<String, String> lostAnswers = new ConcurrentHashMap<>();
     private final Set<String> refusedTokens = ConcurrentHashMap.newKeySet();
-    private final Map<String, Long> readableRepositories = new ConcurrentHashMap<>();
+    private final Set<Long> readableRepositories = ConcurrentHashMap.newKeySet();
+    private final Set<String> people = ConcurrentHashMap.newKeySet();
+    private final Set<String> unknownAccounts = ConcurrentHashMap.newKeySet();
 
     private record PendingReview(String parent, String id, String body, String commit, AtomicBoolean submitted) {
         PendingReview withBody(String edited) {
@@ -109,9 +112,9 @@ public final class ScriptedGitHub implements ExchangeFunction {
         refusedTokens.add("Bearer " + token);
     }
 
-    /** Every accepted token reads this repository. GitHub names any other one as missing to a replacement token. */
-    public void readableRepository(String nameWithOwner, long repositoryId) {
-        readableRepositories.put(nameWithOwner, repositoryId);
+    /** Every accepted token reads this repository. GitHub names every other one as missing. */
+    public void readableRepository(long repositoryId) {
+        readableRepositories.add(repositoryId);
     }
 
     public void restoreRepository(String nameWithOwner, long repositoryId) {
@@ -123,26 +126,68 @@ public final class ScriptedGitHub implements ExchangeFunction {
         return "PR_" + nameWithOwner + "#" + number;
     }
 
-    /**
-     * GitHub's REST budget endpoint, which the provider asks once per scope before its first GraphQL call. It
-     * answers that request alone and passes every other one on.
-     */
-    public ExchangeFilterFunction restRateLimit() {
-        return (request, next) -> request.url().getHost().equals("api.github.com")
-                        && request.url().getPath().equals("/rate_limit")
-                ? Mono.just(ClientResponse.create(HttpStatus.OK)
-                        .header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
-                        .body(json.writeValueAsString(Map.of(
-                                "resources", Map.of("graphql", Map.of("limit", 5000, "remaining", 5000, "reset", 0)))))
-                        .build())
-                : next.exchange(request);
+    /** GitHub names this account as a person. It names every other one as an organization. */
+    public void person(String login) {
+        people.add(login);
     }
 
-    @Override
-    public Mono<ClientResponse> exchange(ClientRequest request) {
+    /** GitHub has no account with this name. */
+    public void unknownAccount(String login) {
+        unknownAccounts.add(login);
+    }
+
+    /**
+     * Answers the GraphQL endpoint, and the REST reads that check a token: its account, the account of a new workspace, and
+     * a monitored repository. Every other request passes on.
+     */
+    public ExchangeFilterFunction answers() {
+        return (request, next) -> {
+            // A client that names its server later gives an address without a host here.
+            if (!"api.github.com".equals(request.url().getHost())) return next.exchange(request);
+            String path = request.url().getPath();
+            if (path.equals("/graphql")) return exchange(request);
+            String authorization = request.headers().getFirst(HttpHeaders.AUTHORIZATION);
+            boolean checksToken =
+                    path.equals("/user") || path.startsWith("/users/") || path.matches("/repositories/\\d+");
+            if (!checksToken || authorization == null) return next.exchange(request);
+            if (refusedTokens.contains(authorization)) return empty(HttpStatus.UNAUTHORIZED);
+            if (path.equals("/user")) return ok(Map.of("id", 1, "type", "User"));
+            if (path.startsWith("/users/")) {
+                String login = path.substring("/users/".length());
+                if (unknownAccounts.contains(login)) return empty(HttpStatus.NOT_FOUND);
+                return ok(Map.of("id", 9_000, "type", people.contains(login) ? "User" : "Organization"));
+            }
+            long repositoryId = Long.parseLong(path.substring("/repositories/".length()));
+            return readableRepositories.contains(repositoryId)
+                    ? ok(Map.of("id", repositoryId))
+                    : empty(HttpStatus.NOT_FOUND);
+        };
+    }
+
+    /** The client of the application with the answers of one test in place of this script. */
+    public static HttpGraphQlClient answering(HttpGraphQlClient client, ExchangeFunction github) {
+        // The first filter of the client puts in the token. The script comes after it.
+        return client.mutate()
+                .webClient(builder ->
+                        builder.filters(filters -> filters.add(1, (request, next) -> github.exchange(request))))
+                .build();
+    }
+
+    private Mono<ClientResponse> ok(Map<String, Object> body) {
+        return Mono.just(ClientResponse.create(HttpStatus.OK)
+                .header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
+                .body(json.writeValueAsString(body))
+                .build());
+    }
+
+    private static Mono<ClientResponse> empty(HttpStatus status) {
+        return Mono.just(ClientResponse.create(status).build());
+    }
+
+    private Mono<ClientResponse> exchange(ClientRequest request) {
         if (refusedTokens.contains(
                 Objects.requireNonNullElse(request.headers().getFirst(HttpHeaders.AUTHORIZATION), "")))
-            return Mono.just(ClientResponse.create(HttpStatus.UNAUTHORIZED).build());
+            return empty(HttpStatus.UNAUTHORIZED);
         return body(request).map(body -> {
             JsonNode document = json.readTree(body);
             var matcher = OPERATION.matcher(document.path("query").asString());
@@ -161,17 +206,6 @@ public final class ScriptedGitHub implements ExchangeFunction {
     private Object answer(String operation, JsonNode variables) {
         return switch (operation) {
             case "WorkDeliveryMarkerPage" -> restorePage(variables);
-            case "CheckReplacementToken" -> {
-                var fields = new LinkedHashMap<String, Object>();
-                fields.put("viewer", Map.of("databaseId", 1));
-                for (int index = 0; variables.has("owner" + index); index++) {
-                    String path = variables.path("owner" + index).asString() + "/"
-                            + variables.path("name" + index).asString();
-                    Long repositoryId = readableRepositories.get(path);
-                    if (repositoryId != null) fields.put("r" + index, Map.of("databaseId", repositoryId));
-                }
-                yield data(fields);
-            }
             case "GetPullRequestNodeId" ->
                 data(Map.of(
                         "repository",

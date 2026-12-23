@@ -38,7 +38,7 @@ public class WorkspaceScopedTables {
             "workspace_slug_history",
             "workspace_slug_reservation",
             // GitHub App installations before an instance admin decides whether they get a workspace
-            "github_installation_request",
+            "github_installation",
             "user",
             // Synced upstream identity (workspace linked separately via FK)
             "organization",
@@ -53,8 +53,6 @@ public class WorkspaceScopedTables {
             "issued_jwt",
             "jwt_signing_key",
             "system_secret",
-            // Signatures of the instance's Slack app, held until a signed request can no longer arrive again.
-            "slack_request_claim",
             // Instance keys that sign the provenance records of generated text.
             "provenance_signing_key",
             // Installed-client sessions and their single-use sign-in handoffs;
@@ -102,7 +100,7 @@ public class WorkspaceScopedTables {
             "privacy_journal_backup_horizon",
             "privacy_journal_prune_floor",
             // ADR 0101: pseudonymous unresolved removal identities have no workspace/person pointer.
-            "provider_resource_repair",
+            "provider_resource_operation",
             "identity_restriction",
             // Account-scoped consent evidence; spans workspaces
             "consent_decision",

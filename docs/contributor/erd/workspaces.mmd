@@ -161,6 +161,13 @@ erDiagram
         BIGINT workspace_id FK "NOT NULL"
     }
 
+    StoppedRepository {
+        BIGINT workspace_id PK,FK
+        BIGINT provider_id PK,FK
+        BIGINT native_id PK
+        UUID receipt
+    }
+
     TeamDecision {
         UUID id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
@@ -227,8 +234,8 @@ erDiagram
         TIMESTAMPTZ namespace_erased_at
         TIMESTAMPTZ namespace_erasure_pending_at
         BOOLEAN work_copy_enabled "NOT NULL"
-        TIMESTAMPTZ paused_by_admin_at
-        TIMESTAMPTZ paused_by_provider_at
+        TIMESTAMPTZ suspended_by_admin_at
+        TIMESTAMPTZ suspended_by_provider_at
         TEXT recovered_research_periods
         TIMESTAMPTZ closing_at
         TIMESTAMPTZ erase_after
@@ -295,6 +302,8 @@ erDiagram
     Workspace }o--o{ ReviewScopeRepository : reviewed
     Practice }o--o{ ReviewSetupPractice : reviewed
     ReviewSetup }o--o{ ReviewSetupPractice : reviewed
+    IdentityProvider }o--o{ StoppedRepository : references
+    Workspace }o--o{ StoppedRepository : has
 
     %% Styling
     classDef primaryEntity stroke-width:2px

@@ -1,5 +1,6 @@
 query GetProjectMilestones($fullPath: ID!, $first: Int!, $after: String) {
   project(fullPath: $fullPath) {
+    id
     milestones(first: $first, after: $after, includeAncestors: true) {
       pageInfo {
         hasNextPage

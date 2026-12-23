@@ -1,20 +1,20 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitLab;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
-import de.tum.cit.aet.hephaestus.connections.api.InstallationTokenProvider.ScmConnection;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebClients;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces.Row;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerReader;
@@ -30,16 +30,16 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.GraphQlClient;
 import org.springframework.graphql.client.HttpGraphQlClient;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
 @Tag("unit")
 class GitLabWorkMarkerReaderTest {
     @Test
     void readsOlderIssueNotesAndRequiresKnownAuthorsAndViewer() {
-        var credential = mock(ActiveScm.class);
+        var connection = gitLab(1L, 41L, "https://gitlab.example.test");
         var client = mock(HttpGraphQlClient.class);
         var request = mock(GraphQlClient.RequestSpec.class);
         when(client.document(anyString())).thenAnswer(call -> {
@@ -74,11 +74,11 @@ class GitLabWorkMarkerReaderTest {
                         List.of(unthreaded(
                                 "gid://gitlab/Note/12", "gid://gitlab/User/17", "<!-- hephaestus:v1 -->")))));
         var gitlab = mock(GitLabGraphQlClientProvider.class);
-        when(gitlab.forRestoreRead(credential)).thenReturn(client);
-        var reader = new GitLabWorkMarkerReader(gitlab, mock(GitLabWebClients.class));
+        when(gitlab.forReads(any(), any())).thenReturn(client);
+        var reader = new GitLabWorkMarkerReader(gitlab, mock(GitLabCalls.class));
         var parts = new ArrayList<WorkMarkerReader.NativePart>();
         var target = new WorkMarkerReader.Target("group/project", 123L, 31, false);
-        reader.read(credential, target, parts::add);
+        reader.read(9L, connection, target, parts::add);
 
         assertThat(parts)
                 .containsExactly(
@@ -88,19 +88,19 @@ class GitLabWorkMarkerReaderTest {
                                 "gid://gitlab/Note/7", "gid://gitlab/Discussion/1", "body", true, false, false));
         verify(request).variable("before", "older");
         verify(request, times(2)).execute();
-        assertThatThrownBy(() -> reader.read(credential, target, parts::add))
+        assertThatThrownBy(() -> reader.read(9L, connection, target, parts::add))
                 .isInstanceOf(WorkMarkerReader.ReadFailure.class)
                 .hasMessage("unknown-author");
-        assertThatThrownBy(() -> reader.read(credential, target, parts::add))
+        assertThatThrownBy(() -> reader.read(9L, connection, target, parts::add))
                 .isInstanceOf(WorkMarkerReader.ReadFailure.class)
                 .hasMessage("incomplete-page");
-        assertThatThrownBy(() -> reader.read(credential, target, parts::add))
+        assertThatThrownBy(() -> reader.read(9L, connection, target, parts::add))
                 .isInstanceOf(WorkMarkerReader.ReadFailure.class)
                 .hasMessage("author-unknown:gid://gitlab/Note/9");
-        assertThatThrownBy(() -> reader.read(credential, target, parts::add))
+        assertThatThrownBy(() -> reader.read(9L, connection, target, parts::add))
                 .isInstanceOf(WorkMarkerReader.ReadFailure.class)
                 .hasMessage("foreign-marker:gid://gitlab/Note/11");
-        assertThatThrownBy(() -> reader.read(credential, target, parts::add))
+        assertThatThrownBy(() -> reader.read(9L, connection, target, parts::add))
                 .isInstanceOf(WorkMarkerReader.ReadFailure.class)
                 .hasMessage("author-unknown:gid://gitlab/Note/12");
     }
@@ -108,15 +108,11 @@ class GitLabWorkMarkerReaderTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldReportWhetherAMergeRequestNoteHasALinePosition(boolean onLine) {
-        var settings = new ScmConnection(AuthMode.PERSONAL_ACCESS_TOKEN, null, "https://gitlab.example.test");
-        var credential = new ActiveScm(
-                new ConnectionGrant(1L, IntegrationKind.GITLAB, 0L, 0L),
-                settings,
-                new BearerToken("synthetic-token", null));
+        var connection = gitLab(1L, 41L, "https://gitlab.example.test");
         var gitlab = mock(GitLabGraphQlClientProvider.class);
         var client = mock(HttpGraphQlClient.class);
         var request = mock(GraphQlClient.RequestSpec.class);
-        when(gitlab.forRestoreRead(credential)).thenReturn(client);
+        when(gitlab.forReads(any(), any())).thenReturn(client);
         when(client.document(anyString())).thenAnswer(call -> {
             assertThat(call.<String>getArgument(0))
                     .contains("target: mergeRequest(iid: $iid)", "position { oldLine newLine }");
@@ -129,20 +125,26 @@ class GitLabWorkMarkerReaderTest {
         position.put("newLine", null);
         var note = note("gid://gitlab/Note/7", "gid://gitlab/User/17", "body", onLine ? position : null);
         when(request.execute()).thenReturn(Mono.just(gitLabNotesPage(Map.of("hasPreviousPage", false), List.of(note))));
-        var reader = new GitLabWorkMarkerReader(
-                gitlab,
-                () -> WebClient.builder()
-                        .exchangeFunction(call -> Mono.just(ClientResponse.create(HttpStatus.OK)
-                                .header("Content-Type", "application/json")
-                                .body("[]")
-                                .build())));
+        var asked = new ArrayList<String>();
+        var credentials = new ConnectedWorkspaces();
+        credentials.connect(9L, new Row(connection, new BearerToken("synthetic-token", null)));
+        var reader = new GitLabWorkMarkerReader(gitlab, GitLabCallsFixture.answeredBy(credentials, call -> {
+            asked.add(call.url() + " " + call.headers().getFirst(HttpHeaders.AUTHORIZATION));
+            return Mono.just(ClientResponse.create(HttpStatus.OK)
+                    .header("Content-Type", "application/json")
+                    .body("[]")
+                    .build());
+        }));
         var parts = new ArrayList<WorkMarkerReader.NativePart>();
 
-        reader.read(credential, new WorkMarkerReader.Target("group/project", 123L, 31, true), parts::add);
+        reader.read(9L, connection, new WorkMarkerReader.Target("group/project", 123L, 31, true), parts::add);
 
         assertThat(parts)
                 .containsExactly(new WorkMarkerReader.NativePart(
                         "gid://gitlab/Note/7", "gid://gitlab/Discussion/1", "body", true, false, onLine));
+        assertThat(asked)
+                .containsExactly("https://gitlab.example.test/api/v4/projects/123/merge_requests/31/draft_notes"
+                        + " Bearer synthetic-token");
     }
 
     private static Map<String, @Nullable Object> note(

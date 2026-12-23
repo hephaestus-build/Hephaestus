@@ -8,14 +8,13 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
@@ -34,10 +33,8 @@ import org.mockito.Mock;
 
 class OutlineConnectionStateListenerTest extends BaseUnitTest {
 
-    private static final IntegrationRef REF = new IntegrationRef(IntegrationKind.OUTLINE, 5L, null, 42L);
-
-    @Mock
-    private OutlineWebhookRegistrar webhookRegistrar;
+    private static final WorkspaceConnectionRef REF =
+            new WorkspaceConnectionRef(IntegrationKind.OUTLINE, 5L, null, 42L);
 
     @Mock
     private OutlineDocumentSyncScheduler syncScheduler;
@@ -61,14 +58,13 @@ class OutlineConnectionStateListenerTest extends BaseUnitTest {
     }
 
     @Test
-    void outlineActivation_registersSubscriptionAndRecordsInitialLifecycleJob() {
+    void outlineActivation_recordsInitialLifecycleJob() {
         SyncJobHandle handle = mock(SyncJobHandle.class);
         when(handle.isCancellationRequested()).thenReturn(false);
         runJobsSynchronously(handle);
 
         listener.onActivated(new ConnectionLifecycleEvent.Activated(42L, 5L, IntegrationKind.OUTLINE));
 
-        verify(webhookRegistrar).ensureSubscription(5L);
         ArgumentCaptor<SyncJobRequest> requestCaptor = ArgumentCaptor.forClass(SyncJobRequest.class);
         verify(syncJobService).run(requestCaptor.capture(), any());
         SyncJobRequest request = requestCaptor.getValue();
@@ -98,7 +94,7 @@ class OutlineConnectionStateListenerTest extends BaseUnitTest {
     void nonOutlineActivation_isIgnored() {
         listener.onActivated(new ConnectionLifecycleEvent.Activated(42L, 5L, IntegrationKind.GITHUB));
 
-        verifyNoInteractions(webhookRegistrar, syncScheduler, syncJobService);
+        verifyNoInteractions(syncScheduler, syncJobService);
     }
 
     @Test
@@ -118,12 +114,11 @@ class OutlineConnectionStateListenerTest extends BaseUnitTest {
     @Test
     void connectTimeFailure_neverPropagatesOffTheAsyncThread() {
         doThrow(new IllegalStateException("outline is down"))
-                .when(webhookRegistrar)
-                .ensureSubscription(5L);
+                .when(syncJobService)
+                .run(any(), any());
 
         assertThatCode(() ->
                         listener.onActivated(new ConnectionLifecycleEvent.Activated(42L, 5L, IntegrationKind.OUTLINE)))
                 .doesNotThrowAnyException();
-        verify(syncJobService, times(0)).run(any(), any());
     }
 }

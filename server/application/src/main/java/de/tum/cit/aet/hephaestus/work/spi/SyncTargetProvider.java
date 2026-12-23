@@ -1,8 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.provider.RepositoryAccessNarrowing;
+import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncContextProvider;
 import java.time.Instant;
@@ -28,8 +27,7 @@ public interface SyncTargetProvider
                 BackfillStateProvider,
                 RepositoryAvailabilityProvider,
                 BackfillRestartProvider,
-                RepositoryReadersProvider,
-                RepositoryAccessNarrowing {
+                RepositoryReadersProvider {
     /**
      * @return list of sync targets for the scope, never null (may be empty if scope not found)
      */
@@ -73,10 +71,6 @@ public interface SyncTargetProvider
      */
     Optional<SyncSession> getSyncSession(Long scopeId, IntegrationKind kind);
 
-    default SyncStatistics getSyncStatistics() {
-        return new SyncStatistics(0, 0, 0, 0, false);
-    }
-
     /**
      * A batch of sync targets for a single scope, used for parallel processing.
      *
@@ -102,18 +96,6 @@ public interface SyncTargetProvider
             @Nullable String serverUrl,
             List<SyncTarget> syncTargets,
             SyncContextProvider.SyncContext syncContext) {}
-
-    /**
-     * Statistics about sync target filtering for observability.
-     *
-     * @param totalScopes      total number of scopes in the system
-     * @param skippedByStatus  scopes skipped due to non-active status
-     * @param skippedByFilter  scopes skipped due to allowlist filtering
-     * @param activeAndAllowed scopes that passed all filters
-     * @param filterActive     whether allowlist filtering is enabled
-     */
-    record SyncStatistics(
-            int totalScopes, int skippedByStatus, int skippedByFilter, int activeAndAllowed, boolean filterActive) {}
 
     /**
      * Scope-level sync metadata for organization-wide features.
@@ -168,7 +150,6 @@ public interface SyncTargetProvider
      * @param id                                  unique sync target identifier
      * @param scopeId                             parent scope identifier
      * @param installationId                      GitHub App installation ID (null for PAT auth)
-     * @param personalAccessToken                 PAT for authentication (null for App auth)
      * @param authMode                            authentication mechanism to use
      * @param repositoryNameWithOwner             repository identifier in "owner/repo" format
      * @param lastLabelsSyncedAt                  last labels sync timestamp
@@ -197,7 +178,6 @@ public interface SyncTargetProvider
             Long id,
             Long scopeId,
             @Nullable Long installationId,
-            @Nullable String personalAccessToken,
             AuthMode authMode,
             String repositoryNameWithOwner,
             @Nullable Instant lastLabelsSyncedAt,

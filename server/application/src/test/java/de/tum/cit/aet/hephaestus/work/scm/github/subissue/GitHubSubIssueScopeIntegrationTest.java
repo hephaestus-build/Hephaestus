@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.work.scm.github.subissue;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -12,12 +14,16 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.api.ItemSourceObserved;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
@@ -39,6 +45,7 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
@@ -49,7 +56,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.graphql.client.ClientGraphQlRequest;
 import org.springframework.graphql.client.ClientGraphQlResponse;
@@ -130,8 +136,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
     private TransactionTemplate transactions;
 
     @Autowired
-    @Qualifier("gitHubGraphQlClient")
-    private HttpGraphQlClient baseClient;
+    private GitHubCalls gitHub;
 
     @Test
     void shouldKeepScopeSummariesOnGitHubWhenAnotherProviderHasTheMonitoredPath() {
@@ -158,7 +163,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
                 "target", page(targetPath, nativeId + 1, nativeId + 5, 42),
                 "sibling", page(siblingPath, nativeId + 3, nativeId + 4, 99)));
         var boundary = mock(GitHubGraphQlClientProvider.class);
-        when(boundary.forScope(workspace.getId())).thenReturn(client);
+        when(boundary.forScope(eq(workspace.getId()), any())).thenReturn(client);
         var service = new GitHubSubIssueSyncService(
                 issues,
                 repositories,
@@ -169,7 +174,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
                 classifier,
                 schedulerProperties,
                 processor,
-                transactionManager,
+                SourceWritesFixture.over(new TransactionTemplate(transactionManager)),
                 coordinator,
                 mock(ApplicationEventPublisher.class));
 
@@ -255,7 +260,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
         Map<String, String> pages = new HashMap<>();
         pages.put("target", page(path, nativeId + 1, nativeId + 2, 2));
         var boundary = mock(GitHubGraphQlClientProvider.class);
-        when(boundary.forScope(workspace.getId())).thenReturn(client(pages));
+        when(boundary.forScope(eq(workspace.getId()), any())).thenReturn(client(pages));
         var service = new GitHubSubIssueSyncService(
                 issues,
                 repositories,
@@ -266,7 +271,7 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
                 classifier,
                 schedulerProperties,
                 processor,
-                transactionManager,
+                SourceWritesFixture.over(new TransactionTemplate(transactionManager)),
                 coordinator,
                 publisher);
 
@@ -334,17 +339,17 @@ class GitHubSubIssueScopeIntegrationTest extends BaseIntegrationTest {
                 return chain.next(request);
             }
         };
-        return baseClient
+        return ScriptedGitHub.answering(
+                        GitHubCallsFixture.ofToken(gitHub, "test").graphQl(Duration.ofSeconds(30)), request -> {
+                            assertThat(TransactionSynchronizationManager.isActualTransactionActive())
+                                    .isFalse();
+                            return Mono.just(ClientResponse.create(HttpStatus.OK)
+                                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                                    .body(response.get())
+                                    .build());
+                        })
                 .mutate()
                 .interceptor(route)
-                .webClient(builder -> builder.exchangeFunction(request -> {
-                    assertThat(TransactionSynchronizationManager.isActualTransactionActive())
-                            .isFalse();
-                    return Mono.just(ClientResponse.create(HttpStatus.OK)
-                            .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                            .body(response.get())
-                            .build());
-                }))
                 .build();
     }
 

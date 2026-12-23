@@ -28,7 +28,7 @@ class ErasureRequestFrozenRows implements ErasureRequestRows {
         return jdbc.query(
                 """
                 SELECT DISTINCT provider_id, provider_user_key FROM identity_restriction
-                WHERE kind = 'ERASED' AND team_key = '' ORDER BY provider_id, provider_user_key
+                WHERE kind = 'ERASED' AND provider_team_id = '' ORDER BY provider_id, provider_user_key
                 """, (rs, row) -> new PersonIdentity(rs.getLong(1), Objects.requireNonNull(rs.getString(2)), null));
     }
 
@@ -41,7 +41,7 @@ class ErasureRequestFrozenRows implements ErasureRequestRows {
                 SELECT q.selections_json, q.completed_json, q.selected_again_at IS NULL
                 FROM identity_restriction r
                 JOIN person_data_request q ON q.id = r.active_request_id
-                WHERE r.provider_id = ? AND r.provider_user_key = ? AND r.team_key = ? AND r.kind = 'ERASED'
+                WHERE r.provider_id = ? AND r.provider_user_key = ? AND r.provider_team_id = ? AND r.kind = 'ERASED'
                   AND q.state IN ('ERASING','FAILED') AND q.selections_json IS NOT NULL
                 FOR SHARE OF q
                 """,
@@ -51,7 +51,7 @@ class ErasureRequestFrozenRows implements ErasureRequestRows {
                         rs.getBoolean(3)),
                 identity.providerId(),
                 identity.subject(),
-                identity.teamKey())) {
+                identity.providerTeamId())) {
             everyRow |= request.selectsAgain();
             Map<String, PersonDataSelection> stores = mapper.readValue(request.selections(), new TypeReference<>() {});
             // A store whose step recorded its receipt no longer counts its rows. A store that re-applies its redaction

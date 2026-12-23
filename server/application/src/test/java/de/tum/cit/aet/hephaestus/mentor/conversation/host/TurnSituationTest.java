@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.host;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -11,7 +10,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.conversation.turn.ConversationTurnAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
@@ -20,7 +18,6 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAnchors;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSituation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnAttempt;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -56,9 +53,6 @@ class TurnSituationTest extends BaseUnitTest {
     IdentityProviderLookup providers;
 
     @Mock
-    IntegrationManifestRegistry manifests;
-
-    @Mock
     ConversationAnchors attachments;
 
     @Mock
@@ -68,8 +62,8 @@ class TurnSituationTest extends BaseUnitTest {
     void shouldNameTheDevelopersAccountsAndTheCalendarDaysInTheirZoneInsideTheSituation() {
         // Wednesday 23:30 UTC is already Thursday in Berlin.
         Clock clock = Clock.fixed(Instant.parse("2026-10-07T23:30:00Z"), ZoneOffset.UTC);
-        TurnSituation situation = new TurnSituation(
-                situations, accounts, identities, profiles, providers, manifests, clock, attachments, routes);
+        TurnSituation situation =
+                new TurnSituation(situations, accounts, identities, profiles, providers, clock, attachments, routes);
         TurnAttempt turn = turn();
         when(situations.render(1L, turn.turnId(), BERLIN)).thenReturn("<situation>\nWorkspace facts.\n</situation>");
         IdentityProviderLookup.Provider gitLab = provider(10L, IdentityProviderType.GITLAB);
@@ -84,8 +78,6 @@ class TurnSituationTest extends BaseUnitTest {
                 .thenReturn(Map.of(key(gitLabLink), profile("ada"), key(slackLink), profile("ada.l")));
         when(providers.findById(10L)).thenReturn(Optional.of(gitLab));
         when(providers.findById(20L)).thenReturn(Optional.of(slack));
-        when(manifests.displayName(any(IntegrationKind.class)))
-                .thenAnswer(call -> call.getArgument(0) == IntegrationKind.SLACK ? "Slack" : "GitLab");
 
         String rendered = situation.render(turn, BERLIN, MODEL, List.of());
 
@@ -102,8 +94,8 @@ class TurnSituationTest extends BaseUnitTest {
     @Test
     void shouldDescribeTheSlackFolderWithoutReadingTheDevelopersIdentityOrAttachments() {
         Clock clock = Clock.fixed(Instant.parse("2026-10-12T08:00:00Z"), ZoneOffset.UTC);
-        TurnSituation situation = new TurnSituation(
-                situations, accounts, identities, profiles, providers, manifests, clock, attachments, routes);
+        TurnSituation situation =
+                new TurnSituation(situations, accounts, identities, profiles, providers, clock, attachments, routes);
         TurnAttempt turn = turn();
         when(situations.render(1L, turn.turnId(), BERLIN)).thenReturn("<situation>\n</situation>");
 
@@ -112,14 +104,14 @@ class TurnSituationTest extends BaseUnitTest {
                 .contains("today is Mon 2026-10-12")
                 .doesNotContain("Personal context is")
                 .endsWith("</situation>");
-        verifyNoInteractions(accounts, identities, profiles, providers, manifests, attachments, routes);
+        verifyNoInteractions(accounts, identities, profiles, providers, attachments, routes);
     }
 
     @Test
     void shouldStillGiveTheCalendarWhenTheDeveloperIsUnknown() {
         Clock clock = Clock.fixed(Instant.parse("2026-10-12T08:00:00Z"), ZoneOffset.UTC);
-        TurnSituation situation = new TurnSituation(
-                situations, accounts, identities, profiles, providers, manifests, clock, attachments, routes);
+        TurnSituation situation =
+                new TurnSituation(situations, accounts, identities, profiles, providers, clock, attachments, routes);
         TurnAttempt turn = turn();
         when(situations.render(1L, turn.turnId(), BERLIN)).thenReturn("<situation>\n</situation>");
         when(accounts.find(5L)).thenReturn(Optional.empty());
@@ -132,8 +124,8 @@ class TurnSituationTest extends BaseUnitTest {
     @Test
     void shouldPutTheAttachmentsCheckedAtThisBuildInsideTheSituation() {
         Clock clock = Clock.fixed(Instant.parse("2026-10-12T08:00:00Z"), ZoneOffset.UTC);
-        TurnSituation situation = new TurnSituation(
-                situations, accounts, identities, profiles, providers, manifests, clock, attachments, routes);
+        TurnSituation situation =
+                new TurnSituation(situations, accounts, identities, profiles, providers, clock, attachments, routes);
         TurnAttempt turn = turn();
         when(situations.render(1L, turn.turnId(), BERLIN)).thenReturn("<situation>\n</situation>");
         when(accounts.find(5L)).thenReturn(Optional.empty());
@@ -150,8 +142,8 @@ class TurnSituationTest extends BaseUnitTest {
     @Test
     void shouldCheckTheAttachmentsAgainstTheModelTheAttemptWasAdmittedWith() {
         Clock clock = Clock.fixed(Instant.parse("2026-10-12T08:00:00Z"), ZoneOffset.UTC);
-        TurnSituation situation = new TurnSituation(
-                situations, accounts, identities, profiles, providers, manifests, clock, attachments, routes);
+        TurnSituation situation =
+                new TurnSituation(situations, accounts, identities, profiles, providers, clock, attachments, routes);
         TurnAttempt turn = turn();
         when(situations.render(1L, turn.turnId(), BERLIN)).thenReturn("<situation>\n</situation>");
         when(accounts.find(5L)).thenReturn(Optional.empty());
@@ -172,7 +164,7 @@ class TurnSituationTest extends BaseUnitTest {
     }
 
     private static GitProviderRegistry.IdentityKey key(AccountIdentityQuery.IdentityView link) {
-        return new GitProviderRegistry.IdentityKey(link.providerId(), link.providerUserKey(), link.teamKey());
+        return new GitProviderRegistry.IdentityKey(link.providerId(), link.providerUserKey(), link.providerTeamId());
     }
 
     private static GitProviderRegistry.IdentityProfile profile(String login) {

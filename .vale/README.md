@@ -60,6 +60,13 @@ An allowance covers one occurrence in one file.
 The gate rejects unused allowances.
 Remove the control allowances with [the admin access change](https://github.com/hephaestus-build/Hephaestus/issues/4966).
 
+## Provider words
+
+`ProductCopy/ProviderWords.yml` refuses "team" for a workspace of Slack or Outline.
+`gate:prose` applies it to the enforced paths, and `gate:no-legacy` to all docs, UI literals and Java strings.
+`.vale.ini` turns it off for `docs/decisions/`, because a decision record keeps the words of its decision.
+Write a field of a provider API, such as `team_id`, as code.
+
 ## Product voice
 
 The [writing standard](../docs/contributor/simplified-technical-english.mdx) defines the product voice.

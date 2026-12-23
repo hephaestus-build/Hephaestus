@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity;
 
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScmCredentials;
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -75,7 +75,7 @@ public class CommitIdentityResolutionJob {
     private final CommitIdentityResolutionProperties properties;
     private final List<CommitIdentityProvider> providers;
     private final RepositoryScopeProvider scopes;
-    private final ActiveScmCredentials connections;
+    private final SourceConnections connections;
     private final MeterRegistry meterRegistry;
     private final AtomicLong pending;
 
@@ -86,7 +86,7 @@ public class CommitIdentityResolutionJob {
             CommitIdentityResolutionProperties properties,
             List<CommitIdentityProvider> providers,
             RepositoryScopeProvider scopes,
-            ActiveScmCredentials connections,
+            SourceConnections connections,
             MeterRegistry meterRegistry) {
         this.resolutions = resolutions;
         this.pauses = pauses;
@@ -131,6 +131,7 @@ public class CommitIdentityResolutionJob {
         var triedScopes = new HashSet<Long>();
         List<PendingEmail> unanswered = List.of();
         boolean credentialLost = false;
+        boolean outage = false;
         int reads = 0;
         while (true) {
             var candidates = provider.isEmpty()
@@ -144,7 +145,7 @@ public class CommitIdentityResolutionJob {
                     .orElse(null);
             if (selected == null) {
                 var waiting = reads == 0 ? pendingEmails(repository, false) : unanswered;
-                return new Turn(reads, deferOrMiss(repository, waiting, candidates, reads > 0));
+                return new Turn(reads, deferOrMiss(repository, waiting, candidates, reads > 0, outage));
             }
             if (reads == budget) return new Turn(reads, false);
             if (reads == 0) unanswered = pendingEmails(repository, true);
@@ -161,13 +162,15 @@ public class CommitIdentityResolutionJob {
                             repository.getNameWithOwner(),
                             repository.getProviderId(),
                             selected.scopeId(),
-                            selected.credential(),
+                            selected.connection(),
                             questions);
             var stop = batch.stop();
             if (stop instanceof Pause pause) {
                 var generation = pause.credential();
-                Instant until = pause.alreadyStored() ? pause.until() : bounded(pause.until());
-                if (pause.alreadyStored()
+                boolean alreadyStored = pause.cause() == Pause.Cause.ALREADY_STORED;
+                outage |= pause.cause() == Pause.Cause.OUTAGE;
+                Instant until = alreadyStored ? pause.until() : bounded(pause.until());
+                if (alreadyStored
                         || pauses.pause(selected.scopeId(), generation.connectionId(), generation.generation(), until)
                                 > 0) {
                     pausedThisRun.put(generation, until);
@@ -187,7 +190,8 @@ public class CommitIdentityResolutionJob {
             PendingRepository repository,
             List<PendingEmail> waiting,
             List<RepositoryAccess> candidates,
-            boolean attempted) {
+            boolean attempted,
+            boolean outage) {
         if (candidates.isEmpty() && !attempted) {
             waiting.forEach(this::miss);
             return !waiting.isEmpty();
@@ -195,7 +199,7 @@ public class CommitIdentityResolutionJob {
         if (candidates.stream().allMatch(access -> access.pausedUntil() != null)) {
             candidates.stream()
                     .min(Comparator.comparing(access -> Objects.requireNonNull(access.pausedUntil())))
-                    .ifPresent(access -> defer(repository, waiting, access));
+                    .ifPresent(access -> defer(repository, waiting, access, outage));
         }
         return false;
     }
@@ -229,22 +233,19 @@ public class CommitIdentityResolutionJob {
             long scopeId, PendingRepository repository, Map<CredentialGeneration, Instant> pausedThisRun) {
         try {
             return connections
-                    .withToken(scopeId)
-                    .filter(credential -> credential.bearer() != null
-                            || credential.connection().authMode() == AuthMode.INSTALLATION_APP)
-                    .filter(credential -> credential.kind().name().equals(repository.getProviderType())
-                            && repository
-                                    .getServerUrl()
-                                    .equals(credential.connection().serverUrl()))
-                    .map(credential -> {
-                        var generation =
-                                new CredentialGeneration(credential.connectionId(), credential.credentialsGeneration());
+                    .findForRequests(scopeId)
+                    .filter(connection -> connection.kind().name().equals(repository.getProviderType())
+                            && repository.getServerUrl().equals(connection.serverUrl()))
+                    .filter(connection -> connection.authMode() == AuthMode.INSTALLATION_APP
+                            || connections.hasToken(scopeId, connection.kind()))
+                    .map(connection -> {
+                        var generation = CredentialGeneration.of(connection.fencingToken());
                         Instant paused = pausedThisRun.get(generation);
                         if (paused == null) {
                             paused = pauses.pausedUntil(scopeId, generation.connectionId(), generation.generation())
                                     .orElse(null);
                         }
-                        return new RepositoryAccess(scopeId, credential, generation, paused);
+                        return new RepositoryAccess(scopeId, connection, generation, paused);
                     });
         } catch (CredentialUnreadableException | MissingCredentialKeyException ignored) {
             // The connection records the unreadable credential. Another workspace may still have access.
@@ -254,11 +255,12 @@ public class CommitIdentityResolutionJob {
 
     private record RepositoryAccess(
             long scopeId,
-            ActiveScm credential,
+            SourceConnection connection,
             CredentialGeneration generation,
             @Nullable Instant pausedUntil) {}
 
-    private void defer(PendingRepository repository, List<PendingEmail> waiting, RepositoryAccess access) {
+    private void defer(
+            PendingRepository repository, List<PendingEmail> waiting, RepositoryAccess access, boolean outage) {
         var due = waiting.stream()
                 .filter(PendingEmail::isDue)
                 .map(PendingEmail::getId)
@@ -266,7 +268,7 @@ public class CommitIdentityResolutionJob {
         if (due.isEmpty()) return;
         var generation = access.generation();
         Instant until = Objects.requireNonNull(access.pausedUntil());
-        resolutions.defer(due, generation.connectionId(), generation.generation(), until);
+        resolutions.defer(due, generation.connectionId(), generation.generation(), until, outage, MAX_ATTEMPTS);
         meterRegistry
                 .counter(ScmMetrics.COMMIT_IDENTITY_RESOLUTIONS, "outcome", "deferred")
                 .increment(due.size());

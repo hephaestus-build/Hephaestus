@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.registry;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderNames;
-import de.tum.cit.aet.hephaestus.platform.web.UnknownVocabulary;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import java.util.List;
 import java.util.Map;
@@ -18,7 +16,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @NamedInterface(name = "registry", propagate = false)
-public class IntegrationManifestRegistry implements ProviderNames.Registered {
+public class IntegrationManifestRegistry {
 
     private final Map<IntegrationKind, IntegrationManifest> byKind;
 
@@ -33,19 +31,11 @@ public class IntegrationManifestRegistry implements ProviderNames.Registered {
                 }));
     }
 
-    @Override
     public Set<IntegrationKind> registeredKinds() {
         return byKind.keySet();
     }
 
     public Optional<IntegrationManifest> manifestFor(IntegrationKind kind) {
         return Optional.ofNullable(byKind.get(kind));
-    }
-
-    @Override
-    public String displayName(IntegrationKind kind) {
-        return manifestFor(kind)
-                .map(IntegrationManifest::displayName)
-                .orElseGet(() -> UnknownVocabulary.label("integration", kind.name(), "another integration"));
     }
 }

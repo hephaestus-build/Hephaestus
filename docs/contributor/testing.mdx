@@ -239,7 +239,7 @@ An adapter that declares incoming events implements two contracts.
 
 | Contract | What the adapter supplies | What the contract proves |
 | --- | --- | --- |
-| `InboundDeliveryContract` | A connection, and synthetic deliveries that it signs as its tool does | A valid signature is accepted and a missing or wrong one is refused. The same delivery twice stores one event. An unhandled event is counted and not stored. Only an active connection stores an event. |
+| `InboundDeliveryContract` | A connection, synthetic deliveries that it signs as its tool does, and one stored record that an event changes | A valid signature is accepted and a missing or wrong one is refused. The same delivery twice stores one event. An unhandled event is counted and not stored. Only an active connection stores an event. The consumer applies an event once, also after a server stop or a replay. A replayed old event does not replace a newer state, unless the adapter says why it does. |
 | `ListingContract` | Its own removal sweep, and a provider script for each answer | Only a complete list removes a copy, and only the copy that the list does not contain. If the sweep learns of a slow answer, a rate limit or an incomplete list, it removes nothing. |
 
 `ListingContract` starts at a different point for each adapter.
@@ -250,6 +250,7 @@ For Slack, the test supplies each refusal of the client. `SlackMessageServiceTes
 
 If a tool cannot do a part of a contract, the adapter says why, and the contract checks that this is still true.
 For example, GitLab signs no body, so `GitLabInboundDeliveryIntegrationTest` returns that reason.
+Hephaestus stores no time of a Slack channel name, so a replayed old rename puts the old name back.
 Do not disable or skip a contract test.
 
 ### Replay an adapter exchange
@@ -582,7 +583,7 @@ Use one of these composite annotations on the test class (or method) rather than
 | Annotation        | Gate                                 | Use for                                                                                                                                                                                                         |
 | --------------------------------------------------------------------------------------------------------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `@LiveLlmTest`    | `HEPHAESTUS_LIVE_LLM_API_KEY`        | Tests that drive a real OpenAI-compatible endpoint. Set `HEPHAESTUS_LIVE_LLM_BASE_URL`, `HEPHAESTUS_LIVE_LLM_API_KEY`, and `HEPHAESTUS_LIVE_LLM_MODEL` explicitly. Read through `LiveLlmCredentials.fromEnv()`. |
-| `@LiveGitHubTest` | `GH_APP_INSTALLATION_ID`             | Tests that hit github.com through the installed GitHub App. `BaseGitHubLiveIntegrationTest` runs an extra runtime check on private-key material.                                                                |
+| `@LiveGitHubTest` | `GITHUB_LIVE_TEST_INSTALLATION_ID`             | Tests that hit github.com through the installed GitHub App. `BaseGitHubLiveIntegrationTest` runs an extra runtime check on private-key material.                                                                |
 | `@LiveGitLabTest` | `HEPHAESTUS_LIVE_GITLAB_TOKEN_FILE`       | GitLab CE commit identity re-resolution, and real webhook delivery into the provider event inbox.                                                                                                       |
 
 The annotations use `Execution(SAME_THREAD)`. Gradle also runs one test JVM at a time.
@@ -638,9 +639,9 @@ Set `HEPHAESTUS_LIVE_GITLAB_WEBHOOK_HOST` to the container's address on that net
 GitLab refuses a hook to a local address, so the test adds that address and the server's port to the instance's outbound allowlist.
 It restores the earlier allowlist, and deletes the hook, the token and the group, also when the test fails.
 
-The test registers a project hook.
-Hephaestus itself registers a group hook, but GitLab offers group hooks only in its Premium and Ultimate tiers, so CE cannot prove that step.
-A project hook sends the same project events to the same connection route.
+The test registers a project webhook.
+Hephaestus itself registers a group webhook, but GitLab offers group webhooks only in its Premium and Ultimate tiers, so CE cannot prove that step.
+A project webhook sends the same project events to the same connection route.
 
 ### Authoring a new live test
 
@@ -792,14 +793,14 @@ We ship a focused suite that exercises the live GitHub App installation and veri
    Alternatively, export the matching environment variables:
 
    ```bash
-   export GH_APP_ID=2250297
-   export GH_APP_INSTALLATION_ID=93512943
-   export GH_APP_PRIVATE_KEY="$(cat /path/to/private-key.pem)"
-   export GH_APP_PAT=ghp_xxx...             # PAT with the scopes above
-   export GH_APP_ORGANIZATION=HephaestusTest
+   export GITHUB_APP_ID=2250297
+   export GITHUB_LIVE_TEST_INSTALLATION_ID=93512943
+   export GITHUB_APP_PRIVATE_KEY="$(cat /path/to/private-key.pem)"
+   export GITHUB_LIVE_TEST_TOKEN=ghp_xxx...             # PAT with the scopes above
+   export GITHUB_LIVE_TEST_ORGANIZATION=HephaestusTest
    ```
 
-   `GH_APP_INSTALLATION_ID` must be exported even when the other credentials come from the local
+   `GITHUB_LIVE_TEST_INSTALLATION_ID` must be exported even when the other credentials come from the local
    file: `@LiveGitHubTest` checks the environment before Spring loads that file. Missing credentials
    skip the suite. A successful Gradle exit alone does not prove live tests executed.
 
@@ -815,7 +816,7 @@ The run prints the GitHub artifacts it provisions. Clean-up is handled automatic
 
 ### Troubleshooting
 
-- **Skipping because of missing credentials** – export `GH_APP_INSTALLATION_ID`, then check the console for the base class's App id, private-key and PAT checks.
+- **Skipping because of missing credentials** – export `GITHUB_LIVE_TEST_INSTALLATION_ID`, then check the console for the base class's App id, private-key and PAT checks.
 - **GitHub API rate-limit failures** – the suite creates several entities per run. Prefer a dedicated sandbox organization so you do not clash with production automation limits.
 - **Longer runtimes** – each suite bootstraps a Testcontainers PostgreSQL instance and provisions GitHub resources. Expect higher runtimes than the pure Testcontainers integration tests. Avoid running them on every PR and instead use them before releases or when touching the GitHub sync layer.
 

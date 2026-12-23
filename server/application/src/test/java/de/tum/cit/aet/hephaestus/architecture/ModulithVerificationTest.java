@@ -7,9 +7,12 @@ import de.tum.cit.aet.hephaestus.Application;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackRemoval;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackTokenCheck;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackAccess;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackBotTokenRevocationService;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAuthClient;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -32,7 +35,9 @@ class ModulithVerificationTest {
     // out of the import itself: Modulith ignores classes through a view of its import, which would keep every
     // generated class in the one architecture JVM.
     private static final List<String> VENDOR_MODELS = List.of(
-            "/work/scm/github/graphql/model/", "/work/scm/gitlab/graphql/model/", "/connections/outline/client/model/");
+            "/work/scm/github/graphql/model/",
+            "/work/scm/gitlab/graphql/model/",
+            "/connections/provider/outline/client/model/");
 
     /**
      * The eight classes that a released changelog names keep their old packages. Modulith would read each package as a
@@ -54,9 +59,12 @@ class ModulithVerificationTest {
     @Test
     void shouldExposeSlackContractsWithoutPublishingTheConnectionStore() {
         var connections = MODULES.getModuleByName("connections").orElseThrow();
-        assertThat(connections.isExposed(SlackBindings.class)).isTrue();
-        assertThat(connections.isExposed(SlackRemoval.class)).isTrue();
-        assertThat(connections.isExposed(SlackTokenCheck.class)).isTrue();
+        assertThat(connections.isExposed(SlackConnections.class)).isTrue();
+        assertThat(connections.isExposed(SlackAccess.class)).isTrue();
+        assertThat(connections.isExposed(SlackCalls.class)).isTrue();
+        assertThat(connections.isExposed(SlackGrants.class)).isFalse();
+        assertThat(connections.isExposed(SlackBotTokenRevocationService.class)).isFalse();
+        assertThat(connections.isExposed(SlackOAuthClient.class)).isFalse();
         // Modulith follows public constructors. Exposing a service can hide its callers from the debt report.
         assertThat(connections.isExposed(ConnectionService.class)).isFalse();
         assertThat(connections.isExposed(Connection.class)).isFalse();

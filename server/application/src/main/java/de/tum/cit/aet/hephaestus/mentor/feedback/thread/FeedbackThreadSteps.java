@@ -177,6 +177,10 @@ class FeedbackThreadSteps {
                 if (row != null) stopped(row, ask, FeedbackThreadStopReason.UNSUPPORTED);
                 yield new ActionResult.Failed(ActionStopReason.REJECTED);
             }
+            case WRITTEN_BY_ANOTHER_ACCOUNT -> {
+                if (row != null) stopped(row, ask, FeedbackThreadStopReason.WRITTEN_BY_ANOTHER_ACCOUNT);
+                yield new ActionResult.Failed(ActionStopReason.REJECTED);
+            }
             case REPLIED -> {
                 if (row != null) stopped(row, ask, FeedbackThreadStopReason.REPLIED);
                 yield new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);

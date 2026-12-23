@@ -106,12 +106,14 @@
   },
   "truncated": {
     "result": 0,
-    "events": [
+    "events": [],
+    "stored": [
       {
-        "deleted": "Renamed"
+        "number": 1,
+        "title": "Renamed",
+        "state": "OPEN"
       }
-    ],
-    "stored": []
+    ]
   },
   "recovered": {
     "result": 2,
@@ -124,7 +126,7 @@
         }
       },
       {
-        "created": {
+        "updated": {
           "number": 1,
           "title": "Renamed",
           "state": "OPEN"

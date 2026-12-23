@@ -3,8 +3,9 @@ package de.tum.cit.aet.hephaestus.work.scm;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceIdentityContributor;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceScope;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
@@ -30,6 +31,7 @@ import org.springframework.stereotype.Component;
 public class ScmPersonSourceIdentityContributor implements PersonSourceIdentityContributor {
     private final JdbcTemplate jdbc;
     private final ItemIndexService index;
+    private final SourceConnections connections;
     private static final String ROLES = """
         SELECT id AS source_id,author_id AS user_id FROM issue
         UNION ALL SELECT id,merged_by_id FROM issue
@@ -189,34 +191,29 @@ public class ScmPersonSourceIdentityContributor implements PersonSourceIdentityC
                                     ScmOrigin.of(rs.getString(4))));
                 },
                 ids);
+        // A disconnected connection still says which server the workspace read from.
+        List<SourceConnection> servers = connections.findAll(workspaceId);
         Map<RepositorySource, Boolean> connectedRepository = new HashMap<>();
         return repositoryOf.entrySet().stream()
-                .filter(entry ->
-                        connectedRepository.computeIfAbsent(entry.getValue(), source -> connected(workspaceId, source)))
+                .filter(entry -> connectedRepository.computeIfAbsent(
+                        entry.getValue(),
+                        source -> servers.stream().anyMatch(source::isAt) && monitors(workspaceId, source)))
                 .map(Map.Entry::getKey)
                 .collect(Collectors.toSet());
     }
 
-    private boolean connected(long workspaceId, RepositorySource source) {
-        if (source.origin().isEmpty()) return false;
-        return jdbc
-                .query(
-                        """
-                        SELECT c.kind,c.config->>'serverUrl' FROM repository_to_monitor rm
-                        JOIN connection c ON c.workspace_id=rm.workspace_id
-                        WHERE rm.workspace_id=? AND rm.native_id=? AND c.kind=?
-                        """,
-                        (rs, row) -> PersonSourceNamespace.from(
-                                        Objects.requireNonNull(rs.getString(1)), rs.getString(2))
-                                .map(namespace ->
-                                        ScmOrigin.of(namespace.serverUrl()).equals(source.origin()))
-                                .orElse(false),
-                        workspaceId,
-                        source.nativeRepositoryId(),
-                        source.type())
-                .stream()
-                .anyMatch(Boolean::booleanValue);
+    private boolean monitors(long workspaceId, RepositorySource source) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM repository_to_monitor rm WHERE rm.workspace_id=? AND rm.native_id=?)",
+                Boolean.class,
+                workspaceId,
+                source.nativeRepositoryId()));
     }
 
-    private record RepositorySource(long nativeRepositoryId, String type, Optional<String> origin) {}
+    private record RepositorySource(long nativeRepositoryId, String type, Optional<String> origin) {
+        boolean isAt(SourceConnection connection) {
+            return connection.kind().name().equals(type)
+                    && origin.filter(connection::isAt).isPresent();
+        }
+    }
 }

@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRe
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
@@ -41,7 +42,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreview.RefusedReview
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
@@ -105,7 +105,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
     private GitLabReviewReconciler reviewReconciler;
 
     @Mock
-    private GitLabProperties gitLabProperties;
+    private GitLabSyncProperties gitLabProperties;
 
     private GitLabDiscussionSyncService service;
     private PullRequest pr;
@@ -296,7 +296,6 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr))
                 .isSameAs(conflict);
         assertThat(scriptedResponses).isEmpty();
-        verify(graphQlClientProvider, never()).recordFailure(any());
     }
 
     @Test
@@ -310,7 +309,6 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         assertThat(pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr))
                 .isZero();
         assertThat(scriptedResponses).isEmpty();
-        verify(graphQlClientProvider, never()).recordFailure(any());
         verify(threadProcessor).applyDiscussionRead(any(), anyInt(), anyLong(), any(), any(), any());
     }
 
@@ -589,13 +587,12 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
     /** The conflict ended the read on its page: the next page stays unread, no resolution is recorded, and GitLab is not blamed. */
     private void assertConflictStoppedTheRead() {
         assertThat(scriptedResponses).hasSize(1);
-        verify(graphQlClientProvider, never()).recordFailure(any());
         verify(threadProcessor, never()).applyDiscussionRead(any(), anyInt(), anyLong(), any(), any(), any());
     }
 
     /** The service with the real response handling, reading the pages this test scripts. */
     private GitLabDiscussionSyncService pageDrivenService() {
-        lenient().when(graphQlClientProvider.forScope(SCOPE_ID)).thenReturn(client);
+        lenient().when(graphQlClientProvider.forScope(eq(SCOPE_ID), any())).thenReturn(client);
         lenient().when(graphQlClientProvider.getRateLimitRemaining(SCOPE_ID)).thenReturn(100);
         lenient().when(client.documentName(anyString())).thenReturn(requestSpec);
         lenient().when(requestSpec.variable(anyString(), any())).thenReturn(requestSpec);
@@ -610,8 +607,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
                 reviewCommentProcessor,
                 issueCommentProcessor,
                 reviewReconciler,
-                new GitLabProperties(
-                        "https://gitlab.lrz.de", Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ZERO),
+                new GitLabSyncProperties(Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ZERO),
                 projectAdmission,
                 pullRequests);
     }

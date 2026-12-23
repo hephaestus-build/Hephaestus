@@ -55,7 +55,6 @@ public class SlackChannelControllerAdvice {
             case "missing_scope" -> "Reconnect Slack to grant the scopes Hephaestus requests, then try again.";
             case "no_active_slack_connection", "invalid_auth", "token_revoked" ->
                 "Reconnect Slack for this workspace, then try again.";
-            case "scopes_not_reported" -> "Slack did not say which scopes the token holds. Try again.";
             default -> "Slack rejected the request. Check the app access in Slack, then try again.";
         };
     }

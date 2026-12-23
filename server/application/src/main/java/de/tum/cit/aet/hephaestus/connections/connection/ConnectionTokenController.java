@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
+import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
@@ -56,8 +57,8 @@ public class ConnectionTokenController {
     @ApiResponse(
             responseCode = "409",
             description =
-                    "The connection takes no token or is not active, the integration is off on this server, or the connection "
-                            + "or its token changed during the request",
+                    "The connection takes no token or is not active, the integration is off on this server, or the workspace, "
+                            + "the connection or its token changed during the request",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "422",
@@ -67,12 +68,16 @@ public class ConnectionTokenController {
             responseCode = "502",
             description = "The provider gave no answer that confirms or refuses the token",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "503",
+            description = "The provider limits requests; Retry-After says when to try again",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_TOKEN")
     public ResponseEntity<Void> replaceConnectionToken(
             WorkspaceContext workspace,
             @PathVariable long connectionId,
             @Valid @RequestBody ReplaceConnectionTokenRequestDTO request) {
-        tokens.replace(workspace.id(), connectionId, request.token());
+        tokens.replace(workspace.id(), connectionId, request.token(), CurrentAccount.requireId());
         return ResponseEntity.noContent().build();
     }
 }

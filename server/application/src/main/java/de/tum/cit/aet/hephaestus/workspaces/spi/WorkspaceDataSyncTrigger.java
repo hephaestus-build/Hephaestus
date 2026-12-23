@@ -29,8 +29,9 @@ public interface WorkspaceDataSyncTrigger {
     void syncAllRepositories(long workspaceId);
 
     /**
-     * Brings a workspace up to date when the server starts. {@code fullSync} carries the startup
-     * full-sync setting; without it, an implementation runs only the work that must not wait for
+     * Brings a workspace up to date when the server starts or an admin resumes the workspace. At a
+     * server start, {@code fullSync} carries the startup full-sync setting; a resume always sets it.
+     * Without it, an implementation runs only the work that must not wait for
      * the next sync, such as reconciling which repositories the workspace monitors.
      */
     default void syncOnStartup(long workspaceId, boolean fullSync) {

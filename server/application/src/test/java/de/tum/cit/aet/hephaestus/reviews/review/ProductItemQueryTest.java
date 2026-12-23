@@ -97,6 +97,17 @@ class ProductItemQueryTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldAskOnlyTheSourceOfTheItemWhetherItsToolRefusesTheServer() {
+        var item = new ItemRef(1, 2, new ItemKind("slack.thread"), 3L, null, null);
+        when(source.refusedForNow(item)).thenReturn(true);
+        assertThat(query.refusedForNow(item)).isFalse();
+
+        when(source.supports(item)).thenReturn(true);
+
+        assertThat(query.refusedForNow(item)).isTrue();
+    }
+
+    @Test
     void shouldPropagateACaptureFailure() {
         var item = stored("scm.pull_request", null);
         var failure = new ItemCaptureException(ItemCaptureCode.CAPTURE_FAILED, "Failed");

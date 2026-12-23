@@ -13,8 +13,8 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
+import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssues;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
@@ -137,6 +137,9 @@ class FileIssueAdapter implements ActionAdapter {
             return new ActionResult.Failed(ActionStopReason.REJECTED);
         } catch (ProductFeedbackIssues.Held held) {
             return new ActionResult.Defer(HELD_WAIT);
+        } catch (ProductFeedbackIssues.Limited limited) {
+            // The executor waits until the limit ends. Before a write that spends no attempt.
+            throw limited;
         } catch (RuntimeException unclear) {
             // GitHub may hold the issue: the next attempt looks for it by its marker before it writes again.
             return fenced || attempt.writeStarted()
@@ -178,10 +181,11 @@ class FileIssueAdapter implements ActionAdapter {
         String marker = payload.feedbackId().toString();
         var filed = issues.findByMarker(payload.repository(), marker, payload.since());
         if (filed.isPresent()) return new CheckResult.Found(ref(filed.get(), null));
-        String privateName = destinations.current().getPrivateRepository();
-        if (payload.repository().isPrivate() || privateName == null) return new CheckResult.Absent();
+        var destination = destinations.current();
+        if (payload.repository().isPrivate() || destination.getPrivateRepository() == null)
+            return new CheckResult.Absent();
         // The app cannot reach the repository that may hold the moved issue, so its absence is not proved.
-        var moved = issues.repository(privateName).orElse(null);
+        var moved = destination.reachPrivateRepository(issues).orElse(null);
         if (moved == null) return new CheckResult.Unknown();
         return issues.findByMarker(moved, marker, payload.since())
                 .<CheckResult>map(issue -> new CheckResult.Found(ref(issue, moved)))

@@ -1,10 +1,12 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
@@ -32,7 +34,6 @@ import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpMethod;
 import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
 /**
@@ -81,7 +82,9 @@ public final class ScriptedGitLabNotes {
     private int gatewayTimeoutDraft;
     private boolean publishOnDraftRead;
     private boolean losePublish;
+    private boolean limitPublish;
     private int bulkPublications;
+    private @Nullable String limited;
 
     /**
      * Sets a merge request's head on GitLab, as a push does, whether or not a webhook tells this server. A merge
@@ -177,6 +180,16 @@ public final class ScriptedGitLabNotes {
         losePublish = lose;
     }
 
+    /** GitLab limits the bulk publication alone, and names no time. */
+    void limitPublish(boolean limit) {
+        limitPublish = limit;
+    }
+
+    /** The next reads at this address below the merge request are limited, and GitLab names no time. */
+    void limit(String address) {
+        limited = address;
+    }
+
     int bulkPublications() {
         return bulkPublications;
     }
@@ -213,6 +226,7 @@ public final class ScriptedGitLabNotes {
     private final Map<Integer, List<Map<String, Object>>> versions = new ConcurrentHashMap<>();
     private final AtomicInteger versionIds = new AtomicInteger();
     private final GitLabGraphQlClientProvider provider;
+    private final HttpGraphQlClient client = ScriptedGraphQlClient.of(this::answer);
     private final ScriptedGitLabRest rest = new ScriptedGitLabRest(this::discuss);
 
     public ScriptedGitLabNotes(OutboundEgressGuard egressGuard) {
@@ -221,8 +235,31 @@ public final class ScriptedGitLabNotes {
 
     ScriptedGitLabNotes(OutboundEgressGuard egressGuard, ScmFeedbackTargetResolver targets) {
         provider = mock(GitLabGraphQlClientProvider.class);
-        when(provider.forScope(anyLong())).thenReturn(ScriptedGraphQlClient.of(this::answer));
-        channel = new GitLabSummaryWriter(provider, egressGuard, targets, ScmFeedbackFixtures.formatter());
+        when(provider.forScope(anyLong(), any())).thenReturn(client);
+        when(provider.forReads(any(), any())).thenReturn(client);
+        when(provider.forWrites(any(), any(), any())).thenReturn(client);
+        channel = summaryWriter(provider, egressGuard, targets, rest);
+    }
+
+    /** A summary writer for a test outside this package, whose provider refuses no edit: it makes no REST call. */
+    public static GitLabSummaryWriter summaryWriter(
+            GitLabGraphQlClientProvider provider, OutboundEgressGuard egressGuard, ScmFeedbackTargetResolver targets) {
+        return summaryWriter(provider, egressGuard, targets, new ScriptedGitLabRest());
+    }
+
+    private static GitLabSummaryWriter summaryWriter(
+            GitLabGraphQlClientProvider provider,
+            OutboundEgressGuard egressGuard,
+            ScmFeedbackTargetResolver targets,
+            ScriptedGitLabRest rest) {
+        return new GitLabSummaryWriter(
+                provider,
+                new GitLabNotesApi(egressGuard),
+                GitLabCallsFixture.answeredBy(
+                        GitLabCallsFixture.connectedEverywhere("https://gitlab.example.test", "fixture-token"), rest),
+                egressGuard,
+                targets,
+                ScmFeedbackFixtures.formatter());
     }
 
     void rejectPositions(boolean reject) {
@@ -233,36 +270,36 @@ public final class ScriptedGitLabNotes {
         return provider;
     }
 
+    HttpGraphQlClient client() {
+        return client;
+    }
+
     public void restoreProject(String project, int iid, long projectId) {
         restoreProjects.put(new MergeRequest(project, iid), projectId);
     }
 
-    HttpGraphQlClient restoreClient() {
-        return ScriptedGraphQlClient.of(request -> {
-            int number = iid(request);
-            Long projectId = restoreProjects.get(new MergeRequest(request.text("project"), number));
-            if (projectId == null || !request.document().contains("query WorkDeliveryMarkerPage("))
-                return Mono.error(new IllegalArgumentException("Unscripted GitLab restore read"));
-            var nodes = threads.on(mergeRequest(number)).stream()
-                    .map(note -> {
-                        var node = new HashMap<String, @Nullable Object>();
-                        node.put("id", note.id());
-                        node.put("body", note.body());
-                        node.put("author", Map.of("id", BOT));
-                        node.put("discussion", Map.of("id", "gid://gitlab/Discussion/" + discussionOf(note.id())));
-                        node.put("position", projected(positions.get(note.id())));
-                        return node;
-                    })
-                    .toList();
-            var notes = Map.of("nodes", nodes, "pageInfo", Map.of("hasPreviousPage", false));
-            var project = Map.of("id", "gid://gitlab/Project/" + projectId, "target", Map.of("notes", notes));
-            return Mono.just(
-                    GraphQlResponses.of(Map.of("currentUser", Map.of("id", BOT), "project", project), List.of()));
-        });
+    private Mono<ClientGraphQlResponse> markerPage(Request request) {
+        int number = iid(request);
+        Long projectId = restoreProjects.get(new MergeRequest(request.text("project"), number));
+        if (projectId == null) return Mono.error(new IllegalArgumentException("Unscripted GitLab restore read"));
+        var nodes = threads.on(mergeRequest(number)).stream()
+                .map(note -> {
+                    var node = new HashMap<String, @Nullable Object>();
+                    node.put("id", note.id());
+                    node.put("body", note.body());
+                    node.put("author", Map.of("id", BOT));
+                    node.put("discussion", Map.of("id", "gid://gitlab/Discussion/" + discussionOf(note.id())));
+                    node.put("position", projected(positions.get(note.id())));
+                    return node;
+                })
+                .toList();
+        var notes = Map.of("nodes", nodes, "pageInfo", Map.of("hasPreviousPage", false));
+        var project = Map.of("id", "gid://gitlab/Project/" + projectId, "target", Map.of("notes", notes));
+        return Mono.just(GraphQlResponses.of(Map.of("currentUser", Map.of("id", BOT), "project", project), List.of()));
     }
 
-    WebClient.Builder rest() {
-        return rest.builder();
+    List<ScriptedGitLabRest.Call> calls() {
+        return rest.calls();
     }
 
     List<ScriptedGitLabRest.Call> posts() {
@@ -329,6 +366,10 @@ public final class ScriptedGitLabNotes {
     // GitLab's REST discussions API: a diff thread with the asked position, or an overview thread without one.
     @SuppressWarnings("unchecked")
     private Mono<ClientResponse> discuss(ScriptedGitLabRest.Call call) {
+        if (limited != null
+                && HttpMethod.GET.equals(call.method())
+                && call.path().endsWith(limited))
+            return ScriptedGitLabRest.respond(429, Map.of("message", "Retry later"));
         var pending = Pattern.compile(".*/merge_requests/(\\d+)/(draft_notes(?:/bulk_publish|/\\d+)?|notes)")
                 .matcher(call.path());
         if (pending.matches()) return drafts(call, Integer.parseInt(pending.group(1)), pending.group(2));
@@ -428,6 +469,7 @@ public final class ScriptedGitLabNotes {
             return ScriptedGitLabRest.respond(201, draft);
         }
         if (!endpoint.equals("draft_notes/bulk_publish")) return Mono.error(new IllegalArgumentException(endpoint));
+        if (limitPublish) return ScriptedGitLabRest.respond(429, Map.of("message", "Retry later"));
         publish(parent);
         if (fields.get("note") instanceof String summary) {
             String id = threads.append(parent, "gid://gitlab/Note/", summary);
@@ -477,8 +519,9 @@ public final class ScriptedGitLabNotes {
     }
 
     private Mono<ClientGraphQlResponse> answer(Request request) {
-        // The reply sink sends this read as an inline document, not by name.
+        // These two reads are inline documents, without a name to select them by.
         if (request.document().contains("query CommandReplies(")) return commandReplies(request.text("id"));
+        if (request.document().contains("query WorkDeliveryMarkerPage(")) return markerPage(request);
         return switch (request.document()) {
             case "GetFeedbackMergeRequestHead" -> {
                 int iid = iid(request);

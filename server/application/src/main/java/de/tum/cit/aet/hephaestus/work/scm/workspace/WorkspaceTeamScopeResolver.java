@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.OrganizationScope;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,22 +19,20 @@ public class WorkspaceTeamScopeResolver {
 
     @Transactional(readOnly = true)
     public Optional<WorkspaceTeamScope> resolve(Workspace workspace) {
-        if (workspace == null || workspace.getId() == null || workspace.getAccountLogin() == null) {
+        if (workspace == null || workspace.getId() == null) {
             return Optional.empty();
         }
-        return resolveScope(new OrganizationScope(workspace.getOrganizationId(), workspace.getAccountLogin()));
+        return resolveScope(workspace.getOrganizationId());
     }
 
     @Transactional(readOnly = true)
     public Optional<WorkspaceTeamScope> resolve(OrganizationScope scope) {
-        return resolveScope(scope);
+        return resolveScope(scope.organizationId());
     }
 
-    private Optional<WorkspaceTeamScope> resolveScope(OrganizationScope scope) {
-        var login = scope.accountLogin();
-        if (login == null) return Optional.empty();
+    private Optional<WorkspaceTeamScope> resolveScope(@Nullable Long organizationId) {
         return organizations
-                .find(scope.organizationId())
-                .map(organization -> new WorkspaceTeamScope(login, organization.getProviderId()));
+                .find(organizationId)
+                .map(organization -> new WorkspaceTeamScope(organization.getLogin(), organization.getProviderId()));
     }
 }

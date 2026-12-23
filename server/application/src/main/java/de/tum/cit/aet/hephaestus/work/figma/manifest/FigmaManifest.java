@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.figma.manifest;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capabilities;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.Capabilities;
-import de.tum.cit.aet.hephaestus.connections.api.Capability;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import java.util.Map;
 import java.util.Set;
@@ -17,23 +17,10 @@ public class FigmaManifest implements IntegrationManifest {
     }
 
     @Override
-    public String displayName() {
-        return "Figma";
-    }
-
-    @Override
-    public boolean enabled() {
-        // A server read requires a member grant. No workspace credential can enable it.
-        return false;
-    }
-
-    @Override
     public Capabilities capabilities() {
         return new Capabilities(
                 Set.of(),
                 Map.of(
-                        Capability.CONNECT,
-                        "A person pairs the plugin with their account. No workspace connects to Figma.",
                         Capability.WEBHOOK_INGEST,
                         "A person submits each selection, so Figma reports no changes.",
                         Capability.TOKEN_REFRESH,

@@ -12,7 +12,8 @@ import static com.slack.api.model.block.element.BlockElements.button;
 import com.slack.api.model.block.LayoutBlock;
 import com.slack.api.model.block.composition.ConfirmationDialogObject;
 import com.slack.api.model.view.View;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationRefusal;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackHephaestusUiLinks;
@@ -23,6 +24,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.Conse
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackInteractiveReplyAdapter;
+import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.HomeView;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationReadinessQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
@@ -47,7 +49,7 @@ public class SlackAppHomeService {
     public static final String ACTION_CHANNEL_MESSAGES_OPT_IN = "channel_messages_opt_in";
     public static final String ACTION_OPEN_HEPHAESTUS = "open_hephaestus_ui";
 
-    private final SlackBindings workspaceResolver;
+    private final SlackConnections workspaceResolver;
     private final SlackConversationIdentityResolver identityResolver;
     private final SlackParticipantConsentRepository participantConsentRepository;
     private final SlackMonitoredChannelRepository monitoredChannelRepository;
@@ -59,7 +61,7 @@ public class SlackAppHomeService {
     private final WorkspaceSummaryQuery workspaces;
 
     public SlackAppHomeService(
-            SlackBindings workspaceResolver,
+            SlackConnections workspaceResolver,
             SlackConversationIdentityResolver identityResolver,
             SlackParticipantConsentRepository participantConsentRepository,
             SlackMonitoredChannelRepository monitoredChannelRepository,
@@ -91,7 +93,7 @@ public class SlackAppHomeService {
             return;
         }
         long ws = workspaceId.get();
-        publishHome(ws, teamId, slackUserId, null, () -> true);
+        publishHome(ws, teamId, slackUserId, null, ConnectionPurpose.WORK, () -> true);
     }
 
     /** Slack rejects a deferred refresh once a newer view replaces the one that initiated the withdrawal. */
@@ -100,13 +102,14 @@ public class SlackAppHomeService {
             String teamId,
             String slackUserId,
             @Nullable String homeViewHash,
+            ConnectionPurpose purpose,
             BooleanSupplier eligible) {
         messageService.publishHomeView(
                 workspaceId,
                 teamId,
                 slackUserId,
-                buildHomeView(workspaceId, teamId, slackUserId),
-                homeViewHash,
+                new HomeView(buildHomeView(workspaceId, teamId, slackUserId), homeViewHash),
+                purpose,
                 eligible);
     }
 

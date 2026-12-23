@@ -6,7 +6,8 @@ import com.slack.api.model.block.SectionBlock;
 import com.slack.api.model.block.composition.MarkdownTextObject;
 import com.slack.api.model.block.composition.PlainTextObject;
 import com.slack.api.model.block.element.ButtonElement;
-import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
@@ -99,7 +100,7 @@ class MentorSlackEffectAdapter implements ActionAdapter {
         this.mapper = mapper;
         this.clock = clock;
         this.wire = new MentorSlackWire(clock, transactions);
-        this.retraction = new MentorSlackRetraction(this::bind, clock, wire);
+        this.retraction = new MentorSlackRetraction(this::bind, this::workspaceActive, clock, wire);
     }
 
     record Payload(UUID effectId) {}
@@ -139,7 +140,10 @@ class MentorSlackEffectAdapter implements ActionAdapter {
         if (target.kind() == EffectKind.RETRACT) return retraction.retract(attempt, proof, target);
 
         Instant observedAt = clock.instant();
-        var bound = bind(route).orElse(null);
+        var bound = bind(route, ConnectionPurpose.WORK).orElse(null);
+        if (bound == null && !attempt.writeStarted() && !workspaceActive(route.workspaceId())) {
+            return new ActionResult.Cancelled(ActionStopReason.WORKSPACE_INACTIVE);
+        }
         if (bound == null || !bound.observesAskerInDm()) {
             return MentorSlackWire.refused(attempt, ProofRefusal.READERS_UNPROVEN);
         }
@@ -182,7 +186,7 @@ class MentorSlackEffectAdapter implements ActionAdapter {
         boolean deletesAtReceipt = retract && target.providerRef() != null;
         SlackMessageService.BoundRoute bound;
         try {
-            bound = bind(route).orElse(null);
+            bound = bind(route, ConnectionPurpose.RESTORE_READBACK).orElse(null);
         } catch (CredentialUnreadableException unreadable) {
             return unread(check, unreadable, CREDENTIAL_UNREADABLE, false, deletesAtReceipt);
         }
@@ -222,9 +226,16 @@ class MentorSlackEffectAdapter implements ActionAdapter {
     }
 
     /** The route's own Slack connection; empty without Slack or once that connection is gone or replaced. */
-    private Optional<SlackMessageService.BoundRoute> bind(Route route) {
+    private Optional<SlackMessageService.BoundRoute> bind(Route route, ConnectionPurpose purpose) {
         var slack = messages.getIfAvailable();
-        return slack == null ? Optional.empty() : slack.bind(route);
+        return slack == null ? Optional.empty() : slack.bind(route, purpose);
+    }
+
+    private boolean workspaceActive(long workspace) {
+        return workspaces
+                .findState(workspace)
+                .filter(WorkspaceSummaryQuery.WorkspaceState::active)
+                .isPresent();
     }
 
     private ActionResult post(
@@ -242,6 +253,7 @@ class MentorSlackEffectAdapter implements ActionAdapter {
             if (found.ts().size() == 1) return new ActionResult.Done(found.ts().getFirst());
             if (!found.ts().isEmpty()) return MentorSlackWire.unconfirmed();
         } catch (SlackSendException unavailable) {
+            if (stopped(attempt, unavailable)) return new ActionResult.Cancelled(ActionStopReason.WORKSPACE_INACTIVE);
             return wire.unreadable(attempt, intent.deadline(), unavailable);
         }
         if (attempt.writeStarted()) {
@@ -368,6 +380,7 @@ class MentorSlackEffectAdapter implements ActionAdapter {
             if (fence.contended) return MentorSlackWire.contention(attempt);
             if (fence.refusal != null) return MentorSlackWire.refused(attempt, fence.refusal);
             var deadline = fence.deadline();
+            if (stopped(attempt, failure)) return new ActionResult.Cancelled(ActionStopReason.WORKSPACE_INACTIVE);
             if ("not_admitted".equals(failure.slackError())) return new ActionResult.Abandoned();
             if ("silent_mode_engaged".equals(failure.slackError())) {
                 return new ActionResult.Cancelled(ActionStopReason.SILENCED);
@@ -387,6 +400,11 @@ class MentorSlackEffectAdapter implements ActionAdapter {
                     ? new ActionResult.Retry(MentorSlackWire.RETRY_DELAY)
                     : new ActionResult.Cancelled(ActionStopReason.EXPIRED);
         }
+    }
+
+    /** The workspace stopped during this attempt, before anything left. */
+    private boolean stopped(ActionAttempt attempt, SlackSendException failure) {
+        return failure.isNotConnected() && !attempt.writeStarted() && !workspaceActive(failure.workspaceId());
     }
 
     @Override

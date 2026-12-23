@@ -31,8 +31,7 @@ public interface WorkspaceQueries {
     record PublishedWorkspace(
             long id, String displayName, boolean contributorsWithoutAccount, boolean allowSearchEngines) {}
 
-    record OrganizationScope(
-            @Nullable Long organizationId, @Nullable String accountLogin) {}
+    record OrganizationScope(@Nullable Long organizationId) {}
 
     record LlmBudgets(
             long workspaceId,

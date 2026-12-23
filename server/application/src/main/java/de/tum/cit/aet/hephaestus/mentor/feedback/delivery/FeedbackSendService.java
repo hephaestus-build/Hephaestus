@@ -1,11 +1,12 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.delivery;
 
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
+import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteFence;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
@@ -22,7 +23,9 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackProviderReadback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.work.spi.LookupPresence;
 import java.time.Clock;
 import java.time.Duration;
@@ -49,6 +52,12 @@ public class FeedbackSendService {
 
     /** How long a send waits before it reads back a copy whose package write may still land. */
     static final Duration SETTLING = Duration.ofMinutes(5);
+
+    /**
+     * How long a send waits after a provider limited it. If the limit has not ended by then, the next attempt makes the
+     * reads that the limit allows, writes nothing and waits again.
+     */
+    static final Duration LIMITED = Duration.ofMinutes(1);
 
     private final FeedbackSendTransactions transactions;
     private final FeedbackTargetResolver targets;
@@ -93,15 +102,30 @@ public class FeedbackSendService {
         if (syncSources && reconciling) gate.syncSources(workspaceId, feedbackId);
         boolean issueCopyUnconfirmed = false;
         try {
-            var target = attempt.action() == FeedbackSendAction.RETRACT
-                            || attempt.copies().stream().anyMatch(copy -> copy.getWriteStartedAt() != null)
+            var target = attempt.action() == FeedbackSendAction.RETRACT || attempt.wroteBefore()
                     ? targets.resolveExisting(attempt.feedback())
                     : targets.resolve(attempt.feedback());
             // A readback only reads the provider back, below.
             var writes = new FirstWrite(owner);
             switch (attempt.action()) {
                 case READBACK -> {}
-                case EDIT -> editor.edit(attempt, target, owner, writes);
+                case EDIT -> {
+                    var limit = editor.edit(attempt, target, owner, writes);
+                    if (limit != null) {
+                        log.info(
+                                "Feedback edit waits for a limit of the provider: workspaceId={}, feedbackId={}",
+                                workspaceId,
+                                feedbackId);
+                        if (!writes.started()) return new ActionResult.Defer(LIMITED);
+                        // At the last attempt the finish fails the rest. A reread would end the action uncertain,
+                        // also when the result of each started write is known.
+                        if (owner.attempt() >= FeedbackSendQueue.MAX_ATTEMPTS) break;
+                        // Without the finish, the rest of a started edit stays planned and its feedback unconfirmed.
+                        // Each wait spends an attempt, so a limit without a known end must not end them in seconds.
+                        var wait = ActionExecutor.untilEndOf(limit);
+                        return new ActionResult.Reread(wait.compareTo(LIMITED) < 0 ? LIMITED : wait);
+                    }
+                }
                 case RETRACT -> corrector.correct(attempt, target, owner);
                 case POST -> {
                     if (target.item().kind().value().equals("scm.pull_request")) {
@@ -112,7 +136,20 @@ public class FeedbackSendService {
             }
             if (writes.refusedByAction()) return new ActionResult.Abandoned();
         } catch (FeedbackTargetResolver.TargetUnavailable refusal) {
-            transactions.refuseTarget(workspaceId, feedbackId, owner, refusal.reason());
+            // If the connection ends while the rest of an edit waits, nobody decided against the rest: it fails, and an
+            // admin can retry it. Withheld, it would read as delivered with old words on the work. The copies tell it,
+            // because the action of a retry has started no write yet.
+            if (attempt.action() == FeedbackSendAction.EDIT
+                    && attempt.wroteBefore()
+                    && refusal.reason() == FeedbackStopReason.ITEM_NOT_VISIBLE)
+                transactions.error(workspaceId, feedbackId, owner);
+            else transactions.refuseTarget(workspaceId, feedbackId, owner, refusal.reason());
+        } catch (OutboundEgressSuppressedException held) {
+            // The guard stopped the write before it left. A withdrawal waits until writes may go out again. Feedback
+            // is withheld, as at the gate, so the end of Silent Mode does not post it.
+            if (attempt.action() == FeedbackSendAction.RETRACT || !silentMode.isSilentModeEngaged())
+                return new ActionResult.Defer(SILENCED);
+            transactions.refuseTarget(workspaceId, feedbackId, owner, FeedbackStopReason.INSTANCE_SILENCED);
         } catch (RuntimeException failure) {
             transactions.error(workspaceId, feedbackId, owner);
             log.warn("Feedback send did not settle: workspaceId={}, feedbackId={}", workspaceId, feedbackId);
@@ -165,8 +202,9 @@ public class FeedbackSendService {
 
     /**
      * Writes the package, or reads back a write that may have reached the provider. It returns the attempt's result
-     * when it stops before anything is written because the provider's head could not be read, or when readback must
-     * look again later, without spending an attempt, because a write of its package may still land.
+     * when it stops before anything is written because the provider's head could not be read. It spends no attempt when
+     * the provider limited it before the first write, or when readback must look again later because a write of its
+     * package may still land.
      */
     private @Nullable ActionResult packageOnWork(
             FeedbackSendTransactions.Attempt attempt, FeedbackTarget target, ActionAttempt owner, FirstWrite writes) {
@@ -270,7 +308,9 @@ public class FeedbackSendService {
                         feedbackId,
                         owner.attempt(),
                         head);
-                return new ActionResult.Retry(ActionExecutor.backoff(owner.attempt()));
+                return head == LiveHead.RATE_LIMITED
+                        ? new ActionResult.Defer(LIMITED)
+                        : new ActionResult.Retry(ActionExecutor.backoff(owner.attempt()));
             }
         }
         var publication = publication(attempt, planned);
@@ -279,6 +319,11 @@ public class FeedbackSendService {
         transactions.receipt(workspaceId, feedbackId, owner, result.receipts());
         // The copies that the refused write did not send stay planned: the outbox ends the action, and its end decides.
         if (writes.refusedByAction()) return new ActionResult.Abandoned();
+        // The writer gives this reason only before its first write.
+        if (!result.receipts().isEmpty()
+                && result.receipts().stream()
+                        .allMatch(receipt -> receipt.notSentReason() == CopyNotSentReason.RATE_LIMITED))
+            return new ActionResult.Defer(LIMITED);
         transactions.withholdCopies(
                 workspaceId, feedbackId, owner, result.withheldCopyIds(), FeedbackStopReason.VOLUME_CAPPED);
         return null;

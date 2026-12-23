@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.action;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
@@ -10,6 +11,7 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
@@ -119,8 +121,10 @@ public class ActionExecutor implements SmartLifecycle {
         admission = ActionAdmission.of(adapters);
         // Alerts read an uncertain end and a failed record. A counter that first appears at 1 shows no increase to
         // Prometheus, so each of these series exists at 0 from the start.
-        for (ActionKind kind : ActionKind.values())
-            for (ActionStopReason reason : ActionStopReason.values()) endCounter(kind, ActionState.UNCERTAIN, reason);
+        for (ActionStopReason reason : ActionStopReason.values()) {
+            if (!reason.outcomeUnknown()) continue;
+            for (ActionKind kind : ActionKind.values()) endCounter(kind, ActionState.UNCERTAIN, reason);
+        }
         recordFailures("end");
         recordFailures("settle");
     }
@@ -350,10 +354,18 @@ public class ActionExecutor implements SmartLifecycle {
                     .addKeyValue("action.attempt", claim.attempts())
                     .addKeyValue("error.type", failure.getClass().getName())
                     .log("Action attempt failed");
+            var limit = ProviderReply.causeOf(failure, ProviderReply.ThrottleException.class);
             // An exception after the fence leaves the provider's state unknown: a kind that reads back looks again.
-            if (!fenced.get() && !claim.writeStarted()) result = new ActionResult.Retry(backoff(claim.attempts()));
+            if (!fenced.get() && !claim.writeStarted())
+                result = limit != null
+                        ? new ActionResult.Defer(untilEndOf(limit))
+                        : new ActionResult.Retry(backoff(claim.attempts()));
             else if (claim.kind().atMostOnce()) result = new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED);
-            else result = new ActionResult.Reread(backoff(claim.attempts()));
+            else {
+                Duration after = backoff(claim.attempts());
+                if (limit != null && untilEndOf(limit).compareTo(after) > 0) after = untilEndOf(limit);
+                result = new ActionResult.Reread(after);
+            }
         }
         if (evaluation != null) {
             String providerObjectId = result instanceof ActionResult.Done done ? done.providerObjectId() : null;
@@ -433,6 +445,12 @@ public class ActionExecutor implements SmartLifecycle {
                 .tag("state", state.name())
                 .tag("reason", reason.name())
                 .register(meters);
+    }
+
+    /** Rounded up, so that the next attempt does not meet the end of the same limit. A wrong header holds for a day. */
+    public static Duration untilEndOf(ProviderReply.ThrottleException limit) {
+        long seconds = Duration.between(Instant.now(), limit.until()).toSeconds() + 1;
+        return Duration.ofSeconds(Math.clamp(seconds, 1, Duration.ofDays(1).toSeconds()));
     }
 
     /** 30 s, then doubling per attempt, at most an hour. */

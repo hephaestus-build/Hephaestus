@@ -5,16 +5,14 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivityRecorder;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -22,6 +20,7 @@ import java.net.SocketException;
 import java.sql.SQLException;
 import java.sql.SQLTransientException;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
@@ -55,7 +54,8 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
         Arrays.fill(frames, new StackTraceElement("org.framework.Proxy", "invoke", "Proxy.java", 1));
         frames[40] =
                 new StackTraceElement(ProviderEventStore.class.getName(), "fenceStep", "ProviderEventStore.java", 193);
-        frames[41] = new StackTraceElement(DeliveryInbox.class.getName(), "claim", "DeliveryInbox.java", 42);
+        frames[41] =
+                new StackTraceElement(ProviderEventDispatch.class.getName(), "claim", "ProviderEventDispatch.java", 42);
         sql.setStackTrace(frames);
         if (transportCause) {
             var socket = new SocketException(CANARY);
@@ -64,24 +64,24 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
         }
         var failure = new DataAccessResourceFailureException(CANARY, sql);
         var store = mock(ProviderEventStore.class);
-        var failures = mock(IntegrationPoisonHandler.class);
-        var dispatcher = mock(IntegrationMessageDispatcher.class);
-        var handler = mock(IntegrationMessageHandler.class);
+        var failures = mock(ProviderEventErrorHandler.class);
+        var dispatcher = mock(ProviderEventHandlerResolver.class);
+        ProviderEventHandler<?> handler = mock();
         String subject = "github.private.repository.message";
         when(dispatcher.dispatch(subject)).thenReturn(Optional.of(handler));
-        doThrow(failure).when(handler).onMessage(any(ProviderEvent.class));
+        doThrow(failure).when(handler).handle(any(), any());
         var claimed = new ProviderEventStore.Claimed(
                 1234L, 41L, new ProviderEvent(subject, Map.of(), new byte[0], Instant.EPOCH), attempt, 0, 7, null);
         var consumer = new ProviderEventConsumer(
                 store,
                 dispatcher,
                 List.of(),
-                DeliveryInboxes.passthrough(),
+                PassThroughDispatch.create(),
                 failures,
                 EventTraceContexts.none(),
                 EventTraceContexts.messageMeters(),
                 mock(ConnectionActivityRecorder.class),
-                new ProviderEventNotifications(),
+                new ProviderEventNotifications(null),
                 ProviderEventConsumerPropertiesFixture.defaults(),
                 mock(ApplicationEventPublisher.class),
                 Clock.systemUTC());
@@ -104,10 +104,10 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
         assertThat(record.getThrowableProxy()).isNull();
         var fields = record.getKeyValuePairs().stream().collect(Collectors.toMap(pair -> pair.key, pair -> pair.value));
         assertThat(fields)
-                .containsEntry("event.name", "integration.message.failed")
+                .containsEntry("event.name", "integration.event.failed")
                 .containsEntry("integration.operation", "handle")
                 .containsEntry("integration.event.id", claimed.id())
-                .containsEntry("integration.scope.id", claimed.workspaceId());
+                .containsEntry("workspace.id", claimed.workspaceId());
         assertThat(fields.toString()).doesNotContain(CANARY, subject);
         if (sqlState.matches("[A-Z0-9]{5}")) {
             assertThat(fields).containsEntry("db.response.status_code", sqlState);
@@ -126,6 +126,44 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldGiveAnEventBackWithoutAFailureWhenItsWorkspaceWasPausedAfterTheClaim() {
+        var store = mock(ProviderEventStore.class);
+        var failures = mock(ProviderEventErrorHandler.class);
+        var dispatcher = mock(ProviderEventHandlerResolver.class);
+        ProviderEventHandler<?> handler = mock();
+        String subject = "github.private.repository.message";
+        when(dispatcher.dispatch(subject)).thenReturn(Optional.of(handler));
+        doThrow(new IllegalStateException("wrapped", new ProviderEventPausedException()))
+                .when(handler)
+                .handle(any(), any());
+        when(store.release(1234L, 7)).thenReturn(true);
+        var claimed = new ProviderEventStore.Claimed(
+                1234L, 41L, new ProviderEvent(subject, Map.of(), new byte[0], Instant.EPOCH), 1, 0, 7, null);
+        var consumer = new ProviderEventConsumer(
+                store,
+                dispatcher,
+                List.of(),
+                PassThroughDispatch.create(),
+                failures,
+                EventTraceContexts.none(),
+                EventTraceContexts.messageMeters(),
+                mock(ConnectionActivityRecorder.class),
+                new ProviderEventNotifications(null),
+                ProviderEventConsumerPropertiesFixture.defaults(),
+                mock(ApplicationEventPublisher.class),
+                Clock.systemUTC());
+        try (var logs = new LogCapture(ProviderEventConsumer.class)) {
+            consumer.handle(claimed);
+
+            assertThat(logs.messagesAtLeast(Level.WARN)).isEmpty();
+        } finally {
+            consumer.close();
+        }
+        verify(store).release(1234L, 7);
+        verifyNoInteractions(failures);
+    }
+
+    @Test
     void shouldIdentifyTheDeadLetterAndItsSqlStateWithoutDriverText() {
         var store = mock(ProviderEventStore.class);
         var claimed = new ProviderEventStore.Claimed(
@@ -136,14 +174,14 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
                 99,
                 7,
                 null);
-        when(store.dead(claimed.id(), claimed.leaseEpoch(), SQLException.class.getName()))
+        when(store.dead(claimed.id(), claimed.leaseEpoch(), SQLException.class.getName(), Duration.ZERO))
                 .thenReturn(true);
         var registry = new SimpleMeterRegistry();
-        try (var logs = new LogCapture(IntegrationPoisonHandler.class)) {
-            var handler = new IntegrationPoisonHandler(
+        try (var logs = new LogCapture(ProviderEventErrorHandler.class)) {
+            var handler = new ProviderEventErrorHandler(
                     ProviderEventConsumerPropertiesFixture.defaults(), registry, store, Clock.systemUTC());
             handler.handleFailure(claimed, new SQLException(CANARY, "23505"));
-            var records = logs.events("integration.message.captured");
+            var records = logs.events("integration.event.captured");
             assertThat(records).hasSize(1);
             assertThat(records.getFirst())
                     .containsEntry("integration.event.id", "2345")
@@ -160,39 +198,39 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
         var properties = ProviderEventConsumerPropertiesFixture.defaults();
         var store = mock(ProviderEventStore.class);
         String subject = "github.private.repository.message";
-        when(store.reapExpired(properties.poison().maxAttempts()))
+        when(store.reapExpired(properties.retry().maxAttempts()))
                 .thenReturn(List.of(
                         new ProviderEventStore.Reaped(1L, 41L, subject, 3, false),
                         new ProviderEventStore.Reaped(2L, 41L, subject, 10, true)));
         var registry = new SimpleMeterRegistry();
         var consumer = new ProviderEventConsumer(
                 store,
-                mock(IntegrationMessageDispatcher.class),
+                mock(ProviderEventHandlerResolver.class),
                 List.of(),
-                mock(DeliveryInbox.class),
-                new IntegrationPoisonHandler(properties, registry, store, Clock.systemUTC()),
+                mock(ProviderEventDispatch.class),
+                new ProviderEventErrorHandler(properties, registry, store, Clock.systemUTC()),
                 EventTraceContexts.none(),
                 EventTraceContexts.messageMeters(),
                 mock(ConnectionActivityRecorder.class),
-                new ProviderEventNotifications(),
+                new ProviderEventNotifications(null),
                 properties,
                 mock(ApplicationEventPublisher.class),
                 Clock.systemUTC());
-        try (var logs = new LogCapture(IntegrationPoisonHandler.class)) {
+        try (var logs = new LogCapture(ProviderEventErrorHandler.class)) {
             consumer.reap();
 
-            var records = logs.events("integration.message.captured");
+            var records = logs.events("integration.event.captured");
             assertThat(records).hasSize(1);
             assertThat(records.getFirst())
                     .containsEntry("integration.event.id", "2")
-                    .containsEntry("integration.scope.id", "41")
+                    .containsEntry("workspace.id", "41")
                     .containsEntry("integration.route", "github.message")
                     .containsEntry("integration.dead_reason", "lease-expired");
             assertThat(records.toString()).doesNotContain(subject);
         } finally {
             consumer.close();
         }
-        assertThat(registry.get(IntegrationCoreMetrics.INTEGRATION_CONSUMER_POISON)
+        assertThat(registry.get(InboxMetricNames.DEAD_LETTERS)
                         .tag("kind", "github")
                         .counter()
                         .count())
@@ -212,7 +250,7 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
         }
         var failure = new SQLException(CANARY);
         failure.setStackTrace(frames);
-        var trace = IntegrationPoisonHandler.diagnosticFrames(failure);
+        var trace = ProviderEventErrorHandler.diagnosticFrames(failure);
         assertThat(trace).hasSizeLessThanOrEqualTo(32).noneMatch(frame -> frame.contains(CANARY));
         if (size == 0) {
             assertThat(trace).isEmpty();
@@ -235,6 +273,6 @@ class ProviderEventConsumerLoggingTest extends BaseUnitTest {
     void shouldUseTheFirstValidSqlStateInTheCauseChain() {
         var driver = new SQLException(CANARY, "08006", new SocketException(CANARY));
         var pool = new SQLException(CANARY, CANARY, driver);
-        assertThat(IntegrationPoisonHandler.sqlState(pool)).isEqualTo("08006");
+        assertThat(ProviderEventErrorHandler.sqlState(pool)).isEqualTo("08006");
     }
 }

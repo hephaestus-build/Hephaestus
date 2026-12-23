@@ -3,9 +3,18 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.AccountLink;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.CredentialUse;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.SourceAccess;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import java.time.Instant;
-import java.util.Map;
-import java.util.Set;
+import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -15,7 +24,7 @@ class ConnectionConfigSourceTest {
     @Test
     void keepsTheRecordedUrlWhenComparingOrigins() {
         String recorded = "https://GIT.example.test:443/";
-        var config = new ConnectionConfig.GitHubPatConfig(null, recorded, Set.of());
+        var config = new GitHubPatConfig(recorded);
 
         assertThat(config.sourceNamespace(IntegrationKind.GITHUB).orElseThrow().serverUrl())
                 .isEqualTo(recorded);
@@ -23,27 +32,48 @@ class ConnectionConfigSourceTest {
     }
 
     @Test
-    void distinguishesATeamOnASharedOriginFromAMemberOnlyIntegration() {
-        var slack = new ConnectionConfig.SlackConfig("T1", null, null, Set.of());
-
-        assertThat(slack.sourceOrigin(IntegrationKind.SLACK)).contains("https://slack.com");
-        assertThat(new ConnectionConfig.FigmaConfig().sourceNamespace(IntegrationKind.FIGMA))
-                .isEmpty();
+    void shouldNameTheSharedOriginOfASlackTeam() {
+        assertThat(new SlackConfig("T1", null, null).sourceOrigin(IntegrationKind.SLACK))
+                .contains("https://slack.com");
     }
 
     @Test
     void shouldKeepTheScopeButNotTheTokenHistoryWhenGitLabReconnects() {
-        var stopped = new ConnectionConfig.GitLabProjectExclusions(Set.of(21L), Map.of());
         String origin = "https://gitlab.example.test";
-        var config = new ConnectionConfig.GitLabConfig(
-                        origin,
-                        42L,
-                        99L,
-                        Set.of("issues"),
-                        new ConnectionConfig.GitLabTokenMetadata(null, Instant.EPOCH))
-                .withProjectExclusions(stopped);
+        var config = new GitLabConfig(origin, 42L, new ConnectionConfig.TokenMetadata(null, Instant.EPOCH));
 
-        assertThat(config.reconnected())
-                .isEqualTo(new ConnectionConfig.GitLabConfig(origin, 42L, null, Set.of("issues"), null, stopped));
+        var expected = new GitLabConfig(origin, 42L, null);
+        assertThat(config.reconnected()).isEqualTo(expected);
+    }
+
+    @Test
+    void shouldAnswerForItsToolWhatSharedCodeAsks() {
+        var app = new GitHubAppConfig(7L, null);
+        var pat = new GitHubPatConfig(null);
+        var gitlab = new GitLabConfig(
+                "https://gitlab.example.test", 42L, new ConnectionConfig.TokenMetadata(null, Instant.EPOCH));
+        var slack = new SlackConfig("T1", "Team", null);
+        var outline = new OutlineConfig("https://outline.example.test", "team-id");
+
+        assertThat(app.credentialUse()).isEqualTo(CredentialUse.IDENTITY);
+        assertThat(slack.credentialUse()).isEqualTo(CredentialUse.ISSUED);
+        assertThat(List.of(pat, gitlab, outline))
+                .extracting(ConnectionConfig::credentialUse)
+                .containsOnly(CredentialUse.PASTED);
+
+        assertThat(app.sourceAccess()).contains(new SourceAccess(AuthMode.INSTALLATION_APP, "https://github.com", 7L));
+        assertThat(pat.sourceAccess()).contains(new SourceAccess(AuthMode.ACCESS_TOKEN, "https://github.com", null));
+        assertThat(gitlab.sourceAccess())
+                .contains(new SourceAccess(AuthMode.ACCESS_TOKEN, "https://gitlab.example.test", null));
+        assertThat(List.of(slack, outline))
+                .allMatch(config -> config.sourceAccess().isEmpty());
+
+        assertThat(slack.accountLink()).contains(new AccountLink("https://slack.com", "T1", "Team"));
+        assertThat(outline.accountLink()).contains(new AccountLink("https://outline.example.test", "team-id", null));
+        assertThat(List.of(app, pat, gitlab))
+                .allMatch(config -> config.accountLink().isEmpty());
+
+        assertThat(gitlab.withNewToken().tokenMetadata()).isNull();
+        assertThat(slack.withNewToken()).isSameAs(slack);
     }
 }

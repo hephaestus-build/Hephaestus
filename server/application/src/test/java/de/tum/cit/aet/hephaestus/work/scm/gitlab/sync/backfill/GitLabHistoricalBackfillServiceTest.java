@@ -8,6 +8,8 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.notNull;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -17,8 +19,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
-import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -29,6 +32,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.issue.GitLabIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncPass;
@@ -41,6 +45,7 @@ import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.Bac
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties.FilterProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncContextProvider.SyncContext;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -187,6 +192,22 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
         service.repairCompletedRepositories(SCOPE_ID, handle);
 
         verify(handle).reportWarnings();
+    }
+
+    @Test
+    void shouldWarnWhenTheTokenIsRenewedBeforeTheRepairReopensTheHistory() {
+        prepareAdminRepair(List.of(completedTarget(7L)));
+        when(pullRequests.countStoredByRepositoryId(42L)).thenReturn(10L);
+        when(mergeRequests.countMergeRequests(SCOPE_ID, REPO)).thenAnswer(call -> {
+            GitLabAdmissionTestFixtures.renew(projectAdmission, originalPermit);
+            return 100;
+        });
+
+        service.repairCompletedRepositories(SCOPE_ID, handle);
+
+        verify(handle).reportWarnings();
+        verify(syncTargetProvider, never())
+                .restartCompletedBackfill(anyLong(), anyLong(), anyInt(), anyLong(), anyBoolean());
     }
 
     @Test
@@ -382,39 +403,14 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldDiscardALostPermitWithoutStateOrCooldownAndContinueOtherTargets(boolean throwsAfterRemoval) {
-        var otherTarget = SyncTargetTestBuilder.syncTarget()
-                .id(8L)
-                .scopeId(SCOPE_ID)
-                .repositoryNameWithOwner("acme/other")
-                .lastIssuesSyncedAt(Instant.now())
-                .issueBackfillHighWaterMark(500)
-                .issueBackfillCheckpoint(125)
-                .issueSyncCursor("other-cursor")
-                .build();
-        var other = new Repository();
-        other.setId(43L);
-        other.setNameWithOwner("acme/other");
-        var otherPermit = GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, other, 8L);
-        var twoTargets = new SyncSession(
-                SCOPE_ID,
-                "acme",
-                "Acme",
-                "acme",
-                null,
-                null,
-                List.of(target(), otherTarget),
-                session().syncContext());
-        when(syncTargetProvider.getSyncSession(SCOPE_ID, IntegrationKind.GITLAB))
-                .thenReturn(Optional.of(twoTargets));
-        when(repositoryRepository.findByNameWithOwnerAndProviderId("acme/other", 20L))
-                .thenReturn(Optional.of(other));
+        var otherPermit = addAnotherProject();
         when(issueSyncService.backfillIssues(eq(SCOPE_ID), any(), any(), anyInt(), eq(originalPermit)))
                 .thenAnswer(invocation -> {
                     when(projectAdmission.hold(originalPermit)).thenReturn(false);
                     if (throwsAfterRemoval) throw new IllegalStateException("Monitor removed during read");
                     return new BackfillBatchResult(0, 0, 0, null, false, true);
                 });
-        when(issueSyncService.backfillIssues(eq(SCOPE_ID), eq(other), any(), anyInt(), eq(otherPermit)))
+        when(issueSyncService.backfillIssues(eq(SCOPE_ID), any(), any(), anyInt(), eq(otherPermit)))
                 .thenReturn(new BackfillBatchResult(25, 100, 124, "other-next", false, false));
 
         assertThat(service.runBackfillPass(SCOPE_ID, handle)).isEqualTo(1);
@@ -435,6 +431,128 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
         verify(issueSyncService, times(2)).backfillIssues(eq(SCOPE_ID), any(), any(), anyInt(), eq(originalPermit));
     }
 
+    /**
+     * The issue history is a listing during which the token was renewed, so its place is not recorded. An error of an
+     * earlier batch stays too.
+     */
+    @Test
+    void shouldRecordHowFarTheMergeRequestsCameWhenTheTokenIsRenewedDuringTheIssues() {
+        renewTheTokenDuringTheIssues();
+        when(mergeRequests.backfillMergeRequests(eq(SCOPE_ID), any(), any(), anyInt(), any()))
+                .thenReturn(new BackfillBatchResult(25, 200, 224, "merge-requests-2", false, false));
+
+        assertThat(service(mergeRequests).runBackfillPass(SCOPE_ID, handle)).isEqualTo(1);
+
+        verify(syncTargetProvider).updateSyncCursor(SYNC_TARGET_ID, SyncCursorKind.PULL_REQUEST, "merge-requests-2");
+        verify(syncTargetProvider, never()).updateSyncCursor(eq(SYNC_TARGET_ID), eq(SyncCursorKind.ISSUE), any());
+        verify(syncTargetProvider).updateIssueBackfillState(eq(SYNC_TARGET_ID), isNull(), isNull(), notNull());
+        verify(syncTargetProvider, never()).updateSyncError(eq(SYNC_TARGET_ID), any(), any());
+    }
+
+    @Test
+    void shouldRepairTheActivityWhenTheTokenIsRenewedDuringTheIssues() {
+        renewTheTokenDuringTheIssues();
+        when(syncTargetProvider.findSyncTargetById(SYNC_TARGET_ID))
+                .thenReturn(Optional.of(SyncTargetTestBuilder.syncTarget()
+                        .id(SYNC_TARGET_ID)
+                        .issueBackfillHighWaterMark(500)
+                        .issueBackfillCheckpoint(0)
+                        .pullRequestBackfillHighWaterMark(1000)
+                        .pullRequestBackfillCheckpoint(0)
+                        .build()));
+
+        service.runBackfillPass(SCOPE_ID, handle);
+
+        verify(ledger).reconcileRepository(SCOPE_ID, 42L);
+    }
+
+    /** The issue history came through before, and the next batch reads this page of merge requests again. */
+    @Test
+    void shouldNotRecordTheMergeRequestsWhenTheTokenIsRenewedDuringThem() {
+        when(issueSyncService.backfillIssues(eq(SCOPE_ID), any(), any(), anyInt(), any()))
+                .thenReturn(new BackfillBatchResult(25, 100, 124, "cursor-2", false, false));
+        when(mergeRequests.backfillMergeRequests(eq(SCOPE_ID), any(), any(), anyInt(), any()))
+                .thenAnswer(call -> {
+                    GitLabAdmissionTestFixtures.renew(projectAdmission, originalPermit);
+                    return new BackfillBatchResult(25, 200, 224, "merge-requests-2", false, false);
+                });
+
+        service(mergeRequests).runBackfillPass(SCOPE_ID, handle);
+
+        verify(syncTargetProvider).updateSyncCursor(SYNC_TARGET_ID, SyncCursorKind.ISSUE, "cursor-2");
+        verify(syncTargetProvider, never())
+                .updateSyncCursor(eq(SYNC_TARGET_ID), eq(SyncCursorKind.PULL_REQUEST), any());
+        verify(syncTargetProvider, never()).updateSyncError(eq(SYNC_TARGET_ID), any(), any());
+    }
+
+    /** An item of the first batch is owed, so the history goes on from a place that only this process knows. */
+    @Test
+    void shouldReadTheSamePageAgainWhenTheTokenIsRenewedWhileAnItemIsOwed() {
+        var cursors = new ArrayList<String>();
+        when(issueSyncService.backfillIssues(eq(SCOPE_ID), any(), any(), anyInt(), any()))
+                .thenAnswer(call -> {
+                    cursors.add(call.getArgument(2));
+                    if (cursors.size() == 1)
+                        return new BackfillBatchResult(24, 100, 124, "cursor-2", false, false, 1, "cursor-1");
+                    GitLabAdmissionTestFixtures.renew(projectAdmission, originalPermit);
+                    return new BackfillBatchResult(25, 75, 99, "cursor-3", false, false);
+                });
+
+        for (int pass = 0; pass < 3; pass++) service.runBackfillPass(SCOPE_ID, handle);
+
+        assertThat(cursors).containsExactly("cursor-1", "cursor-2", "cursor-2");
+    }
+
+    @Test
+    void shouldGoOnWithTheNextProjectWhenTheConnectionOfOneEnds() {
+        addAnotherProject();
+        when(issueSyncService.backfillIssues(eq(SCOPE_ID), any(), any(), anyInt(), any()))
+                .thenReturn(new BackfillBatchResult(25, 100, 124, "cursor-2", false, false));
+        when(projectAdmission.renewed(originalPermit)).thenThrow(new ConnectionEndedException(SCOPE_ID));
+
+        assertThat(service.runBackfillPass(SCOPE_ID, handle)).isEqualTo(1);
+
+        verify(syncTargetProvider).updateSyncCursor(8L, SyncCursorKind.ISSUE, "cursor-2");
+    }
+
+    private GitLabProjectAdmission.ProjectRead addAnotherProject() {
+        var otherTarget = SyncTargetTestBuilder.syncTarget()
+                .id(8L)
+                .scopeId(SCOPE_ID)
+                .repositoryNameWithOwner("acme/other")
+                .lastIssuesSyncedAt(Instant.now())
+                .issueBackfillHighWaterMark(500)
+                .issueBackfillCheckpoint(125)
+                .issueSyncCursor("other-cursor")
+                .build();
+        var other = new Repository();
+        other.setId(43L);
+        other.setNameWithOwner("acme/other");
+        var permit = GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, other, 8L);
+        var twoTargets = new SyncSession(
+                SCOPE_ID,
+                "acme",
+                "Acme",
+                "acme",
+                null,
+                null,
+                List.of(target(), otherTarget),
+                session().syncContext());
+        when(syncTargetProvider.getSyncSession(SCOPE_ID, IntegrationKind.GITLAB))
+                .thenReturn(Optional.of(twoTargets));
+        when(repositoryRepository.findByNameWithOwnerAndProviderId("acme/other", 20L))
+                .thenReturn(Optional.of(other));
+        return permit;
+    }
+
+    private void renewTheTokenDuringTheIssues() {
+        when(issueSyncService.backfillIssues(eq(SCOPE_ID), any(), any(), anyInt(), any()))
+                .thenAnswer(call -> {
+                    GitLabAdmissionTestFixtures.renew(projectAdmission, originalPermit);
+                    return new BackfillBatchResult(25, 100, 124, "cursor-2", false, false);
+                });
+    }
+
     private static SyncSession session() {
         return new SyncSession(
                 SCOPE_ID,
@@ -452,8 +570,7 @@ class GitLabHistoricalBackfillServiceTest extends BaseUnitTest {
         return SyncTargetTestBuilder.syncTarget()
                 .id(SYNC_TARGET_ID)
                 .scopeId(SCOPE_ID)
-                .personalAccessToken("glpat-token")
-                .authMode(AuthMode.PERSONAL_ACCESS_TOKEN)
+                .authMode(AuthMode.ACCESS_TOKEN)
                 .repositoryNameWithOwner(REPO)
                 .lastIssuesSyncedAt(Instant.now()) // initial sync done, so backfill is allowed
                 .issueBackfillHighWaterMark(500) // initialized

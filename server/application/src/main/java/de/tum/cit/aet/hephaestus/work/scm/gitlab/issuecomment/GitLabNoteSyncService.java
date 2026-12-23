@@ -7,14 +7,13 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -41,7 +40,7 @@ public class GitLabNoteSyncService {
     private final GitLabGraphQlClientProvider graphQlClientProvider;
     private final GitLabGraphQlResponseHandler responseHandler;
     private final GitLabIssueCommentProcessor issueCommentProcessor;
-    private final GitLabProperties gitLabProperties;
+    private final GitLabSyncProperties gitLabProperties;
     private final TransactionTemplate transactions;
     private final GitLabProjectAdmission admission;
     private final IssueRepository issues;
@@ -50,7 +49,7 @@ public class GitLabNoteSyncService {
             GitLabGraphQlClientProvider graphQlClientProvider,
             GitLabGraphQlResponseHandler responseHandler,
             GitLabIssueCommentProcessor issueCommentProcessor,
-            GitLabProperties gitLabProperties,
+            GitLabSyncProperties gitLabProperties,
             TransactionTemplate transactions,
             GitLabProjectAdmission admission,
             IssueRepository issues) {
@@ -112,13 +111,12 @@ public class GitLabNoteSyncService {
         int reportedTotalCount = -1;
 
         try {
+            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, gitLabProperties.graphqlTimeout());
             do {
                 if (page >= GitLabSyncConstants.MAX_PAGINATION_PAGES) {
                     log.warn("Note sync reached max pages: context={}", safeContext);
                     break;
                 }
-
-                graphQlClientProvider.acquirePermission();
 
                 try {
                     graphQlClientProvider.waitIfRateLimitLow(scopeId);
@@ -131,23 +129,14 @@ public class GitLabNoteSyncService {
                 int remaining = graphQlClientProvider.getRateLimitRemaining(scopeId);
                 int pageSize = GitLabSyncConstants.adaptPageSize(NOTE_SYNC_PAGE_SIZE, remaining);
 
-                HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
-
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                        client.documentName(documentName)
-                                .variable("fullPath", projectPath)
-                                .variable(iidVariableName, iidValue)
-                                .variable("first", pageSize)
-                                .variable("after", cursor),
-                        gitLabProperties.graphqlTimeout());
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(documentName)
+                        .variable("fullPath", projectPath)
+                        .variable(iidVariableName, iidValue)
+                        .variable("first", pageSize)
+                        .variable("after", cursor));
 
                 var handleResult = responseHandler.handle(response, "notes for " + safeContext, log);
-                if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
-                    continue;
-                }
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                    graphQlClientProvider.recordFailure(
-                            new GitLabSyncException("Invalid GraphQL response: context=" + safeContext));
                     break;
                 }
 
@@ -159,7 +148,6 @@ public class GitLabNoteSyncService {
                     log.warn("Skipped issue notes: reason=unverifiedParent, context={}", safeContext);
                     break;
                 }
-                graphQlClientProvider.recordSuccess();
 
                 if (page == 0) {
                     try {
@@ -227,7 +215,6 @@ public class GitLabNoteSyncService {
             // A local write conflict is not a provider failure; the parent sync aborts on it.
             throw conflict;
         } catch (Exception e) {
-            graphQlClientProvider.recordFailure(e);
             log.error(
                     "Note sync failed: context={}, error={}",
                     safeContext,

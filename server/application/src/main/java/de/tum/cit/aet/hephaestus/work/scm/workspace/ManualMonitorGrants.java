@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrants;
-import de.tum.cit.aet.hephaestus.connections.api.HeldConnection;
-import de.tum.cit.aet.hephaestus.connections.provider.RepositoryIdentityLookup;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
 import de.tum.cit.aet.hephaestus.platform.errors.DataIntegrityViolationConstraints;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryIdentity;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEvent;
@@ -25,14 +25,14 @@ import org.springframework.stereotype.Component;
 public class ManualMonitorGrants {
     private final RepositoryMonitorCommands monitorCommands;
     private final RepositoryMonitorSources monitorSources;
-    private final ConnectionGrants connections;
+    private final ConnectionLocks connections;
     private final ApplicationEventPublisher eventPublisher;
     private final Map<IntegrationKind, RepositoryIdentityLookup> repositoryIdentityLookups;
 
     ManualMonitorGrants(
             RepositoryMonitorCommands monitorCommands,
             RepositoryMonitorSources monitorSources,
-            ConnectionGrants connections,
+            ConnectionLocks connections,
             ApplicationEventPublisher eventPublisher,
             List<RepositoryIdentityLookup> repositoryIdentityLookupList) {
         this.monitorCommands = monitorCommands;
@@ -50,7 +50,7 @@ public class ManualMonitorGrants {
      * The repository at {@code nameWithOwner} as its provider reports it to this workspace's own credential. A mirror
      * another workspace stored on the same origin is shared data, never this workspace's authority to read it.
      */
-    public RepositoryIdentityLookup.RepositoryIdentity confirmWithOwnCredential(
+    public RepositoryIdentity confirmWithOwnCredential(
             IntegrationKind kind, Workspace workspace, String nameWithOwner) {
         RepositoryIdentityLookup lookup = repositoryIdentityLookups.get(kind);
         if (lookup == null) throw new RepositoryProviderNotConnectedException(workspace.getWorkspaceSlug());
@@ -63,11 +63,11 @@ public class ManualMonitorGrants {
      * Holds the workspace's active {@code kind} connection until the caller's transaction ends; refused unless it is
      * still the connection that answered the provider lookup.
      */
-    public HeldConnection lockAnsweringConnection(
+    public LockedConnection lockAnsweringConnection(
             long workspaceId, IntegrationKind kind, long answeringConnectionId, String slug) {
         return connections
                 .holdActive(workspaceId, kind)
-                .filter(held -> held.grant().connectionId() == answeringConnectionId)
+                .filter(held -> held.fencingToken().connectionId() == answeringConnectionId)
                 .orElseThrow(() -> new RepositoryProviderNotConnectedException(slug));
     }
 

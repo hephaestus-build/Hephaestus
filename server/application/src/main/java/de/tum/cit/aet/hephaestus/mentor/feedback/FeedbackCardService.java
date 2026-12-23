@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.command.CardCommandRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.command.CardCommandState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecision;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.CardCommandDTO;
+import de.tum.cit.aet.hephaestus.mentor.feedback.dto.CopyEditState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCardCopyState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCardDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCardDTO.CardProblemDTO;
@@ -311,6 +312,7 @@ public class FeedbackCardService {
     /** What the rules of a card read about the rows of the copies, read once for all of them. */
     private record Facts(
             Map<UUID, List<FeedbackCopy>> copiesById,
+            Map<UUID, List<FeedbackCopy>> editedById,
             Map<UUID, List<FeedbackDecision>> decisionsById,
             Set<UUID> withdrawn,
             Set<UUID> incorrectCopies,
@@ -320,6 +322,41 @@ public class FeedbackCardService {
 
         List<FeedbackCopy> copies(Feedback row) {
             return copiesById.getOrDefault(row.getId(), List.of());
+        }
+
+        /**
+         * The copies that the card shows on the work. After a withdrawal, a retracted copy whose restore the provider
+         * did not confirm is one of them, because its words can be back.
+         */
+        List<FeedbackCopy> onWork(Feedback row) {
+            boolean withdrawnNow = withdrawn.contains(row.getId());
+            return copies(row).stream()
+                    .filter(copy ->
+                            copy.getState() == FeedbackCopyState.POSTED || (withdrawnNow && copy.restoreUnconfirmed()))
+                    .toList();
+        }
+
+        /** The comments that this edit has not changed: they are on the work with the words of the copy that it edits. */
+        List<FeedbackCopy> unchanged(Feedback edit) {
+            var changed = copies(edit).stream()
+                    .filter(copy -> copy.getPostedAt() != null)
+                    .map(FeedbackCopy::getPosition)
+                    .collect(Collectors.toSet());
+            return editedById.getOrDefault(edit.getId(), List.of()).stream()
+                    .filter(copy ->
+                            copy.getState() == FeedbackCopyState.POSTED && !changed.contains(copy.getPosition()))
+                    .toList();
+        }
+
+        /**
+         * Whether the row is an edit that is not confirmed on each comment: its send runs or waits, or it ended and left
+         * the result of a write unknown. The comments are on the work either way.
+         */
+        boolean editing(Feedback row) {
+            return ((row.getState() == FeedbackState.READY && openSend(row).isPresent())
+                            || row.getState() == FeedbackState.UNCONFIRMED)
+                    && !withdrawn.contains(row.getId())
+                    && !unchanged(row).isEmpty();
         }
 
         /** Newest first. */
@@ -368,7 +405,7 @@ public class FeedbackCardService {
             return copies(row).stream()
                     .anyMatch(copy -> copy.getState() == FeedbackCopyState.RETRACTED
                             && !incorrectCopies.contains(copy.getId())
-                            && (copy.getLastError() == null || copy.getReadback() == FeedbackCopyReadback.TRANSIENT));
+                            && (copy.getLastError() == null || copy.correctionRetryable()));
         }
     }
 
@@ -377,7 +414,8 @@ public class FeedbackCardService {
      * page for a while.
      */
     private Facts facts(long workspaceId, long developerId, List<Feedback> rows) {
-        if (rows.isEmpty()) return new Facts(Map.of(), Map.of(), Set.of(), Set.of(), Map.of(), Map.of(), Set.of());
+        if (rows.isEmpty())
+            return new Facts(Map.of(), Map.of(), Map.of(), Set.of(), Set.of(), Map.of(), Map.of(), Set.of());
         var ids = rows.stream().map(Feedback::getId).distinct().toList();
         // The authorized page fixes the workspace, as for a card read: commands are rows of its owner.
         owners.ofWorkspaceJob(workspaceId);
@@ -398,12 +436,27 @@ public class FeedbackCardService {
                 .toList();
         return new Facts(
                 own,
+                edited(workspaceId, rows),
                 visibility.history(workspaceId, ids),
                 visibility.withdrawnAt(workspaceId, ids).keySet(),
                 walk.incorrectCopies(workspaceId, ids),
                 current,
                 newestCommands,
                 walk.outrun(workspaceId, developerId, unwritten));
+    }
+
+    /** For each of these rows that is an edit, the copies that it edits. */
+    private Map<UUID, List<FeedbackCopy>> edited(long workspaceId, List<Feedback> rows) {
+        var edits = rows.stream()
+                .filter(row -> row.getComposition().hasNonNull("editOf"))
+                .collect(Collectors.toMap(
+                        Feedback::getId,
+                        row -> UUID.fromString(
+                                row.getComposition().path("editOf").asString()),
+                        (first, _) -> first));
+        var copies = walk.ownCopies(workspaceId, Set.copyOf(edits.values()));
+        return edits.entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, edit -> copies.getOrDefault(edit.getValue(), List.of())));
     }
 
     /**
@@ -446,12 +499,11 @@ public class FeedbackCardService {
         long workspaceId = row.getWorkspaceId();
         return switch (state) {
             // After a withdrawal, only a retraction that may still succeed is offered again, main's retry rule (G22).
+            // An edit with an unknown write offers none: nothing could confirm the removal of that comment.
             case POSTED ->
-                !facts.withdrawn().contains(row.getId())
-                                || facts.copies(row).stream()
-                                        .anyMatch(copy -> copy.getState() == FeedbackCopyState.POSTED
-                                                && copy.getExternalRef() != null
-                                                && copy.getReadback() == FeedbackCopyReadback.TRANSIENT)
+                !facts.editing(row)
+                                && (!facts.withdrawn().contains(row.getId())
+                                        || facts.copies(row).stream().anyMatch(FeedbackCopy::removalRetryable))
                         ? List.of(CardCommandKind.WITHDRAW)
                         : List.of();
             // A newer review's copy of the same work and person takes the copy lane's next generation, so posting the
@@ -508,7 +560,7 @@ public class FeedbackCardService {
      */
     private Status status(Feedback row, long developerId, Facts facts) {
         var own = facts.copies(row);
-        boolean posted = own.stream().anyMatch(copy -> copy.getState() == FeedbackCopyState.POSTED);
+        boolean posted = !facts.onWork(row).isEmpty();
         // A copy still on the work reads as posted until it is retracted (G2).
         if (facts.withdrawn().contains(row.getId()) && !posted) {
             // The person's own withdrawal stays as the person saw it until the person decides again, also after an
@@ -518,6 +570,7 @@ public class FeedbackCardService {
                     .map(decision -> Status.timed(FeedbackCardCopyState.WITHDRAWN, decision.getDecidedAt()))
                     .orElseGet(() -> Status.of(FeedbackCardCopyState.NONE));
         }
+        if (facts.editing(row)) return Status.of(FeedbackCardCopyState.POSTED);
         Instant started = own.stream()
                 .map(FeedbackCopy::getWriteStartedAt)
                 .filter(Objects::nonNull)
@@ -602,7 +655,16 @@ public class FeedbackCardService {
                         status.state().name(),
                         item,
                         Objects.requireNonNull(status.at(), () -> "Unconfirmed " + row.getId() + " has no write."));
-            case POSTED -> posted(row, item, own, copyOnly);
+            case POSTED ->
+                facts.editing(row)
+                        ? posted(
+                                row,
+                                item,
+                                Stream.concat(facts.onWork(row).stream(), facts.unchanged(row).stream())
+                                        .toList(),
+                                facts.openSend(row).isPresent() ? CopyEditState.RUNNING : CopyEditState.PARTIAL,
+                                copyOnly)
+                        : posted(row, item, facts.onWork(row), edit(row, own, facts), copyOnly);
             case WITHDRAWN ->
                 new FeedbackCardDTO.Withdrawn(
                         item,
@@ -617,23 +679,56 @@ public class FeedbackCardService {
         };
     }
 
-    private FeedbackCardDTO.Posted posted(Feedback row, ItemRefDTO item, List<FeedbackCopy> own, boolean copyOnly) {
-        var refs = own.stream()
-                .filter(copy -> copy.getState() == FeedbackCopyState.POSTED && copy.getPostedAt() != null)
+    private FeedbackCardDTO.Posted posted(
+            Feedback row, ItemRefDTO item, List<FeedbackCopy> onWork, @Nullable CopyEditState edit, boolean copyOnly) {
+        var refs = onWork.stream()
+                .filter(copy -> copy.getPostedAt() != null)
                 .map(copy -> new OwnFeedbackCopyRefDTO(
                         copy.getId(),
                         copy.getKind(),
                         copy.getExternalUrl(),
                         Objects.requireNonNull(copy.getPostedAt())))
                 .toList();
-        // A partial post has no delivery time of its own; its earliest copy went on the work first. The caller passes a
-        // row with a posted copy.
+        // A partial post has no delivery time of its own; its earliest copy went on the work first. The caller passes
+        // one copy or more.
         Instant postedAt = Stream.concat(
                         Stream.ofNullable(row.getDeliveredAt()),
                         refs.stream().map(OwnFeedbackCopyRefDTO::postedAt).sorted())
                 .findFirst()
                 .orElseThrow(() -> new IllegalStateException("Posted feedback " + row.getId() + " has no time."));
-        return new FeedbackCardDTO.Posted(item, postedAt, refs, copyOnly ? List.of() : problems(row));
+        return new FeedbackCardDTO.Posted(item, postedAt, refs, edit, copyOnly ? List.of() : problems(row));
+    }
+
+    /**
+     * How far an edit of this posted copy is, or {@code null} when each comment shows the words of one feedback. An
+     * edit that ended with an unknown write is {@code PARTIAL}, also when no comment is confirmed. An edit of the same
+     * review replaces the row only when it is on each comment ({@link FeedbackCopyWalk#current}), so until
+     * then it is not the card's row. An edit by a later review is, and its withdrawal takes off only what it changed.
+     * A withdrawn copy is changed no further.
+     */
+    private @Nullable CopyEditState edit(Feedback row, List<FeedbackCopy> own, Facts facts) {
+        if (facts.withdrawn().contains(row.getId())) return null;
+        long workspaceId = row.getWorkspaceId();
+        var newest = feedback.findNewestEdits(workspaceId, List.of(row.getId())).stream()
+                .findFirst();
+        if (newest.isEmpty()) {
+            if (!row.getComposition().hasNonNull("editOf") || !partly(own)) return null;
+            return facts.openSend(row).isPresent() ? CopyEditState.RUNNING : CopyEditState.PARTIAL;
+        }
+        UUID id = newest.get().getId();
+        boolean runs = sends.current(workspaceId, id)
+                .filter(send -> send.getState() != FeedbackSendState.DONE)
+                .isPresent();
+        if (runs) return CopyEditState.RUNNING;
+        return newest.get().getState() == FeedbackState.UNCONFIRMED
+                        || partly(walk.ownCopies(workspaceId, List.of(id)).getOrDefault(id, List.of()))
+                ? CopyEditState.PARTIAL
+                : null;
+    }
+
+    private static boolean partly(List<FeedbackCopy> edited) {
+        return edited.stream().anyMatch(copy -> copy.getPostedAt() != null)
+                && edited.stream().anyMatch(copy -> copy.getPostedAt() == null);
     }
 
     /**

@@ -14,12 +14,15 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PendingAnswerRedactions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSource;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.integration.core.connection.OutlineOriginBackfillChange;
 import de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
@@ -55,7 +58,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 import liquibase.database.core.PostgresDatabase;
@@ -105,6 +107,9 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private OutlineDocumentRepository documents;
+
+    @Autowired
+    private OutlineSources outlineSources;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -333,11 +338,11 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
     void oldOutlineWritersCannotCreateAnUnselectableConnectionOrProvider() {
         var fixture = fixture(true);
         assertThatThrownBy(() -> jdbc.update("""
-                INSERT INTO connection (workspace_id,kind,state,instance_key,config,created_at,updated_at,version)
-                VALUES (?, 'OUTLINE','ACTIVE','late-team','{"type":"OUTLINE","serverUrl":"https://outline-instance.example.test/"}',now(),now(),0)
+                INSERT INTO connection (workspace_id,kind,state,credentials_associated_data,provider_team_id,server_url,config,created_at,updated_at,version)
+                VALUES (?, 'OUTLINE','ACTIVE','late-team','late-team','https://outline-instance.example.test/','{"mode":"OUTLINE"}',now(),now(),0)
                 """, fixture.first().document().getWorkspaceId()))
                 .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("ck_outline_connection_origin");
+                .hasMessageContaining("ck_connection_origin");
         assertThatThrownBy(() -> jdbc.update(
                         "INSERT INTO identity_provider(type,server_url,created_at) VALUES ('OUTLINE',?,now())",
                         "https://late-outline.example.test/"))
@@ -552,8 +557,8 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
     }
 
     private void tombstone(OutlineDocument document) {
-        var grant = outlineAccess.require(document.getWorkspaceId()).grant();
-        assertThat(retention.tombstone(grant, document.getDocumentId(), Instant.now(), null, null))
+        var grant = outlineAccess.require(document.getWorkspaceId());
+        assertThat(retention.tombstone(grant, document.getDocumentId(), Instant.now(), null, null, EventAttempt.none()))
                 .isTrue();
     }
 
@@ -613,6 +618,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
             case DOCUMENT ->
                 assertThat(documents.findByWorkspaceIdAndIdForProjection(
                                 example.document().getWorkspaceId(),
+                                source(example.document()),
                                 example.document().getId()))
                         .hasValueSatisfying(document ->
                                 assertThat(document.getBodyMarkdown()).isEqualTo(COPIED_WORDS));
@@ -623,11 +629,19 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    private OutlineSource source(OutlineDocument document) {
+        return outlineSources
+                .find(document.getWorkspaceId(), document.getConnectionId())
+                .filter(OutlineSource::active)
+                .orElseThrow();
+    }
+
     private void assertReadable(Example example) {
         var document = example.document();
-        assertThat(documents.findByWorkspaceIdAndIdForProjection(document.getWorkspaceId(), document.getId()))
+        assertThat(documents.findByWorkspaceIdAndIdForProjection(
+                        document.getWorkspaceId(), source(document), document.getId()))
                 .hasValueSatisfying(found -> assertThat(found.getBodyMarkdown()).isEqualTo(COPIED_WORDS));
-        assertThat(documents.searchByRelevance(document.getWorkspaceId(), "canary", 10))
+        assertThat(documents.searchByRelevance(document.getWorkspaceId(), source(document), "canary", 10))
                 .extracting(OutlineDocument::getId)
                 .contains(document.getId());
     }
@@ -690,7 +704,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         long otherProviderId = Objects.requireNonNull(otherProvider.getId());
         link.setProviderId(otherProviderId);
         link.setProviderUserKey(UUID.randomUUID().toString());
-        link.setTeamKey("team-control");
+        link.setProviderTeamId("team-control");
         identities.saveAndFlush(link);
         long colleagueId = Objects.requireNonNull(colleague.getId());
         String subject = UUID.randomUUID().toString();
@@ -737,7 +751,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         link.setAccount(reader);
         link.setProviderId(provider);
         link.setProviderUserKey(UUID.randomUUID().toString());
-        link.setTeamKey("team-control");
+        link.setProviderTeamId("team-control");
         identities.saveAndFlush(link);
         long accountId = Objects.requireNonNull(reader.getId());
         var membership = new Membership();
@@ -749,12 +763,9 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
 
     private Example example(
             Workspace workspace, String url, String team, String subject, long accountId, Copies copies) {
-        var connection = new Connection(
-                workspace,
-                IntegrationKind.OUTLINE,
-                team,
-                new ConnectionConfig.OutlineConfig(url, null, null, Set.of()));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        var connection = new Connection(workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig(url, team));
+
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection = connections.saveAndFlush(connection);
         var document = new OutlineDocument();
         document.setWorkspaceId(workspace.getId());
@@ -795,8 +806,8 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
             jdbc.update(
                     "UPDATE conversation_turn SET outline_context = jsonb_build_array(jsonb_build_object("
                             + "'origin', CAST(? AS text), 'team', CAST(? AS text))) WHERE id = ?",
-                    Objects.requireNonNull(connection.getOutlineOrigin()),
-                    Objects.requireNonNull(connection.getInstanceKey()),
+                    Objects.requireNonNull(connection.getOrigin()),
+                    Objects.requireNonNull(connection.getProviderAccountId()),
                     turn.getId());
         }
         var tool = ConversationLedgerFixtures.toolResult(
@@ -893,10 +904,14 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                         "OUTLINE",
                         "state",
                         "ACTIVE",
-                        "outline_origin",
+                        "origin",
                         "https://outline-copy.example.test",
+                        "server_url",
+                        "https://outline-copy.example.test",
+                        "provider_team_id",
+                        "outline-copy-team",
                         "config",
-                        "{\"type\":\"OUTLINE\",\"serverUrl\":\"https://outline-copy.example.test\",\"enabledStreams\":[]}"));
+                        "{\"mode\":\"OUTLINE\"}"));
         for (int n = 0; n < 3; n++) {
             var fields = new HashMap<String, Object>();
             fields.put("id", 995703L + n);
@@ -947,13 +962,14 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT body_markdown FROM outline_document WHERE id=995705", String.class))
                 .isEqualTo("Unrelated body canary");
         // The documents are the team's: Hephaestus still reads all three, now without the person.
-        assertThat(documents.findForProjection(995701L, Pageable.unpaged()))
+        var source = outlineSources.findActive(995701L).getFirst();
+        assertThat(documents.findForProjection(995701L, source, Pageable.unpaged()))
                 .extracting(OutlineDocument::getId)
                 .containsExactlyInAnyOrder(995703L, 995704L, 995705L);
-        assertThat(documents.findByWorkspaceIdAndIdForProjection(995701L, 995703L))
+        assertThat(documents.findByWorkspaceIdAndIdForProjection(995701L, source, 995703L))
                 .hasValueSatisfying(
                         document -> assertThat(document.getUpdatedBySubject()).isNull());
-        assertThat(documents.searchByRelevance(995701L, "body", 10))
+        assertThat(documents.searchByRelevance(995701L, source, "body", 10))
                 .extracting(OutlineDocument::getId)
                 .containsExactlyInAnyOrder(995703L, 995704L, 995705L);
     }

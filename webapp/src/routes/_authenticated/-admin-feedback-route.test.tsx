@@ -222,6 +222,7 @@ describe("instance product feedback destinations", () => {
 			dailyDraftLimit: 20,
 			paused: false,
 			newNoticeVersion: true,
+			acceptAnotherRepository: false,
 		});
 		// The saved answer reseeds the form: the box is clear again for the next notice.
 		await waitFor(() =>

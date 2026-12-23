@@ -1,9 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -11,15 +8,13 @@ import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
@@ -43,6 +38,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -60,7 +56,10 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
     private ProviderEventStore store;
 
     @Autowired
-    private DeliveryInbox inbox;
+    private ProviderEventHandlerResolver resolver;
+
+    @Autowired
+    private ProviderEventDispatch inbox;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -132,14 +131,20 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         Workspace first = workspaces.save(WorkspaceTestFixtures.activeWorkspace("busy-first-" + unique));
         Workspace other = workspaces.save(WorkspaceTestFixtures.activeWorkspace("busy-other-" + unique));
         String provider = kind.name().toLowerCase(Locale.ROOT);
-        String subject = provider + ".fixture." + unique + ".message";
+        String subject = switch (kind) {
+            case GITHUB -> "github.fixture." + unique + ".issues";
+            case GITLAB -> "gitlab.?connection." + unique + ".push";
+            case SLACK -> "slack.fixture." + unique + ".message";
+            case OUTLINE -> "outline." + unique + ".documents~update";
+            default -> throw new IllegalArgumentException("No inbox fixture for " + kind);
+        };
         String delivery = UUID.randomUUID().toString();
         byte[] payload = "{}".getBytes(StandardCharsets.UTF_8);
         String laterDelivery = delivery + "-later";
         store.store(List.of(
-                new ProviderEventStore.Arrival(first.getId(), provider, subject, delivery, Map.of(), payload),
-                new ProviderEventStore.Arrival(first.getId(), provider, subject, laterDelivery, Map.of(), payload),
-                new ProviderEventStore.Arrival(other.getId(), provider, subject, delivery, Map.of(), payload)));
+                new InboxArrivals.Arrival(first.getId(), kind, subject, delivery, false, Map.of(), payload),
+                new InboxArrivals.Arrival(first.getId(), kind, subject, laterDelivery, false, Map.of(), payload),
+                new InboxArrivals.Arrival(other.getId(), kind, subject, delivery, false, Map.of(), payload)));
         // Prioritize only this fixture's rows; unrelated queued events stay untouched.
         jdbc.update(
                 "UPDATE provider_event SET available_at='-infinity'::timestamptz WHERE delivery_key IN (?,?)",
@@ -147,25 +152,20 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                 laterDelivery);
         long laterId = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT id FROM provider_event WHERE delivery_key=?", Long.class, laterDelivery));
-        var claimed = store.claim(Duration.ofMinutes(2)).orElseThrow();
+        var claimed = StoredEventHandling.claim(store, resolver, Duration.ofMinutes(2))
+                .orElseThrow();
         assertThat(claimed.workspaceId()).isEqualTo(first.getId());
         String copy = "fixture/" + unique;
-        var handler = mock(IntegrationMessageHandler.class);
-        when(handler.key()).thenReturn(new EventTypeKey(kind, "message"));
-        doAnswer(invocation -> {
-                    Long workspaceId =
-                            IntegrationDispatchScope.current().orElseThrow().workspaceId();
-                    Workspace target = Objects.equals(workspaceId, first.getId()) ? first : other;
-                    if (realCapture) captureCopy(target, copy, unique.replace("-", "") + "a".repeat(8));
-                    else
-                        transactions.executeWithoutResult(status -> {
-                            if (namedStep && !DeliveryInbox.claim("persist")) return;
-                            monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(target, copy, 42));
-                        });
-                    return null;
-                })
-                .when(handler)
-                .onMessage(any(ProviderEvent.class));
+        var handler = StoredEventHandling.handler(new EventTypeKey(kind, "message"), attempt -> {
+            Long workspaceId = IntegrationDispatchScope.current().orElseThrow().workspaceId();
+            Workspace target = Objects.equals(workspaceId, first.getId()) ? first : other;
+            if (realCapture) captureCopy(attempt, target, copy, unique.replace("-", "") + "a".repeat(8));
+            else
+                transactions.executeWithoutResult(status -> {
+                    if (namedStep && !attempt.claim("persist")) return;
+                    monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(target, copy, 42));
+                });
+        });
         var registry = new SimpleMeterRegistry();
         try (var logs = new LogCapture(ProviderEventConsumer.class);
                 var captureLogs = new LogCapture(CommitDetailsPersister.class)) {
@@ -213,12 +213,12 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                         .isZero();
                 assertThat(logs.messagesAtLeast(Level.WARN)).isEmpty();
                 assertThat(captureLogs.messagesAtLeast(Level.WARN)).isEmpty();
-                assertThat(registry.get(IntegrationCoreMetrics.INTEGRATION_CONSUMER_RETRY)
+                assertThat(registry.get(InboxMetricNames.RETRY)
                                 .tag("kind", provider)
                                 .counter()
                                 .count())
                         .isEqualTo(1);
-                assertThat(registry.get(IntegrationCoreMetrics.INTEGRATION_MESSAGE_PROCESS_DURATION)
+                assertThat(registry.get(InboxMetricNames.EVENT_PROCESS_DURATION)
                                 .tags("kind", provider, "outcome", "retried")
                                 .timer()
                                 .count())
@@ -230,7 +230,8 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                         .isEqualTo("DONE");
                 assertThat(copies(first, copy)).isEqualTo(1);
                 assertThat(copies(other, copy)).isEqualTo(1);
-                var later = store.claim(Duration.ofMinutes(2)).orElseThrow();
+                var later = StoredEventHandling.claim(store, resolver, Duration.ofMinutes(2))
+                        .orElseThrow();
                 assertThat(later.id()).isEqualTo(laterId);
                 assertThat(store.complete(later.id(), later.leaseEpoch())).isTrue();
                 assertThat(logs.messagesAtLeast(Level.WARN)).isEmpty();
@@ -243,10 +244,146 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    private void captureCopy(Workspace target, String copy, String sha) {
+    @Test
+    void shouldWriteNothingInAStepWhenAPauseCommitsAfterTheClaimAndHandleTheEventAfterTheResume() throws Exception {
+        String unique = UUID.randomUUID().toString();
+        Workspace target = workspaces.save(WorkspaceTestFixtures.activeWorkspace("paused-step-" + unique));
+        String subject = "github.fixture." + unique + ".issues";
+        var pause = HeldTransaction.holdIn(transactions, jdbc, () -> {
+            var pausing = workspaces.findById(target.getId()).orElseThrow();
+            pausing.suspend();
+            workspaces.saveAndFlush(pausing);
+        });
+        // The claim does not wait for the pause and does not see it.
+        var claimed = claimedFirst(target, subject);
+        // An earlier attempt met a locked row.
+        jdbc.update(
+                "UPDATE provider_event SET lock_wait_started_at=now() - interval '16 minutes' WHERE id=?",
+                claimed.id());
+        pause.commitAfter(CompletableFuture.completedFuture(null));
+        var registry = new SimpleMeterRegistry();
+        var consumer = consumer(copyingHandler(target, unique), subject, registry);
+        try (var logs = new LogCapture(ProviderEventConsumer.class)) {
+            consumer.handle(claimed);
+
+            assertThat(copies(target, unique)).isZero();
+            assertThat(jdbc.queryForObject(
+                            "SELECT count(*) FROM provider_event_step WHERE event_id=?", Long.class, claimed.id()))
+                    .isZero();
+            assertThat(jdbc.queryForMap(
+                            "SELECT state, attempt, failures, lock_wait_started_at IS NOT NULL AS waited FROM provider_event WHERE id=?",
+                            claimed.id()))
+                    .containsEntry("state", "QUEUED")
+                    .containsEntry("attempt", 0)
+                    .containsEntry("failures", 0)
+                    .containsEntry("waited", false);
+            assertThat(logs.messagesAtLeast(Level.WARN)).isEmpty();
+
+            var paused = workspaces.findById(target.getId()).orElseThrow();
+            paused.resume();
+            workspaces.save(paused);
+            assertThat(consumer.claimAndHandle()).isTrue();
+            assertThat(copies(target, unique)).isEqualTo(1);
+        } finally {
+            consumer.close();
+            registry.close();
+        }
+    }
+
+    /** A handler that looks for the connection first finds none in a suspended workspace, and has nothing to write. */
+    @Test
+    void shouldHandleTheEventAfterTheResumeWhenItsHandlerEndedWithoutAWriteBecauseOfAPause() throws Exception {
+        String unique = UUID.randomUUID().toString();
+        Workspace target = workspaces.save(WorkspaceTestFixtures.activeWorkspace("paused-lookup-" + unique));
+        String subject = "github.fixture." + unique + ".issues";
+        var claimed = claimedFirst(target, subject);
+        target.suspend();
+        workspaces.save(target);
+        var handler = StoredEventHandling.handler(new EventTypeKey(IntegrationKind.GITHUB, "message"), attempt -> {
+            if (workspaces.findById(target.getId()).orElseThrow().getStatus() == Workspace.WorkspaceStatus.ACTIVE) {
+                copy(attempt, target, unique);
+            }
+        });
+        var registry = new SimpleMeterRegistry();
+        var consumer = consumer(handler, subject, registry);
+        try (var logs = new LogCapture(ProviderEventConsumer.class)) {
+            consumer.handle(claimed);
+
+            assertThat(jdbc.queryForMap("SELECT state, attempt, failures FROM provider_event WHERE id=?", claimed.id()))
+                    .containsEntry("state", "QUEUED")
+                    .containsEntry("attempt", 0)
+                    .containsEntry("failures", 0);
+            assertThat(logs.messagesAtLeast(Level.WARN)).isEmpty();
+
+            var paused = workspaces.findById(target.getId()).orElseThrow();
+            paused.resume();
+            workspaces.save(paused);
+            assertThat(consumer.claimAndHandle()).isTrue();
+            assertThat(copies(target, unique)).isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT state FROM provider_event WHERE id=?", String.class, claimed.id()))
+                    .isEqualTo("DONE");
+        } finally {
+            consumer.close();
+            registry.close();
+        }
+    }
+
+    @Test
+    void shouldRunAStepBesideAnUncommittedUpdateOfTheWorkspace() throws Exception {
+        String unique = UUID.randomUUID().toString();
+        Workspace target = workspaces.save(WorkspaceTestFixtures.activeWorkspace("synced-step-" + unique));
+        String subject = "github.fixture." + unique + ".issues";
+        var claimed = claimedFirst(target, subject);
+        var registry = new SimpleMeterRegistry();
+        var consumer = consumer(copyingHandler(target, unique), subject, registry);
+        try {
+            var sync = HeldTransaction.holdIn(
+                    transactions,
+                    jdbc,
+                    () -> jdbc.update("UPDATE workspace SET display_name='Synced' WHERE id=?", target.getId()));
+            sync.commitAfter(
+                    CompletableFuture.runAsync(() -> consumer.handle(claimed)),
+                    () -> assertThat(jdbc.queryForObject(
+                                    "SELECT state FROM provider_event WHERE id=?", String.class, claimed.id()))
+                            .isEqualTo("DONE"));
+            assertThat(copies(target, unique)).isEqualTo(1);
+        } finally {
+            consumer.close();
+            registry.close();
+        }
+    }
+
+    /** Stores an event before every other one of the test database and claims it. */
+    private ProviderEventStore.Claimed claimedFirst(Workspace workspace, String subject) {
+        long id = StoredEventHandling.stored(store, jdbc, workspace.getId(), subject);
+        jdbc.update("UPDATE provider_event SET available_at='-infinity'::timestamptz WHERE id=?", id);
+        var claimed = StoredEventHandling.claim(store, resolver, Duration.ofMinutes(2))
+                .orElseThrow();
+        assertThat(claimed.id()).isEqualTo(id);
+        return claimed;
+    }
+
+    private ProviderEventHandler<?> copyingHandler(Workspace target, String copy) {
+        return StoredEventHandling.handler(
+                new EventTypeKey(IntegrationKind.GITHUB, "message"), attempt -> copy(attempt, target, copy));
+    }
+
+    private void copy(EventAttempt attempt, Workspace target, String copy) {
+        transactions.executeWithoutResult(status -> {
+            if (attempt.claim("persist")) {
+                monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(target, copy, 42));
+            }
+        });
+    }
+
+    private void captureCopy(EventAttempt attempt, Workspace target, String copy, String sha) {
         var commits = mock(CommitRepository.class);
         when(commits.findByShaAndRepositoryId(sha, 42L)).thenReturn(Optional.of(TestEntities.commit(42L, sha)));
-        var persister = new CommitDetailsPersister(commits, transactions, mock(ApplicationEventPublisher.class));
+        var persister = new CommitDetailsPersister(
+                commits,
+                transactions,
+                SourceWritesFixture.over(new PassThroughTransactionTemplate()),
+                mock(ApplicationEventPublisher.class));
         var details = new CommitDetails(
                 sha,
                 "fixture",
@@ -270,8 +407,9 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                 value -> value,
                 email -> null,
                 (commit, captured, author, committer) ->
-                        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(target, copy, 42)));
-        persister.persist(details, TestEntities.repository(42L, "fixture/repo", "main"), origin);
+                        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(target, copy, 42)),
+                null);
+        persister.persist(details, TestEntities.repository(42L, "fixture/repo", "main"), origin, attempt);
     }
 
     @ParameterizedTest
@@ -280,22 +418,18 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
     void shouldRetryAnErasureFenceWithoutHandlerErrors(boolean namedStep) {
         String unique = UUID.randomUUID().toString();
         Workspace target = workspaces.save(WorkspaceTestFixtures.activeWorkspace("copy-busy-" + unique));
-        String subject = "github.fixture." + unique + ".message";
+        String subject = "github.fixture." + unique + ".issues";
         long id = StoredEventHandling.stored(store, jdbc, target.getId(), subject);
         jdbc.update("UPDATE provider_event SET available_at='-infinity'::timestamptz WHERE id=?", id);
-        var claimed = store.claim(Duration.ofMinutes(2)).orElseThrow();
+        var claimed = StoredEventHandling.claim(store, resolver, Duration.ofMinutes(2))
+                .orElseThrow();
         assertThat(claimed.id()).isEqualTo(id);
-        var handler = mock(IntegrationMessageHandler.class);
-        when(handler.key()).thenReturn(new EventTypeKey(IntegrationKind.GITHUB, "message"));
-        doAnswer(call -> {
-                    transactions.executeWithoutResult(status -> {
-                        if (namedStep) DeliveryInbox.claim("persist");
-                        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(target, unique, 42));
-                    });
-                    return null;
-                })
-                .when(handler)
-                .onMessage(any(ProviderEvent.class));
+        var handler = StoredEventHandling.handler(new EventTypeKey(IntegrationKind.GITHUB, "message"), attempt -> {
+            transactions.executeWithoutResult(status -> {
+                if (namedStep) attempt.claim("persist");
+                monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(target, unique, 42));
+            });
+        });
         var registry = new SimpleMeterRegistry();
         var consumer = consumer(handler, subject, registry);
         try (var logs = new LogCapture(ProviderEventConsumer.class)) {
@@ -322,23 +456,24 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
     void shouldRetryLockContentionWithoutAHandlerErrorAndWarnWhenItRecurs(boolean translated, boolean recurring) {
         String unique = UUID.randomUUID().toString();
         Workspace target = workspaces.save(WorkspaceTestFixtures.activeWorkspace("lock-timeout-" + unique));
-        String subject = "github.fixture." + unique + ".message";
+        String subject = "github.fixture." + unique + ".issues";
         long id = StoredEventHandling.stored(store, jdbc, target.getId(), subject);
         // The claim counts one more attempt.
-        int earlierAttempts = recurring ? properties.poison().maxAttempts() - 1 : 0;
+        int earlierAttempts = recurring ? properties.retry().maxAttempts() - 1 : 0;
         jdbc.update(
                 "UPDATE provider_event SET available_at='-infinity'::timestamptz, attempt=? WHERE id=?",
                 earlierAttempts,
                 id);
-        var claimed = store.claim(Duration.ofMinutes(2)).orElseThrow();
+        var claimed = StoredEventHandling.claim(store, resolver, Duration.ofMinutes(2))
+                .orElseThrow();
         assertThat(claimed.id()).isEqualTo(id);
-        var handler = mock(IntegrationMessageHandler.class);
-        when(handler.key()).thenReturn(new EventTypeKey(IntegrationKind.GITHUB, "message"));
         RuntimeException lockTimeout = translated
                 ? new CannotAcquireLockException("canceling statement due to lock timeout")
                 : new IllegalStateException(
                         "untranslated", new SQLException("canceling statement due to lock timeout", "55P03"));
-        doThrow(lockTimeout).when(handler).onMessage(any(ProviderEvent.class));
+        var handler = StoredEventHandling.handler(new EventTypeKey(IntegrationKind.GITHUB, "message"), attempt -> {
+            throw lockTimeout;
+        });
         var registry = new SimpleMeterRegistry();
         var consumer = consumer(handler, subject, registry);
         try (var logs = new LogCapture(ProviderEventConsumer.class)) {
@@ -367,19 +502,20 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
     }
 
     private ProviderEventConsumer consumer(
-            IntegrationMessageHandler handler, String subject, SimpleMeterRegistry registry) {
-        var dispatcher = mock(IntegrationMessageDispatcher.class);
-        when(dispatcher.dispatch(subject)).thenReturn(Optional.of(handler));
+            ProviderEventHandler<?> handler, String subject, SimpleMeterRegistry registry) {
+        var resolver = mock(ProviderEventHandlerResolver.class);
+        when(resolver.dispatch(subject)).thenReturn(Optional.of(handler));
+        when(resolver.claimableKeys()).thenAnswer(call -> this.resolver.claimableKeys());
         return new ProviderEventConsumer(
                 store,
-                dispatcher,
+                resolver,
                 List.of(),
                 inbox,
-                new IntegrationPoisonHandler(properties, registry, store, clock),
+                new ProviderEventErrorHandler(properties, registry, store, clock),
                 traceContext,
-                new IntegrationMessageMeters(registry, clock),
+                new ProviderEventMetrics(registry, clock),
                 mock(ConnectionActivityRecorder.class),
-                new ProviderEventNotifications(),
+                new ProviderEventNotifications(null),
                 properties,
                 mock(ApplicationEventPublisher.class),
                 clock);

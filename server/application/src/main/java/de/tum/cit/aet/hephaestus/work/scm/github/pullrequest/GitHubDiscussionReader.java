@@ -2,8 +2,11 @@ package de.tum.cit.aet.hephaestus.work.scm.github.pullrequest;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -26,10 +29,10 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionTemplate;
 
 @Component
 @ConditionalOnServerRole
@@ -42,7 +45,7 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
     private final GitHubPullRequestReviewCommentSyncService threads;
     private final PullRequestRepository pulls;
     private final IssueRepository issues;
-    private final TransactionTemplate transactions;
+    private final SourceWrites sourceWrites;
 
     @Override
     public IntegrationKind kind() {
@@ -56,18 +59,19 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
         var repository = GitHubRepositoryNameParser.parse(path).orElseThrow();
         // Neither webhook count includes a review with no inline comments.
         boolean pull = target.pullRequest();
-        var response = clients.forScope(workspaceId)
+        var grant = sourceWrites.find(workspaceId, IntegrationKind.GITHUB).orElse(null);
+        if (grant == null) return Outcome.NOT_ADMITTED;
+        var response = clients.forScope(workspaceId, properties.graphqlTimeout())
                 .documentName(pull ? "GetPullRequestDiscussion" : "GetIssueComments")
                 .variable("owner", repository.owner())
                 .variable("name", repository.name())
                 .variable("number", target.number())
                 .variable("first", 50)
                 .execute()
-                .block(properties.graphqlTimeout());
+                .block();
         if (response == null) return Outcome.PROVIDER_ERROR;
         if (!response.isValid() || !response.getErrors().isEmpty())
             return ScmGraphQlRead.rateLimited(response) ? Outcome.RATE_LIMITED : Outcome.PROVIDER_ERROR;
-        clients.trackRateLimit(workspaceId, response);
         String root = pull ? "repository.pullRequest" : "repository.issue";
         var conversation = response.field(root + ".comments");
         var coverage = page(conversation.getValue());
@@ -75,7 +79,7 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
         var messages = EmbeddedCommentsDTO.fromConnection(conversation.toEntity(GHIssueCommentConnection.class), path);
         if (messages.comments().size() != messages.totalCount()) return Outcome.COUNT_MISMATCH;
         if (!pull) {
-            return Objects.requireNonNull(transactions.execute(status -> {
+            return store(grant, () -> {
                 var issue =
                         issues.findDiscussionTarget(workspaceId, target.id()).orElse(null);
                 if (issue == null || !target.equals(Target.of(issue))) return Outcome.NOT_ADMITTED;
@@ -84,7 +88,7 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
                                 || issues.supplyCommentCount(workspaceId, target.id(), messages.totalCount()) == 1
                         ? Outcome.WHOLE
                         : Outcome.NOT_ADMITTED;
-            }));
+            });
         }
         var decisions = response.field(root + ".reviews");
         var discussion = response.field(root + ".reviewThreads");
@@ -105,7 +109,7 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
                 discussion.toEntity(GHPullRequestReviewThreadConnection.class), path);
         if (submitted.reviews().size() != submitted.totalCount()
                 || inline.threads().size() != inline.totalCount()) return Outcome.COUNT_MISMATCH;
-        return Objects.requireNonNull(transactions.execute(status -> {
+        return store(grant, () -> {
             var work = issues.findDiscussionTarget(workspaceId, target.id()).orElse(null);
             if (!(work instanceof PullRequest current) || !target.equals(Target.of(current)))
                 return Outcome.NOT_ADMITTED;
@@ -113,7 +117,15 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
             return pulls.recordCapturedDiscussionRead(workspaceId, target.id(), outcome == Outcome.WHOLE) == 1
                     ? outcome
                     : Outcome.NOT_ADMITTED;
-        }));
+        });
+    }
+
+    private Outcome store(SourceGrant grant, Supplier<Outcome> write) {
+        try {
+            return sourceWrites.write(grant, write);
+        } catch (ConnectionEndedException e) {
+            return Outcome.NOT_ADMITTED;
+        }
     }
 
     private Outcome storeDiscussion(

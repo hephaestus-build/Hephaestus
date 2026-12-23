@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -18,6 +19,7 @@ import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityQueryRepository;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityScope;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityWorkCursor;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -642,7 +644,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
                     githubProvider.getId(),
                     "erased-assignee"));
             jdbc.update(
-                    "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind)"
+                    "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
                             + " VALUES (?,?,?,'','ERASED')",
                     UUID.randomUUID(),
                     githubProvider.getId(),
@@ -875,7 +877,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         var provider = mock(GitHubGraphQlClientProvider.class);
         var client = mock(HttpGraphQlClient.class);
         var request = mock(RequestSpec.class);
-        when(provider.forScope(testWorkspace.getId())).thenReturn(client);
+        when(provider.forScope(eq(testWorkspace.getId()), any())).thenReturn(client);
         when(provider.getRateLimitRemaining(testWorkspace.getId())).thenReturn(5000);
         when(client.documentName("GetIssueComments")).thenReturn(request);
         when(request.variable(anyString(), any())).thenReturn(request);
@@ -889,7 +891,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
                 applicationContext.getBean(GitHubExceptionClassifier.class),
                 applicationContext.getBean(GitHubGraphQlSyncCoordinator.class),
                 repositoryRepository,
-                transactionTemplate);
+                SourceWritesFixture.over(transactionTemplate));
 
         Integer count = transactionTemplate.execute(
                 status -> service.syncRemainingComments(testWorkspace.getId(), detachedIssue, "embedded-page")

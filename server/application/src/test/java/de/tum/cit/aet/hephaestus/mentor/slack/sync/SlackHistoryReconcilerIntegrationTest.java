@@ -9,8 +9,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.slack.api.model.Message;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Grant;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
@@ -24,6 +27,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelConsentGate;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelErasure;
+import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentGate;
 import de.tum.cit.aet.hephaestus.mentor.slack.identity.SlackRosterIdentityResolver;
@@ -34,6 +38,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -44,8 +49,11 @@ import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** The deletion check against real rows: what a lost deletion leaves behind, and what it must keep. */
@@ -65,6 +73,9 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
     private static final String RETENTION_FLOOR = SlackTs.ofInstant(NOW.minus(Duration.ofDays(180)));
 
     @Autowired
+    private WorkspaceLocks workspaceLocks;
+
+    @Autowired
     private PlatformTransactionManager transactionManager;
 
     @Autowired
@@ -75,6 +86,12 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SlackMonitoredChannelRepository channels;
+
+    @Autowired
+    private GitProviderRegistry providers;
+
+    @Autowired
+    private PersonProcessingSuppression suppression;
 
     @Autowired
     private SlackParticipantConsentRepository participantConsents;
@@ -96,6 +113,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
     private SlackHistoryReconciler reconciler;
     private SlackMonitoredChannel channel;
     private long workspaceId;
+    private Grant connection;
     private long otherWorkspaceId;
 
     @BeforeEach
@@ -108,19 +126,22 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                 .save(WorkspaceTestFixtures.activeWorkspace("slack-reconcile-other"))
                 .getId();
         channel = active(workspaceId, TEAM);
+        connection = new Grant(workspaceId, 17L, TEAM, 1L);
         active(otherWorkspaceId, OTHER_TEAM);
-        SlackBindings resolver = mock(SlackBindings.class);
+        SlackStoredConnections resolver = mock(SlackStoredConnections.class);
         when(resolver.resolveWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
         var ingest = new SlackIngestService(
                 resolver,
+                workspaceLocks,
                 channels,
                 new SlackChannelConsentGate(channels),
-                new SlackParticipantConsentGate(participantConsents),
+                new SlackParticipantConsentGate(participantConsents, providers, suppression),
                 messages,
                 threads,
                 mock(SlackRosterIdentityResolver.class),
                 new SlackChannelErasure(
-                        mock(ProviderEventStore.class),
+                        new SlackChannelLocks(workspaceLocks, channels),
+                        mock(StoredEvents.class),
                         threads,
                         channels,
                         mock(SlackChannelConsentEventRepository.class),
@@ -134,9 +155,20 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                 new TransactionTemplate(transactionManager),
                 (kind, refs) -> {});
         var properties = new SlackSyncProperties("0 0 4 * * *", 10, 15, Duration.ZERO, true, 5, true, 10);
+        // The reconciler opens no transaction: each method of the store runs in its own, as it does for the bean.
+        var transactions = new TransactionInterceptor();
+        transactions.setTransactionManager(transactionManager);
+        transactions.setTransactionAttributeSource(new AnnotationTransactionAttributeSource());
+        var proxy = new ProxyFactory(ingest);
+        proxy.addAdvice(transactions);
         reconciler = new SlackHistoryReconciler(
-                messages, channels, slack, ingest, properties, Clock.fixed(NOW, ZoneOffset.UTC));
-        when(slack.fetchHistoryPage(eq(workspaceId), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
+                messages,
+                channels,
+                slack,
+                (SlackIngestService) proxy.getProxy(),
+                properties,
+                Clock.fixed(NOW, ZoneOffset.UTC));
+        when(slack.fetchHistoryPage(eq(connection), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
                 .thenAnswer(read -> new HistoryPage(
                         history.stream()
                                 .filter(m -> SlackTs.compare(m.getTs(), read.getArgument(2)) >= 0
@@ -181,7 +213,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
     }
 
     private void reconcile() {
-        reconciler.reconcileOlder(workspaceId, List.of(channel), RETENTION_FLOOR, () -> false);
+        reconciler.reconcileOlder(connection, List.of(channel), RETENTION_FLOOR, () -> false);
     }
 
     @Test
@@ -201,7 +233,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepEveryMessageWhenTheReadFails() {
-        when(slack.fetchHistoryPage(eq(workspaceId), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
+        when(slack.fetchHistoryPage(eq(connection), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
                 .thenThrow(new SlackSendException(workspaceId, CHANNEL, "ratelimited"));
 
         reconcile();
@@ -236,7 +268,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
 
         String oldest = SlackTs.ofInstant(NOW.minus(Duration.ofHours(1)));
         reconciler.removeAbsent(
-                workspaceId,
+                connection,
                 channel,
                 reconciler.stored(workspaceId, CHANNEL, oldest, SlackTs.ofInstant(NOW)),
                 Map.of(),

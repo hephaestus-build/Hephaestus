@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackWorkspaceContentEraser;
+import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.util.List;
 import java.util.Objects;
@@ -41,7 +41,7 @@ class MentorStorageIntegrationTest extends BaseIntegrationTest {
     private MentorWorkspaceCleanup cleanup;
 
     @Autowired
-    private SlackWorkspaceContentEraser slackContent;
+    private SlackDataEraser slackContent;
 
     @Test
     void shouldHideAnotherAccountsMentorRowsButNameTheirOwnerWhenAnotherOwnerOrNoOwnerIsBound() {

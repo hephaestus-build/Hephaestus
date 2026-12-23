@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797984600000-1" author="hephaestus">
+        <comment>A press of a button in Slack enters through the provider event inbox, which stores each delivery once. The signatures of the handled requests lived for 15 minutes and are not needed again.</comment>
+        <sql>SET LOCAL lock_timeout = '5s';</sql>
+        <dropTable tableName="slack_request_claim"/>
+        <rollback>
+            <createTable tableName="slack_request_claim">
+                <column name="signature" type="VARCHAR(80)">
+                    <constraints nullable="false" primaryKey="true" primaryKeyName="slack_request_claim_pkey"/>
+                </column>
+                <column name="claimed_at" type="TIMESTAMP WITH TIME ZONE">
+                    <constraints nullable="false"/>
+                </column>
+            </createTable>
+            <createIndex indexName="ix_slack_request_claim_claimed_at" tableName="slack_request_claim">
+                <column name="claimed_at"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

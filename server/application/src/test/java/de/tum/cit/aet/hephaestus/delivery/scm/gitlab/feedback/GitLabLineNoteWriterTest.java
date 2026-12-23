@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
@@ -17,9 +16,12 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressSuppressedException;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.PostedText;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
@@ -33,7 +35,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkPackage;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -52,7 +53,10 @@ import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.ClientResponseField;
 import org.springframework.graphql.client.GraphQlClient;
 import org.springframework.graphql.client.HttpGraphQlClient;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.reactive.function.client.ClientResponse;
 import reactor.core.publisher.Mono;
 
 class GitLabLineNoteWriterTest extends BaseUnitTest {
@@ -68,15 +72,13 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
     private GitLabGraphQlClientProvider gitLabProvider;
 
     @Mock
-    private GitLabTokenService tokenService;
-
-    @Mock
     private OutboundEgressGuard egressGuard;
 
     @Mock
     private GitLabDiffVersionReader diffVersions;
 
     private final ScriptedGitLabRest rest = new ScriptedGitLabRest();
+    private final GitLabCalls gitlab = GitLabCallsFixture.answeredBy(1L, SERVER, "glpat-test", rest);
     private GitLabLineNoteWriter channel;
     private HttpGraphQlClient client;
 
@@ -84,15 +86,13 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
     void setUp() {
         channel = new GitLabLineNoteWriter(
                 gitLabProvider,
-                new GitLabNotesApi(gitLabProvider, () -> rest.builder(), tokenService, egressGuard),
-                tokenService,
+                gitlab,
+                new GitLabNotesApi(egressGuard),
                 egressGuard,
                 ScmFeedbackFixtures.resolver(),
                 diffVersions,
                 ScmFeedbackFixtures.formatter());
         client = mock(HttpGraphQlClient.class);
-        lenient().when(tokenService.resolveServerUrl(1L)).thenReturn(SERVER);
-        lenient().when(tokenService.getAccessToken(1L)).thenReturn("glpat-test");
     }
 
     /** The token holds no draft notes on the merge request. */
@@ -101,8 +101,23 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldRefuseAnEditWhileGitLabLimitsTheChangeOfNotes() {
+        var reader = new GitLabFeedbackCopyReader(gitLabProvider, ScmFeedbackFixtures.resolver(), gitlab);
+        reader.checkEditLimit(target());
+        rest.answer(200, Map.of("id", 1));
+        rest.answer(200, restNote(5303062, "DiffNote", posted(item("fix", "result:a:0")), 1));
+        rest.answer(429, "{\"message\":\"429 Too Many Requests\"}");
+        channel.retract(target(), List.of(copy("gid://gitlab/DiffNote/5303062")));
+        assertThat(rest.calls().getLast().method()).isEqualTo(HttpMethod.PUT);
+
+        assertThatThrownBy(() -> reader.checkEditLimit(target())).isInstanceOf(ProviderReply.ThrottleException.class);
+
+        assertThat(rest.calls()).as("the check asks GitLab nothing").hasSize(3);
+    }
+
+    @Test
     void shouldVerifyEachCopyUsingItsOwnMarker() {
-        when(gitLabProvider.forScope(1L)).thenReturn(client);
+        when(gitLabProvider.forReads(any(), any())).thenReturn(client);
         var a = ScmFeedbackFixtures.workNote(
                 ScmFeedbackFixtures.anchor("src/Foo.java", 10, null),
                 "Quoted <!-- hephaestus-diff-note-ck=wrong -->",
@@ -127,7 +142,7 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
 
     @Test
     void shouldChooseTheAuthoredOriginalOverAHumanReplyCopyingItsMarker() {
-        when(gitLabProvider.forScope(1L)).thenReturn(client);
+        when(gitLabProvider.forReads(any(), any())).thenReturn(client);
         LineNote wanted = item("fix", "result:a:0");
         stubDiscussions(
                 List.of(discussion(
@@ -145,7 +160,7 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
 
     @Test
     void shouldReadACopyPostedWithAnEarlierFooterAsPosted() {
-        when(gitLabProvider.forScope(1L)).thenReturn(client);
+        when(gitLabProvider.forReads(any(), any())).thenReturn(client);
         LineNote expectedCopy = item("fix", "result:a:0");
         // As rc.1 posted it: no disclosure marker, and another footer.
         String earlierFooter = posted(expectedCopy)
@@ -165,7 +180,7 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
 
     @Test
     void shouldReadOnlyTheBotAuthoredCopyWithItsExpectedMarkerAndKey() {
-        when(gitLabProvider.forScope(1L)).thenReturn(client);
+        when(gitLabProvider.forReads(any(), any())).thenReturn(client);
         LineNote expectedCopy = item("fix", "result:a:0");
         stubDiscussions(
                 List.of(discussion(
@@ -184,7 +199,7 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
     // The address and credential are resolved before the copy is fenced, so failing to resolve them requests nothing.
     @Test
     void findPostedIsInconclusiveWhenADiscussionHasMoreNotesThanOneLookupReads() {
-        when(gitLabProvider.forScope(1L)).thenReturn(client);
+        when(gitLabProvider.forReads(any(), any())).thenReturn(client);
         Map<String, Object> crowded = discussion("gid://gitlab/Discussion/1", List.of());
         crowded.put("notes", Map.of("nodes", List.of(), "pageInfo", Map.of("hasNextPage", true)));
         stubDiscussions(List.of(crowded), BOT);
@@ -232,11 +247,10 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
                         "This feedback was withdrawn.\n"
                                 + item("fix", "result:a:0").writeMarker()));
         assertThat(guarded.get()).isEqualTo(2);
-        verify(gitLabProvider, times(3)).updateRateLimit(eq(1L), any());
     }
 
     @ParameterizedTest
-    @CsvSource({"1, original, EDITED", "2, original, UNSUPPORTED", "1, different, UNSUPPORTED"})
+    @CsvSource({"1, original, EDITED", "2, original, WRITTEN_BY_ANOTHER_ACCOUNT", "1, different, UNSUPPORTED"})
     void shouldEditOnlyTheRecordedBotNoteInItsDiscussion(long author, String key, CopyUpdateKind expected) {
         var original = item("Old words", "original");
         var replacement = item("Corrected words", "revision");
@@ -336,15 +350,17 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
         other.put("id", 5303061);
         Map<String, Object> system = restNote(5303062, "DiffNote", original, 1);
         system.put("system", true);
+        Map<String, Object> anonymous = restNote(5303062, "DiffNote", original, 1);
+        anonymous.remove("author");
         Map<String, Object> bodiless = restNote(5303062, "DiffNote", original, 1);
         bodiless.remove("body");
         List<Map<String, Object>> answers = List.of(
-                restNote(5303062, "DiffNote", original, 2),
                 restNote(5303062, "DiffNote", "Looks good to me", 1),
                 restNote(5303062, null, original, 1),
                 restNote(5303062, "DiscussionNote", original, 1),
                 other,
                 system,
+                anonymous,
                 bodiless);
         for (var answer : answers) {
             rest.answer(200, Map.of("id", 1));
@@ -505,18 +521,21 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRequestNothingMoreOnceTheRateLimitIsCritical() {
+    void shouldRequestNothingMoreOnceGitLabLimitsTheToken() {
         String original = posted(item("fix", "result:a:0"));
-        when(gitLabProvider.isRateLimitCritical(1L)).thenReturn(false, true);
         rest.answer(200, Map.of("id", 1));
         rest.answer(200, restNote(5303062, "DiffNote", original, 1));
-        rest.answer(429, "{\"message\":\"429 Too Many Requests\"}");
+        rest.answer(call -> Mono.just(ClientResponse.create(HttpStatus.TOO_MANY_REQUESTS)
+                .header("RateLimit-Limit", "600")
+                .header("RateLimit-Remaining", "0")
+                .header(HttpHeaders.RETRY_AFTER, "60")
+                .build()));
 
         assertThat(channel.retract(
                         target(),
                         List.of(copy("gid://gitlab/DiffNote/5303062"), copy("gid://gitlab/DiffNote/5303063"))))
                 .extracting(CopyUpdateReceipt::kind)
-                .containsExactly(CopyUpdateKind.TRANSIENT, CopyUpdateKind.TRANSIENT);
+                .containsExactly(CopyUpdateKind.LIMITED, CopyUpdateKind.LIMITED);
         assertThat(rest.calls())
                 .extracting(ScriptedGitLabRest.Call::method, ScriptedGitLabRest.Call::path)
                 .containsExactly(
@@ -670,7 +689,7 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
     }
 
     private static final FeedbackTarget TARGET = ScmFeedbackFixtures.target(
-            new IntegrationRef(IntegrationKind.GITLAB, 1L, null), "group/project!42", REVIEWED);
+            new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1L, null, 1L), "group/project!42", REVIEWED);
 
     private static FeedbackTarget target() {
         return TARGET;

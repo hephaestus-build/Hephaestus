@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
@@ -75,7 +76,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
                 graphQlClientProvider,
                 graphQlSyncCoordinator,
                 exceptionClassifier,
-                new TransactionTemplate(mock(PlatformTransactionManager.class)),
+                SourceWritesFixture.over(new TransactionTemplate(mock(PlatformTransactionManager.class))),
                 new ErasedCommitActors(commitRepository, fence));
     }
 
@@ -125,7 +126,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             GraphQlClient.RequestSpec requestSpec = mock(GraphQlClient.RequestSpec.class);
             when(client.document(anyString())).thenReturn(requestSpec);
             when(requestSpec.execute()).thenReturn(Mono.just(response));
-            when(graphQlClientProvider.forScope(1L)).thenReturn(client);
+            when(graphQlClientProvider.forScope(eq(1L), any())).thenReturn(client);
 
             service.enrichCommitMetadata(1L, "owner/repo", 1L);
 
@@ -625,7 +626,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             GraphQlClient.RequestSpec requestSpec = mock(GraphQlClient.RequestSpec.class);
             when(client.document(anyString())).thenReturn(requestSpec);
             when(requestSpec.execute()).thenReturn(Mono.just(response));
-            when(graphQlClientProvider.forScope(1L)).thenReturn(client);
+            when(graphQlClientProvider.forScope(eq(1L), any())).thenReturn(client);
             return response;
         }
 
@@ -770,7 +771,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             when(client.document(anyString())).thenReturn(requestSpec);
             when(requestSpec.execute()).thenReturn(Mono.just(graphQlResponse));
 
-            when(graphQlClientProvider.forScope(scopeId)).thenReturn(client);
+            when(graphQlClientProvider.forScope(eq(scopeId), any())).thenReturn(client);
 
             int result = service.enrichCommitMetadata(repoId, "owner/repo", scopeId);
 
@@ -861,7 +862,7 @@ class CommitMetadataEnrichmentServiceTest extends BaseUnitTest {
             when(client.document(anyString())).thenReturn(requestSpec);
             when(requestSpec.execute()).thenReturn(Mono.just(graphQlResponse));
 
-            when(graphQlClientProvider.forScope(scopeId)).thenReturn(client);
+            when(graphQlClientProvider.forScope(eq(scopeId), any())).thenReturn(client);
 
             int result = service.enrichCommitMetadata(repoId, "owner/repo", scopeId);
 

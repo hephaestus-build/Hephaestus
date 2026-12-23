@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -48,6 +49,9 @@ class GitHubClosingIssueClientTest extends BaseUnitTest {
     @Mock
     private ClientResponseField field;
 
+    @Mock
+    private ClientResponseField nextPageFlag;
+
     @Test
     void shouldReadEveryPageBeforeReplacingTheEmbeddedReferences() {
         GHPullRequest pullRequest = pullRequest();
@@ -55,6 +59,9 @@ class GitHubClosingIssueClientTest extends BaseUnitTest {
         second.getPageInfo().setEndCursor("second");
         stubPage(second);
         when(field.toEntity(GHIssueConnection.class)).thenReturn(second, page(151, 151, false));
+        when(response.field("node.closingIssuesReferences.pageInfo.hasNextPage"))
+                .thenReturn(nextPageFlag);
+        when(nextPageFlag.getValue()).thenReturn(true, false);
 
         closingIssues().completeReferences(42L, pullRequest);
 
@@ -121,7 +128,7 @@ class GitHubClosingIssueClientTest extends BaseUnitTest {
     }
 
     private void stubTransport() {
-        when(clients.forScope(42L)).thenReturn(graphQl);
+        when(clients.forScope(eq(42L), any())).thenReturn(graphQl);
         when(graphQl.documentName("GetPullRequestClosingIssues")).thenReturn(request);
         when(request.variable(anyString(), any())).thenReturn(request);
         when(properties.extendedGraphqlTimeout()).thenReturn(Duration.ofSeconds(1));

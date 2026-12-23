@@ -9,7 +9,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
+import de.tum.cit.aet.hephaestus.connections.inbox.InboxMetricNames;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -27,13 +27,7 @@ class WebhookPayloadSizeFilterTest extends BaseUnitTest {
 
     private static final long MAX = 1024;
 
-    private final WebhookProperties properties = new WebhookProperties(
-            null,
-            null,
-            null,
-            new WebhookProperties.TokenRotation(7, 90),
-            new WebhookProperties.Http(MAX),
-            new WebhookProperties.Routing(null, null));
+    private final WebhookProperties properties = new WebhookProperties(MAX);
 
     private final MeterRegistry meters = new SimpleMeterRegistry();
     private final WebhookPayloadSizeFilter filter = new WebhookPayloadSizeFilter(
@@ -44,13 +38,7 @@ class WebhookPayloadSizeFilterTest extends BaseUnitTest {
     /** A body above the size that is not counted, inside a limit that admits it. */
     private static final int LARGE = (int) WebhookInFlightBudget.SMALL_BODY_BYTES + 1024;
 
-    private final WebhookProperties roomy = new WebhookProperties(
-            null,
-            null,
-            null,
-            new WebhookProperties.TokenRotation(7, 90),
-            new WebhookProperties.Http(10L * LARGE),
-            new WebhookProperties.Routing(null, null));
+    private final WebhookProperties roomy = new WebhookProperties(10L * LARGE);
 
     private static MockHttpServletRequest delivery(int bytes) {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/webhooks/github");
@@ -93,7 +81,7 @@ class WebhookPayloadSizeFilterTest extends BaseUnitTest {
 
         assertThat(refused.getStatus()).isEqualTo(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
         assertThat(refused.getHeader("Retry-After")).isEqualTo("30");
-        assertThat(meters.get(IntegrationCoreMetrics.WEBHOOK_REJECTED)
+        assertThat(meters.get(InboxMetricNames.WEBHOOK_REJECTED)
                         .tag("reason", "busy")
                         .counter()
                         .count())
@@ -179,7 +167,7 @@ class WebhookPayloadSizeFilterTest extends BaseUnitTest {
             expired.doFilter(delivery(bytes), refused, (request, ignored) -> readBody(request));
             assertThat(refused.getStatus()).as(bytes + " bytes").isEqualTo(HttpServletResponse.SC_REQUEST_TIMEOUT);
         }
-        assertThat(meters.get(IntegrationCoreMetrics.WEBHOOK_REJECTED)
+        assertThat(meters.get(InboxMetricNames.WEBHOOK_REJECTED)
                         .tag("reason", "too-slow")
                         .counter()
                         .count())

@@ -8,14 +8,17 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.addresses.PublicWorkspaceHostProperties;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceListItemDTO;
+import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceProvidersDTO.AvailableWorkspaceProviderDTO;
 import de.tum.cit.aet.hephaestus.workspaces.instance.PublicActivityPolicy;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceConnectionSummaries;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAvailability;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -40,7 +43,7 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
     @Mock
     private PublicActivityPolicy publicActivityPolicy;
 
-    private WorkspaceQueryService newService() {
+    private WorkspaceQueryService newService(WorkspaceProviderAvailability... providers) {
         return new WorkspaceQueryService(
                 workspaceRepository,
                 workspaceMembershipRepository,
@@ -51,7 +54,21 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
                 publicActivityPolicy,
                 new WorkspaceProperties(false, null, false, null, WorkspaceProperties.CreationPolicy.ADMIN_ONLY),
                 "http://localhost:4200",
-                List.of());
+                List.of(providers));
+    }
+
+    private static WorkspaceProviderAvailability provider(IntegrationKind kind, @Nullable String setupUrl) {
+        return new WorkspaceProviderAvailability() {
+            @Override
+            public IntegrationKind kind() {
+                return kind;
+            }
+
+            @Override
+            public Optional<String> hintUrl() {
+                return Optional.ofNullable(setupUrl);
+            }
+        };
     }
 
     @AfterEach
@@ -105,6 +122,23 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
         var local = new ModelLinkHosts(
                 connectionSummaries, "https://app.example.org", new PublicWorkspaceHostProperties(false, ""));
         assertThat(local.withInstanceHosts(Set.of())).containsExactly("app.example.org");
+    }
+
+    @Test
+    void shouldListEachProviderThatIsAvailableAndLeaveOutTheOthers() {
+        var service = newService(
+                provider(IntegrationKind.GITLAB, "https://gitlab.example.org"),
+                provider(IntegrationKind.GITHUB, "https://github.com/apps/hephaestus/installations/new"));
+
+        assertThat(service.getAvailableProviders().available())
+                .containsExactly(
+                        new AvailableWorkspaceProviderDTO(
+                                IntegrationKind.GITHUB, "https://github.com/apps/hephaestus/installations/new"),
+                        new AvailableWorkspaceProviderDTO(IntegrationKind.GITLAB, "https://gitlab.example.org"));
+        assertThat(newService(provider(IntegrationKind.GITHUB, null), provider(IntegrationKind.GITLAB, " "))
+                        .getAvailableProviders()
+                        .available())
+                .isEmpty();
     }
 
     @Test

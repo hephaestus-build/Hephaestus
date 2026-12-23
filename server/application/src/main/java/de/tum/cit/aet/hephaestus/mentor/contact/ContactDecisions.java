@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.contact;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Agreed;
 import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Agreement;
 import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Attention;
@@ -19,6 +18,7 @@ import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Route;
 import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Routing;
 import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy.Unprompted;
 import de.tum.cit.aet.hephaestus.mentor.contact.MentorNoticeRepository.Notices;
+import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import java.time.ZoneId;

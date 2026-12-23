@@ -8,8 +8,9 @@ import {
 	adminGetInstanceSettingsQueryKey,
 	getPublicActivityPolicyQueryKey,
 } from "@/api/@tanstack/react-query.gen";
-import type { RestoreHoldRaised } from "@/api/types.gen";
+import type { PublicAddress, RestoreHoldRaised } from "@/api/types.gen";
 import { setPublicUsagePublished } from "@/areas/operations/hooks/use-public-usage-published";
+import type { Wire } from "@/lib/dates";
 import { problemType } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 import { server } from "@/mocks/server";
@@ -61,6 +62,7 @@ testReadRetry({
 	heading: "Public activity pages",
 	loaded: { role: "switch", name: "Allow public activity pages" },
 	refusalTitle: "You do not have access to the public activity setting",
+	retrySubject: "public activity setting",
 	prepare: () => {
 		servePolicy({ status: 403 });
 	},
@@ -459,7 +461,7 @@ describe("instance settings route", () => {
 			await screen.findByText("You do not have access to the public activity setting");
 			expect(screen.queryByRole("switch", { name: "Allow public activity pages" })).toBeNull();
 			expect(screen.queryByText("Off. No workspace can publish a page.")).toBeNull();
-			expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+			expect(screen.queryByRole("button", { name: "Retry (public activity setting)" })).toBeNull();
 
 			accepted.resolve();
 			await waitFor(() => expect(queryClient.isMutating()).toBe(0));
@@ -474,7 +476,7 @@ describe("instance settings route", () => {
 
 			const readsBeforeRetry = policy.count;
 			policy.answer = { status: 200, body: { allowed: true } };
-			await user.click(screen.getByRole("button", { name: "Retry" }));
+			await user.click(screen.getByRole("button", { name: "Retry (public activity setting)" }));
 			const fresh = await screen.findByRole("switch", { name: "Allow public activity pages" });
 			expect(fresh.getAttribute("aria-checked")).toBe("true");
 			screen.getByText("On. Workspaces can publish their page.");
@@ -663,7 +665,7 @@ describe("instance settings route", () => {
 		screen.getByText("On. Workspaces can publish their page.");
 
 		policy.answer = { status: 200, body: { allowed: false } };
-		await user.click(screen.getByRole("button", { name: "Retry" }));
+		await user.click(screen.getByRole("button", { name: "Retry (public activity setting)" }));
 		await screen.findByText("Off. No workspace can publish a page.");
 		expect(screen.queryByText("This setting may be out of date")).toBeNull();
 		expect(policy.count).toBe(3);
@@ -685,7 +687,9 @@ describe("instance settings route", () => {
 
 			await screen.findByText(title, undefined, ROUTE_RENDER_WAIT);
 			expect(screen.queryByRole("switch", { name: "Allow public activity pages" })).toBeNull();
-			expect(screen.queryByRole("button", { name: "Retry" }) !== null).toBe(retry);
+			expect(
+				screen.queryByRole("button", { name: "Retry (public activity setting)" }) !== null,
+			).toBe(retry);
 		},
 	);
 });
@@ -753,7 +757,7 @@ describe("silent mode settings read", () => {
 		expect(read.count).toBe(2);
 		await screen.findByText("You do not have access to instance settings");
 		expectSettingsWithdrawn();
-		expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "Retry (instance settings)" })).toBeNull();
 		screen.getByRole("button", { name: "Send test email" });
 		await screen.findByRole("switch", { name: "Allow public activity pages" });
 
@@ -765,7 +769,7 @@ describe("silent mode settings read", () => {
 		expect(screen.queryByText("We could not verify the current instance settings")).toBeNull();
 
 		read.answer = { status: 200, body: off(2, 7) };
-		await user.click(screen.getByRole("button", { name: "Retry" }));
+		await user.click(screen.getByRole("button", { name: "Retry (instance settings)" }));
 		await screen.findByRole("button", { name: "Turn on silent mode…" });
 		screen.getByText(/last changed by account #7/u);
 		expect(screen.queryByText("Silent mode is on: workspace delivery is blocked")).toBeNull();
@@ -870,7 +874,7 @@ describe("silent mode settings read", () => {
 		expect(read.count).toBe(2);
 		await screen.findByText("We could not verify the current instance settings");
 		// The open modal dialog sets aria-hidden on the page behind it, which includes its Retry.
-		screen.getByRole("button", { name: "Retry", hidden: true });
+		screen.getByRole("button", { name: "Retry (instance settings)", hidden: true });
 		screen.getByText(/last changed by account #7/u);
 		expect(reason.value).toBe("outage");
 
@@ -1113,5 +1117,147 @@ describe("sends held after a restore", () => {
 		await screen.findByRole("dialog", { name: "Confirm access" });
 		expect(bodies).toStrictEqual([{ heldSince: HELD_SINCE }]);
 		expect(screen.queryByText("Checks stopped")).toBeNull();
+	});
+});
+
+/** Answers each read with the state that the last change left. */
+function serveAddress(initial: Wire<PublicAddress>) {
+	const served = { address: initial, reads: 0 };
+	server.use(
+		http.get("*/admin/settings/public-address", () => {
+			served.reads += 1;
+			return HttpResponse.json(served.address);
+		}),
+	);
+	return served;
+}
+
+async function answerDialog(open: string, title: string, confirm: string) {
+	const user = userEvent.setup();
+	await user.click(await screen.findByRole("button", { name: open }, ROUTE_RENDER_WAIT));
+	const dialog = await screen.findByRole("alertdialog", { name: title });
+	await user.click(within(dialog).getByRole("button", { name: confirm }));
+}
+
+const confirmTheMove = async () =>
+	answerDialog("This server moved here…", "Did this server move here?", "Confirm the move");
+
+describe("public address of this server", () => {
+	const moved: Wire<PublicAddress> = {
+		configuredAddress: "https://hephaestus.example.org",
+		storedAddress: "https://old.example.org",
+		state: "ADDRESS_CHANGED",
+		etag: '"7"',
+	};
+	const allowed: Wire<PublicAddress> = {
+		...moved,
+		storedAddress: "https://hephaestus.example.org",
+		confirmedAt: "2026-12-22T10:00:00Z",
+		state: "ALLOWED",
+		etag: '"8"',
+	};
+
+	it("names each Retry by what it loads when two reads fail", async () => {
+		const user = userEvent.setup();
+		const policy = servePolicy({ status: 503 });
+		server.use(
+			http.get(
+				"*/admin/settings/public-address",
+				() => HttpResponse.json({ status: 503, title: "Service Unavailable" }, { status: 503 }),
+				{ once: true },
+			),
+			http.get("*/admin/settings/public-address", () => HttpResponse.json(moved)),
+		);
+		renderRouteAt("/admin/settings");
+
+		await screen.findByRole(
+			"button",
+			{ name: "Retry (public activity setting)" },
+			ROUTE_RENDER_WAIT,
+		);
+		await user.click(await screen.findByRole("button", { name: "Retry (public address)" }));
+
+		await screen.findByRole("button", { name: "This server moved here…" });
+		screen.getByRole("button", { name: "Retry (public activity setting)" });
+		expect(policy.count).toBe(1);
+	});
+
+	it("confirms the address it read with the revision it read, and shows the answer", async () => {
+		const served = serveAddress(moved);
+		const writes: { ifMatch: string | null; body: unknown }[] = [];
+		server.use(
+			http.put("*/admin/settings/public-address", async ({ request }) => {
+				writes.push({ ifMatch: request.headers.get("If-Match"), body: await request.json() });
+				served.address = allowed;
+				return HttpResponse.json(allowed);
+			}),
+		);
+		renderRouteAt("/admin/settings");
+
+		await confirmTheMove();
+
+		await screen.findByText("Changes are allowed");
+		await screen.findByRole("button", { name: "Hold changes again…" });
+		expect(writes).toStrictEqual([
+			{ ifMatch: '"7"', body: { address: "https://hephaestus.example.org" } },
+		]);
+	});
+
+	it.each([409, 412])("reads the address again after the answer %i", async (status) => {
+		const served = serveAddress(moved);
+		server.use(
+			http.put("*/admin/settings/public-address", () => {
+				served.address = { ...moved, state: "HELD", etag: '"8"' };
+				return HttpResponse.json({ status, title: "Changed" }, { status });
+			}),
+		);
+		renderRouteAt("/admin/settings");
+
+		await confirmTheMove();
+
+		await screen.findByText("The instance settings changed");
+		await screen.findByText("Changes are held");
+		expect(served.reads).toBe(2);
+	});
+
+	it("holds changes again", async () => {
+		const served = serveAddress(allowed);
+		let holds = 0;
+		server.use(
+			http.post("*/admin/settings/public-address/hold", () => {
+				holds += 1;
+				served.address = { ...allowed, state: "HELD", etag: '"9"' };
+				return HttpResponse.json(served.address);
+			}),
+		);
+		renderRouteAt("/admin/settings");
+
+		await answerDialog("Hold changes again…", "Hold changes again?", "Hold changes");
+
+		await screen.findByText("New hold started");
+		await screen.findByRole("button", { name: "Allow changes again…" });
+		expect(holds).toBe(1);
+	});
+
+	it("asks for a fresh sign-in, and says when the change cannot be recorded", async () => {
+		serveAddress(moved);
+		const answers = [
+			{ status: 503, title: "Service Unavailable" },
+			{ status: 403, type: problemType("step-up-required"), maxAgeSeconds: 300 },
+		];
+		server.use(
+			http.put("*/admin/settings/public-address", () => {
+				const answer = answers.shift();
+				return HttpResponse.json(answer, { status: answer?.status });
+			}),
+		);
+		renderRouteAt("/admin/settings");
+
+		await confirmTheMove();
+		await screen.findByText("Nothing was confirmed");
+
+		await confirmTheMove();
+		await screen.findByRole("dialog", { name: "Confirm access" });
+		expect(screen.queryByText("Changes are allowed")).toBeNull();
 	});
 });

@@ -3,7 +3,13 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Duration;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.springframework.context.SmartLifecycle;
@@ -39,7 +45,7 @@ public class ProviderEventClaimers implements SmartLifecycle {
             ProviderEventNotifications notifications,
             ProviderEventConsumerProperties properties) {
         this.consumer = consumer;
-        this.count = properties.claimers();
+        this.count = properties.concurrency();
         notifications.subscribe(this::wake);
     }
 
@@ -86,6 +92,61 @@ public class ProviderEventClaimers implements SmartLifecycle {
     private void wake() {
         synchronized (idle) {
             idle.notifyAll();
+        }
+    }
+
+    /** One pool per server. PostgreSQL counts workspace leases across all pools. */
+    static final class Slots {
+        private final int count;
+        private final ProviderEventHandlerResolver resolver;
+        private ProviderEventStore.Scan scan = new ProviderEventStore.Scan();
+        private final Map<String, Integer> running = new HashMap<>();
+        private final Map<String, Set<String>> served = new HashMap<>();
+        private Optional<String> previous = Optional.empty();
+
+        Slots(int count, ProviderEventHandlerResolver resolver) {
+            this.resolver = resolver;
+            this.count = count;
+        }
+
+        synchronized Optional<ProviderEventStore.Assignment> claim(ProviderEventStore store, Duration lease) {
+            if (count == 0) return Optional.empty();
+            String fullProvider = running.entrySet().stream()
+                    .filter(entry -> entry.getValue() >= count - 1)
+                    .map(Map.Entry::getKey)
+                    .findFirst()
+                    .orElse("");
+            Optional<ProviderEventStore.Assignment> assignment;
+            try {
+                assignment = store.claim(
+                        lease,
+                        resolver.claimableKeys(),
+                        new ProviderEventStore.Turn(Math.max(1, count / 4), fullProvider, previous, served),
+                        scan);
+                scan.nextClaim();
+            } catch (RuntimeException failure) {
+                // A failed commit also rolls back every key resolved in this batch.
+                scan = new ProviderEventStore.Scan();
+                throw failure;
+            }
+            assignment.ifPresent(next -> {
+                running.merge(next.provider(), 1, Integer::sum);
+                if (count == 1) previous = Optional.of(next.provider());
+                // A new round includes every provider considered for this slot. A reserved slot cannot
+                // restart the excluded provider's round. A single slot considers one provider at a time.
+                if (next.newRound()) {
+                    if (count > 1) served.keySet().removeIf(provider -> !provider.equals(fullProvider));
+                    served.remove(next.provider());
+                }
+                served.computeIfAbsent(next.provider(), provider -> new HashSet<>())
+                        .add(next.provider() + ":"
+                                + Objects.requireNonNullElse(next.event().workspaceId(), 0L));
+            });
+            return assignment;
+        }
+
+        synchronized void finished(ProviderEventStore.Assignment assignment) {
+            running.computeIfPresent(assignment.provider(), (provider, n) -> n == 1 ? null : n - 1);
         }
     }
 

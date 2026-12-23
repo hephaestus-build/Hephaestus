@@ -3,11 +3,11 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckFacts;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
@@ -208,8 +208,11 @@ public class FeedbackGate {
                         .allMatch(result -> Objects.equals(result.getDeveloperId(), feedback.getDeveloperId()))
                 && support.stream().map(Result::getId).distinct().count() == expectedResults
                 && reads.deliverable(support);
-        boolean current = support.stream()
-                .allMatch(result -> reads.current(result) && sourceStates.get(result.getId()) == Currentness.CURRENT);
+        // A changed practice makes a result as stale as a changed source.
+        var states = support.stream()
+                .map(result -> reads.current(result) ? sourceStates.get(result.getId()) : Currentness.STALE)
+                .toList();
+        boolean current = states.stream().allMatch(state -> state == Currentness.CURRENT);
         boolean modelAllowed = policy.isPresent() && policy.get().getAiChoice() != AiChoice.NO_AI;
         // Comments on your work stops only the copy on the work. The practice page and the conversation reach the
         // developer alone, so they arrive whatever the toggle says.
@@ -262,11 +265,11 @@ public class FeedbackGate {
         // Work that cannot be read cannot prove its sources either: say why, never that it changed or lacks evidence.
         else if (unreadableWork != null) refusal = unreadableWork;
         else if (!current)
-            refusal = support.stream()
-                            .anyMatch(result ->
-                                    !reads.current(result) || sourceStates.get(result.getId()) == Currentness.STALE)
+            refusal = states.contains(Currentness.STALE)
                     ? FeedbackStopReason.REVIEWED_VERSION_CHANGED
-                    : FeedbackStopReason.UNCORROBORATED;
+                    : support.stream().anyMatch(result -> reads.refusedForNow(result.getItemId()))
+                            ? FeedbackStopReason.ITEM_NOT_VISIBLE
+                            : FeedbackStopReason.UNCORROBORATED;
         else if (workState != null) refusal = workState;
         else if (!authorized) refusal = FeedbackStopReason.EVIDENCE_NOT_PERMITTED;
         else if (policy.get().getDeliveryStatus() == PracticeDeliveryStatus.PAUSED)
@@ -310,14 +313,7 @@ public class FeedbackGate {
         var rows = basis.findItems(workspaceId, List.of(itemId));
         if (rows.size() != 1 || rows.getFirst().getRemovedAt() != null)
             return new CurrentWork.Unavailable(FeedbackStopReason.ITEM_GONE);
-        var row = rows.getFirst();
-        var ref = new ItemRef(
-                workspaceId,
-                row.getId(),
-                new ItemKind(row.getKind()),
-                row.getSourceId(),
-                row.getParentId(),
-                row.getPath());
+        var ref = ref(workspaceId, rows.getFirst());
         var matching = sources.stream().filter(source -> source.supports(ref)).toList();
         if (matching.size() != 1) return new CurrentWork.Unavailable(FeedbackStopReason.ITEM_NOT_VISIBLE);
         try {
@@ -333,6 +329,24 @@ public class FeedbackGate {
                 default -> throw unavailable;
             };
         }
+    }
+
+    /** Whether the tool refuses this server's access to the work for now. That is no missing evidence. */
+    private boolean refusedForNow(long workspaceId, long itemId) {
+        return basis.findItems(workspaceId, List.of(itemId)).stream()
+                .map(row -> ref(workspaceId, row))
+                .anyMatch(
+                        ref -> sources.stream().anyMatch(source -> source.supports(ref) && source.refusedForNow(ref)));
+    }
+
+    private static ItemRef ref(long workspaceId, FeedbackBasisRepository.ItemRow row) {
+        return new ItemRef(
+                workspaceId,
+                row.getId(),
+                new ItemKind(row.getKind()),
+                row.getSourceId(),
+                row.getParentId(),
+                row.getPath());
     }
 
     private sealed interface CurrentWork {
@@ -412,6 +426,7 @@ public class FeedbackGate {
         private final Map<Long, Optional<PracticeVersion>> versionsById = new HashMap<>();
         private final Map<Long, Optional<Practice>> practicesById = new HashMap<>();
         private final Map<Long, CurrentWork> works = new HashMap<>();
+        private final Map<Long, Boolean> refusals = new HashMap<>();
         private final Map<Long, FeedbackPlaces> placesByPractice = new HashMap<>();
         // Filled by prefetch for a batch; a single evaluation asks the evidence check for its own support.
         private @Nullable Set<UUID> deliverable;
@@ -462,6 +477,10 @@ public class FeedbackGate {
 
         CurrentWork work(long itemId) {
             return works.computeIfAbsent(itemId, key -> currentWork(workspaceId, key));
+        }
+
+        boolean refusedForNow(long itemId) {
+            return refusals.computeIfAbsent(itemId, key -> FeedbackGate.this.refusedForNow(workspaceId, key));
         }
 
         boolean current(Result result) {

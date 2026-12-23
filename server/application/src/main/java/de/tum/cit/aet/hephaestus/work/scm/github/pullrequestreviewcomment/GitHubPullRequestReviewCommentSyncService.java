@@ -3,19 +3,18 @@ package de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewcomment;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlErrorUtils.isNotFoundError;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.DEFAULT_PAGE_SIZE;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.JITTER_FACTOR;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.LARGE_PAGE_SIZE;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.MAX_PAGINATION_PAGES;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_INITIAL_BACKOFF;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_BACKOFF;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_RETRIES;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.adaptPageSize;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
-import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
@@ -56,9 +55,6 @@ import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.FieldAccessException;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionTemplate;
-import reactor.core.publisher.Mono;
-import reactor.util.retry.Retry;
 
 /**
  * Service for synchronizing GitHub pull request review comments via GraphQL API.
@@ -94,7 +90,7 @@ public class GitHubPullRequestReviewCommentSyncService {
     private final GitHubUserProcessor userProcessor;
     private final GitHubSyncProperties syncProperties;
     private final GitHubExceptionClassifier exceptionClassifier;
-    private final TransactionTemplate transactionTemplate;
+    private final SourceWrites sourceWrites;
     private final GitHubGraphQlSyncCoordinator graphQlSyncHelper;
     private static final int MAX_RETRY_ATTEMPTS = 3;
 
@@ -106,7 +102,7 @@ public class GitHubPullRequestReviewCommentSyncService {
             GitHubSyncProperties syncProperties,
             GitHubExceptionClassifier exceptionClassifier,
             GitHubGraphQlSyncCoordinator graphQlSyncHelper,
-            TransactionTemplate transactionTemplate) {
+            SourceWrites sourceWrites) {
         this.threadRepository = threadRepository;
         this.graphQlClientProvider = graphQlClientProvider;
         this.commentProcessor = commentProcessor;
@@ -114,7 +110,7 @@ public class GitHubPullRequestReviewCommentSyncService {
         this.syncProperties = syncProperties;
         this.exceptionClassifier = exceptionClassifier;
         this.graphQlSyncHelper = graphQlSyncHelper;
-        this.transactionTemplate = transactionTemplate;
+        this.sourceWrites = sourceWrites;
     }
 
     /**
@@ -135,11 +131,7 @@ public class GitHubPullRequestReviewCommentSyncService {
             return SyncResult.Status.COMPLETED;
         }
         return fetchAllRemainingThreadComments(
-                threadDto.nodeId(),
-                commentsConnection,
-                commentsPageInfo.getEndCursor(),
-                graphQlClientProvider.forScope(scopeId),
-                scopeId);
+                threadDto.nodeId(), commentsConnection, commentsPageInfo.getEndCursor(), scopeId);
     }
 
     /**
@@ -233,18 +225,18 @@ public class GitHubPullRequestReviewCommentSyncService {
      * @param threadNodeId       the node ID of the thread (for pagination queries)
      * @param commentsConnection the existing comments connection to update
      * @param startCursor        the cursor to start fetching from
-     * @param client             the GraphQL client to use for fetching
      * @return how the read of the thread's comments ended
      */
     private SyncResult.Status fetchAllRemainingThreadComments(
             String threadNodeId,
             GHPullRequestReviewCommentConnection commentsConnection,
             String startCursor,
-            HttpGraphQlClient client,
             Long scopeId) {
         if (commentsConnection == null || commentsConnection.getNodes() == null) {
             return SyncResult.Status.COMPLETED;
         }
+
+        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, syncProperties.graphqlTimeout());
 
         // Create a mutable list to collect all comments
         List<GHPullRequestReviewComment> allComments = new ArrayList<>(commentsConnection.getNodes());
@@ -277,30 +269,14 @@ public class GitHubPullRequestReviewCommentSyncService {
             }
 
             try {
-                final String currentCursor = cursor;
-                final int currentPage = fetchedPages;
 
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                        Mono.defer(() -> client.documentName(GET_THREAD_COMMENTS_DOCUMENT)
-                                        .variable("threadId", threadNodeId)
-                                        .variable(
-                                                "first",
-                                                adaptPageSize(
-                                                        LARGE_PAGE_SIZE,
-                                                        graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                                        .variable("after", currentCursor)
-                                        .execute())
-                                .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                                        .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                                        .jitter(JITTER_FACTOR)
-                                        .filter(ScmTransportErrors::isTransportError)
-                                        .doBeforeRetry(signal -> log.warn(
-                                                "Retrying thread comments fetch after transport error: threadId={}, page={}, attempt={}, error={}",
-                                                threadNodeId,
-                                                currentPage,
-                                                signal.totalRetries() + 1,
-                                                signal.failure().getClass().getSimpleName()))),
-                        syncProperties.graphqlTimeout());
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(
+                                GET_THREAD_COMMENTS_DOCUMENT)
+                        .variable("threadId", threadNodeId)
+                        .variable(
+                                "first",
+                                adaptPageSize(LARGE_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                        .variable("after", cursor));
 
                 if (response == null || !response.isValid()) {
                     ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(response);
@@ -324,9 +300,6 @@ public class GitHubPullRequestReviewCommentSyncService {
                             response != null ? response.getErrors() : "null");
                     break;
                 }
-
-                // Track rate limit from response
-                graphQlClientProvider.trackRateLimit(scopeId, response);
 
                 // Check if we should pause due to rate limiting
                 if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
@@ -482,11 +455,9 @@ public class GitHubPullRequestReviewCommentSyncService {
      * thread holds all of them.
      *
      * @param graphQlThread the GraphQL review thread, whose comments connection receives the remaining comments
-     * @param client        the GraphQL client to use for nested pagination
      * @return how the read of the thread's comments ended
      */
-    private SyncResult.Status completeGraphQlThread(
-            GHPullRequestReviewThread graphQlThread, HttpGraphQlClient client, Long scopeId) {
+    private SyncResult.Status completeGraphQlThread(GHPullRequestReviewThread graphQlThread, Long scopeId) {
         GHPullRequestReviewCommentConnection commentsConnection = graphQlThread.getComments();
         if (commentsConnection == null || commentsConnection.getNodes() == null) {
             return SyncResult.Status.COMPLETED;
@@ -496,7 +467,7 @@ public class GitHubPullRequestReviewCommentSyncService {
             return SyncResult.Status.COMPLETED;
         }
         return fetchAllRemainingThreadComments(
-                graphQlThread.getId(), commentsConnection, commentsPageInfo.getEndCursor(), client, scopeId);
+                graphQlThread.getId(), commentsConnection, commentsPageInfo.getEndCursor(), scopeId);
     }
 
     private ThreadSync writeGraphQlThread(
@@ -779,7 +750,9 @@ public class GitHubPullRequestReviewCommentSyncService {
         String owner = parsedName.get().owner();
         String name = parsedName.get().name();
 
-        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
+        SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
+
+        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, syncProperties.extendedGraphqlTimeout());
 
         log.debug(
                 "Starting remaining thread sync: repoName={}, prNumber={}, startCursor={}",
@@ -817,32 +790,15 @@ public class GitHubPullRequestReviewCommentSyncService {
                     break;
                 }
 
-                final String currentCursor = cursor;
-                final int currentPage = pageCount;
-
-                ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(
-                        Mono.defer(() -> client.documentName(GET_PR_REVIEW_COMMENTS_DOCUMENT)
-                                        .variable("owner", owner)
-                                        .variable("name", name)
-                                        .variable("number", pullRequest.getNumber())
-                                        .variable(
-                                                "first",
-                                                adaptPageSize(
-                                                        DEFAULT_PAGE_SIZE,
-                                                        graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                                        .variable("after", currentCursor)
-                                        .execute())
-                                .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                                        .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                                        .jitter(JITTER_FACTOR)
-                                        .filter(ScmTransportErrors::isTransportError)
-                                        .doBeforeRetry(signal -> log.warn(
-                                                "Retrying remaining thread sync after transport error: prNumber={}, page={}, attempt={}, error={}",
-                                                pullRequest.getNumber(),
-                                                currentPage,
-                                                signal.totalRetries() + 1,
-                                                signal.failure().getClass().getSimpleName()))),
-                        syncProperties.extendedGraphqlTimeout());
+                ClientGraphQlResponse graphQlResponse = ScmGraphQlRead.execute(client.documentName(
+                                GET_PR_REVIEW_COMMENTS_DOCUMENT)
+                        .variable("owner", owner)
+                        .variable("name", name)
+                        .variable("number", pullRequest.getNumber())
+                        .variable(
+                                "first",
+                                adaptPageSize(DEFAULT_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                        .variable("after", cursor));
 
                 if (graphQlResponse == null || !graphQlResponse.isValid()) {
                     log.warn(
@@ -852,9 +808,6 @@ public class GitHubPullRequestReviewCommentSyncService {
                             graphQlResponse != null ? graphQlResponse.getErrors() : "null");
                     break;
                 }
-
-                // Track rate limit from response
-                graphQlClientProvider.trackRateLimit(scopeId, graphQlResponse);
 
                 // Check if we should pause due to rate limiting
                 if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
@@ -880,8 +833,7 @@ public class GitHubPullRequestReviewCommentSyncService {
 
                 for (var graphQlThread : response.getNodes()) {
                     if (graphQlThread != null) {
-                        fetched.add(new FetchedThread(
-                                graphQlThread, completeGraphQlThread(graphQlThread, client, scopeId)));
+                        fetched.add(new FetchedThread(graphQlThread, completeGraphQlThread(graphQlThread, scopeId)));
                     }
                 }
 
@@ -894,7 +846,7 @@ public class GitHubPullRequestReviewCommentSyncService {
             // comparing its partial count against the full reviewThreads.totalCount is meaningless.
             // Early stops are already logged at their break sites above.
             read = SyncResult.ofListRead(hasNextPage, rateLimited, 0);
-        } catch (InstallationNotFoundException e) {
+        } catch (InstallationNotFoundException | ConnectionEndedException e) {
             throw e;
         } catch (FieldAccessException e) {
             if (isNotFoundError(e.getResponse(), "repository.pullRequest")) {
@@ -926,7 +878,7 @@ public class GitHubPullRequestReviewCommentSyncService {
                             safeNameWithOwner,
                             pullRequest.getNumber(),
                             classification.message());
-                case AUTH_ERROR -> {
+                case AUTH_ERROR, FORBIDDEN -> {
                     log.error(
                             "Authentication error during remaining thread sync: repoName={}, prNumber={}, message={}",
                             safeNameWithOwner,
@@ -934,7 +886,7 @@ public class GitHubPullRequestReviewCommentSyncService {
                             classification.message());
                     throw e;
                 }
-                case RETRYABLE ->
+                case RETRYABLE, UNAVAILABLE ->
                     log.warn(
                             "Retryable error during remaining thread sync: repoName={}, prNumber={}, message={}",
                             safeNameWithOwner,
@@ -955,8 +907,7 @@ public class GitHubPullRequestReviewCommentSyncService {
         // above, so that a database error reaches the caller's retry.
         ThreadSync stored = fetched.isEmpty()
                 ? ThreadSync.NOTHING
-                : Objects.requireNonNull(
-                        transactionTemplate.execute(status -> writeThreads(fetched, pullRequest, scopeId)));
+                : sourceWrites.write(grant, () -> writeThreads(fetched, pullRequest, scopeId));
         log.debug(
                 "Completed remaining thread sync: repoName={}, prNumber={}, additionalComments={}",
                 safeNameWithOwner,

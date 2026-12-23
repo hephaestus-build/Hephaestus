@@ -3,26 +3,46 @@ package de.tum.cit.aet.hephaestus.work.conformance;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.work.outline.webhook.OutlineRouteCredential;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookSigningSecret;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 
 class OutlineInboundDeliveryIntegrationTest extends InboundDeliveryContract {
-    private static final String ORIGIN = "https://outline.example";
+    private static final String ORIGIN = "https://wiki.example.com";
+    private static final String OTHER_ORIGIN = "https://other-wiki.example.com";
+
+    private static final String PAYLOAD = """
+            {"id":"private-document","text":"private work"}""";
 
     @Autowired
-    private OutlineRouteCredential routes;
+    private OutlineWebhookSigningSecret routes;
+
+    @Value("${hephaestus.connections.webhook.signing-key}")
+    private String presentKey;
+
+    @Autowired
+    private CredentialBundleConverter credentials;
+
+    @Autowired
+    private OutlineDocumentRepository documents;
 
     @Override
     IntegrationKind kind() {
@@ -31,11 +51,19 @@ class OutlineInboundDeliveryIntegrationTest extends InboundDeliveryContract {
 
     @Override
     Connection connection(Workspace workspace) {
-        return connection(
-                workspace,
-                ORIGIN,
-                new ConnectionConfig.OutlineConfig(
-                        ORIGIN, UUID.randomUUID().toString(), routes.issue().route(), Set.of()));
+        return connection(workspace, ORIGIN);
+    }
+
+    private Connection connection(Workspace workspace, String origin) {
+        var connection = connection(workspace, new OutlineConfig(origin, "outline-team"));
+        connection.setCredentials(new BearerToken("synthetic-token", null), credentials);
+        return connection;
+    }
+
+    @Override
+    WebhookSet hooks() {
+        return ConnectionWebhookFixtures.subscription(
+                UUID.randomUUID().toString(), routes.issue().route());
     }
 
     @Override
@@ -49,23 +77,78 @@ class OutlineInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     }
 
     @Override
-    Delivery delivery(Connection connection, String event, String id) {
-        return delivery(
-                connection,
-                Objects.requireNonNull(((ConnectionConfig.OutlineConfig) connection.getConfig()).webhookRoute()),
-                event,
-                id);
+    String presentKey() {
+        return presentKey;
     }
 
-    private Delivery delivery(Connection connection, String route, String event, String id) {
-        String body = """
-                {"id":"%s","webhookSubscriptionId":"%s","event":"%s",
-                 "payload":{"id":"private-document","text":"private work"}}
-                """.formatted(
-                        id, ((ConnectionConfig.OutlineConfig) connection.getConfig()).webhookSubscriptionId(), event);
+    @Override
+    String retiredKey() {
+        return "test-retired-routing-key-not-real-0123456789";
+    }
+
+    /** The address names the key, and the signing secret of the subscription is derived from it. */
+    @Override
+    Delivery delivery(Connection connection, String event, String id, String key) {
+        String held = Objects.requireNonNull(held(connection).route());
+        String routeId = held.substring(held.indexOf('/') + 1);
+        String keyId = routingMac(key, "hephaestus-outline-route-key").substring(0, 16);
+        String secret = routingMac(key, "hephaestus-outline-signing-secret\n" + routeId);
+        return signed(connection, keyId + "/" + routeId, secret, event, id, PAYLOAD);
+    }
+
+    @Override
+    Change change(Connection connection) {
+        var document = new OutlineDocument();
+        document.setWorkspaceId(connection.getWorkspaceId());
+        document.setConnectionId(Objects.requireNonNull(connection.getId()));
+        document.setDocumentId("document-1");
+        document.setCollectionId("collection-1");
+        long row = Objects.requireNonNull(documents.saveAndFlush(document).getId());
+        return new Change() {
+            @Override
+            public Delivery delivery(int version, String id) {
+                String time = expected(version);
+                return signed(
+                        connection,
+                        Objects.requireNonNull(held(connection).route()),
+                        "documents.archive",
+                        id,
+                        """
+                        {"id":"document-1","model":{"id":"document-1","collectionId":"collection-1",
+                         "updatedAt":"%s","archivedAt":"%s"}}""".formatted(time, time));
+            }
+
+            @Override
+            public String expected(int version) {
+                return "2026-01-0" + version + "T00:00:00Z";
+            }
+
+            @Override
+            public @Nullable String stored() {
+                var archivedAt = documents.findById(row).orElseThrow().getArchivedAt();
+                return archivedAt == null ? null : archivedAt.toString();
+            }
+
+            @Override
+            public void undo() {
+                jdbc.update(
+                        "UPDATE outline_document SET archived_at = NULL, outline_updated_at = NULL WHERE id = ?", row);
+            }
+        };
+    }
+
+    private Delivery signed(Connection connection, String route, String event, String id, String payload) {
         String[] segments = route.split("/", 2);
         String secret =
                 new String(routes.signingSecret(segments[0], segments[1]).orElseThrow(), StandardCharsets.UTF_8);
+        return signed(connection, route, secret, event, id, payload);
+    }
+
+    private Delivery signed(
+            Connection connection, String route, String secret, String event, String id, String payload) {
+        String body = """
+                {"id":"%s","webhookSubscriptionId":"%s","event":"%s","payload":%s}
+                """.formatted(id, held(connection).single().orElseThrow().nativeId(), event, payload);
         String time = Long.toString(Instant.now().toEpochMilli());
         return new Delivery(
                 "/webhooks/outline/" + route,
@@ -79,18 +162,44 @@ class OutlineInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     }
 
     @Test
+    void shouldStoreTheEventForTheWorkspaceOfTheRouteWhenTwoConnectionsHoldTheSameSubscriptionId() {
+        String subscription = UUID.randomUUID().toString();
+        var first = connect(
+                ConnectionState.ACTIVE,
+                this::connection,
+                ConnectionWebhookFixtures.subscription(
+                        subscription, routes.issue().route()));
+        var second = connect(
+                ConnectionState.ACTIVE,
+                workspace -> connection(workspace, OTHER_ORIGIN),
+                ConnectionWebhookFixtures.subscription(
+                        subscription, routes.issue().route()));
+
+        var forFirst = delivery(first, handledEvent(), UUID.randomUUID().toString());
+        assertThat(post(forFirst)).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(storedPayloads(first)).containsExactly(forFirst.body());
+        assertThat(storedPayloads(second)).isEmpty();
+
+        var forSecond = delivery(second, handledEvent(), UUID.randomUUID().toString());
+        assertThat(post(forSecond)).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(storedPayloads(first)).containsExactly(forFirst.body());
+        assertThat(storedPayloads(second)).containsExactly(forSecond.body());
+    }
+
+    @Test
     void shouldStoreNothingWhenAnotherValidRouteNamesTheSubscription() {
-        var connection = connect(IntegrationState.ACTIVE);
-        double before = rejected("connection-route-mismatch");
-        var foreign = delivery(
+        var connection = connect(ConnectionState.ACTIVE);
+        double before = rejected("no-subscription");
+        var foreign = signed(
                 connection,
                 routes.issue().route(),
                 handledEvent(),
-                UUID.randomUUID().toString());
+                UUID.randomUUID().toString(),
+                PAYLOAD);
 
         assertThat(post(foreign)).isEqualTo(HttpStatus.ACCEPTED);
 
-        assertThat(rejected("connection-route-mismatch")).isEqualTo(before + 1);
+        assertThat(rejected("no-subscription")).isEqualTo(before + 1);
         assertThat(storedPayloads(connection)).isEmpty();
     }
 }

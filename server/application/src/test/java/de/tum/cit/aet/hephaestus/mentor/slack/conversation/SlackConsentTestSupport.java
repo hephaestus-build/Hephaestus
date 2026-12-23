@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.mentor.slack.conversation;
 
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
+import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
@@ -20,7 +20,10 @@ public final class SlackConsentTestSupport {
     private SlackConsentTestSupport() {}
 
     public static ActionAdapter adapter(
-            SlackMessageService client, SlackChannelActivation activation, ObjectMapper mapper) {
+            SlackMessageService client,
+            SlackChannelActivation activation,
+            WorkspaceSummaryQuery workspaces,
+            ObjectMapper mapper) {
         var beans = new StaticListableBeanFactory(Map.of("slack", client));
         var posts = new SlackPostAdapter(
                 beans.getBeanProvider(SlackMessageService.class),
@@ -29,8 +32,8 @@ public final class SlackConsentTestSupport {
                 mock(ConversationTurnCompletion.class),
                 mock(ModelLinkHosts.class),
                 mapper,
-                mock(WorkspaceSummaryQuery.class),
-                new OutboundEgressGuard(() -> false, () -> false));
+                workspaces,
+                EgressGuards.open());
         return new SlackConsentAdapter(posts, activation, beans.getBeanProvider(SlackMessageService.class), mapper);
     }
 }

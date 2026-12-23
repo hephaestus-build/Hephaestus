@@ -10,6 +10,8 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
+import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupResponse;
 import java.time.Instant;
 import java.util.Optional;
@@ -28,11 +30,15 @@ class GitLabGroupProcessorTest extends BaseUnitTest {
     @Mock
     private OrganizationRepository organizationRepository;
 
+    @Mock
+    private TeamRepository teamRepository;
+
     private GitLabGroupProcessor processor;
 
     @BeforeEach
     void setUp() {
-        processor = new GitLabGroupProcessor(organizationRepository);
+        processor = new GitLabGroupProcessor(
+                organizationRepository, new OrganizationService(organizationRepository, teamRepository));
 
         // Default: save returns its argument (lenient — not used by null-guard tests)
         lenient().when(organizationRepository.save(any(Organization.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -43,10 +49,7 @@ class GitLabGroupProcessorTest extends BaseUnitTest {
         inserted.setNativeId(nativeId);
         inserted.setLogin(login);
         when(organizationRepository.findByNativeIdAndProviderId(nativeId, PROVIDER_ID))
-                .thenReturn(Optional.empty())
                 .thenReturn(Optional.of(inserted));
-        when(organizationRepository.insertIfAbsent(nativeId, PROVIDER_ID, login))
-                .thenReturn(1);
     }
 
     @Nested
@@ -102,6 +105,7 @@ class GitLabGroupProcessorTest extends BaseUnitTest {
 
             Organization result = processor.process(group, PROVIDER_ID);
 
+            verify(teamRepository).moveAllForWrite("my-org/old-name", "my-org/renamed", PROVIDER_ID);
             assertThat(result).isNotNull();
             assertThat(result.getCreatedAt()).isEqualTo(existingCreatedAt);
             assertThat(result.getLogin()).isEqualTo("my-org/renamed");

@@ -9,6 +9,9 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -25,18 +28,21 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
@@ -51,6 +57,15 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ItemEventRepository events;
+
+    @Autowired
+    private ProviderEventStore inbox;
+
+    @Autowired
+    private ProviderEventDispatch dispatch;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Autowired
     private ItemEventLedgerProperties properties;
@@ -122,6 +137,34 @@ class ItemEventServiceIntegrationTest extends BaseIntegrationTest {
         var event = events.findByIdAndWorkspaceId(id, input.workspaceId()).orElseThrow();
         assertThat(event.getOccurredAt()).isEqualTo(input.occurredAt());
         assertThat(event.getFoundBy()).isEqualTo(FoundBy.WEBHOOK);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"7, EXPIRED, PENDING_DEADLINE_EXCEEDED", "5, RECORDED,"})
+    void shouldOfferNoReviewForAnOccasionWhoseDeliveryWaitedTooLong(
+            int hours, ItemEventState state, @Nullable ReviewRequestReason reason) {
+        var input = input();
+        long delivery = StoredEventHandling.leased(inbox, jdbc, input.workspaceId(), "gitlab.?connection.7.note");
+        jdbc.update(
+                "UPDATE provider_event SET received_at = now() - make_interval(hours => ?) WHERE id = ?",
+                hours,
+                delivery);
+        var receivedAt = Instant.now().minus(Duration.ofHours(hours));
+        var recorded = new AtomicReference<UUID>();
+
+        // After the commit, the review listener decides an occasion that is still open.
+        Runnable handling = () -> transactions.executeWithoutResult(status -> {
+            UUID id = writer.record(input);
+            recorded.set(id);
+            var event = events.findByIdAndWorkspaceId(id, input.workspaceId()).orElseThrow();
+            assertThat(event.getState()).isEqualTo(state);
+            assertThat(event.getReason()).isEqualTo(reason);
+            assertThat(event.getItemVersion()).isEqualTo(input.itemVersion());
+            assertThat(service.open(input.workspaceId(), input.itemId())).hasSize(reason == null ? 1 : 0);
+        });
+        StoredEventHandling.dispatch(dispatch, delivery, 1, receivedAt, attempt -> handling.run());
+
+        assertThat(service.record(input)).as("a repeated delivery").isEqualTo(recorded.get());
     }
 
     @Test

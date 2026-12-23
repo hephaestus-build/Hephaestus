@@ -2,17 +2,15 @@ package de.tum.cit.aet.hephaestus.work.scm.github.sync.backfill;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.DEFAULT_PAGE_SIZE;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.JITTER_FACTOR;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_INITIAL_BACKOFF;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_BACKOFF;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_RETRIES;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.adaptPageSize;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
-import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -73,9 +71,6 @@ import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
-import reactor.core.publisher.Mono;
-import reactor.util.retry.Retry;
 
 /**
  * Service for backfilling historical GitHub data that predates the initial sync window.
@@ -169,7 +164,7 @@ public class GitHubHistoricalBackfillService {
     private final RepositoryRepository repositoryRepository;
     private final ActivityLedgerRepair activityLedgerRepair;
     private final GitHubBackfillRepair backfillRepair;
-    private final TransactionTemplate transactionTemplate;
+    private final SourceWrites sourceWrites;
     private final Executor monitoringExecutor;
 
     public GitHubHistoricalBackfillService(
@@ -188,7 +183,7 @@ public class GitHubHistoricalBackfillService {
             GitHubIssueCommentSyncService issueCommentSyncService,
             PullRequestRepository pullRequestRepository,
             RepositoryRepository repositoryRepository,
-            TransactionTemplate transactionTemplate,
+            SourceWrites sourceWrites,
             @Qualifier("monitoringExecutor") Executor monitoringExecutor,
             ActivityLedgerRepair activityLedgerRepair,
             GitHubBackfillRepair backfillRepair) {
@@ -207,7 +202,7 @@ public class GitHubHistoricalBackfillService {
         this.issueCommentSyncService = issueCommentSyncService;
         this.pullRequestRepository = pullRequestRepository;
         this.repositoryRepository = repositoryRepository;
-        this.transactionTemplate = transactionTemplate;
+        this.sourceWrites = sourceWrites;
         this.monitoringExecutor = monitoringExecutor;
         this.activityLedgerRepair = activityLedgerRepair;
         this.backfillRepair = backfillRepair;
@@ -421,6 +416,9 @@ public class GitHubHistoricalBackfillService {
                     repositoriesProcessed.incrementAndGet();
                     clearFailureState(target.id());
                 }
+            } catch (ConnectionEndedException e) {
+                log.info("Stopped backfill for scope: reason=connectionEnded, scopeId={}", scopeId);
+                return;
             } catch (Exception e) {
                 handleBackfillFailure(target, e);
                 pendingRepositories.incrementAndGet();
@@ -487,14 +485,15 @@ public class GitHubHistoricalBackfillService {
                     syncProperties.backfillGraphqlTimeout().toSeconds());
         }
 
-        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
+        SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
+
         // Use longer timeout for backfill - responses include embedded reviews/threads/comments
-        Duration timeout = syncProperties.backfillGraphqlTimeout();
+        HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, syncProperties.backfillGraphqlTimeout());
 
         // Backfill issues using CREATED_AT DESC (newest first) - pass repositoryId, not the entity
         BackfillBatchResult issueResult = backfillIssues(
+                grant,
                 client,
-                timeout,
                 ownerAndName,
                 scopeId,
                 repositoryId,
@@ -532,8 +531,8 @@ public class GitHubHistoricalBackfillService {
 
         // Backfill PRs using CREATED_AT DESC (newest first) - pass repositoryId, not the entity
         BackfillBatchResult prResult = backfillPullRequests(
+                grant,
                 client,
-                timeout,
                 ownerAndName,
                 scopeId,
                 repositoryId,
@@ -608,8 +607,8 @@ public class GitHubHistoricalBackfillService {
      * Sync goes from highest issue number down to #1.
      * This ensures the most relevant/recent issues are synced first.
      *
+     * @param grant          the connection that authorizes the read
      * @param client         the GraphQL client
-     * @param timeout        timeout for GraphQL requests
      * @param ownerAndName   parsed repository owner and name
      * @param scopeId        the scope ID for rate limit tracking
      * @param repositoryId   the repository ID (passed to transaction for fresh fetch)
@@ -621,8 +620,8 @@ public class GitHubHistoricalBackfillService {
      * @return result containing items synced and whether more pages exist
      */
     private BackfillBatchResult backfillIssues(
+            SourceGrant grant,
             HttpGraphQlClient client,
-            Duration timeout,
             RepositoryOwnerAndName ownerAndName,
             Long scopeId,
             Long repositoryId,
@@ -644,24 +643,15 @@ public class GitHubHistoricalBackfillService {
             pageCount++;
 
             try {
-                // Wrap the entire execute() call in Mono.defer() so retries cover body streaming, not
-                // just the HTTP exchange: WebClient's ExchangeFilterFunction retries only cover the
-                // exchange, and PrematureCloseException occurs during body consumption.
-                final String currentCursor = cursor;
+                SourceGrant pageGrant = sourceWrites.renewed(grant);
                 Instant fetchedAt = Instant.now();
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                        Mono.defer(() -> client.documentName(ISSUES_HISTORICAL_QUERY)
-                                        .variable("owner", ownerAndName.owner())
-                                        .variable("name", ownerAndName.name())
-                                        .variable(
-                                                "first",
-                                                adaptPageSize(
-                                                        DEFAULT_PAGE_SIZE,
-                                                        graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                                        .variable("after", currentCursor)
-                                        .execute())
-                                .retryWhen(createTransportRetrySpec("issues backfill", repoNameForLog, pageCount)),
-                        timeout);
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(ISSUES_HISTORICAL_QUERY)
+                        .variable("owner", ownerAndName.owner())
+                        .variable("name", ownerAndName.name())
+                        .variable(
+                                "first",
+                                adaptPageSize(DEFAULT_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                        .variable("after", cursor));
 
                 if (response == null) {
                     log.warn("Null GraphQL response for issues backfill: repo={}", sanitizeForLog(repoNameForLog));
@@ -690,8 +680,6 @@ public class GitHubHistoricalBackfillService {
                             response.getErrors());
                     break;
                 }
-
-                graphQlClientProvider.trackRateLimit(scopeId, response);
 
                 GHIssueConnection connection =
                         response.field("repository.issues").toEntity(GHIssueConnection.class);
@@ -731,7 +719,13 @@ public class GitHubHistoricalBackfillService {
                 // both are rolled back together, preventing duplicate processing on restart.
                 // Pass repositoryId, not the entity, to avoid LazyInitializationException.
                 IssuePageResult pageResult = processIssuesPage(
-                        connection, scopeId, repositoryId, syncTargetId, hasMore ? nextCursor : null, fetchedAt);
+                        pageGrant,
+                        connection,
+                        scopeId,
+                        repositoryId,
+                        syncTargetId,
+                        hasMore ? nextCursor : null,
+                        fetchedAt);
                 totalIssuesSynced += pageResult.issueCount();
                 totalCommentsSynced += pageResult.commentCount();
                 // Track min/max across pages (sync goes newest to oldest by CREATED_AT DESC)
@@ -758,6 +752,8 @@ public class GitHubHistoricalBackfillService {
                         break;
                     }
                 }
+            } catch (ConnectionEndedException e) {
+                throw e;
             } catch (Exception e) {
                 // Log at WARN level since transient errors are expected during large syncs.
                 // Rethrow to trigger cooldown mechanism in runBackfillCycle.
@@ -805,8 +801,8 @@ public class GitHubHistoricalBackfillService {
      * Sync goes from highest PR number down to #1.
      * This ensures the most relevant/recent PRs are synced first.
      *
+     * @param grant          the connection that authorizes the read
      * @param client         the GraphQL client
-     * @param timeout        timeout for GraphQL requests
      * @param ownerAndName   parsed repository owner and name
      * @param scopeId        the scope ID for rate limit tracking
      * @param repositoryId   the repository ID (passed to transaction for fresh fetch)
@@ -818,8 +814,8 @@ public class GitHubHistoricalBackfillService {
      * @return result containing items synced and whether more pages exist
      */
     private BackfillBatchResult backfillPullRequests(
+            SourceGrant grant,
             HttpGraphQlClient client,
-            Duration timeout,
             RepositoryOwnerAndName ownerAndName,
             Long scopeId,
             Long repositoryId,
@@ -846,20 +842,14 @@ public class GitHubHistoricalBackfillService {
             pageCount++;
 
             try {
-                // Use Mono.defer() to wrap the entire execute() call so retries cover body streaming.
-                final String currentCursor = cursor;
                 final int prPageSize = resolveBackfillPrPageSize(scopeId, syncTargetId);
+                SourceGrant pageGrant = sourceWrites.renewed(grant);
                 final Instant fetchedAt = Instant.now();
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                        Mono.defer(() -> client.documentName(PRS_HISTORICAL_QUERY)
-                                        .variable("owner", ownerAndName.owner())
-                                        .variable("name", ownerAndName.name())
-                                        .variable("first", prPageSize)
-                                        .variable("after", currentCursor)
-                                        .execute())
-                                .retryWhen(
-                                        createTransportRetrySpec("pull requests backfill", repoNameForLog, pageCount)),
-                        timeout);
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(PRS_HISTORICAL_QUERY)
+                        .variable("owner", ownerAndName.owner())
+                        .variable("name", ownerAndName.name())
+                        .variable("first", prPageSize)
+                        .variable("after", cursor));
 
                 if (response == null) {
                     log.warn(
@@ -890,8 +880,6 @@ public class GitHubHistoricalBackfillService {
                             response.getErrors());
                     break;
                 }
-
-                graphQlClientProvider.trackRateLimit(scopeId, response);
 
                 GHPullRequestConnection connection =
                         response.field("repository.pullRequests").toEntity(GHPullRequestConnection.class);
@@ -929,6 +917,7 @@ public class GitHubHistoricalBackfillService {
                 // both are rolled back together, preventing duplicate processing on restart.
                 // Pass repositoryId, not the entity, to avoid LazyInitializationException.
                 PullRequestPageResult pageResult = processPullRequestsPage(
+                        pageGrant,
                         connection,
                         scopeId,
                         repositoryId,
@@ -970,6 +959,8 @@ public class GitHubHistoricalBackfillService {
                         break;
                     }
                 }
+            } catch (ConnectionEndedException e) {
+                throw e;
             } catch (Exception e) {
                 // Log at WARN level since transient errors are expected during large syncs.
                 // Rethrow to trigger cooldown mechanism in runBackfillCycle.
@@ -1028,6 +1019,8 @@ public class GitHubHistoricalBackfillService {
                                 prWithCursor.pullRequest().getNumber(),
                                 read.count());
                     }
+                } catch (ConnectionEndedException e) {
+                    throw e;
                 } catch (Exception e) {
                     log.warn(
                             "Failed to fetch additional reviews for PR #{}: {}",
@@ -1055,6 +1048,8 @@ public class GitHubHistoricalBackfillService {
                 if (list.threads()) totalReviewCommentsSynced += read.count();
                 else totalCommentsSynced += read.count();
                 discussionReads.record(list.pullRequestId(), read);
+            } catch (ConnectionEndedException e) {
+                throw e;
             } catch (Exception e) {
                 log.warn(
                         "Failed to finish a list of PR #{}: {}",
@@ -1103,6 +1098,7 @@ public class GitHubHistoricalBackfillService {
      * If data processing succeeds but cursor update fails (or vice versa), both are rolled back.
      * This prevents duplicate processing on restart.
      *
+     * @param grant        the connection that authorized the page
      * @param connection   the GraphQL connection with issue nodes
      * @param scopeId      the scope ID for processing context
      * @param repositoryId the repository ID (NOT the entity, to avoid detached entity issues)
@@ -1112,13 +1108,14 @@ public class GitHubHistoricalBackfillService {
      * @return result containing counts of issues and comments processed
      */
     private IssuePageResult processIssuesPage(
+            SourceGrant grant,
             GHIssueConnection connection,
             Long scopeId,
             Long repositoryId,
             Long syncTargetId,
             @Nullable String nextCursor,
             Instant fetchedAt) {
-        IssuePageResult result = transactionTemplate.execute(status -> {
+        return sourceWrites.write(grant, () -> {
             // Fetch repository INSIDE the transaction with organization eagerly loaded.
             // This ensures the entity is attached and lazy associations can be accessed.
             Repository repository = repositoryRepository
@@ -1172,7 +1169,6 @@ public class GitHubHistoricalBackfillService {
 
             return new IssuePageResult(issueCount, commentCount, minNumber, maxNumber);
         });
-        return result != null ? result : new IssuePageResult(0, 0, 0, 0);
     }
 
     /**
@@ -1186,6 +1182,7 @@ public class GitHubHistoricalBackfillService {
      * If data processing succeeds but cursor update fails (or vice versa), both are rolled back.
      * This prevents duplicate processing on restart.
      *
+     * @param grant        the connection that authorized the page
      * @param connection   the GraphQL connection with PR nodes
      * @param scopeId      the scope ID for processing context
      * @param repositoryId the repository ID (NOT the entity, to avoid detached entity issues)
@@ -1195,6 +1192,7 @@ public class GitHubHistoricalBackfillService {
      * @return result containing counts of PRs, reviews, and review comments processed
      */
     private PullRequestPageResult processPullRequestsPage(
+            SourceGrant grant,
             GHPullRequestConnection connection,
             Long scopeId,
             Long repositoryId,
@@ -1217,7 +1215,7 @@ public class GitHubHistoricalBackfillService {
                 threadReads.put(thread.nodeId(), reviewCommentSyncService.completeThreadComments(thread, scopeId));
             }
         }
-        PullRequestPageResult result = transactionTemplate.execute(status -> {
+        return sourceWrites.write(grant, () -> {
             // Fetch repository INSIDE the transaction with organization eagerly loaded.
             // This ensures the entity is attached and lazy associations can be accessed.
             Repository repository = repositoryRepository
@@ -1326,7 +1324,6 @@ public class GitHubHistoricalBackfillService {
                     minNumber,
                     maxNumber);
         });
-        return result != null ? result : new PullRequestPageResult(0, 0, 0, 0, List.of(), List.of(), 0, 0);
     }
 
     /**
@@ -1392,6 +1389,9 @@ public class GitHubHistoricalBackfillService {
                 clearFailureState(target.id());
             }
             return didWork;
+        } catch (ConnectionEndedException e) {
+            log.info("Stopped backfill for repository: reason=connectionEnded, scopeId={}", target.scopeId());
+            return false;
         } catch (Exception e) {
             handleBackfillFailure(target, e);
             return false;
@@ -1642,18 +1642,6 @@ public class GitHubHistoricalBackfillService {
             String className = cause.getClass().getSimpleName();
             String fullClassName = cause.getClass().getName();
 
-            // Check for GitHubGraphQlException with 5xx status
-            if (className.equals("GitHubGraphQlException") && message != null) {
-                isTransientError = true;
-                break;
-            }
-
-            // Check for TransportException (connection closed mid-response, etc.)
-            if (className.equals("TransportException")) {
-                isTransientError = true;
-                break;
-            }
-
             // Check for PrematureCloseException (connection closed during response)
             if (fullClassName.contains("PrematureCloseException")) {
                 isTransientError = true;
@@ -1686,8 +1674,7 @@ public class GitHubHistoricalBackfillService {
                         || message.contains("500 Internal")
                         || lowerMessage.contains("connection prematurely closed")
                         || lowerMessage.contains("connection reset")
-                        || lowerMessage.contains("transport error")
-                        || lowerMessage.contains("timeout on blocking read")) {
+                        || lowerMessage.contains("transport error")) {
                     isTransientError = true;
                     break;
                 }
@@ -1715,32 +1702,6 @@ public class GitHubHistoricalBackfillService {
     }
 
     /**
-     * Creates a retry specification for transport-level errors during body streaming.
-     * <p>
-     * WebClient's ExchangeFilterFunction retries do not cover body streaming errors —
-     * PrematureCloseException occurs after HTTP headers are received, during body consumption — so
-     * this retry spec is meant to be used with Mono.defer() wrapping the entire execute() call.
-     *
-     * @param operation  description of the operation for logging
-     * @param repoName   repository name for logging
-     * @param pageNumber current page number for logging
-     * @return a retry specification for transport errors
-     */
-    private Retry createTransportRetrySpec(String operation, String repoName, int pageNumber) {
-        return Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                .jitter(JITTER_FACTOR)
-                .filter(ScmTransportErrors::isTransportError)
-                .doBeforeRetry(signal -> log.warn(
-                        "Retrying {} after transport error: repo={}, page={}, attempt={}, error={}",
-                        operation,
-                        sanitizeForLog(repoName),
-                        pageNumber,
-                        signal.totalRetries() + 1,
-                        signal.failure().getClass().getSimpleName()));
-    }
-
-    /**
      * Resolves the effective pull request page size for backfill.
      *
      * <p>Base sizing follows rate-limit-aware adaptation. Additionally, when a repository has
@@ -1762,8 +1723,8 @@ public class GitHubHistoricalBackfillService {
     }
 
     /**
-     * Signals that backfill hit a transient error after Mono.defer().retryWhen() already exhausted
-     * transport-level retries, so the caller should apply repository-level cooldown.
+     * Signals that backfill hit a transient error that the client's repeats did not pass, so the caller should apply
+     * repository-level cooldown.
      */
     static class BackfillTransientException extends RuntimeException {
 

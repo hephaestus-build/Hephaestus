@@ -1,32 +1,30 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.repository;
 
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubApp;
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubToken;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials;
-import de.tum.cit.aet.hephaestus.connections.api.SourceCredentials.BearerConnection;
-import de.tum.cit.aet.hephaestus.connections.provider.RepositoryIdentityLookup.RepositoryIdentity;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlFragments;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryIdentity;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -42,26 +40,24 @@ import reactor.core.publisher.Mono;
 
 class GitHubRepositoryIdentityLookupTest extends BaseUnitTest {
     private static final long WORKSPACE_ID = 41L;
-    private static final String TOKEN = "synthetic-token-stored-with-the-connection";
 
     private final GitHubGraphQlClientProvider clients = mock(GitHubGraphQlClientProvider.class);
-    private final SourceCredentials credentials = mock(SourceCredentials.class);
+    private final SourceConnections connections = mock(SourceConnections.class);
     private final GitHubSyncProperties properties = mock(GitHubSyncProperties.class);
     private final AtomicInteger requests = new AtomicInteger();
 
     private GitHubRepositoryIdentityLookup lookup(@Nullable String serverUrl, String answer) {
         // Shared by every case; a refused case never reaches some of them.
+        var connection = gitHubToken(7L, serverUrl == null ? "https://github.com" : serverUrl);
+        lenient().when(connections.findForRequests(WORKSPACE_ID)).thenReturn(Optional.of(connection));
         lenient()
-                .when(credentials.findActiveBearerConnection(eq(WORKSPACE_ID), eq(IntegrationKind.GITHUB), any()))
-                .thenAnswer(invocation -> {
-                    Function<String, @Nullable String> destination = invocation.getArgument(2);
-                    String origin = serverUrl == null ? "https://github.com" : serverUrl;
-                    return Optional.ofNullable(destination.apply(origin))
-                            .map(server -> new BearerConnection(server, new BearerToken(TOKEN, null)));
-                });
+                .when(connections.hasToken(WORKSPACE_ID, IntegrationKind.GITHUB))
+                .thenReturn(true);
         lenient().when(properties.graphqlTimeout()).thenReturn(Duration.ofSeconds(5));
-        lenient().when(clients.withToken(TOKEN)).thenReturn(client(answer));
-        return new GitHubRepositoryIdentityLookup(clients, credentials, properties);
+        lenient()
+                .when(clients.forConnection(eq(WORKSPACE_ID), eq(connection.fencingToken()), any()))
+                .thenReturn(client(answer));
+        return new GitHubRepositoryIdentityLookup(clients, connections, properties);
     }
 
     @Test
@@ -74,21 +70,8 @@ class GitHubRepositoryIdentityLookupTest extends BaseUnitTest {
         assertThat(lookup.resolve(WORKSPACE_ID, "shared-org/private-repository"))
                 .contains(new RepositoryIdentity(2_147_483_647L, "Shared-Org/Private-Repository"));
         assertThat(requests).hasValue(1);
-        // One read of the connection supplies the token; the scope is not resolved again, and no REST seeding runs.
-        verify(credentials).findActiveBearerConnection(eq(WORKSPACE_ID), eq(IntegrationKind.GITHUB), any());
-        verify(clients).withToken(TOKEN);
-        verify(clients, never()).forScope(anyLong());
-    }
-
-    @Test
-    void shouldVerifyABootstrapRepositoryWithItsFrozenTokenBeforeAWorkspaceExists() {
-        var lookup = lookup(null, """
-                {"data":{"repository":{"databaseId":9101,"nameWithOwner":"shared-org/private-repository"}}}
-                """);
-        assertThat(lookup.resolve(TOKEN, "shared-org/private-repository"))
-                .contains(new RepositoryIdentity(9101L, "shared-org/private-repository"));
-        assertThat(requests).hasValue(1);
-        verifyNoInteractions(credentials);
+        // Only the connection whose server was checked is asked, so the scope is not resolved again.
+        verify(clients, never()).forScope(anyLong(), any());
     }
 
     @ParameterizedTest
@@ -130,9 +113,8 @@ class GitHubRepositoryIdentityLookupTest extends BaseUnitTest {
 
         assertThat(lookup.resolve(WORKSPACE_ID, "shared-org/private-repository"))
                 .isEmpty();
-        verify(clients, never()).withToken(anyString());
-        verify(clients, never()).forScope(anyLong());
-        assertThat(requests).hasValue(0);
+        verify(connections, never()).hasToken(anyLong(), any());
+        verifyNoInteractions(clients);
     }
 
     @Test
@@ -140,14 +122,21 @@ class GitHubRepositoryIdentityLookupTest extends BaseUnitTest {
         var lookup = lookup(null, """
                 {"data":{"repository":{"databaseId":9101,"nameWithOwner":"shared-org/private-repository"}}}
                 """);
-        doReturn(Optional.empty())
-                .when(credentials)
-                .findActiveBearerConnection(eq(WORKSPACE_ID), eq(IntegrationKind.GITHUB), any());
+        when(connections.hasToken(WORKSPACE_ID, IntegrationKind.GITHUB)).thenReturn(false);
 
         assertThat(lookup.resolve(WORKSPACE_ID, "shared-org/private-repository"))
                 .isEmpty();
-        verify(clients, never()).withToken(anyString());
-        assertThat(requests).hasValue(0);
+        verifyNoInteractions(clients);
+    }
+
+    @Test
+    void shouldAskNothingForAWorkspaceThatGitHubGrantsItsRepositoriesThroughAnApp() {
+        var lookup = lookup(null, "{}");
+        when(connections.findForRequests(WORKSPACE_ID)).thenReturn(Optional.of(gitHubApp(7L, 5L)));
+
+        assertThat(lookup.resolve(WORKSPACE_ID, "shared-org/private-repository"))
+                .isEmpty();
+        verifyNoInteractions(clients);
     }
 
     @Test
@@ -157,8 +146,8 @@ class GitHubRepositoryIdentityLookupTest extends BaseUnitTest {
                 """);
 
         assertThat(lookup.resolve(WORKSPACE_ID, "shared-org")).isEmpty();
-        verifyNoInteractions(credentials);
-        verify(clients, never()).withToken(anyString());
+        verifyNoInteractions(connections);
+        verifyNoInteractions(clients);
     }
 
     private HttpGraphQlClient client(String answer) {

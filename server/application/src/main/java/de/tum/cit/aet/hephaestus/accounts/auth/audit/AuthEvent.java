@@ -155,6 +155,8 @@ public class AuthEvent {
         // An instance admin reached a workspace they are not a member of. One marker per access
         // window, not per request — see WorkspaceElevationAuditAdapter.
         WORKSPACE_ELEVATION,
+        INSTANCE_EVENT_REPLAYED,
+        /** The earlier spelling of {@link #INSTANCE_EVENT_REPLAYED}. Only earlier rows carry it. */
         INSTALLATION_EVENT_REPLAYED,
         // An instance admin's decision on a GitHub App installation: GLOBAL, like the installation's record.
         GITHUB_INSTALLATION_ADOPTED,
@@ -192,6 +194,10 @@ public class AuthEvent {
         RESTORE_CHECKS_STOPPED,
         // An instance admin held sends again; details carry the previous and new barrier times and the actions marked.
         RESTORE_HOLD_RAISED,
+        // An instance admin confirmed that this database belongs to the configured public address.
+        PUBLIC_ADDRESS_CONFIRMED,
+        // An instance admin stopped provider changes until the next confirmation.
+        PROVIDER_CHANGES_HELD,
         // Who runs this server, its declaration that it is not the employer, and its support resources.
         OPERATOR_STATEMENT_CHANGED,
         // An instance admin removed a login that an earlier person erasure left on a purged personal workspace.

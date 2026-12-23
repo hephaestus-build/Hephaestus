@@ -1,15 +1,15 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.repository;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.JITTER_FACTOR;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_INITIAL_BACKOFF;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_BACKOFF;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_RETRIES;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
-import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.StaleRepositoryMetadataException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
@@ -30,7 +30,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHOrganization;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHRepositoryOwner;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHUser;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ScmApiVersion;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReadersRead;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryScopeFilter;
@@ -40,20 +39,12 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DataAccessException;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.TransactionException;
-import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
-import reactor.core.publisher.Mono;
-import reactor.core.scheduler.Scheduler;
-import reactor.core.scheduler.Schedulers;
-import reactor.util.retry.Retry;
 
 /**
  * Service for syncing GitHub repository metadata via GraphQL API.
@@ -75,15 +66,12 @@ public class GitHubRepositorySyncService {
     private final GitHubExceptionClassifier exceptionClassifier;
     private final GitHubGraphQlSyncCoordinator graphQlSyncHelper;
     private static final int MAX_RETRY_ATTEMPTS = 3;
-    private final WebClient restClient;
-    private final TransactionTemplate transactionTemplate;
+    private final GitHubCalls calls;
+    private final SourceWrites sourceWrites;
     // Absent in a role without the workspace filter, and such a role syncs no workspace's repository.
     private final List<RepositoryScopeFilter> scopeFilters;
     private final List<SyncTargetProvider> syncTargets;
-    /** Counts the GitHub timeouts; a test passes a virtual clock, so no wall time decides its outcome. */
-    private final Scheduler timeouts;
 
-    @Autowired
     public GitHubRepositorySyncService(
             GitHubGraphQlClientProvider graphQlClientProvider,
             RepositoryObservationStore observations,
@@ -91,47 +79,20 @@ public class GitHubRepositorySyncService {
             GitHubSyncProperties syncProperties,
             GitHubExceptionClassifier exceptionClassifier,
             GitHubGraphQlSyncCoordinator graphQlSyncHelper,
-            @Qualifier("gitHubGraphQlWebClient") WebClient webClient,
-            TransactionTemplate transactionTemplate,
+            GitHubCalls calls,
+            SourceWrites sourceWrites,
             List<RepositoryScopeFilter> scopeFilters,
             List<SyncTargetProvider> syncTargets) {
-        this(
-                graphQlClientProvider,
-                observations,
-                organizationRepository,
-                syncProperties,
-                exceptionClassifier,
-                graphQlSyncHelper,
-                webClient,
-                transactionTemplate,
-                scopeFilters,
-                syncTargets,
-                Schedulers.parallel());
-    }
-
-    GitHubRepositorySyncService(
-            GitHubGraphQlClientProvider graphQlClientProvider,
-            RepositoryObservationStore observations,
-            OrganizationRepository organizationRepository,
-            GitHubSyncProperties syncProperties,
-            GitHubExceptionClassifier exceptionClassifier,
-            GitHubGraphQlSyncCoordinator graphQlSyncHelper,
-            WebClient webClient,
-            TransactionTemplate transactionTemplate,
-            List<RepositoryScopeFilter> scopeFilters,
-            List<SyncTargetProvider> syncTargets,
-            Scheduler timeouts) {
-        this.timeouts = timeouts;
         this.scopeFilters = List.copyOf(scopeFilters);
         this.syncTargets = List.copyOf(syncTargets);
-        this.restClient = webClient.mutate().baseUrl("https://api.github.com").build();
+        this.calls = calls;
         this.graphQlClientProvider = graphQlClientProvider;
         this.observations = observations;
         this.organizationRepository = organizationRepository;
         this.syncProperties = syncProperties;
         this.exceptionClassifier = exceptionClassifier;
         this.graphQlSyncHelper = graphQlSyncHelper;
-        this.transactionTemplate = transactionTemplate;
+        this.sourceWrites = sourceWrites;
     }
 
     /**
@@ -152,20 +113,11 @@ public class GitHubRepositorySyncService {
 
     /** Resolves a renamed repository through its stable REST id using this scope's credential. */
     public String resolveRepositoryNameById(Long scopeId, long nativeId) {
-        return resolveRepositoryNameById(graphQlClientProvider.getToken(scopeId), nativeId);
-    }
-
-    String resolveRepositoryNameById(String token, long nativeId) {
+        var github = calls.ofWorkspace(scopeId);
         try {
-            var identity = restClient
-                    .get()
-                    .uri("/repositories/{id}", nativeId)
-                    .headers(ScmApiVersion::applyToGitHub)
-                    .headers(headers -> headers.setBearerAuth(token))
-                    .retrieve()
-                    .bodyToMono(RepositoryIdentity.class)
-                    .timeout(syncProperties.graphqlTimeout(), timeouts)
-                    .block();
+            var identity = github.read(
+                            syncProperties.graphqlTimeout(), RepositoryIdentity.class, "/repositories/{id}", nativeId)
+                    .getBody();
             if (identity == null
                     || identity.id() != nativeId
                     || identity.fullName() == null
@@ -176,7 +128,7 @@ public class GitHubRepositorySyncService {
         } catch (WebClientResponseException e) {
             var category = exceptionClassifier.classifyWithDetails(e).category();
             if (category == GitHubExceptionClassifier.Category.NOT_FOUND
-                    || category == GitHubExceptionClassifier.Category.AUTH_ERROR) {
+                    || category == GitHubExceptionClassifier.Category.FORBIDDEN) {
                 throw new RepositoryNotFoundOnGitProviderException(Long.toString(nativeId), e);
             }
             throw e;
@@ -209,29 +161,17 @@ public class GitHubRepositorySyncService {
         String repoName = parsedName.get().name();
 
         try {
-            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
-            ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                    Mono.defer(() -> client.documentName(QUERY_DOCUMENT)
-                                    .variable("owner", repoOwner)
-                                    .variable("name", repoName)
-                                    .execute())
-                            .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                                    .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                                    .jitter(JITTER_FACTOR)
-                                    .filter(ScmTransportErrors::isTransportError)
-                                    .doBeforeRetry(signal -> log.warn(
-                                            "Retrying repository sync after transport error: repoName={}, attempt={}, error={}",
-                                            safeNameWithOwner,
-                                            signal.totalRetries() + 1,
-                                            signal.failure().getClass().getSimpleName())))
-                            .timeout(syncProperties.graphqlTimeout(), timeouts),
-                    syncProperties.graphqlTimeout());
+            SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
+            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, syncProperties.graphqlTimeout());
+            ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(QUERY_DOCUMENT)
+                    .variable("owner", repoOwner)
+                    .variable("name", repoName));
 
             if (response == null || !response.isValid() || !response.getErrors().isEmpty()) {
                 ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(response);
                 if (classification != null) {
                     if ((classification.category() == GitHubExceptionClassifier.Category.NOT_FOUND
-                                    || classification.category() == GitHubExceptionClassifier.Category.AUTH_ERROR)
+                                    || classification.category() == GitHubExceptionClassifier.Category.FORBIDDEN)
                             && response != null
                             && response.field("repository").getValue() == null
                             && GitHubGraphQlErrorUtils.isRepositoryAccessRefusal(response)) {
@@ -257,9 +197,6 @@ public class GitHubRepositorySyncService {
                         response != null ? response.getErrors() : "null response");
                 return Optional.empty();
             }
-
-            // Track rate limit from response
-            graphQlClientProvider.trackRateLimit(scopeId, response);
 
             if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
                 if (!graphQlSyncHelper.waitForRateLimitIfNeeded(
@@ -295,11 +232,12 @@ public class GitHubRepositorySyncService {
                 throw new RepositoryIdentityMismatchException(nameWithOwner, expectedNativeId, githubDatabaseId);
             }
 
-            // GitHub answers with the current name, which a rename may have turned into a repository no workspace may
-            // hold. It is checked here, before anything of it is stored.
+            // GitHub answers with the current name, which a rename may have moved outside the allow-lists. That name
+            // and the ID are checked here, before anything of the repository is stored.
             String answeredName = repoData.getNameWithOwner();
             if (answeredName != null
-                    && scopeFilters.stream().anyMatch(filter -> !filter.isRepositoryAllowed(answeredName))) {
+                    && scopeFilters.stream()
+                            .anyMatch(filter -> !filter.isRepositoryAllowed(answeredName, githubDatabaseId))) {
                 syncTargets.forEach(targets ->
                         targets.reconcileSyncTargetsForRepository(providerId, githubDatabaseId, answeredName));
                 log.info(
@@ -310,8 +248,7 @@ public class GitHubRepositorySyncService {
             }
 
             // GitHub has answered: the write is its own short transaction, so no connection waits on GitHub.
-            Result result = Objects.requireNonNull(
-                    transactionTemplate.execute(status -> store(providerId, repoData, githubDatabaseId, read)));
+            Result result = sourceWrites.write(grant, () -> store(providerId, repoData, githubDatabaseId, read));
             if (!result.applied()) throw new StaleRepositoryMetadataException();
             Repository repository = Objects.requireNonNull(result.repository());
             log.info(
@@ -322,6 +259,7 @@ public class GitHubRepositorySyncService {
 
             return Optional.of(repository);
         } catch (InstallationNotFoundException
+                | ConnectionEndedException
                 | RepositoryNotFoundOnGitProviderException
                 | RepositoryIdentityMismatchException
                 | StaleRepositoryMetadataException e) {
@@ -330,11 +268,9 @@ public class GitHubRepositorySyncService {
             // A failed write is not a GitHub error: the caller records it and the next sync stores the repository.
             throw e;
         } catch (Exception e) {
+            // An HTTP error answers the whole request. Only a GraphQL error at the repository says that this one is
+            // lost.
             ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
-            if (classification.category() == GitHubExceptionClassifier.Category.NOT_FOUND
-                    || classification.category() == GitHubExceptionClassifier.Category.AUTH_ERROR) {
-                throw new RepositoryNotFoundOnGitProviderException(nameWithOwner, e);
-            }
             if (graphQlSyncHelper.handleGraphQlClassification(new GraphQlClassificationContext(
                     classification,
                     retryAttempt,

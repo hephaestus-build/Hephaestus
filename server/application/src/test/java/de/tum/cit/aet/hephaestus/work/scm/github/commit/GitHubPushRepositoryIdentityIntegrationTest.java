@@ -30,7 +30,7 @@ import tools.jackson.databind.json.JsonMapper;
 class GitHubPushRepositoryIdentityIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
-    private GitHubPushMessageHandler handler;
+    private GitHubPushEventHandler handler;
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -91,7 +91,7 @@ class GitHubPushRepositoryIdentityIntegrationTest extends BaseIntegrationTest {
         assertThat(repositories.findById(nativeId)).isEmpty();
         String sha = commitSha();
 
-        handler.handleEvent(push(nativeId, sha));
+        handle(handler, push(nativeId, sha));
 
         assertThat(persistedRepositoryIds(sha, List.of(correct))).containsExactly(localId);
     }
@@ -105,7 +105,7 @@ class GitHubPushRepositoryIdentityIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
         String sha = commitSha();
 
-        handler.handleEvent(push(incomingNativeId, sha));
+        handle(handler, push(incomingNativeId, sha));
 
         assertThat(persistedRepositoryIds(sha, List.of(foreign))).isEmpty();
     }
@@ -120,7 +120,7 @@ class GitHubPushRepositoryIdentityIntegrationTest extends BaseIntegrationTest {
         assertThat(correctLocalId).isNotEqualTo(incomingNativeId);
         String sha = commitSha();
 
-        handler.handleEvent(push(incomingNativeId, sha));
+        handle(handler, push(incomingNativeId, sha));
 
         assertThat(persistedRepositoryIds(sha, List.of(foreign, correct))).containsExactly(correctLocalId);
     }

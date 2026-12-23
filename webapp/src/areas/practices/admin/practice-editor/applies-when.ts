@@ -96,12 +96,11 @@ export function parseAppliesWhen(
 			anyOf.push({ hasItems: source });
 		}
 	}
-	const otherwise = draft.otherwise.trim();
-	if (!hasText(otherwise)) {
+	if (!hasText(draft.otherwise.trim())) {
 		return {
 			value: null,
 			otherwiseError: "Say why the practice does not apply when no condition holds.",
 		};
 	}
-	return { value: { anyOf, otherwise } };
+	return { value: { anyOf, otherwise: draft.otherwise } };
 }

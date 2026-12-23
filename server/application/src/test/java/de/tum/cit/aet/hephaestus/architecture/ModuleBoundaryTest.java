@@ -7,7 +7,6 @@ import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyP
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
-import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.PORTS;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.PRACTICE_CODE;
 import static de.tum.cit.aet.hephaestus.architecture.conditions.HephaestusConditions.beFinalOrHaveOnlyPrivateConstructors;
 import static de.tum.cit.aet.hephaestus.architecture.conditions.HephaestusConditions.beImmutable;
@@ -89,10 +88,7 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
         @DisplayName("SPIs do not depend on Spring framework")
         void spiInterfacesAreFrameworkAgnostic() {
             ArchRule rule = noClasses()
-                    .that()
-                    .resideInAnyPackage(PORTS)
-                    .and()
-                    .areInterfaces()
+                    .that(PublishedTypes.PORT_INTERFACES)
                     .should()
                     .dependOnClassesThat()
                     .resideInAnyPackage(
@@ -185,7 +181,7 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
                     .that()
                     .haveSimpleNameStartingWith(provider)
                     .and()
-                    .resideInAPackage("..scm..")
+                    .resideInAnyPackage("..scm..", "..connections.provider..")
                     .and()
                     .resideOutsideOfPackage("..sync..") // Sync orchestrators can dispatch to providers
                     .should()
@@ -202,7 +198,7 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
         /**
          * The domain events of source code management should be in events packages.
          *
-         * <p>Connections publishes its own events in {@code connections.api}. Activity events use the
+         * <p>Connections publishes its own events in {@code connections.connection}. Activity events use the
          * activity_event ledger. Generated GraphQL model classes ending in 'Event' are excluded.
          */
         @Test

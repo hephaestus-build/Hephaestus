@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.OutlineProperties;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
@@ -89,13 +90,14 @@ public class OutlineMirrorRetentionService {
             String collectionId,
             Map<String, OutlineDocumentSnapshot> existing,
             Set<String> seen,
-            Instant now) {
+            Instant now,
+            EventAttempt attempt) {
         int count = 0;
         for (OutlineDocumentSnapshot doc : List.copyOf(existing.values())) {
             if (!collectionId.equals(doc.collectionId()) || seen.contains(doc.documentId()) || doc.isDeleted()) {
                 continue;
             }
-            if (tombstone(grant, doc.documentId(), now, existing, null)) count++;
+            if (tombstone(grant, doc.documentId(), now, existing, null, attempt)) count++;
         }
         return count;
     }
@@ -114,9 +116,11 @@ public class OutlineMirrorRetentionService {
             String documentId,
             Instant now,
             @Nullable Map<String, OutlineDocumentSnapshot> existing,
-            @Nullable Instant sourceUpdatedAt) {
+            @Nullable Instant sourceUpdatedAt,
+            EventAttempt attempt) {
         // Deletions can tie the provider version. Only a strictly older deletion must lose.
-        var written = mirrorWriter.updateDocument(grant, documentId, null, doc -> clear(doc, now, sourceUpdatedAt));
+        var written =
+                mirrorWriter.updateDocument(grant, documentId, null, doc -> clear(doc, now, sourceUpdatedAt), attempt);
         if (written == null) return false;
         if (existing != null) existing.put(documentId, written);
         return written.isDeleted();

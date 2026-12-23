@@ -4,20 +4,21 @@ import static org.mockito.Mockito.RETURNS_DEFAULTS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelCalls;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelCapabilitiesDTO;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelCapabilityProbe;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.ToolChoiceTestError;
-import de.tum.cit.aet.hephaestus.connections.api.Capability;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineContentClient;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineTokenClient;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineWebhookClient;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebhookClient;
-import de.tum.cit.aet.hephaestus.mentor.slack.connect.SlackOAuthClient;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppUserAuthorizationClient;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.credential.OutlineApiKeyClient;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookClient;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
-import de.tum.cit.aet.hephaestus.work.scm.github.app.GitHubAppUserAuthorizationClient;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -87,8 +88,8 @@ public class SharedTestDoubles {
 
     @Bean
     @Primary
-    OutlineTokenClient outlineTokenClient() {
-        return mock(OutlineTokenClient.class);
+    OutlineApiKeyClient outlineTokenClient() {
+        return mock(OutlineApiKeyClient.class);
     }
 
     @Bean
@@ -125,6 +126,15 @@ public class SharedTestDoubles {
     @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true")
     GitLabWebhookClient gitLabWebhookTransport() {
         return mock(GitLabWebhookClient.class);
+    }
+
+    /** Each new GitLab connection asks for its token at once. An unstubbed look is one without an answer. */
+    @Bean
+    @Primary
+    @Profile("!live")
+    @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true")
+    GitLabTokenRotationClient gitLabTokenRotationTransport() {
+        return mock(GitLabTokenRotationClient.class);
     }
 
     @Bean

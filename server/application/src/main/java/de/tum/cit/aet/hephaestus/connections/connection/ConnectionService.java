@@ -1,10 +1,8 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -18,7 +16,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class ConnectionService {
     private final ConnectionRepository connectionRepository;
     private final CredentialReader credentialReader;
-    private final ActiveScmConnections activeScm;
 
     @Transactional(readOnly = true)
     public Optional<Connection> findActive(long workspaceId, IntegrationKind kind) {
@@ -28,7 +25,7 @@ public class ConnectionService {
     @Transactional(readOnly = true)
     public List<Connection> findActiveConnections(long workspaceId, IntegrationKind kind) {
         return connectionRepository.findByWorkspaceIdAndStateAndKindIn(
-                workspaceId, IntegrationState.ACTIVE, List.of(kind));
+                workspaceId, ConnectionState.ACTIVE, List.of(kind));
     }
 
     /**
@@ -36,48 +33,17 @@ public class ConnectionService {
      * scheduler iterates so a freshly connected workspace is picked up even before it has mirrored any data.
      */
     @Transactional(readOnly = true)
-    public List<Long> findWorkspaceIdsWithConnection(IntegrationKind kind, IntegrationState... states) {
+    public List<Long> findWorkspaceIdsWithConnection(IntegrationKind kind, ConnectionState... states) {
         List<Long> ids = new ArrayList<>();
-        for (IntegrationState state : states) {
+        for (ConnectionState state : states) {
             ids.addAll(connectionRepository.findWorkspaceIdsByKindAndState(kind, state));
         }
         return ids;
     }
 
-    /**
-     * Kind of the workspace's SCM Connection. The invariant is "one workspace, one
-     * SCM provider" — if both ACTIVE rows exist that's corrupt data and we fail loud.
-     */
     @Transactional(readOnly = true)
-    public Optional<IntegrationKind> findActiveProviderKind(long workspaceId) {
-        return activeScm.kind(workspaceId);
-    }
-
-    @Transactional(readOnly = true)
-    public Optional<ConnectionConfig.GitHubAppConfig> findActiveGitHubAppConfig(long workspaceId) {
-        return connectionRepository
-                .findActive(workspaceId, IntegrationKind.GITHUB)
-                .map(Connection::getConfig)
-                .filter(c -> c instanceof ConnectionConfig.GitHubAppConfig)
-                .map(c -> (ConnectionConfig.GitHubAppConfig) c);
-    }
-
-    @Transactional(readOnly = true)
-    public Optional<ConnectionConfig.GitHubPatConfig> findActiveGitHubPatConfig(long workspaceId) {
-        return connectionRepository
-                .findActive(workspaceId, IntegrationKind.GITHUB)
-                .map(Connection::getConfig)
-                .filter(c -> c instanceof ConnectionConfig.GitHubPatConfig)
-                .map(c -> (ConnectionConfig.GitHubPatConfig) c);
-    }
-
-    @Transactional(readOnly = true)
-    public Optional<ConnectionConfig.GitLabConfig> findActiveGitLabConfig(long workspaceId) {
-        return connectionRepository
-                .findActive(workspaceId, IntegrationKind.GITLAB)
-                .map(Connection::getConfig)
-                .filter(c -> c instanceof ConnectionConfig.GitLabConfig)
-                .map(c -> (ConnectionConfig.GitLabConfig) c);
+    public Optional<ConnectionConfig> findActiveConfig(long workspaceId, IntegrationKind kind) {
+        return connectionRepository.findActive(workspaceId, kind).map(Connection::getConfig);
     }
 
     /**
@@ -104,24 +70,16 @@ public class ConnectionService {
         return connectionRepository.findByIdAndWorkspaceId(connectionId, workspaceId);
     }
 
-    /** Resolves by connection id, then instance key, then active connection. */
+    /** The workspace's connection to this account at the provider, whatever its state. */
     @Transactional(readOnly = true)
-    public Optional<Connection> findReferenced(IntegrationRef ref) {
-        if (ref.connectionId() != null) {
-            return connectionRepository
-                    .findByIdAndWorkspaceId(ref.connectionId(), ref.workspaceId())
-                    .filter(c -> c.getKind() == ref.kind());
-        }
-        if (ref.instanceKey() != null) {
-            return connectionRepository.findByWorkspaceIdAndKindAndInstanceKey(
-                    ref.workspaceId(), ref.kind(), ref.instanceKey());
-        }
-        return connectionRepository.findActive(ref.workspaceId(), ref.kind());
+    public Optional<Connection> findByProviderAccountId(
+            long workspaceId, IntegrationKind kind, String providerAccountId) {
+        return connectionRepository.findByProviderAccount(workspaceId, kind, providerAccountId);
     }
 
     /**
      * Decrypts the stored {@link BearerToken} of one Connection regardless of state. Empty once
-     * credentials were purged (the UNINSTALLED transition).
+     * credentials were purged (the DISCONNECTED transition).
      */
     @Transactional(readOnly = true)
     public Optional<BearerToken> findBearerToken(long workspaceId, long connectionId) {

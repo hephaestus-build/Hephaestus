@@ -1,5 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.messaging;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.InstantSource;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
@@ -11,12 +15,25 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 final class VirtualSlackTime implements SlackTime {
 
+    private static final Instant START = Instant.parse("2026-01-01T00:00:00Z");
+
     private final AtomicLong nanos = new AtomicLong();
     private final List<Long> waits = new CopyOnWriteArrayList<>();
 
     @Override
     public long nanoTime() {
         return nanos.get();
+    }
+
+    @Override
+    public Instant now() {
+        return START.plusNanos(nanos.get());
+    }
+
+    /** The same time for the calls that wait for a limit. */
+    Clock clock() {
+        InstantSource source = this::now;
+        return source.withZone(ZoneOffset.UTC);
     }
 
     @Override

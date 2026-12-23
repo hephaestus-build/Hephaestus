@@ -31,6 +31,13 @@ public enum ConfigAuditEntityType {
     TEAM_WORK_RETENTION,
     /** One team project's work end, inside the workspace's default project end. Its entity is the team project. */
     TEAM_PROJECT_WORK_END,
+    /** Whether a GitLab workspace follows every project of its group or only the ones it monitors. */
+    PROJECT_SELECTION,
+    /**
+     * The removal of the work that a workspace kept from a stopped GitLab project. Its entity is the GitLab project ID:
+     * a path can hold a person's login, and these rows outlive the workspace.
+     */
+    STOPPED_PROJECT_WORK,
     WORKSPACE_STATUS,
     /** The workspace's stored SCM access token (rotation only — the value is never recorded). */
     WORKSPACE_TOKEN,

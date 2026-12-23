@@ -19,7 +19,7 @@ class EvaluationConnectionGuard implements SmartInitializingSingleton {
     public void afterSingletonsInstantiated() {
         var workspaceIds = scope.ids();
         if (!workspaceIds.isEmpty()
-                && connections.existsByWorkspace_IdInAndCredentialsEncryptedIsNotNull(workspaceIds)) {
+                && connections.existsByWorkspaceIdInAndCredentialsEncryptedIsNotNull(workspaceIds)) {
             throw new IllegalStateException("Controlled clock cannot run with stored integration credentials");
         }
     }

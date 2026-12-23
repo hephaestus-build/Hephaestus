@@ -6,20 +6,19 @@ import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.metrics.GitLabMetrics;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceLinkService;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
@@ -68,7 +67,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * phantom is visible and self-correcting and a wrong deletion is not. So deletion is authorized by
  * <em>provable completeness</em> and nothing else: {@link UpstreamListing#complete()} is true only
  * when pagination ran to {@code hasNextPage == false} with no rate-limit abort, no GraphQL error, no
- * circuit-breaker rejection, no thrown exception, no unparseable IID, no page-cap truncation, no
+ * thrown exception, no unparseable IID, no page-cap truncation, no
  * cancellation, a {@code count} that was actually observed, and an IID count that agrees exactly with
  * that {@code count}. Any doubt — including a doubt this code did not anticipate, since the flag
  * starts {@code false} and is set only on the one clean exit — skips the entity class entirely and
@@ -121,13 +120,6 @@ public class GitLabDeletionSweepService {
     /** The connection maximum. A number-only page is cheap, so the largest legal page minimises round trips. */
     private static final int SWEEP_PAGE_SIZE = GitLabSyncConstants.DEFAULT_PAGE_SIZE;
 
-    /**
-     * Cap on consecutive rate-limit retries of a single page. A RETRY does not advance the page cursor,
-     * so the pagination cap cannot bound it; without this a permanently rate-limited page would loop
-     * forever. Exhausting the budget is treated as an incomplete listing — fail-closed.
-     */
-    private static final int MAX_RETRY_ATTEMPTS = 5;
-
     private final SyncTargetProvider syncTargetProvider;
     private final GitLabNoteReconciliationService noteReconciliation;
     private final Counter unverifiedNoteParents;
@@ -135,9 +127,9 @@ public class GitLabDeletionSweepService {
     private final RepositoryRepository repositoryRepository;
     private final GitLabGraphQlClientProvider graphQlClientProvider;
     private final GitLabGraphQlResponseHandler responseHandler;
-    private final GitLabProperties gitLabProperties;
+    private final GitLabSyncProperties gitLabProperties;
     private final WorkspaceActorSelector actorSelector;
-    private final GitLabWorkspaceLinkService workspaceLinkService;
+    private final GitLabOrganizationLinkService organizationLinkService;
     private final TransactionTemplate transactionTemplate;
 
     public GitLabDeletionSweepService(
@@ -145,9 +137,9 @@ public class GitLabDeletionSweepService {
             RepositoryRepository repositoryRepository,
             GitLabGraphQlClientProvider graphQlClientProvider,
             GitLabGraphQlResponseHandler responseHandler,
-            GitLabProperties gitLabProperties,
+            GitLabSyncProperties gitLabProperties,
             WorkspaceActorSelector actorSelector,
-            GitLabWorkspaceLinkService workspaceLinkService,
+            GitLabOrganizationLinkService organizationLinkService,
             TransactionTemplate transactionTemplate,
             GitLabNoteReconciliationService noteReconciliation,
             SyncTargetProvider syncTargetProvider,
@@ -165,7 +157,7 @@ public class GitLabDeletionSweepService {
         this.responseHandler = responseHandler;
         this.gitLabProperties = gitLabProperties;
         this.actorSelector = actorSelector;
-        this.workspaceLinkService = workspaceLinkService;
+        this.organizationLinkService = organizationLinkService;
         this.transactionTemplate = transactionTemplate;
     }
 
@@ -469,7 +461,7 @@ public class GitLabDeletionSweepService {
             // authority to write is checked again in the transaction that writes.
             UpstreamListing complete = listing;
             Integer tombstoned = transactionTemplate.execute(
-                    status -> admission.hold(read) && workspaceLinkService.mayWriteRepository(scopeId, repository)
+                    status -> admission.hold(read) && organizationLinkService.mayWriteRepository(scopeId, repository)
                             ? tombstoneMissing(
                                     repository.getId(), entity, localBeforeListing, complete.numbers(), safeProjectPath)
                             : null);
@@ -568,8 +560,14 @@ public class GitLabDeletionSweepService {
         String previousCursor = null;
         int page = 0;
         int reportedCount = -1;
-        int retryAttempts = 0;
 
+        HttpGraphQlClient client;
+        try {
+            client = graphQlClientProvider.forScope(scopeId, gitLabProperties.extendedGraphqlTimeout());
+        } catch (RuntimeException e) {
+            log.warn("GitLab deletion sweep listing failed: context={}, message={}", context, e.toString());
+            return UpstreamListing.incomplete("listingThrew");
+        }
         while (true) {
             if (cancellation.stopsHere()) {
                 return UpstreamListing.incomplete("cancelled");
@@ -580,13 +578,6 @@ public class GitLabDeletionSweepService {
                 return UpstreamListing.incomplete("paginationCapReached");
             }
 
-            try {
-                graphQlClientProvider.acquirePermission();
-            } catch (RuntimeException e) {
-                // Circuit breaker open — the API is presumed unhealthy; a short set now is untrustworthy.
-                log.warn("GitLab deletion sweep listing rejected: reason=circuitOpen, context={}", context);
-                return UpstreamListing.incomplete("circuitOpen");
-            }
             try {
                 graphQlClientProvider.waitIfRateLimitLow(scopeId);
             } catch (InterruptedException e) {
@@ -599,17 +590,13 @@ public class GitLabDeletionSweepService {
 
             ClientGraphQlResponse response;
             try {
-                HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
-                response = ScmGraphQlRead.execute(
-                        client.documentName(entity.document)
-                                .variable("fullPath", fullPath)
-                                .variable("first", pageSize)
-                                .variable("after", cursor),
-                        gitLabProperties.extendedGraphqlTimeout());
+                response = ScmGraphQlRead.execute(client.documentName(entity.document)
+                        .variable("fullPath", fullPath)
+                        .variable("first", pageSize)
+                        .variable("after", cursor));
             } catch (RuntimeException e) {
                 // Includes the block() timeout and any transport failure. Whatever the cause, the set is
                 // short — refuse it.
-                graphQlClientProvider.recordFailure(e);
                 log.warn(
                         "GitLab deletion sweep listing failed: context={}, page={}, message={}",
                         context,
@@ -619,21 +606,9 @@ public class GitLabDeletionSweepService {
             }
 
             var handleResult = responseHandler.handle(response, context, log);
-            if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
-                // The handler already slept (rate-limited); retry the SAME cursor so no page is skipped.
-                // Deliberately does NOT advance page, so the pagination cap cannot bound this — guard it
-                // with a dedicated retry budget instead, and fail closed once it is exhausted.
-                if (++retryAttempts > MAX_RETRY_ATTEMPTS) {
-                    return UpstreamListing.incomplete("rateLimitRetriesExhausted");
-                }
-                continue;
-            }
             if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                graphQlClientProvider.recordFailure(
-                        new GitLabSyncException("Invalid GraphQL response during deletion sweep"));
                 return UpstreamListing.incomplete("graphQlError");
             }
-            graphQlClientProvider.recordSuccess();
 
             // Interrogate the feature flag before believing a single node. A project with Issues (or
             // Merge Requests) switched off is scoped out by GitLab's finder, so the connection comes back
@@ -698,7 +673,6 @@ public class GitLabDeletionSweepService {
 
             numbers.addAll(pageNumbers);
             reportedCount = pageCount;
-            retryAttempts = 0;
 
             if (pageInfo == null || !pageInfo.hasNextPage()) {
                 break;

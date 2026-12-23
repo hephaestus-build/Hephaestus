@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.work.outline.documentation;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
-import de.tum.cit.aet.hephaestus.connections.connection.OutlineSource;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSource;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentProjection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
@@ -38,7 +38,7 @@ public class OutlineDocumentProjector implements DocumentProjection {
 
     private final OutlineDocumentRepository documentRepository;
     private final OutlineCollectionRepository collectionRepository;
-    private final ConnectionSources sources;
+    private final OutlineSources sources;
     private final OutlineIdentityResolver identityResolver;
     private final OutlineDocumentSelector documentSelector;
     private final PersonDataCopyRecorder personCopies;
@@ -47,7 +47,7 @@ public class OutlineDocumentProjector implements DocumentProjection {
     public OutlineDocumentProjector(
             OutlineDocumentRepository documentRepository,
             OutlineCollectionRepository collectionRepository,
-            ConnectionSources sources,
+            OutlineSources sources,
             OutlineIdentityResolver identityResolver,
             OutlineDocumentSelector documentSelector,
             PersonDataCopyRecorder personCopies,
@@ -71,7 +71,9 @@ public class OutlineDocumentProjector implements DocumentProjection {
         if (!permission.workspaceReadable(workspaceId)) return List.of();
         Map<Long, AuthorContext> authors = new HashMap<>();
         Map<CollectionKey, String> collectionNames = collectionNames(workspaceId);
-        return documentRepository.findForProjection(workspaceId, Pageable.unpaged()).stream()
+        return sources.findActive(workspaceId).stream()
+                .flatMap(source ->
+                        documentRepository.findForProjection(workspaceId, source, Pageable.unpaged()).stream())
                 .filter(doc -> permission.permits(workspaceId, doc.getId()))
                 .map(doc -> project(doc, authorContext(doc, authors), collectionNames))
                 .toList();
@@ -80,8 +82,12 @@ public class OutlineDocumentProjector implements DocumentProjection {
     @Override
     public Optional<ProjectedDocument> documentById(long workspaceId, long documentId) {
         if (!permission.permits(workspaceId, documentId)) return Optional.empty();
-        return documentRepository
-                .findByWorkspaceIdAndIdForProjection(workspaceId, documentId)
+        return sources.findActive(workspaceId).stream()
+                .flatMap(source ->
+                        documentRepository
+                                .findByWorkspaceIdAndIdForProjection(workspaceId, source, documentId)
+                                .stream())
+                .findFirst()
                 .map(doc -> project(doc, authorContext(doc, new HashMap<>()), collectionNames(workspaceId)));
     }
 
@@ -122,7 +128,9 @@ public class OutlineDocumentProjector implements DocumentProjection {
         }
         Map<Long, AuthorContext> authors = new HashMap<>();
         Map<CollectionKey, String> collectionNames = collectionNames(workspaceId);
-        return documentRepository.findByWorkspaceIdAndReferenceIn(workspaceId, tokens).stream()
+        return sources.findActive(workspaceId).stream()
+                .flatMap(source ->
+                        documentRepository.findByWorkspaceIdAndReferenceIn(workspaceId, source, tokens).stream())
                 .filter(doc -> permission.permits(workspaceId, doc.getId()))
                 .map(doc -> project(doc, authorContext(doc, authors), collectionNames))
                 .toList();
@@ -146,7 +154,7 @@ public class OutlineDocumentProjector implements DocumentProjection {
     /** Maps a mirrored row to the agent view; a tombstoned/evicted document serves a null body. */
     private ProjectedDocument project(
             OutlineDocument doc, AuthorContext authors, Map<CollectionKey, String> collectionNames) {
-        Optional<OutlineSource> source = sources.findOutline(doc.getWorkspaceId(), doc.getConnectionId());
+        Optional<OutlineSource> source = sources.find(doc.getWorkspaceId(), doc.getConnectionId());
         String url = source.map(connection -> documentUrl(connection, doc)).orElse(null);
         var outlineSource = source.map(connection -> {
                     String origin = connection.origin();
@@ -243,7 +251,7 @@ public class OutlineDocumentProjector implements DocumentProjection {
     // Cache author resolution per connection because native identities are tenant-specific.
     private AuthorContext authorContext(OutlineDocument document, Map<Long, AuthorContext> contexts) {
         return contexts.computeIfAbsent(document.getConnectionId(), ignored -> {
-            var connection = sources.findOutline(document.getWorkspaceId(), document.getConnectionId());
+            var connection = sources.find(document.getWorkspaceId(), document.getConnectionId());
             if (connection.isEmpty()
                     || connection.get().serverUrl() == null
                     || connection.get().serverUrl().isBlank()) return AuthorContext.unresolvable();

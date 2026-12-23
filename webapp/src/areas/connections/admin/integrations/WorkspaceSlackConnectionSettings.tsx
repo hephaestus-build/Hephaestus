@@ -1,20 +1,12 @@
-import { ExternalLinkIcon } from "lucide-react";
-import { useState } from "react";
-import type { PanelState } from "@/components/common/panel-state";
+import { CalendarClockIcon, ExternalLinkIcon } from "lucide-react";
+import { type ReactNode, useState } from "react";
 
+import type { ConnectionProblem, DisconnectEffects } from "@/api/types.gen";
 import type { DisconnectTarget } from "@/areas/connections/lib/disconnect-target";
 import { DocLink } from "@/components/common/DocLink";
+import type { PanelState } from "@/components/common/panel-state";
 import { SlackIcon } from "@/components/icons/brand";
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader } from "@/components/ui/card";
@@ -28,10 +20,13 @@ import {
 } from "@/components/ui/item";
 
 import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
+import { formatDate } from "@/lib/dates";
+import { DisconnectDialog } from "./DisconnectDialog";
 import { WorkspaceIntegrationCardHeading } from "./WorkspaceIntegrationCardHeading";
+import { WorkspaceIntegrationErasing } from "./WorkspaceIntegrationErasing";
 import { WorkspaceIntegrationNotEnabled } from "./WorkspaceIntegrationNotEnabled";
 
-/** Takes focus when a disconnect removes the connected controls: the card offers to connect again. */
+/** Takes focus when an erasure removes the controls that started it: the card stays and offers to connect. */
 const SLACK_HEADING_ID = "slack-connection-heading";
 
 /** What Slack said about the scopes the token holds; only a reconnect grants a missing one. */
@@ -39,16 +34,34 @@ type SlackScopeCheck = PanelState<{ missingScopes: readonly string[] }>;
 
 export type WorkspaceSlackConnectionSettingsProps =
 	/** This instance has not enabled Slack, so the card offers no connect action. */
-	| { state: "not-enabled" }
+	| {
+			state: "not-enabled";
+			/** When the data of a removed Slack app is due for its erasure. An earlier erasure needs Slack enabled. */
+			eraseAfter?: Date;
+	  }
+	/** The data of an ended connection is due and still here, so nothing can connect yet. */
+	| { state: "erasing" }
+	/** The server offers no action that this build knows, so the card only says what Slack is for. */
+	| { state: "no-action" }
 	| {
 			state: "disconnected";
 			/** Starts Slack's OAuth; the page leaves for Slack when it succeeds. */
 			onConnect: () => void;
 			pending: boolean;
+			/** Present while the data of a Slack app that was removed in Slack waits for its erasure. */
+			erasure?: {
+				eraseAfter: Date;
+				/** Absent until the server names the connection: the card then offers no earlier erasure. */
+				target?: DisconnectTarget;
+				effects: DisconnectEffects | undefined;
+				/** The caller reports the outcome. The confirmation closes before it is known. */
+				onEraseNow: (target: DisconnectTarget) => void;
+				pending: boolean;
+			};
 	  }
 	| {
 			state: "connected";
-			credentialsUnreadableSince?: Date;
+			problem?: ConnectionProblem;
 			scopeCheck: SlackScopeCheck;
 			/**
 			 * Starts Slack's OAuth again for the same Slack workspace, which replaces the stored token and
@@ -58,8 +71,9 @@ export type WorkspaceSlackConnectionSettingsProps =
 			reconnectPending: boolean;
 			/** Absent until the server names the active connection: the card then offers no disconnect. */
 			disconnectTarget?: DisconnectTarget;
-			/** The confirm dialog closes when it resolves and stays open when it rejects. */
-			onDisconnect: (target: DisconnectTarget) => Promise<void>;
+			disconnectEffects: DisconnectEffects | undefined;
+			/** The caller reports the outcome. The confirmation closes before it is known. */
+			onDisconnect: (target: DisconnectTarget) => void;
 			disconnectPending: boolean;
 	  };
 
@@ -84,37 +98,123 @@ export function WorkspaceSlackConnectionSettings(props: WorkspaceSlackConnection
 
 			{props.state === "connected" && <SlackConnected {...props} />}
 			{props.state === "not-enabled" && (
-				<CardFooter>
-					<WorkspaceIntegrationNotEnabled displayName="Slack" doc="slackIntegration" />
-				</CardFooter>
+				<>
+					{props.eraseAfter !== undefined && (
+						<CardContent>
+							<ErasureDateNotice eraseAfter={props.eraseAfter}>
+								Hephaestus does not use the data. You cannot erase it earlier, because Slack is not
+								enabled on this instance.
+							</ErasureDateNotice>
+						</CardContent>
+					)}
+					<CardFooter>
+						<WorkspaceIntegrationNotEnabled displayName="Slack" doc="slackIntegration" />
+					</CardFooter>
+				</>
 			)}
-			{props.state === "disconnected" && (
-				<CardFooter>
-					<Button pending={props.pending} onClick={props.onConnect} className="w-full">
-						{props.pending ? (
-							"Redirecting to Slack…"
-						) : (
-							<>
-								Connect Slack workspace
-								<ExternalLinkIcon className="size-3.5" />
-							</>
-						)}
-					</Button>
-				</CardFooter>
+			{props.state === "erasing" && (
+				<CardContent>
+					<WorkspaceIntegrationErasing />
+				</CardContent>
 			)}
+			{props.state === "disconnected" && <SlackDisconnected {...props} />}
 		</Card>
 	);
 }
 
+function ErasureDateNotice({ eraseAfter, children }: { eraseAfter: Date; children: ReactNode }) {
+	return (
+		<Alert variant="warning">
+			<CalendarClockIcon />
+			<AlertTitle>Slack data is erased on {formatDate(eraseAfter)}</AlertTitle>
+			<AlertDescription>
+				Someone removed the Hephaestus app in Slack, or Slack revoked its access. {children}
+			</AlertDescription>
+		</Alert>
+	);
+}
+
+function SlackDisconnected({
+	onConnect,
+	pending,
+	erasure,
+}: Extract<WorkspaceSlackConnectionSettingsProps, { state: "disconnected" }>) {
+	const [confirming, setConfirming] = useState<DisconnectTarget | null>(null);
+	// Once the data is erased, its date and this button leave the card.
+	const keepFocusOnPage = useFocusOnLeave(SLACK_HEADING_ID);
+	const target = erasure?.target;
+
+	return (
+		<>
+			{erasure && (
+				<CardContent>
+					<ErasureDateNotice eraseAfter={erasure.eraseAfter}>
+						Until then, Hephaestus does not use the data. To keep it, connect the same Slack
+						workspace again. To connect a different one, erase the data first.
+					</ErasureDateNotice>
+				</CardContent>
+			)}
+			<CardFooter className="flex-wrap gap-2">
+				<Button
+					pending={pending}
+					onClick={onConnect}
+					disabled={erasure?.pending}
+					className="flex-1"
+				>
+					{pending ? (
+						"Redirecting to Slack…"
+					) : (
+						<>
+							Connect Slack workspace
+							<ExternalLinkIcon className="size-3.5" />
+						</>
+					)}
+				</Button>
+				{erasure && target && (
+					<Button
+						ref={keepFocusOnPage}
+						variant="destructive-outline"
+						onClick={() => setConfirming(target)}
+						disabled={pending}
+						pending={erasure.pending}
+					>
+						{erasure.pending ? "Erasing…" : "Erase now…"}
+					</Button>
+				)}
+			</CardFooter>
+
+			{erasure && (
+				<DisconnectDialog
+					target={confirming}
+					tool="SLACK"
+					ended
+					effects={erasure.effects}
+					onConfirm={erasure.onEraseNow}
+					onClose={() => setConfirming(null)}
+				/>
+			)}
+		</>
+	);
+}
+
 /** What the connected card says about the token, most urgent first. */
-type TokenStatus = "unreadable" | "scopes-missing" | "check-failed" | "checking" | "connected";
+type TokenStatus =
+	| "unreadable"
+	| "refused"
+	| "scopes-missing"
+	| "check-failed"
+	| "checking"
+	| "connected";
 
 function tokenStatusOf(
-	credentialsUnreadableSince: Date | undefined,
+	problem: ConnectionProblem | undefined,
 	scopeCheck: SlackScopeCheck,
 ): TokenStatus {
-	if (credentialsUnreadableSince != null) {
+	if (problem?.type === "CREDENTIAL_UNREADABLE") {
 		return "unreadable";
+	}
+	if (problem?.type === "CREDENTIAL_REFUSED") {
+		return "refused";
 	}
 	if (scopeCheck.status === "ready") {
 		return scopeCheck.missingScopes.length > 0 ? "scopes-missing" : "connected";
@@ -124,6 +224,7 @@ function tokenStatusOf(
 
 const TOKEN_BADGE = {
 	unreadable: { label: "Token unreadable", variant: "warning" },
+	refused: { label: "Token not confirmed", variant: "warning" },
 	"scopes-missing": { label: "Permissions missing", variant: "warning" },
 	"check-failed": { label: "Permissions unknown", variant: "warning" },
 	checking: { label: "Checking permissions", variant: "muted" },
@@ -136,6 +237,8 @@ const TOKEN_BADGE = {
 const TOKEN_DESCRIPTION = {
 	unreadable:
 		"Hephaestus cannot post with this token. Reconnect Slack to replace it, or restore the original server key.",
+	refused:
+		"Slack did not confirm this token. Until it accepts one again, Hephaestus does not use the Slack data of this workspace. This alone erases nothing. Messages are still deleted when their retention period ends. If someone removed the app in Slack, select Disconnect Slack, which erases the data now. If the app is still installed, allow the IP address of the Hephaestus server in the settings of the Slack app, or reconnect Slack.",
 	"check-failed":
 		"Hephaestus could not ask Slack which permissions this token holds. Check again, or reconnect Slack if it keeps failing.",
 	checking: "Hephaestus is asking Slack which permissions this token holds.",
@@ -160,31 +263,22 @@ function MissingScopes({ scopes }: { scopes: readonly string[] }) {
 }
 
 function SlackConnected({
-	credentialsUnreadableSince,
+	problem,
 	scopeCheck,
 	onReconnect,
 	reconnectPending,
 	disconnectTarget,
+	disconnectEffects,
 	onDisconnect,
 	disconnectPending,
 }: Extract<WorkspaceSlackConnectionSettingsProps, { state: "connected" }>) {
-	const status = tokenStatusOf(credentialsUnreadableSince, scopeCheck);
-	const needsReconnect = status === "unreadable" || status === "scopes-missing";
+	const status = tokenStatusOf(problem, scopeCheck);
+	const needsReconnect =
+		status === "unreadable" || status === "refused" || status === "scopes-missing";
 	const missingScopes = scopeCheck.status === "ready" ? scopeCheck.missingScopes : [];
-	const [confirming, setConfirming] = useState<DisconnectTarget>();
+	const [confirming, setConfirming] = useState<DisconnectTarget | null>(null);
+	// Once Slack is disconnected, the connected controls leave with this button.
 	const keepFocusOnPage = useFocusOnLeave(SLACK_HEADING_ID);
-
-	const confirmDisconnect = async () => {
-		if (!confirming) {
-			return;
-		}
-		try {
-			await onDisconnect(confirming);
-			setConfirming(undefined);
-		} catch {
-			// The dialog stays open to try again; the caller has already said why it failed.
-		}
-	};
 
 	return (
 		<>
@@ -209,7 +303,7 @@ function SlackConnected({
 				</Item>
 			</CardContent>
 
-			<CardFooter className="justify-end gap-2">
+			<CardFooter className="flex-wrap justify-end gap-2">
 				{scopeCheck.status === "error" && status === "check-failed" && (
 					<Button pending={scopeCheck.pending} variant="outline" onClick={scopeCheck.onRetry}>
 						{scopeCheck.pending ? "Checking…" : "Check again"}
@@ -232,6 +326,7 @@ function SlackConnected({
 				</Button>
 				{disconnectTarget && (
 					<Button
+						ref={keepFocusOnPage}
 						variant="destructive-outline"
 						onClick={() => setConfirming(disconnectTarget)}
 						disabled={reconnectPending}
@@ -242,41 +337,13 @@ function SlackConnected({
 				)}
 			</CardFooter>
 
-			<AlertDialog
-				open={confirming !== undefined}
-				onOpenChange={(open) => {
-					if (!open) {
-						setConfirming(undefined);
-					}
-				}}
-			>
-				<AlertDialogContent>
-					<AlertDialogHeader>
-						<AlertDialogTitle>Disconnect Slack?</AlertDialogTitle>
-						<AlertDialogDescription>
-							This removes the Slack connection for this workspace. It also erases every stored
-							Slack message, thread, and per-channel consent record for this workspace. You cannot
-							undo this. Messages already sent in Slack stay there. To use Slack with this workspace
-							later, connect it again and activate the channels again. To replace only the stored
-							token, use Reconnect Slack instead. It keeps the channels and their data.
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					<AlertDialogFooter>
-						<AlertDialogCancel disabled={disconnectPending}>Cancel</AlertDialogCancel>
-						{/* Once Slack is disconnected, the connected controls and this dialog leave together. */}
-						<AlertDialogAction
-							ref={keepFocusOnPage}
-							variant="destructive"
-							pending={disconnectPending}
-							onClick={() => {
-								void confirmDisconnect();
-							}}
-						>
-							{disconnectPending ? "Disconnecting…" : "Disconnect Slack"}
-						</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
-			</AlertDialog>
+			<DisconnectDialog
+				target={confirming}
+				tool="SLACK"
+				effects={disconnectEffects}
+				onConfirm={onDisconnect}
+				onClose={() => setConfirming(null)}
+			/>
 		</>
 	);
 }

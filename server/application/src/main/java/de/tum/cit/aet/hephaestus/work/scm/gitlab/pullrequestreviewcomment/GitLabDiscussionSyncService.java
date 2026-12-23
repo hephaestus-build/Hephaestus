@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource.Outcome;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
@@ -15,11 +15,11 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRe
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabFieldUtils;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.GitLabIssueCommentProcessor;
@@ -28,7 +28,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreview.RefusedReview
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
@@ -85,7 +84,7 @@ public class GitLabDiscussionSyncService {
     private final GitLabPullRequestReviewCommentProcessor reviewCommentProcessor;
     private final GitLabIssueCommentProcessor issueCommentProcessor;
     private final GitLabReviewReconciler reviewReconciler;
-    private final GitLabProperties gitLabProperties;
+    private final GitLabSyncProperties gitLabProperties;
     private final GitLabProjectAdmission admission;
     private final PullRequestRepository pullRequests;
 
@@ -96,7 +95,7 @@ public class GitLabDiscussionSyncService {
             GitLabPullRequestReviewCommentProcessor reviewCommentProcessor,
             GitLabIssueCommentProcessor issueCommentProcessor,
             GitLabReviewReconciler reviewReconciler,
-            GitLabProperties gitLabProperties,
+            GitLabSyncProperties gitLabProperties,
             GitLabProjectAdmission admission,
             PullRequestRepository pullRequests) {
         this.graphQlClientProvider = graphQlClientProvider;
@@ -430,13 +429,12 @@ public class GitLabDiscussionSyncService {
         int page = 0;
 
         try {
+            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, gitLabProperties.graphqlTimeout());
             do {
                 if (page >= GitLabSyncConstants.MAX_PAGINATION_PAGES) {
                     log.warn("Discussion sync reached max pages: context={}", safeContext);
                     return Outcome.PARTIAL_MORE_PAGES;
                 }
-
-                graphQlClientProvider.acquirePermission();
 
                 try {
                     graphQlClientProvider.waitIfRateLimitLow(scopeId);
@@ -449,30 +447,18 @@ public class GitLabDiscussionSyncService {
                 int remaining = graphQlClientProvider.getRateLimitRemaining(scopeId);
                 int pageSize = GitLabSyncConstants.adaptPageSize(DISCUSSION_SYNC_PAGE_SIZE, remaining);
 
-                HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
-
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                        client.documentName(GET_MR_DISCUSSIONS_DOCUMENT)
-                                .variable("fullPath", projectPath)
-                                .variable("iid", String.valueOf(mrIid))
-                                .variable("first", pageSize)
-                                .variable("after", cursor),
-                        gitLabProperties.graphqlTimeout());
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(GET_MR_DISCUSSIONS_DOCUMENT)
+                        .variable("fullPath", projectPath)
+                        .variable("iid", String.valueOf(mrIid))
+                        .variable("first", pageSize)
+                        .variable("after", cursor));
 
                 var handleResult = responseHandler.handle(response, "discussions for " + safeContext, log);
-                if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
-                    continue;
-                }
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                    graphQlClientProvider.recordFailure(
-                            new GitLabSyncException("Invalid GraphQL response: context=" + safeContext));
-                    return response != null && ScmGraphQlRead.rateLimited(response)
-                            ? Outcome.RATE_LIMITED
-                            : Outcome.PROVIDER_ERROR;
+                    return Outcome.PROVIDER_ERROR;
                 }
 
                 if (response == null || !response.getErrors().isEmpty()) return Outcome.PROVIDER_ERROR;
-                graphQlClientProvider.recordSuccess();
 
                 if (!("gid://gitlab/MergeRequest/" + nativeId)
                         .equals(response.field("project.mergeRequest.id").getValue())) {
@@ -523,7 +509,6 @@ public class GitLabDiscussionSyncService {
             // A page's local write conflict is not a provider failure; the parent sync aborts on it.
             throw conflict;
         } catch (Exception e) {
-            graphQlClientProvider.recordFailure(e);
             log.error(
                     "Discussion sync failed: context={}, error={}",
                     safeContext,

@@ -1,12 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.commit;
 
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.JITTER_FACTOR;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_INITIAL_BACKOFF;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_BACKOFF;
-import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_RETRIES;
-
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
-import de.tum.cit.aet.hephaestus.work.scm.common.ScmTransportErrors;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
@@ -39,9 +37,6 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.ClientResponseField;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionTemplate;
-import reactor.core.publisher.Mono;
-import reactor.util.retry.Retry;
 
 /**
  * Enriches commits with multi-author contributor data and associated pull request links.
@@ -129,7 +124,7 @@ public class CommitMetadataEnrichmentService {
     private final GitHubGraphQlClientProvider graphQlClientProvider;
     private final GitHubGraphQlSyncCoordinator graphQlSyncCoordinator;
     private final GitHubExceptionClassifier exceptionClassifier;
-    private final TransactionTemplate transactionTemplate;
+    private final SourceWrites sourceWrites;
     private final ErasedCommitActors erasedActors;
 
     /**
@@ -250,6 +245,7 @@ public class CommitMetadataEnrichmentService {
         String owner = parts[0];
         String repoName = parts[1];
 
+        SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
         int enriched = 0;
         List<CommitWithAuthorCursor> allAuthorOverflows = new ArrayList<>();
         List<CommitWithPrCursor> allPrOverflows = new ArrayList<>();
@@ -272,8 +268,8 @@ public class CommitMetadataEnrichmentService {
                 }
             }
 
-            BatchProcessingResult result =
-                    fetchAndProcessBatch(owner, repoName, scopeId, batch, repositoryId, nameWithOwner);
+            BatchProcessingResult result = fetchAndProcessBatch(
+                    sourceWrites.renewed(grant), owner, repoName, scopeId, batch, repositoryId, nameWithOwner);
             enriched += result.processedCount();
             allAuthorOverflows.addAll(result.authorOverflows());
             allPrOverflows.addAll(result.prOverflows());
@@ -286,7 +282,7 @@ public class CommitMetadataEnrichmentService {
                     nameWithOwner,
                     allAuthorOverflows.size());
             for (CommitWithAuthorCursor overflow : allAuthorOverflows) {
-                fetchRemainingAuthors(owner, repoName, scopeId, overflow, nameWithOwner);
+                fetchRemainingAuthors(sourceWrites.renewed(grant), owner, repoName, scopeId, overflow, nameWithOwner);
             }
         }
 
@@ -297,7 +293,8 @@ public class CommitMetadataEnrichmentService {
                     nameWithOwner,
                     allPrOverflows.size());
             for (CommitWithPrCursor overflow : allPrOverflows) {
-                fetchRemainingPullRequests(owner, repoName, scopeId, overflow, nameWithOwner);
+                fetchRemainingPullRequests(
+                        sourceWrites.renewed(grant), owner, repoName, scopeId, overflow, nameWithOwner);
             }
         }
 
@@ -317,34 +314,23 @@ public class CommitMetadataEnrichmentService {
      * @return a {@link BatchProcessingResult} with the count and any overflow records
      */
     private BatchProcessingResult fetchAndProcessBatch(
-            String owner, String repoName, Long scopeId, List<String> batch, Long repositoryId, String nameWithOwner) {
+            SourceGrant grant,
+            String owner,
+            String repoName,
+            Long scopeId,
+            List<String> batch,
+            Long repositoryId,
+            String nameWithOwner) {
         String queryString = buildBatchQuery(owner, repoName, batch);
         BatchProcessingResult emptyResult = new BatchProcessingResult(0, List.of(), List.of());
 
         int retryAttempt = 0;
         while (retryAttempt <= MAX_RETRY_ATTEMPTS) {
-            boolean pendingPermit = false;
             try {
-                graphQlClientProvider.acquirePermission();
-                pendingPermit = true;
-
-                var client = graphQlClientProvider.forScope(scopeId);
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                        Mono.defer(() -> client.document(queryString).execute())
-                                .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                                        .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                                        .jitter(JITTER_FACTOR)
-                                        .filter(ScmTransportErrors::isTransportError)
-                                        .doBeforeRetry(signal -> log.warn(
-                                                "Retrying commit metadata enrichment after transport error: repo={}, attempt={}, error={}",
-                                                nameWithOwner,
-                                                signal.totalRetries() + 1,
-                                                signal.failure().getClass().getSimpleName()))),
-                        GRAPHQL_BATCH_TIMEOUT);
+                var client = graphQlClientProvider.forScope(scopeId, GRAPHQL_BATCH_TIMEOUT);
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.document(queryString));
 
                 if (response == null || !response.isValid()) {
-                    pendingPermit = false;
-                    graphQlClientProvider.recordFailure(new IllegalStateException("Invalid GraphQL response"));
                     ClassificationResult classification = graphQlSyncCoordinator.classifyGraphQlErrors(response);
                     if (classification != null) {
                         if (graphQlSyncCoordinator.handleGraphQlClassification(new GraphQlClassificationContext(
@@ -367,16 +353,10 @@ public class CommitMetadataEnrichmentService {
                     break;
                 }
 
-                graphQlClientProvider.trackRateLimit(scopeId, response);
-                pendingPermit = false;
-                graphQlClientProvider.recordSuccess();
-
-                return processResponse(response, batch, repositoryId, nameWithOwner);
+                return processResponse(grant, response, batch, repositoryId, nameWithOwner);
+            } catch (ConnectionEndedException e) {
+                throw e;
             } catch (Exception e) {
-                if (pendingPermit) {
-                    graphQlClientProvider.recordFailure(e);
-                }
-
                 ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
                 if (graphQlSyncCoordinator.handleGraphQlClassification(new GraphQlClassificationContext(
                         classification,
@@ -455,7 +435,11 @@ public class CommitMetadataEnrichmentService {
      * @return a {@link BatchProcessingResult} with the count and overflow records
      */
     private BatchProcessingResult processResponse(
-            ClientGraphQlResponse response, List<String> batch, Long repositoryId, String nameWithOwner) {
+            SourceGrant grant,
+            ClientGraphQlResponse response,
+            List<String> batch,
+            Long repositoryId,
+            String nameWithOwner) {
         int processed = 0;
         List<CommitWithAuthorCursor> authorOverflows = new ArrayList<>();
         List<CommitWithPrCursor> prOverflows = new ArrayList<>();
@@ -476,8 +460,8 @@ public class CommitMetadataEnrichmentService {
                     continue;
                 }
 
-                StoredCommit stored = transactionTemplate.execute(
-                        status -> storeCommit(commitData, sha, repositoryId, nameWithOwner));
+                StoredCommit stored =
+                        sourceWrites.write(grant, () -> storeCommit(commitData, sha, repositoryId, nameWithOwner));
                 if (stored == null) {
                     continue;
                 }
@@ -488,6 +472,8 @@ public class CommitMetadataEnrichmentService {
                     prOverflows.add(stored.prOverflow());
                 }
                 processed++;
+            } catch (ConnectionEndedException e) {
+                throw e;
             } catch (Exception e) {
                 // The commit keeps no contributor row and is enriched again next run; warn so a repeat is visible.
                 log.warn(
@@ -689,7 +675,12 @@ public class CommitMetadataEnrichmentService {
      * Issues cursor-based paginated queries until all authors are fetched.
      */
     private void fetchRemainingAuthors(
-            String owner, String repoName, Long scopeId, CommitWithAuthorCursor overflow, String nameWithOwner) {
+            SourceGrant grant,
+            String owner,
+            String repoName,
+            Long scopeId,
+            CommitWithAuthorCursor overflow,
+            String nameWithOwner) {
         String cursor = overflow.endCursor();
         int totalFetched = AUTHORS_PAGE_SIZE; // Already fetched this many in the batch query
         int page = 0;
@@ -749,8 +740,11 @@ public class CommitMetadataEnrichmentService {
                 int ordinal = totalFetched + i;
                 String role = CommitContributor.Role.CO_AUTHOR.name(); // All follow-up authors are co-authors
 
-                contributorRepository.upsertContributorByNativeUserId(
-                        overflow.commitId(), nativeUserId, role, name, email, ordinal);
+                sourceWrites.write(grant, () -> {
+                    contributorRepository.upsertContributorByNativeUserId(
+                            overflow.commitId(), nativeUserId, role, name, email, ordinal);
+                    return null;
+                });
             }
 
             totalFetched += nodes.size();
@@ -767,7 +761,7 @@ public class CommitMetadataEnrichmentService {
         // Only a complete author list shows that the withheld text names no erased person.
         AuthoredText text = overflow.pendingText();
         if (complete && !keepStoredText && text != null) {
-            writeAuthoredText(overflow, text);
+            writeAuthoredText(grant, overflow, text);
         }
 
         if (page >= MAX_FOLLOW_UP_PAGES && cursor != null) {
@@ -784,7 +778,12 @@ public class CommitMetadataEnrichmentService {
      * Issues cursor-based paginated queries until all PRs are fetched.
      */
     private void fetchRemainingPullRequests(
-            String owner, String repoName, Long scopeId, CommitWithPrCursor overflow, String nameWithOwner) {
+            SourceGrant grant,
+            String owner,
+            String repoName,
+            Long scopeId,
+            CommitWithPrCursor overflow,
+            String nameWithOwner) {
         String cursor = overflow.endCursor();
         int totalFetched = ASSOCIATED_PRS_PAGE_SIZE; // Already fetched this many in the batch query
         int page = 0;
@@ -833,7 +832,10 @@ public class CommitMetadataEnrichmentService {
             }
 
             if (!prNumbers.isEmpty()) {
-                commitRepository.linkCommitToPullRequests(overflow.commitId(), overflow.repositoryId(), prNumbers);
+                sourceWrites.write(grant, () -> {
+                    commitRepository.linkCommitToPullRequests(overflow.commitId(), overflow.repositoryId(), prNumbers);
+                    return null;
+                });
             }
 
             totalFetched += nodes.size();
@@ -934,29 +936,11 @@ public class CommitMetadataEnrichmentService {
             String queryString, String connectionPath, Long scopeId, String nameWithOwner, String description) {
         int retryAttempt = 0;
         while (retryAttempt <= MAX_RETRY_ATTEMPTS) {
-            boolean pendingPermit = false;
             try {
-                graphQlClientProvider.acquirePermission();
-                pendingPermit = true;
-
-                var client = graphQlClientProvider.forScope(scopeId);
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                        Mono.defer(() -> client.document(queryString).execute())
-                                .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                                        .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                                        .jitter(JITTER_FACTOR)
-                                        .filter(ScmTransportErrors::isTransportError)
-                                        .doBeforeRetry(signal -> log.warn(
-                                                "Retrying {}: repo={}, attempt={}, error={}",
-                                                description,
-                                                nameWithOwner,
-                                                signal.totalRetries() + 1,
-                                                signal.failure().getClass().getSimpleName()))),
-                        GRAPHQL_TIMEOUT);
+                var client = graphQlClientProvider.forScope(scopeId, GRAPHQL_TIMEOUT);
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.document(queryString));
 
                 if (response == null || !response.isValid()) {
-                    pendingPermit = false;
-                    graphQlClientProvider.recordFailure(new IllegalStateException("Invalid GraphQL response"));
                     ClassificationResult classification = graphQlSyncCoordinator.classifyGraphQlErrors(response);
                     if (classification != null) {
                         if (graphQlSyncCoordinator.handleGraphQlClassification(new GraphQlClassificationContext(
@@ -980,10 +964,6 @@ public class CommitMetadataEnrichmentService {
                     break;
                 }
 
-                graphQlClientProvider.trackRateLimit(scopeId, response);
-                pendingPermit = false;
-                graphQlClientProvider.recordSuccess();
-
                 String fullPath = "repository." + connectionPath;
                 ClientResponseField field = response.field(fullPath);
                 if (field.getValue() == null) {
@@ -992,10 +972,6 @@ public class CommitMetadataEnrichmentService {
 
                 return field.toEntity(MAP_TYPE_REF);
             } catch (Exception e) {
-                if (pendingPermit) {
-                    graphQlClientProvider.recordFailure(e);
-                }
-
                 ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
                 if (graphQlSyncCoordinator.handleGraphQlClassification(new GraphQlClassificationContext(
                         classification, retryAttempt, MAX_RETRY_ATTEMPTS, description, "repo", nameWithOwner, log))) {
@@ -1115,9 +1091,9 @@ public class CommitMetadataEnrichmentService {
      * refuses an actor that an erasure restricted while the pages were fetched. A failure keeps the stored text and
      * lets the other commits' follow-ups run.
      */
-    private void writeAuthoredText(CommitWithAuthorCursor overflow, AuthoredText text) {
+    private void writeAuthoredText(SourceGrant grant, CommitWithAuthorCursor overflow, AuthoredText text) {
         try {
-            transactionTemplate.executeWithoutResult(status -> {
+            sourceWrites.write(grant, () -> {
                 if (erasedActors.holdNoneErased(overflow.commitId(), overflow.actors().subjects)) {
                     commitRepository.updateEnrichmentMetadata(
                             overflow.commitId(),
@@ -1140,7 +1116,10 @@ public class CommitMetadataEnrichmentService {
                             null,
                             null);
                 }
+                return null;
             });
+        } catch (ConnectionEndedException e) {
+            throw e;
         } catch (RuntimeException e) {
             log.warn(
                     "Failed to store commit text after author follow-up, keeping the stored text: sha={}, error={}",

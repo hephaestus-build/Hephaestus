@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.reviews.scan.ScanReportTestData;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
-import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryEnumerator;
+import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryListing;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -41,7 +41,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
     SharedTestDoubles.class,
     ReviewIntegrationData.class,
     ScanReportTestData.class,
-    StubInstallationRepositoryEnumerator.class
+    StubInstallationRepositoryListing.class
 })
 @TestPropertySource(properties = "hephaestus.llm.display-currency=")
 @EnabledIfEnvironmentVariable(named = "HEPHAESTUS_API_READ_COST", matches = "true")
@@ -54,7 +54,7 @@ class SignedInApiReadCostIntegrationTest extends RealAuthIntegrationTest {
     private static final Map<String, Integer> NOT_OK = Map.of(
             "exportScanSarif", 409,
             "getGitLabRepositorySelection", 409,
-            "getOutlineTokenStatus", 404,
+            "getOutlineApiKeyStatus", 404,
             "getPracticeRepository", 204,
             "getPublicActivityOnboarding", 404,
             "getSlackScopes", 412,

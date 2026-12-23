@@ -301,7 +301,7 @@ class TeamVersionContentIntegrationTest extends BaseIntegrationTest {
         identity.setAccount(accounts.findById(account).orElseThrow());
         identity.setProviderId(Objects.requireNonNull(provider.getId()));
         identity.setProviderUserKey("S" + UUID.randomUUID().toString().substring(0, 8));
-        identity.setTeamKey("");
+        identity.setProviderTeamId("");
         identities.save(identity);
         databaseTestUtils.erase(Objects.requireNonNull(provider.getId()), identity.getProviderUserKey(), "");
     }

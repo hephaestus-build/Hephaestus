@@ -21,6 +21,7 @@ public final class PracticeRunnerProfile implements PiRunnerProfile {
             "pi-tool-arguments.js",
             "pi-tool-validation.js",
             "pi-change.js",
+            "pi-diff-scope.js",
             "pi-change-view.js",
             "pi-glob-worker.js",
             "pi-pinned-object.js",

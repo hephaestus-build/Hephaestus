@@ -35,7 +35,7 @@ flowchart LR
     S[Report service] -. implements .-> R
     S -. implements .-> C
     S --> DB[(Product feedback state)]
-    S --> P[work.scm.spi.ProductFeedbackIssues]
+    S --> P[delivery.spi.ProductFeedbackIssues]
     G[GitHub adapter on server] -. implements .-> P
     G --> GH[GitHub]
 ```
@@ -57,9 +57,9 @@ The run uses `ProductFeedbackDrafts` to report its progress.
 
 Each write checks the generation before it changes the row.
 
-The GitHub adapter (`work.scm.github.app.productfeedback`) implements `work.scm.spi.ProductFeedbackIssues` for repository lookup, snapshots, filing and reconciliation.
-It implements `work.scm.spi.ProductFeedbackIssueUpdates` for transfers, edits, comments, permissions and follow-up.
-It files as the instance's GitHub App, so it carries an `EgressExempt(PRODUCT_FEEDBACK)` declaration and consults Silent Mode before each write.
+The GitHub adapter (`delivery.scm.github.productfeedback`) implements `delivery.spi.ProductFeedbackIssues` for repository lookup, snapshots, filing and reconciliation.
+It implements `delivery.spi.ProductFeedbackIssueUpdates` for transfers, edits, comments, permissions and follow-up.
+It files as the instance's GitHub App. Its transport is an `@OutboundEgressGateway`, so it asks `OutboundEgressGuard` before each write.
 
 A write that Silent Mode holds throws `ProductFeedbackIssues.Held`, and its action waits without spending an attempt.
 While Silent Mode is on, `FilingService` hands no report over to GitHub. `heldBySilentMode` tells the reporter and the admins.
@@ -171,7 +171,18 @@ When you add a state or an event, change both tests on purpose.
 
 The private repository stays out of every workspace.
 `PrivateRepositoryExclusion` implements the `WorkspaceRepositoryExclusion` SPI.
-`WorkspaceScopeFilter.isGitHubRepositoryAllowed` asks it on every GitHub path.
+It names the repository by its tool, its server and its ID there, because another repository can have or take the same path.
+`WorkspaceScopeFilter` asks it. Two rules differ on purpose:
+
+- **To refuse a new repository**, its name or its ID is enough. A refusal takes nothing from a workspace.
+- **To take a repository out**, only the ID counts.
+  The workspace must have it from the same tool and server.
+  For a disconnected workspace, the connection activated last tells the tool and the server.
+
+A row from before the ID was stored has no ID. The repair run asks GitHub and fills it in, but it never changes a stored ID.
+Until then nothing is taken out, and `HephaestusPrivateRepositoryNotWithdrawn` fires.
+If the saved name leads to another ID, no private report goes there, and `HephaestusPrivateRepositoryNameTaken` fires.
+Only an admin changes the ID, with another name or with `acceptAnotherRepository`. A save of another field keeps it.
 
 Saving the destination, and a repair run every 15 minutes, publish `RepositoryExcludedFromWorkspacesEvent`.
 Each workspace then gives up the repository in its own transaction, with its issue items and Activity.

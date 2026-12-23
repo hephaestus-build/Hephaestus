@@ -410,6 +410,9 @@ export type PracticeFileProblem = {
 export type ProblemDetail = {
 	activeScanId?: string;
 	by?: string;
+	/**
+	 * Extensible enum: a client accepts a value that the examples do not name. Why a connection did not finish.
+	 */
 	callbackError?: string;
 	connectionId?: number;
 	currentVersion?: string;

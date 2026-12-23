@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces.spi;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * Filters which repositories should be processed during sync and webhook handling.
  * <p>
@@ -22,9 +24,10 @@ public interface RepositoryScopeFilter {
      * when allow-list filtering is inactive; callers always make this check.
      *
      * @param nameWithOwner the repository identifier in "owner/repo" format (e.g., "ls1intum/Hephaestus")
+     * @param nativeId the provider's own ID, or null when the provider did not send it
      * @return true if the repository should be processed, false to skip
      */
-    boolean isRepositoryAllowed(String nameWithOwner);
+    boolean isRepositoryAllowed(String nameWithOwner, @Nullable Long nativeId);
 
     /** Whether this workspace monitors the exact source repository, including its provider. */
     boolean isRepositoryMonitored(Long scopeId, Long repositoryId);
@@ -32,8 +35,8 @@ public interface RepositoryScopeFilter {
     /**
      * Whether configured allow-list filtering is active.
      * <p>
-     * This controls allow-list organization admission and statistics. It does not
-     * disable provider-wide exclusions or replace {@link #isRepositoryAllowed}.
+     * This controls allow-list organization admission. It does not disable
+     * provider-wide exclusions or replace {@link #isRepositoryAllowed}.
      *
      * @return true when an allow-list limits the repositories
      */

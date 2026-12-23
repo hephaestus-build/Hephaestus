@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.delivery.scm.github.feedback;
 import static de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubPrNodeIdResolver.GRAPHQL_TIMEOUT;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadRequest;
@@ -13,6 +14,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
@@ -28,6 +30,10 @@ import tools.jackson.databind.json.JsonMapper;
 public class GitHubFeedbackCopyReader implements FeedbackCopyReader {
     // Explicit nulls carry provider facts, such as an absent editor. API output inclusion cannot remove them.
     private static final JsonMapper PROVIDER_JSON = new JsonMapper();
+
+    /** To read the copy and change it, and then to find its pull request and read the copy again. */
+    private static final int CALLS_OF_AN_EDIT = 4;
+
     private final GitHubGraphQlClientProvider provider;
     private final GitHubPrNodeIdResolver subjects;
     private final ScmFeedbackTargetResolver targets;
@@ -38,24 +44,30 @@ public class GitHubFeedbackCopyReader implements FeedbackCopyReader {
     }
 
     @Override
+    public void checkEditLimit(FeedbackTarget target) {
+        long workspace = target.item().workspaceId();
+        if (provider.getRateLimitRemaining(workspace) < CALLS_OF_AN_EDIT)
+            throw new ProviderReply.ThrottleException(
+                    Objects.requireNonNullElseGet(provider.getRateLimitResetAt(workspace), Instant::now));
+    }
+
+    @Override
     public List<CopyReadback> read(FeedbackTarget target, List<CopyReadRequest> copies) {
         if (copies.isEmpty()) return List.of();
         if (copies.size() > 31) throw new IllegalArgumentException("A package has at most 31 copies");
         long workspace = target.item().workspaceId();
         try {
-            if (provider.isRateLimitCritical(workspace)) return unavailable(copies);
-            String subject = subject(target);
+            String subject = subjects.resolveSubject(workspace, targets.subject(target, kind()));
             var ids = copies.stream()
                     .map(GitHubFeedbackCopyReader::nodeId)
                     .distinct()
                     .toList();
-            var response = provider.forScope(workspace)
+            var response = provider.forScope(workspace, GRAPHQL_TIMEOUT)
                     .documentName("GetOwnedFeedbackCopies")
                     .variable("ids", ids)
                     .execute()
-                    .block(GRAPHQL_TIMEOUT);
+                    .block();
             if (response == null || !response.getErrors().isEmpty()) return unavailable(copies);
-            provider.trackRateLimit(workspace, response);
             String viewer = response.field("viewer.login").getValue();
             Object payload = response.field("nodes").getValue();
             JsonNode nodes = PROVIDER_JSON.valueToTree(payload);
@@ -71,19 +83,9 @@ public class GitHubFeedbackCopyReader implements FeedbackCopyReader {
                     .map(copy -> snapshot(copy, indexed.get(nodeId(copy)), subject, viewer))
                     .toList();
         } catch (RuntimeException unavailable) {
+            if (ProviderReply.causeOf(unavailable, ProviderReply.ThrottleException.class) != null) throw unavailable;
             return unavailable(copies);
         }
-    }
-
-    private String subject(FeedbackTarget target) {
-        String subject = targets.subject(target, kind());
-        long workspace = target.item().workspaceId();
-        if (GitHubSummaryWriter.isIssueSubject(subject)) {
-            var issue = GitHubSummaryWriter.parseIssueSubjectExternalId(subject);
-            return subjects.resolveIssue(workspace, issue.owner(), issue.name(), issue.number());
-        }
-        var pull = GitHubSummaryWriter.parseSubjectExternalId(subject);
-        return subjects.resolve(workspace, pull.owner(), pull.name(), pull.number());
     }
 
     private static String nodeId(CopyReadRequest copy) {
@@ -133,7 +135,7 @@ public class GitHubFeedbackCopyReader implements FeedbackCopyReader {
         if (!content.path("viewerDidAuthor").isBoolean())
             return CopyReadback.refused(copy.copyId(), CopyReadback.Status.UNAVAILABLE);
         if (!content.path("viewerDidAuthor").asBoolean())
-            return CopyReadback.refused(copy.copyId(), CopyReadback.Status.NOT_OWNED);
+            return CopyReadback.refused(copy.copyId(), CopyReadback.Status.WRITTEN_BY_ANOTHER_ACCOUNT);
         var editor = content.path("editor");
         if (editor.isMissingNode() || (!editor.isNull() && text(editor, "login") == null))
             return CopyReadback.refused(copy.copyId(), CopyReadback.Status.UNAVAILABLE);

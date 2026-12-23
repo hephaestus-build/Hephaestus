@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.api;
 
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.platform.metrics.ReviewRefusalRecorder;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
@@ -47,10 +48,17 @@ public class ItemEventService {
     private final ItemEventLedgerProperties properties;
     private final MeterRegistry meters;
     private @Nullable EvaluationObservations evaluation;
+    private @Nullable StoredEvents inbox;
 
     @Autowired(required = false)
     public void setEvaluationObservations(EvaluationObservations observer) {
         evaluation = observer;
+    }
+
+    /** Only a server handles provider events, so another process has no inbox. */
+    @Autowired(required = false)
+    public void setInbox(StoredEvents events) {
+        inbox = events;
     }
 
     /**
@@ -109,7 +117,7 @@ public class ItemEventService {
                             evidence,
                             evidenceExpiresAt)
                     == 1) {
-                publisher.publishEvent(new ItemEventRecorded(input.workspaceId(), id, input.itemId()));
+                offer(input.workspaceId(), id, input.itemId());
                 return id;
             }
             return repository
@@ -135,7 +143,7 @@ public class ItemEventService {
                 evidenceExpiresAt);
         // A redelivered occasion keeps the evidence of its first record.
         if (inserted == 1) {
-            publisher.publishEvent(new ItemEventRecorded(input.workspaceId(), id, input.itemId()));
+            offer(input.workspaceId(), id, input.itemId());
             return id;
         }
         // A conflict is a redelivery of one provider event, found by its source key, or a second occasion at a version
@@ -147,6 +155,20 @@ public class ItemEventService {
                 .orElseThrow();
         observeSource(input.workspaceId(), input.itemId(), input.name());
         return existing.getId();
+    }
+
+    /** Offers a new occasion for a review, unless the provider event that brought it waited too long for one. */
+    private void offer(long workspaceId, UUID id, long itemId) {
+        if (inbox != null && inbox.isTooLateToRespond()) {
+            decide(
+                    workspaceId,
+                    id,
+                    ItemEventState.RECORDED,
+                    ItemEventState.EXPIRED,
+                    ReviewRequestReason.PENDING_DEADLINE_EXCEEDED);
+            return;
+        }
+        publisher.publishEvent(new ItemEventRecorded(workspaceId, id, itemId));
     }
 
     /** Records an occasion that cannot be pinned now or identified for a later pin. */

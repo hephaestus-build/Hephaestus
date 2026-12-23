@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCancellationRequested;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobOutputs;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
@@ -17,6 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
@@ -43,6 +45,7 @@ public class ReviewJobCompletionService {
     private final ReviewJobRepository jobs;
     private final ReviewWriteGuard writeGuard;
     private final ReviewJobAssignments assignments;
+    private final ReviewJobOutputs outputs;
     private final ReviewAssignmentStore members;
     private final ReviewService reviews;
     private final ReviewJobLifecycleService lifecycle;
@@ -167,15 +170,21 @@ public class ReviewJobCompletionService {
                         ReviewWithholdings.unmeasured(openReason),
                         "The execution ended without an admitted result (" + openReason.name() + ").");
         var capture = job.getCapture();
-        boolean runtimeIncomplete =
-                admitted && capture != null && !capture.path("nonResults").isEmpty();
-        if (runtimeIncomplete) {
+        ReviewStopReason runtimeStop = null;
+        if (admitted && capture != null && !capture.path("nonResults").isEmpty()) {
+            // The seal also lists staged non-results among the withheld assignments.
+            boolean onlyTooLarge = capture.path("withheld")
+                    .valueStream()
+                    .allMatch(row -> ReviewStopReason.EVIDENCE_TOO_LARGE
+                            .name()
+                            .equals(row.path("reason").asString()));
             var bySlug = assignments.bySlug(job);
-            for (var nonResult : Objects.requireNonNull(capture).path("nonResults")) {
+            for (var nonResult : capture.path("nonResults")) {
                 var assignment = Objects.requireNonNull(
                         bySlug.get(nonResult.path("practiceSlug").asString()));
                 var runtimeReason =
                         ReviewStopReason.valueOf(nonResult.path("reason").asString());
+                onlyTooLarge &= runtimeReason == ReviewStopReason.EVIDENCE_TOO_LARGE;
                 members.fail(
                         job.getWorkspaceId(),
                         assignment,
@@ -183,9 +192,11 @@ public class ReviewJobCompletionService {
                         ReviewWithholdings.unmeasured(runtimeReason),
                         "Runtime execution ended without a result for this practice (" + runtimeReason.name() + ").");
             }
+            runtimeStop = onlyTooLarge ? ReviewStopReason.EVIDENCE_TOO_LARGE : ReviewStopReason.EXECUTION_INCOMPLETE;
         }
         job.setProcessingStatus(completed ? ProcessingStatus.DONE : ProcessingStatus.FAILED);
         jobs.saveAndFlush(job);
+        clearIfCancelled(job);
         if (kind == ReviewKind.SCAN) return;
         boolean authorityChanged = reason == ReviewStopReason.AUTHORITY_CHANGED;
         // A review stopped for its access before it admitted anything says so, never that it failed. A review that the
@@ -199,7 +210,7 @@ public class ReviewJobCompletionService {
                         : refusal != null
                                 ? ReviewStatus.PARTIAL
                                 : completed
-                                        ? runtimeIncomplete ? ReviewStatus.PARTIAL : ReviewStatus.COMPLETE
+                                        ? runtimeStop != null ? ReviewStatus.PARTIAL : ReviewStatus.COMPLETE
                                         : admitted || job.getExecutionStartedAt() != null
                                                 ? ReviewStatus.PARTIAL
                                                 : ReviewStatus.FAILED;
@@ -213,7 +224,7 @@ public class ReviewJobCompletionService {
                                 : unconfirmed
                                         ? ReviewStopReason.COMPOSITION_UNCONFIRMED
                                         : completed
-                                                ? runtimeIncomplete ? ReviewStopReason.EXECUTION_INCOMPLETE : null
+                                                ? runtimeStop
                                                 : job.getStatus() == ReviewJobStatus.TIMED_OUT
                                                         ? ReviewStopReason.TIMED_OUT
                                                         : reason;
@@ -221,6 +232,16 @@ public class ReviewJobCompletionService {
                 job.getWorkspaceId(),
                 job.getReviewId(),
                 new ReviewCompletion(status, stop, clock.instant(), job.getAvailableAt()));
+    }
+
+    /**
+     * A cancelled review stores no result, so nothing reads the output of its job or the copy of the work after this
+     * settlement. An erasure cancels the reviews of the work that it removes, and it cannot clear what an active job
+     * still writes.
+     */
+    private void clearIfCancelled(ReviewJob job) {
+        if (jobs.isReviewCancelled(job.getWorkspaceId(), job.getReviewId()))
+            outputs.clearSettled(job.getWorkspaceId(), List.of(job.getReviewId()));
     }
 
     /** Whether the job keeps a result for its review: one that its seal wrote, or one that capture reused. */

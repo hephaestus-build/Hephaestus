@@ -38,13 +38,13 @@ class GitLabGroupAccountTypeMigrationTest {
                   (979806,'type-none','N','type-none','USER','ACTIVE',NULL,NULL),
                   (979807,'type-purged','U','type-purged','USER','PURGED',NULL,NULL);
                 INSERT INTO connection(id,workspace_id,kind,instance_key,config) VALUES
-                  (979811,979801,'GITLAB','a','{"gitlabGroupId":1}'),
-                  (979812,979802,'GITHUB','b','{}'),
-                  (979813,979803,'GITLAB','c','{"gitlabGroupId":3}'),
-                  (979814,979803,'GITHUB','d','{}'),
-                  (979815,979804,'GITLAB','e','{"gitlabGroupId":4}'),
-                  (979816,979805,'GITLAB','f','{"gitlabGroupId":5}'),
-                  (979817,979807,'GITLAB','g','{"gitlabGroupId":7}');
+                  (979811,979801,'GITLAB','a','{"type":"GITLAB","gitlabGroupId":1}'),
+                  (979812,979802,'GITHUB','b','{"type":"GITHUB_PAT"}'),
+                  (979813,979803,'GITLAB','c','{"type":"GITLAB","gitlabGroupId":3}'),
+                  (979814,979803,'GITHUB','d','{"type":"GITHUB_PAT"}'),
+                  (979815,979804,'GITLAB','e','{"type":"GITLAB","gitlabGroupId":4}'),
+                  (979816,979805,'GITLAB','f','{"type":"GITLAB","gitlabGroupId":5}'),
+                  (979817,979807,'GITLAB','g','{"type":"GITLAB","gitlabGroupId":7}');
                 UPDATE connection SET state = 'UNINSTALLED' WHERE id = 979817;
                 INSERT INTO workspace_namespace_erasure_connection(connection_id,workspace_id,created_at) VALUES
                   (979811,979801,now()),(979812,979802,now()),(979813,979803,now());

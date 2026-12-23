@@ -1,14 +1,18 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueTypeRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
@@ -16,7 +20,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvi
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuetype.GitLabIssueTypeSyncService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -123,7 +126,7 @@ class GitLabSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         List.of(".graphql", ".gql"),
                         List.of(new ClassPathResource("graphql/gitlab/fragments/GitLabUserFields.graphql"))))
                 .build();
-        when(clients.forScope(scopeId)).thenReturn(client);
+        when(clients.forScope(eq(scopeId), any())).thenReturn(client);
     }
 
     @Test
@@ -137,8 +140,8 @@ class GitLabSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 "GRAY",
                 group.getId());
         answers.add("""
-                {"data":{"group":{"workItemTypes":{"nodes":[{"id":"%s","name":"Task","iconName":"issue-type-task"}]}}}}
-                """.formatted(listed));
+                {"data":{"group":{"id":"gid://gitlab/Group/%d","workItemTypes":{"nodes":[{"id":"%s","name":"Task","iconName":"issue-type-task"}]}}}}
+                """.formatted(group.getNativeId(), listed));
 
         int synced = issueTypes().syncIssueTypesForGroup(scopeId, group.getLogin());
 
@@ -169,14 +172,33 @@ class GitLabSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 "BLUE",
                 twin.getId());
         answers.add("""
-                {"data":{"group":{"workItemTypes":{"nodes":[{"id":"%s","name":"Task","iconName":"issue-type-task"}]}}}}
-                """.formatted(system));
+                {"data":{"group":{"id":"gid://gitlab/Group/%d","workItemTypes":{"nodes":[{"id":"%s","name":"Task","iconName":"issue-type-task"}]}}}}
+                """.formatted(group.getNativeId(), system));
 
         int synced = issueTypes().syncIssueTypesForGroup(scopeId, group.getLogin());
 
         assertThat(synced).isEqualTo(1);
         assertThat(name(system, group.getId())).isEqualTo("Task");
         assertThat(name(system, twin.getId())).isEqualTo("Issue");
+    }
+
+    @Test
+    void shouldKeepTheIssueTypesWhenAnotherGroupAnswersOnThePath() {
+        String known = "gid://gitlab/WorkItems::Type/known-" + group.getId();
+        jdbc.update(
+                "INSERT INTO issue_type(native_id,name,color,is_enabled,organization_id,last_sync_at) VALUES (?,?,?,true,?,now())",
+                known,
+                "Task",
+                "BLUE",
+                group.getId());
+        answers.add("""
+                {"data":{"group":{"id":"gid://gitlab/Group/%d","workItemTypes":{"nodes":[]}}}}
+                """.formatted(group.getNativeId() + 1));
+
+        assertThat(issueTypes().syncIssueTypesForGroup(scopeId, group.getLogin()))
+                .isZero();
+
+        assertThat(enabled(known, group.getId())).isTrue();
     }
 
     private @Nullable Boolean enabled(String nativeId, long organizationId) {
@@ -203,8 +225,8 @@ class GitLabSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         organizations,
                         clients,
                         context.getBean(GitLabGraphQlResponseHandler.class),
-                        context.getBean(GitLabProperties.class),
-                        context.getBean(TransactionTemplate.class),
+                        context.getBean(GitLabSyncProperties.class),
+                        SourceWritesFixture.over(context.getBean(TransactionTemplate.class), IntegrationKind.GITLAB),
                         actors));
     }
 

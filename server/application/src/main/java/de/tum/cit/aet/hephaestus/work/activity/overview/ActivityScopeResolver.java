@@ -62,7 +62,7 @@ class ActivityScopeResolver {
         var workspace = workspaces.organizationScope(workspaceId).orElseThrow();
         return teamScopes
                 .resolve(workspace)
-                .map(scope -> scm.organizationTeams(scope.accountLogin(), scope.providerId()))
+                .map(scope -> scm.organizationTeams(scope.organizationLogin(), scope.providerId()))
                 .orElse(List.of());
     }
 }

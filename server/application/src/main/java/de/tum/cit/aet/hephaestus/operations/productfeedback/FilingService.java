@@ -6,9 +6,9 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.notification.reports.ProductFeedbackSubmittedEvent;
 import de.tum.cit.aet.hephaestus.delivery.notification.reports.ProductFeedbackUpdatedEvent;
+import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssues;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -112,8 +113,10 @@ class FilingService {
             Lookup intent = transactions.execute(status -> claim());
             if (intent == null) return;
             var frozen = intent.frozen();
-            var repository =
-                    frozen != null ? frozen : issues.repository(intent.target()).orElse(null);
+            // A repository that moved to another owner keeps its ID but gets another installation.
+            var repository = frozen != null && frozen.fullName().equalsIgnoreCase(intent.target())
+                    ? frozen
+                    : reach(intent).orElse(null);
             if (Boolean.TRUE.equals(transactions.execute(status -> complete(intent, repository))))
                 lastWrite = clock.instant();
         } catch (RuntimeException failed) {
@@ -138,9 +141,16 @@ class FilingService {
             UUID id,
             int generation,
             FilingState state,
+            boolean publicRoute,
             String target,
             Instant destinationUpdatedAt,
             ProductFeedbackIssues.@Nullable Repository frozen) {}
+
+    private Optional<ProductFeedbackIssues.Repository> reach(Lookup intent) {
+        return intent.publicRoute()
+                ? issues.repository(intent.target())
+                : destinations.current().reachPrivateRepository(issues);
+    }
 
     /** Claims a repository lookup; the hand-over checks its generation after the lookup returns. */
     private @Nullable Lookup claim() {
@@ -160,7 +170,13 @@ class FilingService {
         filing.setNextAttemptAt(now.plus(ProductFeedbackFiling.LOOKUP_LEASE));
         filing.setUpdatedAt(now);
         return new Lookup(
-                id, filing.getAttempt(), filing.getState(), target, destination.getUpdatedAt(), frozen(filing));
+                id,
+                filing.getAttempt(),
+                filing.getState(),
+                filing.publicRoute(),
+                target,
+                destination.getUpdatedAt(),
+                filing.recipient());
     }
 
     private static boolean owns(ProductFeedbackFiling filing, Lookup intent) {
@@ -239,11 +255,21 @@ class FilingService {
             return null;
         }
         String target = isPublic ? destination.getPublicRepository() : destination.getPrivateRepository();
-        if (target == null || (filing.getRepository() != null && !target.equalsIgnoreCase(filing.getRepository()))) {
+        if (target == null || routedElsewhere(filing, isPublic, destination, target)) {
             keepForAdmins(filing, report, FilingReason.DESTINATION_CHANGED, now);
             return null;
         }
         return target;
+    }
+
+    /** Whether the report was routed to another repository than the destination names now. The ID decides if both have it. */
+    private static boolean routedElsewhere(
+            ProductFeedbackFiling filing, boolean isPublic, ProductFeedbackDestination destination, String target) {
+        if (filing.getRepository() == null) return false;
+        Long routed = filing.getRepositoryId();
+        Long saved = isPublic ? null : destination.getPrivateRepositoryNativeId();
+        if (routed != null && saved != null) return !routed.equals(saved);
+        return !target.equalsIgnoreCase(filing.getRepository());
     }
 
     /**
@@ -367,15 +393,6 @@ class FilingService {
                         .isPresent();
     }
 
-    private static ProductFeedbackIssues.@Nullable Repository frozen(ProductFeedbackFiling filing) {
-        Long id = filing.getRepositoryId();
-        Long installation = filing.getInstallationId();
-        String name = filing.getRepository();
-        String node = filing.getRepositoryNodeId();
-        if (id == null || installation == null || name == null || node == null) return null;
-        return new ProductFeedbackIssues.Repository(id, node, name, installation, !filing.publicRoute());
-    }
-
     private void reroutePrivate(
             ProductFeedbackFiling filing, ProductFeedback report, ProductFeedbackDestination destination, Instant now) {
         if (destination.getPrivateRepository() == null) {
@@ -483,14 +500,20 @@ class FilingService {
 
     /** Sends a stopped report through the pipeline again, from routing. */
     boolean retry(UUID feedbackId) {
+        ProductFeedbackIssues.Repository present = presentRecipient(feedbackId).orElse(null);
         return Boolean.TRUE.equals(transactions.execute(status -> filings.lock(feedbackId)
                 .filter(filing -> filing.getState() == FilingState.STOPPED)
                 .map(filing -> {
                     Instant now = clock.instant();
                     filing.setNextAttemptAt(now);
                     filing.setUpdatedAt(now);
-                    ProductFeedbackIssues.Repository frozen = frozen(filing);
+                    ProductFeedbackIssues.Repository frozen = filing.recipient();
                     if (filing.getFirstAttemptAt() != null && frozen != null) {
+                        if (present != null && present.id() == frozen.id()) {
+                            filing.setRepository(present.fullName());
+                            filing.setInstallationId(present.installationId());
+                            frozen = present;
+                        }
                         // A write may have reached GitHub: look for it by its marker before anything writes again.
                         filing.apply(FilingLifecycle.Event.RETRIED_RECONCILE);
                         filing.setAttempt(filing.getAttempt() + 1);
@@ -509,6 +532,27 @@ class FilingService {
                     return true;
                 })
                 .orElse(false)));
+    }
+
+    /**
+     * The repository that a tried private report went to, as GitHub reports it now. After a move to another owner it
+     * has another installation, and the old one can no longer find the issue. Empty when GitHub does not answer: the
+     * search then goes on with what is stored.
+     */
+    private Optional<ProductFeedbackIssues.Repository> presentRecipient(UUID feedbackId) {
+        boolean tried = filings.findById(feedbackId)
+                .filter(filing -> filing.getState() == FilingState.STOPPED && !filing.publicRoute())
+                .filter(filing -> filing.getFirstAttemptAt() != null)
+                .isPresent();
+        if (!tried) return Optional.empty();
+        try {
+            return destinations.current().reachPrivateRepository(issues);
+        } catch (RuntimeException failed) {
+            log.warn(
+                    "Could not read the private repository before a retry: errorType={}",
+                    failed.getClass().getSimpleName());
+            return Optional.empty();
+        }
     }
 
     static String sha256(String text) {

@@ -83,7 +83,7 @@ import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPermitsTestFixtures;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPools;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetDecision;
-import de.tum.cit.aet.hephaestus.platform.metrics.IntegrationCoreMetrics;
+import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
@@ -663,7 +663,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                         .count())
                 .isZero();
         assertThat(metrics.counter(
-                                IntegrationCoreMetrics.PRACTICE_REVIEW_REFUSED,
+                                CoreMetrics.PRACTICE_REVIEW_REFUSED,
                                 "phase",
                                 "execution",
                                 "reason",
@@ -2198,6 +2198,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 context.getBean(ReviewAssignmentProgress.class),
                 agentRuns,
                 context.getBean(ActiveWorkspaceIds.class),
+                SandboxReviewClaims.sourceHold(context),
                 meters);
         var reviews = EnumSet.of(AgentRunKind.REVIEW);
 
@@ -2472,6 +2473,70 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(held.getHoldReason()).isEqualTo(AgentRunHold.BUDGET.name());
         assertThat(held.spentAttempts()).as("a hold spends no retry").isZero();
         verifyNoInteractions(modelAdmission);
+    }
+
+    @Test
+    void shouldHoldADueReviewForItsSourceBeforeItsSandboxStarts() {
+        var pool = poolScenario();
+        var job = queued(pool.selected());
+        var starts = mock(ReviewStart.class);
+        when(starts.waitsForSource(job.getWorkspaceId(), job.getInput().itemId()))
+                .thenReturn(true);
+        var admission = new ReviewPoolAdmission(
+                jobs,
+                pool.pools(),
+                context.getBean(RunModelAdmission.class),
+                context.getBean(ReviewAssignmentProgress.class),
+                agentRuns,
+                context.getBean(ActiveWorkspaceIds.class),
+                SandboxReviewClaims.sourceHold(context, starts),
+                new SimpleMeterRegistry());
+
+        // The dispatch opens no transaction around its pass, so the hold must bring its own.
+        assertThat(admission.pass(EnumSet.of(AgentRunKind.REVIEW)).admits(due(job)))
+                .isFalse();
+        var waiting = jobs.findById(job.getId()).orElseThrow();
+        assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
+        assertThat(waiting.getHoldReason()).isEqualTo(AgentRunHold.SOURCE.name());
+        assertThat(waiting.spentAttempts()).isZero();
+        assertThat(waiting.getAvailableAt()).isAfter(Instant.now().plus(Duration.ofMinutes(50)));
+    }
+
+    @Test
+    void shouldKeepAReviewQueuedAndItsAttemptsUnspentWhileTheToolRefusesItsWork() {
+        var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        var snapshots = mock(ReviewJobAssignments.class);
+        when(snapshots.load(any())).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
+        var starts = mock(ReviewStart.class);
+        when(starts.waitsForSource(anyLong(), anyLong())).thenReturn(true);
+        var budgets = mock(RunModelBudgets.class);
+        var modelAdmission = mock(RunModelAdmission.class);
+        var claims = new ReviewJobClaimService(
+                jobs,
+                policy,
+                methods,
+                snapshots,
+                mapper,
+                starts,
+                budgets,
+                modelAdmission,
+                new ReviewJobTelemetry(new SimpleMeterRegistry(), Tracer.NOOP),
+                SandboxReviewClaims.poolAdmission(context, mock(LlmCallPools.class)),
+                agentRuns,
+                reviewRuns);
+
+        assertThat(claimLeased(job, claims)).isEmpty();
+
+        var waiting = jobs.findById(job.getId()).orElseThrow();
+        assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
+        assertThat(waiting.getHoldReason()).isEqualTo(AgentRunHold.SOURCE.name());
+        assertThat(waiting.spentAttempts()).isZero();
+        assertThat(waiting.getAvailableAt()).isAfter(Instant.now().plus(Duration.ofMinutes(50)));
+        assertThat(RuntimeJobTestData.runState(jdbc, waiting)).isEqualTo("QUEUED");
+        assertThat(agentRuns.isHeld(new AgentRunRef(waiting.getRunId(), waiting.getWorkspaceId())))
+                .as("the wait gives the sandbox back")
+                .isTrue();
+        verifyNoInteractions(budgets, modelAdmission);
     }
 
     @Test

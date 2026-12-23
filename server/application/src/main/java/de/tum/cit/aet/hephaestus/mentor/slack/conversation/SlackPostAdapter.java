@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.conversation;
 
 import com.slack.api.model.Message;
 import com.slack.api.model.block.LayoutBlock;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.SlackKind;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys.SlackPayload;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreFollowUp;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages.SlackTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
@@ -24,7 +25,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnComple
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
+import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Duration;
@@ -217,7 +218,7 @@ class SlackPostAdapter implements ActionAdapter, RestoreFollowUp {
                 return new CheckResult.Found(mapper.writeValueAsString(
                         new Receipt(destination.channelId(), found.ts().getFirst(), destination.recipient())));
             return found.more() ? new CheckResult.Unknown() : new CheckResult.Absent();
-        } catch (SlackSendException | EncryptionException unreadable) {
+        } catch (SlackSendException | CredentialUnreadableException | MissingCredentialKeyException unreadable) {
             return new CheckResult.Unknown();
         }
     }
@@ -286,7 +287,7 @@ class SlackPostAdapter implements ActionAdapter, RestoreFollowUp {
         long workspace = Objects.requireNonNull(attempt.workspaceId());
         var destination = post.destination();
         if (client == null || ((attempt.writeStarted() || readBeforeWrite) && !client.isConnected(workspace)))
-            return unavailable(attempt, ActionStopReason.RECIPIENT_UNAVAILABLE);
+            return notConnected(attempt, workspace);
         if (attempt.writeStarted()) {
             if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
             var found = readback(client, workspace, destination, matches, readbackPages);
@@ -305,8 +306,7 @@ class SlackPostAdapter implements ActionAdapter, RestoreFollowUp {
             return done(new Receipt(posted.channelId(), posted.ts(), destination.recipient()));
         } catch (SlackSendException failed) {
             if ("not_admitted".equals(failed.slackError())) return new ActionResult.Abandoned();
-            if ("no_active_slack_connection".equals(failed.slackError()))
-                return unavailable(attempt, ActionStopReason.RECIPIENT_UNAVAILABLE);
+            if (failed.isNotConnected()) return notConnected(attempt, workspace);
             if ("silent_mode_engaged".equals(failed.slackError()))
                 return new ActionResult.Cancelled(ActionStopReason.SILENCED);
             // A rate limit means Slack accepted no post. A transport failure or invalid receipt leaves the outcome
@@ -341,6 +341,22 @@ class SlackPostAdapter implements ActionAdapter, RestoreFollowUp {
         } catch (SlackSendException unreadable) {
             return new ActionResult.Reread(ConversationSlackReplies.REREAD);
         }
+    }
+
+    /** Withheld while the workspace is not active; else the connection is gone, and nobody can receive the post. */
+    private ActionResult notConnected(ActionAttempt attempt, long workspace) {
+        return unavailable(
+                attempt,
+                workspaceActive(workspace)
+                        ? ActionStopReason.RECIPIENT_UNAVAILABLE
+                        : ActionStopReason.WORKSPACE_INACTIVE);
+    }
+
+    boolean workspaceActive(long workspace) {
+        return workspaces
+                .findState(workspace)
+                .filter(WorkspaceSummaryQuery.WorkspaceState::active)
+                .isPresent();
     }
 
     /** A lost recipient cannot prove that a previous write was absent. */

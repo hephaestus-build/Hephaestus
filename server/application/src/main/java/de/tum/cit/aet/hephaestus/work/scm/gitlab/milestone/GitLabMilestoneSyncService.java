@@ -3,21 +3,21 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone.dto.GitLabMilestoneDTO;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -62,22 +62,25 @@ public class GitLabMilestoneSyncService {
     private final GitLabGraphQlResponseHandler responseHandler;
     private final GitLabMilestoneProcessor milestoneProcessor;
     private final MilestoneRepository milestoneRepository;
-    private final GitLabProperties gitLabProperties;
+    private final GitLabSyncProperties gitLabProperties;
     private final GitLabProjectAdmission admission;
+    private final GitLabOrganizationLinkService organizationLinkService;
 
     public GitLabMilestoneSyncService(
             GitLabGraphQlClientProvider graphQlClientProvider,
             GitLabGraphQlResponseHandler responseHandler,
             GitLabMilestoneProcessor milestoneProcessor,
             MilestoneRepository milestoneRepository,
-            GitLabProperties gitLabProperties,
-            GitLabProjectAdmission admission) {
+            GitLabSyncProperties gitLabProperties,
+            GitLabProjectAdmission admission,
+            GitLabOrganizationLinkService organizationLinkService) {
         this.graphQlClientProvider = graphQlClientProvider;
         this.responseHandler = responseHandler;
         this.milestoneProcessor = milestoneProcessor;
         this.milestoneRepository = milestoneRepository;
         this.gitLabProperties = gitLabProperties;
         this.admission = admission;
+        this.organizationLinkService = organizationLinkService;
     }
 
     /**
@@ -110,13 +113,12 @@ public class GitLabMilestoneSyncService {
         boolean errorAborted = false;
 
         try {
+            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, gitLabProperties.graphqlTimeout());
             do {
                 if (page >= GitLabSyncConstants.MAX_PAGINATION_PAGES) {
                     log.warn("Reached max pagination pages: scopeId={}, projectPath={}", scopeId, safeProjectPath);
                     break;
                 }
-
-                graphQlClientProvider.acquirePermission();
 
                 try {
                     graphQlClientProvider.waitIfRateLimitLow(scopeId);
@@ -130,28 +132,30 @@ public class GitLabMilestoneSyncService {
                 int remaining = graphQlClientProvider.getRateLimitRemaining(scopeId);
                 int pageSize = GitLabSyncConstants.adaptPageSize(GitLabSyncConstants.LARGE_PAGE_SIZE, remaining);
 
-                HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
+                var pageRead = admission.renewed(read);
 
                 // The processor lets a read begun after a milestone's last write settle an equal version.
                 Instant pageRequestedAt = Instant.now();
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                        client.documentName(GET_PROJECT_MILESTONES_DOCUMENT)
+                ClientGraphQlResponse response =
+                        ScmGraphQlRead.execute(client.documentName(GET_PROJECT_MILESTONES_DOCUMENT)
                                 .variable("fullPath", projectPath)
                                 .variable("first", pageSize)
-                                .variable("after", cursor),
-                        gitLabProperties.graphqlTimeout());
+                                .variable("after", cursor));
 
                 var handleResult = responseHandler.handle(response, "milestones for " + safeProjectPath, log);
-                if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
-                    continue;
-                }
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                    graphQlClientProvider.recordFailure(new GitLabSyncException("Invalid GraphQL response"));
                     errorAborted = true;
                     break;
                 }
-
-                graphQlClientProvider.recordSuccess();
+                if (!responseHandler.isWholePageOf(
+                        Objects.requireNonNull(response), read.nativeId(), "project.milestones")) {
+                    log.warn(
+                            "Stopped milestone sync: reason=pageNotWhole, scopeId={}, projectPath={}",
+                            scopeId,
+                            safeProjectPath);
+                    errorAborted = true;
+                    break;
+                }
 
                 @SuppressWarnings({"unchecked", "rawtypes"})
                 List<Map<String, Object>> nodes = (List) Objects.requireNonNull(response)
@@ -171,7 +175,7 @@ public class GitLabMilestoneSyncService {
                     if (dto != null) {
                         syncedNumbers.add(dto.iid());
                         Milestone milestone = admission
-                                .write(read, () -> milestoneProcessor.process(dto, repository, context))
+                                .write(pageRead, () -> milestoneProcessor.process(dto, repository, context))
                                 .orElse(null);
                         if (milestone != null) {
                             totalSynced++;
@@ -289,6 +293,12 @@ public class GitLabMilestoneSyncService {
                 safeGroupPath,
                 repositoriesInGroup.size());
 
+        Long groupId = organizationLinkService.connectedGroupId(scopeId).orElse(null);
+        if (groupId == null) {
+            log.debug("Skipping group milestone sync: reason=noConnectedGroup, scopeId={}", scopeId);
+            return SyncResult.completed(0);
+        }
+
         List<GitLabMilestoneDTO> collected = new ArrayList<>();
         String cursor = null;
         String previousCursor = null;
@@ -299,6 +309,7 @@ public class GitLabMilestoneSyncService {
         // The processor lets a read begun after a milestone's last write settle an equal version.
         Instant readStartedAt = Instant.now();
         try {
+            HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId, gitLabProperties.graphqlTimeout());
             do {
                 if (page >= GitLabSyncConstants.MAX_PAGINATION_PAGES) {
                     log.warn(
@@ -307,8 +318,6 @@ public class GitLabMilestoneSyncService {
                             safeGroupPath);
                     break;
                 }
-
-                graphQlClientProvider.acquirePermission();
 
                 try {
                     graphQlClientProvider.waitIfRateLimitLow(scopeId);
@@ -322,29 +331,28 @@ public class GitLabMilestoneSyncService {
                 int remaining = graphQlClientProvider.getRateLimitRemaining(scopeId);
                 int pageSize = GitLabSyncConstants.adaptPageSize(GitLabSyncConstants.LARGE_PAGE_SIZE, remaining);
 
-                HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
-
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(
-                        client.documentName(GET_GROUP_MILESTONES_DOCUMENT)
+                ClientGraphQlResponse response =
+                        ScmGraphQlRead.execute(client.documentName(GET_GROUP_MILESTONES_DOCUMENT)
                                 .variable("fullPath", groupFullPath)
                                 .variable("first", pageSize)
                                 .variable("after", cursor)
                                 .variable("includeAncestors", true)
-                                .variable("includeDescendants", true),
-                        gitLabProperties.graphqlTimeout());
+                                .variable("includeDescendants", true));
 
                 var handleResult = responseHandler.handle(response, "group milestones for " + safeGroupPath, log);
-                if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
-                    continue;
-                }
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.ABORT) {
-                    graphQlClientProvider.recordFailure(
-                            new GitLabSyncException("Invalid GraphQL response on group milestones"));
                     errorAborted = true;
                     break;
                 }
 
-                graphQlClientProvider.recordSuccess();
+                if (!GitLabGraphQlResponseHandler.isGroup(Objects.requireNonNull(response), groupId)) {
+                    log.warn(
+                            "Stopped group milestone sync: reason=notTheConnectedGroup, scopeId={}, group={}",
+                            scopeId,
+                            safeGroupPath);
+                    errorAborted = true;
+                    break;
+                }
 
                 @SuppressWarnings({"unchecked", "rawtypes"})
                 List<Map<String, Object>> nodes = (List) Objects.requireNonNull(response)

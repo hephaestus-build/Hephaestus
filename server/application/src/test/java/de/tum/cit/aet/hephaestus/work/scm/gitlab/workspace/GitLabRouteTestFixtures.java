@@ -1,9 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
+import de.tum.cit.aet.hephaestus.connections.connection.WebhookDeliveryAuthority.Proof;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -11,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -19,7 +22,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Stands in for {@link GitLabRouteAdmission#admit}: runs a handler call as a delivery admitted on a connection's route.
+ * Stands in for {@link GitLabEventInterceptor#admit}: runs a handler call as a delivery admitted on a connection's route.
  * GitLab handlers write nothing without one.
  */
 public final class GitLabRouteTestFixtures {
@@ -28,20 +31,35 @@ public final class GitLabRouteTestFixtures {
 
     /** Runs {@code handling} as a delivery admitted on {@code route}, with what GitLab reported for it. */
     public static void handle(
-            GitLabRouteAdmission.AdmittedRoute route,
+            GitLabEventInterceptor.AdmittedRoute route,
             Map<Long, GitLabUserLookup> users,
             GitLabProjectAdmission.@Nullable ProjectRead project,
             Runnable handling) {
-        GitLabRouteAdmission.handleAdmitted(route, users, null, null, project, handling);
+        var read = project == null ? unusedRead(route) : project.connection();
+        GitLabEventInterceptor.handleAdmitted(
+                new GitLabEventInterceptor.Delivery(route, read, users, null, null, project), handling);
+    }
+
+    /** For a handler call that stores nothing GitLab has to authorize. */
+    private static GitLabProjectAdmission.ConnectionRead unusedRead(GitLabEventInterceptor.AdmittedRoute route) {
+        return new GitLabProjectAdmission.ConnectionRead(
+                new ConnectionFencingToken(route.connectionId(), IntegrationKind.GITLAB, 0L, 0L),
+                route.workspaceId(),
+                route.providerId(),
+                "https://gitlab.example",
+                route.groupPath(),
+                Map.of());
     }
 
     /** Runs a member handler with the membership GitLab reported during admission. */
     public static void handleMembership(
-            GitLabRouteAdmission.AdmittedRoute route,
+            GitLabEventInterceptor.AdmittedRoute route,
+            GitLabProjectAdmission.ConnectionRead read,
             Map<Long, GitLabUserLookup> users,
-            GitLabRouteAdmission.ReportedMembership membership,
+            GitLabEventInterceptor.ReportedMembership membership,
             Runnable handling) {
-        GitLabRouteAdmission.handleAdmitted(route, users, membership, null, null, handling);
+        GitLabEventInterceptor.handleAdmitted(
+                new GitLabEventInterceptor.Delivery(route, read, users, membership, null, null), handling);
     }
 
     /**
@@ -123,40 +141,41 @@ public final class GitLabRouteTestFixtures {
         /** {@link #handle} for a handler call with a result. */
         public <T> @Nullable T call(
                 Workspace workspace, Repository repository, Object event, Supplier<@Nullable T> handling) {
-            GitLabRouteAdmission.AdmittedRoute route = route(workspace, repository);
-            GitLabProjectAdmission.ProjectRead project = transactions.execute(status -> admission
-                    .captureConnection(route.workspaceId(), route.providerId())
-                    .flatMap(read -> admission.capture(read, repository))
-                    .orElse(null));
+            GitLabEventInterceptor.AdmittedRoute route = route(workspace, repository);
+            var delivery = Objects.requireNonNull(transactions.execute(status -> {
+                var read = admission
+                        .captureConnection(route.workspaceId(), route.providerId())
+                        .orElseGet(() -> unusedRead(route));
+                var project = admission.capture(read, repository).orElse(null);
+                return new GitLabEventInterceptor.Delivery(
+                        route, read, reportedUsers(objectMapper.valueToTree(event), serverUrl), null, null, project);
+            }));
             AtomicReference<@Nullable T> result = new AtomicReference<>();
-            GitLabRouteTestFixtures.handle(
-                    route,
-                    reportedUsers(objectMapper.valueToTree(event), serverUrl),
-                    project,
-                    () -> result.set(handling.get()));
+            GitLabEventInterceptor.handleAdmitted(delivery, () -> result.set(handling.get()));
             return result.get();
         }
 
         /** The route of {@code workspace}'s active GitLab connection, given a group id if it has none. */
-        public GitLabRouteAdmission.AdmittedRoute route(Workspace workspace, Repository repository) {
+        public GitLabEventInterceptor.AdmittedRoute route(Workspace workspace, Repository repository) {
             long workspaceId = Objects.requireNonNull(workspace.getId());
             var connection =
                     connections.findActive(workspaceId, IntegrationKind.GITLAB).orElseThrow();
-            var config = (ConnectionConfig.GitLabConfig) connection.getConfig();
+            var config = (GitLabConfig) connection.getConfig();
             Long groupId = config.gitlabGroupId();
             if (groupId == null) {
                 settings.update(
                         workspaceId,
                         IntegrationKind.GITLAB,
-                        current -> ((ConnectionConfig.GitLabConfig) current).withGitlabGroupId(GROUP_ID));
+                        current -> ((GitLabConfig) current).withGitlabGroupId(GROUP_ID));
                 groupId = GROUP_ID;
             }
-            return new GitLabRouteAdmission.AdmittedRoute(
+            return new GitLabEventInterceptor.AdmittedRoute(
                     Objects.requireNonNull(connection.getId()),
                     workspaceId,
                     repository.getProviderId(),
                     groupId,
-                    Objects.requireNonNull(workspace.getAccountLogin()));
+                    Objects.requireNonNull(workspace.getAccountLogin()),
+                    new Proof(UUID.randomUUID(), connection.getLifecycleGeneration()));
         }
     }
 }

@@ -1,14 +1,13 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.manifest;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capabilities;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.Capabilities;
-import de.tum.cit.aet.hephaestus.connections.api.Capability;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import java.util.Map;
 import java.util.Set;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
@@ -18,32 +17,15 @@ import org.springframework.stereotype.Component;
 @Component
 public class GitLabManifest implements IntegrationManifest {
 
-    private final boolean gitlabStackEnabled;
-
-    public GitLabManifest(@Value("${hephaestus.integration.gitlab.enabled:false}") boolean gitlabStackEnabled) {
-        this.gitlabStackEnabled = gitlabStackEnabled;
-    }
-
-    @Override
-    public boolean enabled() {
-        return gitlabStackEnabled;
-    }
-
     @Override
     public IntegrationKind kind() {
         return IntegrationKind.GITLAB;
     }
 
     @Override
-    public String displayName() {
-        return "GitLab";
-    }
-
-    @Override
     public Capabilities capabilities() {
         return new Capabilities(
                 Set.of(
-                        Capability.CONNECT,
                         Capability.WEBHOOK_INGEST,
                         Capability.TOKEN_REFRESH,
                         Capability.FEEDBACK_DELIVERY,

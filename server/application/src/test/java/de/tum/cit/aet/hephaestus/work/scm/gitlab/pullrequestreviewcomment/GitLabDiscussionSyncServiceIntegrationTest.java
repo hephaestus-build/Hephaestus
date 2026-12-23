@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRe
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
@@ -49,7 +50,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmissio
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import jakarta.persistence.EntityManager;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -179,7 +179,6 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                 userService,
                 users,
                 mock(LabelRepository.class),
-                mock(GitLabProperties.class),
                 pullRequests,
                 new GitLabPullRequestReviewThreadProcessor(
                         reviewThreads, pullRequests, publisher, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)),
@@ -496,7 +495,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
         var repository = Objects.requireNonNull(pr.getRepository());
         var clients = mock(GitLabGraphQlClientProvider.class);
         var client = mock(HttpGraphQlClient.class);
-        when(clients.forScope(workspaceId)).thenReturn(client);
+        when(clients.forScope(eq(workspaceId), any())).thenReturn(client);
         when(clients.getRateLimitRemaining(workspaceId)).thenReturn(5000);
         Map<String, Object> node = Map.of(
                 "id",
@@ -540,8 +539,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
             when(request.variable(anyString(), any())).thenReturn(request);
             when(request.execute()).thenReturn(Mono.just(page.getValue()));
         }
-        var properties = new GitLabProperties(
-                "https://example.com", Duration.ofSeconds(3), Duration.ofSeconds(3), Duration.ZERO);
+        var properties = new GitLabSyncProperties(Duration.ofSeconds(3), Duration.ofSeconds(3), Duration.ZERO);
         var responses = new GitLabGraphQlResponseHandler(mock(GitLabExceptionClassifier.class));
         var discussions = new GitLabDiscussionSyncService(
                 clients, responses, mock(), mock(), mock(), mock(), properties, projectAdmission, pullRequests);
@@ -589,7 +587,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
         var empty = Map.of(
                 "issue",
                 Map.of("id", "gid://gitlab/Issue/1", "notes", Map.of("nodes", List.of(), "pageInfo", end, "count", 0)));
-        when(clients.forScope(workspaceId)).thenReturn(ScriptedGraphQlClient.of(request -> {
+        when(clients.forScope(eq(workspaceId), any())).thenReturn(ScriptedGraphQlClient.of(request -> {
             var data = switch (request.document()) {
                 case "GetProjectIssues" -> listing;
                 case "GetIssueNotes" -> empty;
@@ -598,8 +596,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
             return Mono.just(GraphQlResponses.of(Map.of("project", data), List.of()));
         }));
         when(clients.getRateLimitRemaining(workspaceId)).thenReturn(5000);
-        var properties = new GitLabProperties(
-                "https://example.com", Duration.ofSeconds(3), Duration.ofSeconds(3), Duration.ZERO);
+        var properties = new GitLabSyncProperties(Duration.ofSeconds(3), Duration.ofSeconds(3), Duration.ZERO);
         var responses = new GitLabGraphQlResponseHandler(mock(GitLabExceptionClassifier.class));
         var notes = new GitLabNoteSyncService(
                 clients,
@@ -912,7 +909,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
         var nodes = mock(ClientResponseField.class);
         var page = mock(ClientResponseField.class);
         var responses = mock(GitLabGraphQlResponseHandler.class);
-        var properties = mock(GitLabProperties.class);
+        var properties = mock(GitLabSyncProperties.class);
         Map<String, Object> discussion = Map.of(
                 "id",
                 "gid://gitlab/Discussion/abcdef1234567890",
@@ -920,7 +917,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                 false,
                 "notes",
                 Map.of("nodes", notes, "pageInfo", Map.of("hasNextPage", false)));
-        when(clients.forScope(workspaceId)).thenReturn(client);
+        when(clients.forScope(eq(workspaceId), any())).thenReturn(client);
         when(client.documentName("GetMergeRequestDiscussions")).thenReturn(request);
         when(request.variable(anyString(), any())).thenReturn(request);
         when(request.execute()).thenReturn(Mono.just(response));

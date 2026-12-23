@@ -6,10 +6,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.connections.egress.SilentModeQuery;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyForm;
@@ -26,12 +26,12 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PostedCopyCorrector;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -43,7 +43,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
 class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
@@ -86,7 +85,8 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
         var snapshot = mock(ItemSnapshot.class);
         when(source.supports(any())).thenReturn(true);
         when(source.pin(any(), any())).thenReturn(snapshot);
-        when(snapshot.integration()).thenReturn(new IntegrationRef(IntegrationKind.GITLAB, workspace.getId(), null));
+        when(snapshot.integration())
+                .thenReturn(new WorkspaceConnectionRef(IntegrationKind.GITLAB, workspace.getId(), null, 1L));
         var resolution = new FeedbackTargetResolver(
                 basis, context.getBean(FeedbackReviews.class), new ItemSourceRegistry(List.of(source)));
         assertThat(context.getBean(ReviewSnapshotQuery.class).requestedByComment(workspace.getId(), reviewId, itemId))
@@ -107,37 +107,36 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
         if (scenario == MergeRequestCase.MERGED_WITHOUT_BRANCH) gitlab.merge(42);
         if (scenario == MergeRequestCase.MERGED_WITHOUT_BRANCH || scenario == MergeRequestCase.OPEN_WITHOUT_BRANCH)
             gitlab.deleteBranch(42);
-        var tokens = mock(GitLabTokenService.class);
-        when(tokens.resolveServerUrl(workspace.getId())).thenReturn("https://gitlab.example.test");
-        when(tokens.getAccessToken(workspace.getId())).thenReturn("synthetic-token");
         var reads = new AtomicInteger();
-        var reader = new GitLabDiffVersionReader(
-                tokens,
-                () -> WebClient.builder().exchangeFunction(request -> {
-                    assertThat(request.url().getRawPath()).contains("group%2Fproject/merge_requests/42/versions");
-                    String version = "{\"id\":1,\"state\":\"collected\",\"base_commit_sha\":\"" + base
-                            + "\",\"head_commit_sha\":\"" + head
-                            + "\",\"start_commit_sha\":\"" + start
-                            + "\",\"diffs\":[{\"old_path\":\"src/A.java\",\"new_path\":\"src/Renamed.java\",\"renamed_file\":true,\"diff\":\"@@ -10,3 +10,3 @@\\n context\\n-old\\n+new\\n last\\n\"}]}";
-                    reads.incrementAndGet();
-                    return Mono.just(ClientResponse.create(HttpStatus.OK)
-                            .header("Content-Type", "application/json")
-                            .body(
-                                    request.url().getPath().endsWith("/1")
-                                            ? version
-                                            : "[{\"id\":2,\"base_commit_sha\":\"" + base + "\",\"head_commit_sha\":\""
-                                                    + "d".repeat(40) + "\",\"start_commit_sha\":\"" + start + "\"},"
-                                                    + version
-                                                    + "]")
-                            .build());
-                }));
+        var connections =
+                GitLabCallsFixture.connected(workspace.getId(), "https://gitlab.example.test", "synthetic-token");
+        // The writer reads the diff versions through the connection of its package.
+        var calls = GitLabCallsFixture.answeredBy(connections, request -> {
+            if (!request.url().getPath().contains("/versions")) return gitlab.exchange(request);
+            assertThat(request.url().getRawPath()).contains("group%2Fproject/merge_requests/42/versions");
+            String version = "{\"id\":1,\"state\":\"collected\",\"base_commit_sha\":\"" + base
+                    + "\",\"head_commit_sha\":\"" + head
+                    + "\",\"start_commit_sha\":\"" + start
+                    + "\",\"diffs\":[{\"old_path\":\"src/A.java\",\"new_path\":\"src/Renamed.java\",\"renamed_file\":true,\"diff\":\"@@ -10,3 +10,3 @@\\n context\\n-old\\n+new\\n last\\n\"}]}";
+            reads.incrementAndGet();
+            return Mono.just(ClientResponse.create(HttpStatus.OK)
+                    .header("Content-Type", "application/json")
+                    .body(
+                            request.url().getPath().endsWith("/1")
+                                    ? version
+                                    : "[{\"id\":2,\"base_commit_sha\":\"" + base + "\",\"head_commit_sha\":\""
+                                            + "d".repeat(40) + "\",\"start_commit_sha\":\"" + start + "\"},"
+                                            + version
+                                            + "]")
+                    .build());
+        });
         var writer = new GitLabLineNoteWriter(
                 gitlab.provider(),
-                new GitLabNotesApi(gitlab.provider(), () -> gitlab.rest(), tokens, guard),
-                tokens,
+                calls,
+                new GitLabNotesApi(guard),
                 guard,
                 targets,
-                reader,
+                new GitLabDiffVersionReader(calls),
                 ScmFeedbackFixtures.formatter());
         var corrector =
                 new PostedCopyCorrector(copies, visibility, List.of(gitlab.channel()), List.of(writer), corrections);

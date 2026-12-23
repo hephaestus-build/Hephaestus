@@ -5,6 +5,7 @@ import type {
 	AddLabelToTeamResponse,
 	AdminCheckReleaseResponse,
 	AdminCompleteLlmModelPriceResponse,
+	AdminConfirmPublicAddressResponse,
 	AdminCreateLlmCallPoolResponse,
 	AdminCreateLlmConnectionResponse,
 	AdminCreateLlmModelResponse,
@@ -14,8 +15,10 @@ import type {
 	AdminGetInstanceSettingsResponse,
 	AdminGetLlmUsageReportResponse,
 	AdminGetPersonDataRequestResponse,
+	AdminGetPublicAddressResponse,
 	AdminGetReleaseResponse,
 	AdminGetRestoreBarrierResponse,
+	AdminHoldProviderChangesResponse,
 	AdminListAuthEventsResponse,
 	AdminListConfigAuditEventsResponse,
 	AdminListIncompleteLlmModelPricesResponse,
@@ -89,7 +92,7 @@ import type {
 	GetItemTraceResponse,
 	GetLlmUsageReportResponse,
 	GetOpenWorkResponse,
-	GetOutlineTokenStatusResponse,
+	GetOutlineApiKeyStatusResponse,
 	GetOwnActivityResponse,
 	GetOwnActivityWorkResponse,
 	GetOwnDeliveredWorkFeedbackResponse,
@@ -138,16 +141,16 @@ import type {
 	JudgedScanReportItem,
 	KeepMyProductFeedbackPrivateResponse,
 	ListCheckInsResponse,
-	ListConnectionProviderRepairsResponse,
+	ListConnectionProviderResourceCleanupsResponse,
 	ListConnectionSyncJobsResponse,
 	ListConnectionSyncResourcesResponse,
-	ListConsumerDeadLettersResponse,
 	ListConversationEntriesResponse,
+	ListDeadLettersResponse,
 	ListedScanReportItem,
 	ListFeedbackDecisionsResponse,
 	ListGitHubInstallationsResponse,
-	ListInstallationDeadLettersResponse,
-	ListInstanceProviderRepairsResponse,
+	ListInstanceDeadLettersResponse,
+	ListInstanceProviderResourceCleanupsResponse,
 	ListLinkedIdentitiesResponse,
 	ListMcpClientGrantsResponse,
 	ListMembershipsResponse,
@@ -209,8 +212,8 @@ import type {
 	RemoveResultMarkResponse,
 	ReorderPracticeGroupsResponse,
 	ReplaceOwnFeedbackResponseResponse,
-	ReplayConsumerDeadLetterResponse,
-	ReplayInstallationDeadLetterResponse,
+	ReplayDeadLetterResponse,
+	ReplayInstanceDeadLetterResponse,
 	RequestReviewResponse,
 	ResetGroupToCatalogResponse,
 	ResetPracticeToCatalogResponse,
@@ -305,7 +308,38 @@ export const adminListConfigAuditEventsResponseTransformer = async (
 	return data;
 };
 
-const gitHubInstallationRequestSchemaResponseTransformer = (data: any) => {
+const deadLetterSchemaResponseTransformer = (data: any) => {
+	if (data.earliestRetryAt) {
+		data.earliestRetryAt = new Date(data.earliestRetryAt);
+	}
+	data.failedAt = new Date(data.failedAt);
+	data.receivedAt = new Date(data.receivedAt);
+	if (data.replayedAt) {
+		data.replayedAt = new Date(data.replayedAt);
+	}
+	return data;
+};
+
+const cursorPageDtoDeadLetterSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => deadLetterSchemaResponseTransformer(item));
+	return data;
+};
+
+export const listInstanceDeadLettersResponseTransformer = async (
+	data: any,
+): Promise<ListInstanceDeadLettersResponse> => {
+	data = cursorPageDtoDeadLetterSchemaResponseTransformer(data);
+	return data;
+};
+
+export const replayInstanceDeadLetterResponseTransformer = async (
+	data: any,
+): Promise<ReplayInstanceDeadLetterResponse> => {
+	data = deadLetterSchemaResponseTransformer(data);
+	return data;
+};
+
+const gitHubInstallationSchemaResponseTransformer = (data: any) => {
 	if (data.decidedAt) {
 		data.decidedAt = new Date(data.decidedAt);
 	}
@@ -316,49 +350,21 @@ const gitHubInstallationRequestSchemaResponseTransformer = (data: any) => {
 export const listGitHubInstallationsResponseTransformer = async (
 	data: any,
 ): Promise<ListGitHubInstallationsResponse> => {
-	data = data.map((item: any) => gitHubInstallationRequestSchemaResponseTransformer(item));
+	data = data.map((item: any) => gitHubInstallationSchemaResponseTransformer(item));
 	return data;
 };
 
 export const adoptGitHubInstallationResponseTransformer = async (
 	data: any,
 ): Promise<AdoptGitHubInstallationResponse> => {
-	data = gitHubInstallationRequestSchemaResponseTransformer(data);
+	data = gitHubInstallationSchemaResponseTransformer(data);
 	return data;
 };
 
 export const declineGitHubInstallationResponseTransformer = async (
 	data: any,
 ): Promise<DeclineGitHubInstallationResponse> => {
-	data = gitHubInstallationRequestSchemaResponseTransformer(data);
-	return data;
-};
-
-const consumerDeadLetterSchemaResponseTransformer = (data: any) => {
-	data.failedAt = new Date(data.failedAt);
-	data.receivedAt = new Date(data.receivedAt);
-	if (data.replayedAt) {
-		data.replayedAt = new Date(data.replayedAt);
-	}
-	return data;
-};
-
-const cursorPageDtoConsumerDeadLetterSchemaResponseTransformer = (data: any) => {
-	data.content = data.content.map((item: any) => consumerDeadLetterSchemaResponseTransformer(item));
-	return data;
-};
-
-export const listInstallationDeadLettersResponseTransformer = async (
-	data: any,
-): Promise<ListInstallationDeadLettersResponse> => {
-	data = cursorPageDtoConsumerDeadLetterSchemaResponseTransformer(data);
-	return data;
-};
-
-export const replayInstallationDeadLetterResponseTransformer = async (
-	data: any,
-): Promise<ReplayInstallationDeadLetterResponse> => {
-	data = consumerDeadLetterSchemaResponseTransformer(data);
+	data = gitHubInstallationSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -677,22 +683,22 @@ export const adminTriageProductFeedbackResponseTransformer = async (
 	return data;
 };
 
-const providerResourceRepairSchemaResponseTransformer = (data: any) => {
+const providerResourceCleanupSchemaResponseTransformer = (data: any) => {
 	data.createdAt = new Date(data.createdAt);
 	return data;
 };
 
-const offsetPageDtoProviderResourceRepairSchemaResponseTransformer = (data: any) => {
+const offsetPageDtoProviderResourceCleanupSchemaResponseTransformer = (data: any) => {
 	data.content = data.content.map((item: any) =>
-		providerResourceRepairSchemaResponseTransformer(item),
+		providerResourceCleanupSchemaResponseTransformer(item),
 	);
 	return data;
 };
 
-export const listInstanceProviderRepairsResponseTransformer = async (
+export const listInstanceProviderResourceCleanupsResponseTransformer = async (
 	data: any,
-): Promise<ListInstanceProviderRepairsResponse> => {
-	data = offsetPageDtoProviderResourceRepairSchemaResponseTransformer(data);
+): Promise<ListInstanceProviderResourceCleanupsResponse> => {
+	data = offsetPageDtoProviderResourceCleanupSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -797,6 +803,34 @@ export const adminGetInstanceSettingsResponseTransformer = async (
 	data: any,
 ): Promise<AdminGetInstanceSettingsResponse> => {
 	data = instanceSettingsSchemaResponseTransformer(data);
+	return data;
+};
+
+const publicAddressSchemaResponseTransformer = (data: any) => {
+	if (data.confirmedAt) {
+		data.confirmedAt = new Date(data.confirmedAt);
+	}
+	return data;
+};
+
+export const adminGetPublicAddressResponseTransformer = async (
+	data: any,
+): Promise<AdminGetPublicAddressResponse> => {
+	data = publicAddressSchemaResponseTransformer(data);
+	return data;
+};
+
+export const adminConfirmPublicAddressResponseTransformer = async (
+	data: any,
+): Promise<AdminConfirmPublicAddressResponse> => {
+	data = publicAddressSchemaResponseTransformer(data);
+	return data;
+};
+
+export const adminHoldProviderChangesResponseTransformer = async (
+	data: any,
+): Promise<AdminHoldProviderChangesResponse> => {
+	data = publicAddressSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -1311,14 +1345,14 @@ const slackPersonalContextSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
-const slackUserWorkspacePreferencesSchemaResponseTransformer = (data: any) => {
+const workspaceSlackPreferencesSchemaResponseTransformer = (data: any) => {
 	data.personalContext = slackPersonalContextSchemaResponseTransformer(data.personalContext);
 	return data;
 };
 
 const slackUserPreferencesSchemaResponseTransformer = (data: any) => {
 	data.workspaces = data.workspaces.map((item: any) =>
-		slackUserWorkspacePreferencesSchemaResponseTransformer(item),
+		workspaceSlackPreferencesSchemaResponseTransformer(item),
 	);
 	return data;
 };
@@ -1734,10 +1768,20 @@ export const listWorkspaceConfigAuditEventsResponseTransformer = async (
 	return data;
 };
 
+const connectionProblemSchemaResponseTransformer = (data: any) => {
+	if (data.since) {
+		data.since = new Date(data.since);
+	}
+	return data;
+};
+
 const connectionSummarySchemaResponseTransformer = (data: any) => {
 	data.createdAt = new Date(data.createdAt);
-	if (data.credentialsUnreadableSince) {
-		data.credentialsUnreadableSince = new Date(data.credentialsUnreadableSince);
+	if (data.eraseAfter) {
+		data.eraseAfter = new Date(data.eraseAfter);
+	}
+	if (data.problem) {
+		data.problem = connectionProblemSchemaResponseTransformer(data.problem);
 	}
 	data.updatedAt = new Date(data.updatedAt);
 	return data;
@@ -1771,8 +1815,11 @@ export const createConnectionResponseTransformer = async (
 };
 
 const integrationCatalogEntrySchemaResponseTransformer = (data: any) => {
-	if (data.credentialsUnreadableSince) {
-		data.credentialsUnreadableSince = new Date(data.credentialsUnreadableSince);
+	if (data.eraseAfter) {
+		data.eraseAfter = new Date(data.eraseAfter);
+	}
+	if (data.problem) {
+		data.problem = connectionProblemSchemaResponseTransformer(data.problem);
 	}
 	return data;
 };
@@ -1784,7 +1831,7 @@ export const getIntegrationCatalogResponseTransformer = async (
 	return data;
 };
 
-const outlineTokenStatusSchemaResponseTransformer = (data: any) => {
+const outlineApiKeyStatusSchemaResponseTransformer = (data: any) => {
 	if (data.expiresAt) {
 		data.expiresAt = new Date(data.expiresAt);
 	}
@@ -1794,17 +1841,17 @@ const outlineTokenStatusSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
-export const getOutlineTokenStatusResponseTransformer = async (
+export const getOutlineApiKeyStatusResponseTransformer = async (
 	data: any,
-): Promise<GetOutlineTokenStatusResponse> => {
-	data = outlineTokenStatusSchemaResponseTransformer(data);
+): Promise<GetOutlineApiKeyStatusResponse> => {
+	data = outlineApiKeyStatusSchemaResponseTransformer(data);
 	return data;
 };
 
-export const listConnectionProviderRepairsResponseTransformer = async (
+export const listConnectionProviderResourceCleanupsResponseTransformer = async (
 	data: any,
-): Promise<ListConnectionProviderRepairsResponse> => {
-	data = offsetPageDtoProviderResourceRepairSchemaResponseTransformer(data);
+): Promise<ListConnectionProviderResourceCleanupsResponse> => {
+	data = offsetPageDtoProviderResourceCleanupSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -1912,8 +1959,8 @@ export const listConnectionSyncResourcesResponseTransformer = async (
 
 const connectionDetailSchemaResponseTransformer = (data: any) => {
 	data.createdAt = new Date(data.createdAt);
-	if (data.credentialsUnreadableSince) {
-		data.credentialsUnreadableSince = new Date(data.credentialsUnreadableSince);
+	if (data.problem) {
+		data.problem = connectionProblemSchemaResponseTransformer(data.problem);
 	}
 	if (data.tokenExpiresAt) {
 		data.tokenExpiresAt = new Date(data.tokenExpiresAt);
@@ -2090,6 +2137,20 @@ export const updateConversationTurnStatusResponseTransformer = async (
 	return data;
 };
 
+export const listDeadLettersResponseTransformer = async (
+	data: any,
+): Promise<ListDeadLettersResponse> => {
+	data = cursorPageDtoDeadLetterSchemaResponseTransformer(data);
+	return data;
+};
+
+export const replayDeadLetterResponseTransformer = async (
+	data: any,
+): Promise<ReplayDeadLetterResponse> => {
+	data = deadLetterSchemaResponseTransformer(data);
+	return data;
+};
+
 export const updateFeaturesResponseTransformer = async (
 	data: any,
 ): Promise<UpdateFeaturesResponse> => {
@@ -2168,20 +2229,6 @@ export const submitHostVersionResponseTransformer = async (
 	data: any,
 ): Promise<SubmitHostVersionResponse> => {
 	data = hostSubmittedVersionSchemaResponseTransformer(data);
-	return data;
-};
-
-export const listConsumerDeadLettersResponseTransformer = async (
-	data: any,
-): Promise<ListConsumerDeadLettersResponse> => {
-	data = cursorPageDtoConsumerDeadLetterSchemaResponseTransformer(data);
-	return data;
-};
-
-export const replayConsumerDeadLetterResponseTransformer = async (
-	data: any,
-): Promise<ReplayConsumerDeadLetterResponse> => {
-	data = consumerDeadLetterSchemaResponseTransformer(data);
 	return data;
 };
 
@@ -4728,14 +4775,14 @@ export const listSlackChannelConsentEventsResponseTransformer = async (
 export const grantSlackPersonalContextResponseTransformer = async (
 	data: any,
 ): Promise<GrantSlackPersonalContextResponse> => {
-	data = slackUserWorkspacePreferencesSchemaResponseTransformer(data);
+	data = workspaceSlackPreferencesSchemaResponseTransformer(data);
 	return data;
 };
 
 export const updateSlackUserPreferencesResponseTransformer = async (
 	data: any,
 ): Promise<UpdateSlackUserPreferencesResponse> => {
-	data = slackUserWorkspacePreferencesSchemaResponseTransformer(data);
+	data = workspaceSlackPreferencesSchemaResponseTransformer(data);
 	return data;
 };
 

@@ -8,10 +8,10 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreFollowUp;
 import de.tum.cit.aet.hephaestus.delivery.notification.reports.ProductFeedbackUpdatedEvent;
+import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssueUpdates;
+import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssueUpdates;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ProductFeedbackIssues;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -274,6 +274,9 @@ class FollowService {
             return new ActionResult.Done(published.url());
         } catch (ProductFeedbackIssues.Held held) {
             return new ActionResult.Defer(FileIssueAdapter.HELD_WAIT);
+        } catch (ProductFeedbackIssues.Limited limited) {
+            // The executor waits until the limit ends. Before a write that spends no attempt.
+            throw limited;
         } catch (RuntimeException failed) {
             meters.failed(failed);
             meters.promotion("failed");
@@ -347,9 +350,10 @@ class FollowService {
                             since));
             if (published.isPresent()) return new Promotion(recipient, published.get(), false);
         }
-        String privateName = destinations.current().getPrivateRepository();
-        if (privateName == null) return null;
-        var privateRepository = issues.repository(privateName).orElseThrow(PrivateDestinationUnreachable::new);
+        var destination = destinations.current();
+        if (destination.getPrivateRepository() == null) return null;
+        var privateRepository =
+                destination.reachPrivateRepository(issues).orElseThrow(PrivateDestinationUnreachable::new);
         return issues.findByMarker(privateRepository, marker, since)
                 .map(moved -> new Promotion(privateRepository, moved, true))
                 .orElse(null);

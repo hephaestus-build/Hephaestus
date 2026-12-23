@@ -9,7 +9,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.api.FeedbackDeliveryException;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDeliveryException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import java.util.List;
@@ -42,7 +42,7 @@ class GitHubPrNodeIdResolverTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         resolver = new GitHubPrNodeIdResolver(gitHubProvider);
-        when(gitHubProvider.forScope(1L)).thenReturn(client);
+        when(gitHubProvider.forScope(eq(1L), any())).thenReturn(client);
         when(client.documentName(any())).thenReturn(spec);
         when(spec.variable(any(), any())).thenReturn(spec);
     }
@@ -62,7 +62,6 @@ class GitHubPrNodeIdResolverTest extends BaseUnitTest {
         verify(spec).variable("name", "repo");
         verify(spec).variable("number", 42);
         verify(response).field("repository.pullRequest.id");
-        verify(gitHubProvider).trackRateLimit(1L, response);
     }
 
     @Test
@@ -78,7 +77,6 @@ class GitHubPrNodeIdResolverTest extends BaseUnitTest {
         verify(client).documentName("GetIssueNodeId");
         verify(spec).variable("number", 7);
         verify(response).field("repository.issue.id");
-        verify(gitHubProvider).trackRateLimit(1L, response);
     }
 
     @Test

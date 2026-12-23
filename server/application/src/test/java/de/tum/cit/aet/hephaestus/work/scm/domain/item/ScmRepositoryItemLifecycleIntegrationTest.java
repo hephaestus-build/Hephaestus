@@ -3,16 +3,14 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.provider.ProvisioningListener;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
@@ -25,8 +23,12 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
+import de.tum.cit.aet.hephaestus.work.scm.github.installation.InstallationRepositoryListing.InstallationRepository;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.ActiveGitLabStops;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRepositoryMonitors;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabStoppedProjectService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -42,7 +44,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -57,6 +61,15 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SharedEventRecorder events;
+
+    @Autowired
+    private ScmItemEventRecorder recorder;
+
+    @Autowired
+    private ScmRepositoryItemLifecycle lifecycle;
+
+    @Autowired
+    private ScmWorkspaceContentEraser eraser;
 
     @Autowired
     private WorkspaceRepositoryMonitorService monitorService;
@@ -74,13 +87,13 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
     private GitLabStoppedProjectService stoppedProjects;
 
     @Autowired
-    private AccountRepository accounts;
-
-    @Autowired
     private WorkspaceRepository workspaces;
 
     @Autowired
     private ConnectionRepository connections;
+
+    @Autowired
+    private ActiveGitLabStops stops;
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -295,10 +308,11 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         reconcile(monitor(other, fixture.repository()), fixture.repository());
 
         if (type == IdentityProviderType.GITHUB) {
-            monitorService.removeRepositoryMonitorForInstallation(
+            monitorService.removeRepositoryMonitorsForInstallation(
                     installationId(fixture.workspace()),
-                    fixture.repository().getNameWithOwner(),
-                    fixture.repository().getNativeId());
+                    List.of(new RepositoryRemoval(
+                            fixture.repository().getNativeId(),
+                            fixture.repository().getNameWithOwner())));
         } else {
             monitorService.removeRepositoryFromMonitor(
                     fixture.workspace().getWorkspaceSlug(), fixture.repository().getNameWithOwner());
@@ -320,10 +334,11 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
 
         if (type == IdentityProviderType.GITHUB) {
             changesBefore = monitoringChanges(fixture);
-            monitorService.removeRepositoryMonitorForInstallation(
+            monitorService.removeRepositoryMonitorsForInstallation(
                     installationId(fixture.workspace()),
-                    fixture.repository().getNameWithOwner(),
-                    fixture.repository().getNativeId());
+                    List.of(new RepositoryRemoval(
+                            fixture.repository().getNativeId(),
+                            fixture.repository().getNameWithOwner())));
         } else {
             monitorService.removeRepositoryFromMonitor(
                     fixture.workspace().getWorkspaceSlug(), fixture.repository().getNameWithOwner());
@@ -335,7 +350,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
             // A GitLab Stop announces a change too: count from the removal on.
             changesBefore = monitoringChanges(fixture);
             stoppedProjects.removeStoppedProject(
-                    fixture.workspace().getId(), itemId, stopped.getFirst().stopReceipt(), actor());
+                    fixture.workspace().getId(), itemId, stopped.getFirst().stopReceipt());
         }
 
         assertActive(fixture.workspace(), itemId, false);
@@ -372,8 +387,10 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                 fixture.workspace().getWorkspaceSlug(), fixture.repository().getNameWithOwner());
 
         assertThat(monitors.findById(monitor.getId())).isEmpty();
-        assertThat(gitLabConfig(fixture.workspace()).projectExclusions().nativeIds())
-                .contains(fixture.repository().getNativeId());
+        assertThat(stops.find(fixture.workspace().getId())
+                        .orElseThrow()
+                        .excludes(fixture.repository().getNativeId()))
+                .isTrue();
         assertThat(repositories.findById(fixture.repository().getId())).isPresent();
         assertThat(pulls.findById(pullId)).isPresent();
         assertThat(issues.findById(issueId)).isPresent();
@@ -418,6 +435,74 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         memberId(fixture.workspace(), ScmItemEvents.PULL_REQUEST, pullId, holder);
     }
 
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldKeepNoActiveItemWhenAnEventOfASharedRepositoryIsRecordedWhileOneWorkspaceIsErased(
+            IdentityProviderType type) throws Exception {
+        var fixture = fixture(type);
+        monitor(fixture.workspace(), fixture.repository());
+        var leaving = sharing(fixture, type);
+        long pullId = mirroredPull(fixture.repository(), 1);
+
+        var recording = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> recorder.onPullRequest(new ScmDomainEvent.PullRequestCreated(
+                        ScmEventPayload.PullRequestData.from(
+                                pulls.findById(pullId).orElseThrow()),
+                        EventContext.forSync(fixture.workspace().getId(), null, type, Instant.now()))));
+        var erasure = CompletableFuture.runAsync(() -> eraser.eraseWorkspaceScmMirror(leaving.getId()));
+        recording.commitAfter(erasure);
+        erasure.get(20, TimeUnit.SECONDS);
+
+        assertActive(fixture.workspace(), repositoryItemId(fixture), true);
+        assertUnindexed(leaving, fixture.repository());
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldKeepNoActiveItemWhenTheRepositoryIsIndexedWhileItsWorkspaceIsErased(IdentityProviderType type)
+            throws Exception {
+        var fixture = fixture(type);
+        monitor(fixture.workspace(), fixture.repository());
+        var leaving = sharing(fixture, type);
+
+        var indexing = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> lifecycle.onMonitoringChanged(new RepositoryMonitoringChangedEvent(
+                        leaving.getId(), List.of(fixture.repository().getId()))));
+        var erasure = CompletableFuture.runAsync(() -> eraser.eraseWorkspaceScmMirror(leaving.getId()));
+        indexing.commitAfter(erasure);
+        erasure.get(20, TimeUnit.SECONDS);
+
+        assertUnindexed(leaving, fixture.repository());
+    }
+
+    /** Another workspace on the same instance that monitors the fixture's repository, so the row outlives either one. */
+    private Workspace sharing(Fixture fixture, IdentityProviderType type) {
+        var other = connectedWorkspace(
+                type,
+                providers
+                        .findById(fixture.repository().getProviderId())
+                        .orElseThrow()
+                        .getServerUrl());
+        monitor(other, fixture.repository());
+        return other;
+    }
+
+    /** The item was written, and the erasure that waited for it removed it. */
+    private void assertUnindexed(Workspace workspace, Repository repository) {
+        assertThat(repositories.isIndexedByWorkspace(workspace.getId(), repository.getId()))
+                .isFalse();
+        assertThat(items.findSource(workspace.getId(), ScmItemEvents.REPOSITORY.value(), repository.getId()))
+                .isPresent();
+    }
+
     @Test
     void shouldRollBackTheRepositoryItemWithTheMonitorTransaction() {
         var fixture = fixture(IdentityProviderType.GITHUB);
@@ -438,31 +523,32 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRegisterAndRestoreAnEmptyGitHubRepositoryWhenItsInstallationBindsIt() {
         var fixture = fixture(IdentityProviderType.GITHUB);
-        var repository = fixture.repository();
-        var snapshot = installationSnapshot(repository);
+        var receivedAt = databaseTime();
 
-        monitorService.ensureRepositoryAndMonitorFromSnapshot(installationId(fixture.workspace()), snapshot);
+        bindToInstallation(fixture, receivedAt);
         long itemId = repositoryItemId(fixture);
         assertActive(fixture.workspace(), itemId, true);
-        monitorService.ensureRepositoryAndMonitorFromSnapshot(installationId(fixture.workspace()), snapshot);
+        bindToInstallation(fixture, receivedAt);
         assertThat(repositoryItemIds(fixture)).containsExactly(itemId);
         monitorService.removeAllRepositoriesFromMonitor(installationId(fixture.workspace()), false);
         assertActive(fixture.workspace(), itemId, false);
-        monitorService.ensureRepositoryAndMonitorFromSnapshot(
-                installationId(fixture.workspace()), installationSnapshot(repository));
+        bindToInstallation(fixture, databaseTime());
         assertThat(repositoryItemIds(fixture)).containsExactly(itemId);
         assertActive(fixture.workspace(), itemId, true);
     }
 
-    private ProvisioningListener.RepositorySnapshot installationSnapshot(Repository repository) {
-        var receivedAt = jdbc.queryForObject(
-                "SELECT clock_timestamp()", (row, number) -> row.getTimestamp(1).toInstant());
-        return new ProvisioningListener.RepositorySnapshot(
-                repository.getNativeId(),
-                repository.getNameWithOwner(),
-                repository.getName(),
-                false,
-                Objects.requireNonNull(receivedAt));
+    private void bindToInstallation(Fixture fixture, Instant receivedAt) {
+        var repository = fixture.repository();
+        monitorService.ensureRepositoryAndMonitorFromSnapshot(
+                installationId(fixture.workspace()),
+                new InstallationRepository(
+                        repository.getNativeId(), repository.getNameWithOwner(), repository.getName(), false),
+                receivedAt);
+    }
+
+    private Instant databaseTime() {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT clock_timestamp()", (row, number) -> row.getTimestamp(1).toInstant()));
     }
 
     @Test
@@ -629,22 +715,8 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                 .findActive(workspace.getId(), IntegrationKind.GITHUB)
                 .orElseThrow()
                 .getConfig();
-        if (config instanceof ConnectionConfig.GitHubAppConfig app) return Objects.requireNonNull(app.installationId());
+        if (config instanceof GitHubAppConfig app) return Objects.requireNonNull(app.installationId());
         throw new IllegalStateException("Test workspace has no GitHub App connection");
-    }
-
-    private long actor() {
-        return Objects.requireNonNull(accounts.save(new Account("stopped-project-admin-" + UUID.randomUUID()))
-                .getId());
-    }
-
-    private ConnectionConfig.GitLabConfig gitLabConfig(Workspace workspace) {
-        var config = connections
-                .findActive(workspace.getId(), IntegrationKind.GITLAB)
-                .orElseThrow()
-                .getConfig();
-        if (config instanceof ConnectionConfig.GitLabConfig gitLab) return gitLab;
-        throw new IllegalStateException("Test workspace has no GitLab connection");
     }
 
     private static long randomId() {

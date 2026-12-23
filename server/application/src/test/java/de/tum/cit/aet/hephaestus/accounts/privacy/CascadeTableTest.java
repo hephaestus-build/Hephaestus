@@ -132,7 +132,7 @@ class CascadeTableTest extends BaseUnitTest {
 
     /** How each source erasure changes the context, which revokes the workspace's conversation sandboxes. */
     private static final String CONTEXT_CHANGING_ERASURES = "A disconnect of an active connection"
-            + " (ConnectionLifecycleEffects), a channel erasure, an SCM mirror erasure, a repository removal and a"
+            + " (ConnectionLifecycle), a channel erasure, an SCM mirror erasure, a repository removal and a"
             + " withdrawal of a repository's kept work announce the change. Each change revokes the workspace's"
             + " conversation sandboxes. A document that Outline deleted, alone or with its collection, or that an"
             + " admin's collection removal erased, revokes the sandboxes of the accounts whose turns read it"
@@ -140,8 +140,8 @@ class CascadeTableTest extends BaseUnitTest {
 
     /** Each source erasure's context change and the revocation that a change makes. */
     private static final List<String> CONTEXT_CHANGE_PROOFS = List.of(
-            "connections.connection.ConnectionLifecycleServiceTest#"
-                    + "disconnect_erasesUnderTheFenceAndKeepsTheFootprintForTheProviderTeardown",
+            "connections.connection.ConnectionErasuresTest#"
+                    + "shouldHoldEveryOwnerThenFenceThenEraseTheResultsBeforeTheirSources",
             "mentor.slack.channel.SlackChannelConsentServiceTest#"
                     + "transitionToRevoked_tellsRunningTurnsTheContextChanged",
             "work.outline.collection.OutlineCollectionAdminServiceTest#"
@@ -501,9 +501,7 @@ class CascadeTableTest extends BaseUnitTest {
                             "mentor.slack.events.SlackIngestServiceTest#"
                                     + "eraseChannel_revokesConsentErasesDerivedFeedbackAndDeletesStoredContentPromptly",
                             DERIVED_RESULTS + "shouldEraseOnlyTheRowsOfTheErasedThreadsWhenASlackChannelIsErased",
-                            DERIVED_RESULTS + "shouldEraseOnlyTheThreadRowsWhenSlackIsDisconnected",
-                            DERIVED_RESULTS + "shouldEraseOnlyTheDocumentRowsWhenOutlineDisconnects",
-                            DERIVED_RESULTS + "shouldEraseOnlyThePullRequestRowsWhenTheScmMirrorIsErased"),
+                            DERIVED_RESULTS + "shouldEraseOnlyTheRowsOfTheWorkThatTheEndedConnectionBrought"),
                     "A Slack channel erasure, a Slack disconnect, an Outline disconnect and an SCM mirror erasure"
                             + " delete the results about their work, with the feedback based on them and the"
                             + " scan-report members that name them (DerivedResultEraser). An Outline collection removal"
@@ -745,9 +743,9 @@ class CascadeTableTest extends BaseUnitTest {
             "git_commit_authored_content",
             "git_commit_committer",
             "git_repository_history",
-            "github_installation_request",
-            "github_installation_request_adopted",
-            "github_installation_request_decider",
+            "github_installation",
+            "github_installation_adopted",
+            "github_installation_decider",
             "host_pairing",
             "identity",
             "identity_restriction",

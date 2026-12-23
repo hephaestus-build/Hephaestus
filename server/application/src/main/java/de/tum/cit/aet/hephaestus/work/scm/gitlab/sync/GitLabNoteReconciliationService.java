@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.sync;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.work.scm.common.RepeatedOutage;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.NoteIdProjection;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -12,8 +13,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceLinkService;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import java.time.Clock;
 import java.util.List;
@@ -24,7 +25,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -39,7 +39,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Slf4j
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true")
 public class GitLabNoteReconciliationService {
-    private final GitLabWorkspaceLinkService workspaceLinks;
+    private final GitLabOrganizationLinkService organizationLinks;
     private final GitLabProjectAdmission admission;
     private final IssueRepository issues;
     private final IssueCommentRepository comments;
@@ -58,13 +58,13 @@ public class GitLabNoteReconciliationService {
             PullRequestReviewThreadRepository threads,
             GitLabNoteClient notes,
             TransactionTemplate transactions,
-            GitLabWorkspaceLinkService workspaceLinks,
+            GitLabOrganizationLinkService organizationLinks,
             ApplicationEventPublisher events,
             Clock clock,
             GitLabProjectAdmission admission) {
         this.clock = clock;
         this.admission = admission;
-        this.workspaceLinks = workspaceLinks;
+        this.organizationLinks = organizationLinks;
         this.events = events;
         this.issues = issues;
         this.comments = comments;
@@ -91,31 +91,32 @@ public class GitLabNoteReconciliationService {
             GitLabSyncReports.Cancellation cancellation,
             GitLabProjectAdmission.ProjectRead read) {
         if (!admission.current(read)) return new Outcome(0, false, 0);
-        if (!workspaceLinks.mayWriteRepository(workspaceId, repository)) return new Outcome(0, true, 0);
+        if (!organizationLinks.mayWriteRepository(workspaceId, repository)) return new Outcome(0, true, 0);
         int removed = 0;
         boolean skipped = false;
         int unverified = 0;
+        var outage = new RepeatedOutage();
         // Note deletion need not update its parent; inspect all stored live parents.
-        // Keyset pagination tolerates parents inserted during the traversal.
-        long after = 0;
-        while (true) {
-            // A cancel at a page boundary leaves parents unread, so the pass is not complete.
+        // A parent inserted during the traversal waits for the next pass.
+        for (long id : RepeatedOutage.inRandomOrder(issues.findLiveNoteParentIds(repository.getId()))) {
+            // A cancel leaves parents unread, so the pass is not complete.
             if (cancellation.stopsHere()) {
                 skipped = true;
                 break;
             }
-            List<Issue> parents = issues.findLiveNoteParents(repository.getId(), after, PageRequest.of(0, 100));
-            if (parents.isEmpty()) break;
-            for (Issue parent : parents) {
-                if (cancellation.stopsHere()) {
-                    reportUnverified(workspaceId, repository, unverified);
-                    return new Outcome(removed, true, unverified);
-                }
-                Outcome outcome = reconcileParent(workspaceId, repository, parent, cancellation, read);
-                removed += outcome.removed();
-                skipped |= outcome.skipped();
-                unverified += outcome.unverified();
-                after = parent.getId();
+            Issue parent = issues.findLiveNoteParent(repository.getId(), id).orElse(null);
+            if (parent == null) continue;
+            Outcome outcome = reconcileParent(workspaceId, repository, parent, cancellation, read, outage);
+            removed += outcome.removed();
+            skipped |= outcome.skipped();
+            unverified += outcome.unverified();
+            if (outage.endsThePass()) {
+                log.warn(
+                        "Stopped GitLab note reconciliation: reason=twoFailedReadsInARow, workspaceId={}, repositoryId={}",
+                        workspaceId,
+                        repository.getId());
+                skipped = true;
+                break;
             }
         }
         reportUnverified(workspaceId, repository, unverified);
@@ -151,9 +152,19 @@ public class GitLabNoteReconciliationService {
             Issue parent,
             GitLabSyncReports.Cancellation cancellation,
             GitLabProjectAdmission.ProjectRead read) {
+        return reconcileParent(workspaceId, repository, parent, cancellation, read, new RepeatedOutage());
+    }
+
+    private Outcome reconcileParent(
+            long workspaceId,
+            Repository repository,
+            Issue parent,
+            GitLabSyncReports.Cancellation cancellation,
+            GitLabProjectAdmission.ProjectRead start,
+            RepeatedOutage outage) {
         if (parent.getRepository() == null
                 || !parent.getRepository().getId().equals(repository.getId())
-                || !workspaceLinks.mayWriteRepository(workspaceId, repository)) return new Outcome(0, true, 0);
+                || !organizationLinks.mayWriteRepository(workspaceId, repository)) return new Outcome(0, true, 0);
         // Snapshot candidates before network reads so concurrent inserts cannot be deleted.
         var localComments = comments.findNoteIdsByParentId(parent.getId());
         var localDiff = parent instanceof PullRequest
@@ -164,7 +175,10 @@ public class GitLabNoteReconciliationService {
                 : List.<Long>of();
         if (localComments.isEmpty() && localDiff.isEmpty() && localThreads.isEmpty()) return new Outcome(0, false, 0);
         try {
+            // The pass can last longer than the token that it began with.
+            var read = admission.renewed(start);
             Set<Long> upstream = notes.listNotes(read, repository.getNameWithOwner(), parent, cancellation);
+            outage.answered();
             if (!admission.current(read)) return new Outcome(0, false, 0);
             if (cancellation.stopsHere()) return new Outcome(0, true, 0);
             if (upstream == null) return new Outcome(0, true, 1);
@@ -208,7 +222,7 @@ public class GitLabNoteReconciliationService {
             Integer removed = transactions.execute(status -> {
                 if (cancellation.stopsHere()
                         || !admission.hold(read)
-                        || !workspaceLinks.mayWriteRepository(workspaceId, repository)) return 0;
+                        || !organizationLinks.mayWriteRepository(workspaceId, repository)) return 0;
                 int count = 0;
                 if (!staleComments.isEmpty()) count += comments.deleteReconciled(parent.getId(), staleComments);
                 if (!staleDiff.isEmpty()) {
@@ -239,9 +253,11 @@ public class GitLabNoteReconciliationService {
                 }
                 return count;
             });
-            return new Outcome(Objects.requireNonNull(removed), false, 0);
+            // A cancel can also stop the removal itself, and the notes of this parent then stay.
+            return new Outcome(Objects.requireNonNull(removed), cancellation.stopsHere(), 0);
         } catch (RuntimeException e) {
-            if (!admission.current(read)) return new Outcome(0, false, 0);
+            outage.failed(e);
+            if (!admission.current(start)) return new Outcome(0, false, 0);
             log.debug(
                     "GitLab note reconciliation failed for parent: workspaceId={}, parentId={}, error={}",
                     workspaceId,

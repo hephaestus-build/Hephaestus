@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.base.DescribedPredicate;
@@ -10,7 +11,10 @@ import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import java.lang.reflect.Method;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -20,11 +24,9 @@ import org.junit.jupiter.api.Test;
  * silently:
  *
  * <ul>
- *   <li>every REST controller in the module is either workspace-scoped or an {@code @Hidden} inbound webhook
- *       receiver (an explicitly allowlisted user-scoped controller aside) — an unscoped Slack endpoint would
- *       bypass tenancy authorization;</li>
- *   <li>every inbox consumer follows one of the two envelope-handler bases — a hand-rolled handler would skip the
- *       shared deserialization/teamId discipline (and, for the channel path, the transaction boundary);</li>
+ *   <li>every REST controller in the module is workspace-scoped (an explicitly allowlisted user-scoped controller
+ *       aside) — an unscoped Slack endpoint would bypass tenancy authorization, and Slack itself calls only the
+ *       webhook receiver of Connections;</li>
  *   <li>every Slack repository finder carries the workspace predicate in its signature — the compile-time
  *       complement to the runtime tenancy {@code StatementInspector} (deliberately unscoped fleet-enumeration
  *       queries are individually allowlisted and guarded by {@code @WorkspaceAgnostic} callers); and</li>
@@ -50,59 +52,66 @@ class SlackIntegrationArchitectureTest extends HephaestusArchitectureTest {
         AllowlistEntries.assertEachNamesAClass("USER_SCOPED_CONTROLLERS", USER_SCOPED_CONTROLLERS, classes);
     }
 
+    /**
+     * Each query that reads a channel to lock it, with the classes that may call it because they take the workspace first
+     * or wait for nothing that a purge waits for. The settlement of a consent announcement ({@code SlackChannelActivation})
+     * locks the channel under its outbox action, as a workspace erasure does. The webhook receiver
+     * ({@code SlackMentorHandoff}) takes it as its last lock. This rule does not see an update of a channel, which
+     * locks it too, or a new locking query.
+     */
+    private static final Map<String, Set<String>> CHANNEL_LOCKS = Map.of(
+            "findForUpdate", Set.of("SlackChannelLocks", "SlackChannelActivation"),
+            "holdForWrite", Set.of("SlackIngestService", "SlackMentorHandoff"),
+            "lockByWorkspaceId", Set.of("SlackDataEraser"));
+
     @Test
-    @DisplayName("every Slack REST controller is workspace-scoped or a hidden webhook receiver")
-    void slackControllersAreWorkspaceScopedOrHiddenReceivers() {
+    void shouldNameOnlyExistingClassesInChannelLocks() {
+        CHANNEL_LOCKS
+                .values()
+                .forEach(owners -> AllowlistEntries.assertEachNamesAClass("CHANNEL_LOCKS", owners, classes));
+    }
+
+    @Test
+    @DisplayName("a new path reads a channel for a lock only through SlackChannelLocks")
+    void shouldLockAChannelOnlyInTheOrderOfItsWorkspace() {
+        assertThat(SlackMonitoredChannelRepository.class.getMethods())
+                .as("a renamed query must keep its place in this rule")
+                .extracting(Method::getName)
+                .containsAll(CHANNEL_LOCKS.keySet());
+        CHANNEL_LOCKS.forEach((query, owners) -> noClasses()
+                .that(DescribedPredicate.describe(
+                        "are not one of " + owners, javaClass -> !owners.contains(javaClass.getSimpleName())))
+                .should()
+                .accessTargetWhere(DescribedPredicate.describe(
+                        "call SlackMonitoredChannelRepository." + query,
+                        call -> call.getTargetOwner().isAssignableTo(SlackMonitoredChannelRepository.class)
+                                && query.equals(call.getName())))
+                .because(
+                        "a path that locks the channel before the workspace can deadlock with a purge of the workspace")
+                .check(classes));
+    }
+
+    @Test
+    @DisplayName("every Slack REST controller is workspace-scoped")
+    void slackControllersAreWorkspaceScoped() {
         classes()
                 .that()
                 .resideInAPackage(SLACK)
                 .and()
-                .areAnnotatedWith("org.springframework.web.bind.annotation.RestController")
+                .areMetaAnnotatedWith("org.springframework.web.bind.annotation.RestController")
                 .and(DescribedPredicate.describe(
                         "are not explicitly allowlisted user-scoped controllers",
                         javaClass -> !USER_SCOPED_CONTROLLERS.contains(javaClass.getSimpleName())))
-                .should(new ArchCondition<>("be @WorkspaceScopedController or @Hidden") {
+                .should(new ArchCondition<>("be @WorkspaceScopedController") {
                     @Override
                     public void check(JavaClass javaClass, ConditionEvents events) {
                         boolean workspaceScoped = javaClass.isAnnotatedWith(
                                 "de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController");
-                        boolean hiddenReceiver = javaClass.isAnnotatedWith("io.swagger.v3.oas.annotations.Hidden");
-                        if (!workspaceScoped && !hiddenReceiver) {
+                        if (!workspaceScoped) {
                             events.add(SimpleConditionEvent.violated(
                                     javaClass,
                                     javaClass.getName()
-                                            + " is a Slack @RestController that is neither @WorkspaceScopedController"
-                                            + " nor an @Hidden webhook receiver"));
-                        }
-                    }
-                })
-                .check(classes);
-    }
-
-    @Test
-    @DisplayName("every Slack inbox consumer extends one of the two envelope-handler bases")
-    void slackMessageHandlersExtendTheSharedBases() {
-        // Two bases by design: AbstractSlackEnvelopeHandler for plain envelope routing, and the core
-        // AbstractIntegrationMessageHandler for the channel-message path, which additionally needs the shared
-        // TransactionTemplate boundary around its DB-writing ingest.
-        classes()
-                .that()
-                .resideInAPackage("de.tum.cit.aet.hephaestus.mentor.slack.webhook..")
-                .and()
-                .haveSimpleNameEndingWith("MessageHandler")
-                .and()
-                .doNotHaveModifier(JavaModifier.ABSTRACT)
-                .should(new ArchCondition<>("be assignable to a Slack/integration envelope-handler base") {
-                    @Override
-                    public void check(JavaClass javaClass, ConditionEvents events) {
-                        boolean slackBase = javaClass.isAssignableTo(
-                                "de.tum.cit.aet.hephaestus.mentor.slack.webhook.AbstractSlackEnvelopeHandler");
-                        boolean coreBase = javaClass.isAssignableTo(
-                                "de.tum.cit.aet.hephaestus.connections.inbox.AbstractIntegrationMessageHandler");
-                        if (!slackBase && !coreBase) {
-                            events.add(SimpleConditionEvent.violated(
-                                    javaClass,
-                                    javaClass.getName() + " is a Slack *MessageHandler outside both handler bases"));
+                                            + " is a Slack @RestController that is not a @WorkspaceScopedController"));
                         }
                     }
                 })

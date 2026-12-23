@@ -9,6 +9,8 @@ import static org.mockito.Mockito.doReturn;
 
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatcher;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayProperties;
+import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
+import de.tum.cit.aet.hephaestus.connections.provider.GitCredentialFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeGuidance;
 import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
@@ -41,9 +43,9 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
-import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubScmTokenSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
@@ -141,7 +143,7 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
     private GitRepositoryManager mirrors;
 
     @MockitoSpyBean
-    private GitHubScmTokenSource tokens;
+    private GitCredentials credentials;
 
     @Autowired
     private ScanRequestService scans;
@@ -211,7 +213,8 @@ abstract class ScanEndToEndFixtures extends AbstractWorkspaceIntegrationTest {
     @BeforeEach
     void fetchFromTheLocalUpstream() {
         runtime.reportPromptTokens(AgentRuntimeTestSupport.PROMPT_TOKENS);
-        doReturn(Optional.of("scan-end-to-end-token")).when(tokens).accessToken(anyLong());
+        GitCredential nothing = GitCredentialFixtures.NOTHING;
+        doReturn(Optional.of(nothing)).when(credentials).find(anyLong(), any(), anyString());
         doAnswer(call -> {
                     String upstream = upstream(call.getArgument(0), call.getArgument(1));
                     if (upstream == null) return call.callRealMethod();

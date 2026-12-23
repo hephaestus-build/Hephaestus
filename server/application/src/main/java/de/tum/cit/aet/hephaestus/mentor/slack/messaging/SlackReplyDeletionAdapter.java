@@ -1,7 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.messaging;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
-import de.tum.cit.aet.hephaestus.connections.api.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import java.time.Duration;
@@ -31,7 +32,12 @@ class SlackReplyDeletionAdapter implements SlackReplyDeletion {
         if (!named.matches()) return new Outcome.NotDeletable("invalid_locator");
         try {
             messages.deleteOwnMessage(
-                    workspaceId, named.group("team"), named.group("channel"), named.group("ts"), admitAtSend);
+                    workspaceId,
+                    named.group("team"),
+                    named.group("channel"),
+                    named.group("ts"),
+                    ConnectionPurpose.PERSON_ERASURE,
+                    admitAtSend);
             return new Outcome.Deleted();
         } catch (SlackSendException failed) {
             String code = failed.slackError();

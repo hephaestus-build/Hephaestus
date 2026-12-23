@@ -1,0 +1,103 @@
+package de.tum.cit.aet.hephaestus.connections;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionSettingsType;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.provider.HeldResources;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceType;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+
+/**
+ * A tool that exists only in the tests, for what the shared code of Connections does with a tool that it does not name.
+ * It borrows the value {@link IntegrationKind#FIGMA}: no workspace can connect Figma, but the enum and the database
+ * checks that name each tool have the value.
+ */
+public final class TestTool {
+    public static final IntegrationKind KIND = IntegrationKind.FIGMA;
+
+    /** Where the tool lives. It has one server, so no setting names it. */
+    public static final String SERVER = "https://sixth.example.test";
+
+    private TestTool() {}
+
+    public record Settings(@Nullable String teamId) implements ConnectionConfig {
+        @Override
+        public IntegrationKind kind() {
+            return KIND;
+        }
+
+        @Override
+        public @Nullable String providerAccountId() {
+            return teamId;
+        }
+
+        @Override
+        public CredentialUse credentialUse() {
+            return CredentialUse.PASTED;
+        }
+
+        /** No connection becomes active without one, and a namespace admits only the tools that it names. */
+        @Override
+        public Optional<PersonSourceNamespace> sourceNamespace(IntegrationKind kind) {
+            return Optional.of(new PersonSourceNamespace("OUTLINE", SERVER));
+        }
+
+        /** The database admits no address for a tool whose settings name no server. */
+        @Override
+        public Optional<String> sourceOrigin(IntegrationKind kind) {
+            return Optional.empty();
+        }
+    }
+
+    /** What a server needs as long as one connection of the tool is stored, also after its adapter is gone. */
+    @TestConfiguration
+    public static class Stored {
+        @Bean
+        static ConnectionSettingsType testToolSettings() {
+            return new ConnectionSettingsType(KIND, KIND.name(), Settings.class);
+        }
+
+        @Bean
+        HeldResources testToolResources() {
+            return new HeldResources() {
+                @Override
+                public IntegrationKind kind() {
+                    return KIND;
+                }
+
+                // One installation for the team that the connection is bound to.
+                @Override
+                public List<ProviderResource> of(ConnectionConfig config, @Nullable CredentialBundle credential) {
+                    var team = config.providerAccountId();
+                    return team == null
+                            ? List.of()
+                            : List.of(new ProviderResource(KIND, SERVER, ResourceType.INSTALLATION, "", team, null));
+                }
+
+                @Override
+                public List<ProviderResource> lessExact(ProviderResource resource) {
+                    return List.of();
+                }
+
+                @Override
+                public boolean overlaps(ProviderResource owned, ProviderResource target) {
+                    return false;
+                }
+
+                @Override
+                public Optional<CredentialBundle> removalCredential(
+                        ProviderResource target, ConnectionConfig config, Supplier<Optional<CredentialBundle>> stored) {
+                    return stored.get();
+                }
+            };
+        }
+    }
+}

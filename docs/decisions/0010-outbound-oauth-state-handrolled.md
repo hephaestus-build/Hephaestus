@@ -75,7 +75,7 @@ We examined whether `spring-boot-starter-oauth2-client` could replace the hand-r
 
 2. **Hybrid** — keep the hand-rolled state HMAC + nonce, but adopt Spring's vocabulary
    where it overlaps:
-   - Reuse Spring naming for the binding fields (`StateBinding`) so a future migration
+   - Reuse Spring naming for the binding fields so a future migration
      (if the OSS landscape closes the multi-tenant gap) is a refactor, not a rewrite.
 
 3. **Hand-roll** the entire flow, document our cryptographic choices in line with RFC 9700,
@@ -92,7 +92,7 @@ nothing and reduce future drift:
 - No PKCE: both providers are confidential clients, so the signed-state HMAC + TTL +
   single-use nonce carry the CSRF/replay defense on their own.
 - `HmacOAuthStateServiceTest` pins the state token shape. The OAuth state SPI lives under
-  `integration/core/oauth/state/`.
+  `connections/connection/oauth/`.
 
 ## Consequences
 
@@ -108,9 +108,8 @@ nothing and reduce future drift:
 
 **Neutral:**
 
-- Vocabulary aligned with Spring Security where it overlaps: `StateBinding` follows
-  Spring naming so future migration (if the OSS landscape closes the multi-tenant gap)
-  is a refactor, not a rewrite.
+- Vocabulary aligned with Spring Security where it overlaps, so future migration (if the
+  OSS landscape closes the multi-tenant gap) is a refactor, not a rewrite.
 
 **Negative:**
 
@@ -188,3 +187,7 @@ The question is decided after the 1.0 release. Until then the decision above sta
 The fallback of the state key to the webhook secret is removed.
 The state key is `HEPHAESTUS_INTEGRATION_OAUTH_STATE_SECRET`, and production refuses to start without it.
 This answers the remaining input of the open question above.
+
+## Update — 2026-12-22: the state key has the name of its owner
+
+The setting is now `HEPHAESTUS_CONNECTIONS_OAUTH_STATE_KEY`.

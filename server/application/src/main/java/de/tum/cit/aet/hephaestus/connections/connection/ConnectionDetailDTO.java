@@ -2,8 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationAttentionChangedEvent.Problem;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
@@ -12,27 +10,26 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 /** Names each fact it serves. The stored configuration never crosses the API: it holds routes and fingerprints. */
-@Schema(description = "A connection, with what is known about its token and its webhook")
+@Schema(description = "A connection, with what is known about its token and what is wrong with it")
 public record ConnectionDetailDTO(
         @NonNull Long id,
         @NonNull IntegrationKind kind,
         @NonNull IntegrationFamily family,
-        @NonNull IntegrationState state,
+        @NonNull ConnectionState state,
         @Nullable String displayName,
         @NonNull Instant createdAt,
         @NonNull Instant updatedAt,
-        @Nullable Instant credentialsUnreadableSince,
         @Nullable LocalDate tokenExpiresAt,
         @Nullable Instant tokenExpiryCheckedAt,
-        ConnectionConfig.@Nullable WebhookFailure webhookFailure,
-        @Nullable Problem attentionProblem,
+
+        @Schema(description = "The problem that an admin acts on first; absent when nothing is wrong") @Nullable
+        ConnectionProblemDTO problem,
 
         @NonNull
         @Schema(description = "Names the state of the connection. Send it in `If-Match` to disconnect the connection")
         String etag) {
-    public static ConnectionDetailDTO from(Connection c) {
-        var gitlab = c.getConfig() instanceof ConnectionConfig.GitLabConfig config ? config : null;
-        var tokenMetadata = gitlab == null ? null : gitlab.tokenMetadata();
+    static ConnectionDetailDTO from(Connection c, @Nullable ConnectionProblemDTO problem) {
+        var tokenMetadata = c.getConfig().tokenMetadata();
         return new ConnectionDetailDTO(
                 c.getId(),
                 c.getKind(),
@@ -41,11 +38,9 @@ public record ConnectionDetailDTO(
                 c.getDisplayName(),
                 c.getCreatedAt(),
                 c.getUpdatedAt(),
-                c.credentialsUnreadableSince(),
                 tokenMetadata == null ? null : tokenMetadata.expiresAt(),
                 tokenMetadata == null ? null : tokenMetadata.checkedAt(),
-                gitlab == null ? null : gitlab.webhookFailure(),
-                c.getAttentionProblem(),
+                problem,
                 EntityTagPrecondition.format(Long.toString(c.getLifecycleGeneration())));
     }
 }

@@ -25,6 +25,22 @@ SET enabled = FALSE,
     updated_at = now()
 WHERE purpose = 'CONVERSATION';
 
+-- A backup from before this column has nothing to set here. The restore guide runs this file again after the migration, which adds the column.
+DO $$
+DECLARE
+    held BOOLEAN;
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'instance_settings'::regclass
+            AND attname = 'provider_changes_held' AND NOT attisdropped) THEN
+        EXECUTE 'UPDATE instance_settings SET provider_changes_held = TRUE WHERE id = 1 RETURNING provider_changes_held'
+            INTO held;
+        IF held IS NOT TRUE THEN
+            RAISE EXCEPTION 'restore clone lockdown did not hold provider changes';
+        END IF;
+    END IF;
+END
+$$;
+
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM instance_settings WHERE id = 1 AND NOT silent_mode_engaged)

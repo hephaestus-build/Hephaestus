@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -20,6 +21,9 @@ class WorkspaceQueriesIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private TransactionTemplate transactions;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Test
     void shouldFindOnlyTheRequestedWorkspaceWhenItsSlugIsActive() {
@@ -48,6 +52,22 @@ class WorkspaceQueriesIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(queries.findState(workspace.getId()))
                 .contains(new WorkspaceSummaryQuery.WorkspaceState(
                         workspace.getId(), workspace.getWorkspaceSlug(), status.name(), false));
+    }
+
+    @Test
+    void shouldReportTheStoredStatusWhenTheTransactionHoldsAnOlderCopyOfTheWorkspace() {
+        var owner = persistUser("fresh-query-owner");
+        var workspace = createWorkspace("fresh-query", "Fresh", "fresh-query", AccountType.ORG, owner);
+
+        transactions.executeWithoutResult(transaction -> {
+            var held = workspaceRepository.findById(workspace.getId()).orElseThrow();
+            jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", held.getId());
+
+            assertThat(held.getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
+            assertThat(queries.findState(held.getId()))
+                    .contains(new WorkspaceSummaryQuery.WorkspaceState(
+                            held.getId(), held.getWorkspaceSlug(), "SUSPENDED", false));
+        });
     }
 
     @Test

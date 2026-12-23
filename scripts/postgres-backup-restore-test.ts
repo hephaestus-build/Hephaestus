@@ -171,7 +171,7 @@ try {
 	docker("volume", "rm", volume);
 	docker("volume", "create", volume);
 
-	start(target, volume, "/var/lib/postgresql", targetImage ?? `${id}:local`);
+	const targetPort = start(target, volume, "/var/lib/postgresql", targetImage ?? `${id}:local`);
 	docker("exec", target, "dropdb", "-U", "root", "hephaestus");
 	docker("exec", target, "createdb", "-U", "root", "hephaestus");
 	applyDatabaseRoles(target, "hephaestus", credentials);
@@ -253,13 +253,20 @@ try {
 			"restore-clone-lockdown.sql",
 		),
 	);
-	run(
-		"docker",
-		["exec", "-i", target, "psql", "-U", "root", "-d", "hephaestus", "-v", "ON_ERROR_STOP=1"],
-		lockdown,
-	);
-	if (sql(target, "SELECT silent_mode_engaged FROM instance_settings WHERE id = 1") !== "t") {
-		throw new Error("restored instance did not engage Silent Mode");
+	const lockDown = () =>
+		run(
+			"docker",
+			["exec", "-i", target, "psql", "-U", "root", "-d", "hephaestus", "-v", "ON_ERROR_STOP=1"],
+			lockdown,
+		);
+	lockDown();
+	if (
+		sql(
+			target,
+			"SELECT silent_mode_engaged AND provider_changes_held FROM instance_settings WHERE id = 1",
+		) !== "t"
+	) {
+		throw new Error("restored instance did not engage Silent Mode and hold provider changes");
 	}
 	const restoredPolicy = sql(
 		target,
@@ -267,6 +274,27 @@ try {
 	);
 	if (restoredPolicy !== "PAUSED:1:false:false:false") {
 		throw new Error(`restored workspace did not pause all feedback paths: ${restoredPolicy}`);
+	}
+	// A backup of an earlier release has no such columns: the lockdown runs on it, and again after the migration.
+	sql(
+		target,
+		`ALTER TABLE instance_settings DROP COLUMN public_address, DROP COLUMN public_address_confirmed_at, DROP COLUMN provider_changes_held;
+		DELETE FROM databasechangelog WHERE id = '1797938765492-1'`,
+	);
+	sql(target, "UPDATE instance_settings SET silent_mode_engaged = FALSE WHERE id = 1");
+	lockDown();
+	if (sql(target, "SELECT silent_mode_engaged FROM instance_settings WHERE id = 1") !== "t") {
+		throw new Error("the lockdown did not engage Silent Mode without the provider changes column");
+	}
+	migrate(targetPort, credentials.DATABASE_OWNER_PASSWORD);
+	lockDown();
+	if (
+		sql(
+			target,
+			"SELECT silent_mode_engaged AND provider_changes_held AND public_address IS NULL FROM instance_settings WHERE id = 1",
+		) !== "t"
+	) {
+		throw new Error("the lockdown after the migration did not hold provider changes");
 	}
 } finally {
 	for (const container of [source, target]) {

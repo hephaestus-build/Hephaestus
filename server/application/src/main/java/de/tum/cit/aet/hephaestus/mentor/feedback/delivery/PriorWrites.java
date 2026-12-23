@@ -28,8 +28,11 @@ public final class PriorWrites {
     public static boolean resolve(
             AgentActions actions, long workspaceId, JsonNode payload, List<FeedbackCopy> children) {
         var prior = payload.path("reconciles");
-        if (!prior.isString()) return true;
-        var priorId = UUID.fromString(prior.asString());
+        return !prior.isString() || resolve(actions, workspaceId, UUID.fromString(prior.asString()), children);
+    }
+
+    /** {@link #resolve(AgentActions, long, JsonNode, List)} for the write of {@code priorId}. */
+    static boolean resolve(AgentActions actions, long workspaceId, UUID priorId, List<FeedbackCopy> children) {
         var started = children.stream()
                 .filter(copy -> copy.getWriteStartedAt() != null)
                 .toList();

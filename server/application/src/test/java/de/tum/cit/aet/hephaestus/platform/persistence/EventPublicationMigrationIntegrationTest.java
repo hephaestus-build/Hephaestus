@@ -41,13 +41,32 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
     private static final String ALL = "1797584401000-1";
     private static final String TWELVE_OWNERS = "1797757201000-1";
     private static final String CONNECTIONS_FOLDERS = "1797930001000-1";
+    private static final String CONNECTIONS_FINAL_NAMES = "1797973201000-1";
     /** Every move in the order in which a database runs them. A later move can rename a class again. */
-    private static final List<String> MOVES = List.of("pilot", "all", "twelve-owners", "connections-folders");
+    private static final List<String> MOVES =
+            List.of("pilot", "all", "twelve-owners", "connections-folders", "connections-final-names");
 
-    /** Today's names of listeners that a later release removed. Their moves stay in the fixtures, their handlers do not. */
+    /** The last names of listeners that a later release removed. Their moves stay in the fixtures, their handlers do not. */
     private static final Set<String> REMOVED =
             Set.of("de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabConnectionStateListener.onDeactivated("
-                    + "de.tum.cit.aet.hephaestus.connections.api.ConnectionLifecycleEvent$Deactivated)");
+                    + "de.tum.cit.aet.hephaestus.connections.api" + ".ConnectionLifecycleEvent$Deactivated)");
+
+    /** Listener methods that went to another class. No class moved, so they are in no fixture and have a test of their own. */
+    private static final Change CREDENTIAL_LISTENER = new Change(
+            Identity.of(
+                    "connections.cleanup.ProviderResourceCleanupDispatcher.on",
+                    "connections.connection.ConnectionCredentialsReplacedEvent"),
+            Identity.of(
+                    "connections.connection.ConnectionProviderResourceCleanup.on",
+                    "connections.connection.ConnectionCredentialsReplacedEvent"));
+
+    private static final Change ACTIVATION_LISTENER = new Change(
+            Identity.of(
+                    "connections.provider.github.installation.GitHubInstallationRecheck.onActivated",
+                    "connections.connection.ConnectionLifecycleEvent$Activated"),
+            Identity.of(
+                    "connections.connection.ActivationChecks.on",
+                    "connections.connection.ConnectionLifecycleEvent$Activated"));
 
     private static final String UNMOVED = "de.tum.cit.aet.hephaestus.core.event.Unmoved";
 
@@ -72,6 +91,64 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldResolveEveryPublicationWhenTheFoldersOfConnectionsMove() throws Exception {
         verifyMove("connections-folders", CONNECTIONS_FOLDERS, 3, 3, "moved", UnaryOperator.identity());
+    }
+
+    @Test
+    void shouldResolveEveryPublicationWhenTheClassesOfConnectionsGetTheirFinalNames() throws Exception {
+        verifyMove("connections-final-names", CONNECTIONS_FINAL_NAMES, 4, 4, "moved", UnaryOperator.identity());
+    }
+
+    @Test
+    void shouldDeliverAWaitingCredentialEventToItsNewListener() throws Exception {
+        verifyListener(
+                "20261222230000-refactor-removal-connection-id",
+                "1797980400000-2",
+                "publication_credential_listener",
+                CREDENTIAL_LISTENER,
+                Identity.of(
+                        "connections.cleanup.ProviderResourceCleanupDispatcher.on",
+                        "connections.cleanup.ProviderResourceCleanupRequested"));
+    }
+
+    @Test
+    void shouldDeliverAWaitingActivationToItsNewListener() throws Exception {
+        verifyListener(
+                "20261223020000-refactor-activation-listener",
+                "1797991200000-1",
+                "publication_activation_listener",
+                ACTIVATION_LISTENER,
+                CREDENTIAL_LISTENER.after());
+    }
+
+    private void verifyListener(String file, String id, String databaseName, Change change, Identity other)
+            throws Exception {
+        String path = "db/changelog/next/" + file + ".xml";
+        var database = TestDatabaseCleanup.createMigratedDatabase(databaseName);
+        try (var connection =
+                        DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
+                var liquibase = new Liquibase(
+                        path,
+                        new ClassLoaderResourceAccessor(),
+                        DatabaseFactory.getInstance()
+                                .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
+            var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+            var log = liquibase.getDatabaseChangeLog();
+            var migration = requireNonNull(log.getChangeSet(path, "hephaestus", id));
+            var waiting = insert(jdbc, change, false);
+            var untouched = insert(jdbc, new Change(other, other), false);
+            connection.commit();
+
+            migration.execute(log, liquibase.getDatabase());
+
+            assertThat(waiting.read(jdbc)).isEqualTo(change.after());
+            assertRegistered(waiting.read(jdbc), registeredHandlers());
+            assertThat(untouched.read(jdbc)).isEqualTo(other);
+
+            migration.rollback(liquibase.getDatabase());
+
+            assertThat(waiting.read(jdbc)).isEqualTo(change.before());
+            assertThat(untouched.read(jdbc)).isEqualTo(other);
+        }
     }
 
     // These two tests run the same checks on a broken change set. They show that the checks can fail.
@@ -214,6 +291,9 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
                     break;
                 }
             }
+        }
+        for (var moved : List.of(CREDENTIAL_LISTENER, ACTIVATION_LISTENER)) {
+            if (moved.before().equals(current)) return moved.after();
         }
         return current;
     }

@@ -444,7 +444,8 @@ describe("the setup summary", () => {
 				connectionId: 3,
 				kind: "GITHUB",
 				connectionState: "ACTIVE",
-				health: "PENDING",
+				health: "HEALTHY",
+				freshness: "NEVER",
 				backfillSupported: true,
 				resourceCounts: { total: 4, pending: 4, errored: 0, stale: 0 },
 			};
@@ -456,11 +457,11 @@ describe("the setup summary", () => {
 				{
 					kind: "GITHUB",
 					displayName: "GitHub",
-					connected: true,
-					connectable: true,
-					appInstallation: false,
+					nextAction: "SYNC",
+					managedAtProvider: false,
 					credentialsStored: true,
 					connectionId: 3,
+					connectionState: "ACTIVE",
 				},
 			]);
 
@@ -488,6 +489,7 @@ describe("the setup summary", () => {
 					...status,
 					health: "HEALTHY",
 					lastSuccessfulSyncAt: "2026-10-01T01:00:00Z",
+					freshness: "FRESH",
 					resourceCounts: { total: 4, pending: 0, errored: 0, stale: 0 },
 				},
 			};

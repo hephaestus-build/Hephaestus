@@ -89,7 +89,7 @@ const ICONS: Record<string, LucideIcon | typeof GitHubIcon> = {
 	"workspace-audit-log": ScrollText,
 	"workspace-settings": Settings2,
 	"instance-administration": Gauge,
-	"provider-removals": ShieldCheck,
+	"provider-resource-cleanup": ShieldCheck,
 	users: Users,
 	"person-data": ShieldCheck,
 	"support-shares": LifeBuoy,

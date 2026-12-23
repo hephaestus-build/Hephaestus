@@ -9,7 +9,9 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackDeliveryPolicy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate;
+import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackMarkListener;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
@@ -41,6 +43,8 @@ public class FeedbackDecisionService {
     private final FeedbackGate gate;
     private final PersonDataWriteFence privacy;
     private final FeedbackSendQueue sendQueue;
+    private final FeedbackMarkListener marks;
+    private final FeedbackDeliveryPolicy policy;
 
     /**
      * Records a withdrawal or a restoration. Approve first ended, so an approval or a rejection is refused: the stored
@@ -62,8 +66,6 @@ public class FeedbackDecisionService {
                 .orElseThrow(() -> new EntityNotFoundException("Feedback", feedbackId.toString()));
         if (feedback.getDestination() == FeedbackDestination.ON_WORK && feedback.getState() == FeedbackState.REPLACED)
             throw conflict("A newer revision owns this copy. Open that revision to change its delivery.");
-        var send = sendQueue.current(workspaceId, feedbackId);
-        var lockedCopies = copies.lockByFeedbackId(workspaceId, feedbackId);
         Instant now = clock.instant();
         if (action == FeedbackDecisionAction.RESTORE
                 && feedback.getDestination() != FeedbackDestination.ON_WORK
@@ -80,8 +82,16 @@ public class FeedbackDecisionService {
                 .note(note)
                 .decidedAt(now)
                 .build());
-        if (action == FeedbackDecisionAction.RESTORE && feedback.getDestination() == FeedbackDestination.ON_WORK)
-            copies.requestRestore(workspaceId, feedbackId);
+        if (action == FeedbackDecisionAction.RESTORE) {
+            if (feedback.getDestination() == FeedbackDestination.ON_WORK)
+                copies.requestRestore(workspaceId, feedbackId);
+            marks.restoreUnmarked(workspaceId, feedbackId);
+            feedback = feedbackRepository
+                    .lockByIdAndWorkspaceId(feedbackId, workspaceId)
+                    .orElseThrow(() -> new EntityNotFoundException("Feedback", feedbackId.toString()));
+        }
+        var send = sendQueue.current(workspaceId, feedbackId);
+        var lockedCopies = copies.lockByFeedbackId(workspaceId, feedbackId);
         if ((action == FeedbackDecisionAction.WITHDRAW || action == FeedbackDecisionAction.RESTORE)
                 && feedback.getDestination() == FeedbackDestination.ON_WORK
                 && send.map(row -> row.getState() == FeedbackSendState.DONE).orElse(true)) {
@@ -91,12 +101,18 @@ public class FeedbackDecisionService {
                 sendQueue.queue(feedback, FeedbackSendAction.RETRACT, FeedbackSendState.PENDING);
             } else if (action == FeedbackDecisionAction.RESTORE
                     && feedback.getState() == FeedbackState.READY
-                    && !lockedCopies.isEmpty()
+                    && lockedCopies.stream().anyMatch(copy -> copy.getState() == FeedbackCopyState.PLANNED)
                     && lockedCopies.stream()
-                            .allMatch(copy -> copy.getState() == FeedbackCopyState.PLANNED
+                            // A mark can withhold some of the copies. The others are posted without them.
+                            .allMatch(copy -> (copy.getState() == FeedbackCopyState.PLANNED
+                                            || copy.getState() == FeedbackCopyState.WITHHELD)
                                     && copy.getWriteStartedAt() == null
                                     && copy.getPostedAt() == null
                                     && copy.getExternalRef() == null)) {
+                if (sendQueue.superseded(feedback)) {
+                    policy.replaceUnsent(feedback);
+                    return new FeedbackDecisionOutcome(decision.getId(), FeedbackState.REPLACED);
+                }
                 sendQueue.queue(feedback, FeedbackSendAction.POST, FeedbackSendState.PENDING);
             }
         }

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.sync.backfill;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -100,7 +101,7 @@ class GitHubBackfillRepairTest extends BaseUnitTest {
         when(actors.connectedProviderId(3L)).thenReturn(Optional.of(2L));
         when(repositories.findByNameWithOwnerAndProviderId("org/repo", 2L)).thenReturn(Optional.of(repo));
         lenient().when(pullRequests.countStoredByRepositoryId(8L)).thenReturn(100L);
-        lenient().when(clients.forScope(3L)).thenReturn(client);
+        lenient().when(clients.forScope(eq(3L), any())).thenReturn(client);
         lenient().when(client.documentName(anyString())).thenReturn(request);
         lenient().when(request.variable(anyString(), anyString())).thenReturn(request);
         lenient().when(request.execute()).thenReturn(Mono.just(response));

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone;
 
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
@@ -14,7 +15,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.BaseGitLabProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone.dto.GitLabMilestoneDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.sync.ProviderStateVersion;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -34,7 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>
  * Converts {@link GitLabMilestoneDTO} to {@link Milestone} entities, persists them,
  * and publishes domain events. Extends {@link BaseGitLabProcessor} for shared
- * utilities (timestamp parsing, sanitization, GitLab properties).
+ * utilities (timestamp parsing, sanitization).
  * <p>
  * <b>State mapping:</b>
  * <ul>
@@ -52,6 +52,7 @@ public class GitLabMilestoneProcessor extends BaseGitLabProcessor {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabMilestoneProcessor.class);
 
+    private final GitLabInstance gitLabInstance;
     private final MilestoneRepository milestoneRepository;
     private final IssueRepository issueRepository;
     private final ApplicationEventPublisher eventPublisher;
@@ -60,11 +61,12 @@ public class GitLabMilestoneProcessor extends BaseGitLabProcessor {
             GitLabUserService gitLabUserService,
             UserRepository userRepository,
             LabelRepository labelRepository,
-            GitLabProperties gitLabProperties,
+            GitLabInstance gitLabInstance,
             MilestoneRepository milestoneRepository,
             IssueRepository issueRepository,
             ApplicationEventPublisher eventPublisher) {
-        super(gitLabUserService, userRepository, labelRepository, gitLabProperties);
+        super(gitLabUserService, userRepository, labelRepository);
+        this.gitLabInstance = gitLabInstance;
         this.milestoneRepository = milestoneRepository;
         this.issueRepository = issueRepository;
         this.eventPublisher = eventPublisher;
@@ -116,10 +118,10 @@ public class GitLabMilestoneProcessor extends BaseGitLabProcessor {
             milestone.setNativeId(dto.nativeId());
         }
 
-        // A late hook would restore an older title, state or due date (sync-lifecycle.mdx).
+        // A late webhook would restore an older title, state or due date (sync-lifecycle.mdx).
         Instant incomingUpdatedAt = ProviderStateVersion.atStoredPrecision(parseGitLabTimestamp(dto.updatedAt()));
         // A sync read that began after the last write may settle an equal version, because issue counts change
-        // without moving updated_at. Identity is not versioned: a refused hook still records the real id above.
+        // without moving updated_at. Identity is not versioned: a refused webhook still records the real id above.
         if (!isNew
                 && ProviderStateVersion.refuses(
                         incomingUpdatedAt,
@@ -268,7 +270,7 @@ public class GitLabMilestoneProcessor extends BaseGitLabProcessor {
     private String buildHtmlUrl(GitLabMilestoneDTO dto, Repository repository) {
         if (dto.webPath() != null && !dto.webPath().isBlank()) {
             // GraphQL path: serverUrl + webPath
-            return gitLabProperties.defaultServerUrl() + dto.webPath();
+            return gitLabInstance.defaultServerUrl() + dto.webPath();
         }
         if (dto.projectWebUrl() != null && !dto.projectWebUrl().isBlank()) {
             // Webhook path: project.web_url + "/-/milestones/" + iid
@@ -276,7 +278,7 @@ public class GitLabMilestoneProcessor extends BaseGitLabProcessor {
         }
         // Fallback: construct from repository nameWithOwner
         if (repository.getNameWithOwner() != null) {
-            return (gitLabProperties.defaultServerUrl()
+            return (gitLabInstance.defaultServerUrl()
                     + "/"
                     + repository.getNameWithOwner()
                     + "/-/milestones/"

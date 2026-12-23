@@ -67,6 +67,8 @@ A queued run can wait for a reason that is not a retry's backoff. `hold_reason` 
 | --- | --- |
 | `BUDGET` | the workspace's model budget allows a review again. Raising or clearing a cap releases the workspace's budget holds of sandbox runs at once (`AgentRuns.releaseHolds`). A server run's hold ends at its own delay ([Runs that the server holds](#runs-that-the-server-holds)). |
 | `SANDBOX_ROOM` | the sandbox runtime has room for its sandbox. Nothing of the attempt ran, so it spends no retry. |
+| `MODEL_POOL` | the model's pool has room for the review ([What a caller sees](#what-a-caller-sees)). |
+| `SOURCE` | the tool accepts this server's access to the reviewed work again. The dispatch asks before it starts a sandbox (`ReviewSourceHold`), and the claim asks again. The run waits one hour between two questions, and it spends no retry. |
 
 Only a queued run has a hold, and the claim clears it. The checks `ck_agent_run_hold_reason` and `ck_agent_run_hold_queued` enforce both rules.
 A retry's backoff is a later `available_at` with no hold, and no release brings it forward.
@@ -122,7 +124,7 @@ The trigger function `refuse_lease_during_migration()` refuses these transitions
 
 - a run, an outbox action or a provider event that raises `lease_epoch` or enters its leased state, or that is inserted leased;
 - a sync job that enters `RUNNING`, that enters `PENDING` from an ended state, or that is inserted `PENDING` or `RUNNING`;
-- a provider resource repair that raises `attempt_epoch`, or enters or is inserted in `REGISTERING`, `CHECKING` or `DISPATCHING`, except the hand-over from `CHECKING` to `DISPATCHING`;
+- a provider resource operation that raises `attempt_epoch`, or enters or is inserted in `REGISTERING`, `CHECKING` or `DISPATCHING`, except the hand-over from `CHECKING` to `DISPATCHING`;
 - a product feedback lookup: `attempt` rises and `next_attempt_at` moves out, in the same state and with the same `drafting_started_at`.
 
 Other writes pass, such as a renewal, an end, or an outbox hand-over that counts a filing's attempt.
@@ -354,6 +356,7 @@ A held review gets no sandbox and keeps its place, so the workspace with the few
 A due review whose sandbox has started, but has not claimed its run yet, holds its pool's place in the pass.
 A review that a pool deferral, hold or backoff puts back to a later time holds no place while it waits.
 The pass reads the due runs a page at a time until its room is used or the queue ends, so the reviews that a full pool holds do not hide the runs behind them.
+Before it admits a review or a composition, the pass asks whether the tool refuses the work for now. Such a run gets the hold `SOURCE` and no sandbox, and the next review takes its place in the pool.
 The claim applies the rule again while it holds the pool's row lock, so two servers that dispatched reviews of one pool at once admit only one.
 A retry uses the time it became ready again in the band and workspace order.
 If a first measurement ranks ahead in that order, a retry with open practices leaves one slot for it, even when the first measurement has no sandbox yet.
@@ -364,7 +367,7 @@ The live proxy permit limit still applies to every model call.
 A run that the rule refuses at its claim waits five seconds with the hold `MODEL_POOL`. It spends no retry and keeps its ready time.
 The claim revokes the sandbox in the same transaction and deletes its claim after the commit, so its slot is free before the reaper's next tick.
 The sandbox's next pull answers `410`, and its driver stops. The dispatch starts a new sandbox only once the pool admits the review.
-A composition, a conversation and product feedback do not count and are not held.
+A composition, a conversation and product feedback do not count and are not held for a pool.
 A held review starts no clock: its deadline, lease and work deadline start at its claim, and a review run has no start window.
 Its provider outage window counts from its first admission, not from its submission.
 `agent_review_pool_held` shows the reviews that the last dispatch pass with room held for each pool, by the reason of the refusal (`reviews.spi.ReviewHoldReason`). `agent_review_pool_starting_age_seconds` shows how long the oldest starting sandbox of each pool has kept its place. `ReviewDispatchHolds` gives the same reasons for the due reviews of one workspace. It reads the rows at call time, so every server gives the same answer, and it names no pool. A pool that would admit a review takes one in each pass, so it counts its reviews as `ADMITTED`. `agent_review_pool_admission_wait_seconds` shows how long reviews waited for their first admission.

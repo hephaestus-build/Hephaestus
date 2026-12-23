@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
-import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
@@ -29,7 +28,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -61,7 +59,6 @@ public class FeedbackStoreService implements FeedbackStore {
     private final FeedbackSendQueue sendQueue;
     private final FeedbackDeliveryPolicy policy;
     private final FeedbackPreparationStore prepared;
-    private final WorkCopyGenerationRepository generations;
 
     @Override
     @Transactional(readOnly = true)
@@ -164,21 +161,10 @@ public class FeedbackStoreService implements FeedbackStore {
      */
     public boolean postExact(Feedback row, Instant deadline) {
         if (!check(row).allowed()) return false;
-        // A newer review's send that takes the copy lane's next generation holds the lane until it commits, so the card
-        // read before cannot see its copies. Waiting for the lane lets this read see them (G26).
-        var lanes = new TreeSet<String>();
-        for (var copy : copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(row.getWorkspaceId(), row.getId())) {
-            String marker = copy.getWriteMarker();
-            if (marker == null) continue;
-            String lane = DeliveryKeys.workMarkerOf(marker)
-                    .map(DeliveryKeys.WorkMarker::lane)
-                    .orElse(null);
-            if (lane != null) lanes.add(lane);
-        }
-        lanes.forEach(lane -> generations.lockLane(row.getWorkspaceId(), lane));
-        if (feedback.findSuperseding(row.getWorkspaceId(), row.getId(), row.getDeveloperId())
-                .isPresent()) return false;
+        // The card that the person confirmed was read before, so it cannot show the send of a newer review.
+        if (sendQueue.superseded(row)) return false;
         copies.planMissed(row.getWorkspaceId(), row.getId());
+        copies.withholdIncorrect(row.getWorkspaceId(), row.getId());
         outcomes.update(row, FeedbackState.READY, null, row.getDeliveredAt());
         sendQueue.queueBySeal(row, deadline);
         return true;
@@ -190,17 +176,14 @@ public class FeedbackStoreService implements FeedbackStore {
     }
 
     /**
-     * Runs the recorded withdrawal's correction again after it stopped with a posted copy whose removal the provider
-     * did not acknowledge. It records no decision and keeps the copies' receipts. The copies decide: the withdrawal's own
-     * send may be gone, because the outbox keeps an ended send for 30 days.
+     * Runs the recorded withdrawal's correction again after it stopped with a posted copy whose removal can still
+     * succeed ({@link FeedbackCopy#removalRetryable}). It records no decision and keeps the copies' receipts. The
+     * copies decide: the withdrawal's own send may be gone, because the outbox keeps an ended send for 30 days.
      */
     private void retryWithdrawal(Feedback row, Optional<FeedbackSend> send, List<FeedbackCopy> children) {
         if (send.filter(s -> s.getState() != FeedbackSendState.DONE).isPresent())
             throw conflict("The withdrawal is still in progress.");
-        if (children.stream()
-                .noneMatch(c -> c.getState() == FeedbackCopyState.POSTED
-                        && c.getExternalRef() != null
-                        && c.getReadback() == FeedbackCopyReadback.TRANSIENT))
+        if (children.stream().noneMatch(FeedbackCopy::removalRetryable))
             throw conflict("No withdrawn copy can be retried.");
         sendQueue.queue(row, FeedbackSendAction.RETRACT, FeedbackSendState.PENDING);
     }
@@ -228,6 +211,10 @@ public class FeedbackStoreService implements FeedbackStore {
         if (evaluation != null)
             evaluation.record(new EvaluationObservations.Silence(row.getWorkspaceId(), row.getId(), reason));
         policy.withhold(row, reason);
+    }
+
+    public void replaceUnsent(Feedback row) {
+        policy.replaceUnsent(row);
     }
 
     private static ResponseStatusException conflict(String detail) {

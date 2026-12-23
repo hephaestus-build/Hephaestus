@@ -143,4 +143,9 @@ public class ReviewStartService implements ReviewStart {
         closure.close(review, ReviewStatus.CANCELLED, stop, at);
         return stop;
     }
+
+    @Override
+    public boolean waitsForSource(long workspaceId, long itemId) {
+        return items.find(workspaceId, itemId).filter(items::refusedForNow).isPresent();
+    }
 }

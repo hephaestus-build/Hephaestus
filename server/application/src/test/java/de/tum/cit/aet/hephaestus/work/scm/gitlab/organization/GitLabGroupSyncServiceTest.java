@@ -11,6 +11,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
@@ -19,6 +20,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Result;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler.HandleResult;
@@ -27,8 +29,8 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabProjectResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.GitLabProjectProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReadersRead;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.RepositoryReads;
 import java.time.Duration;
@@ -44,6 +46,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.springframework.graphql.client.ClientGraphQlResponse;
@@ -74,11 +77,11 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
     @Mock
     private IdentityProviderLookup identityProviders;
 
-    private final GitLabProperties gitLabProperties = new GitLabProperties(
-            "https://gitlab.com",
-            Duration.ofSeconds(30),
-            Duration.ofSeconds(60),
-            Duration.ofMillis(10)); // fast throttle for tests
+    @Mock
+    private GitLabOrganizationLinkService organizationLinkService;
+
+    private final GitLabSyncProperties gitLabProperties = new GitLabSyncProperties(
+            Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ofMillis(10)); // fast throttle for tests
 
     private GitLabGroupSyncService service;
     private GitLabProjectAdmission.ConnectionRead originalConnection;
@@ -94,14 +97,18 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
                 .when(responseHandler.handle(any(), anyString(), any()))
                 .thenReturn(new HandleResult(HandleResult.Action.CONTINUE, null));
 
+        lenient().when(organizationLinkService.connectedGroupId(1L)).thenReturn(Optional.of(1L));
+
         service = new GitLabGroupSyncService(
                 graphQlClientProvider,
                 responseHandler,
                 groupProcessor,
                 projectProcessor,
+                () -> "https://gitlab.com",
                 gitLabProperties,
                 identityProviders,
-                projectAdmission);
+                projectAdmission,
+                organizationLinkService);
     }
 
     @Nested
@@ -120,7 +127,6 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             GitLabSyncResult result = service.syncGroupProjects(1L, null, null);
             assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.ABORTED_ERROR);
             assertThat(result.synced()).isEmpty();
-            verify(graphQlClientProvider, never()).acquirePermission();
         }
 
         @Test
@@ -128,7 +134,6 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             GitLabSyncResult result = service.syncGroupProjects(1L, "   ", null);
             assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.ABORTED_ERROR);
             assertThat(result.synced()).isEmpty();
-            verify(graphQlClientProvider, never()).acquirePermission();
         }
 
         @Test
@@ -139,6 +144,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             ClientResponseField groupField = mock(ClientResponseField.class);
             when(groupField.toEntity(GitLabGroupResponse.class)).thenReturn(DEFAULT_GROUP);
             when(resp.field("group")).thenReturn(groupField);
+            answerFor(resp, "gid://gitlab/Group/1");
 
             HttpGraphQlClient client = mockClient();
             GraphQlClient.RequestSpec requestSpec = mock(GraphQlClient.RequestSpec.class);
@@ -154,6 +160,49 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.ABORTED_ERROR);
             assertThat(result.synced()).isEmpty();
             verify(projectProcessor, never()).processGraphQlResponse(any(), any(), anyLong(), any());
+        }
+
+        @ParameterizedTest
+        @NullSource
+        @ValueSource(strings = "gid://gitlab/Group/2")
+        void shouldStoreNothingWhenAnotherOrNoGroupAnswersOnThePath(@Nullable String answeredId) {
+            var project = createMinimalProject("gid://gitlab/Project/10", "my-org/proj-a", "proj-a");
+            var page = mockProjectsPageWithGroup(List.of(project), LAST_PAGE);
+            answerFor(page, answeredId);
+            mockSequentialExecute(mockClient(), page);
+            when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
+
+            var result = service.syncGroupProjects(1L, "my-org", null);
+
+            assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.ABORTED_ERROR);
+            assertThat(result.synced()).isEmpty();
+            verifyNoInteractions(groupProcessor, projectProcessor);
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldKeepTheListingOpenWhenAnotherGroupAnswersForALaterPage(boolean directListing) {
+            var first = createMinimalProject("gid://gitlab/Project/10", "my-org/proj-a", "proj-a");
+            var foreign = createMinimalProject("gid://gitlab/Project/20", "my-org/proj-b", "proj-b");
+            var page = mockProjectsPageWithGroup(
+                    List.of(first), directListing ? LAST_PAGE : new GitLabPageInfo(true, "cursor1"));
+            var later = mockProjectsPage(List.of(foreign), LAST_PAGE);
+            answerFor(later, "gid://gitlab/Group/2");
+            mockSequentialExecute(mockClient(), page, later);
+            when(groupProcessor.processId(any(), anyLong())).thenReturn(org.getId());
+            when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
+            when(projectProcessor.processGraphQlResponse(eq(first), any(), anyLong(), any()))
+                    .thenReturn(new Result(true, createTestRepository(10L)));
+
+            var result = service.syncGroupProjects(1L, "my-org", null);
+
+            assertThat(result.status())
+                    .isEqualTo(
+                            directListing
+                                    ? GitLabSyncResult.Status.COMPLETED_WITH_ERRORS
+                                    : GitLabSyncResult.Status.ABORTED_ERROR);
+            assertThat(result.synced()).extracting(Repository::getId).containsExactly(10L);
+            verify(projectProcessor, never()).processGraphQlResponse(eq(foreign), any(), anyLong(), any());
         }
 
         @Test
@@ -560,8 +609,6 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             mockSequentialExecute(client, mainPage, reconPage);
             when(groupProcessor.processId(any(), anyLong())).thenReturn(org.getId());
             when(graphQlClientProvider.getRateLimitRemaining(1L)).thenReturn(100);
-            // waitIfRateLimitLow is called unconditionally — it handles the wait internally
-            when(graphQlClientProvider.waitIfRateLimitLow(1L)).thenReturn(true);
 
             Repository repoA = createTestRepository(10L);
             Repository repoB = createTestRepository(20L);
@@ -577,8 +624,6 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             assertThat(result.projectsReconciled()).isEqualTo(1);
             // Verify canonical rate limit pattern: waitIfRateLimitLow called during reconciliation
             verify(graphQlClientProvider, atLeast(1)).waitIfRateLimitLow(1L);
-            // Verify circuit breaker checked per page during reconciliation
-            verify(graphQlClientProvider, atLeast(2)).acquirePermission();
         }
 
         @Test
@@ -782,8 +827,8 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
             // Add group field (inlined in GetGroupProjects query)
             ClientResponseField groupField = mock(ClientResponseField.class);
-            when(groupField.toEntity(GitLabGroupResponse.class)).thenReturn(DEFAULT_GROUP);
-            when(resp.field("group")).thenReturn(groupField);
+            lenient().when(groupField.toEntity(GitLabGroupResponse.class)).thenReturn(DEFAULT_GROUP);
+            lenient().when(resp.field("group")).thenReturn(groupField);
 
             return resp;
         }
@@ -803,17 +848,27 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
             }
             ClientGraphQlResponse resp = mock(ClientGraphQlResponse.class);
             lenient().when(resp.isValid()).thenReturn(true);
+            answerFor(resp, "gid://gitlab/Group/1");
 
             ClientResponseField nodesField = mock(ClientResponseField.class);
-            when(nodesField.<GitLabProjectResponse>toEntityList(any(Class.class)))
+            lenient()
+                    .when(nodesField.<GitLabProjectResponse>toEntityList(any(Class.class)))
                     .thenReturn(projects);
-            when(resp.field("group.projects.nodes")).thenReturn(nodesField);
+            lenient().when(resp.field("group.projects.nodes")).thenReturn(nodesField);
 
             ClientResponseField pageInfoField = mock(ClientResponseField.class);
-            when(pageInfoField.<GitLabPageInfo>toEntity(any(Class.class))).thenReturn(pageInfo);
-            when(resp.field("group.projects.pageInfo")).thenReturn(pageInfoField);
+            lenient()
+                    .when(pageInfoField.<GitLabPageInfo>toEntity(any(Class.class)))
+                    .thenReturn(pageInfo);
+            lenient().when(resp.field("group.projects.pageInfo")).thenReturn(pageInfoField);
 
             return resp;
+        }
+
+        private void answerFor(ClientGraphQlResponse response, @Nullable String groupId) {
+            ClientResponseField idField = mock(ClientResponseField.class);
+            lenient().when(idField.<String>getValue()).thenReturn(groupId);
+            lenient().when(response.field("group.id")).thenReturn(idField);
         }
 
         /** GitLab's {@code group.projects.count} for the listing on this page. */
@@ -840,7 +895,7 @@ class GitLabGroupSyncServiceTest extends BaseUnitTest {
 
     private HttpGraphQlClient mockClient() {
         HttpGraphQlClient client = mock(HttpGraphQlClient.class);
-        when(graphQlClientProvider.forScope(any())).thenReturn(client);
+        when(graphQlClientProvider.forScope(any(), any())).thenReturn(client);
         return client;
     }
 }

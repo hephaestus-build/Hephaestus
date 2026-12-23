@@ -37,12 +37,12 @@ development network.
 For an isolated simulator, set `hephaestus.e2e.scm-origin` (environment variable
 `HEPHAESTUS_E2E_SCM_ORIGIN`) to its exact `http://127.0.0.1:<port>` origin, without a trailing
 slash. Startup rejects this setting unless `e2e` is active and `prod` is absent. Workspace
-validation and GitLab preflight allow only that origin. Other destinations retain the normal
+validation and GitLab token validation allow only that origin. Other destinations retain the normal
 HTTPS and private-address restrictions.
 
 GitLab workspace creation accepts only
 `GITLAB_DEFAULT_SERVER_URL`, so set it to the same origin, and the creating account needs an
-identity link on that origin. Preflight clients do not follow redirects and cannot send requests to a
+identity link on that origin. Token validation clients do not follow redirects and cannot send requests to a
 different origin.
 
 A Git fetch to that origin runs through JGit in the application's own process.
@@ -101,8 +101,8 @@ curl -fsS -X POST -H "Authorization: Bearer $JWT" -H 'content-type: application/
 ```
 
 To test webhook ingestion too, set the canonical API issuer origin to the trusted tunnel address.
-Configure webhook and routing secrets of at least 32 characters, then expose the receiver at that origin.
-The receiver paths do not include the API prefix. GitLab group-hook registration
+Configure a GitHub webhook secret and a webhook signing key of at least 32 characters, then expose the receiver at that origin.
+The receiver paths do not include the API prefix. GitLab group webhook registration
 requires the appropriate group role and license.
 
 The agent runs in a Kubernetes sandbox (`ghcr.io/hephaestus-build/agent`) and calls the LLM through
@@ -144,7 +144,7 @@ The drill uses two stand-ins in the pod network, and it runs the product's own p
 
 - The capacity benchmark's fake model provider (`scripts/capacity-provider.ts`) answers the model calls.
 - `scripts/slack-fake.ts` is a Slack Web API. The server installs the app through its own OAuth callback against it, and it takes the posted messages.
-  The server reaches it through `hephaestus.integration.slack.api-base`.
+  The server reaches it through `hephaestus.integration.slack.api-base-url`.
 - The drill releases Silent Mode through the instance-admin API before the Slack message, because a release starts with it on.
   The release has no real provider, so only the fakes receive what it posts.
 - The drill signs the Events API request.

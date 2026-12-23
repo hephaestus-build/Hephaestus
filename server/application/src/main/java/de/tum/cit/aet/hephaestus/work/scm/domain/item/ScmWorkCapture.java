@@ -117,7 +117,7 @@ public class ScmWorkCapture {
     }
 
     void fetchDiffVersion(ReviewRepositoryPreparer.Remote reviewed, ScmCapturePreparation preparation) {
-        var kind = reviewed.source().kind();
+        var kind = reviewed.kind();
         if (kind == IntegrationKind.GITHUB) return;
         preparation.fetchDiffVersion(() -> {
             var reader = diffVersions.stream()

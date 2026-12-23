@@ -14,10 +14,9 @@ import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.workspaces.audit.WorkspaceAuditSnapshots;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolationException;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderRemoval;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderResourceCleanup;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeGuard;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceResumeGuard;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
@@ -46,18 +45,19 @@ public class WorkspaceLifecycleService {
     // Repositories for workspace-scoped data cleanup
     private final MembershipRepository workspaceMembershipRepository;
 
-    private final WorkspaceSlugHistoryRepository workspaceSlugHistoryRepository;
+    private final WorkspaceStoppedRepositories stoppedRepositories;
 
     private final WorkspaceSlugService slugs;
 
     private final List<WorkspacePurgeGuard> purgeGuards;
     private final List<WorkspacePurgeContributor> purgeContributors;
-    private final List<WorkspaceResumeGuard> resumeGuards;
+    private final WorkspaceResumption resumption;
 
-    /** Empty in a role without provider removal. */
-    private final List<WorkspaceProviderRemoval> providerRemovals;
+    /** Empty in a role without provider resource cleanup. */
+    private final List<WorkspaceProviderResourceCleanup> providerResourceCleanups;
 
     private final TransactionTemplate transactions;
+    private final WorkspacePurgeTransaction purgeTransaction;
 
     private final PrivacyJournal journal;
     private final WorkspacePurgeAdmission sweepAdmission;
@@ -65,12 +65,12 @@ public class WorkspaceLifecycleService {
     public WorkspaceLifecycleService(
             WorkspaceRepository workspaceRepository,
             MembershipRepository workspaceMembershipRepository,
-            WorkspaceSlugHistoryRepository workspaceSlugHistoryRepository,
+            WorkspaceStoppedRepositories stoppedRepositories,
             WorkspaceSlugService slugs,
             List<WorkspacePurgeGuard> purgeGuards,
             List<WorkspacePurgeContributor> purgeContributors,
-            List<WorkspaceResumeGuard> resumeGuards,
-            List<WorkspaceProviderRemoval> providerRemovals,
+            WorkspaceResumption resumption,
+            List<WorkspaceProviderResourceCleanup> providerResourceCleanups,
             PlatformTransactionManager transactionManager,
             ConfigAuditPort configAudit,
             PrivacyJournal journal,
@@ -80,13 +80,14 @@ public class WorkspaceLifecycleService {
         this.configAudit = configAudit;
         this.workspaceRepository = workspaceRepository;
         this.workspaceMembershipRepository = workspaceMembershipRepository;
-        this.workspaceSlugHistoryRepository = workspaceSlugHistoryRepository;
+        this.stoppedRepositories = stoppedRepositories;
         this.slugs = slugs;
         this.purgeGuards = purgeGuards;
         this.purgeContributors = purgeContributors;
-        this.resumeGuards = resumeGuards;
-        this.providerRemovals = providerRemovals;
+        this.resumption = resumption;
+        this.providerResourceCleanups = providerResourceCleanups;
         this.transactions = new TransactionTemplate(transactionManager);
+        this.purgeTransaction = new WorkspacePurgeTransaction(transactions);
     }
 
     /**
@@ -118,11 +119,6 @@ public class WorkspaceLifecycleService {
         return workspace;
     }
 
-    @Transactional
-    public Workspace suspendWorkspace(WorkspaceContext workspaceContext) {
-        return suspendWorkspaceInTransaction(requireSlug(workspaceContext));
-    }
-
     /**
      * Resume a suspended workspace, making it active again. Idempotent: calling resume on an
      * already active workspace is a no-op.
@@ -143,22 +139,13 @@ public class WorkspaceLifecycleService {
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceSlug));
 
         WorkspaceStatus previous = workspace.getStatus();
-        if (previous == WorkspaceStatus.SUSPENDED) {
-            long workspaceId = workspace.getId();
-            resumeGuards.forEach(guard -> guard.verifyResumable(workspaceId));
-        }
-        if (workspace.resume()) {
+        if (resumption.resume(workspace)) {
             workspace = workspaceRepository.save(workspace);
             recordStatusChange(workspace, previous, WorkspaceStatus.ACTIVE);
             log.info("Resumed workspace: workspaceId={}", workspace.getId());
         }
 
         return workspace;
-    }
-
-    @Transactional
-    public Workspace resumeWorkspace(WorkspaceContext workspaceContext) {
-        return resumeWorkspaceInTransaction(requireSlug(workspaceContext));
     }
 
     /** Purges an idle workspace. Repeated calls after a successful purge are no-ops. */
@@ -201,6 +188,8 @@ public class WorkspaceLifecycleService {
     }
 
     private Workspace purge(Workspace workspace) {
+        // Read first: the deletion below can end a connection, and the pause of its provider ends with it.
+        WorkspaceStatus previousStatus = workspace.getStatus();
         Long workspaceId = workspace.getId();
         deleteWorkspaceData(workspaceId);
 
@@ -208,7 +197,9 @@ public class WorkspaceLifecycleService {
         // delete.
         workspace.getRepositoriesToMonitor().clear();
 
-        workspaceSlugHistoryRepository.deleteAllByWorkspaceId(workspaceId);
+        slugs.forgetEarlier(workspaceId);
+        // Not a purge contributor: the erasure of an account runs those in a transaction that is bound to the person.
+        stoppedRepositories.erase(workspaceId);
         workspace.setOrganizationId(null);
         // The row survives the purge, and an admin's words may name people.
         workspace.setSupportResources(null);
@@ -220,7 +211,6 @@ public class WorkspaceLifecycleService {
         workspace.setIssueTypesSyncedAt(null);
         workspace.setIssueDependenciesSyncedAt(null);
 
-        WorkspaceStatus previousStatus = workspace.getStatus();
         workspace.markPurged();
         Workspace purged = workspaceRepository.save(workspace);
         recordStatusChange(purged, previousStatus, WorkspaceStatus.PURGED);
@@ -292,12 +282,11 @@ public class WorkspaceLifecycleService {
     /** The owner's workspace removal: {@link #removeAtProvidersBeforePurge(long, BooleanSupplier)}, then the purge. */
     public Workspace purgeWorkspace(WorkspaceContext workspaceContext) {
         String slug = requireSlug(workspaceContext);
-        long workspaceId = Objects.requireNonNull(transactions.execute(status -> workspaceRepository
+        Workspace found = Objects.requireNonNull(transactions.execute(status -> workspaceRepository
                 .findByWorkspaceSlug(slug)
-                .orElseThrow(() -> new EntityNotFoundException("Workspace", slug))
-                .getId()));
-        removeAtProvidersBeforePurge(workspaceId, () -> true);
-        return Objects.requireNonNull(transactions.execute(status -> purgeWorkspaceInTransaction(slug)));
+                .orElseThrow(() -> new EntityNotFoundException("Workspace", slug))));
+        removeAtProvidersBeforePurge(found.getId(), () -> true);
+        return purgeTransaction.execute(found.getId(), status -> purgeWorkspaceInTransaction(slug));
     }
 
     /**
@@ -314,33 +303,42 @@ public class WorkspaceLifecycleService {
         if (!due.getAsBoolean()) return false;
         // A reinstall or the owner's cancellation can come while the providers answer: each removal asks again.
         removeAtProvidersBeforePurge(workspaceId, due);
-        return Boolean.TRUE.equals(transactions.execute(status -> {
+        return purgeTransaction.execute(workspaceId, status -> {
             var workspace = workspaceRepository.findByIdForUpdate(workspaceId).orElse(null);
             if (workspace == null || !workspace.dueForErasure(now)) return false;
             purgeGuards.forEach(guard -> guard.verifyQuiescent(workspaceId));
             purge(workspace);
             return true;
-        }));
+        });
     }
 
     /**
      * The provider half of a workspace removal. Provider calls cannot run inside the purge's transaction, and the purge
      * erases the credentials they need, so a caller runs this first, with no transaction open: the connections
-     * disconnect and send their provider removals, each in its own transaction. A purge without it, from inside a
+     * disconnect and send their removals at a provider, each in its own transaction. A purge without it, from inside a
      * caller's transaction ({@link #purgeWorkspace(String)}), leaves each removal recorded for authorization instead.
      * It does nothing for a purged workspace.
+     *
+     * <p>A suspended workspace stays suspended until the purge, also if the server stops in between: the end of a
+     * connection ends the pause of its provider, so the removal first adds the pause of an admin. If the purge is refused
+     * later, an admin resumes the workspace. A closed workspace gets no such pause, because its closing already holds it
+     * and a new installation must be able to reopen it.
      */
     private void removeAtProvidersBeforePurge(long workspaceId, BooleanSupplier stillRemoving) {
         boolean pending = Boolean.TRUE.equals(transactions.execute(status -> workspaceRepository
-                .findById(workspaceId)
-                .filter(workspace -> workspace.getStatus() != WorkspaceStatus.PURGED)
+                .findByIdForUpdate(workspaceId)
+                .filter(workspace -> workspace.getStatus() != WorkspaceStatus.PURGED && stillRemoving.getAsBoolean())
                 .map(workspace -> {
                     purgeGuards.forEach(guard -> guard.verifyQuiescent(workspaceId));
+                    if (workspace.getStatus() == WorkspaceStatus.SUSPENDED && workspace.getClosingAt() == null) {
+                        workspace.suspend();
+                        workspaceRepository.save(workspace);
+                    }
                     return true;
                 })
                 .orElse(false)));
         if (!pending) return;
-        providerRemovals.forEach(removal -> removal.removeBeforePurge(workspaceId, stillRemoving));
+        providerResourceCleanups.forEach(removal -> removal.removeBeforePurge(workspaceId, stillRemoving));
     }
 
     /**

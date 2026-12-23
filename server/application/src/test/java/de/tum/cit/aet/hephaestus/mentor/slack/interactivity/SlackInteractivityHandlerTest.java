@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
@@ -15,7 +16,9 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventArrivalFixture;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventAdmission.Answer;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationPosts;
@@ -23,11 +26,13 @@ import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackConversationService;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackInteractiveReplyAdapter;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.EphemeralMessage;
+import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.Reader;
 import de.tum.cit.aet.hephaestus.mentor.slack.onboarding.SlackAppHomeService;
 import de.tum.cit.aet.hephaestus.platform.errors.JournalPendingException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.AbstractExecutorService;
@@ -42,6 +47,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
@@ -56,12 +63,9 @@ class SlackInteractivityHandlerTest extends BaseUnitTest {
     private static final String MESSAGE_TS = "100.5";
     private static final String TRIGGER = "trig-123";
     private static final String ANSWER_ID = "0b6f7f6e-4b7e-4b55-9d1e-1f1e8f0c2a11";
-    private static final Instant SIGNED_AT = Instant.parse("2026-10-26T07:33:30Z");
+    private static final Instant RECEIVED_AT = Instant.parse("2026-10-26T07:33:30Z");
 
     private final JsonMapper mapper = JsonMapper.builder().build();
-
-    @Mock
-    private SlackBindings workspaceResolver;
 
     @Mock
     private SlackConversationIdentityResolver identityResolver;
@@ -92,7 +96,6 @@ class SlackInteractivityHandlerTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         handler = new SlackInteractivityHandler(
-                workspaceResolver,
                 identityResolver,
                 appHomeService,
                 participantConsentService,
@@ -105,8 +108,9 @@ class SlackInteractivityHandlerTest extends BaseUnitTest {
     }
 
     private void handleBlockActions(ObjectNode payload) {
-        when(workspaceResolver.resolveWorkspaceId(TEAM)).thenReturn(Optional.of(WORKSPACE_ID));
-        handler.handleBlockActions(payload, SIGNED_AT, false);
+        assertThat(handler.receive(payload, new EventArrivalFixture(WORKSPACE_ID, 3, 5, RECEIVED_AT)))
+                .as("the row keeps no content and no header about the person")
+                .isEqualTo(new Answer.Handled(Map.of(), false));
     }
 
     private ObjectNode blockActions(String actionId, String value) {
@@ -122,34 +126,6 @@ class SlackInteractivityHandlerTest extends BaseUnitTest {
         action.put("action_id", actionId);
         action.put("value", value);
         return payload;
-    }
-
-    /**
-     * The signed team names the workspace. When it names none, because no connection holds it or more than one does,
-     * no action writes anything: the resolver answers empty for both.
-     */
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
-                SlackAppHomeService.ACTION_CHANNEL_MESSAGES_OPT_OUT,
-                SlackAppHomeService.ACTION_CHANNEL_MESSAGES_OPT_IN,
-                SlackConsentBlocks.ACTION_PARTICIPANT_OPT_OUT,
-                SlackConversationPosts.FEEDBACK_ACTION
-            })
-    void shouldWriteNothingWhenTheSignedTeamNamesNoWorkspace(String action) {
-        when(workspaceResolver.resolveWorkspaceId(TEAM)).thenReturn(Optional.empty());
-
-        handler.handleBlockActions(blockActions(action, "HELPFUL:" + ANSWER_ID), SIGNED_AT, false);
-
-        verifyNoInteractions(
-                identityResolver,
-                appHomeService,
-                participantConsentService,
-                journal,
-                copyFence,
-                events,
-                messageService,
-                conversationService);
     }
 
     @ParameterizedTest
@@ -179,7 +155,7 @@ class SlackInteractivityHandlerTest extends BaseUnitTest {
 
         verify(events)
                 .publishEvent(new SlackInteractivityHandler.OptOutConfirmation(
-                        fact, WORKSPACE_ID, RATER_ID, subject, CHANNEL, SIGNED_AT, "original-view"));
+                        fact, WORKSPACE_ID, RATER_ID, subject, CHANNEL, RECEIVED_AT, "original-view"));
         verifyNoInteractions(journal, messageService, appHomeService);
     }
 
@@ -197,8 +173,8 @@ class SlackInteractivityHandlerTest extends BaseUnitTest {
     void shouldConfirmAnOptOutOnlyAfterItsCopyShips() {
         UUID fact = UUID.randomUUID();
         var confirmation = new SlackInteractivityHandler.OptOutConfirmation(
-                fact, WORKSPACE_ID, RATER_ID, new PersonIdentity(7, USER, TEAM), CHANNEL, SIGNED_AT, "original-view");
-        when(participantConsentService.isCurrentWithdrawal(WORKSPACE_ID, USER, SIGNED_AT))
+                fact, WORKSPACE_ID, RATER_ID, new PersonIdentity(7, USER, TEAM), CHANNEL, RECEIVED_AT, "original-view");
+        when(participantConsentService.isCurrentWithdrawal(WORKSPACE_ID, TEAM, USER, RECEIVED_AT))
                 .thenReturn(true);
         doThrow(JournalPendingException.class).doNothing().when(journal).confirmStored(fact);
 
@@ -213,13 +189,20 @@ class SlackInteractivityHandlerTest extends BaseUnitTest {
                 .sendEphemeralForTeam(
                         eq(WORKSPACE_ID),
                         eq(TEAM),
-                        eq(CHANNEL),
-                        eq(USER),
+                        eq(new Reader(CHANNEL, USER)),
                         eq(new EphemeralMessage(
                                 SlackConsentBlocks.optOutConfirmation(), SlackConsentBlocks.confirmationText())),
+                        eq(ConnectionPurpose.CONSENT_WITHDRAWAL),
                         eligible.capture());
         assertThat(eligible.getValue().getAsBoolean()).isTrue();
-        verify(appHomeService).publishHome(WORKSPACE_ID, TEAM, USER, "original-view", eligible.getValue());
+        verify(appHomeService)
+                .publishHome(
+                        WORKSPACE_ID,
+                        TEAM,
+                        USER,
+                        "original-view",
+                        ConnectionPurpose.CONSENT_WITHDRAWAL,
+                        eligible.getValue());
     }
 
     @Test
@@ -230,23 +213,28 @@ class SlackInteractivityHandlerTest extends BaseUnitTest {
                 null,
                 new PersonIdentity(7, USER, TEAM),
                 CHANNEL,
-                SIGNED_AT,
+                RECEIVED_AT,
                 "original-view");
 
         handler.onOptOutConfirmation(confirmation);
 
         var eligible = ArgumentCaptor.forClass(BooleanSupplier.class);
         verify(appHomeService)
-                .publishHome(eq(WORKSPACE_ID), eq(TEAM), eq(USER), eq("original-view"), eligible.capture());
+                .publishHome(
+                        eq(WORKSPACE_ID),
+                        eq(TEAM),
+                        eq(USER),
+                        eq("original-view"),
+                        eq(ConnectionPurpose.CONSENT_WITHDRAWAL),
+                        eligible.capture());
         assertThat(eligible.getValue().getAsBoolean()).isFalse();
-        verify(participantConsentService).isCurrentWithdrawal(WORKSPACE_ID, USER, SIGNED_AT);
-        verifyNoInteractions(workspaceResolver);
+        verify(participantConsentService).isCurrentWithdrawal(WORKSPACE_ID, TEAM, USER, RECEIVED_AT);
     }
 
     @Test
     void shouldSkipADeferredHomeRefreshWithoutTheOriginalViewHash() {
         var confirmation = new SlackInteractivityHandler.OptOutConfirmation(
-                UUID.randomUUID(), WORKSPACE_ID, null, new PersonIdentity(7, USER, TEAM), "", SIGNED_AT, null);
+                UUID.randomUUID(), WORKSPACE_ID, null, new PersonIdentity(7, USER, TEAM), "", RECEIVED_AT, null);
 
         handler.onOptOutConfirmation(confirmation);
 
@@ -271,6 +259,24 @@ class SlackInteractivityHandlerTest extends BaseUnitTest {
         handleBlockActions(blockActions(SlackAppHomeService.ACTION_CHANNEL_MESSAGES_OPT_OUT, "false"));
 
         verifyNoInteractions(events, journal, messageService, appHomeService);
+    }
+
+    @Test
+    void shouldCallSlackOnlyAfterTheChoiceIsStored() {
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            handleBlockActions(blockActions(SlackAppHomeService.ACTION_CHANNEL_MESSAGES_OPT_IN, "true"));
+            handleBlockActions(blockActions(SlackInteractivityHandler.RETIRED_WEEKLY_DIGEST_TURN_OFF, ""));
+            verifyNoInteractions(appHomeService, messageService);
+
+            TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        verify(appHomeService).onHomeOpened(TEAM, USER);
+        verify(messageService)
+                .sendEphemeralForWorkspace(eq(WORKSPACE_ID), eq(CHANNEL), eq(USER), anyList(), anyString());
     }
 
     @Test

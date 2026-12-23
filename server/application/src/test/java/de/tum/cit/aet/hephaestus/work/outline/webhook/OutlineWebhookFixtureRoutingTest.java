@@ -1,26 +1,27 @@
 package de.tum.cit.aet.hephaestus.work.outline.webhook;
 
+import static de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt.handle;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
-import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.connection.OutlineSource;
-import de.tum.cit.aet.hephaestus.connections.inbox.ConsumerSubjectMath;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
-import de.tum.cit.aet.hephaestus.connections.outline.client.model.OutlineDocumentModel;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookRoutingProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.VerificationResult;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.WebhookRequest;
-import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineSubjectKeyDeriver;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineSubjectParser;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookSignatureVerifier;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookSigningSecret;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -34,7 +35,6 @@ import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.stream.Stream;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -47,7 +47,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Drives {@link OutlineWebhookSignatureVerifier}, {@link OutlineSubjectKeyDeriver},
- * {@link OutlineSubjectParser}, and {@link OutlineWebhookMessageHandler} end-to-end against every
+ * {@link OutlineSubjectParser}, and {@link OutlineWebhookEventHandler} end-to-end against every
  * committed Outline webhook delivery body under {@code src/test/resources/outline}, captured live from
  * a self-hosted Outline instance's {@code webhook_deliveries} table rather than hand-authored.
  *
@@ -58,13 +58,14 @@ import tools.jackson.databind.json.JsonMapper;
  * (3) the handler routes on the fixture's real {@code event} + {@code payload.id} — every committed
  * fixture carries a payload id, so a {@code documents.*} delivery refreshes that exact document and
  * appends the exact actor/clock to the event log (the no-id workspace-reconcile fallback is covered by
- * the hand-built {@code OutlineWebhookMessageHandlerTest}), while a {@code collections.*} delivery
+ * the hand-built {@code OutlineWebhookEventHandlerTest}), while a {@code collections.*} delivery
  * refreshes the catalog instead.
  */
 class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
 
     private static final Path FIXTURE_DIR = Paths.get("src/test/resources/outline");
-    private static final byte[] TEST_SECRET = "outline-fixture-test-secret".getBytes(StandardCharsets.UTF_8);
+    private static final OutlineWebhookSigningSecret CREDENTIAL = new OutlineWebhookSigningSecret(
+            new WebhookRoutingProperties("routing-key-for-outline-fixture-tests", null));
     private static final Instant NOW = Instant.parse("2026-07-11T06:00:00Z");
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
     private static final long WORKSPACE_ID = 42L;
@@ -76,9 +77,6 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
 
     @Mock
     private OutlineAccess access;
-
-    @Mock
-    private ConnectionSources sources;
 
     @Mock
     private OutlineDocumentSyncScheduler syncScheduler;
@@ -113,65 +111,54 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
 
         verifySignatureOverRealBytes(body);
         String subject = verifySubjectRoundTrip(payload, subscriptionId, event);
-        verifyHandlerRouting(body, subscriptionId, event, payloadId);
+        verifyHandlerRouting(subject, body, subscriptionId, event, payloadId);
 
         // The subject the deriver actually emitted for this fixture round-trips through the parser too.
         assertThat(PARSER.parse(subject).kind()).isEqualTo(IntegrationKind.OUTLINE);
     }
 
     private void verifySignatureOverRealBytes(byte[] body) {
-        OutlineWebhookSignatureVerifier verifier = new OutlineWebhookSignatureVerifier(CLOCK);
+        OutlineWebhookSignatureVerifier verifier = new OutlineWebhookSignatureVerifier(CLOCK, CREDENTIAL, DERIVER);
+        var route = CREDENTIAL.issue();
         long ts = NOW.toEpochMilli();
-        String header = "t=" + ts + ",s=" + sign(ts, body, TEST_SECRET);
+        String header = "t=" + ts + ",s=" + sign(ts, body, route.signingSecret().getBytes(StandardCharsets.UTF_8));
 
-        VerificationResult result =
-                verifier.verify(new WebhookRequest(body, Map.of("Outline-Signature", header)), TEST_SECRET);
+        VerificationResult result = verifier.verify(
+                new WebhookRequest("/" + route.route(), null, body, Map.of("Outline-Signature", header)));
 
         assertThat(result).isInstanceOf(VerificationResult.Verified.class);
     }
 
     private String verifySubjectRoundTrip(JsonNode payload, String subscriptionId, String event) {
-        String subject = DERIVER.deriveSubject(payload, Map.of());
+        String subject = DERIVER.deriveSubject(payload);
         String sanitizedEvent = event.toLowerCase(Locale.ROOT).replace('.', '~');
         assertThat(subject).isEqualTo("outline." + subscriptionId + "." + sanitizedEvent);
 
-        String consumerFilterPrefix = ConsumerSubjectMath.subscriptionFilter("outline", subscriptionId)
-                .replace(".>", ".");
-        assertThat(subject).startsWith(consumerFilterPrefix);
-        assertThat(PARSER.parse(subject))
-                .isEqualTo(new EventTypeKey(IntegrationKind.OUTLINE, OutlineWebhookMessageHandler.EVENT_TYPE));
+        assertThat(PARSER.parse(subject)).isEqualTo(OutlineEventType.KEY);
         return subject;
     }
 
-    private void verifyHandlerRouting(byte[] rawBody, String subscriptionId, String event, String payloadId) {
+    private void verifyHandlerRouting(
+            String subject, byte[] rawBody, String subscriptionId, String event, String payloadId) {
         var grant = new Grant(
                 WORKSPACE_ID,
                 "team-1",
                 "https://wiki.example.com",
-                new ConnectionGrant(71L, IntegrationKind.OUTLINE, 2L, 4L));
-        var install = Optional.of(new OutlineAccess.Install(grant, Optional::empty));
-        when(access.find(new IntegrationRef(IntegrationKind.OUTLINE, WORKSPACE_ID, null)))
-                .thenReturn(install);
-        when(access.current(grant)).thenReturn(install);
-        when(sources.findOutlineSubscription(subscriptionId, ROUTE))
-                .thenReturn(Optional.of(
-                        new OutlineSource(1L, WORKSPACE_ID, true, "https://wiki.example.com", null, null, true)));
+                new ConnectionFencingToken(71L, IntegrationKind.OUTLINE, 2L, 4L));
+        when(access.forDelivery(subscriptionId, ROUTE)).thenReturn(Optional.of(grant));
 
-        OutlineWebhookMessageHandler handler = new OutlineWebhookMessageHandler(
-                sources, access, syncScheduler, MAPPER, new OutlineOriginPolicy(Set.of("https://wiki.example.com")));
+        OutlineWebhookEventHandler handler = new OutlineWebhookEventHandler(access, syncScheduler, MAPPER);
 
         // Route the fixture bytes exactly as they arrive off the wire — the handler only trusts
         // event/payload.id for routing (never the document body), but feeding the
         // full real envelope (rather than a hand-built minimal one) exercises the actual JSON shape.
-        ProviderEvent message = mock(ProviderEvent.class);
-        when(message.payload()).thenReturn(rawBody);
-        when(message.header("Hephaestus-Route")).thenReturn(ROUTE);
+        var message = ProviderEvents.event(subject, rawBody, Map.of("Hephaestus-Route", ROUTE));
 
-        handler.onMessage(message);
+        handle(handler, message);
 
         if (event.startsWith("documents.")) {
             ArgumentCaptor<OutlineDocumentModel> model = ArgumentCaptor.forClass(OutlineDocumentModel.class);
-            verify(syncScheduler).refreshDocumentNow(eq(grant), eq(event), eq(payloadId), model.capture());
+            verify(syncScheduler).refreshDocumentNow(eq(grant), eq(event), eq(payloadId), model.capture(), any());
             // Every committed fixture carries a full payload.model — the HMAC-authenticated metadata the
             // handler trusts, sparing the sync path its own documents.info round-trip.
             assertThat(model.getValue())
@@ -180,7 +167,7 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
             assertThat(model.getValue().getId()).isEqualTo(payloadId);
             assertThat(model.getValue().getCollectionId()).isNotBlank();
         } else if (event.startsWith("collections.")) {
-            verify(syncScheduler).refreshCollectionCatalogNow(grant, event, payloadId);
+            verify(syncScheduler).refreshCollectionCatalogNow(eq(grant), eq(event), eq(payloadId), any());
         } else {
             throw new AssertionError("Unhandled fixture event prefix: " + event);
         }

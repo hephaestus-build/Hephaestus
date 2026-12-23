@@ -9,7 +9,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressSuppressedException;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
@@ -19,22 +19,31 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
+import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink.ForeignAnswerException;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink.Target;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerReader.ReadFailure;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.graphql.GraphQlRequest;
+import org.springframework.graphql.client.GraphQlTransportException;
 import tools.jackson.databind.json.JsonMapper;
 
 class ReviewCommandReplyAdapterTest extends BaseUnitTest {
+    private static final Instant NOW = Instant.parse("2026-01-01T12:00:00Z");
     private final AgentActions actions = mock(AgentActions.class);
     private final ScmCommentReplySink sink = mock(ScmCommentReplySink.class);
     private final ActionAttempt.Fence fence = mock(ActionAttempt.Fence.class);
-    private final ReviewCommandReplyAdapter adapter =
-            new ReviewCommandReplyAdapter(actions, List.of(sink), JsonMapper.shared());
+    private final ReviewCommandReplyAdapter adapter = new ReviewCommandReplyAdapter(
+            actions, List.of(sink), JsonMapper.shared(), Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
     void shouldIdentifyTheNativeCommandAcrossRedeliveryAndRestore() {
@@ -94,27 +103,31 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
     @Test
     void shouldOnlyReadTheProviderDuringRestore() {
         var request = queue();
-        var check = new ActionCheck(
-                UUID.randomUUID(),
-                2L,
-                request.kind(),
-                request.idempotencyKey(),
-                request.deliveryKey(),
-                request.payload(),
-                null,
-                null,
-                Instant.EPOCH);
+        var check = check(request);
         when(sink.read(2L, "repo#4", "45", DeliveryKeys.replyMarker(request.deliveryKey())))
                 .thenReturn(new Target("pr", null, true, "receipt"))
                 .thenReturn(new Target("pr", null, true, null));
 
         assertThat(adapter.check(check)).isEqualTo(new CheckResult.Found("receipt"));
         assertThat(adapter.check(check)).isEqualTo(new CheckResult.Absent());
-        var missing = new ReviewCommandReplyAdapter(actions, List.of(), JsonMapper.shared());
+        var missing = new ReviewCommandReplyAdapter(actions, List.of(), JsonMapper.shared(), Clock.systemUTC());
         assertThat(missing.check(check)).isEqualTo(new CheckResult.Unknown());
         assertThat(missing.execute(attempt(request, false)))
                 .isEqualTo(new ActionResult.Failed(ActionStopReason.NOT_CONFIGURED));
         verifyNoInteractions(fence);
+    }
+
+    /** An answer of an account that the connection no longer uses. A check that repeats would hold every send. */
+    @Test
+    void shouldEndTheRestoreCheckWhenOnlyAnotherAccountPostedTheAnswer() {
+        var request = queue();
+        var check = check(request);
+        when(sink.read(2L, "repo#4", "45", DeliveryKeys.replyMarker(request.deliveryKey())))
+                .thenThrow(new ForeignAnswerException())
+                .thenThrow(new ReadFailure("incomplete-page"));
+
+        assertThat(adapter.check(check)).isEqualTo(new CheckResult.Unprovable("foreign-marker"));
+        assertThatThrownBy(() -> adapter.check(check)).hasMessage("incomplete-page");
     }
 
     @Test
@@ -130,12 +143,58 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
                 .isEqualTo(new ActionResult.Cancelled(ActionStopReason.SILENCED));
     }
 
+    @Test
+    void shouldWaitWithoutAnAttemptWhileTheProviderLimitsTheCalls() {
+        var request = queue();
+        String marker = DeliveryKeys.replyMarker(request.deliveryKey());
+        var target = new Target("pr", null, true, null);
+        when(sink.read(2L, "repo#4", "45", marker))
+                .thenThrow(limited(NOW.plusSeconds(90)))
+                .thenReturn(target);
+        when(fence.beginWrite()).thenReturn(true);
+        when(sink.reply(2L, 3L, target, "Answer", marker)).thenThrow(limited(NOW.minusSeconds(1)));
+
+        assertThat(adapter.execute(attempt(request, false))).isEqualTo(new ActionResult.Defer(Duration.ofSeconds(90)));
+        assertThat(adapter.execute(attempt(request, false)))
+                .as("a limit that ended meanwhile")
+                .isEqualTo(new ActionResult.Defer(Duration.ofSeconds(1)));
+    }
+
+    /** The executor keeps an open write on an exception, and a deferral would clear it. */
+    @Test
+    void shouldKeepAnEarlierWriteOpenWhileTheProviderLimitsTheRead() {
+        var request = queue();
+        when(sink.read(2L, "repo#4", "45", DeliveryKeys.replyMarker(request.deliveryKey())))
+                .thenThrow(limited(NOW.plusSeconds(90)));
+
+        assertThatThrownBy(() -> adapter.execute(attempt(request, true))).isInstanceOf(GraphQlTransportException.class);
+    }
+
+    /** As the GraphQL client reports it. */
+    private static GraphQlTransportException limited(Instant until) {
+        return new GraphQlTransportException(
+                "fixture limit", new ProviderReply.ThrottleException(until), mock(GraphQlRequest.class));
+    }
+
     private ActionRequest queue() {
         when(sink.kind()).thenReturn(IntegrationKind.GITHUB);
         adapter.reply(IntegrationKind.GITHUB, "45", 2L, 3L, "repo#4", "Answer");
         var request = ArgumentCaptor.forClass(ActionRequest.class);
         verify(actions).enqueue(request.capture());
         return request.getValue();
+    }
+
+    private static ActionCheck check(ActionRequest request) {
+        return new ActionCheck(
+                UUID.randomUUID(),
+                2L,
+                request.kind(),
+                request.idempotencyKey(),
+                request.deliveryKey(),
+                request.payload(),
+                null,
+                null,
+                Instant.EPOCH);
     }
 
     private ActionAttempt attempt(ActionRequest request, boolean started) {

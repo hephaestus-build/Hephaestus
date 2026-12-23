@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.workdir;
 
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import java.io.IOException;
+import java.net.HttpURLConnection;
 import java.net.InetAddress;
 import java.net.Proxy;
 import java.net.Socket;
@@ -19,10 +20,12 @@ import javax.net.ssl.TrustManagerFactory;
 import javax.net.ssl.X509ExtendedTrustManager;
 import org.eclipse.jgit.api.TransportConfigCallback;
 import org.eclipse.jgit.transport.RemoteConfig;
+import org.eclipse.jgit.transport.Transport;
 import org.eclipse.jgit.transport.TransportHttp;
 import org.eclipse.jgit.transport.URIish;
 import org.eclipse.jgit.transport.http.HttpConnection;
 import org.eclipse.jgit.transport.http.HttpConnectionFactory2;
+import org.eclipse.jgit.transport.http.JDKHttpConnection;
 import org.eclipse.jgit.transport.http.JDKHttpConnectionFactory;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -35,12 +38,12 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class GuardedGitTransport {
-    private final Factory factory;
     private final ScmServerEndpointPolicy endpoints;
+    private final X509ExtendedTrustManager trust;
 
     public GuardedGitTransport(ScmServerEndpointPolicy endpoints) {
-        this.factory = new Factory(endpoints, defaultTrust());
         this.endpoints = endpoints;
+        this.trust = defaultTrust();
     }
 
     /**
@@ -49,8 +52,34 @@ public class GuardedGitTransport {
      * gets the guarded connections whatever factory JGit holds globally. The transport must reach exactly the requested
      * URL, so a rewrite, or a configured remote named like the URL, is refused.
      */
-    public TransportConfigCallback callback(String cloneUrl) {
-        return transport -> {
+    public Fetch callback(String cloneUrl) {
+        return new Fetch(cloneUrl);
+    }
+
+    /** One fetch. After it failed, it knows whether the server refused it. */
+    public final class Fetch implements TransportConfigCallback {
+        private final String cloneUrl;
+        private final AnswerNotes answers = new AnswerNotes();
+
+        private Fetch(String cloneUrl) {
+            this.cloneUrl = cloneUrl;
+        }
+
+        /**
+         * Whether the last answer refused the credential or did not show the repository to it: a server can answer 404
+         * for a repository that the credential may not see. False also when no answer came.
+         */
+        public boolean refused() {
+            return switch (answers.last) {
+                case HttpURLConnection.HTTP_UNAUTHORIZED,
+                        HttpURLConnection.HTTP_FORBIDDEN,
+                        HttpURLConnection.HTTP_NOT_FOUND -> true;
+                default -> false;
+            };
+        }
+
+        @Override
+        public void configure(Transport transport) {
             URIish requested;
             try {
                 requested = new URIish(cloneUrl);
@@ -75,12 +104,36 @@ public class GuardedGitTransport {
                     throw new IllegalStateException("Git fetch refused: a provider fetch must use HTTPS");
                 // A configured upload-pack command runs in a shell; the default one runs inside JGit.
                 transport.setOptionUploadPack(RemoteConfig.DEFAULT_UPLOAD_PACK);
+                if (simulator && transport instanceof TransportHttp http) http.setHttpConnectionFactory(answers);
                 return;
             }
             if (!(transport instanceof TransportHttp http))
                 throw new IllegalStateException("Git fetch refused: an HTTPS URL must use the HTTPS transport");
-            http.setHttpConnectionFactory(factory.forOrigin(requested));
-        };
+            http.setHttpConnectionFactory(new Factory(answers, endpoints, trust).forOrigin(requested));
+        }
+    }
+
+    /** JGit reports a refusal only as text, so each connection of a fetch notes the code that the server answers. */
+    private static final class AnswerNotes extends JDKHttpConnectionFactory {
+        /** 0 while the current connection has no answer, so an answer before a broken connection does not count. */
+        private volatile int last;
+
+        @Override
+        public HttpConnection create(URL url) throws IOException {
+            return create(url, Proxy.NO_PROXY);
+        }
+
+        @Override
+        public HttpConnection create(URL url, Proxy proxy) throws IOException {
+            last = 0;
+            return new JDKHttpConnection(url, proxy) {
+                @Override
+                public int getResponseCode() throws IOException {
+                    last = super.getResponseCode();
+                    return last;
+                }
+            };
+        }
     }
 
     static X509ExtendedTrustManager defaultTrust() {
@@ -101,10 +154,6 @@ public class GuardedGitTransport {
         private final HttpConnectionFactory2 delegate;
         private final ScmServerEndpointPolicy endpoints;
         private final X509ExtendedTrustManager trust;
-
-        Factory(ScmServerEndpointPolicy endpoints, X509ExtendedTrustManager trust) {
-            this(new JDKHttpConnectionFactory(), endpoints, trust);
-        }
 
         private final @Nullable URIish origin;
 

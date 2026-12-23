@@ -325,8 +325,8 @@ A turn has a second attempt only after a lease expiry ([Server runtime](./runtim
 | `agent_run_reaped_total`                   | Counter   | `kind`, `outcome` | Expired run leases taken back, by kind, and whether the run was `requeued`, `continued` on a successor, or ended (`attempts_exhausted`, `deadline`, `not_started`) |
 | `authority_refused_total`                  | Counter   | `boundary`, `reason` | Work that a boundary refused because its access narrowed after it was requested (ADR 0134). `boundary` is `context_read`, `model_dispatch` or `send`. `reason` names the generation that rose. The run ends `AUTHORITY_CHANGED` |
 | `agent_run_reaper_failure_total`           | Counter   | none      | Runs that the reaper failed to take back. It tries each again next pass  |
-| `agent_run_runs`                           | Gauge     | `kind`, `band`, `state`, `hold_reason` | Runs that have not ended. `state` is `queued` or `leased`. `hold_reason` is `none`, `budget`, `sandbox_room` or `model_pool`, and `none` for a leased run. `model_pool`: the pool refused the claim. It can be keeping a slot for an earlier first measurement. Sampled by each server every 30 seconds |
-| `agent_run_due`                            | Gauge     | `kind`, `band` | Queued runs whose `available_at` has passed and that have no hold in force. A run with a `model_pool` hold counts once its deferral ends. A deferral without a hold counts while it waits |
+| `agent_run_runs`                           | Gauge     | `kind`, `band`, `state`, `hold_reason` | Runs that have not ended. `state` is `queued` or `leased`. `hold_reason` is `none`, `budget`, `sandbox_room`, `model_pool` or `source`, and `none` for a leased run. `source`: the tool refuses access to the reviewed work for now, for example Slack refuses the token. The hold lasts one hour. After it, such a run counts as `none` once a claim can take it, until the server asks the tool again. `model_pool`: the pool refused the claim. It can be keeping a slot for an earlier first measurement. Sampled by each server every 30 seconds |
+| `agent_run_due`                            | Gauge     | `kind`, `band` | Queued runs whose `available_at` has passed and that have no hold in force. A run with a `model_pool` hold counts once its deferral ends, and a run with a `source` hold counts after its hour. A deferral without a hold counts while it waits |
 | `agent_run_oldest_due_age_seconds`         | Gauge     | `kind`, `band` | Seconds since the oldest due run became due. 0 when none is due. It also shows work that no claim takes, which `agent_run_claim_wait_seconds` cannot count. A run that waits behind an earlier run of its own subject is not due. Once it is first, its wait counts from its own `available_at` |
 | `agent_run_sampler_failure_total`          | Counter   | none      | Samples of these gauges that failed. The gauges keep their last values |
 | `agent_run_claim_wait_seconds`             | Histogram | `kind`, `band` | From a run's `available_at` to its claim, recorded after the claim committed. A requeued run waits from its new `available_at`. A deferred run keeps its own |
@@ -351,10 +351,14 @@ A turn has a second attempt only after a lease expiry ([Server runtime](./runtim
 Slack delivery uses the [outbox metrics](#outbox-metrics). The kinds are `SLACK_POST` for answers, `SLACK_NOTICE` for direct-message notices, `SLACK_JOIN` for channel joins, and `SLACK_CONSENT` for consent announcements.
 [Slack replies](/contributor/unified-pi-runtime#slack-replies) describes its metadata readback and unknown outcomes.
 
-The counter `slack_dm_membership_lookups_total` counts each completed check at admission.
+The counter `slack_dm_membership_lookups_total` counts each completed check of the sender of a direct message.
 Its `outcome` is `confirmed`, `ineligible`, or `unconfirmed`.
 Its `reason` is `none` when Slack confirms eligibility or ineligibility.
 An unconfirmed result has reason `credential`, `provider`, `rate_limited`, `transport`, or `payload`.
+
+Slack limits each method of a Slack workspace separately.
+The counter `slack_calls_limited_total` counts each call that Slack refused with status 429. Its `method` is the Slack method, for example `conversations.history`.
+Hephaestus then sends no call to that method for that Slack workspace until the time that Slack gives. The counter does not include the calls that wait.
 
 Web and Slack turns both count.
 An attempt that ends before any part of an answer records no first-token time.
@@ -568,10 +572,11 @@ The `job` label below names the job.
 | `privacy_job_completed_total` | Counter | `job`, `outcome` | Terminal privacy-job executions              |
 | `privacy_job_affected_total`  | Counter | `job`            | Rows or subjects the run removed or produced |
 
-`job` is one of `account_erasure`, `conversation_copy_retention`, `conversation_retention`, `export_generation`, `export_retention`, `llm_usage_retention`, `support_share_retention`, `team_result_cleanup`, or `team_version_expiry`.
+`job` is one of `account_erasure`, `connection_erasure`, `conversation_copy_retention`, `conversation_retention`, `export_generation`, `export_retention`, `llm_usage_retention`, `support_share_retention`, `team_result_cleanup`, or `team_version_expiry`.
 A scrape sets its own `job`, so the store keeps this label as `exported_job`.
 `outcome` is `success`, `incomplete`, or `failure`.
 An empty backlog is a `success`.
+`connection_erasure` erases the data of a connection that ended, on its erasure date. It is a `failure` while a connection is past that date and its data is still stored.
 
 `HephaestusPrivacyJobNotRunning` reports an hourly sweep that ended no run.
 `HephaestusPrivacyJobFailing` reports a job that failed or left work at least twice in 26 hours.
@@ -664,24 +669,86 @@ One instance-wide lock orders every removal of team message and team guidance te
 
 `taker` is `workspace_purge`, `practice_delete`, `team_guidance_erasure`, `team_message_erasure`, `team_question_withdrawal`, `team_message_writer` or `team_guidance_writer`. A `team_message_writer` or `team_guidance_writer` shares the lock with other writers. The buckets are at 1 s, 10 s and 60 s. A wait in a database trigger is not in this metric: the database logs each wait above one second as `team redaction lock waited`.
 
-## Provider removal repair metrics
-
-Removal records and credential expiry are independent.
-[Provider removals](/admin/instance-admin#provider-removals) gives the repair procedure.
+## Connection metrics
 
 | Prometheus name | Type | Labels | Meaning |
 | --- | --- | --- | --- |
-| `integration_provider_repair_attempts_total` | Counter | `kind`, `outcome` | Ownership checks and removal attempts by their recorded outcome |
-| `integration_provider_repair_open` | Gauge | `kind`, `state` | Unresolved provider identities. Aggregate reads are cached for at most ten seconds |
+| `integration_connection_problems` | Gauge | `kind`, `problem` | Active connections of active workspaces that wait for an admin |
+| `integration_gauge_read_timestamp_seconds` | Gauge | `gauge` | Unix time when this server last read the stored rows behind the gauge. The start of the server before the first good read |
+
+`kind` is `github`, `gitlab`, `slack`, `outline` or `figma`.
+`problem` is `credential_unreadable`, `credential_refused`, `credential_shared`, `credential_expiring`, `provider_suspended`, `webhook_unavailable`, `webhook_at_other_address`, `webhook_connection_error` or `webhook_http_error`.
+A connection with more than one problem counts once for each.
+The labels name no workspace.
+
+Each server reports the same count, so take the maximum, not the sum.
+Before the first good read, the value is `NaN`.
+
+`gauge` is `integration_connection_problems`, `integration_inbox_backlog` or `integration_provider_resource_cleanup_open`.
+`integration_inbox_backlog` also covers the other gauges of the inbox, because one query feeds them.
+Each server reads the rows every 30 seconds.
+If a read fails, the gauge keeps its last values and the server logs `integration.gauge.read_failed`.
+`HephaestusConnectionGaugesUnsampled` fires when a server has not read a gauge for 15 minutes.
+
+The server records a refused credential from the answers to its own calls:
+
+| `kind` | An answer that counts as a refusal |
+| --- | --- |
+| `github`, `gitlab` | Status `401` for a stored token. The tokens of a GitHub App renew automatically and do not count |
+| `slack` | The error `invalid_auth`, `token_expired`, `token_revoked` or `account_inactive`. After a notice that the app was removed, also each other error of the token check that does not pass by itself |
+| `outline` | Status `401`, or status `403` with the error `user_suspended` |
+
+The Slack errors `token_revoked` and `account_inactive` mean that the token has ended.
+Hephaestus then asks Slack once more.
+If Slack gives one of these two answers again, Hephaestus disconnects Slack.
+If Slack accepts the token, the connection stops counting as refused.
+A disconnected connection does not count.
+Hephaestus asks about each refused Slack token again every 10 minutes, so a check that fails repeats.
+
+After a restore, Hephaestus does not disconnect a connection from before the restore, because the restored token can be an old one.
+The connection continues to count as refused, also after the restore [hold on sends](./reconcile-after-restore) ends.
+If an admin holds sends again later, the same applies to each connection from before that hold.
+To start the check again for later refusals, disconnect Slack and connect it again.
+
+The count goes down when an admin replaces the credential.
+For GitLab, Slack and Outline, it also goes down when the provider accepts the old credential again.
+
+`HephaestusConnectionCredentialRefused` reads `credential_refused`, and `HephaestusConnectionCredentialShared` reads `credential_shared`.
+The [alert response](./production-operations-runbook#alert-response) states the action.
+
+## Provider resource cleanup metrics
+
+Removal records and credential expiry are independent.
+[Provider resource cleanup](/admin/instance-admin#provider-resource-cleanup) gives the procedure.
+
+| Prometheus name | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `integration_provider_resource_cleanup_attempts_total` | Counter | `kind`, `outcome` | Ownership checks and removal attempts by their recorded outcome |
+| `integration_provider_resource_cleanup_open` | Gauge | `kind`, `state` | Unresolved provider identities. Each server reads them every 30 seconds |
 
 `kind` is `github`, `gitlab`, `slack`, or `outline`.
 `state` is `registering`, `pending`, `checking`, `dispatching`, `awaiting_confirmation`, `needs_authorization`, or `confirmation_required`.
-`outcome` is `verified_absent`, `different_owner`, `awaiting_confirmation`, `needs_authorization`, `terminal_success`, `admin_confirmation`, `cancelled`, or `discovery_unconfirmed`.
+`outcome` is `verified_absent`, `different_owner`, `awaiting_confirmation`, `limited`, `address_refused`, `needs_authorization`, `terminal_success`, `admin_confirmation`, `cancelled`, `discovery_unconfirmed`, or `internal_error`.
+`needs_authorization` also counts a search for the webhooks of a registration that had no usable credential.
+
+`address_refused` means that Hephaestus refused the address of the provider, so it did not send the removal.
+If the host is on your private network, list it in `config.scmPrivateHosts`.
+If the host is on the list, find the address that its name resolves to. [Private networks](./private-network#rules-for-the-private-host-lists) names the addresses that stay refused.
+If Hephaestus can no longer reach the host, remove the webhook at the provider and confirm the removal.
+
+`internal_error` is a fault of Hephaestus, not an answer of the provider. Hephaestus tries the removal again.
+
 An earlier uncertain attempt keeps its block even when a later read shows absence.
 Only a terminal receipt for that exact attempt or explicit admin confirmation can end that uncertainty.
 Metrics contain no workspace, person, token, callback URL or provider resource label.
 
-`HephaestusProviderRemovalNeedsConfirmation` identifies sustained authorization or confirmation needs.
+| Prometheus name | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `instance_provider_changes_stopped` | Gauge | none | 1 while this server changes no webhook and no stored access token at a provider, otherwise 0. The value is `NaN` when the server cannot read the setting. [Move to a new public address](./new-public-address) gives the reasons |
+
+`HephaestusProviderChangesStopped` identifies a stop of more than one hour on at least one server.
+`HephaestusProviderResourceCleanupNeedsConfirmation` identifies sustained authorization or confirmation needs.
+`HephaestusProviderResourceCleanupFailing` identifies repeated faults of Hephaestus.
 The [alert response](./production-operations-runbook.mdx#alert-response) states the action.
 
 ## Backup metrics

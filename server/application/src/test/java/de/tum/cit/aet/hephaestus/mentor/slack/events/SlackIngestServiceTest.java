@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -18,8 +19,9 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
@@ -32,6 +34,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal.Fact;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -51,7 +54,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 class SlackIngestServiceTest extends BaseUnitTest {
 
     @Mock
-    private SlackBindings workspaceResolver;
+    private WorkspaceLocks workspaceLocks;
+
+    @Mock
+    private SlackStoredConnections workspaceResolver;
 
     @Mock
     private SlackMonitoredChannelRepository monitoredChannelRepository;
@@ -88,6 +94,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
     private SlackIngestService serviceWithFlag(boolean conversationIngestEnabled) {
         return new SlackIngestService(
                 workspaceResolver,
+                workspaceLocks,
                 monitoredChannelRepository,
                 consentGate,
                 participantConsentGate,
@@ -95,7 +102,8 @@ class SlackIngestServiceTest extends BaseUnitTest {
                 threadRepository,
                 identityResolver,
                 new SlackChannelErasure(
-                        mock(ProviderEventStore.class),
+                        new SlackChannelLocks(workspaceLocks, monitoredChannelRepository),
+                        mock(StoredEvents.class),
                         threadRepository,
                         monitoredChannelRepository,
                         mock(SlackChannelConsentEventRepository.class),
@@ -112,6 +120,10 @@ class SlackIngestServiceTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
+        lenient().when(workspaceLocks.holdActive(anyLong())).thenReturn(true);
+        lenient()
+                .when(monitoredChannelRepository.holdForWrite(anyLong(), any()))
+                .thenReturn(Optional.of(1L));
         // Every case drives the flag EXPLICITLY (never the @Value default): existing behavior is exercised with the
         // capability enabled here, and the disabled kill-switch is covered explicitly by flagOff_* below.
         service = serviceWithFlag(true);
@@ -125,7 +137,8 @@ class SlackIngestServiceTest extends BaseUnitTest {
         // before the consent gate could apply).
         SlackIngestService disabled = serviceWithFlag(false);
 
-        disabled.ingestChannelMessage("T1", "C1", "100.1", "99.0", "U1", "hi");
+        disabled.ingestChannelMessage(
+                "T1", "C1", new SlackIngestService.ChannelMessage("100.1", "99.0", "U1", "hi"), EventAttempt.none());
 
         verifyNoInteractions(
                 workspaceResolver,
@@ -148,8 +161,8 @@ class SlackIngestServiceTest extends BaseUnitTest {
             when(messageRepository.applyEdit(eq(7L), eq("C1"), eq("100.1"), eq("New words"), any()))
                     .thenReturn(1, 0);
 
-            service.refreshEdit(7L, "C1", "100.1", "New words", "200.1");
-            service.refreshEdit(7L, "C1", "100.1", "New words", "200.1");
+            service.refreshEdit(7L, "C1", "100.1", "New words", "200.1", EventAttempt.none());
+            service.refreshEdit(7L, "C1", "100.1", "New words", "200.1", EventAttempt.none());
 
             var changes = appender.list.stream()
                     .filter(event -> event.getKeyValuePairs() != null
@@ -187,12 +200,17 @@ class SlackIngestServiceTest extends BaseUnitTest {
                 .thenReturn(Optional.of(8L));
         when(consentGate.ingestAllowed(anyLong(), eq("T1"), eq("C1"))).thenReturn(true);
         when(monitoredChannelRepository.readIngestAfter(anyLong(), eq("C1"))).thenReturn(Optional.of(INGEST_AFTER));
-        when(participantConsentGate.ingestionAllowed(anyLong(), eq("U1"))).thenReturn(true);
+        when(participantConsentGate.ingestionAllowed(anyLong(), eq("T1"), eq("U1")))
+                .thenReturn(true);
         when(identityResolver.displayName(7L, "T1", "U1")).thenReturn(Optional.of("Ada"));
 
-        assertThatThrownBy(() -> service.ingestChannelMessage("T1", "C1", "100.1", null, "U1", "hi"))
+        assertThatThrownBy(() -> service.ingestChannelMessage(
+                        "T1",
+                        "C1",
+                        new SlackIngestService.ChannelMessage("100.1", null, "U1", "hi"),
+                        EventAttempt.none()))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("changed workspace");
+                .hasMessageContaining("Another Hephaestus workspace owns the Slack workspace");
 
         verify(messageRepository, never()).insertIfAbsent(anyLong(), any(), any(), any(), any(), any(), any(), any());
     }
@@ -201,7 +219,8 @@ class SlackIngestServiceTest extends BaseUnitTest {
     void unknownTeam_persistsNothing() {
         when(workspaceResolver.resolveWorkspaceId("T1")).thenReturn(Optional.empty());
 
-        service.ingestChannelMessage("T1", "C1", "100.1", null, "U1", "hi");
+        service.ingestChannelMessage(
+                "T1", "C1", new SlackIngestService.ChannelMessage("100.1", null, "U1", "hi"), EventAttempt.none());
 
         verify(messageRepository, never()).insertIfAbsent(anyLong(), any(), any(), any(), any(), any(), any(), any());
     }
@@ -211,7 +230,8 @@ class SlackIngestServiceTest extends BaseUnitTest {
         when(workspaceResolver.resolveWorkspaceId("T1")).thenReturn(Optional.of(7L));
         when(consentGate.ingestAllowed(7L, "T1", "C1")).thenReturn(false);
 
-        service.ingestChannelMessage("T1", "C1", "100.1", null, "U1", "hi");
+        service.ingestChannelMessage(
+                "T1", "C1", new SlackIngestService.ChannelMessage("100.1", null, "U1", "hi"), EventAttempt.none());
 
         // The message and thread are NOT persisted until consent is ACTIVE.
         verify(messageRepository, never()).insertIfAbsent(anyLong(), any(), any(), any(), any(), any(), any(), any());
@@ -226,7 +246,11 @@ class SlackIngestServiceTest extends BaseUnitTest {
         when(consentGate.ingestAllowed(7L, "T1", "C1")).thenReturn(true);
         when(monitoredChannelRepository.readIngestAfter(7L, "C1")).thenReturn(Optional.of(Instant.ofEpochSecond(200)));
 
-        service.ingestChannelMessage("T1", "C1", "150.000000", null, "U1", "written while monitoring was off");
+        service.ingestChannelMessage(
+                "T1",
+                "C1",
+                new SlackIngestService.ChannelMessage("150.000000", null, "U1", "written while monitoring was off"),
+                EventAttempt.none());
 
         verifyNoInteractions(participantConsentGate);
         verify(messageRepository, never()).insertIfAbsent(anyLong(), any(), any(), any(), any(), any(), any(), any());
@@ -241,15 +265,19 @@ class SlackIngestServiceTest extends BaseUnitTest {
         when(workspaceResolver.resolveWorkspaceId("T1")).thenReturn(Optional.of(7L));
         when(consentGate.ingestAllowed(7L, "T1", "C1")).thenReturn(true);
         when(monitoredChannelRepository.readIngestAfter(7L, "C1")).thenReturn(Optional.of(INGEST_AFTER));
-        when(participantConsentGate.ingestionAllowed(7L, "U1")).thenReturn(true);
+        when(participantConsentGate.ingestionAllowed(7L, "T1", "U1")).thenReturn(true);
         when(identityResolver.displayName(7L, "T1", "U1")).thenReturn(Optional.of("A person"));
-        when(participantConsentGate.admitIngestionWrite(eq(7L), eq("U1"), anyString()))
+        when(participantConsentGate.admitIngestionWrite(eq(7L), eq("T1"), eq("U1"), anyString()))
                 .thenReturn(true);
         when(identityResolver.humanAccountId(7L, "T1", "U1", "A person")).thenReturn(Optional.of(42L));
         when(messageRepository.insertIfAbsent(7L, "T1", "C1", "300.000000", "100.000000", "U1", 42L, "late reply"))
                 .thenReturn(1);
 
-        service.ingestChannelMessage("T1", "C1", "300.000000", "100.000000", "U1", "late reply");
+        service.ingestChannelMessage(
+                "T1",
+                "C1",
+                new SlackIngestService.ChannelMessage("300.000000", "100.000000", "U1", "late reply"),
+                EventAttempt.none());
 
         verify(messageRepository).insertIfAbsent(7L, "T1", "C1", "300.000000", "100.000000", "U1", 42L, "late reply");
         verify(threadRepository).upsertOnMessage(7L, "C1", "100.000000", "300.000000", 42L);
@@ -262,9 +290,10 @@ class SlackIngestServiceTest extends BaseUnitTest {
         when(workspaceResolver.resolveWorkspaceId("T1")).thenReturn(Optional.of(7L));
         when(consentGate.ingestAllowed(7L, "T1", "C1")).thenReturn(true);
         when(monitoredChannelRepository.readIngestAfter(7L, "C1")).thenReturn(Optional.of(INGEST_AFTER));
-        when(participantConsentGate.ingestionAllowed(7L, "U1")).thenReturn(false);
+        when(participantConsentGate.ingestionAllowed(7L, "T1", "U1")).thenReturn(false);
 
-        service.ingestChannelMessage("T1", "C1", "100.1", "99.0", "U1", "hi");
+        service.ingestChannelMessage(
+                "T1", "C1", new SlackIngestService.ChannelMessage("100.1", "99.0", "U1", "hi"), EventAttempt.none());
 
         // The store does not happen; the identity resolver is never even consulted.
         verify(messageRepository, never()).insertIfAbsent(anyLong(), any(), any(), any(), any(), any(), any(), any());
@@ -281,7 +310,8 @@ class SlackIngestServiceTest extends BaseUnitTest {
         // The floor is AFTER the message ts (100.1) → the message predates the monitoring period and must not enter.
         when(monitoredChannelRepository.readIngestAfter(7L, "C1")).thenReturn(Optional.of(Instant.ofEpochSecond(200)));
 
-        service.ingestChannelMessage("T1", "C1", "100.1", null, "U1", "old");
+        service.ingestChannelMessage(
+                "T1", "C1", new SlackIngestService.ChannelMessage("100.1", null, "U1", "old"), EventAttempt.none());
 
         verifyNoInteractions(participantConsentGate);
         verify(messageRepository, never()).insertIfAbsent(anyLong(), any(), any(), any(), any(), any(), any(), any());
@@ -296,7 +326,11 @@ class SlackIngestServiceTest extends BaseUnitTest {
         // Floor stamped at epoch-second 100; the message ts "100.0" parses to the same fractional epoch.
         when(monitoredChannelRepository.readIngestAfter(7L, "C1")).thenReturn(Optional.of(Instant.ofEpochSecond(100)));
 
-        service.ingestChannelMessage("T1", "C1", "100.0", null, "U1", "at the announcement instant");
+        service.ingestChannelMessage(
+                "T1",
+                "C1",
+                new SlackIngestService.ChannelMessage("100.0", null, "U1", "at the announcement instant"),
+                EventAttempt.none());
 
         verifyNoInteractions(participantConsentGate);
         verify(messageRepository, never()).insertIfAbsent(anyLong(), any(), any(), any(), any(), any(), any(), any());
@@ -310,7 +344,8 @@ class SlackIngestServiceTest extends BaseUnitTest {
         when(consentGate.ingestAllowed(7L, "T1", "C1")).thenReturn(true);
         when(monitoredChannelRepository.readIngestAfter(7L, "C1")).thenReturn(Optional.empty());
 
-        service.ingestChannelMessage("T1", "C1", "100.1", null, "U1", "hi");
+        service.ingestChannelMessage(
+                "T1", "C1", new SlackIngestService.ChannelMessage("100.1", null, "U1", "hi"), EventAttempt.none());
 
         verifyNoInteractions(participantConsentGate);
         verify(messageRepository, never()).insertIfAbsent(anyLong(), any(), any(), any(), any(), any(), any(), any());
@@ -321,15 +356,16 @@ class SlackIngestServiceTest extends BaseUnitTest {
         when(workspaceResolver.resolveWorkspaceId("T1")).thenReturn(Optional.of(7L));
         when(consentGate.ingestAllowed(7L, "T1", "C1")).thenReturn(true);
         when(monitoredChannelRepository.readIngestAfter(7L, "C1")).thenReturn(Optional.of(INGEST_AFTER));
-        when(participantConsentGate.ingestionAllowed(7L, "U1")).thenReturn(true);
+        when(participantConsentGate.ingestionAllowed(7L, "T1", "U1")).thenReturn(true);
         when(identityResolver.displayName(7L, "T1", "U1")).thenReturn(Optional.of("A person"));
-        when(participantConsentGate.admitIngestionWrite(eq(7L), eq("U1"), anyString()))
+        when(participantConsentGate.admitIngestionWrite(eq(7L), eq("T1"), eq("U1"), anyString()))
                 .thenReturn(true);
         when(identityResolver.humanAccountId(7L, "T1", "U1", "A person")).thenReturn(Optional.of(42L));
         when(messageRepository.insertIfAbsent(7L, "T1", "C1", "100.1", "99.0", "U1", 42L, "hi"))
                 .thenReturn(1);
 
-        service.ingestChannelMessage("T1", "C1", "100.1", "99.0", "U1", "hi");
+        service.ingestChannelMessage(
+                "T1", "C1", new SlackIngestService.ChannelMessage("100.1", "99.0", "U1", "hi"), EventAttempt.none());
 
         verify(messageRepository).insertIfAbsent(7L, "T1", "C1", "100.1", "99.0", "U1", 42L, "hi");
         // thread_ts is the reply's parent (99.0); the new message's own ts (100.1) advances the window.
@@ -341,16 +377,17 @@ class SlackIngestServiceTest extends BaseUnitTest {
         when(workspaceResolver.resolveWorkspaceId("T1")).thenReturn(Optional.of(7L));
         when(consentGate.ingestAllowed(7L, "T1", "C1")).thenReturn(true);
         when(monitoredChannelRepository.readIngestAfter(7L, "C1")).thenReturn(Optional.of(INGEST_AFTER));
-        when(participantConsentGate.ingestionAllowed(7L, "U1")).thenReturn(true);
+        when(participantConsentGate.ingestionAllowed(7L, "T1", "U1")).thenReturn(true);
         when(identityResolver.displayName(7L, "T1", "U1")).thenReturn(Optional.of("A person"));
-        when(participantConsentGate.admitIngestionWrite(eq(7L), eq("U1"), anyString()))
+        when(participantConsentGate.admitIngestionWrite(eq(7L), eq("T1"), eq("U1"), anyString()))
                 .thenReturn(true);
         when(identityResolver.humanAccountId(7L, "T1", "U1", "A person")).thenReturn(Optional.of(42L));
         when(messageRepository.insertIfAbsent(
                         eq(7L), eq("T1"), eq("C1"), eq("100.1"), isNull(), eq("U1"), eq(42L), eq("hi")))
                 .thenReturn(1);
 
-        service.ingestChannelMessage("T1", "C1", "100.1", null, "U1", "hi");
+        service.ingestChannelMessage(
+                "T1", "C1", new SlackIngestService.ChannelMessage("100.1", null, "U1", "hi"), EventAttempt.none());
 
         // A root message uses its own timestamp and retains its roster account.
         verify(threadRepository).upsertOnMessage(7L, "C1", "100.1", "100.1", 42L);
@@ -363,9 +400,9 @@ class SlackIngestServiceTest extends BaseUnitTest {
         when(messageRepository.findIdOf(7L, "C1", "100.1")).thenReturn(Optional.of(42L));
         when(messageRepository.findIdOf(7L, "C1", "100.2")).thenReturn(Optional.empty());
 
-        service.tombstoneMessage("T1", "C1", "100.1");
+        service.tombstoneMessage("T1", "C1", "100.1", EventAttempt.none());
         // A message that was never stored has no words to erase again.
-        service.tombstoneMessage("T1", "C1", "100.2");
+        service.tombstoneMessage("T1", "C1", "100.2", EventAttempt.none());
 
         assertThat(journal.facts())
                 .containsExactly(new Fact(
@@ -384,7 +421,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
         Logger logger = (Logger) LoggerFactory.getLogger(SlackChannelErasure.class);
         logger.addAppender(appender);
         try {
-            service.eraseChannel(7L, "C1", erasedAt);
+            service.eraseChannel(7L, "C1", erasedAt, EventAttempt.none());
         } finally {
             logger.detachAppender(appender);
         }
@@ -431,15 +468,16 @@ class SlackIngestServiceTest extends BaseUnitTest {
         when(workspaceResolver.resolveWorkspaceId("T1")).thenReturn(Optional.of(7L));
         when(consentGate.ingestAllowed(7L, "T1", "C1")).thenReturn(true);
         when(monitoredChannelRepository.readIngestAfter(7L, "C1")).thenReturn(Optional.of(INGEST_AFTER));
-        when(participantConsentGate.ingestionAllowed(7L, "U1")).thenReturn(true);
+        when(participantConsentGate.ingestionAllowed(7L, "T1", "U1")).thenReturn(true);
         when(identityResolver.displayName(7L, "T1", "U1")).thenReturn(Optional.of("A person"));
-        when(participantConsentGate.admitIngestionWrite(eq(7L), eq("U1"), anyString()))
+        when(participantConsentGate.admitIngestionWrite(eq(7L), eq("T1"), eq("U1"), anyString()))
                 .thenReturn(true);
         when(identityResolver.humanAccountId(7L, "T1", "U1", "A person")).thenReturn(Optional.of(42L));
         when(messageRepository.insertIfAbsent(7L, "T1", "C1", "100.1", null, "U1", 42L, "hi"))
                 .thenReturn(0);
 
-        service.ingestChannelMessage("T1", "C1", "100.1", null, "U1", "hi");
+        service.ingestChannelMessage(
+                "T1", "C1", new SlackIngestService.ChannelMessage("100.1", null, "U1", "hi"), EventAttempt.none());
 
         // Idempotent retry: the message already existed (0 inserted) → no double thread bookkeeping.
         verify(threadRepository, never()).upsertOnMessage(anyLong(), any(), any(), any(), any());

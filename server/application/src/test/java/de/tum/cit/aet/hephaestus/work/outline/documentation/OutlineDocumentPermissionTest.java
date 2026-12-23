@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.outline.documentation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -14,8 +16,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
-import de.tum.cit.aet.hephaestus.connections.connection.OutlineSource;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSource;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
@@ -39,7 +41,7 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
     private static final String SERVER_URL = "https://WIKI.example.com:443/";
     private static final String TEAM = "team-a";
     private final OutlineDocumentRepository documents = mock(OutlineDocumentRepository.class);
-    private final ConnectionSources connections = mock(ConnectionSources.class);
+    private final OutlineSources connections = mock(OutlineSources.class);
     private final GitProviderRegistry providers = mock(GitProviderRegistry.class);
     private final PersonIdentityResolver identities = mock(PersonIdentityResolver.class);
     private final AccountDirectory accounts = mock(AccountDirectory.class);
@@ -54,7 +56,7 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
             new OutlineOriginPolicy(Set.of("https://wiki.example.com")));
 
     private OutlineSource connection(String origin) {
-        return new OutlineSource(CONNECTION_ID, WORKSPACE_ID, true, origin, origin, TEAM, false);
+        return new OutlineSource(CONNECTION_ID, WORKSPACE_ID, true, origin, origin, TEAM);
     }
 
     private void readableHeader(OutlineSource connection) {
@@ -67,7 +69,7 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
                         "editor",
                         List.of("collaborator", "creator"),
                         null)));
-        when(connections.findOutline(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(connection));
+        when(connections.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(connection));
         when(providers.findProviderId("OUTLINE", SERVER_URL)).thenReturn(Optional.of(PROVIDER_ID));
     }
 
@@ -82,8 +84,8 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
                         new PersonIdentity(PROVIDER_ID, "collaborator", TEAM));
         for (String subject : List.of("creator", "editor", "collaborator"))
             verify(identities).accountFor(new PersonIdentity(PROVIDER_ID, subject, TEAM));
-        verify(documents, never()).findByWorkspaceIdAndIdForProjection(WORKSPACE_ID, DOCUMENT_ID);
-        verify(connections, never()).findActiveOutline(WORKSPACE_ID);
+        verify(documents, never()).findByWorkspaceIdAndIdForProjection(anyLong(), any(), anyLong());
+        verify(connections, never()).findActive(WORKSPACE_ID);
         verify(providers, never()).resolveProviderId("OUTLINE", SERVER_URL);
         verifyNoInteractions(accounts);
     }
@@ -98,6 +100,24 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
                         51L, Account.Status.ACTIVE, "Person", AiChoice.NO_AI, null, true)));
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isFalse();
+    }
+
+    /** The choice counts at each address of the team. The other account's status does not: a blocked account is no choice. */
+    @Test
+    void refusesAiForAContributorWhoChoseNoAiAtAnotherAddressOfTheTeam() {
+        readableHeader(connection(SERVER_URL));
+        var editor = new PersonIdentity(PROVIDER_ID, "editor", TEAM);
+        when(identities.accountsAtOtherAddresses(editor)).thenReturn(List.of(52L));
+        when(accounts.find(52L))
+                .thenReturn(Optional.of(
+                        new AccountDirectory.AccountView(52L, Account.Status.BLOCKED, "Person", null, null, true)))
+                .thenReturn(Optional.of(new AccountDirectory.AccountView(
+                        52L, Account.Status.ACTIVE, "Person", AiChoice.NO_AI, null, true)));
+
+        assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isTrue();
+        assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isFalse();
+        assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID, SourceReadAudience.HUMAN_RECORDED_STANDING))
+                .isTrue();
     }
 
     @Test
@@ -138,10 +158,10 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
                 .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT, "Ambiguous ownership"));
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID, human)).isFalse();
 
-        var retired = new OutlineSource(CONNECTION_ID, WORKSPACE_ID, false, SERVER_URL, SERVER_URL, TEAM, false);
-        when(connections.findOutline(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(retired));
+        var retired = new OutlineSource(CONNECTION_ID, WORKSPACE_ID, false, SERVER_URL, SERVER_URL, TEAM);
+        when(connections.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(retired));
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID, human)).isFalse();
-        when(connections.findOutline(WORKSPACE_ID, CONNECTION_ID))
+        when(connections.find(WORKSPACE_ID, CONNECTION_ID))
                 .thenReturn(Optional.of(connection("https://unapproved.example.com")));
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID, human)).isFalse();
         when(documents.findAccess(WORKSPACE_ID, DOCUMENT_ID))
@@ -195,7 +215,7 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
 
     @Test
     void preservesIdentityAttributionWhenTheDocumentConnectionIsRetired() {
-        var connection = new OutlineSource(CONNECTION_ID, WORKSPACE_ID, false, SERVER_URL, SERVER_URL, TEAM, false);
+        var connection = new OutlineSource(CONNECTION_ID, WORKSPACE_ID, false, SERVER_URL, SERVER_URL, TEAM);
         readableHeader(connection);
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isFalse();
         assertThat(permission.identities(WORKSPACE_ID, DOCUMENT_ID)).hasSize(3);
@@ -207,11 +227,11 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
         when(documents.findAccess(WORKSPACE_ID, DOCUMENT_ID))
                 .thenReturn(Optional.of(
                         new OutlineDocumentAccess(WORKSPACE_ID, DOCUMENT_ID, CONNECTION_ID, null, null, null, null)));
-        when(connections.findOutline(WORKSPACE_ID, CONNECTION_ID))
+        when(connections.find(WORKSPACE_ID, CONNECTION_ID))
                 .thenReturn(Optional.of(connection("https://unapproved.example.com")));
         when(providers.findProviderId("OUTLINE", "https://unapproved.example.com"))
                 .thenReturn(Optional.of(PROVIDER_ID));
-        when(connections.findActiveOutline(WORKSPACE_ID))
+        when(connections.findActive(WORKSPACE_ID))
                 .thenReturn(List.of(connection(SERVER_URL), connection("https://unapproved.example.com")));
         assertThat(permission.workspaceReadable(WORKSPACE_ID)).isTrue();
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isFalse();
@@ -229,7 +249,7 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
         when(documents.findAccess(WORKSPACE_ID, DOCUMENT_ID))
                 .thenReturn(Optional.of(new OutlineDocumentAccess(
                         WORKSPACE_ID, DOCUMENT_ID, CONNECTION_ID, "creator", null, null, null)));
-        when(connections.findOutline(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(connection(SERVER_URL)));
+        when(connections.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(connection(SERVER_URL)));
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isFalse();
         verifyNoInteractions(identities, accounts);
     }
@@ -247,6 +267,6 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
                         List.of("collaborator"),
                         Instant.EPOCH)));
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isTrue();
-        verify(documents, never()).findByWorkspaceIdAndIdForProjection(WORKSPACE_ID, DOCUMENT_ID);
+        verify(documents, never()).findByWorkspaceIdAndIdForProjection(anyLong(), any(), anyLong());
     }
 }

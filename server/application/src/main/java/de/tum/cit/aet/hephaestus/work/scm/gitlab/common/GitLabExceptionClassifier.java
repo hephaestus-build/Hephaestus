@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.common;
 
-import de.tum.cit.aet.hephaestus.connections.api.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.metrics.GitLabMetrics;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -11,7 +11,9 @@ import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.EnumMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.TimeoutException;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -40,7 +42,10 @@ public class GitLabExceptionClassifier {
         RETRYABLE,
         RATE_LIMITED,
         NOT_FOUND,
+        /** GitLab refuses the credential itself. Says nothing about a project. */
         AUTH_ERROR,
+        /** GitLab accepts the credential and refuses this one read. Says nothing about the credential. */
+        FORBIDDEN,
         CLIENT_ERROR,
         UNKNOWN,
     }
@@ -68,32 +73,19 @@ public class GitLabExceptionClassifier {
         }
     }
 
-    private final Counter retryableCounter;
-    private final Counter rateLimitedCounter;
-    private final Counter notFoundCounter;
-    private final Counter authErrorCounter;
-    private final Counter clientErrorCounter;
-    private final Counter unknownCounter;
+    private final Map<Category, Counter> counters = new EnumMap<>(Category.class);
 
     public GitLabExceptionClassifier(MeterRegistry meterRegistry) {
-        this.retryableCounter = Counter.builder(GitLabMetrics.GITLAB_SYNC_ERRORS_TOTAL)
-                .tag("category", "retryable")
-                .register(meterRegistry);
-        this.rateLimitedCounter = Counter.builder(GitLabMetrics.GITLAB_SYNC_ERRORS_TOTAL)
-                .tag("category", "rate_limited")
-                .register(meterRegistry);
-        this.notFoundCounter = Counter.builder(GitLabMetrics.GITLAB_SYNC_ERRORS_TOTAL)
-                .tag("category", "not_found")
-                .register(meterRegistry);
-        this.authErrorCounter = Counter.builder(GitLabMetrics.GITLAB_SYNC_ERRORS_TOTAL)
-                .tag("category", "auth_error")
-                .register(meterRegistry);
-        this.clientErrorCounter = Counter.builder(GitLabMetrics.GITLAB_SYNC_ERRORS_TOTAL)
-                .tag("category", "client_error")
-                .register(meterRegistry);
-        this.unknownCounter = Counter.builder(GitLabMetrics.GITLAB_SYNC_ERRORS_TOTAL)
-                .tag("category", "unknown")
-                .register(meterRegistry);
+        for (Category category : Category.values()) {
+            // The client counts each limit when GitLab sends it.
+            if (category == Category.RATE_LIMITED) continue;
+            counters.put(
+                    category,
+                    meterRegistry.counter(
+                            GitLabMetrics.GITLAB_SYNC_ERRORS_TOTAL,
+                            "category",
+                            category.name().toLowerCase(Locale.ROOT)));
+        }
     }
 
     public Category classify(Throwable e) {
@@ -102,7 +94,7 @@ public class GitLabExceptionClassifier {
 
     public ClassificationResult classifyWithDetails(Throwable e) {
         ClassificationResult result = doClassify(e);
-        incrementCounter(result.category());
+        count(result.category());
 
         if (log.isDebugEnabled()) {
             log.debug(
@@ -125,7 +117,7 @@ public class GitLabExceptionClassifier {
         if (response == null || response.getErrors().isEmpty()) return null;
         var signal = ProviderReply.graphQlSignal(response, null, error -> false);
         var result = classifyReply(signal);
-        incrementCounter(result.category());
+        count(result.category());
         return result;
     }
 
@@ -136,6 +128,7 @@ public class GitLabExceptionClassifier {
             case ProviderReply.Throttled throttle -> ClassificationResult.rateLimited(throttle.until(), summary);
             case ProviderReply.NotFound ignored -> ClassificationResult.of(Category.NOT_FOUND, summary);
             case ProviderReply.AuthLost ignored -> ClassificationResult.of(Category.AUTH_ERROR, summary);
+            case ProviderReply.Forbidden ignored -> ClassificationResult.of(Category.FORBIDDEN, summary);
             case ProviderReply.Failed failed ->
                 ClassificationResult.of(
                         switch (failed.kind()) {
@@ -266,14 +259,8 @@ public class GitLabExceptionClassifier {
                 || className.contains("GraphQlTransportException"));
     }
 
-    private void incrementCounter(Category category) {
-        switch (category) {
-            case RETRYABLE -> retryableCounter.increment();
-            case RATE_LIMITED -> rateLimitedCounter.increment();
-            case NOT_FOUND -> notFoundCounter.increment();
-            case AUTH_ERROR -> authErrorCounter.increment();
-            case CLIENT_ERROR -> clientErrorCounter.increment();
-            case UNKNOWN -> unknownCounter.increment();
-        }
+    private void count(Category category) {
+        Counter counter = counters.get(category);
+        if (counter != null) counter.increment();
     }
 }

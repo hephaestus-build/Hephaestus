@@ -1,7 +1,5 @@
 import { useId, useState } from "react";
-import type { ConnectionDetail } from "@/api/types.gen";
 
-import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { asDate, formatCalendarDate } from "@/lib/dates";
 
@@ -13,7 +11,7 @@ import { problemDetailOf } from "@/lib/problem-detail";
 
 import { WorkspaceIntegrationCardHeading } from "./WorkspaceIntegrationCardHeading";
 
-/** Takes focus when GitLab is disconnected: this card is where it connects again. */
+/** Takes focus when GitLab is disconnected: the card where it connects again, or what the page shows until the data is erased. */
 export const SCM_TOKEN_HEADING_ID = "scm-token-heading";
 
 interface WorkspaceScmTokenSettingsProps {
@@ -23,7 +21,6 @@ interface WorkspaceScmTokenSettingsProps {
 	error: unknown;
 	tokenExpiresAt?: Date | string | null;
 	tokenExpiryCheckedAt?: Date | null;
-	attentionProblem?: ConnectionDetail["attentionProblem"] | null;
 	isLoadingTokenMetadata?: boolean;
 	tokenMetadataError?: unknown;
 	onSave: (token: string) => Promise<boolean>;
@@ -37,7 +34,6 @@ export function WorkspaceScmTokenSettings({
 	onSave,
 	tokenExpiresAt,
 	tokenExpiryCheckedAt,
-	attentionProblem,
 	isLoadingTokenMetadata = false,
 	tokenMetadataError,
 }: WorkspaceScmTokenSettingsProps) {
@@ -47,6 +43,8 @@ export function WorkspaceScmTokenSettings({
 		buttonLabel = pending ? "Reconnecting…" : `Reconnect ${providerLabel}`;
 	}
 	const isGitLab = providerLabel === "GitLab";
+	// GitLab also takes a group or project access token, so only GitHub’s is always a personal one.
+	const tokenName = isGitLab ? "access token" : "personal access token";
 	const expiresAt = asDate(tokenExpiresAt);
 	// Only GitLab records a checked expiry, so a missing date proves "no expiry" for GitLab alone.
 	let expiryDescription = isGitLab
@@ -76,7 +74,7 @@ export function WorkspaceScmTokenSettings({
 		<Card>
 			<CardHeader>
 				<WorkspaceIntegrationCardHeading id={SCM_TOKEN_HEADING_ID} tabIndex={-1}>
-					Personal access token
+					{isGitLab ? "Access token" : "Personal access token"}
 				</WorkspaceIntegrationCardHeading>
 				<CardDescription>
 					{reconnect
@@ -85,34 +83,12 @@ export function WorkspaceScmTokenSettings({
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-4">
-				{!reconnect && (
-					<div className="flex flex-col gap-3">
-						{isLoadingTokenMetadata ? (
-							<Skeleton className="h-4 w-52" />
-						) : (
-							<p className="text-sm text-muted-foreground">{expiryDescription}</p>
-						)}
-						{attentionProblem === "CREDENTIAL_REVOKED" && (
-							<Alert variant="destructive">
-								<AlertTitle>{providerLabel} no longer accepts this token</AlertTitle>
-								<AlertDescription>
-									Replace the token below to restore sync. Existing repositories and synced work are
-									kept.
-								</AlertDescription>
-							</Alert>
-						)}
-						<AlertRegion>
-							{isGitLab && attentionProblem === "CREDENTIAL_EXPIRING" && (
-								<Alert>
-									<AlertTitle>The GitLab token is about to expire</AlertTitle>
-									<AlertDescription>
-										Hephaestus could not rotate it. Replace it below to keep sync working.
-									</AlertDescription>
-								</Alert>
-							)}
-						</AlertRegion>
-					</div>
-				)}
+				{!reconnect &&
+					(isLoadingTokenMetadata ? (
+						<Skeleton className="h-4 w-52" />
+					) : (
+						<p className="text-sm text-muted-foreground">{expiryDescription}</p>
+					))}
 				<form
 					className="space-y-4"
 					onSubmit={(event) => {
@@ -121,7 +97,7 @@ export function WorkspaceScmTokenSettings({
 					}}
 				>
 					<Field invalid={error != null}>
-						<FieldLabel>New personal access token</FieldLabel>
+						<FieldLabel>New {tokenName}</FieldLabel>
 						<Input
 							id={id}
 							type="password"

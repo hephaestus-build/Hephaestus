@@ -9,8 +9,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OutlinePersonCopyScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.slack.capture.SlackThreadsCaptureSource;
@@ -30,6 +31,7 @@ import de.tum.cit.aet.hephaestus.work.outline.OutlinePersonSourceIdentityContrib
 import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentPermission;
 import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentProjector;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.work.outline.identity.OutlinePersonSubjects;
 import de.tum.cit.aet.hephaestus.work.outline.item.DocumentItemSource;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.Clock;
@@ -51,12 +53,13 @@ class ChatDocsRoleStartupTest extends BaseUnitTest {
         new ApplicationContextRunner()
                 .withUserConfiguration(
                         OutlinePersonSourceIdentityContributor.class,
+                        OutlinePersonSubjects.class,
                         OutlineDocumentPermission.class,
                         DocumentItemSource.class)
                 .withPropertyValues(
                         "hephaestus.runtime.server.enabled=true", "hephaestus.integration.outline.enabled=false")
                 .withBean(OutlineDocumentRepository.class, () -> mock(OutlineDocumentRepository.class))
-                .withBean(ConnectionSources.class, () -> mock(ConnectionSources.class))
+                .withBean(OutlineSources.class, () -> mock(OutlineSources.class))
                 .withBean(EntityManagerFactory.class, () -> mock(EntityManagerFactory.class))
                 .withBean(GitProviderRegistry.class, () -> mock(GitProviderRegistry.class))
                 .withBean(IdentityProviderLookup.class, () -> mock(IdentityProviderLookup.class))
@@ -84,20 +87,22 @@ class ChatDocsRoleStartupTest extends BaseUnitTest {
                         ThreadCaptureSource.class,
                         OutlineDocumentPermission.class,
                         OutlinePersonSourceIdentityContributor.class,
+                        OutlinePersonSubjects.class,
                         SlackThreadsCaptureSource.class,
                         SlackPersonErasureService.class)
                 .withPropertyValues(
                         "hephaestus.runtime.server.enabled=true",
                         "hephaestus.integration.slack.enabled=true",
                         "hephaestus.integration.outline.enabled=true")
-                .withBean(SlackBindings.class, () -> mock(SlackBindings.class))
+                .withBean(ConnectionQueries.class, () -> mock(ConnectionQueries.class))
+                .withBean(SlackStoredConnections.class, () -> mock(SlackStoredConnections.class))
                 .withBean(SlackThreadRepository.class, () -> mock(SlackThreadRepository.class))
                 .withBean(SlackMessageRepository.class, () -> mock(SlackMessageRepository.class))
                 .withBean(SlackThreadProjector.class, () -> mock(SlackThreadProjector.class))
                 .withBean(OutlineDocumentRepository.class, () -> mock(OutlineDocumentRepository.class))
                 .withBean(OutlineDocumentProjector.class, () -> mock(OutlineDocumentProjector.class))
                 .withBean(AgentActions.class, () -> mock(AgentActions.class))
-                .withBean(ConnectionSources.class, () -> mock(ConnectionSources.class))
+                .withBean(OutlineSources.class, () -> mock(OutlineSources.class))
                 .withBean(EntityManagerFactory.class, () -> mock(EntityManagerFactory.class))
                 .withBean(GitProviderRegistry.class, () -> mock(GitProviderRegistry.class))
                 .withBean(IdentityProviderLookup.class, () -> mock(IdentityProviderLookup.class))

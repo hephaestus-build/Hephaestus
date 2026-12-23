@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
-import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryExcludedFromWorkspacesEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.metrics.WorkspaceMetrics;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepository;
@@ -101,7 +100,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
 
     /**
      * A credential its provider refused pauses every sync of the scope until it is replaced or accepted
-     * again: each call would only repeat the refusal. {@code IntegrationAttentionService} logs the change.
+     * again: each call would only repeat the refusal. {@code ConnectionProblemService} logs the change.
      */
     private boolean credentialRefused(long workspaceId) {
         return sourceConnection.credentialRefused(workspaceId);
@@ -121,11 +120,13 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
     }
 
     private boolean hasActiveProvider(Workspace workspace, IntegrationKind kind) {
+        return source(workspace) == kind;
+    }
+
+    /** The tool of the workspace's source, or {@code null} without one. */
+    private @Nullable IntegrationKind source(Workspace workspace) {
         try {
-            return sourceConnection
-                    .activeKind(workspace.getId())
-                    .map(k -> k == kind)
-                    .orElse(false);
+            return sourceConnection.activeKind(workspace.getId()).orElse(null);
         } catch (IllegalStateException e) {
             // Ambiguous provider configuration must exclude only its own tenant from fleet enumeration.
             log.error(
@@ -133,7 +134,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
                             + " workspaceId={}, errorType={}",
                     workspace.getId(),
                     e.getClass().getName());
-            return false;
+            return null;
         }
     }
 
@@ -520,7 +521,7 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
         // persisted again at flush, so it is removed from that set as well.
         repositoryToMonitorRepository.findById(syncTargetId).ifPresent(monitor -> {
             Workspace workspace = monitor.getWorkspace();
-            List<Long> repositoryIds = repositoryToMonitorRepository.findSourceRepositoryIdsOfMonitor(syncTargetId);
+            List<Long> repositoryIds = repositoryToMonitorRepository.findSourceRepositoryIdsForRemoval(syncTargetId);
             if (workspace != null) {
                 workspace.getRepositoriesToMonitor().remove(monitor);
             }
@@ -656,13 +657,6 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
                 rtm.setNameWithOwner(Objects.requireNonNull(resolvedNameWithOwner));
                 dirty = true;
                 nameChanged = true;
-                // The monitor now names a repository that no GitHub workspace may hold. The withdrawal runs after
-                // this commit, in a transaction for each workspace, so it sees the new name.
-                Workspace owner = Objects.requireNonNull(rtm.getWorkspace());
-                if (!hasActiveProvider(owner, IntegrationKind.GITLAB)
-                        && workspaceScopeFilter.isExcluded(resolvedNameWithOwner)) {
-                    eventPublisher.publishEvent(new RepositoryExcludedFromWorkspacesEvent(resolvedNameWithOwner));
-                }
             }
 
             if (dirty) {
@@ -755,39 +749,9 @@ public class WorkspaceSyncTargetProvider implements RepositorySyncScope, Reposit
                 .filter(ws -> syncable(ws, kind));
     }
 
-    @Override
-    @Transactional(readOnly = true)
-    public SyncCounts syncCounts() {
-        List<Workspace> allWorkspaces = workspaceRepository.findAllByKind(WorkspaceKind.TEAM);
-
-        int total = allWorkspaces.size();
-        int skippedByStatus = (int) allWorkspaces.stream()
-                .filter(ws -> ws.getStatus() != WorkspaceStatus.ACTIVE)
-                .count();
-
-        List<Workspace> activeGitHubWorkspaces = allWorkspaces.stream()
-                .filter(ws -> ws.getStatus() == WorkspaceStatus.ACTIVE)
-                .filter(ws -> hasActiveProvider(ws, IntegrationKind.GITHUB))
-                .toList();
-
-        int skippedByFilter = (int) activeGitHubWorkspaces.stream()
-                .filter(ws -> !workspaceScopeFilter.isWorkspaceAllowed(ws))
-                .count();
-
-        int activeAndAllowed = activeGitHubWorkspaces.size() - skippedByFilter;
-
-        return new SyncCounts(
-                total, skippedByStatus, skippedByFilter, activeAndAllowed, workspaceScopeFilter.isActive());
-    }
-
-    /**
-     * A GitLab project can share the excluded GitHub repository's path, and it is a different repository. A GitLab
-     * workspace's monitors sit in its group, which may be a nested group that the organization filter names.
-     */
     private Predicate<RepositoryToMonitor> allowedIn(Workspace workspace) {
-        return hasActiveProvider(workspace, IntegrationKind.GITLAB)
-                ? monitor -> workspaceScopeFilter.isRepositoryAllowed(workspace, monitor.getNameWithOwner())
-                : workspaceScopeFilter::isGitHubRepositoryAllowed;
+        IntegrationKind source = source(workspace);
+        return monitor -> workspaceScopeFilter.mayMonitor(workspace, source, monitor);
     }
 
     @Override

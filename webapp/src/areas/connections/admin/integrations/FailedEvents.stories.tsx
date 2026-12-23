@@ -1,22 +1,22 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { ConsumerDeadLetter } from "@/api/types.gen";
-import { hoursBefore } from "@/stories/story-clock";
+import type { DeadLetter } from "@/api/types.gen";
+import { hoursBefore, minutesAfter } from "@/stories/story-clock";
 
 import { FailedEvents } from "./FailedEvents";
 
-const failed: ConsumerDeadLetter = {
+const failed: DeadLetter = {
 	id: 4821,
-	provider: "github",
+	provider: "GITHUB",
 	errorClass: "tools.jackson.databind.exc.MismatchedInputException",
 	receivedAt: hoursBefore(30),
 	failedAt: hoursBefore(30),
 };
 
-const failedAgain: ConsumerDeadLetter = {
+const failedAgain: DeadLetter = {
 	id: 4907,
-	provider: "slack",
+	provider: "SLACK",
 	errorClass: "java.lang.IllegalStateException",
 	receivedAt: hoursBefore(26),
 	failedAt: hoursBefore(2),
@@ -25,9 +25,9 @@ const failedAgain: ConsumerDeadLetter = {
 };
 
 /** The answer to a replay: the old failure, with the time of the replay after it. */
-const replayed: ConsumerDeadLetter = {
+const replayed: DeadLetter = {
 	id: 4915,
-	provider: "gitlab",
+	provider: "GITLAB",
 	errorClass: "de.tum.cit.aet.hephaestus.connections.inbox.HandlerTimeoutException",
 	receivedAt: hoursBefore(20),
 	failedAt: hoursBefore(19),
@@ -65,6 +65,29 @@ export const Default = meta.story({
 		await expect(waiting.getByText("Replayed", { exact: true })).toBeVisible();
 		await expect(waiting.getByText("HandlerTimeoutException")).toBeVisible();
 		await expect(waiting.queryByRole("button", { name: /Replay event/u })).toBeNull();
+	},
+});
+
+/** A rate limit holds the replay back, so the row says when Hephaestus tries again. */
+export const WaitsForProvider = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			events: [
+				{ ...replayed, earliestRetryAt: minutesAfter(120) },
+				{ ...replayed, id: 4916, earliestRetryAt: hoursBefore(1) },
+			],
+			...paging,
+		},
+	},
+	play: async ({ canvas }) => {
+		const waiting = within(canvas.getByRole("row", { name: /event 4915/u }));
+		await expect(waiting.getByText(/GitLab limits requests/u)).toHaveTextContent(
+			/Hephaestus tries again in about 2 hours/u,
+		);
+		// The limit of the other event is over.
+		const running = within(canvas.getByRole("row", { name: /event 4916/u }));
+		await expect(running.queryByText(/limits requests/u)).toBeNull();
 	},
 });
 
@@ -124,7 +147,7 @@ export const RefreshFailed = meta.story({
 	},
 });
 
-const PROVIDERS = ["github", "gitlab", "slack", "outline", "forgejo"];
+const PROVIDERS = ["GITHUB", "GITLAB", "SLACK", "OUTLINE", "FORGEJO"];
 
 /** One broken parser can fail every event of its kind. The last tool is one that this build does not know. */
 export const ManyEvents = meta.story({
@@ -134,7 +157,7 @@ export const ManyEvents = meta.story({
 			events: Array.from({ length: 50 }, (_, index) => ({
 				...failed,
 				id: 5000 + index,
-				provider: PROVIDERS[index % PROVIDERS.length] ?? "github",
+				provider: PROVIDERS[index % PROVIDERS.length] ?? "GITHUB",
 				receivedAt: hoursBefore(100 - index),
 				failedAt: hoursBefore(100 - index),
 			})),
@@ -146,7 +169,7 @@ export const ManyEvents = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByRole("button", { name: /^Replay event/u })).toHaveLength(50);
-		await expect(canvas.getByRole("row", { name: /forgejo event 5004/u })).toBeVisible();
+		await expect(canvas.getByRole("row", { name: /Another provider event 5004/u })).toBeVisible();
 		await expect(canvas.getByText("We could not load more failed events.")).toBeVisible();
 	},
 });

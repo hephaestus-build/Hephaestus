@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.workspaces.adapter;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryScopeFilter;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
@@ -24,8 +25,8 @@ public class WorkspaceRepositoryScopeFilterAdapter implements RepositoryScopeFil
     }
 
     @Override
-    public boolean isRepositoryAllowed(String nameWithOwner) {
-        return workspaceScopeFilter.isGitHubRepositoryAllowed(nameWithOwner);
+    public boolean isRepositoryAllowed(String nameWithOwner, @Nullable Long nativeId) {
+        return workspaceScopeFilter.isGitHubRepositoryAllowed(nameWithOwner, nativeId);
     }
 
     @Override

@@ -7,12 +7,12 @@ import {
 import { useEffect, useEffectEvent, useState } from "react";
 
 import {
-	listConsumerDeadLettersInfiniteOptions,
-	listInstallationDeadLettersInfiniteOptions,
-	replayConsumerDeadLetterMutation,
-	replayInstallationDeadLetterMutation,
+	listDeadLettersInfiniteOptions,
+	listInstanceDeadLettersInfiniteOptions,
+	replayDeadLetterMutation,
+	replayInstanceDeadLetterMutation,
 } from "@/api/@tanstack/react-query.gen";
-import type { ConsumerDeadLetter, CursorPageDtoConsumerDeadLetter } from "@/api/types.gen";
+import type { DeadLetter, CursorPageDtoDeadLetter } from "@/api/types.gen";
 import type { FailedEventsProps } from "@/areas/connections/admin/integrations/FailedEvents";
 import { filedUnder, pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import {
@@ -35,7 +35,7 @@ import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-ref
 const PAGE_SIZE = 50;
 const REPLAY_MUTATION_KEY = ["replayFailedEvent"];
 /** The list, and the read that decides whether the integrations overview warns. */
-const READS_OF_FAILED_EVENTS: ReadonlySet<string> = new Set(["listConsumerDeadLetters"]);
+const READS_OF_FAILED_EVENTS: ReadonlySet<string> = new Set(["listDeadLetters"]);
 
 /** Nothing tells the client that a replayed event failed again, so the list is read again after a replay. */
 const AFTER_REPLAY_POLL_MS = 15_000;
@@ -43,7 +43,7 @@ const AFTER_REPLAY_POLL_MS = 15_000;
 export function useWorkspaceFailedEvents(workspaceSlug: string): FailedEventsProps {
 	const queryClient = useQueryClient();
 	const workspace = { workspaceSlug };
-	const options = listConsumerDeadLettersInfiniteOptions({
+	const options = listDeadLettersInfiniteOptions({
 		path: workspace,
 		query: { size: PAGE_SIZE },
 	});
@@ -55,7 +55,7 @@ export function useWorkspaceFailedEvents(workspaceSlug: string): FailedEventsPro
 		refetchInterval: ({ state }) => replays.pollIntervalAfter(state.error),
 	});
 	const replay = useMutation({
-		...filedUnder(REPLAY_MUTATION_KEY, replayConsumerDeadLetterMutation()),
+		...filedUnder(REPLAY_MUTATION_KEY, replayDeadLetterMutation()),
 		onSuccess: replays.onSuccess,
 		onError: (error, { path }) => replays.onError(error, path.id),
 		onSettled: async () =>
@@ -71,7 +71,7 @@ export function useWorkspaceFailedEvents(workspaceSlug: string): FailedEventsPro
 export function useInstallationFailedEvents() {
 	const queryClient = useQueryClient();
 	const [challenge, setChallenge] = useState<StepUpChallenge | undefined>(undefined);
-	const options = listInstallationDeadLettersInfiniteOptions({ query: { size: PAGE_SIZE } });
+	const options = listInstanceDeadLettersInfiniteOptions({ query: { size: PAGE_SIZE } });
 	const replays = useReplays();
 	const query = useInfiniteQuery({
 		...options,
@@ -80,7 +80,7 @@ export function useInstallationFailedEvents() {
 		refetchInterval: ({ state }) => replays.pollIntervalAfter(state.error),
 	});
 	const replay = useMutation({
-		...filedUnder(REPLAY_MUTATION_KEY, replayInstallationDeadLetterMutation()),
+		...filedUnder(REPLAY_MUTATION_KEY, replayInstanceDeadLetterMutation()),
 		onSuccess: replays.onSuccess,
 		onError: (error, { path }) => {
 			const stepUp = stepUpChallengeOf(error);
@@ -100,14 +100,14 @@ export function useInstallationFailedEvents() {
 }
 
 function useReplays() {
-	const [replayed, setReplayed] = useState<readonly ConsumerDeadLetter[]>([]);
+	const [replayed, setReplayed] = useState<readonly DeadLetter[]>([]);
 	return {
 		replayed,
 		pollIntervalAfter: (error: unknown) =>
 			replayed.length > 0 && (error === null || problemIsRetryable(error))
 				? AFTER_REPLAY_POLL_MS
 				: false,
-		onSuccess: (event: ConsumerDeadLetter) => {
+		onSuccess: (event: DeadLetter) => {
 			setReplayed((current) => [...current.filter(({ id }) => id !== event.id), event]);
 			toast.success(`Event ${event.id} waits to be handled again`, {
 				description: "If it fails again, this page says so.",
@@ -126,9 +126,9 @@ function useReplays() {
 }
 
 function useFailedEvents(
-	query: InfiniteQueryLike<CursorPageDtoConsumerDeadLetter>,
+	query: InfiniteQueryLike<CursorPageDtoDeadLetter>,
 	queryKey: QueryKey,
-	replayed: readonly ConsumerDeadLetter[],
+	replayed: readonly DeadLetter[],
 ) {
 	useQueryReadRefusal(queryKey, query.isError, query.error);
 	useReadToReplayed(query, replayed);
@@ -154,8 +154,8 @@ function useFailedEvents(
  * event could fail again on a page that nothing reads.
  */
 function useReadToReplayed(
-	query: InfiniteQueryLike<CursorPageDtoConsumerDeadLetter>,
-	replayed: readonly ConsumerDeadLetter[],
+	query: InfiniteQueryLike<CursorPageDtoDeadLetter>,
+	replayed: readonly DeadLetter[],
 ) {
 	const lastRead = loadedPages(query.data).at(-1)?.content.at(-1)?.id ?? 0;
 	const isBehind =
@@ -177,7 +177,7 @@ function useReadToReplayed(
  * The server lists a replayed event only when it fails again, so an event replayed here keeps its row
  * until then. A listed row that failed before the replay is a read that the replay overtook.
  */
-function withReplayed(listed: ConsumerDeadLetter[], replayed: readonly ConsumerDeadLetter[]) {
+function withReplayed(listed: DeadLetter[], replayed: readonly DeadLetter[]) {
 	const events = new Map(listed.map((event) => [event.id, event]));
 	for (const event of replayed) {
 		const again = events.get(event.id);

@@ -62,6 +62,7 @@ The binding ends when the transaction commits or rolls back.
 
 `PersonTableRlsCompletenessTest` checks each owner policy against the migrated schema.
 The changelog check refuses additions to `legacy-owner-policies.txt`.
+If a migration renames a table on that list, change its name there.
 Remove an older table from that list when you add its policy.
 
 For `card_command`, the card read binds the workspace of the person's authorized feedback.
@@ -253,7 +254,15 @@ CompletableFuture.runAsync(
 
 Routes that do not belong to a specific workspace stay in a plain `@RestController`.
 Examples are the `/workspaces` listing and workspace creation.
-Connections owns the creation route in `PatWorkspaceRegistryController`, because a personal access token connects the new workspace:
+
+`WorkspaceCreationService` creates a workspace that a person asks for.
+It asks the tool through the port `FirstSource` before its transaction opens, and connects the tool in that transaction.
+The start of the server creates the default workspace through the same port.
+Connections implements this port once.
+A tool that can start a workspace supplies `FirstSourceRules` and a `TokenCheck`.
+The same `TokenCheck` answers when an admin replaces a token.
+
+The controller has no workspace in its path:
 
 ```java
 @RestController
@@ -261,7 +270,10 @@ Connections owns the creation route in `PatWorkspaceRegistryController`, because
 public class WorkspaceRegistryController {
 
     @GetMapping
-    public List<WorkspaceListItemDTO> list() { ... }
+    public ResponseEntity<List<WorkspaceListItemDTO>> listWorkspaces() { ... }
+
+    @PostMapping
+    public ResponseEntity<WorkspaceDTO> createWorkspace(@Valid @RequestBody CreateWorkspaceRequestDTO request) { ... }
 }
 ```
 

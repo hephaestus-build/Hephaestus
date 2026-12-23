@@ -18,7 +18,7 @@ public interface AccountFeatureRepository extends JpaRepository<AccountFeature, 
           FROM AccountFeature f, Identity il
          WHERE il.account.id = f.id.accountId
            AND il.disabledAt IS NULL
-           AND il.teamKey = ''
+           AND il.providerTeamId = ''
            AND il.account.status = 'ACTIVE'
            AND il.providerId = :gitProviderId
            AND il.providerUserKey = :subject

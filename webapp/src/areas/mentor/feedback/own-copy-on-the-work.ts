@@ -91,6 +91,7 @@ export function toCopyOnTheWork(card: FeedbackCard): CopyOnTheWork & CopyCommand
 				item,
 				postedAt: card.postedAt,
 				copies: card.copies,
+				edit: card.edit,
 				problems: card.problems.map(problemOf),
 			};
 		}

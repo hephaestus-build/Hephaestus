@@ -7,9 +7,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
@@ -23,40 +24,44 @@ import org.junit.jupiter.api.Test;
 
 class OutlineDocumentEventRecorderTest extends BaseUnitTest {
     private final ItemIndexService items = mock(ItemIndexService.class);
-    private final OutlineAccess access = mock(OutlineAccess.class);
+    private final ConnectionLocks locks = mock(ConnectionLocks.class);
     private final Grant grant = new Grant(
-            5L, "team", "https://wiki.example.com", new ConnectionGrant(71L, IntegrationKind.OUTLINE, 2L, 3L));
-    private final OutlineDocumentEventRecorder recorder = new OutlineDocumentEventRecorder(items, access);
+            5L, "team", "https://wiki.example.com", new ConnectionFencingToken(71L, IntegrationKind.OUTLINE, 2L, 3L));
+    private final OutlineDocumentEventRecorder recorder = new OutlineDocumentEventRecorder(items, locks);
     private static final Instant AT = Instant.parse("2026-08-07T09:00:00Z");
 
     @Test
     void shouldSkipRecordingIfTheGrantExpiredAfterTheMirrorWrite() {
-        when(access.hold(grant)).thenReturn(false);
-        assertThat(recorder.record(grant, snapshot("body-hash"), "documents.update", AT, FoundBy.WEBHOOK))
+        when(locks.share(5L, grant.connection())).thenReturn(false);
+        assertThat(recorder.record(
+                        grant, snapshot("body-hash"), "documents.update", AT, FoundBy.WEBHOOK, EventAttempt.none()))
                 .isEmpty();
         verifyNoInteractions(items);
     }
 
     @Test
     void shouldReturnTheDurableEventIdentityWhenTheProviderPublishesADocument() {
-        when(access.hold(grant)).thenReturn(true);
+        when(locks.share(5L, grant.connection())).thenReturn(true);
         UUID id = UUID.randomUUID();
         when(items.upsert(any())).thenReturn(new ItemRef(5L, 72L, DocumentEvents.DOCUMENT, 11L, null, null));
         when(items.record(any())).thenReturn(id);
-        assertThat(recorder.record(grant, snapshot("body-hash"), "documents.publish", AT, FoundBy.WEBHOOK))
+        assertThat(recorder.record(
+                        grant, snapshot("body-hash"), "documents.publish", AT, FoundBy.WEBHOOK, EventAttempt.none()))
                 .contains(id);
     }
 
     @Test
     void shouldRecordNothingWhenTheMirrorHasNoStableContent() {
-        assertThat(recorder.record(grant, snapshot(null), "documents.publish", AT, FoundBy.WEBHOOK))
+        assertThat(recorder.record(
+                        grant, snapshot(null), "documents.publish", AT, FoundBy.WEBHOOK, EventAttempt.none()))
                 .isEmpty();
         verifyNoInteractions(items);
     }
 
     @Test
     void shouldRecordNothingWhenTheProviderEventDoesNotChangeReviewedContent() {
-        assertThat(recorder.record(grant, snapshot("body-hash"), "documents.move", AT, FoundBy.WEBHOOK))
+        assertThat(recorder.record(
+                        grant, snapshot("body-hash"), "documents.move", AT, FoundBy.WEBHOOK, EventAttempt.none()))
                 .isEmpty();
         verifyNoInteractions(items);
     }

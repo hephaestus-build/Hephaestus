@@ -9,17 +9,21 @@ import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.CopyNotSentReason;
-import de.tum.cit.aet.hephaestus.connections.api.FeedbackDeliveryException;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyForm;
+import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
+import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDeliveryException;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.LineNote;
 import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkPackage;
@@ -28,16 +32,21 @@ import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedCommentThreads;
+import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.work.conformance.InlineFeedbackContract;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabTokenService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.ReplacedGitLabConnection;
 import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.graphql.GraphQlRequest;
+import org.springframework.graphql.client.GraphQlTransportException;
+import reactor.core.publisher.Mono;
 
 public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFeedbackContract {
 
@@ -62,20 +71,27 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
     private static final String DRAFTS = "/api/v4/projects/group%2Fproject/merge_requests/42/draft_notes";
     private static final String MARKER = FeedbackTestMarkers.marker("summary", "summary");
     private static final FeedbackTarget TARGET = ScmFeedbackFixtures.target(
-            new IntegrationRef(IntegrationKind.GITLAB, 1L, null), "group/project!42", "c".repeat(40));
+            new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1L, null, 1L), "group/project!42", "c".repeat(40));
     private static final FeedbackTarget COMMAND =
             new FeedbackTarget(TARGET.item(), TARGET.integration(), TARGET.version(), 87L);
     private final OutboundEgressGuard guard = mock(OutboundEgressGuard.class);
     private final ScriptedGitLabNotes provider = new ScriptedGitLabNotes(guard);
-    private final GitLabTokenService tokens = mock(GitLabTokenService.class);
     private final GitLabDiffVersionReader versions = mock(GitLabDiffVersionReader.class);
     private GitLabLineNoteWriter writer;
 
     private GitLabLineNoteWriter writerFor(ScmFeedbackTargetResolver targets) {
+        return writerFor(targets, GitLabCallsFixture.connected(1L, "https://gitlab.example", "test-token"));
+    }
+
+    private GitLabLineNoteWriter writerFor(ScmFeedbackTargetResolver targets, StoredCredentials connections) {
+        return writerFor(targets, GitLabCallsFixture.answeredBy(connections, provider::exchange));
+    }
+
+    private GitLabLineNoteWriter writerFor(ScmFeedbackTargetResolver targets, GitLabCalls gitlab) {
         return new GitLabLineNoteWriter(
                 provider.provider(),
-                new GitLabNotesApi(provider.provider(), () -> provider.rest(), tokens, guard),
-                tokens,
+                gitlab,
+                new GitLabNotesApi(guard),
                 guard,
                 targets,
                 versions,
@@ -85,9 +101,7 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
     @BeforeEach
     void setUp() {
         writer = writerFor(ScmFeedbackFixtures.resolver());
-        lenient().when(tokens.resolveServerUrl(1L)).thenReturn("https://gitlab.example");
-        lenient().when(tokens.getAccessToken(1L)).thenReturn("test-token");
-        lenient().when(versions.read(eq(1L), any(), any())).thenReturn(GitLabDiffPositionsTest.VERSION);
+        lenient().when(versions.read(eq(1L), any(), any(), any())).thenReturn(GitLabDiffPositionsTest.VERSION);
     }
 
     @Test
@@ -110,6 +124,55 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
                         .isEqualTo(ScmFeedbackFixtures.formatter()
                                 .footer(TARGET.item())
                                 .summary(Objects.requireNonNull(publication.summary()))));
+    }
+
+    @Test
+    void shouldSendNothingToAConnectionThatReplacedTheOneOfThePackage() {
+        var connection = new ReplacedGitLabConnection(1L);
+        var replaced = writerFor(ScmFeedbackFixtures.resolver(), connection.credentials());
+        var fenced = new AtomicInteger();
+
+        var result = replaced.postPackage(TARGET, publication(), (ids, done) -> fenced.incrementAndGet() > 0);
+
+        assertThat(result.receipts()).hasSize(3).noneMatch(CopyReceipt::acknowledged);
+        assertThat(provider.calls()).isEmpty();
+        assertThat(fenced).hasValue(0);
+    }
+
+    @Test
+    void shouldWaitWithoutAWriteWhenGitLabLimitsAReadBeforeTheFirstWrite() {
+        provider.limit("/notes");
+        var publication = publication();
+        var fenced = new AtomicInteger();
+
+        assertThat(writer.postPackage(TARGET, publication, (ids, done) -> fenced.incrementAndGet() > 0))
+                .isEqualTo(publication.notSent(CopyNotSentReason.RATE_LIMITED));
+
+        assertThat(provider.posts()).isEmpty();
+        assertThat(fenced).hasValue(0);
+    }
+
+    @Test
+    void shouldWaitWhenGitLabLimitsTheReadOfTheDiffVersion() {
+        when(versions.read(eq(1L), any(), any(), any()))
+                .thenThrow(new FeedbackDeliveryException(
+                        "GitLab diff versions could not be read", new ProviderReply.ThrottleException(Instant.EPOCH)));
+        var publication = publication();
+
+        assertThat(writer.postPackage(TARGET, publication, (ids, done) -> true))
+                .isEqualTo(publication.notSent(CopyNotSentReason.RATE_LIMITED));
+        assertThat(provider.posts()).isEmpty();
+    }
+
+    @Test
+    void shouldReportAnUnavailableTargetWithoutAnActiveGitLabConnection() {
+        var writer = writerFor(ScmFeedbackFixtures.resolver(), mock(StoredCredentials.class));
+        var publication = publication();
+
+        assertThat(writer.postPackage(TARGET, publication, (ids, done) -> true))
+                .isEqualTo(publication.notSent(CopyNotSentReason.TARGET_UNAVAILABLE));
+        assertThat(writer.findPosted(TARGET, publication)).isNull();
+        assertThat(provider.calls()).isEmpty();
     }
 
     @Test
@@ -248,7 +311,7 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
 
     @Test
     void shouldExplainAnUnavailableDiffBeforeCreatingDrafts() {
-        when(versions.read(eq(1L), any(), any())).thenThrow(new FeedbackDeliveryException("No matching diff"));
+        when(versions.read(eq(1L), any(), any(), any())).thenThrow(new FeedbackDeliveryException("No matching diff"));
         var publication = publication();
         assertThat(writer.postPackage(TARGET, publication, (ids, done) -> true))
                 .isEqualTo(publication.notSent(CopyNotSentReason.DIFF_VERSION_UNAVAILABLE));
@@ -410,6 +473,8 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
         assertThat(provider.bulkPublications()).isZero();
         provider.failDraft(0);
         provider.failDelete(false);
+        // A new client knows of no limit, as after the wait.
+        writer = writerFor(ScmFeedbackFixtures.resolver());
         assertThat(writer.postPackage(TARGET, publication(), (ids, done) -> true)
                         .receipts())
                 .hasSize(3)
@@ -546,17 +611,89 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
     void shouldRecoverAfterA429WithoutDuplicatingDraftsOrNotifications() {
         provider.failDraft(2);
         writer.postPackage(TARGET, publication(), (ids, done) -> true);
-        when(provider.provider().isRateLimitCritical(1L)).thenReturn(true);
-        var publication = publication();
-        assertThat(writer.postPackage(TARGET, publication, (ids, done) -> true))
-                .isEqualTo(publication.notSent(CopyNotSentReason.RATE_LIMITED));
+        assertThat(provider.pendingDrafts()).isZero();
+        long drafts = draftsAsked();
+        assertThatItWaits(publication());
+        assertThat(draftsAsked())
+                .as("GitLab gets no draft before the wait is over")
+                .isEqualTo(drafts);
         assertThat(provider.pendingDrafts()).isZero();
         assertThat(provider.bulkPublications()).isZero();
-        when(provider.provider().isRateLimitCritical(1L)).thenReturn(false);
         provider.failDraft(0);
+        // A new client knows of no limit, as after the wait.
+        writer = writerFor(ScmFeedbackFixtures.resolver());
         writer.postPackage(TARGET, publication(), (ids, done) -> true);
         assertThat(provider.bulkPublications()).isEqualTo(1);
         assertThat(provider.threads().on(ScriptedGitLabNotes.mergeRequest(42))).hasSize(3);
+    }
+
+    @Test
+    void shouldCreateNoDraftWhileGitLabLimitsTheBulkPublication() {
+        provider.limitPublish(true);
+        assertThat(writer.postPackage(TARGET, publication(), (ids, done) -> true)
+                        .receipts())
+                .allMatch(CopyReceipt::unconfirmed);
+        assertThat(writer.findPosted(TARGET, publication())).isEmpty();
+        long drafts = draftsAsked();
+
+        assertThatItWaits(otherPublication());
+
+        assertThat(draftsAsked()).isEqualTo(drafts);
+        assertThat(provider.pendingDrafts()).isZero();
+    }
+
+    @Test
+    void shouldWaitWithoutADraftWhenTheReadsBeforeItLeaveTooFewCallsForThePackage() {
+        // The package has two drafts, and six calls more submit and read it.
+        writer = writerWithCallsLeft(600, 7);
+        assertThatItWaits(publication());
+        assertThat(draftsAsked()).isZero();
+
+        writer = writerWithCallsLeft(600, 8);
+        assertThat(writer.postPackage(TARGET, publication(), (ids, done) -> true)
+                        .receipts())
+                .hasSize(3)
+                .allMatch(CopyReceipt::acknowledged);
+    }
+
+    /** An operator can set a limit below what one package needs. No later window has more calls left. */
+    @Test
+    void shouldNotWaitWhenTheWholeLimitIsSmallerThanThePackageNeeds() {
+        writer = writerWithCallsLeft(7, 5);
+
+        assertThat(writer.postPackage(TARGET, publication(), (ids, done) -> true)
+                        .receipts())
+                .hasSize(3)
+                .allMatch(CopyReceipt::acknowledged);
+    }
+
+    private GitLabLineNoteWriter writerWithCallsLeft(int limit, int left) {
+        long reset = Instant.now().plusSeconds(60).getEpochSecond();
+        return writerFor(
+                ScmFeedbackFixtures.resolver(),
+                GitLabCallsFixture.answeredBy(
+                        1L,
+                        "https://gitlab.example",
+                        "test-token",
+                        request -> provider.exchange(request)
+                                .map(answer -> answer.mutate()
+                                        .header("RateLimit-Limit", String.valueOf(limit))
+                                        .header("RateLimit-Remaining", String.valueOf(left))
+                                        .header("RateLimit-Reset", String.valueOf(reset))
+                                        .build())));
+    }
+
+    private void assertThatItWaits(OnWorkPackage publication) {
+        var fenced = new AtomicInteger();
+        assertThat(writer.postPackage(TARGET, publication, (ids, done) -> fenced.incrementAndGet() > 0))
+                .isEqualTo(publication.notSent(CopyNotSentReason.RATE_LIMITED));
+        assertThat(fenced).as("no write of the package started").hasValue(0);
+    }
+
+    private long draftsAsked() {
+        return provider.posts().stream()
+                .filter(call -> call.path().endsWith("/draft_notes"))
+                .count();
     }
 
     @Test
@@ -637,9 +774,11 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
     }
 
     @Test
-    void shouldNotReadTheHeadWhileTheRateLimitIsCritical() {
-        provider.head(42, "c".repeat(40));
-        when(provider.provider().isRateLimitCritical(1L)).thenReturn(true);
+    void shouldWaitForTheHeadWhenGitLabLimitsItsRead() {
+        when(provider.provider().forScope(eq(1L), any()))
+                .thenReturn(ScriptedGraphQlClient.of(request -> Mono.error(new GraphQlTransportException(
+                        "limited", new ProviderReply.ThrottleException(Instant.EPOCH), mock(GraphQlRequest.class)))));
+
         assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.RATE_LIMITED);
     }
 

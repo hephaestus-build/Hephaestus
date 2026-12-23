@@ -61,8 +61,11 @@ public class ReviewBatchSubmitter {
                 case BUDGET_UNAVAILABLE -> new SubmissionOutcome.Paused(ReviewBatchPauseReason.BUDGET_EXHAUSTED);
                 case WORKSPACE_INACTIVE -> new SubmissionOutcome.Paused(ReviewBatchPauseReason.WORKSPACE_UNAVAILABLE);
                 case MODEL_UNAVAILABLE -> new SubmissionOutcome.Paused(ReviewBatchPauseReason.REVIEW_MODEL_UNBOUND);
-                // The work or the practices changed while the request read the work: the next tick tries again.
-                case SCAN_ACTIVE, VERSION_CHANGED, PRACTICES_CHANGED -> new SubmissionOutcome.Deferred();
+                // The work or the practices changed while the request read the work, or an erasure ran: the next tick
+                // tries
+                // again.
+                case SCAN_ACTIVE, VERSION_CHANGED, PRACTICES_CHANGED, ERASURE_RUNNING ->
+                    new SubmissionOutcome.Deferred();
                 case SOURCE_UNAVAILABLE -> new SubmissionOutcome.Skipped(ReviewBatchSkipReason.SOURCE_UNAVAILABLE);
                 case REQUEST_CONFLICT -> new SubmissionOutcome.Skipped(ReviewBatchSkipReason.REQUEST_CONFLICT);
                 case REF_UNSUPPORTED -> new SubmissionOutcome.Skipped(ReviewBatchSkipReason.REF_UNSUPPORTED);

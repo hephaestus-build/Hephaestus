@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.work.conformance;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.Capability;
+import de.tum.cit.aet.hephaestus.connections.connection.IntegrationCatalog;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import java.util.ArrayList;
@@ -21,6 +21,9 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private IntegrationManifestRegistry registry;
 
+    @Autowired
+    private IntegrationCatalog tools;
+
     @Test
     void shouldCoverEachRegisteredRole() throws ReflectiveOperationException {
         var suites =
@@ -30,6 +33,10 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
                 discoverSuites(InboundDeliveryContract.class, getClass().getPackageName());
         var listings = discoverSuites(ListingContract.class, "de.tum.cit.aet.hephaestus");
         assertThat(registry.registeredKinds()).containsExactlyInAnyOrder(IntegrationKind.values());
+        assertThat(tools.connectableKinds())
+                .as("a workspace can connect these tools, also when this instance turns one off")
+                .containsExactlyInAnyOrder(
+                        IntegrationKind.GITHUB, IntegrationKind.GITLAB, IntegrationKind.SLACK, IntegrationKind.OUTLINE);
         for (var kind : registry.registeredKinds()) {
             var registered = registry.manifestFor(kind).orElseThrow();
             var matches = suites.stream()
@@ -38,16 +45,8 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
                     .toList();
             assertThat(matches).as("manifest contract for %s", kind).hasSize(1);
             var suite = matches.getFirst();
-            // The test fixture enables optional roles even when the running profile does not install their beans.
-            var enabled = suite.manifest();
-            if (kind.family() != IntegrationFamily.SUBMISSION
-                    || !enabled.capabilities().declared().isEmpty()) {
-                assertThat(enabled.enabled())
-                        .as("enabled contract fixture for %s", kind)
-                        .isTrue();
-            }
-            assertThat(enabled.capabilities()).isEqualTo(registered.capabilities());
-            for (var role : enabled.capabilities().declared()) {
+            var manifest = suite.manifest();
+            for (var role : manifest.capabilities().declared()) {
                 switch (role) {
                     case WEBHOOK_INGEST -> {
                         assertThat(suite).as("events for %s", kind).isInstanceOf(EventIntakeContract.class);
@@ -70,12 +69,12 @@ class RegisteredRolesIntegrationTest extends BaseIntegrationTest {
                                 .hasSize(1);
                     // The adapter's own tests prove these. DeclaredCapabilitiesTest matches them to their
                     // implementation.
-                    case CONNECT, TOKEN_REFRESH, MESSAGING -> {}
+                    case TOKEN_REFRESH, MESSAGING -> {}
                 }
             }
-            if (!enabled.reviewContribution().observes().isEmpty()) {
+            if (!manifest.reviewContribution().observes().isEmpty()) {
                 assertThat(suite).as("item reads for %s", kind).isInstanceOf(ItemReadContractTest.class);
-                if (!enabled.capabilities().declared().contains(Capability.FEEDBACK_DELIVERY)) {
+                if (!manifest.capabilities().declared().contains(Capability.FEEDBACK_DELIVERY)) {
                     assertThat(suite).as("read-only source %s", kind).isInstanceOf(ReadOnlyManifestContractTest.class);
                 }
             }

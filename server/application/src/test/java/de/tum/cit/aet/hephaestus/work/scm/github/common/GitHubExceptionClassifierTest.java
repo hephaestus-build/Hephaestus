@@ -10,7 +10,8 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.InstallationSuspendedException;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.Category;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.ClassificationResult;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlTestResponses;
@@ -88,11 +89,11 @@ class GitHubExceptionClassifierTest {
         }
 
         @Test
-        @DisplayName("classifies 403 Forbidden (non-rate-limit) as AUTH_ERROR")
+        @DisplayName("classifies 403 Forbidden (non-rate-limit) as FORBIDDEN")
         void forbidden() {
             var exception = createWebClientResponseException(403, "Forbidden");
 
-            assertThat(classifier.classify(exception)).isEqualTo(Category.AUTH_ERROR);
+            assertThat(classifier.classify(exception)).isEqualTo(Category.FORBIDDEN);
         }
 
         @Test
@@ -172,28 +173,28 @@ class GitHubExceptionClassifierTest {
         void internalServerError() {
             var exception = createWebClientResponseException(500, "Internal Server Error");
 
-            assertThat(classifier.classify(exception)).isEqualTo(Category.RETRYABLE);
+            assertThat(classifier.classify(exception)).isEqualTo(Category.UNAVAILABLE);
         }
 
         @Test
         void badGateway() {
             var exception = createWebClientResponseException(502, "Bad Gateway");
 
-            assertThat(classifier.classify(exception)).isEqualTo(Category.RETRYABLE);
+            assertThat(classifier.classify(exception)).isEqualTo(Category.UNAVAILABLE);
         }
 
         @Test
         void serviceUnavailable() {
             var exception = createWebClientResponseException(503, "Service Unavailable");
 
-            assertThat(classifier.classify(exception)).isEqualTo(Category.RETRYABLE);
+            assertThat(classifier.classify(exception)).isEqualTo(Category.UNAVAILABLE);
         }
 
         @Test
         void gatewayTimeout() {
             var exception = createWebClientResponseException(504, "Gateway Timeout");
 
-            assertThat(classifier.classify(exception)).isEqualTo(Category.RETRYABLE);
+            assertThat(classifier.classify(exception)).isEqualTo(Category.UNAVAILABLE);
         }
     }
 
@@ -204,29 +205,29 @@ class GitHubExceptionClassifierTest {
         void connectException() {
             var exception = new ConnectException("Connection refused");
 
-            assertThat(classifier.classify(exception)).isEqualTo(Category.RETRYABLE);
+            assertThat(classifier.classify(exception)).isEqualTo(Category.UNAVAILABLE);
         }
 
         @Test
         void socketException() {
             var exception = new SocketException("Connection reset");
 
-            assertThat(classifier.classify(exception)).isEqualTo(Category.RETRYABLE);
+            assertThat(classifier.classify(exception)).isEqualTo(Category.UNAVAILABLE);
         }
 
         @Test
         void unknownHostException() {
             var exception = new UnknownHostException("api.github.com");
 
-            assertThat(classifier.classify(exception)).isEqualTo(Category.RETRYABLE);
+            assertThat(classifier.classify(exception)).isEqualTo(Category.UNAVAILABLE);
         }
 
         @Test
-        @DisplayName("classifies IOException as RETRYABLE")
+        @DisplayName("classifies IOException as UNAVAILABLE")
         void ioException() {
             var exception = new IOException("Network error");
 
-            assertThat(classifier.classify(exception)).isEqualTo(Category.RETRYABLE);
+            assertThat(classifier.classify(exception)).isEqualTo(Category.UNAVAILABLE);
         }
 
         @Test
@@ -235,7 +236,7 @@ class GitHubExceptionClassifierTest {
             var exception = mock(WebClientRequestException.class);
             when(exception.getCause()).thenReturn(cause);
 
-            assertThat(classifier.classify(exception)).isEqualTo(Category.RETRYABLE);
+            assertThat(classifier.classify(exception)).isEqualTo(Category.UNAVAILABLE);
         }
     }
 
@@ -246,14 +247,14 @@ class GitHubExceptionClassifierTest {
         void timeoutException() {
             var exception = new TimeoutException("Request timed out");
 
-            assertThat(classifier.classify(exception)).isEqualTo(Category.RETRYABLE);
+            assertThat(classifier.classify(exception)).isEqualTo(Category.UNAVAILABLE);
         }
 
         @Test
         void socketTimeoutException() {
             var exception = new SocketTimeoutException("Read timed out");
 
-            assertThat(classifier.classify(exception)).isEqualTo(Category.RETRYABLE);
+            assertThat(classifier.classify(exception)).isEqualTo(Category.UNAVAILABLE);
         }
     }
 
@@ -265,7 +266,7 @@ class GitHubExceptionClassifierTest {
             var cause = createWebClientResponseException(503, "Service Unavailable");
             var exception = new RuntimeException("Wrapped", cause);
 
-            assertThat(classifier.classify(exception)).isEqualTo(Category.RETRYABLE);
+            assertThat(classifier.classify(exception)).isEqualTo(Category.UNAVAILABLE);
         }
 
         @Test
@@ -331,8 +332,9 @@ class GitHubExceptionClassifierTest {
         @ParameterizedTest
         @CsvSource({
             "NOT_FOUND, NOT_FOUND",
-            "FORBIDDEN, AUTH_ERROR",
-            "UNAUTHORIZED, AUTH_ERROR",
+            "FORBIDDEN, FORBIDDEN",
+            "UNAUTHORIZED, FORBIDDEN",
+            "UNAUTHENTICATED, AUTH_ERROR",
             "RATE_LIMITED, RATE_LIMITED",
             "RESOURCE_LIMITS_EXCEEDED, CLIENT_ERROR",
             "SOMETHING_NEW, UNKNOWN"
@@ -386,7 +388,7 @@ class GitHubExceptionClassifierTest {
 
             ClassificationResult result = classifier.classifyGraphQlResponse(response);
             assertNotNull(result);
-            assertThat(result.category()).isEqualTo(Category.AUTH_ERROR);
+            assertThat(result.category()).isEqualTo(Category.FORBIDDEN);
         }
 
         @Test
@@ -404,9 +406,9 @@ class GitHubExceptionClassifierTest {
         }
 
         @Test
-        void unauthorizedError() {
+        void unauthenticatedError() {
             ResponseError error = mock(ResponseError.class);
-            when(error.getExtensions()).thenReturn(Map.of("type", "UNAUTHORIZED"));
+            when(error.getExtensions()).thenReturn(Map.of("type", "UNAUTHENTICATED"));
             when(error.getMessage()).thenReturn("Bad credentials");
 
             ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
@@ -433,69 +435,30 @@ class GitHubExceptionClassifierTest {
     }
 
     @Nested
-    class IsRetryable {
-
-        @Test
-        void retryable() {
-            var exception = createWebClientResponseException(503, "Service Unavailable");
-
-            assertThat(classifier.isRetryable(exception)).isTrue();
-        }
-
-        @Test
-        void rateLimited() {
-            var exception = createWebClientResponseException(429, "Too Many Requests");
-
-            assertThat(classifier.isRetryable(exception)).isTrue();
-        }
-
-        @Test
-        void notFound() {
-            var exception = createWebClientResponseException(404, "Not Found");
-
-            assertThat(classifier.isRetryable(exception)).isFalse();
-        }
-
-        @Test
-        void authError() {
-            var exception = createWebClientResponseException(401, "Unauthorized");
-
-            assertThat(classifier.isRetryable(exception)).isFalse();
-        }
-
-        @Test
-        void clientError() {
-            var exception = createWebClientResponseException(400, "Bad Request");
-
-            assertThat(classifier.isRetryable(exception)).isFalse();
-        }
-    }
-
-    @Nested
     class Metrics {
 
         @Test
-        void incrementsRetryableCounter() {
+        void incrementsUnavailableCounter() {
             var exception = createWebClientResponseException(503, "Service Unavailable");
 
             classifier.classify(exception);
 
             assertThat(meterRegistry
-                            .counter("github.sync.errors.total", "category", "retryable")
+                            .counter("github.sync.errors.total", "category", "unavailable")
                             .count())
                     .isEqualTo(1.0);
         }
 
         @Test
-        void incrementsRateLimitedCounter() {
-            var exception = createWebClientResponseException(429, "Too Many Requests");
-
-            classifier.classify(exception);
+        void shouldLeaveTheCountOfALimitToTheClient() {
+            classifier.classify(createWebClientResponseException(429, "Too Many Requests"));
+            classifier.classify(
+                    new ProviderReply.ThrottleException(Instant.now().plusSeconds(60)));
 
             assertThat(meterRegistry
                             .counter("github.sync.errors.total", "category", "rate_limited")
                             .count())
-                    .isEqualTo(1.0);
+                    .isZero();
         }
 
         @Test
@@ -568,10 +531,22 @@ class GitHubExceptionClassifierTest {
         static Stream<Arguments> failures() {
             return Stream.of(
                     Arguments.of(httpFailure(404), Category.NOT_FOUND, "HTTP 404"),
-                    Arguments.of(httpFailure(503), Category.RETRYABLE, "HTTP 503"),
+                    Arguments.of(httpFailure(503), Category.UNAVAILABLE, "HTTP 503"),
                     Arguments.of(httpFailure(429), Category.RATE_LIMITED, "HTTP 429"),
                     Arguments.of(
-                            new IOException("read private-io-canary"), Category.RETRYABLE, "IO error: IOException"),
+                            new IOException("read private-io-canary"), Category.UNAVAILABLE, "IO error: IOException"),
+                    Arguments.of(
+                            tokenFailure(new RuntimeException(new IOException("read private-io-canary"))),
+                            Category.UNAVAILABLE,
+                            "IO error: IOException"),
+                    Arguments.of(
+                            tokenFailure(new IllegalStateException(new TimeoutException("private-timeout-canary"))),
+                            Category.UNAVAILABLE,
+                            "Timeout: TimeoutException"),
+                    Arguments.of(
+                            tokenFailure(new IllegalStateException("private-key-canary")),
+                            Category.UNKNOWN,
+                            "Unclassified: IllegalStateException"),
                     Arguments.of(missingField(), Category.NOT_FOUND, "GraphQL NOT_FOUND"),
                     Arguments.of(
                             new RuntimeException(new DataIntegrityViolationException(
@@ -588,12 +563,16 @@ class GitHubExceptionClassifierTest {
                                     HttpMethod.GET,
                                     URI.create("https://private-host-canary/graphql"),
                                     HttpHeaders.EMPTY),
-                            Category.RETRYABLE,
+                            Category.UNAVAILABLE,
                             "Network error: ConnectException"),
                     Arguments.of(
                             new TimeoutException("private-timeout-canary"),
-                            Category.RETRYABLE,
+                            Category.UNAVAILABLE,
                             "Timeout: TimeoutException"));
+        }
+
+        private static IllegalStateException tokenFailure(RuntimeException cause) {
+            return new IllegalStateException("GitHub error minting installation token for private-id-canary", cause);
         }
 
         @ParameterizedTest
@@ -610,7 +589,7 @@ class GitHubExceptionClassifierTest {
         static Stream<Arguments> graphQlErrors() {
             return Stream.of(
                     Arguments.of("NOT_FOUND", Category.NOT_FOUND, "GraphQL NOT_FOUND"),
-                    Arguments.of("FORBIDDEN", Category.AUTH_ERROR, "GraphQL FORBIDDEN"),
+                    Arguments.of("FORBIDDEN", Category.FORBIDDEN, "GraphQL FORBIDDEN"),
                     // The sync coordinator reduces the page size on this prefix.
                     Arguments.of(
                             "RESOURCE_LIMITS_EXCEEDED",

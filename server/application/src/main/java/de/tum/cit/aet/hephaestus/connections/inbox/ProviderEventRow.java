@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
@@ -16,7 +18,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * One stored provider delivery for one workspace, or for the installation when {@code workspaceId} is null.
- * {@link ProviderEventStore} and {@link ProviderEventIntake} write through the repository on the database clock.
+ * {@link ProviderEventStore} and {@link InboxArrivals} write through the repository on the database clock.
  * This entity maps the table for the schema check. {@code scope_key} names the workspace and the subject without its event token, with a scope of its own for removal notices: at most
  * one event of a scope is leased at a time, and a scope's events are claimed in the order they arrived.
  */
@@ -26,6 +28,7 @@ import org.jspecify.annotations.Nullable;
         indexes = {
             @Index(name = "idx_provider_event_open_scope", columnList = "scope_key, id"),
             @Index(name = "idx_provider_event_queued", columnList = "available_at, id"),
+            @Index(name = "idx_provider_event_handler", columnList = "handler_key, available_at, id"),
             @Index(name = "idx_provider_event_leased_until", columnList = "leased_until"),
             @Index(name = "idx_provider_event_ended", columnList = "ended_at"),
             @Index(name = "idx_provider_event_dead", columnList = "workspace_id, id")
@@ -43,10 +46,15 @@ public class ProviderEventRow {
     private @Nullable Long workspaceId;
 
     @Column(name = "provider", nullable = false, length = 16)
-    private String provider;
+    @Convert(converter = ProviderEventKindConverter.class)
+    private IntegrationKind provider;
 
     @Column(name = "subject", nullable = false, length = 512)
     private String subject;
+
+    /** Null for deliveries stored before handler selection and receipts handled inside the receive transaction. */
+    @Column(name = "handler_key", length = 550)
+    private @Nullable String handlerKey;
 
     @Column(name = "scope_key", nullable = false, length = 600)
     private String scopeKey;
@@ -76,6 +84,14 @@ public class ProviderEventRow {
 
     @Column(name = "transient_since")
     private @Nullable Instant transientSince;
+
+    /** The first lock refusal in a series. A provider wait belongs to the retry window but not this wait. */
+    @Column(name = "lock_wait_started_at")
+    private @Nullable Instant lockWaitStartedAt;
+
+    /** Set while the event waits for a credential that works, because it failed under a refused one. */
+    @Column(name = "credential_wait_started_at")
+    private @Nullable Instant credentialWaitStartedAt;
 
     @Column(name = "lease_epoch", nullable = false)
     private int leaseEpoch;

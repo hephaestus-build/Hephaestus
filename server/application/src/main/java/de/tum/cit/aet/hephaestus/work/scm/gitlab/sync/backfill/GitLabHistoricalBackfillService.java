@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.backfill;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
@@ -139,12 +140,13 @@ public class GitLabHistoricalBackfillService {
                 long stored = pullRequests.countStoredByRepositoryId(repo.getId());
                 boolean incompleteCoverage = pullRequests.existsUnfinishedDiscussionRead(repo.getId())
                         || issues.existsUnknownCommentCount(workspaceId, repo.getId());
-                if (BackfillRestartProvider.hasMaterialGap(stored, total) || incompleteCoverage)
-                    admission.runWrite(read, () -> {
-                        if (syncTargetProvider
+                if (!BackfillRestartProvider.hasMaterialGap(stored, total) && !incompleteCoverage) continue;
+                var restarted = admission.write(
+                        read,
+                        () -> syncTargetProvider
                                 .restartCompletedBackfill(workspaceId, target.id(), total, stored, incompleteCoverage)
-                                .isEmpty()) handle.reportWarnings();
-                    });
+                                .orElse(null));
+                if (restarted.isEmpty()) handle.reportWarnings();
             } catch (RuntimeException e) {
                 log.warn(
                         "Repository history repair failed: workspaceId={}, syncTargetId={}",
@@ -232,8 +234,12 @@ public class GitLabHistoricalBackfillService {
                         .filter(captured -> captured.monitorId() == target.id())
                         .orElse(null);
                 if (read == null) continue;
-                boolean worked =
-                        backfillRepository(session.scopeId(), repo, target, issueSync, mrSync, batchSize, read);
+                boolean worked;
+                try {
+                    worked = backfillRepository(session.scopeId(), repo, target, issueSync, mrSync, batchSize, read);
+                } catch (ConnectionEndedException ended) {
+                    continue;
+                }
                 if (!admission.current(read)) continue;
 
                 if (worked) {
@@ -283,8 +289,8 @@ public class GitLabHistoricalBackfillService {
             @Nullable GitLabIssueSyncService issueSync,
             @Nullable GitLabMergeRequestSyncService mrSync,
             int batchSize,
-            GitLabProjectAdmission.ProjectRead read) {
-        if (!admission.current(read)) return false;
+            GitLabProjectAdmission.ProjectRead start) {
+        if (!admission.current(start)) return false;
         String safeName = sanitizeForLog(repo.getNameWithOwner());
         boolean didWork = false;
         boolean attempted = false;
@@ -299,12 +305,12 @@ public class GitLabHistoricalBackfillService {
             retrying = held != null;
             try {
                 BackfillBatchResult result = issueSync.backfillIssues(
-                        scopeId, repo, held != null ? held.nextCursor() : target.issueSyncCursor(), batchSize, read);
+                        scopeId, repo, held != null ? held.nextCursor() : target.issueSyncCursor(), batchSize, start);
 
-                if (!admission.current(read)) return didWork;
+                if (!admission.current(start)) return didWork;
                 if (result.aborted()) {
                     admission.runWrite(
-                            read,
+                            start,
                             () -> syncTargetProvider.updateSyncError(
                                     target.id(), SyncPass.HISTORICAL_BACKFILL, "Historical issue backfill aborted"));
                     repositoryCooldowns.put(target.id(), Cooldown.afterError(COOLDOWN_ERROR));
@@ -313,14 +319,14 @@ public class GitLabHistoricalBackfillService {
 
                 if (madeProgress(result)) {
                     didWork = true;
-                    PassState state = applyBatch(target, key, held, result, read);
+                    PassState state = applyBatch(target, key, held, result, start);
                     retrying |= state != PassState.CLEAN;
                     rereading |= state == PassState.REREAD;
                 }
             } catch (Exception e) {
-                if (!admission.current(read)) return didWork;
+                if (!admission.current(start)) return didWork;
                 admission.runWrite(
-                        read,
+                        start,
                         () -> syncTargetProvider.updateSyncError(
                                 target.id(),
                                 SyncPass.HISTORICAL_BACKFILL,
@@ -335,6 +341,8 @@ public class GitLabHistoricalBackfillService {
         // Backfill merge requests
         if (mrSync != null && !target.isPullRequestBackfillComplete()) {
             attempted = true;
+            // Each history is a listing of its own: a token that was renewed during the issues authorizes this one.
+            var read = admission.renewed(start);
             var key = new HistoryKey(target.id(), SyncCursorKind.PULL_REQUEST);
             Continuation held = heldContinuation(key, target.pullRequestSyncCursor());
             retrying |= held != null;
@@ -379,7 +387,8 @@ public class GitLabHistoricalBackfillService {
             }
         }
 
-        if (!admission.current(read)) return didWork;
+        if (!admission.current(start)) return didWork;
+        var read = admission.renewed(start);
         if (syncTargetProvider
                 .findSyncTargetById(target.id())
                 .filter(SyncTarget::isBackfillComplete)
@@ -452,7 +461,7 @@ public class GitLabHistoricalBackfillService {
         Integer savedCheckpoint = checkpoint;
         String savedCursor = result.skipped() > 0 ? result.retryCursor() : result.nextCursor();
 
-        admission.runWrite(read, () -> {
+        boolean saved = admission.runWrite(read, () -> {
             if (issues) {
                 syncTargetProvider.updateIssueBackfillState(target.id(), highWaterMark, savedCheckpoint, null);
             } else {
@@ -468,6 +477,10 @@ public class GitLabHistoricalBackfillService {
                                 + " in the last batch). It reads them again before history completes.");
             }
         });
+
+        // Mostly a token that was renewed during the batch. How far it came is then not recorded, and the next batch
+        // reads the same pages again.
+        if (!saved) return PassState.HOLDING;
 
         String next = result.nextCursor();
         if (!owesItems || result.complete()) {
@@ -487,7 +500,7 @@ public class GitLabHistoricalBackfillService {
     /** The saved cursor at the first skipped item's page, and where the pass reads next. */
     private record Continuation(@Nullable String heldCursor, String nextCursor) {}
 
-    /** Whether a history owes skipped items after a batch, and whether it reads them again now. */
+    /** Whether a history owes items after a batch, and whether it reads them again now. */
     private enum PassState {
         CLEAN,
         HOLDING,

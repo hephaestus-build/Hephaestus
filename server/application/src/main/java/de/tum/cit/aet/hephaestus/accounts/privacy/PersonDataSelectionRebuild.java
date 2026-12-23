@@ -44,15 +44,25 @@ final class PersonDataSelectionRebuild {
             Map<String, PersonDataSelection> frozen) {
         var resolved = Stream.concat(Stream.of(frozenScope), current(scopes, frozenScope).stream())
                 .toList();
-        var scope = new PersonScope(
+        var person = scopes.forErasure(new PersonScope(
                 frozenScope.accountId(),
                 frozenScope.identities(),
                 union(resolved, PersonScope::userIds),
                 union(resolved, PersonScope::conversationIds),
                 union(resolved, PersonScope::outlineDocumentIds),
                 union(resolved, PersonScope::scmArtifactIds),
-                union(resolved, PersonScope::derivedJobIds));
-        var fresh = registry.select(scope);
+                union(resolved, PersonScope::derivedJobIds)));
+        var fresh = registry.select(person);
+        // The request keeps its own identities. The lists keep the sources at the other addresses: once a step took the
+        // person off a document, no later step can find that document by the person.
+        var scope = new PersonScope(
+                frozenScope.accountId(),
+                frozenScope.identities(),
+                person.userIds(),
+                person.conversationIds(),
+                person.outlineDocumentIds(),
+                person.scmArtifactIds(),
+                person.derivedJobIds());
         // A frozen store that this release does not know keeps its selection. The erasure pass then stops with
         // STORE_ERASURE_FAILED, and a Resume on a release that knows the store erases it.
         Map<String, PersonDataSelection> merged = new TreeMap<>(frozen);

@@ -13,6 +13,9 @@ public interface RepositoryMonitorSources {
     /** Only projects with a provider id can receive a project hook. */
     Set<Long> monitoredNativeIds(long workspaceId);
 
+    /** The names of the monitored projects with these provider ids, in order. */
+    List<String> monitoredNames(long workspaceId, Set<Long> nativeIds);
+
     /** A monitor by the id that a read of its workspace returned. */
     Optional<RepositoryToMonitor> find(long monitorId);
 
@@ -25,6 +28,9 @@ public interface RepositoryMonitorSources {
     /** The mirrored repositories that a monitor reads. */
     List<Long> sourceRepositoryIds(long monitorId);
 
-    /** The mirrored repositories with the monitor's provider-stable id, also under a name that a rename left. */
-    List<Long> withdrawalRepositoryIds(long monitorId);
+    /**
+     * The mirrored repositories that lose a use when the monitor goes: the ones with its provider-stable id, also under
+     * a name that a rename left.
+     */
+    List<Long> removalRepositoryIds(long monitorId);
 }

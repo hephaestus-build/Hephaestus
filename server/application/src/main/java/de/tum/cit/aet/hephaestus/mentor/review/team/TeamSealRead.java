@@ -233,8 +233,8 @@ class TeamSealRead {
         accounts.findAllByIds(members).values().forEach(account -> displayNames.add(account.displayName()));
         var keys = identities.activeLinksForAccounts(members).values().stream()
                 .flatMap(List::stream)
-                .map(link ->
-                        new GitProviderRegistry.IdentityKey(link.providerId(), link.providerUserKey(), link.teamKey()))
+                .map(link -> new GitProviderRegistry.IdentityKey(
+                        link.providerId(), link.providerUserKey(), link.providerTeamId()))
                 .distinct()
                 .toList();
         if (!keys.isEmpty()) {

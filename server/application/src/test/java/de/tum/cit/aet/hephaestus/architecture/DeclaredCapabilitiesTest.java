@@ -6,11 +6,14 @@ import static org.mockito.Mockito.mock;
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaModifier;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.Capability;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
-import de.tum.cit.aet.hephaestus.connections.provider.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenRenewal;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
@@ -33,10 +36,6 @@ import org.junit.jupiter.api.Test;
 class DeclaredCapabilitiesTest extends HephaestusArchitectureTest {
     private static final String A_PERSON_ENTERS_THE_TOKEN = "ConnectionTokenReplacement";
 
-    /**
-     * Incoming events are left out: a class cannot prove them, only a mapped path can. {@code
-     * DeclaredWebhookRoutesIntegrationTest} compares that declaration with the running application.
-     */
     @Test
     void shouldDeclareExactlyTheCapabilitiesThatTheCodeImplements() {
         var implementations = shipped(CapabilityImplementation.class);
@@ -53,7 +52,6 @@ class DeclaredCapabilitiesTest extends HephaestusArchitectureTest {
                 .collect(Collectors.toMap(
                         Map.Entry::getKey,
                         entry -> entry.getValue().capabilities().declared().stream()
-                                .filter(capability -> capability != Capability.WEBHOOK_INGEST)
                                 .sorted()
                                 .toList()));
 
@@ -66,14 +64,15 @@ class DeclaredCapabilitiesTest extends HephaestusArchitectureTest {
      */
     @Test
     void shouldReportTheCapabilityOfEachInterfaceThatAClassImplements() {
-        assertThat(reported(ConnectionStrategy.class)).containsOnly(Capability.CONNECT);
+        assertThat(reported(WebhookSignatureVerifier.class)).containsOnly(Capability.WEBHOOK_INGEST);
+        assertThat(reported(TokenRenewal.class)).containsOnly(Capability.TOKEN_REFRESH);
         assertThat(reported(SummaryWriter.class)).containsOnly(Capability.FEEDBACK_DELIVERY);
         assertThat(reported(LineNoteWriter.class)).containsOnly(Capability.INLINE_FEEDBACK);
     }
 
     /**
-     * Every other class that replaces a stored token renews it, and must say so. GitHub stores no token:
-     * {@code GitHubAppTokenServiceTest} ties its renewal to the declaration.
+     * {@code TokenRenewer} asks the {@link TokenRenewal} of the tool, and that interface declares the renewal. GitHub
+     * stores no token: {@code GitHubAppTokenServiceTest} ties its renewal to the declaration.
      */
     @Test
     void shouldReplaceAStoredTokenOnlyForAPersonOrAsADeclaredRenewal() {
@@ -82,17 +81,23 @@ class DeclaredCapabilitiesTest extends HephaestusArchitectureTest {
                                 type.getMethodCallsFromSelf().stream(), type.getMethodReferencesFromSelf().stream())
                         .anyMatch(access -> access.getTargetOwner().isAssignableTo(ReplaceToken.class)
                                 && access.getName().equals("replace")))
-                .filter(type -> !A_PERSON_ENTERS_THE_TOKEN.equals(type.getSimpleName()))
-                .toList();
+                .map(JavaClass::getSimpleName);
 
-        assertThat(callers).isNotEmpty().allSatisfy(type -> {
-            assertThat(type.isAssignableTo(CapabilityImplementation.class))
-                    .as(type.getName())
-                    .isTrue();
-            assertThat(instance(type, CapabilityImplementation.class).capability())
-                    .as(type.getName())
-                    .isEqualTo(Capability.TOKEN_REFRESH);
-        });
+        assertThat(callers).containsExactlyInAnyOrder(A_PERSON_ENTERS_THE_TOKEN, "TokenRenewer");
+    }
+
+    /** The history, the warning and the open removals of a connection follow from a new credential only there. */
+    @Test
+    void shouldStoreACredentialInOnePlace() {
+        var callers = classes.stream()
+                .filter(type -> Stream.concat(
+                                type.getMethodCallsFromSelf().stream(), type.getMethodReferencesFromSelf().stream())
+                        .anyMatch(access -> access.getTargetOwner().isEquivalentTo(Connection.class)
+                                && access.getName().equals("setCredentials")))
+                .map(JavaClass::getSimpleName);
+
+        // A connection that ends clears its own credential.
+        assertThat(callers).containsExactlyInAnyOrder("StoreCredential", "Connection");
     }
 
     @Test
@@ -104,12 +109,24 @@ class DeclaredCapabilitiesTest extends HephaestusArchitectureTest {
                 .contains(table());
     }
 
+    /** {@code RegisteredRolesIntegrationTest} ties the same tools to the {@code ConnectableTool} beans. */
+    @Test
+    void shouldShipOneConnectionStrategyForEachToolThatTheUserGuideNames() throws IOException {
+        assertThat(shipped(ConnectionStrategy.class).stream()
+                        .map(ConnectionStrategy::kind)
+                        .sorted())
+                .containsExactly(
+                        IntegrationKind.GITHUB, IntegrationKind.GITLAB, IntegrationKind.SLACK, IntegrationKind.OUTLINE);
+        assertThat(Files.readString(Path.of("../../docs/user/integrations.mdx")))
+                .contains("A workspace can connect GitHub, GitLab, Slack, and Outline.");
+    }
+
     private static String table() {
         var manifests = manifests();
         var table = new StringBuilder("| What Hephaestus can do |");
         manifests
                 .values()
-                .forEach(m -> table.append(' ').append(m.displayName()).append(" |"));
+                .forEach(m -> table.append(' ').append(m.kind().displayName()).append(" |"));
         table.append("\n| ---").append(" | ---".repeat(manifests.size())).append(" |\n");
         for (var capability : Capability.values()) {
             table.append("| ").append(label(capability)).append(" |");
@@ -126,7 +143,6 @@ class DeclaredCapabilitiesTest extends HephaestusArchitectureTest {
 
     private static String label(Capability capability) {
         return switch (capability) {
-            case CONNECT -> "Connect it to a workspace";
             case WEBHOOK_INGEST -> "Hear about changes as they happen";
             case TOKEN_REFRESH -> "Renew its own access";
             case FEEDBACK_DELIVERY -> "Post feedback on the work";

@@ -40,6 +40,7 @@ export const DOC_TARGETS = {
 	},
 
 	// Sections of the two admin consoles.
+	newPublicAddress: { path: "admin/new-public-address" },
 	practiceScriptGuide: { path: "admin/practice-scripts" },
 	failedEventReplay: { path: "admin/webhook-replay" },
 	upgradeGuide: { path: "admin/upgrade" },

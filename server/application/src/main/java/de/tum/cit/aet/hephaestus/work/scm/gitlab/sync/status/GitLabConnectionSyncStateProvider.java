@@ -1,14 +1,15 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionSources;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.RateLimitSnapshot;
-import de.tum.cit.aet.hephaestus.connections.connection.GitLabSource;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookQueries;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabRateLimitTracker;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceInitializationService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabInitializationService;
 import de.tum.cit.aet.hephaestus.work.scm.sync.status.ScmBackfillRollup;
 import de.tum.cit.aet.hephaestus.work.scm.sync.status.ScmResourceCountReader;
 import de.tum.cit.aet.hephaestus.work.scm.sync.status.ScmResourceCountReader.ScmResourceCounts;
@@ -27,17 +28,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.stereotype.Component;
 
 /** Read-only GitLab sync state built without vendor API calls. */
 @Component
-@ConditionalOnBean(GitLabWorkspaceInitializationService.class)
+@ConditionalOnBean(GitLabInitializationService.class)
 public class GitLabConnectionSyncStateProvider implements ConnectionSyncStateProvider {
 
-    private final ConnectionSources sources;
-    private final ObjectProvider<GitLabRateLimitTracker> rateLimitTrackerProvider;
+    private final SourceConnections sources;
+    private final ConnectionWebhookQueries hooks;
+
+    private final GitLabCalls gitlab;
     private final SyncSchedulerProperties syncSchedulerProperties;
     private final WorkspaceRepositoryMonitors monitors;
     private final RepositoryRepository repositoryRepository;
@@ -45,15 +47,18 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
     private final Clock clock;
 
     public GitLabConnectionSyncStateProvider(
-            ConnectionSources sources,
-            ObjectProvider<GitLabRateLimitTracker> rateLimitTrackerProvider,
+            SourceConnections sources,
+            ConnectionWebhookQueries hooks,
+            GitLabCalls gitlab,
             SyncSchedulerProperties syncSchedulerProperties,
             WorkspaceRepositoryMonitors monitors,
             RepositoryRepository repositoryRepository,
             ScmResourceCountReader countReader,
             Clock clock) {
         this.sources = sources;
-        this.rateLimitTrackerProvider = rateLimitTrackerProvider;
+        this.hooks = hooks;
+
+        this.gitlab = gitlab;
         this.syncSchedulerProperties = syncSchedulerProperties;
         this.monitors = monitors;
         this.repositoryRepository = repositoryRepository;
@@ -67,13 +72,17 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
     }
 
     @Override
-    public ConnectionSyncDetails describe(IntegrationRef ref, long connectionId) {
+    public ConnectionSyncDetails describe(WorkspaceConnectionRef ref, long connectionId) {
         long workspaceId = ref.workspaceId();
-        var source = sources.findActiveGitLab(workspaceId);
-        Boolean webhookRegistered = source.map(GitLabSource::webhookRegistered).orElse(null);
+        var source = sources.find(workspaceId, connectionId);
+        // A disconnected connection keeps its webhooks until GitLab removed them, and receives nothing.
+        var active = source.filter(connection -> connection.state() == ConnectionState.ACTIVE);
+        Boolean webhookRegistered = active.map(ignored -> hooks.hasWebhook(workspaceId, connectionId))
+                .orElse(null);
 
-        GitLabRateLimitTracker tracker = rateLimitTrackerProvider.getIfAvailable();
-        RateLimitSnapshot rateLimit = tracker == null ? null : tracker.snapshot(workspaceId);
+        // The limit is counted for the token in use, which only the active connection has.
+        RateLimitSnapshot rateLimit =
+                active.isPresent() ? gitlab.limitOf(workspaceId).orElse(null) : null;
 
         // GitLab's scheduled backfill (GitLabHistoricalBackfillService#runBackfillCycle) writes the same
         // repository_to_monitor high-water-mark / checkpoint columns as GitHub, honors the same
@@ -91,14 +100,11 @@ public class GitLabConnectionSyncStateProvider implements ConnectionSyncStatePro
                 CronSchedules.interval(syncSchedulerProperties.cron(), clock),
                 rateLimit,
                 backfill,
-                source.map(GitLabSource::webhookFailed).orElse(false)
-                        || source.filter(current -> current.connectionId() == connectionId)
-                                .map(GitLabSource::credentialRevoked)
-                                .orElseGet(() -> sources.isCredentialRevoked(workspaceId, connectionId)));
+                false);
     }
 
     @Override
-    public List<SyncResourceState> resources(IntegrationRef ref, long connectionId) {
+    public List<SyncResourceState> resources(WorkspaceConnectionRef ref, long connectionId) {
         long workspaceId = ref.workspaceId();
         List<RepositoryToMonitor> monitored = monitors.monitors(workspaceId);
         if (monitored.isEmpty()) {

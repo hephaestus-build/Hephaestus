@@ -28,6 +28,9 @@ public final class CoreMetrics {
     public static final String DATABASE_SIZE = "database.size.bytes";
     public static final String DATABASE_VOLUME_CAPACITY = "database.volume.capacity.bytes";
     public static final String DATABASE_SIZE_SAMPLER_FAILURES = "database.size.sampler.failures";
+    /** When a server last read the stored rows behind a gauge. The alert rules of Connections read this name. */
+    public static final String INTEGRATION_GAUGE_READ_TIMESTAMP = "integration.gauge.read.timestamp";
+
     public static final String MAINTENANCE_BARRIER_RAISED = "maintenance.barrier.raised";
     public static final String MCP_TOOL_CALLS = "mcp.tool.calls";
     public static final String PERSON_DATA_ERASURE_FAILURES = "person.data.erasure.failures";
@@ -56,6 +59,7 @@ public final class CoreMetrics {
     public static final String PRIVACY_JOB_COMPLETED = "privacy.job.completed";
     public static final String PRIVACY_JOURNAL_BACKUP_HORIZON_UNAVAILABLE =
             "privacy.journal.backup.horizon.unavailable";
+    public static final String PRACTICE_REVIEW_REFUSED = "practice.review.refused";
     public static final String TENANCY_PARSE_FAILURE_TOTAL = "tenancy.parse_failure.total";
     public static final String TENANCY_VIOLATION_TOTAL = "tenancy.violation.total";
     public static final String WEB_VITAL_DURATION = "web.vital.duration";

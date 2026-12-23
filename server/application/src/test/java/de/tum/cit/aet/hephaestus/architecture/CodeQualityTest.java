@@ -10,7 +10,6 @@ import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.M
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.MAX_SERVICE_DEPENDENCIES;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.MAX_SERVICE_METHODS;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.MAX_SPI_METHODS;
-import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.PORTS;
 import static de.tum.cit.aet.hephaestus.architecture.conditions.HephaestusConditions.haveAtMostBusinessMethods;
 import static de.tum.cit.aet.hephaestus.architecture.conditions.HephaestusConditions.haveAtMostConstructorParameters;
 
@@ -60,13 +59,18 @@ class CodeQualityTest extends HephaestusArchitectureTest {
             // Main's sync contract moved across the Workspaces/Work boundary one to one; cycle cut B8b. The debt is
             // SyncTargetProvider, a composite of about 30 methods that this port serves.
             "de.tum.cit.aet.hephaestus.workspaces.spi.RepositorySyncScope",
-            32);
+            31);
+
+    // Exact counts with the default methods, for published interfaces that are wide only because of them.
+    private static final Map<String, Integer> PORT_METHODS = Map.of(
+            "de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind", 9,
+            "de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHandler", 10);
 
     // Exact counts: a contracted bean can only shrink.
     private static final Map<String, Integer> CONTRACT_BEAN_METHODS = Map.of(
             // Main's sync contract moved across the Workspaces/Work boundary one to one; cycle cut B8b. It implements
             // SyncTargetProvider, a composite of about 30 methods that the GitHub and GitLab adapters inject.
-            "RepositorySyncTargets", 28);
+            "RepositorySyncTargets", 26);
 
     @Nested
     class GodClassTests {
@@ -206,6 +210,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "ItemEventRepository.insertIfAbsent",
                     // Native INSERT ... ON CONFLICT DO NOTHING of a pairing request; each column is a distinct @Param.
                     "HostPairingRepository.insertIfAbsent",
+                    // The one statement that selects and leases an event; each limit of the turn is a distinct @Param.
+                    "ProviderEventRepository.claim",
                     "ItemEventRepository.insertUnresolvedIfAbsent",
                     // Each work-place lease and settle statement binds its scope, attempt and the clock's instant
                     // individually.
@@ -313,7 +319,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
         @Test
         void tokenServicesInSecurityPackages() {
             ArchCondition<JavaClass> beInTokenAppropriatePackage =
-                    new ArchCondition<>("be in security, credentials, auth, app, common, or connections.scm package") {
+                    new ArchCondition<>("be in security, credentials, auth, app, common, or connections package") {
                         @Override
                         public void check(JavaClass javaClass, ConditionEvents events) {
                             String packageName = javaClass.getPackageName();
@@ -322,14 +328,14 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                                     || packageName.contains(".security")
                                     || packageName.contains(".credentials")
                                     || packageName.contains(".common")
-                                    || packageName.contains(".connections.scm");
+                                    || packageName.contains(".connections");
 
                             if (!isInAppropriatePackage) {
                                 events.add(SimpleConditionEvent.violated(
                                         javaClass,
                                         String.format(
                                                 "%s handles tokens but is not in"
-                                                        + " app/auth/security/credentials/common/connections.scm package",
+                                                        + " app/auth/security/credentials/common/connections package",
                                                 javaClass.getSimpleName())));
                             }
                         }
@@ -410,7 +416,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
          * counts toward ISP width exactly like an abstract method. Static and private (helper)
          * methods are excluded — they are not part of the implementable contract.
          *
-         * Applies to every interface in PORTS; each contracted interface has an exact budget.
+         * Applies to every published interface; each contracted interface has an exact budget.
          */
         @Test
         void spiInterfacesAreFocused() {
@@ -423,7 +429,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                                     .filter(m -> !m.getModifiers().contains(JavaModifier.PRIVATE))
                                     .count();
 
-                            Integer contracted = CONTRACT_INTERFACE_METHODS.get(javaClass.getName());
+                            Integer contracted = PORT_METHODS.getOrDefault(
+                                    javaClass.getName(), CONTRACT_INTERFACE_METHODS.get(javaClass.getName()));
                             int limit = contracted == null ? MAX_SPI_METHODS : contracted;
                             if (methodCount > limit || (contracted != null && methodCount != contracted)) {
                                 events.add(SimpleConditionEvent.violated(
@@ -436,10 +443,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     };
 
             ArchRule rule = classes()
-                    .that()
-                    .areInterfaces()
-                    .and()
-                    .resideInAnyPackage(PORTS)
+                    .that(PublishedTypes.PORT_INTERFACES)
                     .should(beFocused)
                     .because("SPI interfaces should be minimal");
 
@@ -473,15 +477,12 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "PracticeService", // Only deletion needs TeamReviewSetupService, which exists on the server role.
                     "ResultQueriesImpl", // Persistence slices load this repository fragment without the
                     // capture-role ResultFreshness bean, required only by source-filtered reads.
-                    "ConnectionPurgeContributor", // Exists wherever workspaces are purged; ProviderTeardown is
-                    // server-only.
+                    "ConnectionPurgeContributor", // Exists wherever workspaces are purged;
+                    // ConnectionProviderResourceCleanup is server-only.
                     "ExactPersonIdentityResolver",
                     "OutlinePersonSourceIdentityContributor", // Permission reads suppression, whose registry includes
                     // this source.
-                    "GitLabWorkspaceInitializationService", // Optional GitLab beans gated by @ConditionalOnProperty
-                    "GitLabCredentialHealthFilter", // Breaks WebClient builder -> health -> connection strategies ->
-                    // GitLab clients -> builder
-                    "GitLabWebhookService", // Optional GitLab beans gated by @ConditionalOnProperty
+                    "GitLabInitializationService", // Optional GitLab beans gated by @ConditionalOnProperty
                     "GitLabUserService", // Always present for the GitLab processors; its GraphQL client beans exist
                     // only
                     // when GitLab is enabled (@ConditionalOnProperty)
@@ -500,25 +501,18 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "SlackPostAdapter", // Breaks the executor -> its adapters -> this adapter -> projector ->
                     // executor cycle; the projector exists only with Slack (@ConditionalOnProperty)
                     "HistoricalBackfillScheduler", // Optional GitLab backfill service gated by @ConditionalOnProperty
-                    "GitHubWorkspaceDataSyncTrigger", // Lazy-loads GitHubDataSyncService + SyncTargetProvider to break
+                    "GitHubDataSyncTrigger", // Lazy-loads GitHubDataSyncService + SyncTargetProvider to break
                     // the same circular reference WorkspaceProvisioningAdapter
                     // handled; the workspace-side trigger sits on the GitHub adapter
                     // post-SPI extraction
                     "WorkspaceScopedTables", // EntityManagerFactory is consumed transitively by
                     // HibernatePropertiesCustomizer — lazy lookup breaks the EMF<->tenancy
                     // startup cycle (see WorkspaceScopedTables javadoc)
-                    "OutlineWorkspacePurgeAdapter", // OutlineWebhookRegistrar is optional (gated by
-                    // @ConditionalOnProperty(hephaestus.integration.outline.enabled));
-                    // the always-on purge contributor resolves it lazily so it still
-                    // drops leftover documents when Outline is disabled
-                    "GitLabConnectionSyncStateProvider", // Rate-limit tracker is conditional with the GitLab runtime
-                    // beans
-                    "OutlineConnectionSyncStateProvider", // Rate-limit tracker (OutlineRateLimitTracker) is
-                    // @ConditionalOnProperty(outline.enabled) — same
-                    // optional-bean break as the GitLab provider
                     "SecurityConfig", // InstalledClientRegistry is server-role only; the CORS configuration
                     // it contributes origins to is built on every runtime role
-                    "ProviderResourceRepairs", // Adapters are server-role beans; migration mode does not dispatch
+                    "ConnectionErasures", // Breaks the circular reference with each module that erases its rows
+                    // and also reads connections
+                    "ProviderResourceOperations", // Adapters are server-role beans; migration mode does not dispatch
                     // provider operations.
                     "GitLabResourceAdapter", // The client is conditional on GitLab runtime; without it a removal waits
                     // for authorization.

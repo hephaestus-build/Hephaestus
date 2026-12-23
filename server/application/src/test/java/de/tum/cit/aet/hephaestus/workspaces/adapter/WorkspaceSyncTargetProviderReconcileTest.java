@@ -62,6 +62,9 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
     @Mock
     private WorkspaceSourceConnection sourceConnection;
 
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
     private Workspace workspace;
 
     private WorkspaceSyncTargetProvider provider;
@@ -79,7 +82,7 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
                 workspaceScopeFilter,
                 sourceConnection,
                 mock(ReviewScopeRepositoryRepository.class),
-                mock(ApplicationEventPublisher.class),
+                eventPublisher,
                 new SimpleMeterRegistry(),
                 mock(PrivacyJournal.class),
                 mock(RepositoryObservationStore.class));

@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate;
 import de.tum.cit.aet.hephaestus.mentor.feedback.PreviousPracticePageFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationDecision;
+import de.tum.cit.aet.hephaestus.mentor.spi.ConversationEligibility;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationReadinessQuery;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
@@ -25,6 +26,7 @@ import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemHistoryEntry;
@@ -68,6 +70,7 @@ class FeedbackCompositionContextServiceTest {
     final ResultHistoryQuery history = mock(ResultHistoryQuery.class);
     final ConversationReadinessQuery conversation = mock(ConversationReadinessQuery.class);
     final AnsweredProblems answers = mock(AnsweredProblems.class);
+    final ProductItemQuery items = mock(ProductItemQuery.class);
     final Instant now = Instant.parse("2026-10-14T00:00:00Z");
     final UUID reviewId = UUID.randomUUID();
     final Result current = result(3, reviewId), historical = result(4, UUID.randomUUID());
@@ -87,6 +90,7 @@ class FeedbackCompositionContextServiceTest {
             history,
             conversation,
             answers,
+            items,
             Clock.fixed(now, ZoneOffset.UTC));
 
     @BeforeEach
@@ -282,6 +286,27 @@ class FeedbackCompositionContextServiceTest {
         assertThat(page.state()).isEqualTo(PracticePageSupport.State.UNAVAILABLE);
         assertThat(page.refusal()).isEqualTo("HISTORY_UNAVAILABLE");
         assertThat(page.practices()).isEmpty();
+    }
+
+    /** An unavailable route hands the composition on. A decision would withhold feedback for a refusal that passes. */
+    @Test
+    void shouldLeaveBothRoutesOpenWhileTheToolRefusesTheReviewedWork() {
+        authorizeHistory(current);
+        authorizeHistory(historical);
+        when(items.refusedForNow(item)).thenReturn(true);
+        var unread = mock(FeedbackCheck.class);
+        when(unread.reason()).thenReturn(FeedbackStopReason.UNCORROBORATED);
+        when(gate.evaluateComposition(any(), anyLong(), anyList(), any())).thenReturn(unread);
+
+        var read = service.read(1, reviewId, List.of(current.getId()));
+
+        var page = Objects.requireNonNull(read.practicePageSupport());
+        assertThat(page.state()).isEqualTo(PracticePageSupport.State.UNAVAILABLE);
+        assertThat(page.practices()).isEmpty();
+        var conversations = Objects.requireNonNull(read.conversationEligibility());
+        assertThat(conversations.state()).isEqualTo(ConversationEligibility.State.UNAVAILABLE);
+        assertThat(conversations.results()).isEmpty();
+        assertThat(read.nothingNew()).isEmpty();
     }
 
     @Test

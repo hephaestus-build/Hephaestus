@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.commit;
 
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubApp;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -13,8 +14,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository;
@@ -26,7 +30,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordin
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlTestResponses;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -40,7 +43,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.ParameterizedTypeReference;
@@ -93,6 +95,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                 graphQlSyncCoordinator,
                 exceptionClassifier,
                 userProcessor,
+                SourceWritesFixture.over(new PassThroughTransactionTemplate()),
                 eventPublisher,
                 Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
     }
@@ -102,7 +105,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
     @Nested
     class CommitActors {
 
-        private final ActiveScm credential = mock(ActiveScm.class);
+        private final ConnectionFencingToken connection = gitHubApp(1L, 1L).fencingToken();
 
         private static final String SHA = "a".repeat(40);
 
@@ -116,6 +119,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                     graphQlSyncCoordinator,
                     new GitHubExceptionClassifier(new SimpleMeterRegistry()),
                     userProcessor,
+                    SourceWritesFixture.over(new PassThroughTransactionTemplate()),
                     eventPublisher,
                     Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
         }
@@ -126,7 +130,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             var request = mock(GraphQlClient.RequestSpec.class);
             var response = mock(ClientGraphQlResponse.class);
             var field = mock(ClientResponseField.class);
-            when(graphQlClientProvider.forCredential(eq(1L), eq(credential), any()))
+            when(graphQlClientProvider.forConnection(eq(1L), eq(connection), any(), any()))
                     .thenReturn(client);
             when(client.document(anyString())).thenReturn(request);
             when(request.execute()).thenReturn(Mono.just(response));
@@ -134,11 +138,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             when(response.getErrors()).thenReturn(errors);
             lenient().when(response.field("repository.commit0")).thenReturn(field);
             lenient().doReturn(commit).when(field).getValue();
-            lenient()
-                    .doReturn(commit)
-                    .when(field)
-                    .toEntity(ArgumentMatchers.<ParameterizedTypeReference<Map<String, Object>>>any());
-            return service.fetchCommitActors("owner/repo", 1L, credential, List.of(SHA))
+            return service.fetchCommitActors("owner/repo", 1L, connection, List.of(SHA))
                     .bySha();
         }
 
@@ -198,11 +198,23 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
         private CommitAuthorEnrichmentService.CommitActors readBody(String body, List<String> shas) {
             var client = mock(HttpGraphQlClient.class);
             var request = mock(GraphQlClient.RequestSpec.class);
-            when(graphQlClientProvider.forCredential(eq(1L), eq(credential), any()))
+            when(graphQlClientProvider.forConnection(eq(1L), eq(connection), any(), any()))
                     .thenReturn(client);
             when(client.document(anyString())).thenReturn(request);
             when(request.execute()).thenReturn(Mono.just(GitHubGraphQlTestResponses.decode(body)));
-            return service.fetchCommitActors("owner/repo", 1L, credential, shas);
+            return service.fetchCommitActors("owner/repo", 1L, connection, shas);
+        }
+
+        @Test
+        void shouldReadANullUserInTheAnswerOfGitHubAsAnEmailWithoutAnAccount() {
+            var actors = readBody("""
+                    {"data":{"repository":{
+                      "commit0":{"author":{"email":"a@example.com","user":null},"committer":null,"authors":{"nodes":[]}}}}}
+                    """, List.of(SHA));
+
+            var nobody = Objects.requireNonNull(actors.bySha().get(SHA)).getFirst();
+            assertThat(nobody.answered()).isTrue();
+            assertThat(nobody.user()).isNull();
         }
 
         @Test
@@ -223,7 +235,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             var account = Objects.requireNonNull(actors.bySha().get(other)).getFirst();
             assertThat(account.answered()).isTrue();
             assertThat(Objects.requireNonNull(account.user()).getDatabaseId()).isEqualTo(2L);
-            assertThat(actors.throttled()).isFalse();
+            assertThat(actors.paused()).isFalse();
         }
 
         @Test
@@ -234,7 +246,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                     """, List.of(SHA));
 
             assertThat(actors.bySha()).isEmpty();
-            assertThat(actors.throttled())
+            assertThat(actors.paused())
                     .as("a throttle with HTTP 200 is a wait, not a miss that spends an attempt")
                     .isTrue();
             verify(graphQlSyncCoordinator, never()).handleGraphQlClassification(any());
@@ -254,7 +266,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                                {"type":"RATE_LIMITED","message":"API rate limit exceeded"}]}
                     """, List.of(SHA, named, nobody));
 
-            assertThat(actors.throttled())
+            assertThat(actors.paused())
                     .as("the NOT_FOUND of the first alias does not hide the throttle after it")
                     .isTrue();
             assertThat(actors.bySha()).containsOnlyKeys(named, nobody);
@@ -280,7 +292,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                      "errors":[{"type":"RATE_LIMITED","message":"API rate limit exceeded","path":["repository","commit0"]}]}
                     """, List.of(SHA, nobody));
 
-            assertThat(actors.throttled()).isTrue();
+            assertThat(actors.paused()).isTrue();
             assertThat(Objects.requireNonNull(actors.bySha().get(nobody))
                             .getFirst()
                             .answered())
@@ -295,7 +307,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                      "errors":[{"type":"FORBIDDEN","message":"You have triggered an abuse detection mechanism."}]}
                     """, List.of(SHA));
 
-            assertThat(actors.throttled())
+            assertThat(actors.paused())
                     .as("abuse detection is a secondary limit: a wait, not a miss that spends the last attempt")
                     .isTrue();
             assertThat(actors.bySha()).isEmpty();
@@ -309,82 +321,42 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                                {"type":"RATE_LIMITED","message":"API rate limit exceeded"}]}
                     """, List.of(SHA));
 
-            assertThat(actors.throttled())
+            assertThat(actors.paused())
                     .as("the NOT_FOUND before it does not hide the throttle of an invalid response")
                     .isTrue();
             verify(graphQlSyncCoordinator, never()).handleGraphQlClassification(any());
         }
 
-        @Test
-        void shouldEndTheReadAtA403ThatNamesItsLimitOnlyByRetryAfter() {
-            var headers = new HttpHeaders();
-            headers.add("Retry-After", "120");
-            headers.add("X-RateLimit-Remaining", "4000");
-            var actors = refuse(WebClientResponseException.create(403, "Forbidden", headers, new byte[0], null));
-
-            assertThat(actors.throttled())
-                    .as("a secondary limit with an empty body is a wait, not an authorization miss")
-                    .isTrue();
-            assertThat(actors.throttledUntil()).isAfter(Instant.now().plusSeconds(100));
-        }
-
-        private CommitAuthorEnrichmentService.CommitActors refuse(WebClientResponseException refusal) {
+        private CommitAuthorEnrichmentService.CommitActors refuse(RuntimeException refusal) {
             var client = mock(HttpGraphQlClient.class);
             var request = mock(GraphQlClient.RequestSpec.class);
-            when(graphQlClientProvider.forCredential(eq(1L), eq(credential), any()))
+            when(graphQlClientProvider.forConnection(eq(1L), eq(connection), any(), any()))
                     .thenReturn(client);
             when(client.document(anyString())).thenReturn(request);
             when(request.execute()).thenReturn(Mono.error(refusal));
-            return service.fetchCommitActors("owner/repo", 1L, credential, List.of(SHA, "b".repeat(40)));
-        }
-
-        private static WebClientResponseException refusal(int status, String header, String value, String body) {
-            var headers = new HttpHeaders();
-            headers.add(header, value);
-            return WebClientResponseException.create(
-                    status, "refused", headers, body.getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8);
+            return service.fetchCommitActors("owner/repo", 1L, connection, List.of(SHA, "b".repeat(40)));
         }
 
         @Test
-        void shouldEndTheReadAtA429WithoutWaitingForItsReset() {
-            var actors = refuse(refusal(
-                    429,
-                    "X-RateLimit-Reset",
-                    Long.toString(Instant.now().plusSeconds(3600).getEpochSecond()),
-                    "{\"message\":\"API rate limit exceeded\"}"));
-
-            assertThat(actors.throttled()).isTrue();
+        void shouldKeepTheBatchForTheCredentialAfterAnOutage() {
+            var before = Instant.now();
+            var actors =
+                    refuse(WebClientResponseException.create(503, "Unavailable", new HttpHeaders(), new byte[0], null));
             assertThat(actors.bySha()).isEmpty();
-            verify(graphQlSyncCoordinator, never()).handleGraphQlClassification(any());
+            assertThat(actors.pausedUntil()).isAfter(before);
+            assertThat(actors.outage()).isTrue();
         }
 
+        /** The client gives each limit in one form, whatever the answer of GitHub looked like. */
         @Test
-        void shouldFindTheRefusalInsideTheTransportExceptionThatTheClientThrows() {
-            var client = mock(HttpGraphQlClient.class);
-            var request = mock(GraphQlClient.RequestSpec.class);
-            when(graphQlClientProvider.forCredential(eq(1L), eq(credential), any()))
-                    .thenReturn(client);
-            when(client.document(anyString())).thenReturn(request);
-            // The GraphQL client wraps an HTTP error in its transport exception.
-            when(request.execute())
-                    .thenReturn(Mono.error(new GraphQlTransportException(
-                            "refused", refusal(429, "Retry-After", "600", "{}"), mock(GraphQlRequest.class))));
+        void shouldEndTheReadUntilTheTimeOfTheLimitThatTheClientMet() {
+            var until = Instant.now().plusSeconds(600);
+            var actors = refuse(new GraphQlTransportException(
+                    "limited", new ProviderReply.ThrottleException(until), mock(GraphQlRequest.class)));
 
-            var actors = service.fetchCommitActors("owner/repo", 1L, credential, List.of(SHA));
-
-            assertThat(actors.throttled()).isTrue();
-            assertThat(actors.throttledUntil()).isAfter(Instant.now().plusSeconds(500));
-        }
-
-        @Test
-        void shouldEndTheReadAtA403ThatNamesItsLimitOnlyInTheBody() {
-            var actors = refuse(refusal(
-                    403,
-                    "X-RateLimit-Remaining",
-                    "4000",
-                    "{\"message\":\"You have exceeded a secondary rate limit.\"}"));
-
-            assertThat(actors.throttled()).isTrue();
+            assertThat(actors.pausedUntil()).isEqualTo(until);
+            assertThat(actors.outage()).isFalse();
+            assertThat(actors.bySha()).isEmpty();
             verify(graphQlSyncCoordinator, never()).handleGraphQlClassification(any());
         }
 
@@ -558,7 +530,7 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             GraphQlClient.RequestSpec requestSpec = mock(GraphQlClient.RequestSpec.class);
             when(client.document(anyString())).thenReturn(requestSpec);
             when(requestSpec.execute()).thenReturn(Mono.just(response));
-            when(graphQlClientProvider.forScope(1L)).thenReturn(client);
+            when(graphQlClientProvider.forScope(eq(1L), any())).thenReturn(client);
             lenient().when(authorResolver.resolveByLogin("author", 2L)).thenReturn(7L);
             lenient().when(authorResolver.resolveByLogin("committer", 2L)).thenReturn(8L);
         }

@@ -23,7 +23,7 @@ import type {
 	TeamVersion,
 	TeamVersionContent,
 	FeedbackModeRollup,
-	GitHubInstallationRequest,
+	GitHubInstallation,
 	IntegrationCatalogEntry,
 	ModelAssignment,
 	PublicActivityWorkspaceSettings,
@@ -41,6 +41,7 @@ import type {
 	ReviewResult,
 	ReviewSummary,
 	TeamDecision,
+	WorkspaceProviders,
 } from "@/api/types.gen";
 import { adminUsageReport, usageReport } from "@/areas/ai-models/admin/usage/fixtures";
 import { mockAvailableModels, servedAlone } from "@/areas/ai-models/admin/workspace-llm/fixtures";
@@ -224,11 +225,11 @@ const destinations = {
 
 const installation = {
 	installationId: 11,
-	accountKind: "ORGANIZATION",
+	accountType: "ORGANIZATION",
 	accountLogin: "acme",
 	receivedAt: CREATED,
 	status: "PENDING",
-} satisfies Wire<GitHubInstallationRequest>;
+} satisfies Wire<GitHubInstallation>;
 
 /** Instance administration: every page under `/admin`. */
 export const instanceHandlers = [
@@ -303,7 +304,8 @@ export const instanceHandlers = [
 /**
  * The reader's account, workspace list and role, which every signed-in page reads. The reader owns
  * `acme`, has a passkey, a Slack identity and a product feedback report, and the instance runs research
- * and the weekly digest, so every section of User settings shows its controls.
+ * and the weekly digest, so every section of User settings shows its controls. A workspace can start with
+ * GitHub, or with the GitLab server where the reader has a linked account.
  */
 export const accountHandlers = [
 	http.get("*/workspaces", () =>
@@ -316,6 +318,16 @@ export const accountHandlers = [
 				practicesEnabled: true,
 			}),
 		]),
+	),
+	// Before the page's own `*/workspaces/:workspaceSlug`, which matches this path too.
+	http.get("*/workspaces/providers", () =>
+		HttpResponse.json({
+			creationPolicy: "SELF_SERVICE",
+			available: [
+				{ kind: "GITHUB", setupUrl: "https://github.com/apps/hephaestus/installations/new" },
+				{ kind: "GITLAB", setupUrl: "https://gitlab.lrz.de" },
+			],
+		} satisfies WorkspaceProviders),
 	),
 	http.get("*/workspaces/:workspaceSlug/members/me", () =>
 		HttpResponse.json(ownMembership("OWNER")),
@@ -418,7 +430,9 @@ export const accountHandlers = [
 					channelMessagesAllowed: false,
 					activeMonitoredChannelCount: 2,
 					personalContext: { granted: false, termsVersion: 1 },
+					removed: false,
 					slackAccountConnected: true,
+					bindingRevision: "revision-1",
 				},
 			],
 		} satisfies SlackUserPreferences),
@@ -577,30 +591,27 @@ const integrations = [
 	{
 		kind: "GITHUB",
 		displayName: "GitHub",
-		connectable: true,
-		appInstallation: true,
+		nextAction: "SYNC",
+		managedAtProvider: true,
 		credentialsStored: false,
-		connected: true,
 		connectionId: 1,
 		connectionState: "ACTIVE",
 	},
 	{
 		kind: "SLACK",
 		displayName: "Slack",
-		connectable: true,
-		appInstallation: false,
+		nextAction: "SYNC",
+		managedAtProvider: false,
 		credentialsStored: true,
-		connected: true,
 		connectionId: 2,
 		connectionState: "ACTIVE",
 	},
 	{
 		kind: "OUTLINE",
 		displayName: "Outline",
-		connectable: true,
-		appInstallation: false,
+		nextAction: "SYNC",
+		managedAtProvider: false,
 		credentialsStored: true,
-		connected: true,
 		connectionId: 3,
 		connectionState: "ACTIVE",
 	},
@@ -624,7 +635,7 @@ const gitLabIntegrations = integrations.map((entry) =>
 				...entry,
 				kind: "GITLAB",
 				displayName: "GitLab",
-				appInstallation: false,
+				managedAtProvider: false,
 				credentialsStored: true,
 			}
 		: entry,
@@ -841,6 +852,7 @@ export function workspaceHandlers() {
 					integrations.find(({ connectionId }) => connectionId === Number(params.connectionId))
 						?.kind ?? "GITHUB",
 				backfillSupported: false,
+				freshness: "NEVER",
 				resourceCounts: { errored: 0, pending: 0, stale: 0, total: 2 },
 			} satisfies Wire<ConnectionSyncStatus>),
 		),
@@ -863,7 +875,7 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/outline/collections/candidates", () =>
 			HttpResponse.json([]),
 		),
-		http.get("*/workspaces/:workspaceSlug/connections/outline/token", () =>
+		http.get("*/workspaces/:workspaceSlug/connections/outline/api-key", () =>
 			HttpResponse.json({ accepted: true, last4: "abcd", name: "Hephaestus" }),
 		),
 		http.get("*/workspaces/:workspaceSlug/practice-catalog/adoption", () =>

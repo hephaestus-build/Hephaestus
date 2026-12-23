@@ -56,7 +56,19 @@ public final class SandboxReviewClaims {
                 context.getBean(ReviewAssignmentProgress.class),
                 context.getBean(AgentRuns.class),
                 context.getBean(ActiveWorkspaceIds.class),
+                sourceHold(context),
                 new SimpleMeterRegistry());
+    }
+
+    static ReviewSourceHold sourceHold(ApplicationContext context) {
+        return sourceHold(context, context.getBean(ReviewStart.class));
+    }
+
+    /** The hold with its own transaction, as Spring gives it to the dispatch. */
+    static ReviewSourceHold sourceHold(ApplicationContext context, ReviewStart starts) {
+        var hold = new ReviewSourceHold(
+                context.getBean(ReviewJobRepository.class), starts, context.getBean(AgentRuns.class));
+        return (ReviewSourceHold) context.getAutowireCapableBeanFactory().initializeBean(hold, "reviewSourceHold");
     }
 
     public static ReviewJobTerminal terminal(ApplicationContext context) {

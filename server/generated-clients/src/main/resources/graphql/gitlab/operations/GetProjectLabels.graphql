@@ -1,5 +1,6 @@
 query GetProjectLabels($fullPath: ID!, $first: Int!, $after: String) {
   project(fullPath: $fullPath) {
+    id
     labels(first: $first, after: $after, includeAncestorGroups: true) {
       count
       pageInfo {

@@ -1,11 +1,13 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -73,7 +75,7 @@ public class NativePersonDataWriteFence implements PersonDataWriteFence {
 
     private boolean holdForAccountWrite(long accountId, boolean requiresIdentity, String rowLock) {
         var identities = jdbc.query(
-                "SELECT i.provider_id,i.provider_user_key,NULLIF(i.team_key,'') FROM identity i JOIN"
+                "SELECT i.provider_id,i.provider_user_key,NULLIF(i.provider_team_id,'') FROM identity i JOIN"
                         + " account a ON a.id=i.account_id WHERE i.account_id=? AND a.status IN"
                         + " ('ACTIVE','UNCLAIMED')",
                 (rs, row) ->
@@ -107,6 +109,17 @@ public class NativePersonDataWriteFence implements PersonDataWriteFence {
 
     private record NativeKey(String providerType, String providerOrigin, String subject) {}
 
+    /**
+     * An erasure also covers a team's other addresses ({@link TeamPersonAddresses}), so they share a second lock, with
+     * no origin. The lock with the origin stays: a server of an earlier release takes only that one.
+     */
+    private static Stream<NativeKey> lockedKeys(NativeKey exact) {
+        return IdentityProviderType.providerTeamIdFor(exact.providerType())
+                        == IdentityProviderType.ProviderTeamId.OPTIONAL
+                ? Stream.of(exact, new NativeKey(exact.providerType(), "", exact.subject()))
+                : Stream.of(exact);
+    }
+
     private void lock(List<PersonIdentity> identities, boolean shared) {
         // Team variants share only a lock, not a suppression decision. This also covers Outline's
         // canonical provider-wide subject control. Hash collisions can only add serialization.
@@ -122,19 +135,24 @@ public class NativePersonDataWriteFence implements PersonDataWriteFence {
                 (rs, row) -> new NativeKey(
                         Objects.requireNonNull(rs.getString(1)),
                         ScmOrigin.of(rs.getString(2))
-                                .orElseThrow(() -> new IllegalStateException(
-                                        "Native admission requires" + " a valid provider" + " origin")),
+                                .orElseThrow(() ->
+                                        new IllegalStateException("Native admission requires a valid provider origin")),
                         Objects.requireNonNull(rs.getString(3))),
                 mapper.writeValueAsString(identities));
         if (nativeKeys.size() != identities.size())
             throw new IllegalStateException("Native admission requires existing exact provider keys");
-        var keys = jdbc.query("""
+        var keys = jdbc.query(
+                """
             SELECT DISTINCT hashtextextended(
                 jsonb_build_array(i."providerType",i."providerOrigin",i.subject)::text,0) AS lock_key
             FROM jsonb_to_recordset(CAST(? AS jsonb))
                 AS i("providerType" text,"providerOrigin" text,subject text)
             ORDER BY lock_key
-            """, (rs, row) -> rs.getLong(1), mapper.writeValueAsString(nativeKeys));
+            """,
+                (rs, row) -> rs.getLong(1),
+                mapper.writeValueAsString(nativeKeys.stream()
+                        .flatMap(NativePersonDataWriteFence::lockedKeys)
+                        .toList()));
         String function = shared ? "pg_advisory_xact_lock_shared" : "pg_advisory_xact_lock";
         for (long key : keys) {
             jdbc.query("SELECT " + function + "(?)", rs -> {}, key);

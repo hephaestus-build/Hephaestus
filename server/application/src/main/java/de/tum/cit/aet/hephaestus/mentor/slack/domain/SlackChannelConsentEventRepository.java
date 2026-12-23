@@ -50,6 +50,12 @@ public interface SlackChannelConsentEventRepository extends Repository<SlackChan
     @Nullable
     Long findLatestSetupRevision(@Param("workspaceId") long workspaceId, @Param("channelId") String channelId);
 
+    /** When an admin last asked Hephaestus to read the channel: the first activation, a retry or a resume. */
+    @Query(
+            "SELECT MAX(e.createdAt) FROM SlackChannelConsentEvent e WHERE e.workspaceId=:workspaceId AND e.slackChannelId=:channelId AND (e.toState=de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState.ACTIVATING OR (e.fromState=de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState.PAUSED AND e.toState=de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState.ACTIVE))")
+    @Nullable
+    Instant findLatestReadRequestTime(@Param("workspaceId") long workspaceId, @Param("channelId") String channelId);
+
     boolean existsByWorkspaceIdAndSlackChannelIdAndToStateAndCreatedAtAfter(
             long workspaceId, String slackChannelId, SlackMonitoredChannel.ConsentState toState, Instant cutoff);
 

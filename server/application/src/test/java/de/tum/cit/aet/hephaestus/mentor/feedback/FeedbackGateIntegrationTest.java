@@ -8,7 +8,7 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
@@ -174,7 +174,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     private static ItemSnapshot snapshot(ItemRef item, Map<String, String> state, String version) {
         return ItemFixtures.snapshot(item, state)
                 .version(new ItemVersion(version, null))
-                .integration(new IntegrationRef(IntegrationKind.GITHUB, 1, null))
+                .integration(new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1, null, 1L))
                 .label(ItemFixtures.label()
                         .itemId(item.itemId())
                         .title("Change")
@@ -275,6 +275,24 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                         .orElseThrow()
                         .getState())
                 .isEqualTo(FeedbackState.READY);
+    }
+
+    /** A private piece too: a tool that refuses the server for now says nothing about the evidence. */
+    @Test
+    void shouldNameWorkThatItsToolRefusesNowInsteadOfMissingEvidence() {
+        var result = resultWithStateFilter("state", "open");
+        supportOnWorkFeedback(result);
+        bind(piece, result);
+        doReturn(new ProductItemQuery.FingerprintRead(Map.of(), "SOURCE_NOT_READY"))
+                .when(productItems)
+                .read(eq(supportedItem), any(), any(), isNull());
+        assertThat(gate.evaluate(piece, FeedbackCheckStage.COMPOSITION).reason())
+                .isEqualTo(FeedbackStopReason.UNCORROBORATED);
+
+        when(source.refusedForNow(supportedItem)).thenReturn(true);
+
+        assertThat(gate.evaluate(piece, FeedbackCheckStage.COMPOSITION).reason())
+                .isEqualTo(FeedbackStopReason.ITEM_NOT_VISIBLE);
     }
 
     @Test

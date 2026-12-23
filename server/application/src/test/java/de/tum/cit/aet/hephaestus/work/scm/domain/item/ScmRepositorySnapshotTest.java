@@ -5,12 +5,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ScmTokenSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.time.Clock;
 import java.util.List;
@@ -35,9 +34,10 @@ class ScmRepositorySnapshotTest extends BaseUnitTest {
         var key = new RepositoryKey(1, 3);
         when(items.require(ref)).thenReturn(ref);
         when(rows.findById(3L)).thenReturn(Optional.of(repository));
-        when(access.authorize(1, repository)).thenReturn(new IntegrationRef(IntegrationKind.GITHUB, 1, null));
-        var remote = new ScmRepositoryAccess.Remote(
-                key, "https://scm.example/owner/repository.git", mock(ScmTokenSource.class));
+        when(access.authorize(1, repository))
+                .thenReturn(new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1, null, 1L));
+        var remote =
+                new ScmRepositoryAccess.Remote(key, "https://scm.example/owner/repository.git", IntegrationKind.GITHUB);
         when(access.remote(ref)).thenReturn(remote);
         when(access.remote(1, repository)).thenReturn(remote);
         when(tree.resolve(key, "refs/heads/" + branch)).thenReturn("a".repeat(40));

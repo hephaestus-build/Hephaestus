@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.sync;
 
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
@@ -7,6 +8,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelReposi
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.ConversationLookup;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
@@ -87,28 +89,42 @@ public class SlackChannelMetadataRefresher {
 
     private void refreshChannel(long workspaceId, SlackMonitoredChannel channel, BooleanSupplier cancelled) {
         String channelId = channel.getSlackChannelId();
+        // An admin can ask for the channel again while Slack answers, and the answer does not describe that later time.
+        Instant askedAt = Instant.now();
         ConversationLookup lookup = slackMessageService.lookupConversationDetailed(workspaceId, channelId);
         if (cancelled.getAsBoolean()) return;
         switch (lookup) {
             case ConversationLookup.Found(var info) -> {
                 if (info.channelName() != null && !Objects.equals(info.channelName(), channel.getChannelName())) {
-                    consentService.renameChannel(workspaceId, channelId, info.channelName());
+                    consentService.renameChannel(workspaceId, channelId, info.channelName(), EventAttempt.none());
                 }
                 if (channel.getConsentState() != ConsentState.ACTIVE) {
                     return;
                 }
                 if (info.archived()) {
                     consentService.pauseForPlatformEvent(
-                            workspaceId, channelId, "The sync found that the channel is archived.");
+                            workspaceId,
+                            channelId,
+                            askedAt,
+                            "The sync found that the channel is archived.",
+                            EventAttempt.none());
                 } else if (!info.member()) {
                     consentService.pauseForPlatformEvent(
-                            workspaceId, channelId, "The sync found that the bot was removed from the channel.");
+                            workspaceId,
+                            channelId,
+                            askedAt,
+                            "The sync found that the bot was removed from the channel.",
+                            EventAttempt.none());
                 }
             }
             case ConversationLookup.NotFound(var ignored) -> {
                 if (channel.getConsentState() == ConsentState.ACTIVE) {
                     consentService.pauseForPlatformEvent(
-                            workspaceId, channelId, "The sync found that the channel no longer exists.");
+                            workspaceId,
+                            channelId,
+                            askedAt,
+                            "The sync found that the channel no longer exists.",
+                            EventAttempt.none());
                 }
             }
             case ConversationLookup.Unavailable(var error) ->

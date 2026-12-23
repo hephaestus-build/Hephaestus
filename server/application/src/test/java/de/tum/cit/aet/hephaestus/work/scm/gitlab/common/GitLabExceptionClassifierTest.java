@@ -12,6 +12,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier.Category;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier.ClassificationResult;
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.net.ConnectException;
@@ -42,7 +43,8 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 @Tag("unit")
 class GitLabExceptionClassifierTest {
 
-    private final GitLabExceptionClassifier classifier = new GitLabExceptionClassifier(new SimpleMeterRegistry());
+    private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
+    private final GitLabExceptionClassifier classifier = new GitLabExceptionClassifier(meters);
 
     static Stream<Arguments> failures() {
         return Stream.of(
@@ -50,6 +52,7 @@ class GitLabExceptionClassifierTest {
                 Arguments.of(httpFailure(503), Category.RETRYABLE, "HTTP 503"),
                 Arguments.of(httpFailure(429), Category.RATE_LIMITED, "HTTP 429"),
                 Arguments.of(httpFailure(401), Category.AUTH_ERROR, "HTTP 401"),
+                Arguments.of(httpFailure(403), Category.FORBIDDEN, "HTTP 403"),
                 Arguments.of(
                         new GitLabSyncException("GitLab did not list members for private-group-canary"),
                         Category.RETRYABLE,
@@ -101,12 +104,19 @@ class GitLabExceptionClassifierTest {
                 .isNotEmpty()
                 .extracting(ILoggingEvent::getFormattedMessage)
                 .noneMatch(line -> line.contains("canary"));
+        assertThat(meters.find("gitlab.sync.errors.total").counters().stream()
+                        .mapToDouble(Counter::count)
+                        .sum())
+                .as("the client has counted a limit already")
+                .isEqualTo(category == Category.RATE_LIMITED ? 0 : 1);
     }
 
     static Stream<Arguments> graphQlErrors() {
         return Stream.of(
                 Arguments.of("NOT_FOUND", Category.NOT_FOUND, "GraphQL NOT_FOUND"),
-                Arguments.of("forbidden", Category.AUTH_ERROR, "GraphQL FORBIDDEN"),
+                Arguments.of("forbidden", Category.FORBIDDEN, "GraphQL FORBIDDEN"),
+                Arguments.of("UNAUTHORIZED", Category.FORBIDDEN, "GraphQL UNAUTHORIZED"),
+                Arguments.of("UNAUTHENTICATED", Category.AUTH_ERROR, "GraphQL UNAUTHENTICATED"),
                 Arguments.of(
                         "MAX_COMPLEXITY_EXCEEDED",
                         Category.CLIENT_ERROR,

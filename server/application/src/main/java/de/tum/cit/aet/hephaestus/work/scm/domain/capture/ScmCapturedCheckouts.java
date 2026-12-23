@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CheckoutKey;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCloneUrl;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTreeSnapshots;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
@@ -20,7 +21,7 @@ import org.springframework.util.FileSystemUtils;
 
 /**
  * Builds a captured checkout again on this server. The workspace must still monitor the repository through its active
- * SCM connection; the token goes only to {@link GitRepositoryManager}. A commit that the mirror lacks is fetched with
+ * SCM connection; the credential goes only to {@link GitRepositoryManager}. A commit that the mirror lacks is fetched with
  * the mirror's branches, then by the review's provider ref.
  */
 @Component
@@ -29,16 +30,19 @@ public class ScmCapturedCheckouts implements CapturedCheckouts {
     private final GitRepositoryManager git;
     private final GitTreeSnapshots snapshots;
     private final ReviewRepositoryPreparer preparer;
+    private final GitCredentials credentials;
     private final MeterRegistry meters;
 
     public ScmCapturedCheckouts(
             GitRepositoryManager git,
             GitTreeSnapshots snapshots,
             ReviewRepositoryPreparer preparer,
+            GitCredentials credentials,
             MeterRegistry meters) {
         this.git = git;
         this.snapshots = snapshots;
         this.preparer = preparer;
+        this.credentials = credentials;
         this.meters = meters;
         // Registered at start, so an alert on a count that is still zero has a series to read.
         counter("hit");
@@ -91,17 +95,17 @@ public class ScmCapturedCheckouts implements CapturedCheckouts {
                 .filter(candidate -> candidate.id() == key.repositoryId())
                 .findFirst()
                 .orElseThrow(() -> unverified(Reason.UNAVAILABLE, "The workspace no longer monitors the repository"));
-        var source = preparer.currentSource(workspaceId, permitted)
-                .orElseThrow(() -> unverified(Reason.UNAVAILABLE, "SCM connection is unavailable"));
         String cloneUrl = GitCloneUrl.of(permitted.serverUrl(), project.path())
                 .orElseThrow(() -> unverified(Reason.UNAVAILABLE, "SCM server is unavailable"));
-        String token = source.accessToken(workspaceId)
+        var credential = credentials
+                .find(workspaceId, permitted.kind(), cloneUrl)
                 .orElseThrow(() -> unverified(Reason.UNAVAILABLE, "SCM credentials are unavailable"));
-        git.ensureRepository(repository, cloneUrl, token);
+        git.ensureRepository(repository, cloneUrl, credential);
         Integer review = key.review();
         if (!holds(repository, key.commit()) && review != null) {
-            source.reviewHeadRef(review)
-                    .ifPresent(ref -> git.fetchRemoteCommit(repository, cloneUrl, ref, key.commit(), token));
+            credentials
+                    .reviewHead(permitted.kind(), review)
+                    .ifPresent(ref -> git.fetchRemoteCommit(repository, cloneUrl, ref, key.commit(), credential));
         }
         if (!holds(repository, key.commit()))
             throw unverified(Reason.FETCH_FAILED, "The provider no longer has the captured commit");

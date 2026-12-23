@@ -275,11 +275,31 @@ for (const [what, citation] of [
 	});
 }
 
+void test("an answer of no about a part that the review did not read asks only for what an answer can do", async (t) => {
+	const unread = {
+		...UNCHECKED_NO,
+		summary: "The ticket rule is unverified for 3 of 4 commits; their messages were not read.",
+		citations: [cite("Add login")],
+	};
+	const { cwd, exit } = await reviewByQuestions(t, [unread, ...ANSWERS.slice(1)]);
+
+	assert.deepEqual(asked(cwd).slice(0, 2), [
+		["1", false],
+		["1", true],
+	]);
+	const correction = correctionOf(cwd);
+	assert.match(correction, /did not read, not a defect it confirmed/u, exit.stderr);
+	assert.match(correction, /answer open and name the part in nextStep/u);
+	assert.doesNotMatch(correction, OTHER_TOOL);
+	assert.doesNotMatch(correction, OTHER_WORK);
+});
+
 for (const reason of [
 	"met_on_incomplete_capture",
 	"absence_not_searched",
 	"absence_hits_unexplained",
 	"absence_unbounded",
+	"problem_unconfirmed",
 ]) {
 	void test(`admission's ${reason} asks a question session only for what an answer can do`, async (t) => {
 		// The first answer holds, so the correction is still left when the no is kept.
@@ -395,6 +415,7 @@ void test("a practice with questions that reads the repository files ends too la
 
 	// Each answer cites lines of the brief, and no brief holds the checkout.
 	assert.deepEqual(asked(cwd), [], exit.stderr);
+	assert.equal(exit.status, 0, exit.stderr);
 	assert.deepEqual(
 		execution(cwd),
 		{ stopReason: "too-large", error: "a source of test-practice is not in its brief whole" },
@@ -403,6 +424,6 @@ void test("a practice with questions that reads the repository files ends too la
 	// The stop is final: staging records the practice as a non-result, with no answer and no result.
 	const { results, nonResults, questions } = stagedRequest(cwd);
 	assert.deepEqual(results, []);
-	assert.deepEqual(nonResults, [{ practiceSlug: "test-practice", reason: "EXECUTION_FAILED" }]);
+	assert.deepEqual(nonResults, [{ practiceSlug: "test-practice", reason: "EVIDENCE_TOO_LARGE" }]);
 	assert.equal(questions, undefined);
 });

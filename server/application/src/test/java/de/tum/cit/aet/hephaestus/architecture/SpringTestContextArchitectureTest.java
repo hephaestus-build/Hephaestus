@@ -47,6 +47,8 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("workspaces.GitLabWorkspaceCreationIntegrationTest", "gitlab-workspace-creation"),
             assignment("workspaces.WorkspacePurgeIntegrationTest", "gitlab-workspace-creation"),
             assignment("StartupBudgetIntegrationTest", "startup"),
+            assignment("connections.SixthToolIntegrationTest", "sixth-tool"),
+            assignment("connections.WithdrawnToolIntegrationTest", "withdrawn-tool"),
             assignment("AgentRuntimeOffIntegrationTest", "agent-off-e2e"),
             assignment("mentor.feedback.FeedbackRecipientRowSecurityIntegrationTest", "recipient-row-security"),
             assignment("accounts.privacy.PersonDataRecoveryStartupIntegrationTest", "erasure-recovery"),
@@ -89,32 +91,55 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("accounts.auth.webauthn.PasskeyLifecycleIntegrationTest", "required-passkeys"),
             assignment("accounts.auth.webauthn.TestInstanceAssuranceIntegrationTest", "test-instance-assurance"),
             assignment("connections.inbox.ProviderEventContentionIntegrationTest", "outline-enabled"),
-            assignment("connections.oauth.SlackOAuthCallbackConflictIntegrationTest", "slack-signed"),
+            assignment("connections.connection.oauth.SlackOAuthCallbackConflictIntegrationTest", "slack-signed"),
             assignment("work.sync.api.SyncControllerIntegrationTest", "sync-controller-focused"),
             assignment("practices.repository.PracticeRepositorySyncIntegrationTest", "practice-repository-checkout"),
             assignment("work.registry.DeclaredWebhookRoutesIntegrationTest", "outline-enabled"),
-            assignment("work.conformance.InboundDeliveryContract", "outline-enabled"),
+            assignment("work.conformance.InboundDeliveryContract", "outline-origin"),
             assignment("work.outline.OutlineFrameworkRegistrationIntegrationTest", "outline-enabled"),
             assignment("work.outline.collection.OutlineCollectionAdminControllerIntegrationTest", "outline-enabled"),
-            assignment("connections.outline.OutlineConnectionAdminControllerIntegrationTest", "outline-origin"),
+            assignment("work.outline.lifecycle.OutlineDisconnectErasureIntegrationTest", "outline-enabled"),
+            assignment("work.outline.lifecycle.OutlineWebhookAddressIntegrationTest", "outline-enabled"),
+            assignment("connections.connection.ConnectionProblemActionIntegrationTest", "connection-problem-actions"),
+            assignment(
+                    "connections.provider.outline.connection.OutlineDisconnectEffectsIntegrationTest",
+                    "outline-enabled"),
+            assignment(
+                    "connections.provider.outline.connection.OutlineConnectionAdminControllerIntegrationTest",
+                    "outline-origin"),
+            assignment("connections.connection.ConnectionAccessIntegrationTest", "outline-enabled"),
             assignment("work.outline.item.DocumentItemSourceIntegrationTest", "outline-origin"),
             assignment("mentor.conversation.host.TurnContextOutlineSourceIntegrationTest", "outline-origin"),
             assignment("work.outline.sync.OutlineDocumentSyncIntegrationTest", "outline-enabled"),
             assignment("work.outline.sync.OutlineAuthorshipErasureIntegrationTest", "outline-enabled"),
             assignment("work.scm.domain.item.ScmItemSourceIntegrationTest", "scm-source-currentness"),
             assignment("work.scm.github.BaseGitHubLiveIntegrationTest", "github-live"),
-            assignment("work.scm.github.installation.GitHubUninstallProviderRemovalIntegrationTest", "outline-enabled"),
             assignment(
-                    "work.scm.github.installation.adoption.GitHubInstallationAdoptionIntegrationTest",
+                    "connections.provider.github.installation.GitHubUninstallProviderResourceCleanupIntegrationTest",
+                    "outline-enabled"),
+            assignment(
+                    "connections.provider.github.installation.GitHubInstallationAdoptionIntegrationTest",
                     "github-installation-adoption"),
-            assignment("connections.scm.gitlab.GitLabTokenLifecycleIntegrationTest", "gitlab-token-lifecycle"),
-            assignment("connections.scm.gitlab.GitLabWebhookIngressIntegrationTest", "provider-event-receiver-spy"),
+            assignment(
+                    "connections.connection.oauth.GitHubOAuthCallbackIntegrationTest", "github-installation-adoption"),
+            assignment("connections.provider.github.installation.GitHubFirstSyncIntegrationTest", "github-first-sync"),
+            assignment(
+                    "connections.provider.github.installation.GitHubReconnectAfterDisconnectIntegrationTest",
+                    "github-reconnect"),
+            assignment(
+                    "connections.provider.gitlab.credential.GitLabTokenLifecycleIntegrationTest",
+                    "gitlab-token-lifecycle"),
+            assignment(
+                    "connections.provider.gitlab.webhook.GitLabWebhookIngressIntegrationTest",
+                    "provider-event-receiver-spy"),
             assignment("work.scm.gitlab.workspace.GitLabWorkspaceEventRoutingIntegrationTest", "gitlab-event-routing"),
             assignment(
                     "work.scm.workspace.gitlab.GitLabStoppedProjectServiceIntegrationTest", "gitlab-stopped-project"),
             assignment("mentor.slack.SlackConsentLifecycleE2EIntegrationTest", "slack-lifecycle"),
             assignment("mentor.slack.channel.SlackChannelAdminControllerIntegrationTest", "slack-signed"),
-            assignment("mentor.slack.connect.SlackScopesControllerIntegrationTest", "slack-signed"),
+            assignment("mentor.slack.channel.SlackChannelRemovalLockOrderIntegrationTest", "slack-signed"),
+            assignment("connections.provider.slack.connection.SlackScopesControllerIntegrationTest", "slack-signed"),
+            assignment("mentor.slack.interactivity.SlackClickIntegrationTest", "slack-signed"),
             assignment("mentor.slack.item.SlackThreadProjectionIntegrationTest", "slack-ingest"),
             assignment("mentor.slack.item.ThreadItemSourceIntegrationTest", "slack-enabled"),
             assignment("mentor.slack.preferences.SlackPersonalContextGrantIntegrationTest", "slack-signed"),
@@ -204,7 +229,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             Map.entry("base", "shared PostgreSQL, HTTP, security, review fixtures and application acceptance context"),
             Map.entry(
                     "gitlab-workspace-creation",
-                    "real workspace creation and purge, persisted group identity and endpoint validation with only the provider group confirmation controlled"),
+                    "real workspace creation and purge, persisted group identity and endpoint validation with only the answers of GitLab to the group confirmation and to the setup requests controlled"),
             Map.entry(
                     "erasure-recovery",
                     "real production recovery, manifest binding and lifecycle ordering before scheduler and consumer startup"),
@@ -277,9 +302,26 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
                             + " irreversible upstream token rotation mocked"),
             Map.entry("outline-enabled", "enabled Outline integration wiring"),
             Map.entry(
+                    "sixth-tool",
+                    "the adapter beans of a tool that shared code does not know, to prove that it needs no edit there"),
+            Map.entry(
+                    "withdrawn-tool",
+                    "only the settings of that tool, so that a stored connection can be read and ended without its adapter"),
+            Map.entry(
+                    "connection-problem-actions",
+                    "Outline enabled and a Slack app configured, so an admin can take the offered action of every tool"),
+            Map.entry(
                     "github-installation-adoption",
                     "the default admin-only workspace creation policy, with the GitHub App's own installation read stubbed"),
-            Map.entry("outline-origin", "enabled Outline integration wiring with one allowed document origin"),
+            Map.entry(
+                    "github-reconnect",
+                    "a workspace creation policy that lets an installation create a workspace, with the GitHub App's own"
+                            + " installation read stubbed"),
+            Map.entry(
+                    "github-first-sync",
+                    "real connections, installation events and sync jobs on one monitoring thread, with only the"
+                            + " provider reads of the sync controlled"),
+            Map.entry("outline-origin", "enabled Outline integration wiring with two allowed document origins"),
             Map.entry(
                     "practice-script-live",
                     "worker role with the real LLM proxy and mocked Kubernetes orchestration, calling live models"),
@@ -409,14 +451,15 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
 
     private static final Set<String> JSON_TESTS = names(
             "connections.MultiVersionFixtureTest",
-            "connections.outline.OutlineApiFixtureDeserializationTest",
-            "connections.outline.OutlineDeserializationToleranceTest");
+            "connections.provider.outline.client.OutlineApiFixtureDeserializationTest",
+            "connections.provider.outline.client.OutlineDeserializationToleranceTest");
 
     private static final Set<String> DATA_JPA_TESTS = names(
             "accounts.auth.clientsession.ClientSessionMigratedSchemaTest",
             "platform.schema.ProductionSchemaContractIntegrationTest");
 
     private static final Set<String> DYNAMIC_PROPERTY_TESTS = names(
+            "connections.ConnectionsStartsAloneIntegrationTest",
             "accounts.privacy.PrivacyJournalConfiguredBucketIntegrationTest",
             "operations.evaluation.EvaluationDisabledIntegrationTest",
             "operations.evaluation.EvaluationIntegrationTest",
@@ -437,7 +480,8 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
 
     private static final Set<String> PROPERTY_SOURCE_TESTS = names(
             "work.registry.DeclaredWebhookRoutesIntegrationTest",
-            "work.scm.github.installation.adoption.GitHubInstallationAdoptionIntegrationTest",
+            "connections.provider.github.installation.GitHubInstallationAdoptionIntegrationTest",
+            "connections.connection.oauth.GitHubOAuthCallbackIntegrationTest",
             "accounts.auth.webauthn.TestInstanceAssuranceIntegrationTest",
             "accounts.auth.webauthn.PasskeyLifecycleIntegrationTest",
             "accounts.auth.clientsession.ClientSessionConcurrencyIntegrationTest",
@@ -464,19 +508,26 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "workspaces.mcp.McpWriteToolsIntegrationTest",
             "workspaces.project.mcp.McpTeamProjectToolIntegrationTest",
             "connections.inbox.ProviderEventContentionIntegrationTest",
-            "connections.oauth.SlackOAuthCallbackConflictIntegrationTest",
+            "connections.connection.oauth.SlackOAuthCallbackConflictIntegrationTest",
             "work.conformance.InboundDeliveryContract",
             "work.outline.OutlineFrameworkRegistrationIntegrationTest",
             "work.outline.collection.OutlineCollectionAdminControllerIntegrationTest",
-            "connections.outline.OutlineConnectionAdminControllerIntegrationTest",
+            "connections.connection.ConnectionProblemActionIntegrationTest",
+            "connections.provider.outline.connection.OutlineDisconnectEffectsIntegrationTest",
+            "connections.provider.outline.connection.OutlineConnectionAdminControllerIntegrationTest",
+            "connections.connection.ConnectionAccessIntegrationTest",
             "work.outline.item.DocumentItemSourceIntegrationTest",
+            "work.outline.lifecycle.OutlineDisconnectErasureIntegrationTest",
+            "work.outline.lifecycle.OutlineWebhookAddressIntegrationTest",
             "mentor.conversation.host.TurnContextOutlineSourceIntegrationTest",
             "work.outline.sync.OutlineDocumentSyncIntegrationTest",
             "work.outline.sync.OutlineAuthorshipErasureIntegrationTest",
-            "work.scm.github.installation.GitHubUninstallProviderRemovalIntegrationTest",
+            "connections.provider.github.installation.GitHubUninstallProviderResourceCleanupIntegrationTest",
             "mentor.slack.SlackConsentLifecycleE2EIntegrationTest",
             "mentor.slack.channel.SlackChannelAdminControllerIntegrationTest",
-            "mentor.slack.connect.SlackScopesControllerIntegrationTest",
+            "mentor.slack.channel.SlackChannelRemovalLockOrderIntegrationTest",
+            "connections.provider.slack.connection.SlackScopesControllerIntegrationTest",
+            "mentor.slack.interactivity.SlackClickIntegrationTest",
             "mentor.slack.item.SlackThreadProjectionIntegrationTest",
             "mentor.slack.item.ThreadItemSourceIntegrationTest",
             "mentor.slack.preferences.SlackPersonalContextGrantIntegrationTest",
@@ -558,7 +609,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "reviews.result.MigratedHistoryReadIntegrationTest",
             "reviews.profile.PracticeProfileReadCostIntegrationTest",
             "reviews.profile.PracticeProfileOverviewIntegrationTest",
-            "connections.scm.gitlab.GitLabTokenLifecycleIntegrationTest",
+            "connections.provider.gitlab.credential.GitLabTokenLifecycleIntegrationTest",
             "work.scm.gitlab.workspace.GitLabWorkspaceEventRoutingIntegrationTest",
             "work.scm.workspace.gitlab.GitLabStoppedProjectServiceIntegrationTest",
             "mentor.slack.SlackConsentLifecycleE2EIntegrationTest",
@@ -588,6 +639,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "reviews.review.TeamContentCanarySweepIntegrationTest",
             "practices.review.feedbackmode.FeedbackModeReviewIntegrationTest",
             "reviews.scan.ScanReportIntegrationTest",
+            "connections.provider.github.installation.GitHubFirstSyncIntegrationTest",
             "workspaces.RepositoryProviderScopeIntegrationTest");
 
     @Test

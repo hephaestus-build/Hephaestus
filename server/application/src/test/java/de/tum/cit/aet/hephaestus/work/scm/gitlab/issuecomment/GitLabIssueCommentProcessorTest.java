@@ -42,11 +42,9 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.dto.GitLabNoteEven
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO.NoteAttributes;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment.GitLabDiffNoteWebhookProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Objects;
@@ -117,11 +115,6 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
                 pullRequestRepository,
                 userRepository,
                 labelRepository,
-                new GitLabProperties(
-                        "https://gitlab.lrz.de",
-                        Duration.ofSeconds(30),
-                        Duration.ofSeconds(60),
-                        Duration.ofMillis(200)),
                 eventPublisher,
                 entityManager,
                 Clock.fixed(Instant.EPOCH, ZoneOffset.UTC),
@@ -370,7 +363,7 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
     }
 
     /**
-     * Note ids are instance-wide, so a hook that names an erased author and the note of another issue or merge request
+     * Note ids are instance-wide, so a webhook that names an erased author and the note of another issue or merge request
      * blanks nothing: the parent guard runs before any write.
      */
     @ParameterizedTest
@@ -414,7 +407,7 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
         verifyNoInteractions(eventPublisher);
     }
 
-    /** An erased author's hook must not blank a stored note with no parent. */
+    /** An erased author's webhook must not blank a stored note with no parent. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldTreatAStoredNoteWithNoParentAsAnotherParentsNote(boolean mergeRequest) {

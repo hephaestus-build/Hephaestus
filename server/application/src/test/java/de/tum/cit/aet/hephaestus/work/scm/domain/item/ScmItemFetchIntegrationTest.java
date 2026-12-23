@@ -1,11 +1,13 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
+import static de.tum.cit.aet.hephaestus.connections.provider.GitCredentialFixtures.signIn;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -19,8 +21,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
@@ -59,10 +62,13 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestRe
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryLockManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryProperties;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTransportFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryFetchException;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.GitLabIssueCommentProcessor;
@@ -76,7 +82,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewthread.GitLabP
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.backfill.GitLabHistoricalBackfillService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ScmTokenSource;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -88,11 +93,11 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncContextProvider.SyncContext;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -143,7 +148,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     private ConnectionRepository connections;
 
     @Autowired
-    private ConnectionQueries.ActiveSources activeSources;
+    private SourceConnections sourceConnections;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -170,7 +175,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     private PullRequestReviewRepository reviews;
 
     @Autowired
-    private GitLabProperties properties;
+    private GitLabSyncProperties properties;
 
     @Autowired
     private GitLabProjectAdmission admission;
@@ -234,7 +239,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     private PlatformTransactionManager transactions;
 
     private final GitRepositoryManager git = mock(GitRepositoryManager.class);
-    private final ScmTokenSource tokens = mock(ScmTokenSource.class);
+    private final GitCredentials credentials = mock(GitCredentials.class);
     private final ScmDiffVersionSource diffVersions = mock(ScmDiffVersionSource.class);
     private final ScmGitTree tree = mock(ScmGitTree.class);
 
@@ -247,12 +252,11 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         when(git.isEnabled()).thenReturn(true);
-        when(tokens.kind()).thenReturn(IntegrationKind.GITLAB);
-        when(tokens.serverUrl(anyLong())).thenReturn(Optional.of(URL));
-        when(tokens.accessToken(anyLong())).thenAnswer(call -> {
-            transactionAtProvider.add(TransactionSynchronizationManager.isActualTransactionActive());
-            return Optional.of("token");
-        });
+        when(credentials.find(anyLong(), eq(IntegrationKind.GITLAB), startsWith(URL + "/")))
+                .thenAnswer(call -> {
+                    transactionAtProvider.add(TransactionSynchronizationManager.isActualTransactionActive());
+                    return Optional.of(signIn("token"));
+                });
         doAnswer(call -> {
                     transactionAtProvider.add(TransactionSynchronizationManager.isActualTransactionActive());
                     return null;
@@ -271,9 +275,9 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
 
     /** The item source and its fingerprint reader on {@code git}, with this test's provider double. */
     private Pipeline pipeline(GitRepositoryManager git) {
-        var access = new ScmRepositoryAccess(activeSources, items, repositories, List.of(tokens), git, providerLookup);
+        var access = new ScmRepositoryAccess(sourceConnections, items, repositories, credentials, git, providerLookup);
         var preparer =
-                new ReviewRepositoryPreparer(git, pulls, activeSources, List.of(tokens), repositories, providerLookup);
+                new ReviewRepositoryPreparer(git, pulls, sourceConnections, credentials, repositories, providerLookup);
         // Built on the provider double, so that linked work reads this test's mirror rather than a disabled one.
         var linked = new LinkedWorkItemContentSource(mapper, pulls, issues, git, preparer, consent);
         var discussions = new GitLabDiscussionSyncService(
@@ -327,7 +331,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
             long workspaceId,
             String document,
             Function<ScriptedGraphQlClient.Request, Mono<ClientGraphQlResponse>> reply) {
-        when(clients.forScope(workspaceId)).thenReturn(ScriptedGraphQlClient.of(request -> {
+        when(clients.forScope(eq(workspaceId), any())).thenReturn(ScriptedGraphQlClient.of(request -> {
             transactionAtProvider.add(TransactionSynchronizationManager.isActualTransactionActive());
             assertThat(request.document()).isEqualTo(document);
             return reply.apply(request);
@@ -402,24 +406,32 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldLogOnlyTheExceptionTypeWhenTheReadThrows() {
         var item = pullRequestItem(fixture());
-        when(clients.isRateLimitCritical(item.workspaceId())).thenThrow(new IllegalStateException("private detail"));
+        when(clients.forScope(eq(item.workspaceId()), any())).thenThrow(new IllegalStateException("private detail"));
         var request = new CaptureRequest(
                 UUID.randomUUID(), UUID.randomUUID(), 1, ScmDiscussionSource.PULL_REQUEST, "3.1.0", 3);
-        try (var logs = new LogCapture(ScmWorkLookup.class)) {
+        try (var read = new LogCapture(GitLabDiscussionSyncService.class);
+                var outcome = new LogCapture(ScmWorkLookup.class)) {
             sources.capture(sources.pin(item, null), request);
-            assertThat(logs.messagesAtLeast(Level.WARN))
+            assertThat(read.messagesAtLeast(Level.WARN))
                     .singleElement()
                     .asString()
-                    .contains("outcome=PROVIDER_ERROR", "error=IllegalStateException")
+                    .contains("error=IllegalStateException")
+                    .doesNotContain("private detail");
+            assertThat(outcome.messagesAtLeast(Level.WARN))
+                    .singleElement()
+                    .asString()
+                    .contains("outcome=PROVIDER_ERROR")
                     .doesNotContain("private detail");
         }
         assertDiscussionOutcome("provider_error");
     }
 
     @Test
-    void shouldReportARateLimitOnceWithoutRequestingTheDiscussion() {
+    void shouldReportARateLimitOnce() {
         var item = pullRequestItem(fixture());
-        when(clients.isRateLimitCritical(item.workspaceId())).thenReturn(true);
+        var limited = new ProviderReply.ThrottleException(Instant.now().plus(Duration.ofHours(1)));
+        when(clients.forScope(eq(item.workspaceId()), any()))
+                .thenReturn(ScriptedGraphQlClient.of(request -> Mono.error(limited)));
         var request = new CaptureRequest(
                 UUID.randomUUID(), UUID.randomUUID(), 1, ScmDiscussionSource.PULL_REQUEST, "3.1.0", 3);
         try (var logs = new LogCapture(ScmWorkLookup.class)) {
@@ -432,7 +444,6 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                             "Discussion read before capture: provider=GITLAB, outcome=RATE_LIMITED, workspaceId="
                                     + item.workspaceId() + ", issueId=" + item.sourceId());
         }
-        assertThat(transactionAtProvider).isEmpty();
         assertDiscussionOutcome("rate_limited");
     }
 
@@ -842,7 +853,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     void shouldFetchTheReviewedRepositoryWithNoTransactionWhenAPullRequestCaptureReadsTheClone() {
         doAnswer(call -> {
                     transactionAtProvider.add(TransactionSynchronizationManager.isActualTransactionActive());
-                    throw new GitRepositoryManager.RepositoryFetchException(new InvalidRemoteException("unreachable"));
+                    throw new RepositoryFetchException(new InvalidRemoteException("unreachable"), false);
                 })
                 .when(git)
                 .ensureRepository(any(), anyString(), any());
@@ -910,7 +921,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldStoreNoLinkedWorkFingerprintWhenTheCaptureFetchFailsSoAFullReadCannotFindAChange() {
         doAnswer(call -> {
-                    throw new GitRepositoryManager.RepositoryFetchException(new InvalidRemoteException("unreachable"));
+                    throw new RepositoryFetchException(new InvalidRemoteException("unreachable"), false);
                 })
                 .when(git)
                 .ensureRepository(any(), anyString(), any());

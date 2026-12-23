@@ -2,10 +2,9 @@ package de.tum.cit.aet.hephaestus.work.conformance;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.connections.api.Capability;
-import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationMessageHandlerRegistry;
-import de.tum.cit.aet.hephaestus.connections.provider.IntegrationMessageHandler;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ReviewContractValidator;
@@ -34,9 +33,6 @@ abstract class IntegrationManifestContractTest extends BaseUnitTest {
         assertThat(manifest.kind())
                 .as("every manifest names the integration it describes")
                 .isNotNull();
-        assertThat(manifest.displayName())
-                .as("display name is shown to operators")
-                .isNotBlank();
         assertThat(manifest.reviewContribution())
                 .as("a contribution of none() is a declaration; null is an omission")
                 .isNotNull();
@@ -87,9 +83,9 @@ abstract class IntegrationManifestContractTest extends BaseUnitTest {
                 producers.addAll(event.producedBy());
             }
         }
-        List<IntegrationMessageHandler> handlers =
-                producers.stream().map(FixtureIntegration::handler).toList();
-        return new ReviewContractValidator(
-                new ItemDescriptorRegistry(descriptors), new IntegrationMessageHandlerRegistry(handlers));
+        List<ProviderEventHandler<?>> handlers = producers.stream()
+                .<ProviderEventHandler<?>>map(FixtureIntegration::handler)
+                .toList();
+        return new ReviewContractValidator(new ItemDescriptorRegistry(descriptors), handlers);
     }
 }

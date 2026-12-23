@@ -47,6 +47,13 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "aimodels.usage.LlmUsageRepricingSweeper.reprice",
                             true)),
             Map.entry(
+                    "workspaces.WorkspaceActivationService.onResumed",
+                    new Repair(
+                            RepairKind.RECONCILE,
+                            "A start that is lost or skipped costs freshness. The scheduled sync reads the work again, and the next server start compares the repositories.",
+                            "workspaces.WorkspaceActivationService.activateWorkspaces",
+                            false)),
+            Map.entry(
                     "work.scm.workspace.ExcludedRepositoryWithdrawalService.onExcludedFromWorkspaces",
                     new Repair(
                             RepairKind.POLL,
@@ -103,7 +110,7 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "work.sync.api.SyncController.getConnectionSyncStatus",
                             false)),
             Map.entry(
-                    "work.sync.push.SyncPushService.onConnectionResourcesChanged",
+                    "work.sync.push.SyncPushService.onStoppedRepositoriesChanged",
                     new Repair(
                             RepairKind.POLL,
                             "useConnectionSync refetches status, resources and jobs through syncPollInterval when push is unavailable or a job is active.",
@@ -121,6 +128,13 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                     new Repair(
                             RepairKind.POLL,
                             "useConnectionSync refetches the committed connection status and ledgers; push only invalidates those reads.",
+                            "work.sync.api.SyncController.getConnectionSyncStatus",
+                            false)),
+            Map.entry(
+                    "work.sync.push.SyncPushService.onCredentialsReplaced",
+                    new Repair(
+                            RepairKind.POLL,
+                            "useSyncEvents refetches the connections, their status and the Slack permissions each minute on a visible page; push only makes those reads earlier.",
                             "work.sync.api.SyncController.getConnectionSyncStatus",
                             false)),
             Map.entry(
@@ -145,10 +159,17 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "mentor.slack.sync.SlackDataSyncScheduler.syncDataCron",
                             true)),
             Map.entry(
+                    "connections.connection.ConnectionUpkeep.onActivated",
+                    new Repair(
+                            RepairKind.POLL,
+                            "ConnectionUpkeep.checkMissing looks at each token that nobody looked at, and registers the webhooks of each active connection that has none.",
+                            "connections.connection.ConnectionUpkeep.checkMissing",
+                            true)),
+            Map.entry(
                     "work.outline.lifecycle.OutlineConnectionStateListener.onActivated",
                     new Repair(
                             RepairKind.POLL,
-                            "OutlineDocumentSyncScheduler.syncAll repeats document sync; OutlineDocumentSyncService calls ensureSubscription on a full reconcile.",
+                            "OutlineDocumentSyncScheduler.syncAll repeats document sync.",
                             "work.outline.sync.OutlineDocumentSyncScheduler.syncAll",
                             true)),
             Map.entry(
@@ -177,8 +198,7 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                     "work.scm.gitlab.workspace.GitLabConnectionStateListener.onActivated",
                     new Repair(
                             RepairKind.POLL,
-                            "GitLabDataSyncScheduler.syncDataCron runs each scope's GitLabScopeSync, which invokes"
-                                    + " initializeIfWebhookMissing before synchronizing repositories.",
+                            "GitLabDataSyncScheduler.syncDataCron runs each scope's GitLabScopeSync, which discovers the projects, links the organization and synchronizes.",
                             "work.scm.gitlab.sync.GitLabDataSyncScheduler.syncDataCron",
                             true)));
 

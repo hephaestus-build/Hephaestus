@@ -49,9 +49,10 @@ jobs:
       server: ${{ steps.filter.outputs.server }}
       # Whether server suites run; the tier selects which. The package job reads it too, because the suites
       # run its classes.
-      server-tests: ${{ steps.filter.outputs.server == 'true' || steps.filter.outputs.test-config == 'true' || github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
-      # Whether the diff changes the server suites' inputs, whatever the tier runs.
-      server-changed: ${{ steps.filter.outputs.server == 'true' || steps.filter.outputs.test-config == 'true' }}
+      server-tests: ${{ steps.filter.outputs.server == 'true' || steps.filter.outputs.test-config == 'true' || github.event_name == 'push' || github.event_name == 'workflow_dispatch' || steps.unnamed_paths.outputs.found == 'true' }}
+      # Whether the diff changes the server suites' inputs, whatever the tier runs. A path that no quality leg names
+      # can be one, so the `Full integration` status never says "no server change" about it.
+      server-changed: ${{ steps.filter.outputs.server == 'true' || steps.filter.outputs.test-config == 'true' || steps.unnamed_paths.outputs.found == 'true' }}
       migrations-changed: ${{ steps.filter.outputs.migrations }}
       # A ready pull request's integration classes beside its changed Java files, and whether it changed
       # a repository (scripts/affected-integration-tests.ts). Empty and false for every other run.
@@ -143,7 +144,8 @@ jobs:
       # A push and a dispatch validate a commit whole; a pull request and a merge group are each a
       # diff. A merge group's diff starts where the group leaves main (the `group_base` step), so it
       # covers every pull request the group would merge.
-      unfiltered: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
+      # A changed path that no quality leg names, such as a new top-level folder, selects everything too.
+      unfiltered: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' || steps.unnamed_paths.outputs.found == 'true' }}
       # Where a merge group leaves main; empty for any other event. Every check that measures a group
       # from a base uses it, so a group behind another judges the pull requests ahead of it too.
       merge-group-base: ${{ steps.group_base.outputs.sha }}
@@ -396,6 +398,13 @@ jobs:
           ALIAS_IMAGES: ${{ github.event_name == 'pull_request' }}
         run: node scripts/resolve-alias-base.ts
 
+      - name: Find changed paths that no quality leg names
+        id: unnamed_paths
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || steps.group_base.outputs.sha }}
+        run: node scripts/find-unnamed-paths.ts --from "$BASE_SHA"
+
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
         with:
@@ -494,9 +503,10 @@ jobs:
               - 'server/**'
               # The server packages the feedback writing guide into its jar.
               - 'docs/contributor/practice-feedback-language.mdx'
-              # The architecture tests read these pages; check-affected.test.ts holds them in step with
+              # Server tests read these pages; check-affected.test.ts holds them in step with
               # `serverDocs` in scripts/check-affected.ts.
               - 'docs/admin/dsms/personal-data-map.mdx'
+              - 'docs/admin/upgrade.mdx'
               - 'docs/contributor/api-error-handling.mdx'
               - 'docs/contributor/system-design.mdx'
               - 'docs/user/integrations.mdx'
@@ -529,6 +539,7 @@ jobs:
               # the leg that runs its checks. `*` names the files in the root.
               - '*'
               - '.github/**'
+              - '.idea/**'
               - '.vscode/**'
               - 'android/**'
               - 'deploy/**'
@@ -573,6 +584,9 @@ jobs:
               - 'server/application/src/main/resources/practices/default-catalog.json'
               - 'server/application/src/main/resources/practices/default-catalog.schema.json'
               - 'server/application/src/main/resources/practices/guidance/**'
+              # github-app-manifest.test.ts compares the App's permissions and events with these sources.
+              - 'server/generated-clients/src/main/resources/graphql/github/**'
+              - 'server/application/src/main/java/**/github/**'
               # Lint and typecheck of the scripts below server/ and of the webapp's tools run on this leg.
               - 'server/**/*.{js,ts}'
               - 'webapp/tools/**'
@@ -1546,7 +1560,7 @@ jobs:
       checks: write
       packages: read
     with:
-      postgres_base_sha: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.sha }}
+      postgres_base_sha: ${{ github.event.pull_request.base.sha || needs.detect-changes.outputs.merge-group-base || github.sha }}
       contracts_changed: ${{ (github.event_name != 'push' || needs.detect-changes.outputs.version-bump == 'true') && (needs.detect-changes.outputs.server == 'true' || needs.detect-changes.outputs.api-clients == 'true' || needs.detect-changes.outputs.postgres-image == 'true' || needs.detect-changes.outputs.postgres-drill == 'true' || needs.detect-changes.outputs.build-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       postgres_image_changed: ${{ (needs.detect-changes.outputs.postgres-image == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       queue_tier: ${{ needs.detect-changes.outputs.queue-tier }}
@@ -1578,7 +1592,8 @@ jobs:
       should_skip: ${{ needs.detect-changes.outputs.should_skip }}
       application_server_changed: ${{ needs.detect-changes.outputs.server-tests }}
       # A stacked layer's own base published no image; the alias base is the nearest commit that did.
-      postgres_base_sha: ${{ needs.detect-changes.outputs.alias-base || github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.sha }}
+      # The parent of a merge group behind another one published none either, so a group takes its base on main.
+      postgres_base_sha: ${{ needs.detect-changes.outputs.alias-base || github.event.pull_request.base.sha || needs.detect-changes.outputs.merge-group-base || github.sha }}
       postgres_image_changed: ${{ (needs.detect-changes.outputs.postgres-image == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       full_integration: ${{ needs.detect-changes.outputs.full-integration }}
       migration_only: ${{ needs.detect-changes.outputs.migration-only }}
@@ -1600,7 +1615,7 @@ jobs:
       packages: read
     with:
       should_skip: ${{ needs.detect-changes.outputs.should_skip }}
-      postgres_base_sha: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.sha }}
+      postgres_base_sha: ${{ github.event.pull_request.base.sha || needs.detect-changes.outputs.merge-group-base || github.sha }}
       e2e_changed: ${{ (github.event_name != 'push' || needs.detect-changes.outputs.version-bump == 'true') && (needs.detect-changes.outputs.e2e == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       extension_e2e_changed: ${{ (github.event_name != 'push' || needs.detect-changes.outputs.version-bump == 'true') && (needs.detect-changes.outputs.extension-e2e == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       postgres_image_changed: ${{ (needs.detect-changes.outputs.postgres-image == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}

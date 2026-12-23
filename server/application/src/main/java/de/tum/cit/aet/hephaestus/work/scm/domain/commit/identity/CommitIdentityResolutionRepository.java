@@ -136,19 +136,26 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
     @Query(value = "UPDATE commit_identity_resolution SET attempts = attempts + 1 WHERE id = :id", nativeQuery = true)
     int retryLater(@Param("id") long id);
 
-    /** The provider deferred these emails: they wait until its deadline, on every server, and spend no attempt. */
+    /**
+     * These emails wait until the deadline, on every server. A throttle spends no attempt. An outage spends one, but never
+     * the last: a repository whose reads always fail then goes behind the others of its credential.
+     */
     @WorkspaceAgnostic("Keyed update of rows of the instance-wide repair queue")
     @Modifying
     @Transactional
     @Query(value = """
         UPDATE commit_identity_resolution
         SET deferred_until = :until, deferred_connection_id = :connectionId,
-            deferred_credentials_generation = :generation
+            deferred_credentials_generation = :generation,
+            attempts = CASE WHEN :outage THEN GREATEST(attempts, LEAST(attempts + 1, :maxAttempts - 1))
+                            ELSE attempts END
         WHERE id IN (:ids) AND state = 'PENDING'
         """, nativeQuery = true)
     int defer(
             @Param("ids") List<Long> ids,
             @Param("connectionId") long connectionId,
             @Param("generation") long generation,
-            @Param("until") Instant until);
+            @Param("until") Instant until,
+            @Param("outage") boolean outage,
+            @Param("maxAttempts") int maxAttempts);
 }

@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.outline.item;
 
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
@@ -26,10 +26,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class OutlineDocumentEventRecorder {
     private final ItemIndexService items;
 
-    private final OutlineAccess access;
+    private final ConnectionLocks locks;
 
-    public OutlineDocumentEventRecorder(ItemIndexService items, OutlineAccess access) {
-        this.access = access;
+    public OutlineDocumentEventRecorder(ItemIndexService items, ConnectionLocks locks) {
+        this.locks = locks;
         this.items = items;
     }
 
@@ -39,7 +39,8 @@ public class OutlineDocumentEventRecorder {
             @Nullable OutlineDocumentSnapshot document,
             @Nullable String outlineEventName,
             Instant occurredAt,
-            FoundBy foundBy) {
+            FoundBy foundBy,
+            EventAttempt attempt) {
         if (foundBy != FoundBy.WEBHOOK && foundBy != FoundBy.SYNC)
             throw new IllegalArgumentException("Provider events require webhook or sync discovery");
         if (document == null || document.isDeleted()) return Optional.empty();
@@ -51,9 +52,9 @@ public class OutlineDocumentEventRecorder {
             case "documents.archive" -> DocumentEvents.ARCHIVED;
             default -> null;
         };
-        if (event == null || !access.hold(grant)) return Optional.empty();
+        if (event == null || !locks.share(grant.workspaceId(), grant.connection())) return Optional.empty();
         long workspaceId = grant.workspaceId();
-        if (!DeliveryInbox.claim("outline.document.event." + document.id())) return Optional.empty();
+        if (!attempt.claim("outline.document.event." + document.id())) return Optional.empty();
         var item = items.upsert(new ItemRegistration(workspaceId, DocumentEvents.DOCUMENT, document.id(), null, null));
         var version = DocumentEvents.version(
                 document.title(), hash, document.archivedAt() != null, document.createdBySubject());

@@ -19,13 +19,29 @@ import tools.jackson.dataformat.yaml.YAMLMapper;
 @TestConfiguration(proxyBeanMethods = false)
 public class ApiWebTestClient {
 
-    /** The areas whose answers are compared with the specification. An area is compared as a whole. */
+    /**
+     * The areas whose answers are compared with the specification. An area is compared as a whole.
+     * {@link ComparedRoutesIntegrationTest} fails for a route of Connections that none of them contains.
+     */
     private static final List<String> COMPARED = List.of(
             // Connections
-            "/workspaces/{workspaceSlug}/connections/**", "/oauth/callback/{kind}");
+            "/workspaces/{workspaceSlug}/connections/**",
+            "/oauth/callback/{kind}",
+            "/admin/provider-resource-cleanup/**",
+            "/workspaces/{workspaceSlug}/dead-letters/**",
+            "/admin/dead-letters/**",
+            "/admin/person-data/erased-namespaces",
+            "/workspaces/{workspaceSlug}/sync/progress",
+            // Connecting a tool, and what it covers
+            "/workspaces/gitlab/**",
+            "/github-installations/**",
+            "/admin/github-installations/**",
+            "/workspaces/{workspaceSlug}/outline/**",
+            "/workspaces/{workspaceSlug}/slack/**",
+            "/user/slack/preferences");
 
     /** One for all test contexts of the JVM, because it reads the whole specification. */
-    private static final AnswerComparison COMPARISON =
+    static final AnswerComparison COMPARISON =
             new AnswerComparison(new YAMLMapper().readTree(Path.of("..", "openapi.yaml")), COMPARED);
 
     @Bean

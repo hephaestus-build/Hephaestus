@@ -41,7 +41,8 @@ export const ACCOUNT_ROUTES = {
 	},
 	"/_authenticated/workspaces/new/gitlab": {
 		url: "/workspaces/new/gitlab",
-		heading: "Create workspace",
+		// The form has this heading. Without a GitLab server or a linked account, the page has another.
+		heading: "Connect to GitLab",
 	},
 	"/_authenticated/mcp/authorize": {
 		url: `/mcp/authorize?request=${MCP_REQUEST}`,
@@ -78,9 +79,9 @@ export const INSTANCE_ROUTES = {
 	},
 	"/_authenticated/admin/models": { url: "/admin/models", heading: "AI models" },
 	"/_authenticated/admin/person-data": { url: "/admin/person-data", heading: "Person data" },
-	"/_authenticated/admin/provider-removals": {
-		url: "/admin/provider-removals",
-		heading: "Provider removals",
+	"/_authenticated/admin/provider-resource-cleanup": {
+		url: "/admin/provider-resource-cleanup",
+		heading: "Provider resource cleanup",
 	},
 	"/_authenticated/admin/research": { url: "/admin/research", heading: "Research datasets" },
 	"/_authenticated/admin/settings": { url: "/admin/settings", heading: "Instance settings" },

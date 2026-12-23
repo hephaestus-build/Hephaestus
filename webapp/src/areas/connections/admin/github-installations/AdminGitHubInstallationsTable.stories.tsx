@@ -1,34 +1,34 @@
 import { expect, fn, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { GitHubInstallationRequest } from "@/api/types.gen";
+import type { GitHubInstallation } from "@/api/types.gen";
 import { STORY_NOW } from "@/stories/story-clock";
 
 import { AdminGitHubInstallationsTable } from "./AdminGitHubInstallationsTable";
 
 const at = new Date(STORY_NOW);
 
-const pending: GitHubInstallationRequest = {
+const pending: GitHubInstallation = {
 	installationId: 101,
 	accountLogin: "octo-org",
-	accountKind: "ORGANIZATION",
+	accountType: "ORGANIZATION",
 	status: "PENDING",
 	receivedAt: at,
 };
 
-const declined: GitHubInstallationRequest = {
+const declined: GitHubInstallation = {
 	installationId: 102,
 	accountLogin: "mona",
-	accountKind: "USER",
+	accountType: "USER",
 	status: "DECLINED",
 	receivedAt: at,
 	decidedAt: at,
 };
 
-const adopted: GitHubInstallationRequest = {
+const adopted: GitHubInstallation = {
 	installationId: 103,
 	accountLogin: "design-lab",
-	accountKind: "ORGANIZATION",
+	accountType: "ORGANIZATION",
 	status: "ADOPTED",
 	receivedAt: at,
 	decidedAt: at,
@@ -36,18 +36,18 @@ const adopted: GitHubInstallationRequest = {
 };
 
 /** A personal account's adopted installation whose workspace was deleted: its login is removed. */
-const removedPersonalAccount: GitHubInstallationRequest = {
+const removedPersonalAccount: GitHubInstallation = {
 	installationId: 105,
-	accountKind: "USER",
+	accountType: "USER",
 	status: "ADOPTED",
 	receivedAt: at,
 	decidedAt: at,
 };
 
-const adoptedWorkspaceDeleted: GitHubInstallationRequest = {
+const adoptedWorkspaceDeleted: GitHubInstallation = {
 	installationId: 104,
 	accountLogin: "old-course",
-	accountKind: "ORGANIZATION",
+	accountType: "ORGANIZATION",
 	status: "ADOPTED",
 	receivedAt: at,
 	decidedAt: at,
@@ -59,6 +59,7 @@ const meta = preview.meta({
 	tags: ["autodocs"],
 	args: {
 		installations: [pending, declined, adopted, adoptedWorkspaceDeleted, removedPersonalAccount],
+		creationPolicy: "ADMIN_ONLY",
 		loading: false,
 		deciding: new Set<number>(),
 		onAdopt: fn(),
@@ -102,6 +103,26 @@ export const Default = meta.story({
 		await expect(
 			canvas.queryByText(/^(?:PENDING|DECLINED|ADOPTED|USER|ORGANIZATION)$/u),
 		).toBeNull();
+	},
+});
+
+/** Under self-service, a waiting installation needs no approval. An instance admin can still adopt it. */
+export const SelfService = meta.story({
+	args: { installations: [pending], creationPolicy: "SELF_SERVICE" },
+	play: async ({ canvas }) => {
+		canvas.getByText("Waiting for a connection");
+		await expect(canvas.queryByText("Waiting for approval")).toBeNull();
+		await expect(
+			canvas.getByRole("button", { name: "Adopt the installation on octo-org" }),
+		).toBeEnabled();
+	},
+});
+
+/** The policy could not be read, so the table does not say who the installation waits for. */
+export const PolicyUnknown = meta.story({
+	args: { installations: [pending], creationPolicy: undefined },
+	play: async ({ canvas }) => {
+		canvas.getByText("Waiting");
 	},
 });
 

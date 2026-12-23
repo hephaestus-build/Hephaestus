@@ -166,11 +166,17 @@ export function PasskeySection({
 			</div>
 		);
 	} else if (status === undefined) {
+		const retryLabel = retryPending ? "Retrying…" : "Retry";
 		content = (
 			<>
 				<p role="alert">{error ?? "We could not load your passkeys. Try again."}</p>
-				<Button variant="outline" pending={retryPending} onClick={onRetry}>
-					{retryPending ? "Retrying…" : "Retry"}
+				<Button
+					aria-label={`${retryLabel} (passkeys)`}
+					variant="outline"
+					pending={retryPending}
+					onClick={onRetry}
+				>
+					{retryLabel}
 				</Button>
 			</>
 		);

@@ -112,6 +112,7 @@ Never write cleanup that another test depends on having run.
 - **Build every HTTP client from the builder Spring injects** (`WebClient.Builder`, `RestClient.Builder`,
   `RestTemplateBuilder`), so the application's codecs, observation and customizers apply. Set the client's own
   connector, request factory or codecs on that builder. `HttpClientConstructionArchTest` enforces it.
+- **Call a provider only through its client** in `connections/provider/<tool>/client`: `ProviderClientsArchTest`.
 - **Transactions follow [Transactions and side effects](../docs/contributor/transactions.mdx).** It owns the
   boundary, the after-commit, the network-call and the locking rules. `SpringCorrectnessArchitectureTest` enforces the ones a test can see.
 - **Keep proxied methods overridable.** Spring's class-based proxies and Hibernate entity proxies
@@ -138,7 +139,7 @@ Never write cleanup that another test depends on having run.
   Thus, a `@NullMarked`-only `package-info` under `src/test` hides a main package's `@NamedInterface` from Modulith.
   The architecture tier reports the package as non-exposed. Main's annotation already
   covers the test package. Do not add a second file.
-- **`SlackMessageService` resolves bot tokens per workspace at send time** through `SlackCredentialProvider`.
+- **Code outside Connections never holds a Slack bot token.** It names a connection, and `SlackCalls` reads its token.
   There is no global `App` bean and no `slack.token` property. Admins connect each workspace through
   `/oauth/callback/slack`.
 
@@ -194,18 +195,21 @@ Procedure: `docs/contributor/database-migration.mdx`. What the drift gate reads 
 ## Webhook receiver
 
 `connections/webhook/` is the receive-side substrate.
-One `POST /webhooks/{kind}` entry point serves GitHub and the Slack Events API.
-It resolves the kind through `IntegrationKindRouting` and hands it to `WebhookIngestPipeline`.
-The pipeline selects that adapter's `WebhookSignatureVerifier` and `SubjectKeyDeriver`.
-It stores the verified envelope in the provider event inbox (`provider_event`), one row for each subscribing workspace, in the request's transaction.
+`WebhookController` receives each delivery, at `/webhooks/{kind}` and at each address below it.
+`WebhookIngestPipeline` gives the path, the query, the headers and the body to the `WebhookSignatureVerifier` of that adapter.
+The verifier refuses each path that its provider does not use. It reads no database.
+
+The `Verified` result carries the delivery key and a `VerifiedEvent`.
+The event has the subject, the sender and the headers to store. It says whether it ends our access.
+`ConnectionLookup` compares the sender with the connections.
+
+Each tool names its paths in its `ConnectableTool`. `SecurityConfig` opens those paths without a sign-in, and no other webhook path.
+`DeclaredWebhookRoutesIntegrationTest` lists the open paths.
+The pipeline stores the verified envelope in the provider event inbox (`provider_event`), one row for each subscribing workspace, in the request's transaction.
 `ProviderEventConsumer` claims and handles the rows: `docs/contributor/ingest-durability.mdx`.
 
-Configuration binds to
-`hephaestus.webhook.*` through `connections.webhook.WebhookProperties`, shared with auto-registration in
-`connections/scm/gitlab/GitLabWebhookService`.
-GitLab and Outline each have a connection endpoint: `GitLabConnectionWebhookController` in `connections/scm/gitlab/`
-and `OutlineWebhookController` in `work/outline/webhook/`.
-That endpoint verifies a route credential and calls `WebhookIngestPipeline#publishAuthenticated`.
+GitLab and Outline deliver to an address for each connection, and their verifiers check the route credential in it.
+`ConnectionLookup` then admits only a webhook that `ConnectionWebhooks` holds for the connection.
 
 - **Reception stops while no server runs.** The chart uses a rolling update. Inbox leases order provider events across replicas.
   GitHub never retries a failed delivery itself. `GitHubWebhookRedelivery` asks it to redeliver failed
@@ -213,13 +217,12 @@ That endpoint verifies a route credential and calls `WebhookIngestPipeline#publi
   The first run of an installation reads back 71 hours. A GitLab webhook missed during a restart is lost. Reconciliation
   recovers its effect.
 - **Subject grammar**: `github.<owner>.<repo>.<event>`, where dots inside a path segment become `~`.
-  `ConsumerSubjectMath#buildSubjectPrefix` matches it.
-  GitLab has no shared endpoint. Each connection's group hook posts to its own route.
-  Where the tier has no group hooks, its project hooks post there instead.
+  GitLab has no address without a connection. Each connection's group webhook posts to its own route.
+  Where the tier has no group webhooks, its project webhooks post there instead.
   `GitLabSubjectKeyDeriver.deriveConnectionSubject` publishes `gitlab.?connection.<connectionId>.<event>`
-  after the route credential is verified. `ConsumerSubjectMath#connectionFilter` matches it.
+  after the route credential is verified.
   Outline publishes `outline.<subscriptionId>.<event>`. Each subject parser accepts exactly its grammar's
-  component count. Producer and consumer must agree —
+  component count. The deriver and the parser must agree —
   `SubjectGrammarRoundTripTest` enforces it for every committed fixture.
 - **ArchUnit guards the primitives**: `HexEncodingArchTest` (only `HexFormat.of()`),
   `LocaleSafetyArchTest` (no `Locale.getDefault()`). `application/build.gradle.kts` sets JaCoCo branch floors.

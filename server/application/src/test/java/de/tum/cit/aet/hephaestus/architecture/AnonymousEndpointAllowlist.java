@@ -13,7 +13,6 @@ final class AnonymousEndpointAllowlist {
             "ContributorController.listGlobalContributors",
             "WorkspaceRegistryController.getProviders",
             "EmailUnsubscribeController.unsubscribe",
-            "SlackInteractivityController.interactivity",
             "AuthBeginController.begin",
             "AuthBeginController.beginClient",
             "WellKnownController.jwks",
@@ -31,14 +30,12 @@ final class AnonymousEndpointAllowlist {
             "DevLoginController.devLogin",
             "DevLoginController.devClientLogin",
             "OAuthCallbackController.callbackGet",
-            "OAuthCallbackController.callbackPost",
             "WebhookController.ingest",
             "IdentityProviderDiscoveryController.list",
             "HostPairingController.create",
             "HostPairingController.redeem",
             "HostSessionController.refresh",
-            "HostSessionController.logout",
-            "GitLabConnectionWebhookController.ingest");
+            "HostSessionController.logout");
 
     private AnonymousEndpointAllowlist() {}
 }

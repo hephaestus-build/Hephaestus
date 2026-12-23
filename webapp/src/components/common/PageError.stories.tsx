@@ -1,7 +1,6 @@
 import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { toast } from "@/lib/toast";
 import { expectSettledVisible } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
@@ -16,9 +15,8 @@ const meta = preview.meta({
 	parameters: { layout: "fullscreen" },
 	tags: ["autodocs"],
 	args: { cause: "failed" },
-	// The toast queue and clipboard stub can outlive a story.
+	// The clipboard stub can outlive a story.
 	beforeEach: () => () => {
-		toast.dismiss();
 		Reflect.deleteProperty(navigator, "clipboard");
 	},
 });

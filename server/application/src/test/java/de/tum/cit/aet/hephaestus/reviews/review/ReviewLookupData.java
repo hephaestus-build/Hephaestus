@@ -4,10 +4,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -22,7 +25,6 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Instant;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.test.context.TestComponent;
@@ -59,11 +61,10 @@ public class ReviewLookupData {
     @Transactional
     public void connectOutline(Workspace workspace) {
         var connection = new Connection(
-                workspace,
+                workspace.getId(),
                 IntegrationKind.OUTLINE,
-                "https://docs.example.test",
-                new ConnectionConfig.OutlineConfig("https://docs.example.test", null, null, Set.of()));
-        ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
+                new OutlineConfig("https://docs.example.test", "https://docs.example.test"));
+        ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
     }
 
@@ -91,11 +92,11 @@ public class ReviewLookupData {
     private void connect(Workspace workspace, IdentityProviderType type) {
         String server = server(type);
         var kind = IntegrationKind.valueOf(type.name());
-        ConnectionConfig config = type == IdentityProviderType.GITHUB
-                ? new ConnectionConfig.GitHubPatConfig(null, server, Set.of())
-                : new ConnectionConfig.GitLabConfig(server, 42L, null, Set.of(), null);
-        var connection = new Connection(workspace, kind, server, config);
-        ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
+        ConnectionConfig config =
+                type == IdentityProviderType.GITHUB ? new GitHubPatConfig(server) : new GitLabConfig(server, 42L, null);
+        var connection = new Connection(workspace.getId(), kind, config);
+
+        ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
     }
 

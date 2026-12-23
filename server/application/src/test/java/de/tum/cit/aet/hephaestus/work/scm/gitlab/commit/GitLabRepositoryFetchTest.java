@@ -1,0 +1,74 @@
+package de.tum.cit.aet.hephaestus.work.scm.gitlab.commit;
+
+import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitLab;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
+import de.tum.cit.aet.hephaestus.connections.provider.GitCredentialFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mock;
+
+class GitLabRepositoryFetchTest extends BaseUnitTest {
+    private static final RepositoryKey KEY = new RepositoryKey(7L, 42L);
+    private static final String SERVER_URL = "https://gitlab.example.test";
+    private static final String CLONE_URL = SERVER_URL + "/group/project.git";
+
+    @Mock
+    private SourceConnections sources;
+
+    @Mock
+    private GitCredentials credentials;
+
+    @Mock
+    private GitRepositoryManager git;
+
+    private GitLabRepositoryFetch repositoryFetch;
+
+    @BeforeEach
+    void setUp() {
+        repositoryFetch = new GitLabRepositoryFetch(sources, credentials, git);
+    }
+
+    @Test
+    void shouldFetchFromTheServerOfTheConnectionAndNameIt() {
+        GitCredential credential = GitCredentialFixtures.NOTHING;
+        when(sources.findActive(7L, IntegrationKind.GITLAB)).thenReturn(Optional.of(gitLab(5L, 41L, SERVER_URL)));
+        when(credentials.find(7L, IntegrationKind.GITLAB, CLONE_URL)).thenReturn(Optional.of(credential));
+
+        assertThat(repositoryFetch.fetch(KEY, "group/project")).isEqualTo(SERVER_URL);
+
+        verify(git).ensureRepository(KEY, CLONE_URL, credential);
+    }
+
+    @Test
+    void shouldFetchNothingWhenTheConnectionHasNoCredential() {
+        when(sources.findActive(7L, IntegrationKind.GITLAB)).thenReturn(Optional.of(gitLab(5L, 41L, SERVER_URL)));
+        when(credentials.find(7L, IntegrationKind.GITLAB, CLONE_URL)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> repositoryFetch.fetch(KEY, "group/project")).isInstanceOf(IllegalStateException.class);
+
+        verify(git, never()).ensureRepository(any(), any(), any());
+    }
+
+    @Test
+    void shouldFetchNothingWhenNoGitLabConnectionIsActive() {
+        when(sources.findActive(7L, IntegrationKind.GITLAB)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> repositoryFetch.fetch(KEY, "group/project")).isInstanceOf(IllegalStateException.class);
+
+        verify(git, never()).ensureRepository(any(), any(), any());
+    }
+}

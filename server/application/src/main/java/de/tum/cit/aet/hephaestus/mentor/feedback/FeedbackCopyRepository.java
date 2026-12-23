@@ -278,6 +278,16 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
     int recordWriteSent(
             @Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId, @Param("at") Instant at);
 
+    /** Plans a started copy again after the provider refused its write, so the next attempt writes it. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+        UPDATE feedback_copy SET state = 'PLANNED', stop_reason = NULL, last_error = NULL, readback = 'ABSENT'
+         WHERE workspace_id = :workspaceId AND feedback_id = :feedbackId AND id = :copyId
+           AND state = 'WRITE_STARTED' AND external_ref IS NULL AND posted_at IS NULL
+        """, nativeQuery = true)
+    int planRefused(
+            @Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId, @Param("copyId") UUID copyId);
+
     /** Withholds a started copy that the provider proved was never created. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
@@ -321,15 +331,16 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
 
     /**
      * Plans again the copies that missed their deadline before their first write, for the person's confirmation to post
-     * them (ADR 0122 decision 9). A copy that rests on a result marked incorrect stays withheld.
+     * them (ADR 0122 decision 9). {@link #withholdIncorrect} follows, so a copy that rests on a result marked
+     * incorrect stays withheld for the mark, and the removal of the mark restores it.
      */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
           UPDATE feedback_copy c SET state='PLANNED',stop_reason=NULL,last_error=NULL
           WHERE c.workspace_id=:workspaceId AND c.feedback_id=:feedbackId AND c.state='WITHHELD'
             AND c.stop_reason='DEADLINE_PASSED' AND c.write_started_at IS NULL
-            AND c.posted_at IS NULL AND c.external_ref IS NULL AND NOT\
-          """ + RESTS_ON_INCORRECT_RESULT, nativeQuery = true)
+            AND c.posted_at IS NULL AND c.external_ref IS NULL
+          """, nativeQuery = true)
     int planMissed(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
@@ -353,10 +364,12 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
             @Param("copyId") UUID copyId,
             @Param("reason") String reason);
 
+    /** Another account's copy keeps its error only until the next request, which can find the earlier account back. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
-        UPDATE feedback_copy SET stop_reason=NULL
-        WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND state='RETRACTED'
+        UPDATE feedback_copy SET stop_reason=NULL,
+          last_error=CASE WHEN stop_reason='WRITTEN_BY_ANOTHER_ACCOUNT' THEN NULL ELSE last_error END
+        WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND state IN ('POSTED','RETRACTED')
           AND kind <> 'CHAT_TURN' AND stop_reason IS NOT NULL
         """, nativeQuery = true)
     void requestRestore(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);

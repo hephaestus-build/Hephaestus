@@ -1,10 +1,13 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
@@ -17,8 +20,8 @@ import tools.jackson.databind.JsonNode;
  * decision only a workspace admin may make through the consent control plane, never an automatic reaction to the
  * channel becoming available again.
  *
- * <p>Every method is workspace-resolution-first and best-effort: an unresolved {@code team_id} (no ACTIVE Slack
- * connection) or a missing/blank channel id is a silent no-op, matching the guard-first
+ * <p>Every method is workspace-resolution-first and best-effort: an unresolved {@code team_id} (no Slack connection
+ * that the event applies to) or a missing/blank channel id is a silent no-op, matching the guard-first
  * {@code *ForPlatformEvent} wrappers on {@link SlackChannelConsentService}. Nothing here ever throws back into
  * the inbox consumer.
  */
@@ -27,10 +30,11 @@ import tools.jackson.databind.JsonNode;
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 public class SlackChannelLifecycleService {
 
-    private final SlackBindings workspaceResolver;
+    private final SlackStoredConnections workspaceResolver;
     private final SlackChannelConsentService consentService;
 
-    public SlackChannelLifecycleService(SlackBindings workspaceResolver, SlackChannelConsentService consentService) {
+    public SlackChannelLifecycleService(
+            SlackStoredConnections workspaceResolver, SlackChannelConsentService consentService) {
         this.workspaceResolver = workspaceResolver;
         this.consentService = consentService;
     }
@@ -40,40 +44,43 @@ public class SlackChannelLifecycleService {
      * longer in the channel it stops receiving messages, so an {@code ACTIVE} channel must pause — otherwise the
      * admin UI keeps reporting "monitoring on" for a channel nothing is being read from.
      */
-    public void onBotRemoved(String teamId, JsonNode event) {
+    public void onBotRemoved(String teamId, JsonNode event, EventAttempt attempt) {
         withChannel(
-                teamId,
+                workspaceResolver.resolveWorkspaceId(teamId),
                 event,
-                (workspaceId, channelId) ->
-                        consentService.pauseForPlatformEvent(workspaceId, channelId, "bot removed from channel"));
+                (workspaceId, channelId) -> consentService.pauseForPlatformEvent(
+                        workspaceId, channelId, occurredAt(event), "bot removed from channel", attempt));
     }
 
     /** {@code channel_archive} / {@code group_archive}: an archived channel receives no further messages. */
-    public void onArchived(String teamId, JsonNode event) {
+    public void onArchived(String teamId, JsonNode event, EventAttempt attempt) {
         withChannel(
-                teamId,
+                workspaceResolver.resolveWorkspaceId(teamId),
                 event,
-                (workspaceId, channelId) ->
-                        consentService.pauseForPlatformEvent(workspaceId, channelId, "channel archived"));
+                (workspaceId, channelId) -> consentService.pauseForPlatformEvent(
+                        workspaceId, channelId, occurredAt(event), "channel archived", attempt));
     }
 
     /**
      * {@code channel_deleted}: the channel and its data are gone on Slack's side, so erase our copy too rather than
-     * leave a zombie allow-list row and lingering thread-aggregate PII.
+     * leave a zombie allow-list row and lingering thread-aggregate PII. The data of a removed app is stored until its
+     * erasure date, so a deletion that Slack sent before the removal erases it too.
      */
-    public void onDeleted(String teamId, JsonNode event, Instant erasedAt) {
+    public void onDeleted(String teamId, JsonNode event, Instant erasedAt, EventAttempt attempt) {
         withChannel(
-                teamId,
+                workspaceResolver
+                        .resolveWorkspaceId(teamId)
+                        .or(() -> workspaceResolver.resolveRemovedWorkspaceId(teamId)),
                 event,
                 (workspaceId, channelId) -> consentService.revokeForPlatformEvent(
-                        workspaceId, channelId, erasedAt, "channel deleted in Slack"));
+                        workspaceId, channelId, erasedAt, "channel deleted in Slack", attempt));
     }
 
     /**
      * {@code channel_rename} / {@code group_rename}: heal the stale {@code channel_name} so the admin UI and audit
      * trail do not show a name Slack no longer uses. Not a consent transition.
      */
-    public void onRenamed(String teamId, JsonNode event) {
+    public void onRenamed(String teamId, JsonNode event, EventAttempt attempt) {
         Optional<Long> workspaceId = workspaceResolver.resolveWorkspaceId(teamId);
         if (workspaceId.isEmpty()) {
             return;
@@ -84,7 +91,7 @@ public class SlackChannelLifecycleService {
         if (id.isBlank()) {
             return;
         }
-        consentService.renameChannel(workspaceId.get(), id, name);
+        consentService.renameChannel(workspaceId.get(), id, name, attempt);
     }
 
     @FunctionalInterface
@@ -92,8 +99,7 @@ public class SlackChannelLifecycleService {
         void apply(long workspaceId, String channelId);
     }
 
-    private void withChannel(String teamId, JsonNode event, ChannelAction action) {
-        Optional<Long> workspaceId = workspaceResolver.resolveWorkspaceId(teamId);
+    private void withChannel(Optional<Long> workspaceId, JsonNode event, ChannelAction action) {
         if (workspaceId.isEmpty()) {
             return;
         }
@@ -102,6 +108,10 @@ public class SlackChannelLifecycleService {
             return;
         }
         action.apply(workspaceId.get(), id);
+    }
+
+    private static @Nullable Instant occurredAt(JsonNode event) {
+        return SlackTs.toInstant(event.path("event_ts").asString(""));
     }
 
     /**

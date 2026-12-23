@@ -6,7 +6,9 @@ import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import { test } from "node:test";
 
+import { asRecord } from "./lib/json.ts";
 import {
+	answerOf,
 	plantWrite,
 	providerRecorder,
 	writeProviderCertificates,
@@ -98,6 +100,23 @@ void test("a write repeats only against one database, and an unknown caller is n
 		repeated[0] ?? "",
 		/^hephaestus: POST api\.github\.com\/repos\/o\/r\/issues\/1\/comments .* \(2 times\)$/u,
 	);
+});
+
+function ask(host: string, path: string): unknown {
+	return JSON.parse(answerOf(host, path));
+}
+
+void test("GitHub names each account that a release asks for, and every other answer is empty", () => {
+	const accounts = ["upgrade-fixture", "upgrade-adoption-fixture"].map((login) => {
+		const { id, ...account } = asRecord(ask("api.github.com", `/users/${login}`), login);
+		assert.deepEqual(account, { login, type: "Organization" });
+		assert.ok(typeof id === "number" && id > 0);
+		return id;
+	});
+	assert.notEqual(accounts[0], accounts[1]);
+	assert.deepEqual(ask("api.github.com", "/users/upgrade-fixture/repos"), {});
+	assert.deepEqual(ask("gitlab.com", "/users/upgrade-fixture"), {});
+	assert.deepEqual(ask("api.github.com", "/graphql"), { data: {} });
 });
 
 function portOf(server: Server): number {

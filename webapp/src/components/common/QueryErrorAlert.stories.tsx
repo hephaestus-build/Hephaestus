@@ -116,6 +116,28 @@ export const RetryPending = meta.story({
 	},
 });
 
+/** On a page where more than one read can fail, the name of each Retry says what it loads again. */
+export const NamedRetry = meta.story({
+	args: { error: { status: 503 }, retrySubject: "sync history" },
+	play: async ({ args, canvas }) => {
+		const retry = canvas.getByRole("button", { name: "Retry (sync history)" });
+		await expect(retry).toHaveTextContent(/^Retry$/u);
+		await userEvent.click(retry);
+		await expect(args.onRetry).toHaveBeenCalledOnce();
+	},
+});
+
+/** The name follows the visible label while the read runs again. */
+export const NamedRetryPending = meta.story({
+	args: { error: { status: 503 }, retrySubject: "sync history", pending: true },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Retrying… (sync history)" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+	},
+});
+
 /** A detail that already says to try again is shown alone, with no second instruction after it. */
 export const ServerFaultWithOwnInstruction = meta.story({
 	args: {

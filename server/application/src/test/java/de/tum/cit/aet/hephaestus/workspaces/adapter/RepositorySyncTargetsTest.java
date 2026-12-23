@@ -23,7 +23,7 @@ class RepositorySyncTargetsTest extends BaseUnitTest {
     private static final Instant AT = Instant.parse("2026-12-18T10:00:00Z");
 
     private final RepositorySyncScope scope = mock(RepositorySyncScope.class);
-    private final RepositorySyncTargets targets = new RepositorySyncTargets(scope, mock(), mock());
+    private final RepositorySyncTargets targets = new RepositorySyncTargets(scope, mock());
 
     @ParameterizedTest
     @EnumSource(SyncType.class)

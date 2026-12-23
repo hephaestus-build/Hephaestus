@@ -25,24 +25,25 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.conformance.ListingContract;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler.HandleResult;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.metrics.GitLabMetrics;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabWorkspaceLinkService;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -56,6 +57,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -65,9 +67,11 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.slf4j.LoggerFactory;
+import org.springframework.graphql.GraphQlRequest;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.ClientResponseField;
 import org.springframework.graphql.client.GraphQlClient;
+import org.springframework.graphql.client.GraphQlTransportException;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
@@ -120,7 +124,7 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
     private WorkspaceActorSelector actorSelector;
 
     @Mock
-    private GitLabWorkspaceLinkService workspaceLinkService;
+    private GitLabOrganizationLinkService organizationLinkService;
 
     private GitLabDeletionSweepService service;
 
@@ -142,10 +146,10 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
         // Default: the scope is connected to the repository's instance and may still write it.
         lenient().when(actorSelector.connectedProviderId(SCOPE_ID)).thenReturn(Optional.of(PROVIDER_ID));
         lenient()
-                .when(workspaceLinkService.mayWriteRepository(eq(SCOPE_ID), any()))
+                .when(organizationLinkService.mayWriteRepository(eq(SCOPE_ID), any()))
                 .thenReturn(true);
 
-        lenient().when(graphQlClientProvider.forScope(SCOPE_ID)).thenReturn(client);
+        lenient().when(graphQlClientProvider.forScope(eq(SCOPE_ID), any())).thenReturn(client);
         lenient().when(graphQlClientProvider.getRateLimitRemaining(SCOPE_ID)).thenReturn(100);
         lenient().when(client.documentName(anyString())).thenReturn(requestSpec);
         lenient().when(requestSpec.variable(anyString(), any())).thenReturn(requestSpec);
@@ -159,8 +163,8 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
     }
 
     private GitLabDeletionSweepService serviceWithDeadline(Duration extendedGraphqlTimeout) {
-        GitLabProperties properties = new GitLabProperties(
-                "https://gitlab.com", Duration.ofSeconds(30), extendedGraphqlTimeout, Duration.ZERO);
+        GitLabSyncProperties properties =
+                new GitLabSyncProperties(Duration.ofSeconds(30), extendedGraphqlTimeout, Duration.ZERO);
         PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
         lenient().when(transactionManager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
         return new GitLabDeletionSweepService(
@@ -170,7 +174,7 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
                 responseHandler,
                 properties,
                 actorSelector,
-                workspaceLinkService,
+                organizationLinkService,
                 new TransactionTemplate(transactionManager),
                 noteReconciliation,
                 mock(SyncTargetProvider.class),
@@ -302,21 +306,26 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
                     numbers.forEach(number -> removed.add(call.getArgument(0) + "/" + number));
                     return numbers.size();
                 });
-        ClientGraphQlResponse refused = mock(ClientGraphQlResponse.class);
-        lenient()
-                .when(responseHandler.handle(eq(refused), anyString(), any()))
-                .thenReturn(new HandleResult(HandleResult.Action.RETRY, null));
         Mono<ClientGraphQlResponse> first = Mono.just(issuePage(List.of(1), true, 2));
-        Mono<ClientGraphQlResponse> second = switch (answer) {
+        var longest = new AtomicReference<>(Duration.ZERO);
+        lenient().when(graphQlClientProvider.forScope(eq(SCOPE_ID), any())).thenAnswer(call -> {
+            longest.set(call.getArgument(1));
+            return client;
+        });
+        Supplier<Mono<ClientGraphQlResponse>> second = () -> switch (answer) {
             case COMPLETE -> Mono.just(issuePage(List.of(3), false, 2));
             case INCOMPLETE -> Mono.just(issuePage(List.of(), false, 2));
-            case SLOW -> Mono.never();
-            case LIMITED -> Mono.just(refused);
+            // The client ends the read after the time that the sweep gave it.
+            case SLOW -> Mono.<ClientGraphQlResponse>never().timeout(longest.get());
+            case LIMITED ->
+                Mono.error(new GraphQlTransportException(
+                        "fixture limit",
+                        new ProviderReply.ThrottleException(Instant.now().plus(Duration.ofHours(1))),
+                        mock(GraphQlRequest.class)));
         };
         Mono<ClientGraphQlResponse> mergeRequests = Mono.just(mergeRequestPage(List.of(), false, 0));
-        // GitLab's sweep asks a limited page again, so the refusal must outlast its attempts.
         AtomicInteger calls = new AtomicInteger();
-        var issueRequest = answering(() -> calls.getAndIncrement() == 0 ? first : second);
+        var issueRequest = answering(() -> calls.getAndIncrement() == 0 ? first : second.get());
         var mergeRequestRequest = answering(() -> mergeRequests);
         lenient().when(client.documentName("GetProjectIssueNumbers")).thenReturn(issueRequest);
         lenient().when(client.documentName("GetProjectMergeRequestNumbers")).thenReturn(mergeRequestRequest);
@@ -872,15 +881,16 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
             scriptedResponses.add(Mono.just(issuePage(List.of(1, 3), false, 2)));
             scriptedResponses.add(Mono.just(mergeRequestPage(List.of(), false, 0)));
             stubLocalNumbers(List.of(1, 2, 3), List.of());
-            when(workspaceLinkService.mayWriteRepository(eq(SCOPE_ID), any())).thenReturn(false);
+            when(organizationLinkService.mayWriteRepository(eq(SCOPE_ID), any()))
+                    .thenReturn(false);
 
             var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
 
             verifyNothingTombstoned();
             assertThat(outcome.skipped()).isTrue();
-            InOrder listingThenCheck = inOrder(requestSpec, workspaceLinkService);
+            InOrder listingThenCheck = inOrder(requestSpec, organizationLinkService);
             listingThenCheck.verify(requestSpec).execute();
-            listingThenCheck.verify(workspaceLinkService).mayWriteRepository(eq(SCOPE_ID), any());
+            listingThenCheck.verify(organizationLinkService).mayWriteRepository(eq(SCOPE_ID), any());
         }
 
         @Test

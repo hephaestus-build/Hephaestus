@@ -40,7 +40,7 @@ class WorkspaceEventScopeAdapter implements WorkspaceEventScope {
     }
 
     @Override
-    public Optional<Admitted> admittedForRemoval(long workspaceId) {
+    public Optional<Admitted> admittedWhilePaused(long workspaceId) {
         return inStatus(workspaceId, Set.of(Workspace.WorkspaceStatus.ACTIVE, Workspace.WorkspaceStatus.SUSPENDED));
     }
 

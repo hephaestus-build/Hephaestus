@@ -21,7 +21,9 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.work.conformance.ListingContract;
+import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -46,8 +48,10 @@ import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
+import java.util.stream.LongStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -108,9 +112,9 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
     void setUp() {
         // The handle's checkpoint is the code under test, over the stubbed request flag.
         lenient().doCallRealMethod().when(handle).stopsHere();
-        service = serviceWithDeadline(Duration.ofSeconds(30));
+        service = service();
 
-        lenient().when(graphQlClientProvider.forScope(SCOPE_ID)).thenReturn(client);
+        lenient().when(graphQlClientProvider.forScope(eq(SCOPE_ID), any())).thenReturn(client);
         lenient().when(client.documentName(anyString())).thenReturn(requestSpec);
         lenient().when(requestSpec.variable(anyString(), any())).thenReturn(requestSpec);
         lenient()
@@ -118,9 +122,9 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
                 .thenAnswer(invocation -> scriptedResponses.isEmpty() ? Mono.empty() : scriptedResponses.poll());
     }
 
-    private GitHubDeletionSweepService serviceWithDeadline(Duration graphqlTimeout) {
+    private GitHubDeletionSweepService service() {
         GitHubSyncProperties syncProperties = new GitHubSyncProperties(
-                graphqlTimeout,
+                Duration.ofSeconds(30),
                 Duration.ofSeconds(60),
                 Duration.ofSeconds(120),
                 Duration.ZERO,
@@ -132,7 +136,8 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
                 graphQlClientProvider,
                 graphQlSyncHelper,
                 syncProperties,
-                syncTargets);
+                syncTargets,
+                SourceWritesFixture.over(new PassThroughTransactionTemplate()));
     }
 
     private static Repository repository() {
@@ -267,7 +272,7 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
         Mono<ClientGraphQlResponse> second = switch (answer) {
             case COMPLETE -> Mono.just(issuePage(List.of(3), false, 2));
             case INCOMPLETE -> Mono.just(issuePage(List.of(), false, 2));
-            case SLOW -> Mono.never();
+            case SLOW -> Mono.error(new TimeoutException("GitHub did not answer in time"));
             case LIMITED -> Mono.just(refused);
         };
         Mono<ClientGraphQlResponse> pullRequests = Mono.just(pullRequestPage(List.of(), false, 0));
@@ -277,8 +282,7 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
         var pullRequestRequest = answering(() -> pullRequests);
         lenient().when(client.documentName("GetRepositoryIssueNumbers")).thenReturn(issueRequest);
         lenient().when(client.documentName("GetRepositoryPullRequestNumbers")).thenReturn(pullRequestRequest);
-        serviceWithDeadline(answer == Answer.SLOW ? Duration.ofMillis(100) : Duration.ofSeconds(30))
-                .sweepRepository(SCOPE_ID, repository(), handle);
+        service.sweepRepository(SCOPE_ID, repository(), handle);
         return removed;
     }
 
@@ -730,8 +734,10 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
             Repository first = repository();
             Repository second = new Repository();
             second.setId(8L);
+            second.setNativeId(NATIVE_ID + 1);
             second.setNameWithOwner("acme/gadgets");
             when(repositoryRepository.findAllByWorkspaceMonitors(SCOPE_ID)).thenReturn(List.of(first, second));
+            stubSynced(NATIVE_ID, NATIVE_ID + 1);
             when(handle.isCancellationRequested()).thenReturn(true);
 
             var outcome = service.sweepScope(SCOPE_ID, handle);
@@ -805,6 +811,7 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
         @Test
         void shouldReportSweepPhaseProgressPerRepository() {
             when(repositoryRepository.findAllByWorkspaceMonitors(SCOPE_ID)).thenReturn(List.of(repository()));
+            stubSynced(NATIVE_ID);
             scriptEmptyUpstream();
             stubLocalNumbers(List.of(), List.of());
 
@@ -817,12 +824,25 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
         @Test
         void shouldRunWithoutAHandleOutsideARecordedJob() {
             when(repositoryRepository.findAllByWorkspaceMonitors(SCOPE_ID)).thenReturn(List.of(repository()));
+            stubSynced(NATIVE_ID);
             scriptEmptyUpstream();
             stubLocalNumbers(List.of(), List.of());
 
             var outcome = service.sweepScope(SCOPE_ID, null);
 
             assertThat(outcome.total()).isZero();
+        }
+
+        @Test
+        void shouldNotReadAMonitoredRepositoryThatTheSyncLeavesOut() {
+            when(repositoryRepository.findAllByWorkspaceMonitors(SCOPE_ID)).thenReturn(List.of(repository()));
+            stubSynced(NATIVE_ID + 1);
+
+            var outcome = service.sweepScope(SCOPE_ID, handle);
+
+            verify(client, never()).documentName(anyString());
+            verifyNothingTombstoned();
+            assertThat(outcome.skipped()).isFalse();
         }
 
         @Test
@@ -834,6 +854,17 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
             assertThat(outcome.total()).isZero();
             assertThat(outcome.skipped()).isFalse();
         }
+    }
+
+    private void stubSynced(long... nativeIds) {
+        List<SyncTargetProvider.SyncTarget> targets = LongStream.of(nativeIds)
+                .mapToObj(nativeId -> {
+                    var target = mock(SyncTargetProvider.SyncTarget.class);
+                    when(target.nativeId()).thenReturn(nativeId);
+                    return target;
+                })
+                .toList();
+        when(syncTargets.getSyncTargetsForScope(SCOPE_ID)).thenReturn(targets);
     }
 
     private static GHPageInfo pageInfo(@Nullable String endCursor, boolean hasNextPage) {

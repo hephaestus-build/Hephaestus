@@ -69,6 +69,23 @@ public class FeedbackDeliveryPolicy {
     }
 
     /**
+     * Ends the unsent copies of feedback whose place on the work newer feedback took. They keep no reason of their own:
+     * the later generation in their lane is the reason. Feedback without a post is then replaced.
+     */
+    public void replaceUnsent(Feedback row) {
+        long workspaceId = row.getWorkspaceId();
+        copies.restoreUnsent(workspaceId, row.getId());
+        copies.withholdPlanned(workspaceId, row.getId(), null);
+        var children = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, row.getId());
+        if (row.getDeliveredAt() == null && children.stream().allMatch(copy -> copy.getPostedAt() == null)) {
+            outcomes.update(row, FeedbackState.REPLACED, null, null);
+            return;
+        }
+        var projection = FeedbackSendStateMachine.project(row, children);
+        outcomes.update(row, projection.state(), projection.stopReason(), projection.deliveredAt());
+    }
+
+    /**
      * Decides a prepared piece. {@code deadline} is set when the review's seal prepared it: a copy on the work that it
      * then sends on its own starts its first write by then or never ({@link OnWorkCopyDeadline}). A repair has none.
      */

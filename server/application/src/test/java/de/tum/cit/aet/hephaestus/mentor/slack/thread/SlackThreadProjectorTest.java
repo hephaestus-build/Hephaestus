@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.thread;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -14,8 +15,9 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadMessageRow;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
@@ -59,15 +61,19 @@ class SlackThreadProjectorTest extends BaseUnitTest {
                 new ObjectMapper(),
                 personCopies,
                 connections,
+                activeConnections,
                 identities,
                 providers,
                 participantConsent);
         // Every developer has a Slack identity in the workspace's one Slack team unless a test says otherwise.
-        var slack = new IntegrationRef(IntegrationKind.SLACK, WORKSPACE, "T1", 21L);
-        lenient().when(connections.findActiveRefs(anyLong())).thenReturn(List.of(slack));
+        var slack = new WorkspaceConnectionRef(IntegrationKind.SLACK, WORKSPACE, "T1", 21L);
+        lenient()
+                .when(activeConnections.findActiveRefs(anyLong(), eq(IntegrationKind.SLACK)))
+                .thenReturn(List.of(slack));
+        lenient().when(connections.findActiveTeamId(anyLong())).thenReturn(Optional.of("T1"));
         lenient().when(providers.findProviderId("SLACK", "https://slack.com")).thenReturn(Optional.of(3L));
         lenient()
-                .when(participantConsent.ingestionAllowed(anyLong(), anyString()))
+                .when(participantConsent.ingestionAllowed(anyLong(), anyString(), anyString()))
                 .thenReturn(true);
         lenient()
                 .when(identities.activeLinksForAccount(anyLong()))
@@ -77,12 +83,15 @@ class SlackThreadProjectorTest extends BaseUnitTest {
                 .when(messageRepository.countLiveTurns(anyLong(), anyString(), anyString()))
                 .thenReturn(1L);
         lenient()
-                .when(messageRepository.countReadableTurns(anyLong(), anyString(), anyString()))
+                .when(messageRepository.countReadableTurns(anyLong(), anyString(), anyString(), anyString()))
                 .thenReturn(1L);
     }
 
     @Mock
-    private SlackBindings connections;
+    private SlackConnections connections;
+
+    @Mock
+    private ConnectionQueries activeConnections;
 
     @Mock
     private AccountIdentityQuery identities;
@@ -95,7 +104,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
 
     @Test
     void shouldSayTheConversationsAreUnknownWhenTheDeveloperOptedOutOfSlackIngestion() {
-        when(participantConsent.ingestionAllowed(WORKSPACE, "U1")).thenReturn(false);
+        when(participantConsent.ingestionAllowed(WORKSPACE, "T1", "U1")).thenReturn(false);
 
         JsonNode payload = projector.buildPayload(WORKSPACE, DEVELOPER);
 
@@ -135,7 +144,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
 
     @Test
     void shouldSayTheConversationsAreUnavailableWithoutAConnectedSlack() {
-        when(connections.findActiveRefs(WORKSPACE)).thenReturn(List.of());
+        when(activeConnections.findActiveRefs(WORKSPACE, IntegrationKind.SLACK)).thenReturn(List.of());
 
         JsonNode payload = projector.buildPayload(WORKSPACE, DEVELOPER);
 
@@ -144,9 +153,24 @@ class SlackThreadProjectorTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldReadNoMessageWithoutAConnectedSlack() {
+        when(connections.findActiveTeamId(WORKSPACE)).thenReturn(Optional.empty());
+
+        assertThat(projector.isMessageReadable(WORKSPACE, "C1", "1760000000.000100"))
+                .isFalse();
+        assertThat(projector.threadReadability(WORKSPACE, "C1", "1760000000.000100"))
+                .isEqualTo(ThreadProjection.ThreadReadability.CONSENT_NOT_ACTIVE);
+        projector.forEachWorkspaceMessage(WORKSPACE, message -> fail("A message was read"));
+
+        verify(messageRepository, never()).isMessageReadable(anyLong(), anyString(), anyString(), anyString());
+        verify(messageRepository, never()).countReadableTurns(anyLong(), anyString(), anyString(), anyString());
+        verify(messageRepository, never()).streamWorkspaceMessages(anyLong(), anyString());
+    }
+
+    @Test
     void shouldWithholdTheMessagesOfAThreadWhoseConsentIsNotActive() {
         threads(thread("C1", "1760000000.000100"));
-        when(messageRepository.countReadableTurns(WORKSPACE, "C1", "1760000000.000100"))
+        when(messageRepository.countReadableTurns(WORKSPACE, "T1", "C1", "1760000000.000100"))
                 .thenReturn(0L);
 
         JsonNode conversation = projector
@@ -177,7 +201,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
     @Test
     void shouldMarkTheDevelopersOwnMessagesAndDateEachOne() {
         threads(thread("C1", "1760000000.000100"));
-        when(messageRepository.findThreadMessages(WORKSPACE, "C1", "1760000000.000100", Pageable.unpaged()))
+        when(messageRepository.findThreadMessages(WORKSPACE, "T1", "C1", "1760000000.000100", Pageable.unpaged()))
                 .thenReturn(List.of(
                         message("1760000000.000100", 9L, "Is the release out?"),
                         message("1760000060.000200", DEVELOPER, "Tomorrow morning.")));
@@ -205,7 +229,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
         for (int i = 0; i < SlackThreadProjector.MAX_MESSAGES_PER_THREAD + 5; i++) {
             rows.add(message("17600000%02d.000000".formatted(i), 9L, "message " + i));
         }
-        when(messageRepository.findThreadMessages(eq(WORKSPACE), eq("C1"), anyString(), any(Pageable.class)))
+        when(messageRepository.findThreadMessages(eq(WORKSPACE), eq("T1"), eq("C1"), anyString(), any(Pageable.class)))
                 .thenReturn(rows);
 
         JsonNode conversation = projector
@@ -225,7 +249,8 @@ class SlackThreadProjectorTest extends BaseUnitTest {
         threads(IntStream.rangeClosed(0, SlackThreadProjector.MAX_THREADS)
                 .mapToObj(index -> thread("C" + index, (1760000000 + index) + ".000000"))
                 .toArray(Object[][]::new));
-        when(messageRepository.findThreadMessages(eq(WORKSPACE), anyString(), anyString(), any(Pageable.class)))
+        when(messageRepository.findThreadMessages(
+                        eq(WORKSPACE), eq("T1"), anyString(), anyString(), any(Pageable.class)))
                 .thenAnswer(call -> List.of(message(call.getArgument(2), 9L, "Short note.")));
 
         JsonNode payload = projector.buildPayload(WORKSPACE, DEVELOPER);
@@ -241,7 +266,8 @@ class SlackThreadProjectorTest extends BaseUnitTest {
                 thread("C2", "1760000200.000000"),
                 thread("C3", "1760000100.000000"));
         String longText = "x".repeat(SlackThreadProjector.MAX_PAYLOAD_CHARS / 2);
-        when(messageRepository.findThreadMessages(eq(WORKSPACE), anyString(), anyString(), any(Pageable.class)))
+        when(messageRepository.findThreadMessages(
+                        eq(WORKSPACE), eq("T1"), anyString(), anyString(), any(Pageable.class)))
                 .thenAnswer(call -> List.of(message(call.getArgument(2), 9L, longText)));
 
         JsonNode payload = projector.buildPayload(WORKSPACE, DEVELOPER);
@@ -261,7 +287,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
         for (int i = 0; i < SlackThreadProjector.MAX_MESSAGES_PER_THREAD; i++) {
             rows.add(message("17600000%02d.000000".formatted(i), 9L, i + " " + "x".repeat(6_000)));
         }
-        when(messageRepository.findThreadMessages(eq(WORKSPACE), eq("C1"), anyString(), any(Pageable.class)))
+        when(messageRepository.findThreadMessages(eq(WORKSPACE), eq("T1"), eq("C1"), anyString(), any(Pageable.class)))
                 .thenReturn(rows);
 
         JsonNode payload = projector.buildPayload(WORKSPACE, DEVELOPER);
@@ -285,7 +311,7 @@ class SlackThreadProjectorTest extends BaseUnitTest {
     void shouldShortenTheOneMessageLeftWhenItAloneIsTooLargeAndSaySo() {
         threads(thread("C1", "1760000000.000000"));
         String huge = "y".repeat(SlackThreadProjector.MAX_PAYLOAD_CHARS * 2);
-        when(messageRepository.findThreadMessages(eq(WORKSPACE), eq("C1"), anyString(), any(Pageable.class)))
+        when(messageRepository.findThreadMessages(eq(WORKSPACE), eq("T1"), eq("C1"), anyString(), any(Pageable.class)))
                 .thenReturn(List.of(message("1760000000.000000", 9L, huge)));
 
         JsonNode payload = projector.buildPayload(WORKSPACE, DEVELOPER);

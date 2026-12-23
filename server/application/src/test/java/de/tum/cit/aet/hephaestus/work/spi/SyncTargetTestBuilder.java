@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
-import de.tum.cit.aet.hephaestus.connections.api.AuthMode;
+import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
@@ -10,7 +10,6 @@ public final class SyncTargetTestBuilder {
     private Long id = 1L;
     private Long scopeId = 1L;
     private @Nullable Long installationId;
-    private @Nullable String personalAccessToken;
     private AuthMode authMode = AuthMode.INSTALLATION_APP;
     private String repositoryNameWithOwner = "owner/repository";
     private @Nullable Instant lastLabelsSyncedAt;
@@ -48,11 +47,6 @@ public final class SyncTargetTestBuilder {
 
     public SyncTargetTestBuilder installationId(@Nullable Long value) {
         this.installationId = value;
-        return this;
-    }
-
-    public SyncTargetTestBuilder personalAccessToken(@Nullable String value) {
-        this.personalAccessToken = value;
         return this;
     }
 
@@ -151,7 +145,6 @@ public final class SyncTargetTestBuilder {
                 id,
                 scopeId,
                 installationId,
-                personalAccessToken,
                 authMode,
                 repositoryNameWithOwner,
                 lastLabelsSyncedAt,

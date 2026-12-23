@@ -17,8 +17,9 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.architecture.conditions.WorkspaceQueryParameters;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAudit;
+import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAudit;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import jakarta.persistence.Entity;
 import java.util.HashSet;
@@ -59,6 +60,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             // Direct workspace relationship
             "ActivityEvent", // direct workspace_id scalar
             "RepositoryToMonitor", // has Workspace field
+            "StoppedRepository", // workspace_id inside the composite @EmbeddedId
             "Membership", // has Workspace field
             // Through repository -> Workspace.organizationId (JOIN)
             "PullRequest",
@@ -91,7 +93,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "CommitFileChange", // through Commit -> Repository -> Organization <- Workspace
             // Through repository (discussion -> Repository -> Organization <- Workspace)
             // Unified integration framework
-            "Connection", // has direct Workspace field
+            "Connection", // direct workspace_id scalar
             "ProviderEventRow", // workspace-owned events; installation events have no workspace yet
             "RestoreTargetRead", // direct workspace_id scalar
             "ConnectionAudit", // direct workspace_id scalar, equal to its connection's by foreign key
@@ -117,7 +119,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
 
     // Package-private so WorkspaceScopedTablesParityTest can compare it with the production allowlist.
     static final Set<String> GLOBAL_ENTITIES = Set.of(
-            "ProviderResourceRepair", // ADR 0101: security retention survives removal of every scoped owner
+            "ProviderResourceOperation", // ADR 0101: security retention survives removal of every scoped owner
             "User", // Users can belong to multiple workspaces
             "CommitIdentityChange", // Numeric record of corrected links on shared commit rows
             "NotificationSubscription", // Native account email preferences span workspaces and are erased with that
@@ -126,7 +128,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "Organization", // Synced from GitHub, workspace is set separately
             "Workspace", // Is the tenant root
             "WorkspaceSlugReservation", // Instance-wide DNS namespace tombstones
-            "GitHubInstallationRequest", // Installations an instance admin decides before a workspace exists
+            "GitHubInstallation", // Installations an instance admin decides before a workspace exists
             "WorkspaceSlugHistory", // Tracks workspace slug changes
             "IssueType", // GitHub issue types are workspace-scoped through issue
             "IdentityProvider", // Global provider instances (e.g., github.com, gitlab.com)
@@ -167,7 +169,6 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "HostPairing", // An editor host's pairing request: it precedes any account, team and workspace (ADR 0175)
             "JwtSigningKey", // System-wide signing keys
             "StoredSystemSecret", // Secrets that the instance generates for itself, sealed by the system key
-            "SlackRequestClaim", // Slack request signatures, held 15 minutes, past the signature window
             "ProvenanceSigningKey", // Instance keys that sign the provenance records of generated text
             "AccountExport", // GDPR Art. 20 self-service export; account-scoped, spans workspaces
             "MentorSource", // The personal mentor's intake rows: account-owned under row-level security
@@ -556,7 +557,7 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
         @Query("SELECT a FROM ConnectionAudit a WHERE a.workspaceId = :workspaceId")
         List<ConnectionAudit> unbound(@Param("connectionId") long workspaceId);
 
-        @Query("SELECT a FROM ConnectionAudit a WHERE a.connection.id = :connectionId")
+        @Query("SELECT a FROM ConnectionAudit a WHERE a.connectionId = :connectionId")
         List<ConnectionAudit> unused(long workspaceId, long connectionId);
 
         default List<ConnectionAudit> readDefault(long connectionId) {
@@ -572,8 +573,8 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
         @Query("SELECT a FROM ConnectionAudit a WHERE a.workspaceId = :workspaceId")
         List<ConnectionAudit> readBoxed(@Param("workspaceId") Long wsId);
 
-        @Query("SELECT a FROM ConnectionAudit a WHERE a.connection.workspace = :workspace")
-        List<ConnectionAudit> readObject(Workspace workspace);
+        @Query("SELECT m FROM RepositoryToMonitor m WHERE m.workspace = :workspace")
+        List<RepositoryToMonitor> readObject(Workspace workspace);
 
         default List<ConnectionAudit> readDefault(long workspaceId) {
             return findByWorkspaceIdAndConnectionId(workspaceId, 1L);

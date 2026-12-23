@@ -2,12 +2,14 @@ package de.tum.cit.aet.hephaestus.work.conformance;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -15,20 +17,29 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 
 class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     @Autowired
     private RepositoryToMonitorRepository monitors;
 
+    @Value("${hephaestus.integration.github.webhook-secret}")
+    private String presentKey;
+
+    @Value("${hephaestus.integration.github.webhook-secret-previous}")
+    private String retiredKey;
+
     @Autowired
-    private WebhookProperties webhookProperties;
+    private RepositoryRepository repositories;
+
+    @Autowired
+    private IdentityProviderRepository providers;
 
     @Override
     IntegrationKind kind() {
@@ -47,10 +58,7 @@ class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     }
 
     private Connection installation(Workspace workspace, long id) {
-        return connection(
-                workspace,
-                Long.toString(id),
-                new ConnectionConfig.GitHubAppConfig(id, workspace.getAccountLogin(), "https://github.com", Set.of()));
+        return connection(workspace, new GitHubAppConfig(id, "https://github.com"));
     }
 
     @Override
@@ -64,11 +72,44 @@ class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     }
 
     @Override
-    Delivery delivery(Connection connection, String event, String id) {
-        String body = """
+    String presentKey() {
+        return presentKey;
+    }
+
+    @Override
+    String retiredKey() {
+        return retiredKey;
+    }
+
+    @Override
+    Delivery delivery(Connection connection, String event, String id, String key) {
+        return signed(key, event, id, """
                 {"action":"opened","installation":{"id":%s},"repository":{"name":"app","owner":{"login":"%s"}},"private":"%s"}
                 """.formatted(
-                        connection.getInstanceKey(), connection.getWorkspace().getAccountLogin(), id);
+                        connection.getProviderAccountId(), workspace(connection).getAccountLogin(), id));
+    }
+
+    @Override
+    Change change(Connection connection) {
+        String owner = Objects.requireNonNull(workspace(connection).getAccountLogin());
+        long nativeId = Long.parseLong(Objects.requireNonNull(connection.getProviderAccountId()));
+        return MilestoneChange.inRepository(
+                jdbc,
+                repositories,
+                IdentityProviderFixtures.gitHub(providers),
+                nativeId,
+                owner + "/app",
+                (title, updatedAt, id) -> signed(presentKey, "milestone", id, """
+                        {"action":"edited","installation":{"id":%d},
+                         "repository":{"id":%d,"name":"app","full_name":"%s/app","owner":{"login":"%s"},"private":true},
+                         "milestone":{"id":801,"number":1,"title":"%s","state":"open",
+                          "created_at":"2026-01-01T00:00:00Z","updated_at":"%s",
+                          "html_url":"https://github.com/%s/app/milestone/1","open_issues":0,"closed_issues":0}}
+                        """.formatted(
+                                nativeId, nativeId, owner, owner, title, updatedAt, owner)));
+    }
+
+    private Delivery signed(String key, String event, String id, String body) {
         return new Delivery(
                 "/webhooks/github",
                 Map.of(
@@ -77,7 +118,7 @@ class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
                         "X-GitHub-Delivery",
                         id,
                         signatureHeader(),
-                        "sha256=" + hmac(Objects.requireNonNull(webhookProperties.secret()), body)),
+                        "sha256=" + hmac(key, body)),
                 body);
     }
 
@@ -87,12 +128,12 @@ class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     }
 
     @ParameterizedTest
-    @CsvSource({"ACTIVE,UNINSTALLED", "UNINSTALLED,ACTIVE"})
+    @CsvSource({"ACTIVE,DISCONNECTED", "DISCONNECTED,ACTIVE"})
     void shouldFollowTheInstallationInTheSignedBodyWhenAHeaderNamesAnother(
-            IntegrationState signedState, IntegrationState headerState) {
+            ConnectionState signedState, ConnectionState headerState) {
         var connection = connect(signedState);
-        long other = Long.parseLong(Objects.requireNonNull(connection.getInstanceKey())) + 1_000_000;
-        var named = installation(connection.getWorkspace(), other);
+        long other = Long.parseLong(Objects.requireNonNull(connection.getProviderAccountId())) + 1_000_000;
+        var named = installation(workspace(connection), other);
         ConnectionFixtures.reachState(named, headerState);
         connections.saveAndFlush(named);
         var signed = delivery(connection, handledEvent(), UUID.randomUUID().toString());
@@ -103,12 +144,12 @@ class GitHubInboundDeliveryIntegrationTest extends InboundDeliveryContract {
         assertThat(post(new Delivery(signed.path(), headers, signed.body()))).isEqualTo(HttpStatus.ACCEPTED);
 
         assertThat(storedPayloads(connection))
-                .isEqualTo(signedState == IntegrationState.ACTIVE ? List.of(signed.body()) : List.of());
+                .isEqualTo(signedState == ConnectionState.ACTIVE ? List.of(signed.body()) : List.of());
     }
 
     @Test
     void shouldRefuseAWorkEventThatIsRetaggedAsAnInstallationEvent() {
-        var connection = connect(IntegrationState.ACTIVE);
+        var connection = connect(ConnectionState.ACTIVE);
         String id = UUID.randomUUID().toString();
         double before = rejected("invalid-event-route");
 

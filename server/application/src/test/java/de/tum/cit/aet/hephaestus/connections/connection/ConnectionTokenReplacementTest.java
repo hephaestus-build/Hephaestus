@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.Mockito.doThrow;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -14,26 +16,36 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.api.ReplacementTokenCheck;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionTokenReplacement.TokenSnapshot;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Answer;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorQuery;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorQuery.MonitoredRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAdmins;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatcher;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -47,8 +59,8 @@ import org.springframework.web.server.ResponseStatusException;
 class ConnectionTokenReplacementTest extends BaseUnitTest {
 
     private static final BearerToken NEW_TOKEN = new BearerToken("ghp-new", null);
-    private static final IntegrationRef GITHUB = new IntegrationRef(IntegrationKind.GITHUB, 7L, "acme", 11L);
-    private static final ConnectionConfig PAT = new ConnectionConfig.GitHubPatConfig("x", null, Set.of());
+    private static final Question GITHUB = new Question("https://github.com", "ghp-new", null, List.of());
+    private static final ConnectionConfig PAT = new GitHubPatConfig(null);
 
     @Mock
     private ConnectionRepository connections;
@@ -57,10 +69,16 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
     private ReplaceToken replaceToken;
 
     @Mock
-    private ReplacementTokenCheck providerCheck;
+    private TokenCheck providerCheck;
+
+    @Mock
+    private RepositoryMonitorQuery monitors;
 
     @Mock
     private WorkspaceLocks workspaces;
+
+    @Mock
+    private WorkspaceAdmins admins;
 
     @Mock
     private ConfigAuditPort configAudit;
@@ -68,24 +86,34 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
     @Mock
     private PlatformTransactionManager transactionManager;
 
+    private static final ArgumentMatcher<Cause> ENTERED_BY_THE_ADMIN =
+            cause -> "ADMIN".equals(cause.actorKind()) && Objects.equals(cause.actorAccountId(), 42L);
+
     private ConnectionTokenReplacement tokens;
 
     @BeforeEach
     void setUp() {
         when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        tokens = new ConnectionTokenReplacement(
+        tokens = replacementWithTheCheckOf(IntegrationKind.GITHUB);
+    }
+
+    private ConnectionTokenReplacement replacementWithTheCheckOf(IntegrationKind kind) {
+        when(providerCheck.kind()).thenReturn(kind);
+        return new ConnectionTokenReplacement(
                 connections,
                 replaceToken,
-                List.of(providerCheck),
+                new TokenChecks(List.of(providerCheck)),
+                monitors,
                 workspaces,
+                admins,
                 configAudit,
                 Clock.fixed(Instant.parse("2026-09-05T08:00:00Z"), ZoneOffset.UTC),
                 transactionManager);
     }
 
     /** The connection with ID 11 in workspace 7. */
-    private Connection stored(IntegrationKind kind, ConnectionConfig config, IntegrationState state) {
-        Connection connection = new Connection(TestEntities.workspace(7L, "acme"), kind, "acme", config);
+    private Connection stored(IntegrationKind kind, ConnectionConfig config, ConnectionState state) {
+        Connection connection = new Connection(7L, kind, config);
         ReflectionTestUtils.setField(connection, "id", 11L);
         ReflectionTestUtils.setField(connection, "state", state);
         when(connections.findByIdAndWorkspaceId(11L, 7L)).thenReturn(Optional.of(connection));
@@ -94,9 +122,8 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
 
     /** The active GitHub connection. */
     private Connection connected() {
-        var connection = stored(IntegrationKind.GITHUB, PAT, IntegrationState.ACTIVE);
-        when(providerCheck.kind()).thenReturn(IntegrationKind.GITHUB);
-        return connection;
+        lenient().when(providerCheck.check(any())).thenReturn(new Answer.Confirmed(PAT));
+        return stored(IntegrationKind.GITHUB, PAT, ConnectionState.ACTIVE);
     }
 
     private void verifyNothingStored() {
@@ -104,47 +131,117 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
         verifyNoInteractions(configAudit);
     }
 
+    private static void assertRefused(ThrowingCallable replacement, HttpStatus status, String reason) {
+        assertThatThrownBy(replacement).isInstanceOfSatisfying(ResponseStatusException.class, refused -> {
+            assertThat(refused.getStatusCode()).isEqualTo(status);
+            assertThat(refused.getReason()).isEqualTo(reason);
+        });
+    }
+
     @Test
     void shouldStoreNothingWhenTheProviderRefusesTheReplacement() {
         connected();
-        var refused = new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "refused");
-        doThrow(refused).when(providerCheck).requireAccess(GITHUB, "https://github.com", null, "ghp-new");
+        when(providerCheck.check(GITHUB)).thenReturn(new Answer.Refused("GitHub does not accept this token."));
 
-        assertThatThrownBy(() -> tokens.replace(7L, 11L, "ghp-new")).isSameAs(refused);
+        assertRefused(
+                () -> tokens.replace(7L, 11L, "ghp-new", 42L),
+                HttpStatus.UNPROCESSABLE_CONTENT,
+                "GitHub does not accept this token.");
 
         verifyNothingStored();
     }
 
-    /** The check gets what it asks the provider about, and not the stored form of the settings. */
     @Test
-    void shouldCheckTheTokenForTheServerAndTheGroupOfTheConnection() {
-        stored(
-                IntegrationKind.GITLAB,
-                new ConnectionConfig.GitLabConfig("https://gitlab.example.com", 42L, null, Set.of(), null),
-                IntegrationState.ACTIVE);
-        when(providerCheck.kind()).thenReturn(IntegrationKind.GITLAB);
-        var refused = new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "refused");
-        doThrow(refused)
-                .when(providerCheck)
-                .requireAccess(
-                        new IntegrationRef(IntegrationKind.GITLAB, 7L, "acme", 11L),
-                        "https://gitlab.example.com",
-                        42L,
-                        "glpat-new");
+    void shouldSayThatTheStoredTokenStaysWhenTheProviderDoesNotAnswer() {
+        connected();
+        when(providerCheck.check(GITHUB)).thenReturn(new Answer.Unanswered("GitHub did not confirm this token"));
 
-        assertThatThrownBy(() -> tokens.replace(7L, 11L, "glpat-new")).isSameAs(refused);
+        assertRefused(
+                () -> tokens.replace(7L, 11L, "ghp-new", 42L),
+                HttpStatus.BAD_GATEWAY,
+                "GitHub did not confirm this token, so Hephaestus kept the stored one. Try again in a moment.");
 
         verifyNothingStored();
+    }
+
+    /** The check gets what it asks the provider about: the server and the account that the connection follows. */
+    @Test
+    void shouldCheckTheTokenForTheServerAndTheAccountOfTheConnection() {
+        var gitlab = new GitLabConfig("https://gitlab.example.com", 42L, null);
+        stored(IntegrationKind.GITLAB, gitlab, ConnectionState.ACTIVE);
+        when(providerCheck.check(new Question("https://gitlab.example.com", "glpat-new", "42", List.of())))
+                .thenReturn(new Answer.Refused("refused"));
+
+        assertRefused(
+                () -> replacementWithTheCheckOf(IntegrationKind.GITLAB).replace(7L, 11L, "glpat-new", 42L),
+                HttpStatus.UNPROCESSABLE_CONTENT,
+                "refused");
+
+        verifyNothingStored();
+    }
+
+    @Test
+    void shouldStoreNothingWhenTheCheckConfirmsAnotherAccount() {
+        stored(
+                IntegrationKind.OUTLINE,
+                new OutlineConfig("https://outline.example.com", "team-1"),
+                ConnectionState.ACTIVE);
+        when(providerCheck.check(any()))
+                .thenReturn(new Answer.Confirmed(new OutlineConfig("https://outline.example.com", "team-2")));
+
+        assertThatThrownBy(
+                        () -> replacementWithTheCheckOf(IntegrationKind.OUTLINE).replace(7L, 11L, "ol-new", 42L))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageNotContaining("ol-new");
+
+        verifyNothingStored();
+    }
+
+    @Test
+    void shouldNotAskTheProviderForAConnectionThatNamesNoServer() {
+        stored(IntegrationKind.OUTLINE, new OutlineConfig(null, "team-1"), ConnectionState.ACTIVE);
+
+        assertRefused(
+                () -> replacementWithTheCheckOf(IntegrationKind.OUTLINE).replace(7L, 11L, "ol-new", 42L),
+                HttpStatus.CONFLICT,
+                "This connection names no Outline server. Disconnect it, then connect Outline again.");
+
+        verify(providerCheck, never()).check(any());
+        verifyNothingStored();
+    }
+
+    /** The monitors of a workspace belong to its source control, so another tool is not asked about them. */
+    @Test
+    void shouldHandOverTheAvailableRepositoriesOnlyToSourceControl() {
+        lenient()
+                .when(monitors.available(7L))
+                .thenReturn(List.of(new MonitoredRepository("org/a", 1L), new MonitoredRepository("org/b", 2L)));
+        connected();
+        when(providerCheck.check(any())).thenReturn(new Answer.Refused("refused"));
+
+        assertThatThrownBy(() -> tokens.replace(7L, 11L, "ghp-new", 42L)).isInstanceOf(ResponseStatusException.class);
+        verify(providerCheck).check(new Question("https://github.com", "ghp-new", null, List.of(1L, 2L)));
+
+        stored(
+                IntegrationKind.OUTLINE,
+                new OutlineConfig("https://outline.example.com", "team-1"),
+                ConnectionState.ACTIVE);
+
+        assertThatThrownBy(
+                        () -> replacementWithTheCheckOf(IntegrationKind.OUTLINE).replace(7L, 11L, "ol-new", 42L))
+                .isInstanceOf(ResponseStatusException.class);
+        verify(providerCheck).check(new Question("https://outline.example.com", "ol-new", "team-1", List.of()));
     }
 
     /** The provider answered for the credential of the first read. Another admin's change since then must win. */
     @Test
     void shouldRefuseTheReplacementWhenTheConnectionChangedDuringTheCheck() {
-        var fence = connected().grant();
+        var fence = connected().fencingToken();
         when(workspaces.holdActive(7L)).thenReturn(true);
-        when(replaceToken.replace(7L, IntegrationKind.GITHUB, NEW_TOKEN, fence)).thenReturn(Optional.empty());
+        when(replaceToken.replace(eq(7L), eq(NEW_TOKEN), eq(fence), argThat(ENTERED_BY_THE_ADMIN)))
+                .thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> tokens.replace(7L, 11L, "ghp-new"))
+        assertThatThrownBy(() -> tokens.replace(7L, 11L, "ghp-new", 42L))
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         conflict -> assertThat(conflict.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
@@ -158,67 +255,62 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
         connected();
         when(workspaces.holdActive(7L)).thenReturn(false);
 
-        assertThatThrownBy(() -> tokens.replace(7L, 11L, "ghp-new"))
-                .isInstanceOfSatisfying(
-                        ResponseStatusException.class,
-                        conflict -> assertThat(conflict.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+        assertThatThrownBy(() -> tokens.replace(7L, 11L, "ghp-new", 42L))
+                .isInstanceOfSatisfying(ResponseStatusException.class, conflict -> {
+                    assertThat(conflict.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(conflict.getReason()).contains("workspace is no longer active");
+                });
 
-        verify(providerCheck).requireAccess(GITHUB, "https://github.com", null, "ghp-new");
+        verify(providerCheck).check(GITHUB);
         verifyNothingStored();
     }
 
     @Test
     void shouldNotSendATokenToTheProviderForAConnectionThatTakesNone() {
-        stored(
-                IntegrationKind.GITHUB,
-                new ConnectionConfig.GitHubAppConfig(200L, "acme", null, Set.of()),
-                IntegrationState.ACTIVE);
+        stored(IntegrationKind.GITHUB, new GitHubAppConfig(200L, null), ConnectionState.ACTIVE);
 
-        assertThatThrownBy(() -> tokens.replace(7L, 11L, "ghp-new"))
+        assertThatThrownBy(() -> tokens.replace(7L, 11L, "ghp-new", 42L))
                 .isInstanceOf(ConnectionModeConflictException.class);
 
-        verifyNoInteractions(providerCheck);
+        verify(providerCheck, never()).check(any());
         verifyNothingStored();
     }
 
     @ParameterizedTest
-    @EnumSource(value = IntegrationState.class, names = "ACTIVE", mode = EnumSource.Mode.EXCLUDE)
-    void shouldNotSendATokenToTheProviderForAConnectionThatIsNotActive(IntegrationState state) {
+    @EnumSource(value = ConnectionState.class, names = "ACTIVE", mode = EnumSource.Mode.EXCLUDE)
+    void shouldNotSendATokenToTheProviderForAConnectionThatIsNotActive(ConnectionState state) {
         stored(IntegrationKind.GITHUB, PAT, state);
 
-        assertThatThrownBy(() -> tokens.replace(7L, 11L, "ghp-new"))
+        assertThatThrownBy(() -> tokens.replace(7L, 11L, "ghp-new", 42L))
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         conflict -> assertThat(conflict.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
 
-        verifyNoInteractions(providerCheck);
+        verify(providerCheck, never()).check(any());
         verifyNothingStored();
     }
 
     /** An instance admin can turn an integration off while a workspace still has its connection. */
     @Test
     void shouldStoreNothingWhenNoCheckOfTheIntegrationRuns() {
-        stored(
-                IntegrationKind.OUTLINE,
-                new ConnectionConfig.OutlineConfig("https://outline.example.com", null, null, Set.of()),
-                IntegrationState.ACTIVE);
-        when(providerCheck.kind()).thenReturn(IntegrationKind.GITHUB);
+        stored(IntegrationKind.OUTLINE, new OutlineConfig("https://outline.example.com", null), ConnectionState.ACTIVE);
 
-        assertThatThrownBy(() -> tokens.replace(7L, 11L, "ol-new")).isInstanceOf(ConnectionModeConflictException.class);
+        assertThatThrownBy(() -> tokens.replace(7L, 11L, "ol-new", 42L))
+                .isInstanceOf(ConnectionModeConflictException.class);
 
-        verify(providerCheck, never()).requireAccess(any(), any(), any(), any());
+        verify(providerCheck, never()).check(any());
         verifyNothingStored();
     }
 
     @Test
     void shouldReplaceTheTokenAndRecordItInOneTransactionAfterTheCheck() {
         var connection = connected();
-        var fence = connection.grant();
+        var fence = connection.fencingToken();
         when(workspaces.holdActive(7L)).thenReturn(true);
-        when(replaceToken.replace(7L, IntegrationKind.GITHUB, NEW_TOKEN, fence))
+        when(replaceToken.replace(eq(7L), eq(NEW_TOKEN), eq(fence), argThat(ENTERED_BY_THE_ADMIN)))
                 .thenReturn(Optional.of(new BearerTokenReplacement(connection, true)));
 
-        tokens.replace(7L, 11L, "ghp-new");
+        tokens.replace(7L, 11L, "ghp-new", 42L);
 
         // The audit says what the write reported, not what an earlier look at the row suggested.
         ArgumentCaptor<ConfigAuditEntry> audited = ArgumentCaptor.forClass(ConfigAuditEntry.class);
@@ -227,11 +319,13 @@ class ConnectionTokenReplacementTest extends BaseUnitTest {
         assertThat(audited.getValue().after())
                 .isEqualTo(new TokenSnapshot(11L, true, "GITHUB", Instant.parse("2026-09-05T08:00:00Z")));
         // No transaction is open while the provider answers, and the audit commits with the token.
-        InOrder order = inOrder(transactionManager, providerCheck, workspaces, replaceToken, configAudit);
+        InOrder order = inOrder(transactionManager, providerCheck, workspaces, admins, replaceToken, configAudit);
         order.verify(transactionManager).commit(any());
-        order.verify(providerCheck).requireAccess(GITHUB, "https://github.com", null, "ghp-new");
+        order.verify(providerCheck).check(GITHUB);
         order.verify(transactionManager).getTransaction(any());
         order.verify(workspaces).holdActive(7L);
+        // The role is asked under the workspace row, which each role change locks first.
+        order.verify(admins).require(7L, 42L);
         order.verify(replaceToken).replace(anyLong(), any(), any(), any());
         order.verify(configAudit).record(any());
         order.verify(transactionManager).commit(any());

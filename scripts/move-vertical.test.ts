@@ -14,10 +14,12 @@ import {
 	packageName,
 	placed,
 	plan,
+	renamed,
 	root,
 	type Sources,
 	typeName,
 	unmatchedHomes,
+	withNestedNames,
 } from "./verticals/plan.ts";
 import { prove } from "./verticals/proof.ts";
 import { javadocLinks } from "./verticals/references.ts";
@@ -123,22 +125,22 @@ void test("practice definitions, team decisions and item capabilities stay with 
 });
 
 void test("Connections publishes contracts and keeps its beans inside", () => {
-	assert.equal(home("connections/spi/IntegrationRef"), "connections/api");
-	assert.equal(home("connections/events/ConnectionLifecycleEvent"), "connections/api");
+	assert.equal(home("connections/spi/IntegrationRef"), "connections/provider");
+	assert.equal(home("connections/events/ConnectionLifecycleEvent"), "connections/connection");
 	assert.equal(home("connections/spi/ConnectionStrategy"), "connections/provider");
-	assert.equal(home("connections/handler/IntegrationMessageHandler"), "connections/provider");
+	assert.equal(home("connections/handler/IntegrationMessageHandler"), "connections/inbox");
 	assert.equal(home("connections/handler/EventPayloadDeserializer"), "connections/inbox");
 	assert.equal(home("connections/consumer/DeliveryInbox"), "connections/inbox");
 	assert.equal(home("connections/connection/api/ConnectionController"), "connections/connection");
 	assert.equal(
 		home("connections/connection/api/ProviderResourceRepairController"),
-		"connections/repair",
+		"connections/cleanup",
 	);
 	assert.equal(
 		home("connections/scm/gitlab/webhook/GitLabRouteCredential"),
-		"connections/scm/gitlab",
+		"connections/provider/gitlab/webhook",
 	);
-	assert.equal(home("connections/outline/client/OutlineAccess"), "connections/outline");
+	assert.equal(home("connections/outline/client/OutlineAccess"), "connections/provider/outline");
 });
 
 void test("each class of the former frameworks has the owner that uses it", () => {
@@ -154,6 +156,51 @@ void test("a class that moved twice follows each step to its last place", () => 
 	assert.equal(home("integration/core/framework/IntegrationFrameworkBootstrap"), "work/registry");
 	assert.equal(home("integration/core/spi/ConnectionStrategy"), "connections/provider");
 	assert.equal(home("integration/core/consumer/DeliveryInbox"), "connections/inbox");
+});
+
+void test("a debt list follows a class, and a type inside it, to the new name that homes.json gives", () => {
+	const names = new Map([
+		["billing.invoice.Bill", "Invoice"],
+		["billing.invoice.Bill$Row", "Line"],
+	]);
+	assert.equal(renamed("billing/invoice/Bill.java", names), "billing/invoice/Invoice.java");
+	assert.equal(renamed("billing/invoice/Billing.java", names), "billing/invoice/Billing.java");
+	assert.equal(
+		withNestedNames(
+			`${root}.billing.invoice.Bill$Row x1\n${root}.billing.invoice.Bill$Rows x2`,
+			() => undefined,
+			names,
+		),
+		`${root}.billing.invoice.Bill$Line x1\n${root}.billing.invoice.Bill$Rows x2`,
+	);
+});
+
+void test("a debt list follows a nested type to a class of its own only when it left its old class", () => {
+	const names = new Map([["billing.invoice.Bill$Tax", "billing.tax.Tax"]]);
+	const listed = `${root}.billing.invoice.Bill$Tax x1\n${root}.billing.invoice.Bill$TaxCode x1`;
+	const followed = (files: ReadonlyMap<string, string>) =>
+		withNestedNames(listed, (file) => files.get(file), names);
+	const old = "billing/invoice/Bill.java";
+	const own = "billing/tax/Tax.java";
+	assert.equal(
+		followed(
+			new Map([
+				[own, "public record Tax() {}"],
+				[old, "class Bill { record TaxCode() {} }"],
+			]),
+		),
+		`${root}.billing.tax.Tax x1\n${root}.billing.invoice.Bill$TaxCode x1`,
+	);
+	assert.equal(
+		followed(
+			new Map([
+				[own, "public record Tax() {}"],
+				[old, "class Bill { record Tax() {} }"],
+			]),
+		),
+		listed,
+	);
+	assert.equal(followed(new Map([[old, "class Bill {}"]])), listed);
 });
 
 void test("every home leads to a last place", () => {
@@ -238,7 +285,7 @@ void test("the most specific home places a class, with test overrides and no des
 	assert.equal(home("integration/core/spi/IdentityProviderLookup"), "accounts/identity/spi");
 	assert.equal(
 		home("integration/core/spi/IdentityProviderLookup/Other"),
-		"connections/api/IdentityProviderLookup",
+		"connections/spi/IdentityProviderLookup",
 	);
 	assert.equal(home("integration/core/connection/IdentityProviderType"), "accounts/identity/spi");
 	assert.equal(home("integration/core/connection/Neighbor"), "connections/connection");
@@ -249,7 +296,7 @@ void test("the most specific home places a class, with test overrides and no des
 	}
 	assert.equal(home("core/auth/export/AccountExportRequested"), "accounts/auth/export");
 	assert.equal(home("core/auth/export/AccountExport"), "accounts/auth/export");
-	assert.equal(home("integration/core/spi/ProviderPersonLookup"), "connections/api");
+	assert.equal(home("integration/core/spi/ProviderPersonLookup"), "connections/spi");
 	assert.throws(() => plan(new Map([[`${java}unknown/Thing.java`, ""]])), /unmapped path/u);
 	assert.throws(
 		() => plan(new Map([["server/application/src/other/java/Thing.java", ""]])),
@@ -855,7 +902,10 @@ void test("the name of a nested class in test data follows its class", () => {
 			],
 		]),
 	);
-	assert.match(after.get(guard) ?? "", /connections\.api\.ConnectionLifecycleEvent\$Activated\)/u);
+	assert.match(
+		after.get(guard) ?? "",
+		/connections\.connection\.ConnectionLifecycleEvent\$Activated\)/u,
+	);
 });
 
 void test("proof refuses an unchanged qualified use when its target moved", () => {

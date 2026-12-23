@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCancellationRequested;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobOutputs;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -55,6 +56,7 @@ import tools.jackson.databind.node.ObjectNode;
 class ReviewJobCompletionServiceTest extends BaseUnitTest {
     private final ReviewJobRepository jobs = mock(ReviewJobRepository.class);
     private final ReviewJobAssignments assignments = mock(ReviewJobAssignments.class);
+    private final ReviewJobOutputs outputs = mock(ReviewJobOutputs.class);
     private final ReviewAssignmentStore members = mock(ReviewAssignmentStore.class);
     private final ReviewService reviews = mock(ReviewService.class);
 
@@ -89,6 +91,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                 jobs,
                 mock(ReviewWriteGuard.class),
                 assignments,
+                outputs,
                 members,
                 reviews,
                 mock(ReviewJobLifecycleService.class),
@@ -423,8 +426,14 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                                 && completion.reason() == ReviewStopReason.AUTHORITY_CHANGED));
     }
 
-    @Test
-    void shouldCloseAnAdmittedPartialRunWithItsRuntimeNonResultReason() {
+    @ParameterizedTest
+    @CsvSource({
+        "BUDGET,false,EXECUTION_INCOMPLETE",
+        "EVIDENCE_TOO_LARGE,false,EVIDENCE_TOO_LARGE",
+        "EVIDENCE_TOO_LARGE,true,EXECUTION_INCOMPLETE"
+    })
+    void shouldCloseAnAdmittedPartialRunWithItsRuntimeNonResultReason(
+            ReviewStopReason reason, boolean separateRefusal, ReviewStopReason expected) {
         var job = RuntimeReviewTestData.job();
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.COMPLETED);
         job.setAdmissionAttempt(0);
@@ -433,7 +442,10 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         capture.putArray("nonResults")
                 .addObject()
                 .put("practiceSlug", "clear-names")
-                .put("reason", "BUDGET");
+                .put("reason", reason.name());
+        var withheld = capture.putArray("withheld");
+        withheld.addObject().put("practiceSlug", "clear-names").put("reason", reason.name());
+        if (separateRefusal) withheld.addObject().put("practiceSlug", "other").put("reason", "malformed_candidate");
         job.setCapture(capture);
         var service = service(job, ReviewKind.ITEM);
         var assignment = RuntimeReviewTestData.assignment(null, null);
@@ -444,12 +456,12 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                         1,
                         assignment.id(),
                         job.getId(),
-                        ReviewStopReason.BUDGET,
-                        "Runtime execution ended without a result for this practice (BUDGET).");
+                        reason,
+                        "Runtime execution ended without a result for this practice (" + reason.name() + ").");
         var completion = ArgumentCaptor.forClass(ReviewCompletion.class);
         verify(reviews).complete(ArgumentMatchers.eq(1L), ArgumentMatchers.eq(job.getReviewId()), completion.capture());
         assertThat(completion.getValue().status()).isEqualTo(ReviewStatus.PARTIAL);
-        assertThat(completion.getValue().reason()).isEqualTo(ReviewStopReason.EXECUTION_INCOMPLETE);
+        assertThat(completion.getValue().reason()).isEqualTo(expected);
     }
 
     /**
@@ -766,6 +778,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                 jobs,
                 mock(ReviewWriteGuard.class),
                 assignments,
+                outputs,
                 members,
                 reviews,
                 lifecycle,

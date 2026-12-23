@@ -65,7 +65,9 @@ describe("GitHub App setup page", () => {
 		const bodies = serveClaim({ outcome: "AWAITING_APPROVAL" });
 		server.use(
 			unauthenticatedUser,
-			http.get("*/workspaces/providers", () => HttpResponse.json({ creationPolicy: "ADMIN_ONLY" })),
+			http.get("*/workspaces/providers", () =>
+				HttpResponse.json({ available: [], creationPolicy: "ADMIN_ONLY" }),
+			),
 		);
 		renderRouteAt("/github/installations/4242/setup?code=one-time");
 

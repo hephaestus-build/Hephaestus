@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
+import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -261,6 +262,14 @@ public class ProductFeedbackFiling {
     /** Whether an admin can send this saved report to GitHub now. An admin's action only ever files privately. */
     boolean canFileAt(ProductFeedbackDestination destination) {
         return state == FilingState.SAVED && !destination.isPaused() && destination.getPrivateRepository() != null;
+    }
+
+    /** The repository routing froze, or null while a part of it is not known. */
+    ProductFeedbackIssues.@Nullable Repository recipient() {
+        if (repositoryId == null || installationId == null || repository == null || repositoryNodeId == null)
+            return null;
+        return new ProductFeedbackIssues.Repository(
+                repositoryId, repositoryNodeId, repository, installationId, !publicRoute());
     }
 
     /** Forgets the repository routing froze, so the next claim freezes the one the report's route now names. */

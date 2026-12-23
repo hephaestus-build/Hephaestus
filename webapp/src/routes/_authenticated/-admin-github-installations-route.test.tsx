@@ -3,7 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { GitHubInstallationRequest, InstanceSettings } from "@/api/types.gen";
+import type {
+	GitHubInstallation,
+	InstanceSettings,
+	WorkspacePropertiesCreationPolicy,
+	WorkspaceProviders,
+} from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 import { toast } from "@/lib/toast";
 import { server } from "@/mocks/server";
@@ -30,30 +35,36 @@ vi.mock(import("@/lib/toast"), async (importOriginal) => {
 	};
 });
 
-const pending: Wire<GitHubInstallationRequest> = {
+const pending: Wire<GitHubInstallation> = {
 	installationId: 101,
 	accountLogin: "octo-org",
-	accountKind: "ORGANIZATION",
+	accountType: "ORGANIZATION",
 	status: "PENDING",
 	receivedAt: "2026-11-01T00:00:00Z",
 };
 
-const declined: Wire<GitHubInstallationRequest> = {
+const declined: Wire<GitHubInstallation> = {
 	installationId: 102,
 	accountLogin: "mona",
-	accountKind: "USER",
+	accountType: "USER",
 	status: "DECLINED",
 	receivedAt: "2026-11-01T00:00:00Z",
 	decidedAt: "2026-11-02T00:00:00Z",
 };
 
 /** Serves the installation list and records each decision that the page sends. */
-function serveInstallations(rows: Wire<GitHubInstallationRequest>[]) {
+function serveInstallations(
+	rows: Wire<GitHubInstallation>[],
+	creationPolicy: WorkspacePropertiesCreationPolicy = "ADMIN_ONLY",
+) {
 	const served = { rows, decisions: [] as string[], refuse: undefined as number | undefined };
 	server.use(
 		// The admin layout reads the instance settings; a healthy answer keeps its own alert away.
 		http.get("*/admin/settings", () =>
 			HttpResponse.json({ etag: "1", silentModeEngaged: false } satisfies InstanceSettings),
+		),
+		http.get("*/workspaces/providers", () =>
+			HttpResponse.json({ available: [], creationPolicy } satisfies WorkspaceProviders),
 		),
 		http.get("*/admin/github-installations", () => HttpResponse.json(served.rows)),
 		http.post("*/admin/github-installations/:id/:decision", ({ params }) => {
@@ -73,7 +84,7 @@ function serveInstallations(rows: Wire<GitHubInstallationRequest>[]) {
 			if (row === undefined) {
 				return HttpResponse.json({ status: 404 }, { status: 404 });
 			}
-			const decided: Wire<GitHubInstallationRequest> =
+			const decided: Wire<GitHubInstallation> =
 				params.decision === "adopt"
 					? {
 							...row,
@@ -149,5 +160,15 @@ describe("instance GitHub installations route", () => {
 		);
 		expect(served.decisions).toStrictEqual(["adopt 101"]);
 		screen.getByText("Waiting for approval");
+	});
+
+	it("does not ask for an approval when everyone may create workspaces", async () => {
+		serveInstallations([pending], "SELF_SERVICE");
+		renderRouteAt("/admin/github-installations");
+
+		await screen.findByText("Waiting for a connection", undefined, ROUTE_RENDER_WAIT);
+
+		expect(screen.queryByText("Waiting for approval")).toBeNull();
+		screen.getByText(/waits here for about 20 minutes/u);
 	});
 });

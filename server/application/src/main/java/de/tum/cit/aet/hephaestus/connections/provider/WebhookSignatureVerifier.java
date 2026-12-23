@@ -1,31 +1,84 @@
 package de.tum.cit.aet.hephaestus.connections.provider;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.CapabilityImplementation;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
+import tools.jackson.databind.JsonNode;
 
-/** Per-kind webhook signature verification. */
-public interface WebhookSignatureVerifier {
-    IntegrationKind kind();
+/**
+ * Verifies the deliveries that a provider sends to {@code /webhooks/{kind}} or to an address below it. The controller
+ * serves exactly the providers whose adapter has this bean. The {@link ConnectableTool} of the provider names the
+ * addresses, because the ingress chain opens no other.
+ *
+ * <p>The check decides from the request and the settings of the server alone. It reads no database, because everybody
+ * can send a request here.
+ */
+public interface WebhookSignatureVerifier extends CapabilityImplementation {
+    @Override
+    default Capability capability() {
+        return Capability.WEBHOOK_INGEST;
+    }
 
+    /** Refuses each address below {@code /webhooks/{kind}} at which the provider does not deliver. */
     VerificationResult verify(WebhookRequest request);
 
-    /** Body + headers. Workspace context is resolved by the verifier itself when needed. */
+    /**
+     * @param path what follows {@code /webhooks/{kind}} in the address, with its leading slash. Empty at that address
+     *     itself.
+     * @param query the query of the address as the provider sent it, or {@code null} without one
+     */
     @SuppressWarnings("ArrayRecordComponent") // raw webhook body; never compared, hashed or printed
-    record WebhookRequest(byte[] body, Map<String, String> headers) {}
+    record WebhookRequest(String path, @Nullable String query, byte[] body, Map<String, String> headers) {
+        /** Only the names of the headers, and no address: a provider can send its secret in a header or in the address. */
+        @Override
+        public String toString() {
+            return "WebhookRequest[body=" + body.length + " bytes, headers=" + headers.keySet() + "]";
+        }
+    }
 
     sealed interface VerificationResult
             permits VerificationResult.Verified,
                     VerificationResult.Invalid,
+                    VerificationResult.EarlierVersion,
                     VerificationResult.MissingSignature,
                     VerificationResult.StaleTimestamp,
                     VerificationResult.RespondImmediately {
-        record Verified() implements VerificationResult {}
+        /**
+         * The check proved who sent the delivery. The payload is read only after the check.
+         *
+         * @param deliveryKey the same for each repetition of one delivery, so the inbox stores it once
+         * @param event what the adapter reads in the payload. It throws {@link IllegalArgumentException} for a payload
+         *     that this sender cannot have sent.
+         * @param content the JSON of the event, or {@code null} when the body itself is that JSON
+         * @param bareAnswer whether the provider needs 200 without a body instead of 202 with the status
+         */
+        @SuppressWarnings("ArrayRecordComponent") // Read once by the pipeline; never compared, hashed or printed.
+        record Verified(
+                Supplier<String> deliveryKey,
+                Function<JsonNode, VerifiedEvent> event,
+                byte @Nullable [] content,
+                boolean bareAnswer)
+                implements VerificationResult {
+            public Verified(Supplier<String> deliveryKey, Function<JsonNode, VerifiedEvent> event) {
+                this(deliveryKey, event, null, false);
+            }
+        }
 
         /**
          * Authentication failed. {@code reason} is for server-side logs only — the pipeline
          * MUST NOT echo it in the HTTP response (side-channel for attacker probing).
          */
         record Invalid(String reason) implements VerificationResult {}
+
+        /**
+         * This instance signed the delivery's token for a webhook of an earlier version, which it no longer accepts and
+         * replaces by itself. The sender gets the answer of {@link Invalid}. The count is a separate one, because nobody
+         * has to act.
+         */
+        record EarlierVersion() implements VerificationResult {}
 
         record MissingSignature() implements VerificationResult {}
 

@@ -2,18 +2,15 @@ package de.tum.cit.aet.hephaestus.work.sync;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.api.SyncConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionBusyException;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -30,7 +27,6 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CyclicBarrier;
@@ -94,12 +90,9 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
                 "sync-index-org",
                 AccountType.ORG,
                 owner);
-        connection = connectionRepository.save(new Connection(
-                workspace,
-                IntegrationKind.GITHUB,
-                "200",
-                new ConnectionConfig.GitHubAppConfig(200L, "sync-index-org", null, Set.of())));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        connection = connectionRepository.save(
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(200L, null)));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection = connectionRepository.save(connection);
     }
 
@@ -191,15 +184,15 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
     void shouldReadTheCurrentStateUnderLockEvenWhenTheActiveEntityIsAlreadyManaged() {
         connectionRepository.flush();
         var managed = connectionRepository.findById(connection.getId()).orElseThrow();
-        assertThat(managed.getState()).isEqualTo(IntegrationState.ACTIVE);
+        assertThat(managed.getState()).isEqualTo(ConnectionState.ACTIVE);
         jdbcTemplate.update(
-                "UPDATE connection SET state = 'UNINSTALLED' WHERE workspace_id = ? AND id = ?",
+                "UPDATE connection SET state = 'DISCONNECTED' WHERE workspace_id = ? AND id = ?",
                 workspace.getId(),
                 connection.getId());
 
         assertThatThrownBy(() -> syncJobService.beginJob(reconciliation()))
                 .isInstanceOf(SyncStateConflictException.class)
-                .hasMessageContaining("UNINSTALLED");
+                .hasMessageContaining("DISCONNECTED");
     }
 
     @Test
@@ -208,10 +201,10 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
                 transactions,
                 jdbcTemplate,
                 () -> jdbcTemplate.update(
-                        "UPDATE connection SET state = 'UNINSTALLED' WHERE workspace_id = ? AND id = ?",
+                        "UPDATE connection SET state = 'DISCONNECTED' WHERE workspace_id = ? AND id = ?",
                         workspace.getId(),
                         connection.getId()));
-        assertAdmissionWaitsAndFails(disconnect, "UNINSTALLED");
+        assertAdmissionWaitsAndFails(disconnect, "DISCONNECTED");
     }
 
     @Test
@@ -460,61 +453,27 @@ class SyncJobActiveIndexIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(activeRows).isEqualTo(1);
     }
 
+    /** Another replica runs the job, so only its row can tell that replica to stop. */
     @Test
-    void adminDisconnectRefusesToCrossLifecycleBoundaryWhileSyncJobIsActive() {
-        SyncJob active = syncJobService.beginJob(reconciliation()).job();
-
-        assertThatThrownBy(() -> connectionLifecycle.disconnect(
-                        connection,
-                        ConnectionLifecycle.TransitionRequest.byAccount(
-                                IntegrationState.UNINSTALLED,
-                                "DISCONNECT",
-                                "ADMIN",
-                                null,
-                                "disconnect-race-test",
-                                "disconnect"),
-                        mock(ConnectionStrategy.class)))
-                .isInstanceOf(ConnectionBusyException.class)
-                .hasMessageContaining("active sync job");
-
-        assertThat(connectionRepository
-                        .findById(connection.getId())
-                        .orElseThrow()
-                        .getState())
-                .isEqualTo(IntegrationState.ACTIVE);
-        SyncJob afterFence = syncJobRepository.findById(active.getId()).orElseThrow();
-        assertThat(afterFence.getStatus()).isEqualTo(SyncJobStatus.PENDING);
-        // The escape hatch, proven against real Postgres: the 409 rolls back the transition but NOT the
-        // cancel request (noRollbackFor). Without this commit the admin would be told "busy" with no way
-        // to make it stop — the runner picks the flag up and the retried disconnect succeeds.
-        assertThat(afterFence.isCancelRequested()).isTrue();
-    }
-
-    @Test
-    void systemUninstallIsAuthoritativeAndProceedsDespiteAnActiveSyncJob() {
-        // Workspace PURGE / vendor app_uninstalled state a fact: nobody is holding a retry button, and
-        // erasure must never be preemptable by a background reconcile. These go through transition(),
-        // which is deliberately unfenced.
+    void shouldCloseTheActiveJobAndLeaveARequestToStopWhenItsConnectionEnds() {
         SyncJob active = activeJob();
+        transactions.executeWithoutResult(status ->
+                assertThat(syncJobRepository.markRunning(active.getId())).isOne());
 
-        connectionLifecycle.transition(
-                connection,
-                new ConnectionLifecycle.TransitionRequest(
-                        IntegrationState.UNINSTALLED,
-                        "WORKSPACE_PURGED",
-                        "SYSTEM",
-                        "workspace-purge",
-                        "purge-with-active-job",
-                        "Cascade from workspace PURGE"));
+        ConnectionFixtures.end(connectionLifecycle, connection);
 
         assertThat(connectionRepository
                         .findById(connection.getId())
                         .orElseThrow()
                         .getState())
-                .isEqualTo(IntegrationState.UNINSTALLED);
-        // The job is left to fail on its own terms rather than blocking the erasure.
-        assertThat(syncJobRepository.findById(active.getId()).orElseThrow().getStatus())
-                .isEqualTo(SyncJobStatus.PENDING);
+                .isEqualTo(ConnectionState.DISCONNECTED);
+        SyncJob closed = syncJobRepository.findById(active.getId()).orElseThrow();
+        assertThat(closed.getStatus()).isEqualTo(SyncJobStatus.CANCELLED);
+        assertThat(closed.getFinishedAt()).isNotNull();
+        assertThat(closed.getErrorSummary()).isEqualTo(SyncJobService.CONNECTION_ENDED);
+        assertThat(syncJobRepository.findCancelFlags(List.of(active.getId())))
+                .singleElement()
+                .satisfies(flag -> assertThat(flag.isCancelRequested()).isTrue());
     }
 
     private SyncJob activeJob() {

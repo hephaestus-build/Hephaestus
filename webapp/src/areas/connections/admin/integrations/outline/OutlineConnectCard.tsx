@@ -3,29 +3,22 @@ import { CheckIcon, CircleAlertIcon, KeyRoundIcon, TriangleAlertIcon } from "luc
 import { useState } from "react";
 import type { LoadState } from "@/components/common/panel-state";
 
-import type { OutlineTokenStatus } from "@/api/types.gen";
-import {
-	CONNECTION_STATE_LABEL,
-	type ConnectionState,
-} from "@/areas/connections/admin/integrations/sync-format";
+import type {
+	DisconnectEffects,
+	IntegrationNextAction,
+	IntegrationNoActionReason,
+	OutlineApiKeyStatus,
+} from "@/api/types.gen";
+import { DisconnectDialog } from "@/areas/connections/admin/integrations/DisconnectDialog";
+import type { ConnectionState } from "@/areas/connections/admin/integrations/sync-format";
 import { WorkspaceIntegrationCardHeading } from "@/areas/connections/admin/integrations/WorkspaceIntegrationCardHeading";
+import { WorkspaceIntegrationErasing } from "@/areas/connections/admin/integrations/WorkspaceIntegrationErasing";
 import { WorkspaceIntegrationNotEnabled } from "@/areas/connections/admin/integrations/WorkspaceIntegrationNotEnabled";
 import type { DisconnectTarget } from "@/areas/connections/lib/disconnect-target";
 import { RelativeTime } from "@/components/common/RelativeTime";
-import { definitionFor } from "@/components/common/status-def";
 import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import { useNow } from "@/components/common/use-now";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader } from "@/components/ui/card";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -36,27 +29,30 @@ import { hasText } from "@/lib/text";
 
 export interface OutlineConnectInput {
 	serverUrl: string;
-	token: string;
+	apiKey: string;
 }
 
 export interface OutlineConnectCardProps {
 	connected: boolean;
 	/**
-	 * The connection's lifecycle state, shown through `CONNECTION_STATE_LABEL`. A newer server can name a
-	 * state that this build does not know: the card then says that the status is unknown.
+	 * The connection's lifecycle state. A newer server can name a state that this build does not know:
+	 * the card then says that the status is unknown.
 	 */
 	connectionState?: ConnectionState;
 	connectionLabel?: string;
-	tokenStatus?: OutlineTokenStatus;
+	apiKeyStatus?: OutlineApiKeyStatus;
 	tokenState?: LoadState;
 	connectPending?: boolean;
 	disconnectPending?: boolean;
 	errorMessage?: string;
-	/** This instance has not enabled Outline, so the card offers no connect form and says so instead. */
-	notEnabled?: boolean;
+	/** What the server offers next. A disconnected card shows its connect form only for `CONNECT`. */
+	nextAction?: IntegrationNextAction;
+	noActionReason?: IntegrationNoActionReason;
 	onConnect: (input: OutlineConnectInput) => void;
 	/** Absent while there is nothing to disconnect. */
 	disconnectTarget?: DisconnectTarget;
+	disconnectEffects?: DisconnectEffects;
+	/** The caller reports the outcome. The confirmation closes before it is known. */
 	onDisconnect: (target: DisconnectTarget) => void;
 	replaceTokenPending?: boolean;
 	/** Why the last key replacement failed, in the server's words. */
@@ -80,10 +76,10 @@ const OUTLINE_HEADING_ID = "outline-connection-heading";
 
 /**
  * The Outline lifecycle card — the one piece with no SCM/Slack analogue, because Outline is an
- * API-token paste rather than an OAuth install.
+ * API-key paste rather than an OAuth install.
  *
- * When disconnected it is the connect form (server URL + API token). When connected it names the
- * linked instance and shows the stored token's health plus a guarded disconnect; the connection plane
+ * When disconnected it is the connect form (server URL + API key). When connected it names the
+ * linked instance and shows the stored key's health plus a guarded disconnect; the connection plane
  * itself — health, freshness, webhook diagnostics, running-job progress and the Sync/Cancel controls —
  * lives in the shared `WorkspaceSyncStatusHeader` above this card, and which collections are mirrored is
  * managed in `OutlineCollectionsSection` below it. Pure presentation.
@@ -92,14 +88,16 @@ export function OutlineConnectCard({
 	connected,
 	connectionState,
 	connectionLabel,
-	tokenStatus,
+	apiKeyStatus,
 	tokenState,
 	connectPending = false,
 	disconnectPending = false,
 	errorMessage,
-	notEnabled = false,
+	nextAction,
+	noActionReason,
 	onConnect,
 	disconnectTarget,
+	disconnectEffects,
 	onDisconnect,
 	replaceTokenPending = false,
 	replaceTokenError,
@@ -107,12 +105,11 @@ export function OutlineConnectCard({
 }: OutlineConnectCardProps) {
 	const [serverUrl, setServerUrl] = useState("");
 	const [token, setToken] = useState("");
-	const isConnectionActive = connectionState === "ACTIVE";
+	const notEnabled = noActionReason === "NOT_ENABLED";
+	const isConnectionActive = connectionState === "ACTIVE" && !notEnabled;
 	const stateLabel =
-		connectionState === undefined
-			? "connected"
-			: definitionFor(CONNECTION_STATE_LABEL, connectionState, "status unknown");
-	const [confirming, setConfirming] = useState<DisconnectTarget>();
+		connectionState === undefined || connectionState === "ACTIVE" ? "connected" : "status unknown";
+	const [confirming, setConfirming] = useState<DisconnectTarget | null>(null);
 	const keepFocusOnPage = useFocusOnLeave(OUTLINE_HEADING_ID);
 
 	const serverUrlInvalid = serverUrl.length > 0 && !HTTPS_URL.test(serverUrl.trim());
@@ -128,8 +125,8 @@ export function OutlineConnectCard({
 					{!connected && (
 						<CardDescription>
 							Mirror Outline collections so their design docs and decision records reach practice
-							reviews as context. Use a dedicated bot-user API token. After you connect, you choose
-							exactly which collections are mirrored.
+							reviews as context. Use an API key of a dedicated bot user. After you connect, you
+							choose exactly which collections are mirrored.
 						</CardDescription>
 					)}
 				</CardHeader>
@@ -138,8 +135,7 @@ export function OutlineConnectCard({
 					{connected && (
 						<>
 							{/* Which Outline instance is linked — the one fact the connection plane above doesn't
-							    carry. The green check is a claim that syncing works, so it is spent only on ACTIVE;
-							    any other state is explained by the shared notice above this card. */}
+							    carry. The green check is a claim that syncing works, so it is spent only on ACTIVE. */}
 							<div className="flex items-center gap-2 text-sm">
 								{isConnectionActive ? (
 									<CheckIcon className="size-4 text-success" aria-hidden />
@@ -153,17 +149,18 @@ export function OutlineConnectCard({
 							</div>
 
 							<OutlineTokenPanel
-								tokenStatus={tokenStatus}
+								apiKeyStatus={apiKeyStatus}
 								loading={tokenState?.status === "loading"}
 							/>
 
-							{isConnectionActive ? (
+							{isConnectionActive && (
 								<ReplaceOutlineKeyForm
 									pending={replaceTokenPending}
 									error={replaceTokenError}
 									onReplace={onReplaceToken}
 								/>
-							) : (
+							)}
+							{!isConnectionActive && !notEnabled && (
 								// The server stores a key only on an active connection.
 								<p className="text-sm text-muted-foreground">
 									You can replace the API key only while the Outline connection is active.
@@ -171,10 +168,19 @@ export function OutlineConnectCard({
 							)}
 						</>
 					)}
-					{!connected &&
-						(notEnabled ? (
-							<WorkspaceIntegrationNotEnabled displayName="Outline" doc="outlineIntegration" />
-						) : (
+					{notEnabled && (
+						<WorkspaceIntegrationNotEnabled displayName="Outline" doc="outlineIntegration" />
+					)}
+					{!connected && noActionReason === "ERASING" && <WorkspaceIntegrationErasing />}
+					{!connected && nextAction === "CONNECT" && (
+						<form
+							onSubmit={(event) => {
+								event.preventDefault();
+								if (canConnect) {
+									onConnect({ serverUrl: serverUrl.trim(), apiKey: token.trim() });
+								}
+							}}
+						>
 							<FieldGroup>
 								<Field invalid={serverUrlInvalid}>
 									<FieldLabel>Server URL</FieldLabel>
@@ -183,7 +189,7 @@ export function OutlineConnectCard({
 										disabled={connectPending}
 										onChange={(e) => setServerUrl(e.target.value)}
 										// Placeholder, never a default value: a prefilled cloud URL would ship a
-										// self-hoster's token to Outline Cloud if they only pasted the token.
+										// self-hoster's key to Outline Cloud if they only pasted the key.
 										placeholder={CLOUD_SERVER_URL}
 										autoComplete="off"
 									/>
@@ -195,7 +201,7 @@ export function OutlineConnectCard({
 								</Field>
 
 								<Field>
-									<FieldLabel>API token</FieldLabel>
+									<FieldLabel>API key</FieldLabel>
 									<Input
 										type="password"
 										value={token}
@@ -205,7 +211,7 @@ export function OutlineConnectCard({
 										autoComplete="off"
 									/>
 									<FieldDescription>
-										Create it in Outline under <em>Settings → API Keys</em>.
+										Create it in Outline under <em>Settings → API keys</em>.
 									</FieldDescription>
 								</Field>
 
@@ -216,18 +222,19 @@ export function OutlineConnectCard({
 								)}
 
 								<Button
+									type="submit"
 									pending={connectPending}
-									onClick={() => onConnect({ serverUrl: serverUrl.trim(), token: token.trim() })}
 									disabled={!canConnect}
 									className="w-full"
 								>
 									{connectPending ? "Connecting…" : "Connect Outline"}
 								</Button>
 							</FieldGroup>
-						))}
+						</form>
+					)}
 				</CardContent>
 
-				{disconnectTarget && (
+				{disconnectTarget && !notEnabled && (
 					// Disconnect is a destructive lifecycle action, so it stands alone in its own footer —
 					// never on the same row as Sync-now, which lives in the header above.
 					<CardFooter className="justify-end">
@@ -244,47 +251,19 @@ export function OutlineConnectCard({
 				)}
 			</Card>
 
-			<AlertDialog
-				open={confirming !== undefined}
-				onOpenChange={(open) => {
-					if (!open) {
-						setConfirming(undefined);
-					}
-				}}
-			>
-				<AlertDialogContent>
-					<AlertDialogHeader>
-						<AlertDialogTitle>Disconnect Outline?</AlertDialogTitle>
-						<AlertDialogDescription>
-							Hephaestus stops syncing Outline and erases every mirrored document for this
-							workspace. Documents in Outline itself are not affected. You cannot undo this. To use
-							a new API key, cancel and use Replace API key instead.
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					<AlertDialogFooter>
-						<AlertDialogCancel disabled={disconnectPending}>Cancel</AlertDialogCancel>
-						<AlertDialogAction
-							ref={keepFocusOnPage}
-							variant="destructive"
-							pending={disconnectPending}
-							onClick={() => {
-								setConfirming(undefined);
-								if (confirming) {
-									onDisconnect(confirming);
-								}
-							}}
-						>
-							{disconnectPending ? "Disconnecting…" : "Disconnect Outline"}
-						</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
-			</AlertDialog>
+			<DisconnectDialog
+				target={confirming}
+				tool="OUTLINE"
+				effects={disconnectEffects}
+				onConfirm={onDisconnect}
+				onClose={() => setConfirming(null)}
+			/>
 		</div>
 	);
 }
 
 interface OutlineTokenPanelProps {
-	tokenStatus?: OutlineTokenStatus;
+	apiKeyStatus?: OutlineApiKeyStatus;
 	loading: boolean;
 }
 
@@ -292,36 +271,36 @@ interface OutlineTokenPanelProps {
  * The state of the stored API key. Outline keys cannot rotate themselves through the API, so the most this can do
  * is warn early. Rejection and imminent expiry both silently kill the mirror, so both are alerts, not muted text.
  */
-function OutlineTokenPanel({ tokenStatus, loading }: OutlineTokenPanelProps) {
+function OutlineTokenPanel({ apiKeyStatus, loading }: OutlineTokenPanelProps) {
 	const now = useNow();
 	if (loading) {
 		return <Skeleton className="h-5 w-64" />;
 	}
-	if (!tokenStatus) {
+	if (!apiKeyStatus) {
 		return null;
 	}
 
-	if (!tokenStatus.accepted) {
+	if (!apiKeyStatus.accepted) {
 		return (
 			<Alert variant="destructive">
 				<TriangleAlertIcon />
 				<AlertTitle>Outline no longer accepts this key</AlertTitle>
 				<AlertDescription>
 					Syncing is stopped until you store a working API key. Create a new key in Outline under{" "}
-					<strong>Settings → API Keys</strong>, then enter it under <strong>Replace API key</strong>
+					<strong>Settings → API keys</strong>, then enter it under <strong>Replace API key</strong>
 					. Your collections and mirrored documents stay.
 				</AlertDescription>
 			</Alert>
 		);
 	}
 
-	const expiresAt = asDate(tokenStatus.expiresAt);
-	const lastActiveAt = asDate(tokenStatus.lastActiveAt);
+	const expiresAt = asDate(apiKeyStatus.expiresAt);
+	const lastActiveAt = asDate(apiKeyStatus.lastActiveAt);
 	// A scoped key (or one owned by a user who cannot see it) cannot list itself, so Outline accepts
-	// the token while telling us nothing about it. Say only what we know.
+	// the key while telling us nothing about it. Say only what we know.
 	const hasMetadata =
-		tokenStatus.name != null ||
-		tokenStatus.last4 != null ||
+		apiKeyStatus.name != null ||
+		apiKeyStatus.last4 != null ||
 		expiresAt != null ||
 		lastActiveAt != null;
 
@@ -335,10 +314,10 @@ function OutlineTokenPanel({ tokenStatus, loading }: OutlineTokenPanelProps) {
 					<KeyRoundIcon className="size-4 text-success" aria-hidden />
 					Outline accepts this key
 				</span>
-				{hasMetadata && (hasText(tokenStatus.name) || hasText(tokenStatus.last4)) && (
+				{hasMetadata && (hasText(apiKeyStatus.name) || hasText(apiKeyStatus.last4)) && (
 					<span>
-						{tokenStatus.name ?? "API key"}
-						{hasText(tokenStatus.last4) ? ` (…${tokenStatus.last4})` : ""}
+						{apiKeyStatus.name ?? "API key"}
+						{hasText(apiKeyStatus.last4) ? ` (…${apiKeyStatus.last4})` : ""}
 					</span>
 				)}
 				{lastActiveAt && (
@@ -365,7 +344,7 @@ function OutlineTokenPanel({ tokenStatus, loading }: OutlineTokenPanelProps) {
 					</AlertTitle>
 					<AlertDescription>
 						Outline API keys cannot be rotated through the API. Create a new key in Outline under{" "}
-						<strong>Settings → API Keys</strong> and enter it under <strong>Replace API key</strong>{" "}
+						<strong>Settings → API keys</strong> and enter it under <strong>Replace API key</strong>{" "}
 						before this one expires. The mirror stops the moment it expires.
 					</AlertDescription>
 				</Alert>
@@ -412,9 +391,9 @@ function ReplaceOutlineKeyForm({ pending, error, onReplace }: ReplaceOutlineKeyF
 					placeholder="ol_api_…"
 				/>
 				<FieldDescription>
-					Create the key in Outline under <em>Settings → API Keys</em>, with the same team as the
-					current one. The connection, its collections and mirrored documents stay. Revoke the old
-					key in Outline after Hephaestus accepts the new one.
+					Create the key in Outline under <em>Settings → API keys</em>, in the same Outline
+					workspace as the current one. The connection, its collections and mirrored documents stay.
+					Revoke the old key in Outline after Hephaestus accepts the new one.
 				</FieldDescription>
 				{hasText(error) && <FieldError match>{error}</FieldError>}
 			</Field>

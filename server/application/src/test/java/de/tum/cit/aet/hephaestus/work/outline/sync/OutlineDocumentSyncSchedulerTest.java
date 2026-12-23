@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.outline.sync;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -12,12 +13,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionGrant;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationRef;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess.Grant;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
@@ -59,10 +60,10 @@ class OutlineDocumentSyncSchedulerTest extends BaseUnitTest {
     @Mock
     private SyncJobService syncJobService;
 
-    private static final IntegrationRef FIRST =
-            new IntegrationRef(IntegrationKind.OUTLINE, WORKSPACE_1, "team-1", CONNECTION_1);
-    private static final IntegrationRef SECOND =
-            new IntegrationRef(IntegrationKind.OUTLINE, WORKSPACE_2, "team-2", CONNECTION_2);
+    private static final WorkspaceConnectionRef FIRST =
+            new WorkspaceConnectionRef(IntegrationKind.OUTLINE, WORKSPACE_1, "team-1", CONNECTION_1);
+    private static final WorkspaceConnectionRef SECOND =
+            new WorkspaceConnectionRef(IntegrationKind.OUTLINE, WORKSPACE_2, "team-2", CONNECTION_2);
 
     /** Stands in for the handle {@link SyncJobService#run} threads into every job body. */
     @Mock
@@ -76,21 +77,16 @@ class OutlineDocumentSyncSchedulerTest extends BaseUnitTest {
                 new OutlineDocumentSyncScheduler(queries, access, syncService, collectionRepository, syncJobService);
     }
 
-    private static IntegrationRef workspace(long id) {
-        return new IntegrationRef(IntegrationKind.OUTLINE, id, null);
-    }
-
-    private static Grant grant(IntegrationRef ref) {
+    private static Grant grant(WorkspaceConnectionRef ref) {
         return new Grant(
                 ref.workspaceId(),
-                Objects.requireNonNull(ref.instanceKey()),
+                Objects.requireNonNull(ref.providerAccountId()),
                 "https://wiki.example.test",
-                new ConnectionGrant(Objects.requireNonNull(ref.connectionId()), IntegrationKind.OUTLINE, 2L, 6L));
+                new ConnectionFencingToken(ref.connectionId(), IntegrationKind.OUTLINE, 2L, 6L));
     }
 
-    private void active(IntegrationRef ref) {
-        var install = new OutlineAccess.Install(grant(ref), Optional::empty);
-        when(access.find(workspace(ref.workspaceId()))).thenReturn(Optional.of(install));
+    private void active(WorkspaceConnectionRef ref) {
+        when(access.findActive(ref.workspaceId())).thenReturn(Optional.of(grant(ref)));
     }
 
     private void runJobsSynchronously() {
@@ -105,7 +101,7 @@ class OutlineDocumentSyncSchedulerTest extends BaseUnitTest {
 
     @Test
     void syncAllNow_recordsAReconciliationScheduledJob_perActiveWorkspace_andRunsTheWorkspacePass() {
-        when(queries.findWorkspaceIdsByKindAndState(IntegrationKind.OUTLINE, IntegrationState.ACTIVE))
+        when(queries.findWorkspaceIdsByKindAndState(IntegrationKind.OUTLINE, ConnectionState.ACTIVE))
                 .thenReturn(List.of(WORKSPACE_1, WORKSPACE_2));
         active(FIRST);
         active(SECOND);
@@ -125,13 +121,13 @@ class OutlineDocumentSyncSchedulerTest extends BaseUnitTest {
                 .containsExactlyInAnyOrder(
                         Tuple.tuple(WORKSPACE_1, CONNECTION_1, SyncJobType.RECONCILIATION, SyncJobTrigger.SCHEDULED),
                         Tuple.tuple(WORKSPACE_2, CONNECTION_2, SyncJobType.RECONCILIATION, SyncJobTrigger.SCHEDULED));
-        verify(syncService).syncWorkspace(grant(FIRST), jobHandle, SyncJobType.RECONCILIATION);
-        verify(syncService).syncWorkspace(grant(SECOND), jobHandle, SyncJobType.RECONCILIATION);
+        verify(syncService).syncWorkspace(eq(grant(FIRST)), eq(jobHandle), eq(SyncJobType.RECONCILIATION), any());
+        verify(syncService).syncWorkspace(eq(grant(SECOND)), eq(jobHandle), eq(SyncJobType.RECONCILIATION), any());
     }
 
     @Test
     void syncAllNow_oneWorkspaceHasAnActiveJobAlready_isSkipped_theOtherStillRuns() {
-        when(queries.findWorkspaceIdsByKindAndState(IntegrationKind.OUTLINE, IntegrationState.ACTIVE))
+        when(queries.findWorkspaceIdsByKindAndState(IntegrationKind.OUTLINE, ConnectionState.ACTIVE))
                 .thenReturn(List.of(WORKSPACE_1, WORKSPACE_2));
         active(FIRST);
         active(SECOND);
@@ -154,15 +150,16 @@ class OutlineDocumentSyncSchedulerTest extends BaseUnitTest {
 
         assertThatCode(() -> scheduler.syncAllNow()).doesNotThrowAnyException();
 
-        verify(syncService, never()).syncWorkspace(grant(FIRST), jobHandle, SyncJobType.RECONCILIATION);
-        verify(syncService).syncWorkspace(grant(SECOND), jobHandle, SyncJobType.RECONCILIATION);
+        verify(syncService, never())
+                .syncWorkspace(eq(grant(FIRST)), eq(jobHandle), eq(SyncJobType.RECONCILIATION), any());
+        verify(syncService).syncWorkspace(eq(grant(SECOND)), eq(jobHandle), eq(SyncJobType.RECONCILIATION), any());
     }
 
     @Test
     void syncAllNow_workspaceLostItsActiveConnectionMeanwhile_isSilentlySkipped() {
-        when(queries.findWorkspaceIdsByKindAndState(IntegrationKind.OUTLINE, IntegrationState.ACTIVE))
+        when(queries.findWorkspaceIdsByKindAndState(IntegrationKind.OUTLINE, ConnectionState.ACTIVE))
                 .thenReturn(List.of(WORKSPACE_1));
-        when(access.find(workspace(WORKSPACE_1))).thenReturn(Optional.empty());
+        when(access.findActive(WORKSPACE_1)).thenReturn(Optional.empty());
 
         int attempted = scheduler.syncAllNow();
 

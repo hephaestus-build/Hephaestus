@@ -6,19 +6,19 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.api.Capability;
-import de.tum.cit.aet.hephaestus.connections.api.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.connections.api.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
-import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationMessageDispatcher;
-import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationMessageHandlerRegistry;
-import de.tum.cit.aet.hephaestus.connections.provider.SubjectParser;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerRegistry;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
+import de.tum.cit.aet.hephaestus.connections.inbox.SubjectParser;
 import de.tum.cit.aet.hephaestus.work.itemevent.DeclaredItemEventCoverage;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import java.util.List;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
@@ -51,13 +51,13 @@ interface EventIntakeContract {
                     .contains(key);
         }
         var handler = FixtureIntegration.handler(key);
-        var registry = new IntegrationMessageHandlerRegistry(List.of(handler));
+        var registry = new ProviderEventHandlerRegistry(List.of(handler));
         var parser = delivery.parser();
-        assertThat(new IntegrationMessageDispatcher(registry, List.of(parser)).dispatch(delivery.subject()))
+        assertThat(StoredEventHandling.dispatcher(registry, List.of(parser)).dispatch(delivery.subject()))
                 .contains(handler);
-        assertThat(new IntegrationMessageDispatcher(registry, List.of()).dispatch(delivery.subject()))
+        assertThat(StoredEventHandling.dispatcher(registry, List.of()).dispatch(delivery.subject()))
                 .isEmpty();
-        assertThatThrownBy(() -> new IntegrationMessageDispatcher(registry, List.of(parser, parser)))
+        assertThatThrownBy(() -> StoredEventHandling.dispatcher(registry, List.of(parser, parser)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Duplicate SubjectParser");
     }
@@ -67,8 +67,9 @@ interface EventIntakeContract {
         var manifest = manifest();
         var connections = mock(ConnectionQueries.class);
         var coverage = new DeclaredItemEventCoverage(new IntegrationManifestRegistry(List.of(manifest)), connections);
-        when(connections.hasConnectionInState(WORKSPACE, manifest.kind(), IntegrationState.ACTIVE))
-                .thenReturn(true, false);
+        when(connections.findActive(WORKSPACE, manifest.kind()))
+                .thenReturn(Optional.of(mock(ConnectionQueries.ConnectionView.class)))
+                .thenReturn(Optional.empty());
 
         var event = webhook().reviewEvent();
         if (event == null) {

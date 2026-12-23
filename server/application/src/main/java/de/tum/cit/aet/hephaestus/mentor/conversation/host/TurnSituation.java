@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSituation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnAttempt;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
-import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -51,7 +50,6 @@ public class TurnSituation {
     private final AccountIdentityQuery identities;
     private final GitProviderRegistry profiles;
     private final IdentityProviderLookup providers;
-    private final IntegrationManifestRegistry manifests;
     private final Clock clock;
     private final ConversationAnchors attachments;
     private final RunModelRoutes routes;
@@ -105,12 +103,12 @@ public class TurnSituation {
         Map<GitProviderRegistry.IdentityKey, GitProviderRegistry.IdentityProfile> known =
                 profiles.profiles(links.stream()
                         .map(link -> new GitProviderRegistry.IdentityKey(
-                                link.providerId(), link.providerUserKey(), link.teamKey()))
+                                link.providerId(), link.providerUserKey(), link.providerTeamId()))
                         .toList());
         Set<String> handles = new LinkedHashSet<>();
         for (AccountIdentityQuery.IdentityView link : links) {
-            GitProviderRegistry.IdentityProfile profile = known.get(
-                    new GitProviderRegistry.IdentityKey(link.providerId(), link.providerUserKey(), link.teamKey()));
+            GitProviderRegistry.IdentityProfile profile = known.get(new GitProviderRegistry.IdentityKey(
+                    link.providerId(), link.providerUserKey(), link.providerTeamId()));
             String handle = profile == null ? null : profile.login() != null ? profile.login() : profile.displayName();
             if (handle != null && !handle.isBlank()) {
                 providers
@@ -138,6 +136,6 @@ public class TurnSituation {
 
     private String label(IdentityProviderLookup.@Nullable Provider provider) {
         var kind = provider == null ? null : provider.kind();
-        return kind == null ? "Account" : manifests.displayName(kind);
+        return kind == null ? "Account" : kind.displayName();
     }
 }

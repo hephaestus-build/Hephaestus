@@ -290,7 +290,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /admin/integration/dead-letters",
+		"operation": "GET /admin/dead-letters",
 		"access": "public",
 		"callers": [
 			"operator"
@@ -379,7 +379,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /admin/provider-resource-repairs",
+		"operation": "GET /admin/provider-resource-cleanup",
 		"access": "internal"
 	},
 	{
@@ -415,6 +415,10 @@
 		"callers": [
 			"webapp"
 		]
+	},
+	{
+		"operation": "GET /admin/settings/public-address",
+		"access": "internal"
 	},
 	{
 		"operation": "GET /admin/settings/public-usage",
@@ -733,11 +737,11 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/connections/outline/token",
+		"operation": "GET /workspaces/{workspaceSlug}/connections/outline/api-key",
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/provider-repairs",
+		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/provider-resource-cleanup",
 		"access": "internal"
 	},
 	{
@@ -781,7 +785,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/integrations/dead-letters",
+		"operation": "GET /workspaces/{workspaceSlug}/dead-letters",
 		"access": "public",
 		"callers": [
 			"operator"
@@ -1422,7 +1426,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /admin/integration/dead-letters/{id}/replays",
+		"operation": "POST /admin/dead-letters/{id}/replays",
 		"access": "public",
 		"callers": [
 			"operator"
@@ -1496,7 +1500,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /admin/provider-resource-repairs/{repairId}/release",
+		"operation": "POST /admin/provider-resource-cleanup/{cleanupId}/release",
 		"access": "internal"
 	},
 	{
@@ -1550,6 +1554,10 @@
 			"webapp",
 			"operator"
 		]
+	},
+	{
+		"operation": "POST /admin/settings/public-address/hold",
+		"access": "internal"
 	},
 	{
 		"operation": "POST /admin/settings/public-usage/withdrawals",
@@ -1626,10 +1634,6 @@
 			"webapp",
 			"automation"
 		]
-	},
-	{
-		"operation": "POST /oauth/callback/{kind}",
-		"access": "internal"
 	},
 	{
 		"operation": "POST /product-feedback",
@@ -1712,7 +1716,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /workspaces/gitlab/preflight",
+		"operation": "POST /workspaces/gitlab/token-validation",
 		"access": "internal"
 	},
 	{
@@ -1739,7 +1743,7 @@
 		]
 	},
 	{
-		"operation": "POST /workspaces/{workspaceSlug}/connections/{connectionId}/provider-repairs/{repairId}/release",
+		"operation": "POST /workspaces/{workspaceSlug}/connections/{connectionId}/provider-resource-cleanup/{cleanupId}/release",
 		"access": "internal"
 	},
 	{
@@ -1770,7 +1774,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /workspaces/{workspaceSlug}/integrations/dead-letters/{id}/replays",
+		"operation": "POST /workspaces/{workspaceSlug}/dead-letters/{id}/replays",
 		"access": "public",
 		"callers": [
 			"operator"
@@ -1976,6 +1980,10 @@
 		"callers": [
 			"webapp"
 		]
+	},
+	{
+		"operation": "PUT /admin/settings/public-address",
+		"access": "internal"
 	},
 	{
 		"operation": "PUT /admin/settings/public-usage",

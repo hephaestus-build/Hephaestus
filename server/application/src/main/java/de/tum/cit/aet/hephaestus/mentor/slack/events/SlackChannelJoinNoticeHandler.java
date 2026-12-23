@@ -1,11 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
-import de.tum.cit.aet.hephaestus.connections.slack.SlackBindings;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackInteractiveReplyAdapter;
-import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Optional;
@@ -37,24 +36,24 @@ public class SlackChannelJoinNoticeHandler {
 
     private static final Logger log = LoggerFactory.getLogger(SlackChannelJoinNoticeHandler.class);
 
-    private final SlackBindings workspaceResolver;
+    private final SlackConnections workspaceResolver;
     private final SlackChannelConsentGate consentGate;
     private final SlackParticipantConsentGate participantConsentGate;
-    private final SlackMessageService messageService;
+    private final SlackConnections slackConnections;
     private final SlackInteractiveReplyAdapter replies;
     private final SlackChannelConsentService consentService;
 
     public SlackChannelJoinNoticeHandler(
-            SlackBindings workspaceResolver,
+            SlackConnections workspaceResolver,
             SlackChannelConsentGate consentGate,
             SlackParticipantConsentGate participantConsentGate,
-            SlackMessageService messageService,
+            SlackConnections slackConnections,
             SlackInteractiveReplyAdapter replies,
             SlackChannelConsentService consentService) {
         this.workspaceResolver = workspaceResolver;
         this.consentGate = consentGate;
         this.participantConsentGate = participantConsentGate;
-        this.messageService = messageService;
+        this.slackConnections = slackConnections;
         this.replies = replies;
         this.consentService = consentService;
     }
@@ -68,7 +67,7 @@ public class SlackChannelJoinNoticeHandler {
      * @param noticeAllowed whether the time-sensitive ephemeral notice may still be posted (false on a stale
      *                      redelivery); the bot-self-join registration is durable and applies regardless
      */
-    public void onMemberJoined(String teamId, JsonNode event, boolean noticeAllowed) {
+    public void onMemberJoined(String teamId, JsonNode event, boolean noticeAllowed, EventAttempt attempt) {
         String channelId = event.path("channel").asString("");
         String joinerUserId = event.path("user").asString("");
         if (channelId.isBlank() || joinerUserId.isBlank()) {
@@ -79,16 +78,15 @@ public class SlackChannelJoinNoticeHandler {
             return;
         }
         long workspaceId = workspaceOpt.get();
-        if (DeliveryInbox.completed("slack.channel.register." + workspaceId + "." + channelId)) return;
+        if (attempt.completed("slack.channel.register." + workspaceId + "." + channelId)) return;
 
         // Adding the app to a channel is Slack-native discovery. Register PENDING only; an admin still has to
         // activate the channel before anything is read.
-        if (messageService
-                .resolveBot(workspaceId)
-                .map(SlackMessageService.BotIdentity::userId)
+        if (slackConnections
+                .findBotUserId(workspaceId)
                 .filter(joinerUserId::equals)
                 .isPresent()) {
-            consentService.register(workspaceId, channelId, null);
+            consentService.register(workspaceId, channelId, null, attempt);
             return;
         }
 
@@ -99,7 +97,7 @@ public class SlackChannelJoinNoticeHandler {
         if (!consentGate.ingestAllowed(workspaceId, teamId, channelId)) {
             return;
         }
-        if (!participantConsentGate.ingestionAllowed(workspaceId, joinerUserId)) {
+        if (!participantConsentGate.ingestionAllowed(workspaceId, teamId, joinerUserId)) {
             return;
         }
 

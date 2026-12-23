@@ -506,7 +506,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
                 .as("another attempt's receipt does not vouch, and nothing was erased")
                 .isEqualTo(OriginalCopy.GONE);
         jdbc.update(
-                "INSERT INTO identity_restriction(id, provider_id, provider_user_key, team_key, kind)"
+                "INSERT INTO identity_restriction(id, provider_id, provider_user_key, provider_team_id, kind)"
                         + " VALUES (gen_random_uuid(), ?, '9', '', 'ERASED')",
                 provider.getId());
         assertThat(receipts.vouchesForOriginalCopy(restricted, restrictedJob.getId(), workspace.getId(), 0))

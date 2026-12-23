@@ -17,11 +17,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestriction;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.slack.capture.ThreadCaptureSource;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessage;
@@ -82,6 +83,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -266,7 +268,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         var erased = new IdentityRestriction();
         erased.setProviderId(fixture.providerId());
         erased.setProviderUserKey("U2");
-        erased.setTeamKey(fixture.teamId());
+        erased.setProviderTeamId(fixture.teamId());
         erased.setKind(IdentityRestriction.Kind.ERASED);
         var entityManager = Objects.requireNonNull(entities);
         entityManager.persist(erased);
@@ -295,18 +297,13 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         var pinned = source.pin(fixture.item(), null);
         var workspace = workspaces.findById(fixture.item().workspaceId()).orElseThrow();
         var original = connections
-                .findById(Objects.requireNonNull(
-                        Objects.requireNonNull(pinned.integration()).connectionId()))
+                .findById(Objects.requireNonNull(pinned.integration()).connectionId())
                 .orElseThrow();
-        ConnectionFixtures.reachState(original, IntegrationState.UNINSTALLED);
+        ConnectionFixtures.reachState(original, ConnectionState.DISCONNECTED);
         connections.saveAndFlush(original);
         String otherTeam = "other-" + UUID.randomUUID();
-        var other = new Connection(
-                workspace,
-                IntegrationKind.SLACK,
-                otherTeam,
-                new ConnectionConfig.SlackConfig(otherTeam, null, null, Set.of()));
-        ConnectionFixtures.reachState(other, IntegrationState.ACTIVE);
+        var other = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(otherTeam, null, null));
+        ConnectionFixtures.reachState(other, ConnectionState.ACTIVE);
         connections.saveAndFlush(other);
 
         assertThat(source.permits(fixture.item(), SourceUsePurpose.CONVERSATIONAL_MENTORING))
@@ -556,6 +553,42 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         }
 
         @Test
+        void shouldReviewTheSameOccasionOnceSlackAcceptsTheRefusedTokenAgain() {
+            var recording = Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
+                var item = reviewableThread();
+                var recorded = record(item, clock.instant());
+                changeConnection(
+                        item,
+                        connection -> ConnectionFixtures.report(
+                                connection, ConnectionProblemType.CREDENTIAL_REFUSED, clock.instant()));
+                return recorded;
+            }));
+
+            var waiting = occasion(recording.item(), recording.eventId());
+            assertThat(waiting.getState()).isEqualTo(ItemEventState.RECORDED);
+            assertThat(waiting.getReason()).isNull();
+            assertNoReviewOrResult(recording);
+
+            changeConnection(
+                    recording.item(),
+                    connection -> ConnectionFixtures.endProblem(connection, ConnectionProblemType.CREDENTIAL_REFUSED));
+            offer(recording);
+
+            assertThat(occasion(recording.item(), recording.eventId()).getState())
+                    .isEqualTo(ItemEventState.STARTED);
+            assertThat(reviews.findByWorkspaceIdAndEventId(recording.item().workspaceId(), recording.eventId()))
+                    .isPresent();
+        }
+
+        private void changeConnection(ItemRef item, Consumer<Connection> change) {
+            var connection = connections
+                    .findActive(item.workspaceId(), IntegrationKind.SLACK)
+                    .orElseThrow();
+            change.accept(connection);
+            connections.saveAndFlush(connection);
+        }
+
+        @Test
         void shouldWithholdASettledOccasionWhenSlackReportsTheThreadRemoved() {
             var recording = Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
                 var item = reviewableThread();
@@ -686,12 +719,8 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("thread-source-" + UUID.randomUUID()));
         long workspaceId = workspace.getId();
         String teamId = "T" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
-        var connection = new Connection(
-                workspace,
-                IntegrationKind.SLACK,
-                teamId,
-                new ConnectionConfig.SlackConfig(teamId, null, null, Set.of()));
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        var connection = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(teamId, null, null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
         var channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(workspaceId);
@@ -728,7 +757,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         identity.setAccount(account);
         identity.setProviderId(providerId);
         identity.setProviderUserKey(subject);
-        identity.setTeamKey(teamId);
+        identity.setProviderTeamId(teamId);
         identity.setLinkedVia(Identity.LinkedVia.ROSTER);
         identities.saveAndFlush(identity);
         long accountId = Objects.requireNonNull(account.getId());

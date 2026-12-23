@@ -23,12 +23,13 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunsFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
-import de.tum.cit.aet.hephaestus.connections.api.IntegrationState;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.outline.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
@@ -78,7 +79,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
 @TestPropertySource(
         properties = {
             "hephaestus.integration.outline.enabled=true",
-            "hephaestus.integration.outline.allowed-origins=https://wiki.example.com"
+            "hephaestus.integration.outline.allowed-origins=https://wiki.example.com,https://docs.example.com"
         })
 class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String TEAM = "team-docs";
@@ -144,12 +145,9 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
         var developer = persistUser("outline-ctx-" + suffix);
         workspace = createWorkspace("outline-ctx-" + suffix, "Outline", "outline-org", AccountType.ORG, developer);
         conversation = conversations.findOrCreateMain(workspace.getId(), accountId(developer));
-        var outline = new Connection(
-                workspace,
-                IntegrationKind.OUTLINE,
-                TEAM,
-                new ConnectionConfig.OutlineConfig(SERVER, null, null, Set.of()));
-        ConnectionFixtures.reachState(outline, IntegrationState.ACTIVE);
+        var outline = new Connection(workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig(SERVER, TEAM));
+
+        ConnectionFixtures.reachState(outline, ConnectionState.ACTIVE);
         connection = connections.saveAndFlush(outline);
         // The permission check names the document's people through the instance's identity provider.
         if (providers
@@ -195,11 +193,12 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
         doAnswer(call -> {
                     Object built = call.callRealMethod();
                     retention.tombstone(
-                            outlineAccess.require(workspace.getId()).grant(),
+                            outlineAccess.require(workspace.getId()),
                             document.getDocumentId(),
                             Instant.now(),
                             null,
-                            null);
+                            null,
+                            EventAttempt.none());
                     return built;
                 })
                 .when(contexts)
@@ -234,7 +233,12 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
         SandboxRun bystander = claim(kind, other);
 
         retention.tombstone(
-                outlineAccess.require(workspace.getId()).grant(), document.getDocumentId(), Instant.now(), null, null);
+                outlineAccess.require(workspace.getId()),
+                document.getDocumentId(),
+                Instant.now(),
+                null,
+                null,
+                EventAttempt.none());
 
         assertThat(sandboxState(reader)).isEqualTo("DELETING");
         assertThat(sandboxState(bystander)).isNotEqualTo("DELETING");
@@ -257,11 +261,12 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
 
         for (OutlineDocument document : removed)
             retention.tombstone(
-                    outlineAccess.require(workspace.getId()).grant(),
+                    outlineAccess.require(workspace.getId()),
                     document.getDocumentId(),
                     Instant.now(),
                     null,
-                    null);
+                    null,
+                    EventAttempt.none());
 
         assertThat(sandboxState(reader)).isEqualTo("DELETING");
         assertThat(sandboxState(bystander)).isNotEqualTo("DELETING");
@@ -314,7 +319,12 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
         SandboxRun bystander = claim(kind, other);
 
         retention.tombstone(
-                outlineAccess.require(workspace.getId()).grant(), document.getDocumentId(), Instant.now(), null, null);
+                outlineAccess.require(workspace.getId()),
+                document.getDocumentId(),
+                Instant.now(),
+                null,
+                null,
+                EventAttempt.none());
 
         assertThat(sandboxState(later)).isEqualTo("DELETING");
         assertThat(sandboxState(bystander)).isNotEqualTo("DELETING");

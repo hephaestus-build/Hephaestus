@@ -24,15 +24,13 @@ import org.springframework.transaction.annotation.Transactional;
 public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long> {
 
     /**
-     * Whether a stored message may be read at all: tenant and team, an active connection, an active channel consent,
-     * not tombstoned, its author not opted out, and not erased. The one home of these clauses for every reader.
+     * Whether a stored message may be read at all: tenant, the team of the active connection, an active channel consent,
+     * not tombstoned, its author not opted out, and not erased. The one home of these clauses for every reader. The
+     * caller asks {@code SlackConnections} for the active team first. Without one, nothing may be read.
      */
     String MESSAGE_VISIBILITY_GUARD = """
           AND m.workspaceId=:workspaceId AND c.workspaceId=:workspaceId AND m.slackTeamId=c.slackTeamId
-          AND EXISTS (SELECT 1 FROM Connection active WHERE active.workspace.id=:workspaceId
-            AND active.kind=de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind.SLACK
-            AND active.state=de.tum.cit.aet.hephaestus.connections.api.IntegrationState.ACTIVE
-            AND active.instanceKey=m.slackTeamId)
+          AND m.slackTeamId=:activeTeamId
           AND c.consentState=de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState.ACTIVE
           AND m.deletedAt IS NULL AND m.text IS NOT NULL AND NOT EXISTS
             (SELECT 1 FROM SlackParticipantConsent p WHERE p.workspaceId=:workspaceId
@@ -42,7 +40,7 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
             WHERE s.kind=de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestriction.Kind.ERASED AND s.providerId=provider.id
               AND provider.type=de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType.SLACK
               AND provider.serverUrl='https://slack.com'
-              AND s.providerUserKey=m.authorSlackUserId AND s.teamKey=m.slackTeamId)
+              AND s.providerUserKey=m.authorSlackUserId AND s.providerTeamId=m.slackTeamId)
         """;
 
     /** Every read by or for AI also honours the author's AI choice. */
@@ -51,7 +49,7 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
             SELECT 1 FROM Identity i, IdentityProvider p, Account a
             WHERE i.providerId=p.id AND i.account.id=a.id
               AND p.type=de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType.SLACK
-              AND p.serverUrl='https://slack.com' AND i.providerUserKey=m.authorSlackUserId AND i.teamKey=m.slackTeamId
+              AND p.serverUrl='https://slack.com' AND i.providerUserKey=m.authorSlackUserId AND i.providerTeamId=m.slackTeamId
               AND a.aiChoice=de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice.NO_AI)
         """;
 
@@ -67,7 +65,8 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
         WHERE m.workspaceId=:workspaceId
         """ + MESSAGE_READ_GUARD + " ORDER BY m.slackChannelId,m.slackTs,m.id")
     @QueryHints(@QueryHint(name = HibernateHints.HINT_FETCH_SIZE, value = "256"))
-    Stream<WorkspaceMessage> streamWorkspaceMessages(@Param("workspaceId") long workspaceId);
+    Stream<WorkspaceMessage> streamWorkspaceMessages(
+            @Param("workspaceId") long workspaceId, @Param("activeTeamId") String activeTeamId);
 
     /** Scalar projection keeps the full-folder stream out of Hibernate's managed-entity cache. */
     interface WorkspaceMessage {
@@ -101,6 +100,7 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
         """ + MESSAGE_READ_GUARD)
     boolean isMessageReadable(
             @Param("workspaceId") long workspaceId,
+            @Param("activeTeamId") String activeTeamId,
             @Param("channelId") String channelId,
             @Param("messageTs") String messageTs);
 
@@ -310,6 +310,7 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
         """ + MESSAGE_READ_GUARD + " ORDER BY m.slackTs ASC")
     List<SlackThreadMessageRow> findThreadMessages(
             @Param("workspaceId") long workspaceId,
+            @Param("activeTeamId") String activeTeamId,
             @Param("channelId") String channelId,
             @Param("threadTs") String threadTs,
             Pageable pageable);
@@ -322,6 +323,7 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
         """ + MESSAGE_READ_GUARD)
     long countReadableTurns(
             @Param("workspaceId") long workspaceId,
+            @Param("activeTeamId") String activeTeamId,
             @Param("channelId") String channelId,
             @Param("threadTs") String threadTs);
 
@@ -337,6 +339,7 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
         """ + MESSAGE_VISIBILITY_GUARD)
     long countHumanStandingReadableTurns(
             @Param("workspaceId") long workspaceId,
+            @Param("activeTeamId") String activeTeamId,
             @Param("channelId") String channelId,
             @Param("threadTs") String threadTs);
 

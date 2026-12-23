@@ -3,10 +3,9 @@ package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.withSettings;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.api.ActiveScm;
-import de.tum.cit.aet.hephaestus.connections.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebClients;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabWebClients;
+import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import java.net.URI;
 import org.mockito.Mockito;
@@ -43,24 +42,19 @@ public class ScriptedGitLabTransport {
                             .filter((request, next) -> HOST.equals(request.url().getHost())
                                     ? gitlab.getObject().exchange(request)
                                     : next.exchange(request));
-                // Route this origin's scoped and restore reads through the same scripted notes.
                 if (bean instanceof GitLabGraphQlClientProvider provider
                         && !Mockito.mockingDetails(provider).isMock())
                     return mock(
                             GitLabGraphQlClientProvider.class,
                             withSettings().stubOnly().spiedInstance(provider).defaultAnswer(call -> {
                                 String method = call.getMethod().getName();
-                                if (method.equals("forScope")
-                                        && call.getArguments().length == 3
-                                        && ScriptedGitLabNotes.SERVER.equals(call.getArgument(2)))
-                                    return gitlab.getObject().provider().forScope(call.<Long>getArgument(0));
-                                if (method.equals("forRestoreRead")
-                                        && call.<ActiveScm>getArgument(0).kind() == IntegrationKind.GITLAB
-                                        && ScriptedGitLabNotes.SERVER.equals(call.<ActiveScm>getArgument(0)
-                                                .connection()
-                                                .serverUrl()))
-                                    return gitlab.getObject().restoreClient();
-                                return call.callRealMethod();
+                                // The scripted client sends no request, so it asks no write guard.
+                                return (method.equals("forReads") || method.equals("forWrites"))
+                                                && ScriptedGitLabNotes.SERVER.equals(
+                                                        call.<GitLabCalls.Access>getArgument(0)
+                                                                .serverUrl())
+                                        ? gitlab.getObject().client()
+                                        : call.callRealMethod();
                             }));
                 return bean;
             }

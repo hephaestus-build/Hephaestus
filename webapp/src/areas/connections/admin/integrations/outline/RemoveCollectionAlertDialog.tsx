@@ -30,8 +30,8 @@ export interface RemoveCollectionAlertDialogProps {
 
 /**
  * Destructive confirmation for removing a mirrored collection. The copy states the real
- * consequence — every mirrored document is erased from Hephaestus — while making clear the
- * source documents in Outline are untouched (unlike Slack messages, the corpus is re-syncable,
+ * consequence — every mirrored document is erased from Hephaestus, with the feedback on it and the
+ * answers that used it — while making clear the source documents in Outline are untouched (unlike Slack messages, the corpus is re-syncable,
  * so no type-to-confirm gate).
  */
 export function RemoveCollectionAlertDialog({
@@ -90,8 +90,9 @@ export function RemoveCollectionAlertDialog({
 								: `all ${documentCount} mirrored documents`}{" "}
 							from Hephaestus
 						</strong>
-						. The documents in Outline itself are not affected. You can mirror the collection again
-						later.
+						. This also erases the feedback on them and each answer that used them. The documents in
+						Outline itself are not affected. You can mirror the collection again later, but the
+						erased feedback and answers do not come back.
 					</AlertDialogDescription>
 				</AlertDialogHeader>
 				<AlertDialogFooter>

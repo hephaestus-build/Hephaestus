@@ -15,13 +15,18 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.scm.gitlab.GitLabWebClients;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Result;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
@@ -32,7 +37,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabProjectRes
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.Credential;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReadersRead;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.RepositoryReads;
@@ -61,8 +65,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.ExchangeFunction;
 import org.springframework.web.reactive.function.client.WebClient;
-import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
 
 @Tag("unit")
@@ -90,8 +94,9 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
     @Mock
     private RepositoryObservationStore observations;
 
-    private final GitLabProperties gitLabProperties = new GitLabProperties(
-            "https://gitlab.com", Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ofMillis(10));
+    private final GitLabInstance gitLabInstance = () -> "https://gitlab.com";
+    private final GitLabSyncProperties gitLabProperties =
+            new GitLabSyncProperties(Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ofMillis(10));
 
     private GitLabProjectSyncService service;
     private GitLabProjectAdmission.ConnectionRead originalConnection;
@@ -108,20 +113,21 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
                 .when(responseHandler.handle(any(), anyString(), any()))
                 .thenReturn(new HandleResult(HandleResult.Action.CONTINUE, null));
 
-        service = newService(WebClient::builder);
+        service = newService(request -> Mono.error(new AssertionError("no REST request")));
     }
 
-    private GitLabProjectSyncService newService(GitLabWebClients clients) {
+    private GitLabProjectSyncService newService(ExchangeFunction answers) {
         return new GitLabProjectSyncService(
                 graphQlClientProvider,
                 responseHandler,
                 projectProcessor,
                 groupProcessor,
+                gitLabInstance,
                 gitLabProperties,
                 identityProviders,
                 new GitLabExceptionClassifier(new SimpleMeterRegistry()),
                 projectAdmission,
-                clients,
+                GitLabCallsFixture.answeredBy(mock(StoredCredentials.class), answers),
                 observations);
     }
 
@@ -142,26 +148,26 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
     void shouldKeepASecondaryLimitDistinctFromPublicAccessLoss() {
         assertThatThrownBy(() -> publicProjectResponse(HttpStatus.FORBIDDEN, "secondary rate limit")
                         .isPublicProjectMissing(42L))
-                .isInstanceOf(WebClientResponseException.Forbidden.class);
+                .isInstanceOf(ProviderReply.ThrottleException.class);
     }
 
     @Test
     void shouldLeavePublicProjectRateLimitingOnTheRetryPath() {
         assertThatThrownBy(() -> publicProjectResponse(HttpStatus.TOO_MANY_REQUESTS, "Try later")
                         .isPublicProjectMissing(42L))
-                .isInstanceOf(WebClientResponseException.TooManyRequests.class);
+                .isInstanceOf(ProviderReply.ThrottleException.class);
     }
 
     private GitLabProjectSyncService publicProjectResponse(HttpStatus status, String message) {
-        return newService(() -> WebClient.builder().exchangeFunction(request -> {
-            assertThat(request.url()).hasToString(gitLabProperties.defaultServerUrl() + "/api/v4/projects/42");
+        return newService(request -> {
+            assertThat(request.url()).hasToString(gitLabInstance.defaultServerUrl() + "/api/v4/projects/42");
             assertThat(request.headers().getFirst(HttpHeaders.AUTHORIZATION)).isNull();
             assertThat(request.headers().getFirst("PRIVATE-TOKEN")).isNull();
             return Mono.just(ClientResponse.create(status)
                     .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                     .body("{\"message\":\"" + message + "\"}")
                     .build());
-        }));
+        });
     }
 
     @Test
@@ -201,23 +207,21 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
         else verify(observations).restrictPublicAccess(TEST_PROVIDER_ID, 11L, Instant.EPOCH);
     }
 
+    /** GitLab answers 403 to every GraphQL request while the owner of the token is deactivated. */
     @ParameterizedTest
-    @ValueSource(ints = {403, 404, 429})
-    void shouldDistinguishRepositoryAccessLossFromRateLimits(int status) {
+    @ValueSource(ints = {401, 403, 404, 429})
+    void shouldNotReportAProjectAsLostWhenGitLabRefusesTheWholeRequest(int status) {
         var webClient = WebClient.builder()
                 .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.valueOf(status))
                         .body("unavailable")
                         .build()))
                 .build();
-        when(graphQlClientProvider.forScope(1L))
+        when(graphQlClientProvider.forScope(eq(1L), any()))
                 .thenReturn(HttpGraphQlClient.builder(webClient)
                         .documentSource(name -> Mono.just("query { project(fullPath: \"course/project\") { id } }"))
                         .build());
         assertThatThrownBy(() -> service.fetchProject(1L, "course/project"))
-                .isInstanceOf(
-                        status == 429
-                                ? GraphQlTransportException.class
-                                : RepositoryNotFoundOnGitProviderException.class);
+                .isInstanceOf(GraphQlTransportException.class);
     }
 
     @ParameterizedTest
@@ -245,7 +249,7 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
                                         errorType))
                         .build()))
                 .build();
-        when(graphQlClientProvider.forScope(1L))
+        when(graphQlClientProvider.forScope(eq(1L), any()))
                 .thenReturn(HttpGraphQlClient.builder(webClient)
                         .documentSource(name -> Mono.just("query { project(fullPath: \"course/project\") { id } }"))
                         .build());
@@ -263,7 +267,7 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
 
     @ParameterizedTest
     @CsvSource({"false", "true"})
-    void shouldReadAProjectOnlyWithTheTokenAndServerTheCallerReadTogether(boolean partial) {
+    void shouldReadAProjectWithTheAccessOfTheCaller(boolean partial) {
         var webClient = WebClient.builder()
                 .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.OK)
                         .header(HttpHeaders.CONTENT_TYPE, "application/json")
@@ -275,7 +279,8 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
                                                 : ""))
                         .build()))
                 .build();
-        when(graphQlClientProvider.forScope(1L, "synthetic-token", "https://gitlab.example.test"))
+        var access = mock(GitLabCalls.Access.class);
+        when(graphQlClientProvider.forReads(eq(access), any()))
                 .thenReturn(HttpGraphQlClient.builder(webClient)
                         .documentSource(
                                 name -> Mono.just("query { project(fullPath: \"course/project\") { id fullPath } }"))
@@ -283,16 +288,14 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
 
         if (partial) {
             // The same complete-answer rule as the scope's own read: a partial answer confirms nothing.
-            assertThatThrownBy(() -> service.fetchProject(
-                            1L, "synthetic-token", "https://gitlab.example.test", "course/project"))
+            assertThatThrownBy(() -> service.fetchProject(access, "course/project"))
                     .isInstanceOf(GitLabSyncException.class);
         } else {
-            assertThat(service.fetchProject(1L, "synthetic-token", "https://gitlab.example.test", "course/project"))
+            assertThat(service.fetchProject(access, "course/project"))
                     .hasValueSatisfying(
                             project -> assertThat(project.fullPath()).isEqualTo("course/project"));
         }
-        // The scope's token and server are not resolved again on their own.
-        verify(graphQlClientProvider, never()).forScope(anyLong());
+        verify(graphQlClientProvider, never()).forScope(anyLong(), any());
     }
 
     @Nested
@@ -302,14 +305,12 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
         void nullProjectPath_returnsEmpty() {
             Optional<Repository> result = service.syncProject(1L, null);
             assertThat(result).isEmpty();
-            verify(graphQlClientProvider, never()).acquirePermission();
         }
 
         @Test
         void blankProjectPath_returnsEmpty() {
             Optional<Repository> result = service.syncProject(1L, "  ");
             assertThat(result).isEmpty();
-            verify(graphQlClientProvider, never()).acquirePermission();
         }
 
         @Test
@@ -353,8 +354,6 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
 
             assertThat(result).isPresent();
             assertThat(result.get().getId()).isEqualTo(123L);
-            verify(graphQlClientProvider).acquirePermission();
-            verify(graphQlClientProvider).recordSuccess();
             verify(groupProcessor).processId(groupData, TEST_PROVIDER_ID);
             verify(projectProcessor).processGraphQlResponse(eq(projectData), eq(org.getId()), anyLong(), any());
         }
@@ -400,9 +399,9 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
         }
 
         @Test
-        void invalidResponse_returnsEmptyAndRecordsFailure() {
+        void shouldReturnEmptyWhenTheResponseIsInvalid() {
             HttpGraphQlClient client = mock(HttpGraphQlClient.class);
-            when(graphQlClientProvider.forScope(any())).thenReturn(client);
+            when(graphQlClientProvider.forScope(any(), any())).thenReturn(client);
 
             ClientGraphQlResponse invalidResponse = mock(ClientGraphQlResponse.class);
             lenient().when(invalidResponse.isValid()).thenReturn(false);
@@ -420,7 +419,6 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
             Optional<Repository> result = service.syncProject(1L, "my-org/my-project");
 
             assertThat(result).isEmpty();
-            verify(graphQlClientProvider).recordFailure(any());
         }
 
         @Test
@@ -457,13 +455,12 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
         }
 
         @Test
-        void exception_returnsEmptyAndRecordsFailure() {
-            when(graphQlClientProvider.forScope(any())).thenThrow(new RuntimeException("connection refused"));
+        void shouldReturnEmptyWhenTheRequestThrows() {
+            when(graphQlClientProvider.forScope(any(), any())).thenThrow(new RuntimeException("connection refused"));
 
             Optional<Repository> result = service.syncProject(1L, "my-org/my-project");
 
             assertThat(result).isEmpty();
-            verify(graphQlClientProvider).recordFailure(any());
         }
     }
 
@@ -479,7 +476,7 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
                     "https://gitlab.com");
         }
         HttpGraphQlClient client = mock(HttpGraphQlClient.class);
-        when(graphQlClientProvider.forScope(any())).thenReturn(client);
+        when(graphQlClientProvider.forScope(any(), any())).thenReturn(client);
 
         ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
         lenient().when(response.isValid()).thenReturn(true);

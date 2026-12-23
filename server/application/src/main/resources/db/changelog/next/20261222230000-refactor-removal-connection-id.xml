@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797980400000-1" author="hephaestus">
+        <comment>The entity of this row holds the ID of the connection and no association, so its foreign key has the prefix of a plain ID.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE public.provider_resource_operation_owner RENAME CONSTRAINT fk_provider_resource_operation_owner_connection TO sfk_provider_resource_operation_owner_connection</sql>
+        <rollback><sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE public.provider_resource_operation_owner RENAME CONSTRAINT sfk_provider_resource_operation_owner_connection TO fk_provider_resource_operation_owner_connection</sql></rollback>
+    </changeSet>
+    <changeSet id="1797980400000-2" author="hephaestus">
+        <comment>Connection now receives the event of a new credential, so a delivery that waits goes to its class.</comment>
+        <sql>UPDATE public.event_publication SET listener_id = 'de.tum.cit.aet.hephaestus.connections.connection.ConnectionProviderResourceCleanup.on(de.tum.cit.aet.hephaestus.connections.connection.ConnectionCredentialsReplacedEvent)' WHERE listener_id = 'de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDispatcher.on(de.tum.cit.aet.hephaestus.connections.connection.ConnectionCredentialsReplacedEvent)'</sql>
+        <rollback><sql>UPDATE public.event_publication SET listener_id = 'de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDispatcher.on(de.tum.cit.aet.hephaestus.connections.connection.ConnectionCredentialsReplacedEvent)' WHERE listener_id = 'de.tum.cit.aet.hephaestus.connections.connection.ConnectionProviderResourceCleanup.on(de.tum.cit.aet.hephaestus.connections.connection.ConnectionCredentialsReplacedEvent)'</sql></rollback>
+    </changeSet>
+</databaseChangeLog>

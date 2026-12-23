@@ -88,11 +88,6 @@ export const AccountStatusSchema = {
 	examples: ["UNCLAIMED", "ACTIVE", "BLOCKED", "DELETING", "DELETED"],
 } as const;
 
-export const AccountTypeSchema = {
-	type: "string",
-	enum: ["ORG", "USER"],
-} as const;
-
 export const ActionKindSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
@@ -943,6 +938,7 @@ export const AuthEventEventTypeSchema = {
 		"ACCOUNT_STATUS_CHANGED",
 		"RESEARCH_CONSENT_REVOKED",
 		"WORKSPACE_ELEVATION",
+		"INSTANCE_EVENT_REPLAYED",
 		"INSTALLATION_EVENT_REPLAYED",
 		"GITHUB_INSTALLATION_ADOPTED",
 		"GITHUB_INSTALLATION_DECLINED",
@@ -966,6 +962,8 @@ export const AuthEventEventTypeSchema = {
 		"SILENT_MODE_CHANGED",
 		"RESTORE_CHECKS_STOPPED",
 		"RESTORE_HOLD_RAISED",
+		"PUBLIC_ADDRESS_CONFIRMED",
+		"PROVIDER_CHANGES_HELD",
 		"OPERATOR_STATEMENT_CHANGED",
 		"PERSON_DATA_NAMESPACE_REMEDIED",
 		"PUBLIC_ACTIVITY_CHANGED",
@@ -1126,6 +1124,23 @@ export const AvailableLlmModelSchema = {
 		"purposes",
 		"scope",
 	],
+} as const;
+
+export const AvailableWorkspaceProviderSchema = {
+	type: "object",
+	description: "A provider that a new workspace can start with",
+	properties: {
+		kind: {
+			$ref: "#/components/schemas/IntegrationKind",
+		},
+		setupUrl: {
+			type: "string",
+			description:
+				"Where the setup goes: the installation page of the instance's app, or the origin of the server that the access token is for",
+			example: "https://gitlab.lrz.de",
+		},
+	},
+	required: ["kind", "setupUrl"],
 } as const;
 
 export const BackfillSummarySchema = {
@@ -2100,6 +2115,8 @@ export const ConfigAuditEntityTypeSchema = {
 		"TEAM_PROJECT",
 		"TEAM_WORK_RETENTION",
 		"TEAM_PROJECT_WORK_END",
+		"PROJECT_SELECTION",
+		"STOPPED_PROJECT_WORK",
 		"WORKSPACE_STATUS",
 		"WORKSPACE_TOKEN",
 		"WORKSPACE_VISIBILITY",
@@ -2234,6 +2251,19 @@ export const ConfigurationStatusSchema = {
 	examples: ["SATISFIED", "ACTION_REQUIRED", "NOT_CONFIGURED", "NOT_APPLICABLE"],
 } as const;
 
+export const ConfirmPublicAddressRequestSchema = {
+	type: "object",
+	properties: {
+		address: {
+			type: "string",
+			description: "The configuredAddress as read",
+			maxLength: 512,
+			minLength: 0,
+		},
+	},
+	required: ["address"],
+} as const;
+
 export const ConnectGitHubRequestSchema = {
 	type: "object",
 	description:
@@ -2252,13 +2282,19 @@ export const ConnectGitHubRequestSchema = {
 
 export const ConnectOutlineRequestSchema = {
 	type: "object",
-	description: "Connect or reconnect an Outline team",
+	description: "Connect or reconnect an Outline workspace",
 	example: {
 		kind: "OUTLINE",
 		serverUrl: "https://wiki.example.com",
-		token: "example-token",
+		apiKey: "example-token",
 	},
 	properties: {
+		apiKey: {
+			type: "string",
+			description: "Outline API key",
+			maxLength: 512,
+			minLength: 1,
+		},
 		kind: {
 			type: "string",
 			enum: ["OUTLINE"],
@@ -2266,16 +2302,11 @@ export const ConnectOutlineRequestSchema = {
 		serverUrl: {
 			type: "string",
 			description: "The address of Outline. The instance operator approves each address.",
-			minLength: 1,
-		},
-		token: {
-			type: "string",
-			description: "Outline API key",
 			maxLength: 512,
 			minLength: 1,
 		},
 	},
-	required: ["kind", "serverUrl", "token"],
+	required: ["apiKey", "kind", "serverUrl"],
 } as const;
 
 export const ConnectSlackRequestSchema = {
@@ -2294,23 +2325,11 @@ export const ConnectSlackRequestSchema = {
 	required: ["kind"],
 } as const;
 
-export const ConnectionConfigWebhookFailureSchema = {
-	type: "string",
-	enum: ["CONNECTION_ERROR", "HTTP_ERROR"],
-} as const;
-
 export const ConnectionDetailSchema = {
 	type: "object",
-	description: "A connection, with what is known about its token and its webhook",
+	description: "A connection, with what is known about its token and what is wrong with it",
 	properties: {
-		attentionProblem: {
-			$ref: "#/components/schemas/IntegrationAttentionChangedEventProblem",
-		},
 		createdAt: {
-			type: "string",
-			format: "date-time",
-		},
-		credentialsUnreadableSince: {
 			type: "string",
 			format: "date-time",
 		},
@@ -2332,8 +2351,12 @@ export const ConnectionDetailSchema = {
 		kind: {
 			$ref: "#/components/schemas/IntegrationKind",
 		},
+		problem: {
+			$ref: "#/components/schemas/ConnectionProblem",
+			description: "The problem that an admin acts on first; absent when nothing is wrong",
+		},
 		state: {
-			$ref: "#/components/schemas/IntegrationState",
+			$ref: "#/components/schemas/ConnectionState",
 		},
 		tokenExpiresAt: {
 			type: "string",
@@ -2347,16 +2370,13 @@ export const ConnectionDetailSchema = {
 			type: "string",
 			format: "date-time",
 		},
-		webhookFailure: {
-			$ref: "#/components/schemas/ConnectionConfigWebhookFailure",
-		},
 	},
 	required: ["createdAt", "etag", "family", "id", "kind", "state", "updatedAt"],
 } as const;
 
 export const ConnectionHealthSchema = {
 	type: "string",
-	enum: ["PENDING", "HEALTHY", "DEGRADED", "FAILED", "DISCONNECTED"],
+	enum: ["HEALTHY", "DEGRADED", "FAILED", "DISCONNECTED"],
 } as const;
 
 export const ConnectionNextActionSchema = {
@@ -2386,23 +2406,83 @@ export const ConnectionNextActionTypeSchema = {
 	examples: ["REDIRECT"],
 } as const;
 
+export const ConnectionProblemSchema = {
+	type: "object",
+	description: "What is wrong with a connection, and what an admin does about it",
+	properties: {
+		action: {
+			$ref: "#/components/schemas/ConnectionProblemAction",
+		},
+		projects: {
+			type: "array",
+			description:
+				"Names of the projects that have the problem, in order; absent when the whole connection has it. A project that the workspace no longer monitors has no name here, so the list can be empty",
+			items: {
+				type: "string",
+			},
+		},
+		since: {
+			type: "string",
+			format: "date-time",
+			description: "When Hephaestus found the problem; absent when it has no record of the time",
+		},
+		type: {
+			$ref: "#/components/schemas/ConnectionProblemType",
+		},
+	},
+	required: ["action", "type"],
+} as const;
+
+export const ConnectionProblemActionSchema = {
+	type: "string",
+	description: "Extensible enum: a client accepts a value that the examples do not name.",
+	examples: [
+		"REPLACE_TOKEN",
+		"RECONNECT",
+		"RESTORE_AT_PROVIDER",
+		"GRANT_WEBHOOK_ACCESS",
+		"ASK_OPERATOR",
+	],
+} as const;
+
+export const ConnectionProblemTypeSchema = {
+	type: "string",
+	description: "Extensible enum: a client accepts a value that the examples do not name.",
+	examples: [
+		"CREDENTIAL_UNREADABLE",
+		"PROVIDER_SUSPENDED",
+		"CREDENTIAL_REFUSED",
+		"CREDENTIAL_SHARED",
+		"CREDENTIAL_EXPIRING",
+		"WEBHOOK_UNAVAILABLE",
+		"WEBHOOK_AT_OTHER_ADDRESS",
+		"WEBHOOK_CONNECTION_ERROR",
+		"WEBHOOK_HTTP_ERROR",
+	],
+} as const;
+
+export const ConnectionStateSchema = {
+	type: "string",
+	description: "Extensible enum: a client accepts a value that the examples do not name.",
+	examples: ["ACTIVE", "DISCONNECTED"],
+} as const;
+
 export const ConnectionSummarySchema = {
 	type: "object",
 	description: "A connection between a workspace and an integration",
 	properties: {
-		attentionProblem: {
-			$ref: "#/components/schemas/IntegrationAttentionChangedEventProblem",
-		},
 		createdAt: {
-			type: "string",
-			format: "date-time",
-		},
-		credentialsUnreadableSince: {
 			type: "string",
 			format: "date-time",
 		},
 		displayName: {
 			type: "string",
+		},
+		eraseAfter: {
+			type: "string",
+			format: "date-time",
+			description:
+				"When Hephaestus erases the stored data of a connection that ended. In the past while an erasure must be tried again. Absent for a live connection and after the erasure",
 		},
 		etag: {
 			type: "string",
@@ -2419,8 +2499,12 @@ export const ConnectionSummarySchema = {
 		kind: {
 			$ref: "#/components/schemas/IntegrationKind",
 		},
+		problem: {
+			$ref: "#/components/schemas/ConnectionProblem",
+			description: "The problem that an admin acts on first; absent when nothing is wrong",
+		},
 		state: {
-			$ref: "#/components/schemas/IntegrationState",
+			$ref: "#/components/schemas/ConnectionState",
 		},
 		updatedAt: {
 			type: "string",
@@ -2453,8 +2537,12 @@ export const ConnectionSyncStatusSchema = {
 			description: "Connection id",
 		},
 		connectionState: {
-			$ref: "#/components/schemas/IntegrationState",
+			$ref: "#/components/schemas/ConnectionState",
 			description: "Raw connection lifecycle state",
+		},
+		freshness: {
+			$ref: "#/components/schemas/SyncFreshness",
+			description: "How old lastSuccessfulSyncAt is, measured against the schedule",
 		},
 		health: {
 			$ref: "#/components/schemas/ConnectionHealth",
@@ -2491,12 +2579,6 @@ export const ConnectionSyncStatusSchema = {
 			$ref: "#/components/schemas/ResourceCounts",
 			description: "Resource-level rollup",
 		},
-		syncIntervalSeconds: {
-			type: "integer",
-			format: "int64",
-			description:
-				"The periodic reconciliation's cadence in seconds, when the schedule has a regular one. This is what makes a resource's lastSyncedAt judgeable: \"synced 4h ago\" is only stale if the cadence is hourly, and a client cannot know that without this. Null when the schedule is irregular or unparseable — clients must then decline to judge staleness rather than assume a default, exactly as the server's own stale rollup does.",
-		},
 		webhookRegistered: {
 			type: "boolean",
 			description:
@@ -2507,6 +2589,7 @@ export const ConnectionSyncStatusSchema = {
 		"backfillSupported",
 		"connectionId",
 		"connectionState",
+		"freshness",
 		"health",
 		"kind",
 		"resourceCounts",
@@ -2533,41 +2616,6 @@ export const ConsentStatusSchema = {
 		},
 	},
 	required: ["completed", "noticeVersion", "participateInResearch"],
-} as const;
-
-export const ConsumerDeadLetterSchema = {
-	type: "object",
-	description:
-		"A provider event that failed for good: its provider, why, and whether someone replayed it.",
-	properties: {
-		errorClass: {
-			type: "string",
-		},
-		failedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		id: {
-			type: "integer",
-			format: "int64",
-		},
-		provider: {
-			type: "string",
-		},
-		receivedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		replayedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		replayedBy: {
-			type: "integer",
-			format: "int64",
-		},
-	},
-	required: ["errorClass", "failedAt", "id", "provider", "receivedAt"],
 } as const;
 
 export const ContributorSchema = {
@@ -3324,6 +3372,11 @@ export const ConversationVoteRequestSchema = {
 	required: ["vote"],
 } as const;
 
+export const CopyEditStateSchema = {
+	type: "string",
+	enum: ["RUNNING", "PARTIAL"],
+} as const;
+
 export const CopyNoteSchema = {
 	discriminator: {
 		mapping: {
@@ -3932,16 +3985,27 @@ export const CreateWorkspaceRequestSchema = {
 	type: "object",
 	description: "Request to create a new workspace",
 	properties: {
+		accessToken: {
+			type: "string",
+			description:
+				"A GitLab access token or a GitHub personal access token. Stored encrypted at rest.",
+			example: "glpat-...",
+			maxLength: 512,
+			minLength: 0,
+		},
+		accountId: {
+			type: "integer",
+			format: "int64",
+			description:
+				"GitLab only. The ID of the group. If it is given, it decides which group the workspace follows, and the workspace takes the present path of that group. Without it, accountLogin decides.",
+			exclusiveMinimum: 0,
+		},
 		accountLogin: {
 			type: "string",
 			description: "Git provider account login (GitHub org/user or GitLab group path)",
 			example: "my-org",
 			maxLength: 255,
 			minLength: 0,
-		},
-		accountType: {
-			$ref: "#/components/schemas/AccountType",
-			description: "Type of account (USER or ORG)",
 		},
 		displayName: {
 			type: "string",
@@ -3952,17 +4016,8 @@ export const CreateWorkspaceRequestSchema = {
 		},
 		kind: {
 			$ref: "#/components/schemas/IntegrationKind",
-			description: "Integration kind to provision. SLACK flows through OAuth, not this endpoint.",
-			enum: ["GITHUB", "GITLAB"],
-			example: "GITLAB",
-		},
-		personalAccessToken: {
-			type: "string",
 			description:
-				"Personal Access Token. Required for both kinds (GitLab API or GitHub PAT). Stored encrypted at rest.",
-			example: "glpat-...",
-			maxLength: 512,
-			minLength: 0,
+				"The source control provider that the workspace reads its work from. The server refuses any other kind.",
 		},
 		repositorySelection: {
 			$ref: "#/components/schemas/RepositorySelection",
@@ -3982,7 +4037,7 @@ export const CreateWorkspaceRequestSchema = {
 		serverUrl: {
 			type: "string",
 			description:
-				"For GitLab, the default GitLab instance this server reads from, which is also used when omitted; any other instance is refused.",
+				"The server that this instance reads: https://github.com for GitHub, or its default GitLab instance. Used when omitted; any other server is refused.",
 			example: "https://gitlab.example.com",
 		},
 		workspaceSlug: {
@@ -3994,7 +4049,7 @@ export const CreateWorkspaceRequestSchema = {
 			pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$",
 		},
 	},
-	required: ["accountLogin", "accountType", "displayName", "kind", "workspaceSlug"],
+	required: ["accessToken", "accountLogin", "displayName", "kind", "workspaceSlug"],
 } as const;
 
 export const CurrentUserViewSchema = {
@@ -4116,14 +4171,14 @@ export const CursorPageDTOConfigAuditEntryViewSchema = {
 	required: ["content"],
 } as const;
 
-export const CursorPageDTOConsumerDeadLetterSchema = {
+export const CursorPageDTOConversationEntrySchema = {
 	type: "object",
 	description: "One page of a list that a client reads forward with a cursor",
 	properties: {
 		content: {
 			type: "array",
 			items: {
-				$ref: "#/components/schemas/ConsumerDeadLetter",
+				$ref: "#/components/schemas/ConversationEntry",
 			},
 		},
 		nextCursor: {
@@ -4134,14 +4189,32 @@ export const CursorPageDTOConsumerDeadLetterSchema = {
 	required: ["content"],
 } as const;
 
-export const CursorPageDTOConversationEntrySchema = {
+export const CursorPageDTODeadLetterSchema = {
 	type: "object",
 	description: "One page of a list that a client reads forward with a cursor",
 	properties: {
 		content: {
 			type: "array",
 			items: {
-				$ref: "#/components/schemas/ConversationEntry",
+				$ref: "#/components/schemas/DeadLetter",
+			},
+		},
+		nextCursor: {
+			type: "string",
+			description: "Pass as cursor to read the next page; absent on the last page",
+		},
+	},
+	required: ["content"],
+} as const;
+
+export const CursorPageDTOGitLabGroupSchema = {
+	type: "object",
+	description: "One page of a list that a client reads forward with a cursor",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/GitLabGroup",
 			},
 		},
 		nextCursor: {
@@ -4319,6 +4392,47 @@ export const DataHandlingTierSchema = {
 	enum: ["IN_HOUSE", "CLOUD", "UNDECLARED"],
 } as const;
 
+export const DeadLetterSchema = {
+	type: "object",
+	description:
+		"A provider event that failed for good: its provider, why, and whether someone replayed it.",
+	properties: {
+		earliestRetryAt: {
+			type: "string",
+			format: "date-time",
+			description:
+				"The earliest time a replay can run after a rate limit. The wait is at most 24 hours. Absent when no provider wait remains.",
+		},
+		errorClass: {
+			type: "string",
+		},
+		failedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		id: {
+			type: "integer",
+			format: "int64",
+		},
+		provider: {
+			$ref: "#/components/schemas/IntegrationKind",
+		},
+		receivedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		replayedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		replayedBy: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["errorClass", "failedAt", "id", "provider", "receivedAt"],
+} as const;
+
 export const DeadlinePassedCardSchema = {
 	type: "object",
 	description:
@@ -4456,6 +4570,79 @@ export const DeliveryEvidenceSchema = {
 		},
 	},
 	required: ["deliveryStatus"],
+} as const;
+
+export const DisconnectEffectsSchema = {
+	type: "object",
+	description:
+		"What a disconnect of this connection does to its data. A client that meets a category that it does not know must say that the list is not complete",
+	properties: {
+		atProvider: {
+			type: "array",
+			description:
+				"What the admin must still do at the provider. Empty when nothing is left to do there",
+			items: {
+				$ref: "#/components/schemas/DisconnectEffectsProviderStep",
+			},
+		},
+		erased: {
+			type: "array",
+			description: "What Hephaestus erases at once and cannot restore",
+			items: {
+				$ref: "#/components/schemas/DisconnectEffectsErased",
+			},
+		},
+		kept: {
+			type: "array",
+			description: "What stays after the disconnect",
+			items: {
+				$ref: "#/components/schemas/DisconnectEffectsKept",
+			},
+		},
+	},
+	required: ["atProvider", "erased", "kept"],
+} as const;
+
+export const DisconnectEffectsErasedSchema = {
+	type: "string",
+	description: "Extensible enum: a client accepts a value that the examples do not name.",
+	examples: [
+		"WORK",
+		"REPOSITORIES",
+		"TEAMS",
+		"ACTIVITY",
+		"MESSAGES",
+		"CHANNELS",
+		"DIRECT_MESSAGES",
+		"CONTEXT_PERMISSIONS",
+		"DOCUMENTS",
+		"COLLECTIONS",
+		"PRACTICE_RESULTS",
+		"FEEDBACK",
+		"ANSWERS",
+	],
+} as const;
+
+export const DisconnectEffectsKeptSchema = {
+	type: "string",
+	description: "Extensible enum: a client accepts a value that the examples do not name.",
+	examples: [
+		"PROVIDER_CONTENT",
+		"WORKSPACE",
+		"CONVERSATIONS",
+		"MESSAGE_CHOICES",
+		"CHANNEL_HISTORY",
+		"OTHER_RESULTS",
+		"REVIEW_RECORDS",
+		"CONNECTION_HISTORY",
+		"SHARED_WORK",
+	],
+} as const;
+
+export const DisconnectEffectsProviderStepSchema = {
+	type: "string",
+	description: "Extensible enum: a client accepts a value that the examples do not name.",
+	examples: ["REVOKE_ACCESS_TOKEN", "REVOKE_API_KEY", "REMOVE_APP"],
 } as const;
 
 export const DismissRestoreNoticeRequestSchema = {
@@ -5689,6 +5876,7 @@ export const FeedbackStopReasonSchema = {
 		"DEADLINE_PASSED",
 		"RESTORE_HELD",
 		"LINEAGE_CLOSED",
+		"WRITTEN_BY_ANOTHER_ACCOUNT",
 	],
 } as const;
 
@@ -5755,7 +5943,15 @@ export const FilingReportStateSchema = {
 
 export const FilingRepositoryCheckSchema = {
 	type: "string",
-	enum: ["UNSET", "INSTALLED", "MISSING", "NOT_PRIVATE", "NOT_PUBLIC", "DIFFERENT_OWNER"],
+	enum: [
+		"UNSET",
+		"INSTALLED",
+		"MISSING",
+		"ANOTHER_REPOSITORY",
+		"NOT_PRIVATE",
+		"NOT_PUBLIC",
+		"DIFFERENT_OWNER",
+	],
 } as const;
 
 export const FirstAgreementSchema = {
@@ -5925,9 +6121,44 @@ export const GeneratedPathReviewSchema = {
 	required: ["excludedPaths", "patterns", "reason", "withheld"],
 } as const;
 
-export const GitHubInstallationAccountKindSchema = {
+export const GitHubAccountTypeSchema = {
 	type: "string",
 	enum: ["USER", "ORGANIZATION"],
+} as const;
+
+export const GitHubInstallationSchema = {
+	type: "object",
+	description: "A GitHub App installation and an instance admin's decision on it",
+	properties: {
+		accountLogin: {
+			type: "string",
+			description:
+				"Absent for a personal account whose adopted workspace was deleted, or whose person was erased",
+		},
+		accountType: {
+			$ref: "#/components/schemas/GitHubAccountType",
+		},
+		decidedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		installationId: {
+			type: "integer",
+			format: "int64",
+		},
+		receivedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		status: {
+			$ref: "#/components/schemas/GitHubInstallationStatus",
+		},
+		workspaceSlug: {
+			type: "string",
+			description: "The workspace that the adoption created; absent once that workspace is deleted",
+		},
+	},
+	required: ["accountType", "installationId", "receivedAt", "status"],
 } as const;
 
 export const GitHubInstallationClaimSchema = {
@@ -5965,61 +6196,14 @@ export const GitHubInstallationClaimRequestSchema = {
 	required: ["code"],
 } as const;
 
-export const GitHubInstallationRequestSchema = {
-	type: "object",
-	description: "A GitHub App installation and an instance admin's decision on it",
-	properties: {
-		accountKind: {
-			$ref: "#/components/schemas/GitHubInstallationAccountKind",
-		},
-		accountLogin: {
-			type: "string",
-			description:
-				"Absent for a personal account whose adopted workspace was deleted, or whose person was erased",
-		},
-		decidedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		installationId: {
-			type: "integer",
-			format: "int64",
-		},
-		receivedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		status: {
-			$ref: "#/components/schemas/GitHubInstallationRequestStatus",
-		},
-		workspaceSlug: {
-			type: "string",
-			description: "The workspace that the adoption created; absent once that workspace is deleted",
-		},
-	},
-	required: ["accountKind", "installationId", "receivedAt", "status"],
-} as const;
-
-export const GitHubInstallationRequestStatusSchema = {
+export const GitHubInstallationStatusSchema = {
 	type: "string",
 	enum: ["PENDING", "DECLINED", "ADOPTED"],
 } as const;
 
-export const GitHubProviderSchema = {
-	type: "object",
-	description: "GitHub provider configuration",
-	properties: {
-		appInstallationUrl: {
-			type: "string",
-			description: "GitHub App installation URL",
-			example: "https://github.com/apps/hephaestus/installations/new",
-		},
-	},
-} as const;
-
 export const GitLabGroupSchema = {
 	type: "object",
-	description: "GitLab group accessible to the provided PAT",
+	description: "GitLab group accessible to the provided access token",
 	properties: {
 		avatarUrl: {
 			type: "string",
@@ -6051,61 +6235,9 @@ export const GitLabGroupSchema = {
 	required: ["fullPath", "id", "name"],
 } as const;
 
-export const GitLabPreflightRequestSchema = {
-	type: "object",
-	description:
-		"Request to validate a GitLab PAT or list accessible groups before workspace creation",
-	properties: {
-		groupFullPath: {
-			type: "string",
-			description:
-				"GitLab group full path, used to validate the token against the group when /api/v4/user refuses it",
-			example: "my-org/my-team",
-		},
-		personalAccessToken: {
-			type: "string",
-			description: "GitLab Personal Access Token to validate",
-			example: "your-gitlab-token",
-			minLength: 1,
-		},
-		serverUrl: {
-			type: "string",
-			description:
-				"The default GitLab instance this server reads from, which is also used when omitted; any other instance is refused.",
-			example: "https://gitlab.example.com",
-		},
-	},
-	required: ["personalAccessToken"],
-} as const;
-
-export const GitLabPreflightResponseSchema = {
-	type: "object",
-	description: "Result of GitLab PAT validation",
-	properties: {
-		error: {
-			type: "string",
-			description: "Error message if validation failed",
-		},
-		userId: {
-			type: "integer",
-			format: "int64",
-			description: "GitLab user ID or group ID",
-		},
-		username: {
-			type: "string",
-			description: "Username of the token owner (personal tokens) or group name (group tokens)",
-		},
-		valid: {
-			type: "boolean",
-			description: "Whether the token is valid",
-		},
-	},
-	required: ["valid"],
-} as const;
-
 export const GitLabProjectSchema = {
 	type: "object",
-	description: "GitLab project of a group that the provided PAT can read",
+	description: "GitLab project of a group that the provided access token can read",
 	properties: {
 		fullPath: {
 			type: "string",
@@ -6129,18 +6261,6 @@ export const GitLabProjectSchema = {
 	required: ["fullPath", "id", "name"],
 } as const;
 
-export const GitLabProviderSchema = {
-	type: "object",
-	description: "GitLab provider configuration",
-	properties: {
-		defaultServerUrl: {
-			type: "string",
-			description: "Origin of the one GitLab instance workspaces are created on",
-			example: "https://gitlab.lrz.de",
-		},
-	},
-} as const;
-
 export const GitLabRepositorySelectionSchema = {
 	type: "object",
 	description:
@@ -6159,7 +6279,7 @@ export const GitLabStoppedProjectSchema = {
 	type: "object",
 	description: "A stopped GitLab project whose synced work the workspace still keeps",
 	properties: {
-		nameWithOwner: {
+		pathWithNamespace: {
 			type: "string",
 		},
 		repositoryItemId: {
@@ -6172,13 +6292,59 @@ export const GitLabStoppedProjectSchema = {
 			description: "Names the Stop that a removal of the kept work answers",
 		},
 	},
-	required: ["nameWithOwner", "repositoryItemId", "stopReceipt"],
+	required: ["pathWithNamespace", "repositoryItemId", "stopReceipt"],
+} as const;
+
+export const GitLabTokenValidationRequestSchema = {
+	type: "object",
+	description:
+		"Request to validate a GitLab access token or list accessible groups before workspace creation",
+	properties: {
+		accessToken: {
+			type: "string",
+			description: "GitLab access token to validate",
+			example: "your-gitlab-token",
+			minLength: 1,
+		},
+		groupFullPath: {
+			type: "string",
+			description: "Full path of the group whose projects to list; no other request reads it",
+			example: "my-org/my-team",
+		},
+		serverUrl: {
+			type: "string",
+			description:
+				"The default GitLab instance this server reads from, which is also used when omitted; any other instance is refused.",
+			example: "https://gitlab.example.com",
+		},
+	},
+	required: ["accessToken"],
+} as const;
+
+export const GitLabTokenValidationResponseSchema = {
+	type: "object",
+	description: "The GitLab user of an accepted token",
+	properties: {
+		userId: {
+			type: "integer",
+			format: "int64",
+			description: "GitLab numeric ID of the token's user",
+		},
+		username: {
+			type: "string",
+			description: "GitLab username of the token's user",
+		},
+	},
+	required: ["userId", "username"],
 } as const;
 
 export const GrantSlackPersonalContextRequestSchema = {
 	type: "object",
 	description: "The retention and export terms that the person read before they granted.",
 	properties: {
+		bindingRevision: {
+			type: "string",
+		},
 		termsVersion: {
 			type: "integer",
 			format: "int32",
@@ -7007,12 +7173,12 @@ export const IdentitySchema = {
 			format: "int64",
 			exclusiveMinimum: 0,
 		},
-		subject: {
+		providerTeamId: {
 			type: "string",
 			maxLength: 255,
 			minLength: 1,
 		},
-		teamId: {
+		subject: {
 			type: "string",
 			maxLength: 255,
 			minLength: 1,
@@ -7187,40 +7353,10 @@ export const InstanceSettingsSchema = {
 	required: ["etag", "silentModeEngaged"],
 } as const;
 
-export const IntegrationAttentionChangedEventProblemSchema = {
-	type: "string",
-	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: [
-		"CREDENTIAL_EXPIRING",
-		"CREDENTIAL_REVOKED",
-		"PROVIDER_SUSPENDED",
-		"WEBHOOK_UNAVAILABLE",
-	],
-} as const;
-
 export const IntegrationCatalogEntrySchema = {
 	type: "object",
 	description: "Integration kind availability + connection status for this workspace",
 	properties: {
-		appInstallation: {
-			type: "boolean",
-			description:
-				"Whether the connection that this entry names is an installation of the GitHub App, which GitHub manages",
-		},
-		attentionProblem: {
-			$ref: "#/components/schemas/IntegrationAttentionChangedEventProblem",
-			description:
-				"A problem with the connection that an admin should act on; absent while there is none",
-		},
-		connectable: {
-			type: "boolean",
-			description:
-				"Whether this deployment can connect this kind. False when the operator has not enabled it, so a connect request cannot succeed",
-		},
-		connected: {
-			type: "boolean",
-			description: "Whether this workspace has a (non-UNINSTALLED) connection for this kind",
-		},
 		connectionEtag: {
 			type: "string",
 			description:
@@ -7233,37 +7369,52 @@ export const IntegrationCatalogEntrySchema = {
 				"ID of the selected connection, including a disconnected one when it is the last on record",
 		},
 		connectionState: {
-			$ref: "#/components/schemas/IntegrationState",
-			description: "State of the selected connection, including UNINSTALLED after disconnect",
+			$ref: "#/components/schemas/ConnectionState",
+			description: "State of the selected connection, including DISCONNECTED after disconnect",
 		},
 		credentialsStored: {
 			type: "boolean",
 			description:
-				"Whether a credential is stored for the connection that this entry names. An installation of the GitHub App has none",
+				"Whether a credential is stored for the connection that this entry names. A connection that the provider manages has none",
 		},
-		credentialsUnreadableSince: {
-			type: "string",
-			format: "date-time",
+		disconnectEffects: {
+			$ref: "#/components/schemas/DisconnectEffects",
 			description:
-				"When the stored credential was first found unreadable with the server's keys; absent while it reads",
+				"What a disconnect does to the data of this connection, or what an erasure before eraseAfter does; absent when no data is stored, or this instance has the kind turned off and cannot disconnect it",
 		},
 		displayName: {
 			type: "string",
 			description: "Human-readable display name",
 		},
+		eraseAfter: {
+			type: "string",
+			format: "date-time",
+			description:
+				"When Hephaestus erases the stored data of a connection that ended. In the past while an erasure must be tried again. Absent for a live connection and after the erasure",
+		},
 		kind: {
 			$ref: "#/components/schemas/IntegrationKind",
 			description: "Integration kind",
 		},
+		managedAtProvider: {
+			type: "boolean",
+			description:
+				"Whether the provider manages the access of the connection that this entry names, so an admin changes it there",
+		},
+		nextAction: {
+			$ref: "#/components/schemas/IntegrationNextAction",
+			description: "What an admin of the workspace can do next with this integration",
+		},
+		noActionReason: {
+			$ref: "#/components/schemas/IntegrationNoActionReason",
+			description: "Why nextAction is NONE; absent with every other action",
+		},
+		problem: {
+			$ref: "#/components/schemas/ConnectionProblem",
+			description: "The problem that an admin acts on first; absent when nothing is wrong",
+		},
 	},
-	required: [
-		"appInstallation",
-		"connectable",
-		"connected",
-		"credentialsStored",
-		"displayName",
-		"kind",
-	],
+	required: ["credentialsStored", "displayName", "kind", "managedAtProvider", "nextAction"],
 } as const;
 
 export const IntegrationFamilySchema = {
@@ -7278,10 +7429,14 @@ export const IntegrationKindSchema = {
 	examples: ["GITHUB", "GITLAB", "SLACK", "OUTLINE", "FIGMA"],
 } as const;
 
-export const IntegrationStateSchema = {
+export const IntegrationNextActionSchema = {
 	type: "string",
-	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: ["PENDING", "ACTIVE", "UNINSTALLED"],
+	enum: ["CONNECT", "RECONNECT", "SYNC", "NONE"],
+} as const;
+
+export const IntegrationNoActionReasonSchema = {
+	type: "string",
+	enum: ["ERASING", "NOT_ENABLED", "CHOSEN_WITH_WORKSPACE", "PROBLEM"],
 } as const;
 
 export const IntroducedBasisSchema = {
@@ -9245,14 +9400,14 @@ export const OffsetPageDTOProfileReviewSchema = {
 	required: ["content", "page", "size", "totalElements", "totalPages"],
 } as const;
 
-export const OffsetPageDTOProviderResourceRepairSchema = {
+export const OffsetPageDTOProviderResourceCleanupSchema = {
 	type: "object",
 	description: "One numbered page of a list",
 	properties: {
 		content: {
 			type: "array",
 			items: {
-				$ref: "#/components/schemas/ProviderResourceRepair",
+				$ref: "#/components/schemas/ProviderResourceCleanup",
 			},
 		},
 		page: {
@@ -9757,6 +9912,38 @@ export const OutcomeVectorSchema = {
 	required: ["couldNotDetermine", "doesNotApply", "met", "notMet"],
 } as const;
 
+export const OutlineApiKeyStatusSchema = {
+	type: "object",
+	description: "Live state of the API key behind the workspace's Outline connection",
+	properties: {
+		accepted: {
+			type: "boolean",
+			description:
+				"Whether Outline still accepts the stored key. False means revoked, expired or rejected.",
+		},
+		expiresAt: {
+			type: "string",
+			format: "date-time",
+			description: "When the key lapses. Absent for a key created without an expiry.",
+		},
+		last4: {
+			type: "string",
+			description: "Last four characters of the key, as Outline reports them",
+		},
+		lastActiveAt: {
+			type: "string",
+			format: "date-time",
+			description: "When Outline last saw the key used",
+		},
+		name: {
+			type: "string",
+			description:
+				"The key's name in Outline. Absent when the key cannot list itself (a scoped key, or one owned by a user who cannot see it) — sync is unaffected.",
+		},
+	},
+	required: ["accepted"],
+} as const;
+
 export const OutlineCollectionSchema = {
 	type: "object",
 	description: "A mirrored Outline collection with its sync state and live document count",
@@ -9851,7 +10038,7 @@ export const OutlineCollectionSchema = {
 
 export const OutlineCollectionCandidateSchema = {
 	type: "object",
-	description: "An Outline collection the token can see, offered in the add-collection picker",
+	description: "An Outline collection the API key can see, offered in the add-collection picker",
 	properties: {
 		alreadyMirrored: {
 			type: "boolean",
@@ -9893,38 +10080,6 @@ export const OutlineCollectionMirrorStateSchema = {
 export const OutlineCollectionSyncStatusSchema = {
 	type: "string",
 	enum: ["PENDING", "COMPLETE"],
-} as const;
-
-export const OutlineTokenStatusSchema = {
-	type: "object",
-	description: "Live state of the API token behind the workspace's Outline connection",
-	properties: {
-		accepted: {
-			type: "boolean",
-			description:
-				"Whether Outline still accepts the stored token. False means revoked, expired or rejected.",
-		},
-		expiresAt: {
-			type: "string",
-			format: "date-time",
-			description: "When the token lapses. Absent for a key created without an expiry.",
-		},
-		last4: {
-			type: "string",
-			description: "Last four characters of the token, as Outline reports them",
-		},
-		lastActiveAt: {
-			type: "string",
-			format: "date-time",
-			description: "When Outline last saw the token used",
-		},
-		name: {
-			type: "string",
-			description:
-				"The token's name in Outline. Absent when the token cannot list its own key (a scoped key, or one owned by a user who cannot see it) — sync is unaffected.",
-		},
-	},
-	required: ["accepted"],
 } as const;
 
 export const OverviewWindowSchema = {
@@ -10423,6 +10578,10 @@ export const PostedCardSchema = {
 		copyState: {
 			type: "string",
 			enum: ["POSTED"],
+		},
+		edit: {
+			$ref: "#/components/schemas/CopyEditState",
+			description: "Present only while an edit of the copy is not on each of its comments.",
 		},
 		item: {
 			$ref: "#/components/schemas/ItemRef",
@@ -12583,6 +12742,37 @@ export const ProblemDetailSchema = {
 		},
 		callbackError: {
 			type: "string",
+			description:
+				"Extensible enum: a client accepts a value that the examples do not name. Why a connection did not finish.",
+			examples: [
+				"unknown_kind",
+				"access_denied",
+				"provider_error",
+				"missing_state",
+				"browser_unconfirmed",
+				"invalid_state",
+				"kind_mismatch",
+				"maintenance",
+				"workspace_not_found",
+				"superseded",
+				"public_address_not_confirmed",
+				"provider_resource_pending",
+				"not_allowed",
+				"busy",
+				"connected_elsewhere",
+				"removed_data_kept",
+				"transition_conflict",
+				"strategy_error",
+				"finalize_failed",
+				"app_refused",
+				"token_rotation_on",
+				"owner_approval_needed",
+				"authorization_missing",
+				"no_access",
+				"not_owner",
+				"not_confirmed",
+				"installation_unusable",
+			],
 		},
 		connectionId: {
 			type: "integer",
@@ -12764,6 +12954,7 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#pairing-unavailable",
 		"https://docs.hephaestus.build/contributor/api-error-handling#passkey-required",
 		"https://docs.hephaestus.build/contributor/api-error-handling#personal-model-unusable",
+		"https://docs.hephaestus.build/contributor/api-error-handling#public-address-not-confirmed",
 		"https://docs.hephaestus.build/contributor/api-error-handling#request-key-reused",
 		"https://docs.hephaestus.build/contributor/api-error-handling#research-too-few-participants",
 		"https://docs.hephaestus.build/contributor/api-error-handling#research-window-overlap",
@@ -13193,6 +13384,11 @@ export const ProfileReviewRefSchema = {
 	required: ["at", "item", "progress", "reviewId", "status"],
 } as const;
 
+export const ProviderChangesStateSchema = {
+	type: "string",
+	enum: ["ALLOWED", "ADDRESS_CHANGED", "ADDRESS_UNKNOWN", "HELD"],
+} as const;
+
 export const ProviderIdentityRefSchema = {
 	type: "object",
 	properties: {
@@ -13224,14 +13420,13 @@ export const ProviderResourceAdapterResourceTypeSchema = {
 		"BOT_USER",
 		"SUBSCRIPTION",
 		"REGISTRATION",
-		"OAUTH_EXCHANGE",
 	],
 } as const;
 
-export const ProviderResourceRepairSchema = {
+export const ProviderResourceCleanupSchema = {
 	type: "object",
 	description:
-		"A repair's provider identity is pseudonymous security data, never an authorization credential.",
+		"A removal's provider identity is pseudonymous security data, never an authorization credential.",
 	properties: {
 		createdAt: {
 			type: "string",
@@ -13259,6 +13454,10 @@ export const ProviderResourceRepairSchema = {
 		parentId: {
 			type: "string",
 		},
+		release: {
+			$ref: "#/components/schemas/ProviderResourceCleanupRelease",
+			description: "Whether the person who asks can release the removal here",
+		},
 		replacementInUse: {
 			type: "boolean",
 		},
@@ -13269,7 +13468,7 @@ export const ProviderResourceRepairSchema = {
 			$ref: "#/components/schemas/ProviderResourceAdapterResourceType",
 		},
 		state: {
-			$ref: "#/components/schemas/ProviderResourceRepairState",
+			$ref: "#/components/schemas/ProviderResourceOperationState",
 		},
 	},
 	required: [
@@ -13280,13 +13479,19 @@ export const ProviderResourceRepairSchema = {
 		"origin",
 		"owners",
 		"parentId",
+		"release",
 		"replacementInUse",
 		"resourceType",
 		"state",
 	],
 } as const;
 
-export const ProviderResourceRepairStateSchema = {
+export const ProviderResourceCleanupReleaseSchema = {
+	type: "string",
+	enum: ["AVAILABLE", "REGISTERING", "INSTANCE_ADMIN_ONLY", "AT_CONNECTION"],
+} as const;
+
+export const ProviderResourceOperationStateSchema = {
 	type: "string",
 	enum: [
 		"REGISTERING",
@@ -13697,6 +13902,34 @@ export const PublicActivityWorkspaceSettingsSchema = {
 	required: ["allowSearchEngines", "contributorsWithoutAccount", "enabled"],
 } as const;
 
+export const PublicAddressSchema = {
+	type: "object",
+	description:
+		"Both addresses with the revision that a confirmation must name in <code>If-Match</code>.",
+	properties: {
+		configuredAddress: {
+			type: "string",
+			description: "The public address that this server is configured with",
+		},
+		confirmedAt: {
+			type: "string",
+			format: "date-time",
+			description: "When an instance admin confirmed storedAddress; absent when a server stored it",
+		},
+		etag: {
+			type: "string",
+		},
+		state: {
+			$ref: "#/components/schemas/ProviderChangesState",
+		},
+		storedAddress: {
+			type: "string",
+			description: "The public address that the database belongs to; absent when none is stored",
+		},
+	},
+	required: ["configuredAddress", "etag", "state"],
+} as const;
+
 export const PublicUsageSchema = {
 	type: "object",
 	description: "Every released half-year of the public usage page, newest first (ADR 0153).",
@@ -14009,21 +14242,21 @@ export const ReconnectGitLabRequestSchema = {
 		"Reconnect the GitLab group that this workspace was created with. Create a workspace to connect another group.",
 	example: {
 		kind: "GITLAB",
-		personalAccessToken: "example-token",
+		accessToken: "example-token",
 	},
 	properties: {
-		kind: {
-			type: "string",
-			enum: ["GITLAB"],
-		},
-		personalAccessToken: {
+		accessToken: {
 			type: "string",
 			description: "A GitLab access token that can read the group",
 			maxLength: 512,
 			minLength: 1,
 		},
+		kind: {
+			type: "string",
+			enum: ["GITLAB"],
+		},
 	},
-	required: ["kind", "personalAccessToken"],
+	required: ["accessToken", "kind"],
 } as const;
 
 export const RecordResearchRemovalsSchema = {
@@ -14232,7 +14465,7 @@ export const ReleaseCheckStatusSchema = {
 	],
 } as const;
 
-export const ReleaseProviderResourceRepairRequestSchema = {
+export const ReleaseProviderResourceCleanupRequestSchema = {
 	type: "object",
 	properties: {
 		confirmedGone: {
@@ -20069,7 +20302,7 @@ export const SlackMonitoredChannelSchema = {
 		},
 		slackTeamId: {
 			type: "string",
-			description: "Slack team (workspace) id the channel belongs to",
+			description: "ID of the Slack workspace that the channel belongs to",
 		},
 	},
 	required: [
@@ -20133,52 +20366,11 @@ export const SlackUserPreferencesSchema = {
 		workspaces: {
 			type: "array",
 			items: {
-				$ref: "#/components/schemas/SlackUserWorkspacePreferences",
+				$ref: "#/components/schemas/WorkspaceSlackPreferences",
 			},
 		},
 	},
 	required: ["workspaces"],
-} as const;
-
-export const SlackUserWorkspacePreferencesSchema = {
-	type: "object",
-	description: "One workspace's Slack preferences of the signed-in person.",
-	properties: {
-		activeMonitoredChannelCount: {
-			type: "integer",
-			format: "int64",
-		},
-		channelMessagesAllowed: {
-			type: "boolean",
-		},
-		personalContext: {
-			$ref: "#/components/schemas/SlackPersonalContext",
-		},
-		slackAccountConnected: {
-			type: "boolean",
-			description:
-				"whether the person's Slack account is connected to their account now; after a\n     disconnect they can still turn off the use of their channel messages, and must connect Slack again to allow them",
-		},
-		slackTeamId: {
-			type: "string",
-		},
-		slackTeamName: {
-			type: "string",
-		},
-		workspaceName: {
-			type: "string",
-		},
-		workspaceSlug: {
-			type: "string",
-		},
-	},
-	required: [
-		"personalContext",
-		"slackAccountConnected",
-		"slackTeamId",
-		"workspaceName",
-		"workspaceSlug",
-	],
 } as const;
 
 export const StagedCardSchema = {
@@ -20686,6 +20878,11 @@ export const SupportShareTurnSchema = {
 	required: ["attempt", "queuedAt", "runId", "status", "surface", "turnId", "workspaceSlug"],
 } as const;
 
+export const SyncFreshnessSchema = {
+	type: "string",
+	enum: ["NEVER", "UNKNOWN", "FRESH", "STALE", "VERY_STALE"],
+} as const;
+
 export const SyncJobSchema = {
 	type: "object",
 	description: "One sync_job row — a single INITIAL/RECONCILIATION/BACKFILL pass for a connection",
@@ -20811,6 +21008,11 @@ export const SyncResourceCountSchema = {
 			format: "int64",
 			description: "Mirrored row count for this class",
 		},
+		freshness: {
+			$ref: "#/components/schemas/SyncFreshness",
+			description:
+				"How old lastSyncedAt is, measured against the schedule; absent without lastSyncedAt",
+		},
 		key: {
 			type: "string",
 			description: "Stable machine token for this class",
@@ -20867,6 +21069,10 @@ export const SyncResourceStateSchema = {
 			type: "string",
 			description: "Vendor-side identifier",
 		},
+		freshness: {
+			$ref: "#/components/schemas/SyncFreshness",
+			description: "How old lastSyncedAt is, measured against the schedule of the connection",
+		},
 		id: {
 			type: "integer",
 			format: "int64",
@@ -20904,7 +21110,7 @@ export const SyncResourceStateSchema = {
 			description: "Vendor-reported upstream count, if cheaply available",
 		},
 	},
-	required: ["counts", "externalId", "id", "name", "state", "type"],
+	required: ["counts", "externalId", "freshness", "id", "name", "state", "type"],
 } as const;
 
 export const SyncResourceStateTypeSchema = {
@@ -22766,6 +22972,10 @@ export const UpdatePracticeReviewSettingsRequestSchema = {
 export const UpdateProductFeedbackDestinationsSchema = {
 	type: "object",
 	properties: {
+		acceptAnotherRepository: {
+			type: "boolean",
+			description: "true to replace the saved private repository by the one that has its name now",
+		},
 		dailyDraftLimit: {
 			type: "integer",
 			format: "int32",
@@ -22796,7 +23006,7 @@ export const UpdateProductFeedbackDestinationsSchema = {
 			pattern: "[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+",
 		},
 	},
-	required: ["dailyDraftLimit", "newNoticeVersion", "paused"],
+	required: ["acceptAnotherRepository", "dailyDraftLimit", "newNoticeVersion", "paused"],
 } as const;
 
 export const UpdateProductFeedbackSharingSchema = {
@@ -22868,6 +23078,9 @@ export const UpdateSlackChannelConsentRequestSchema = {
 export const UpdateSlackUserPreferencesRequestSchema = {
 	type: "object",
 	properties: {
+		bindingRevision: {
+			type: "string",
+		},
 		channelMessagesAllowed: {
 			type: "boolean",
 		},
@@ -24665,21 +24878,21 @@ export const WorkspacePropertiesCreationPolicySchema = {
 
 export const WorkspaceProvidersSchema = {
 	type: "object",
-	description: "Available workspace creation providers and their configuration",
+	description: "The providers that a new workspace can start with, and who may create one",
 	properties: {
+		available: {
+			type: "array",
+			description: "The providers that are available now",
+			items: {
+				$ref: "#/components/schemas/AvailableWorkspaceProvider",
+			},
+		},
 		creationPolicy: {
 			$ref: "#/components/schemas/WorkspacePropertiesCreationPolicy",
 			description: "Who may create workspaces — ADMIN_ONLY restricts creation to instance admins",
 		},
-		github: {
-			$ref: "#/components/schemas/GitHubProvider",
-			description: "GitHub workspace provider config, null if not available",
-		},
-		gitlab: {
-			$ref: "#/components/schemas/GitLabProvider",
-			description: "GitLab workspace provider config, null if not available",
-		},
 	},
+	required: ["available"],
 } as const;
 
 export const WorkspaceRangeSchema = {
@@ -24738,6 +24951,58 @@ export const WorkspaceReviewScopeSchema = {
 		},
 	},
 	required: ["accountIds", "people", "repositories", "selectedRepositories"],
+} as const;
+
+export const WorkspaceSlackPreferencesSchema = {
+	type: "object",
+	description: "One workspace's Slack preferences of the signed-in person.",
+	properties: {
+		activeMonitoredChannelCount: {
+			type: "integer",
+			format: "int64",
+		},
+		bindingRevision: {
+			type: "string",
+			description:
+				"Send this value when you allow channel messages or grant personal context. Reload if it changes.",
+		},
+		channelMessagesAllowed: {
+			type: "boolean",
+		},
+		personalContext: {
+			$ref: "#/components/schemas/SlackPersonalContext",
+		},
+		removed: {
+			type: "boolean",
+			description:
+				"whether the Slack connection ended and its data is not erased yet; the person can still turn off the\n     use of their channel messages, which erases them now, but cannot allow it",
+		},
+		slackAccountConnected: {
+			type: "boolean",
+			description:
+				"whether the person's Slack account is connected to their account now; after a\n     disconnect they can still turn off the use of their channel messages, and must connect Slack again to allow them",
+		},
+		slackTeamId: {
+			type: "string",
+		},
+		slackTeamName: {
+			type: "string",
+		},
+		workspaceName: {
+			type: "string",
+		},
+		workspaceSlug: {
+			type: "string",
+		},
+	},
+	required: [
+		"personalContext",
+		"removed",
+		"slackAccountConnected",
+		"slackTeamId",
+		"workspaceName",
+		"workspaceSlug",
+	],
 } as const;
 
 export const WorkspaceSplitSchema = {
