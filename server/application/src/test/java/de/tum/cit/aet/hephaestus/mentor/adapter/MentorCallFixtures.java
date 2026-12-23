@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.adapter;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -46,18 +47,17 @@ public final class MentorCallFixtures {
         return new MentorAttemptCalls(
                 sources,
                 fence,
-                new MentorReviewRoutes(routes, models, teamAi, reviewed(models)),
+                new MentorReviewRoutes(routes, models, (route, frozen) -> true, teamAi, reviewed()),
                 routes,
                 teamAi,
                 reviews,
                 usage);
     }
 
-    /** Every sealed review whose job froze the model that its workspace still assigns. */
-    private static SealedAdmissions reviewed(RunModelAdmission models) {
+    /** Every sealed review with a job that froze a model. Lenient, because most proxy tests never ask for it. */
+    private static SealedAdmissions reviewed() {
         var reviewed = mock(SealedAdmissions.class);
-        when(reviewed.frozenModel(any(), anyLong())).thenReturn(Optional.of(NullNode.instance));
-        when(models.stillResolvesTo(any(), any())).thenReturn(true);
+        lenient().when(reviewed.frozenModel(any(), anyLong())).thenReturn(Optional.of(NullNode.instance));
         return reviewed;
     }
 

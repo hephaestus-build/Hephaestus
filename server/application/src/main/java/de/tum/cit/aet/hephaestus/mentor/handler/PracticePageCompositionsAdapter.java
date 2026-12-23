@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopy;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.mentor.composer.JsonText;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextRefusedException;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
@@ -61,7 +60,6 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
-import tools.jackson.databind.node.StringNode;
 
 /**
  * The mentor's session for a person's practice page (ADR 0160, amendment of 2026-12-14, item 6). It reads the person's
@@ -92,9 +90,6 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
 
             Base each decision only on that practice's results and problems, by their ids. Write in plain, kind, direct \
             language, in the second person.""".formatted(PracticePageCards.MIN_DISTINCT_ITEMS);
-
-    private static final StringNode TOO_LARGE =
-            StringNode.valueOf("Too large to show here; not available in this turn.");
 
     private static final String DESCRIPTION =
             "Decide the practice page: one decision for each practice in the results, a card or a withholding.";
@@ -155,8 +150,12 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
         var input = mapper.createObjectNode();
         var results = input.putArray("results");
         own.practices().forEach((slug, owned) -> owned.forEach(row -> results.add(result(row, slug, own.answered()))));
-        input.set("practicePageSupport", shown(mapper.valueToTree(FeedbackCompositionService.page(read)), 2));
-        input.set("privateHistory", history(mapper.valueToTree(FeedbackCompositionService.privateHistory(read))));
+        input.set(
+                "practicePageSupport",
+                PracticePageBlocks.shown(mapper.valueToTree(FeedbackCompositionService.page(read)), 2));
+        input.set(
+                "privateHistory",
+                PracticePageBlocks.history(mapper.valueToTree(FeedbackCompositionService.privateHistory(read))));
         return Optional.of(new PracticePageCompositions.Session.Open(new Prompt(
                 SYSTEM,
                 input.toString(),
@@ -164,43 +163,6 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
                 DESCRIPTION,
                 parameters(own.practices().keySet()),
                 opened.cutoff())));
-    }
-
-    /**
-     * The person's earlier feedback on the page, within the size that a composition of both destinations gives it:
-     * without its words when they are too many, and left out when its facts alone are too many. A note for a conversation
-     * counts in that size, so no card is given that the composition would leave out, and is then left out itself.
-     */
-    private static JsonNode history(JsonNode history) {
-        if (!(history instanceof ObjectNode said)) return history;
-        if (!deliveredFits(said)) {
-            said.path("delivered").forEach(entry -> ((ObjectNode) entry).remove("body"));
-            if (!deliveredFits(said)) return TOO_LARGE;
-        }
-        for (String pieces : List.of("delivered", "queued")) {
-            var onPage = said.path(pieces)
-                    .valueStream()
-                    .filter(entry -> FeedbackDestination.PRACTICE_PAGE
-                            .name()
-                            .equals(entry.path("destination").asString("")))
-                    .toList();
-            said.putArray(pieces).addAll(onPage);
-        }
-        return said;
-    }
-
-    /** Measures the same block as the composition's own prompt: the delivered feedback, without what still waits. */
-    private static boolean deliveredFits(ObjectNode said) {
-        var block = said.objectNode();
-        block.set("readAt", said.path("readAt"));
-        block.set("coverage", said.path("coverage"));
-        block.put("recordRole", "RECORDED_DELIVERY");
-        block.set("feedback", said.path("delivered"));
-        return JsonText.stringify(block, 1).length() <= JsonText.BLOCK_LIMIT;
-    }
-
-    private static JsonNode shown(JsonNode block, int indent) {
-        return JsonText.stringify(block, indent).length() <= JsonText.BLOCK_LIMIT ? block : TOO_LARGE;
     }
 
     /** A review only about the person, or one whose model is now within the person's own AI choice. */

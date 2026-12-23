@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.aimodels.config;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmModelUnavailableException;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.AdmittedRunModel;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.FrozenRunModel;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.FrozenRunModelCheck;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelPin;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
@@ -29,7 +30,7 @@ import tools.jackson.databind.node.ObjectNode;
 /** {@link LlmAdmissionService} and {@link ConfigSnapshot} for a run that holds a route and the JSON it froze. */
 @Service
 @RequiredArgsConstructor
-class RunModelAdmissionAdapter implements RunModelAdmission, RunModelStarts {
+class RunModelAdmissionAdapter implements RunModelAdmission, RunModelStarts, FrozenRunModelCheck {
     /** Where a review's claim keeps its call pool's session limit, beside the frozen model. */
     static final String SESSION_LIMIT = "reviewSessionLimit";
 

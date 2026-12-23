@@ -8,6 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.model.FrozenRunModelCheck;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelPin;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
@@ -49,10 +50,12 @@ class MentorReviewRoutesTest {
 
     private final RunModelRoutes modelRoutes = mock(RunModelRoutes.class);
     private final RunModelAdmission models = mock(RunModelAdmission.class);
+    private final FrozenRunModelCheck frozenModels = mock(FrozenRunModelCheck.class);
     private final TeamAiReviewCheck teamAi = mock(TeamAiReviewCheck.class);
     private final SealedAdmissions reviews = mock(SealedAdmissions.class);
     private final JsonNode reviewed = JsonNodeFactory.instance.objectNode().put("model", "reviewed");
-    private final MentorReviewRoutes routes = new MentorReviewRoutes(modelRoutes, models, teamAi, reviews);
+    private final MentorReviewRoutes routes =
+            new MentorReviewRoutes(modelRoutes, models, frozenModels, teamAi, reviews);
     private final ModelRoute personal = route(UsageFundingSource.WORKSPACE, 11L, 12L);
     private final ModelRoute workspace = route(UsageFundingSource.WORKSPACE, 21L, 22L);
 
@@ -100,8 +103,8 @@ class MentorReviewRoutesTest {
      */
     @Test
     void shouldRefuseTheModelThatReplacedTheOneOfTheReview() {
-        when(models.stillResolvesTo(personal, reviewed)).thenReturn(false);
-        when(models.stillResolvesTo(workspace, reviewed)).thenReturn(false);
+        when(frozenModels.stillResolvesTo(personal, reviewed)).thenReturn(false);
+        when(frozenModels.stillResolvesTo(workspace, reviewed)).thenReturn(false);
 
         assertThat(routes.admitReview(PERSON, REVIEW)).isEqualTo(new RouteAdmission.Refused("NO_ROUTE"));
         assertThat(routes.admitReview(PLACE, REVIEW)).isEqualTo(new RouteAdmission.Refused("NO_ROUTE"));
@@ -179,12 +182,12 @@ class MentorReviewRoutesTest {
         assertThat(routes.admitReview(PERSON, REVIEW)).isEqualTo(new RouteAdmission.Refused("NO_ROUTE"));
 
         routesPersonTo(personal);
-        when(models.stillResolvesTo(personal, reviewed)).thenReturn(false);
+        when(frozenModels.stillResolvesTo(personal, reviewed)).thenReturn(false);
         assertThat(routes.admitReview(PERSON, REVIEW)).isEqualTo(new RouteAdmission.Refused("NO_ROUTE"));
 
         var unnamed = new ModelRoute(
                 WORKSPACE, 5L, UsageFundingSource.WORKSPACE, DataHandlingTier.IN_HOUSE, ModelTarget.NONE);
-        when(models.stillResolvesTo(unnamed, reviewed)).thenReturn(true);
+        when(frozenModels.stillResolvesTo(unnamed, reviewed)).thenReturn(true);
         routesPersonTo(unnamed);
         assertThat(routes.admitReview(PERSON, REVIEW)).isEqualTo(new RouteAdmission.Refused("NO_ROUTE"));
     }
@@ -254,12 +257,12 @@ class MentorReviewRoutesTest {
                 .isFalse();
 
         routesPersonTo(personal);
-        when(models.stillResolvesTo(personal, reviewed)).thenReturn(false);
+        when(frozenModels.stillResolvesTo(personal, reviewed)).thenReturn(false);
         assertThat(routes.routes(PERSON, REVIEW, frozen))
                 .as("a disabled model or connection")
                 .isFalse();
 
-        when(models.stillResolvesTo(personal, reviewed)).thenReturn(true);
+        when(frozenModels.stillResolvesTo(personal, reviewed)).thenReturn(true);
         when(teamAi.permits(WORKSPACE, REVIEW.reviewId())).thenReturn(false);
         assertThat(routes.routes(PERSON, REVIEW, frozen))
                 .as("the team AI rule turned off")
@@ -279,7 +282,7 @@ class MentorReviewRoutesTest {
                 DataHandlingTier.IN_HOUSE,
                 new ModelTarget(scope, connection, model, scope == UsageFundingSource.WORKSPACE ? WORKSPACE : null));
         when(models.pinIfAvailable(route)).thenReturn(Optional.of(pin(model)));
-        when(models.stillResolvesTo(route, reviewed)).thenReturn(true);
+        when(frozenModels.stillResolvesTo(route, reviewed)).thenReturn(true);
         return route;
     }
 

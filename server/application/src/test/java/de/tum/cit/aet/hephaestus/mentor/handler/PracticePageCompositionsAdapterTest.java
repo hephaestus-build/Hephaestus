@@ -236,6 +236,9 @@ class PracticePageCompositionsAdapterTest {
         assertThat(adapter.prompt(review, ACCOUNT)).get().isInstanceOf(PracticePageCompositions.Session.Open.class);
 
         // The built prompt leaves only while the choice still allows the model: the person can narrow it in between.
+        when(admissions.admittedAttempt(
+                        review.jobId(), review.workspaceId(), review.reviewId(), review.admissionDigest()))
+                .thenReturn(Optional.of(0));
         when(receipts.vouchesForLiveAttempt(any(), anyLong(), anyInt())).thenReturn(true);
         assertThat(adapter.maySend(review, ACCOUNT)).isTrue();
         when(routes.allows(review.workspaceId(), ACCOUNT, model)).thenReturn(false);

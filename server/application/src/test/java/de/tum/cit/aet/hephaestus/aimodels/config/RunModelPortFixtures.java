@@ -92,11 +92,6 @@ public final class RunModelPortFixtures {
             }
 
             @Override
-            public boolean stillResolvesTo(ModelRoute route, JsonNode frozen) {
-                return admission.stillResolvesTo(route, frozen);
-            }
-
-            @Override
             public Optional<ModelPin> pinIfAvailable(ModelRoute route) {
                 return admission.pinIfAvailable(route);
             }

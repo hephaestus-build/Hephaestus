@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.model.FrozenRunModelCheck;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
@@ -34,6 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 class MentorReviewRoutes implements ReviewRouteAdmission {
     private final RunModelRoutes routes;
     private final RunModelAdmission models;
+    private final FrozenRunModelCheck frozenModels;
     private final TeamAiReviewCheck teamAi;
     private final SealedAdmissions reviews;
 
@@ -92,7 +94,7 @@ class MentorReviewRoutes implements ReviewRouteAdmission {
         if (scope instanceof ReviewScope.Team team) return teamRoute(team, workspace);
         return route(scope, workspace)
                 .filter(found -> reviews.frozenModel(review.jobId(), workspace)
-                        .filter(frozen -> models.stillResolvesTo(found, frozen))
+                        .filter(frozen -> frozenModels.stillResolvesTo(found, frozen))
                         .isPresent());
     }
 
