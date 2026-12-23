@@ -13,4 +13,10 @@ public record McpTokenResponseDTO(
         long expiresIn,
 
         @NonNull @JsonProperty("refresh_token") String refreshToken,
-        @NonNull String scope) {}
+        @NonNull String scope) {
+    @Override
+    public String toString() {
+        return "McpTokenResponseDTO[accessToken=***, tokenType=" + tokenType + ", expiresIn=" + expiresIn
+                + ", refreshToken=***, scope=" + scope + "]";
+    }
+}

@@ -174,5 +174,19 @@ public record AuthProperties(
         private static boolean isBlank(String value) {
             return value == null || value.isBlank();
         }
+
+        @Override
+        public String toString() {
+            return "LoginProviderSeed[type=" + type + ", baseUrl=" + baseUrl + ", clientId=" + clientId
+                    + ", clientSecret=***, displayName=" + displayName + ", allowAccountCreation="
+                    + allowAccountCreation + "]";
+        }
+    }
+
+    @Override
+    public String toString() {
+        return "AuthProperties[issuer=" + issuer + ", audience=" + audience + ", stateCookieKey=***, loginProviders="
+                + loginProviders + ", bootstrapToken=***, devLoginEnabled=" + devLoginEnabled + ", cookieSecure="
+                + cookieSecure + "]";
     }
 }

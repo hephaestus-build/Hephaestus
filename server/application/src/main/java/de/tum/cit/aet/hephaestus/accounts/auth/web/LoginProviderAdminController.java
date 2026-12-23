@@ -179,7 +179,14 @@ public class LoginProviderAdminController {
             String scopes,
 
             @Nullable @Schema(description = "Optional name of an OpenID Connect ID token claim", example = "uid")
-            String identifierClaim) {}
+            String identifierClaim) {
+        @Override
+        public String toString() {
+            return "CreateLoginProviderRequestDTO[registrationId=" + registrationId + ", type=" + type
+                    + ", displayName=" + displayName + ", baseUrl=" + baseUrl + ", clientId=" + clientId
+                    + ", clientSecret=***, scopes=" + scopes + ", identifierClaim=" + identifierClaim + "]";
+        }
+    }
 
     public record UpdateLoginProviderRequestDTO(
             @Nullable String displayName,
@@ -197,5 +204,12 @@ public class LoginProviderAdminController {
 
             @Nullable
             @Schema(description = "OpenID Connect claim name. Omit to keep it. Send an empty string to clear it.")
-            String identifierClaim) {}
+            String identifierClaim) {
+        @Override
+        public String toString() {
+            return "UpdateLoginProviderRequestDTO[displayName=" + displayName + ", baseUrl=" + baseUrl + ", clientId="
+                    + clientId + ", clientSecret=***, scopes=" + scopes + ", enabled=" + enabled + ", identifierClaim="
+                    + identifierClaim + "]";
+        }
+    }
 }

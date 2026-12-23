@@ -154,7 +154,13 @@ public class LlmModelResolver {
             LlmAuthMode authMode,
             String upstreamModelId,
             @Nullable String apiKey,
-            long callPoolId) {}
+            long callPoolId) {
+        @Override
+        public String toString() {
+            return "ProxyCredential[baseUrl=" + baseUrl + ", apiProtocol=" + apiProtocol + ", authMode=" + authMode
+                    + ", upstreamModelId=" + upstreamModelId + ", apiKey=***, callPoolId=" + callPoolId + "]";
+        }
+    }
 
     @Transactional(readOnly = true)
     public ConnectionRef connectionRef(ModelBindingSource config) {
