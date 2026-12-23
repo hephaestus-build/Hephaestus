@@ -28,6 +28,8 @@ import java.util.stream.Stream;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -69,6 +71,37 @@ class StoreCredentialTest extends BaseUnitTest {
                 .extracting("eventType", "fromState", "toState", "actorAccountId")
                 .containsExactly("CREDENTIAL_REPLACED", "ACTIVE", "ACTIVE", 42L);
         verify(events).publishEvent(new ConnectionCredentialsReplacedEvent(11L, 7L, IntegrationKind.GITLAB));
+    }
+
+    @ParameterizedTest
+    @EnumSource(names = {"CREDENTIAL_REFUSED", "CREDENTIAL_UNREADABLE"})
+    void shouldSayThatTheAccessIsRestoredWhenTheOldCredentialStoppedTheSync(ConnectionProblemType problem) {
+        var connection = connection(ConnectionState.ACTIVE);
+        connection.setCredentials(new BearerToken("glpat-old", null), converter);
+        if (problem == ConnectionProblemType.CREDENTIAL_UNREADABLE)
+            ReflectionTestUtils.setField(connection, "credentialsReencryptionFailedAt", Instant.EPOCH);
+        else ConnectionFixtures.report(connection, problem, Instant.EPOCH);
+
+        credentials.store(connection, TOKEN, BY_AN_ADMIN);
+
+        verify(events).publishEvent(new ConnectionAccessRestoredEvent(11L, 7L, IntegrationKind.GITLAB));
+    }
+
+    /** A renewal of a working token, a first token and the token of a connect start no sync of their own. */
+    @Test
+    void shouldNotSayThatTheAccessIsRestoredWhenNoSyncWasStopped() {
+        var working = connection(ConnectionState.ACTIVE);
+        working.setCredentials(new BearerToken("glpat-old", null), converter);
+        ConnectionFixtures.report(working, ConnectionProblemType.CREDENTIAL_EXPIRING, Instant.EPOCH);
+        var ended = connection(ConnectionState.ACTIVE);
+        ConnectionFixtures.report(ended, ConnectionProblemType.CREDENTIAL_REFUSED, Instant.EPOCH);
+        ConnectionFixtures.reachState(ended, ConnectionState.DISCONNECTED);
+
+        credentials.store(working, TOKEN, BY_AN_ADMIN);
+        credentials.store(connection(ConnectionState.ACTIVE), TOKEN, BY_AN_ADMIN);
+        credentials.store(ended, TOKEN, BY_AN_ADMIN);
+
+        verify(events, never()).publishEvent(any(ConnectionAccessRestoredEvent.class));
     }
 
     @Test

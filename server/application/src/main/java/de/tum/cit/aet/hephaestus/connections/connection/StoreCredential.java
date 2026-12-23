@@ -25,7 +25,8 @@ public class StoreCredential {
     /**
      * Stores {@code credential} in the transaction that decided about it. The history names who replaced a credential
      * that an active connection used. The first credential of a connection is part of its connect, which has its own
-     * entry.
+     * entry. A credential that ends what kept the syncs of an active connection from the provider also says so. The first
+     * credential and a new one for a working connection do not.
      *
      * @param credential null if the provider gives this connection none, as for an installation of the GitHub App
      * @throws TokenInUseException if Hephaestus renews this token and another active connection holds it
@@ -34,6 +35,8 @@ public class StoreCredential {
     @Transactional(propagation = Propagation.MANDATORY)
     public Connection store(Connection connection, @Nullable CredentialBundle credential, Cause cause) {
         boolean replaces = connection.getState() == ConnectionState.ACTIVE && connection.hasCredentials();
+        ConnectionProblem problem = connection.problem();
+        boolean restoresAccess = problem != null && problem.type().stopsSync();
         requireOneHolder(connection, credential);
         connection.setCredentials(credential, converter);
         connection.setConfig(connection.getConfig().withNewToken());
@@ -46,7 +49,11 @@ public class StoreCredential {
             }
             events.publishEvent(
                     new ConnectionCredentialsReplacedEvent(stored.getId(), stored.getWorkspaceId(), stored.getKind()));
-            // The event ends a report of a shared token, and only then does the index see this row.
+            if (restoresAccess) {
+                events.publishEvent(
+                        new ConnectionAccessRestoredEvent(stored.getId(), stored.getWorkspaceId(), stored.getKind()));
+            }
+            // The first event ends a report of a shared token, and only then does the index see this row.
             connections.flush();
             return stored;
         } catch (DataIntegrityViolationException violation) {
