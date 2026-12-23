@@ -198,7 +198,7 @@ function FailedEventRow({
 					{waitsForProvider && (
 						<div className="mt-1 max-w-48 text-xs whitespace-normal text-muted-foreground">
 							{providerName} limits requests. Hephaestus tries again{" "}
-							<RelativeTime value={event.earliestRetryAt} />.
+							<RelativeTime value={event.earliestRetryAt} upcoming />.
 						</div>
 					)}
 				</div>
