@@ -102,11 +102,20 @@ public class CompositionAdmissions {
         this.composition = composition;
     }
 
-    /** Internal composition inputs and closing decisions, outside the seal's response contract. */
+    /**
+     * Internal composition inputs and closing decisions, outside the seal's response contract.
+     *
+     * @param privateFailure why the private read failed, or null when it did not; the response then has no private part
+     */
     public record CompositionAdmission(
             AdmissionResponseDTO response,
             Set<UUID> answeredProblems,
-            Map<FeedbackDestination, List<UUID>> nothingNew) {}
+            Map<FeedbackDestination, List<UUID>> nothingNew,
+            @Nullable RuntimeException privateFailure) {}
+
+    /** The private read of an answer, or why it failed. */
+    private record PrivateRead(
+            FeedbackCompositionService.Read read, @Nullable RuntimeException failure) {}
 
     public CompositionAdmission compositionAdmission(ReviewJob job) {
         var run = runs.facts(job.run()).orElseThrow(StaleAttemptException::new);
@@ -166,17 +175,20 @@ public class CompositionAdmissions {
                         entry.path("reason").asString()));
             }
         FeedbackCompositionService.Read privateRead = null;
+        RuntimeException privateFailure = null;
         var progress = PrivateFeedbackProgress.NONE;
         // Only a LEGACY composition reads the developer's private history: another producer composes nothing here.
         if (job.isLegacyProducer() && assignments.review(job).kind() == ReviewKind.ITEM && !admitted.isEmpty()) {
             progress = composition.privateProgress(job, admitted);
             var identity = new AdmissionIdentity(job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId());
-            privateRead = privateRead(
+            var late = privateRead(
                     identity,
                     beforeRead,
                     () -> firstAdmission == null
                             ? composition.read(job, admitted)
                             : composition.read(job, admitted, answeredResultIds, firstAdmission));
+            privateRead = late.read();
+            privateFailure = late.failure();
         }
         var response = new AdmissionResponseDTO(
                 AdmissionResponseDTO.CONTRACT_VERSION,
@@ -199,18 +211,19 @@ public class CompositionAdmissions {
         return new CompositionAdmission(
                 response,
                 answered,
-                privateRead == null ? Map.of() : privateRead.context().nothingNew());
+                privateRead == null ? Map.of() : privateRead.context().nothingNew(),
+                privateFailure);
     }
 
     /**
-     * The private read of an answer. A read that fails leaves the private destinations unavailable, which the closing
-     * hands on, and never stops the review on the work. The second pass repeats the attempt's own checks without a
-     * private word, so an attempt that lost its lease, its authority or its own copy is still refused.
+     * The private read of an answer. A read that fails leaves the private destinations unavailable and never stops the
+     * review on the work: only a session that needs the read fails with it. The second pass repeats the attempt's own
+     * checks without a private word, so an attempt that lost its lease, its authority or its own copy is still refused.
      */
-    private FeedbackCompositionService.Read privateRead(
+    private PrivateRead privateRead(
             AdmissionIdentity identity, Runnable beforeRead, Supplier<FeedbackCompositionService.Read> read) {
         try {
-            return lateRead(identity, beforeRead, read);
+            return new PrivateRead(lateRead(identity, beforeRead, read), null);
         } catch (RuntimeException failed) {
             var none = lateRead(identity, beforeRead, () -> FeedbackCompositionService.Read.none(null));
             log.warn(
@@ -218,7 +231,7 @@ public class CompositionAdmissions {
                             + " errorType={}",
                     identity.jobId(),
                     failed.getClass().getName());
-            return none;
+            return new PrivateRead(none, failed);
         }
     }
 

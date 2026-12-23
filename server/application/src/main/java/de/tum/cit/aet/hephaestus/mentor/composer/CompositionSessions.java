@@ -239,6 +239,7 @@ public class CompositionSessions {
                             : plan.request().open("ON_WORK"));
             if (due) return Optional.of(reviewing(job, () -> reviewSession(job, identity, plan, basis, reviewable)));
         }
+        plan.requirePrivateRead();
         var routes = PrivateFeedback.closeUnrouted(plan.request(), state, new ArrayList<>());
         if (PrivateFeedback.composable(state, routes).isEmpty()) return Optional.empty();
         for (String destination : plan.request().openPrivate()) {
@@ -572,6 +573,7 @@ public class CompositionSessions {
                     destination, "Unknown tool; use check_package, then publish_package with its draftId.");
         var plan = plans.found(job, identity);
         if (plan == null) throw new AdmissionConflictException();
+        plan.requirePrivateRead();
         if (call.name().equals("publish_package")) return publishPrivately(job, identity, call);
         var state = plan.state();
         // Each call reads the admission again, and routing narrows the request to what is still open: a destination
@@ -630,6 +632,7 @@ public class CompositionSessions {
         // A checked package decides every practice the destination may carry, so a destination whose prepared rows
         // leave nothing to compose has accepted its package. Routing closes such a destination.
         var current = Objects.requireNonNull(plans.plan(job, identity));
+        current.requirePrivateRead();
         var routes = PrivateFeedback.closeUnrouted(current.request(), current.state(), new ArrayList<>());
         if (!current.request().open(destination.name())
                 || PrivateFeedback.composable(

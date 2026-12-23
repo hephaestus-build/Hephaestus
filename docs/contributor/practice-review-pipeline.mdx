@@ -1843,10 +1843,11 @@ The server renders each session from the retained inputs and runs every tool.
 The composer loop keeps only its calls, its retries and the cause that stopped each destination.
 What a tool call decided is kept in the composition's tool trace, never only in the loop's memory.
 
-The review on the work depends on nothing private.
+The review on the work depends on no private result and on no earlier private feedback.
 A practice whose only result is private is "not reached" in its turn.
 If the read of the developer's earlier private feedback fails, the review on the work continues.
-The private destinations are then handed on with `ROUTING_UNAVAILABLE`.
+No private session starts without that read.
+The run is then handed on, and the next attempt composes the private feedback.
 
 Each destination has `check_package` and `publish_package`.
 `check_package` checks the complete proposed package and returns its draft ID.

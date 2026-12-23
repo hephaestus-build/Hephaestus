@@ -404,8 +404,8 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
     }
 
     /**
-     * A link or a count on the work must come from a quote that may be shown there. A private result's quote supplies
-     * them only to private feedback: on the work they would show what a private result found.
+     * A link on the work must come from a quote that may be shown there. A private result's quote supplies it only to
+     * private feedback: on the work it would show what a private result found.
      */
     @ParameterizedTest
     @CsvSource({
