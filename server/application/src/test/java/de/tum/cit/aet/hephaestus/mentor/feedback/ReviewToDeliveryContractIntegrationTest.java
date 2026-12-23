@@ -165,6 +165,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.PublicReviewTimes;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
@@ -306,6 +307,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     private static final String TREE_FILE = "export.txt";
     private static final String UNCITED_FILE = "uncited.txt";
     private static final String CHANGE_RECORD = "context/change.json";
+
+    @Autowired
+    private ReviewAssignmentQuery reviewAssignments;
 
     @Autowired
     private ReviewIntegrationData data;
@@ -2354,6 +2358,22 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .isEqualTo(new PrepareResult.Refused(
                             MentorAttempt.EndReason.CONSENT_CHANGED, MentorRequest.State.FAILED));
             assertThat(onWorkFeedback(review)).isEmpty();
+        }
+    }
+
+    /** Planning can withhold a practice about somebody whom the review then never reads. Their choice stops nothing. */
+    @Test
+    void shouldAskNobodyForAnAiChoiceWhosePracticePlanningWithheld() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            assertThat(reviewAssignments.people(review.workspaceId(), review.reviewId()))
+                    .containsExactly(review.developerId());
+            jdbc.update(
+                    "UPDATE review_item SET state='WITHHELD', job_id=NULL WHERE workspace_id=? AND review_id=?",
+                    review.workspaceId(),
+                    review.reviewId());
+
+            assertThat(reviewAssignments.people(review.workspaceId(), review.reviewId()))
+                    .isEmpty();
         }
     }
 
