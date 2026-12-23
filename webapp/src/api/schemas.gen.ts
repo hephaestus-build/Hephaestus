@@ -4016,9 +4016,8 @@ export const CreateWorkspaceRequestSchema = {
 		},
 		kind: {
 			$ref: "#/components/schemas/IntegrationKind",
-			description: "Integration kind to provision. SLACK flows through OAuth, not this endpoint.",
-			enum: ["GITHUB", "GITLAB"],
-			example: "GITLAB",
+			description:
+				"The source control provider that the workspace reads its work from. The server refuses any other kind.",
 		},
 		repositorySelection: {
 			$ref: "#/components/schemas/RepositorySelection",

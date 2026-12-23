@@ -18,11 +18,9 @@ import org.jspecify.annotations.Nullable;
 /**
  * DTO for creating a new workspace.
  *
- * <p>Supports PAT-backed GitHub and GitLab workspaces. {@code kind} discriminates;
- * {@code accessToken} carries the PAT (encrypted at rest by the registry);
- * {@code serverUrl} is optional for self-hosted instances. GitHub App workspaces are
- * provisioned automatically from their GitHub App installation, not via this endpoint. A GitLab workspace
- * monitors every project of its group unless {@code repositorySelection} is {@code SELECTED}.
+ * <p>The workspace reads its work with {@code accessToken}. Which fields a {@code kind} allows is for its tool to say, so
+ * {@code WorkspaceCreationService} asks it. This record checks only that its own fields agree. An installation of the
+ * GitHub App starts its workspace without this request.
  */
 @Schema(description = "Request to create a new workspace")
 public record CreateWorkspaceRequestDTO(
@@ -60,9 +58,8 @@ public record CreateWorkspaceRequestDTO(
 
         @NotNull(message = "Integration kind is required")
         @Schema(
-                description = "Integration kind to provision. SLACK flows through OAuth, not this endpoint.",
-                allowableValues = {"GITHUB", "GITLAB"},
-                example = "GITLAB")
+                description =
+                        "The source control provider that the workspace reads its work from. The server refuses any other kind.")
         IntegrationKind kind,
 
         @NotBlank(message = "Access token is required")
@@ -94,15 +91,7 @@ public record CreateWorkspaceRequestDTO(
                 requiredMode = Schema.RequiredMode.NOT_REQUIRED)
         @Nullable
         List<@NotNull @Positive Long> selectedProjectIds) {
-    @AssertTrue(message = "kind must be GITHUB or GITLAB. Use OAuth to create a SLACK workspace.")
-    @Schema(hidden = true)
-    private boolean isKindSupported() {
-        return kind == IntegrationKind.GITHUB || kind == IntegrationKind.GITLAB;
-    }
-
-    @AssertTrue(
-            message = "Choose all projects without project IDs, or choose SELECTED with at least one project ID."
-                    + " Only GitLab workspaces choose projects.")
+    @AssertTrue(message = "Choose all projects without project IDs, or choose SELECTED with at least one project ID.")
     @Schema(hidden = true)
     private boolean isRepositorySelectionConsistent() {
         return hasConsistentRepositorySelection();
@@ -115,14 +104,11 @@ public record CreateWorkspaceRequestDTO(
     }
 
     /**
-     * Whether the selection fields agree: a GitHub request sends neither, a GitLab request sends project IDs exactly
-     * when it chooses {@code SELECTED}, and every ID is positive. Workspace creation applies this rule to in-process
-     * callers too, which bean validation does not reach.
+     * Whether the selection fields agree: the request has project IDs exactly when it chooses {@code SELECTED}, and every
+     * ID is positive. Workspace creation applies this rule to in-process callers too, which bean validation does not
+     * reach.
      */
     public boolean hasConsistentRepositorySelection() {
-        if (kind != IntegrationKind.GITLAB) {
-            return repositorySelection == null && selectedProjectIds == null;
-        }
         if (repositorySelection != RepositorySelection.SELECTED) {
             return selectedProjectIds == null;
         }

@@ -2175,7 +2175,7 @@ export type CreateWorkspaceRequest = {
 	 */
 	displayName: string;
 	/**
-	 * Integration kind to provision. SLACK flows through OAuth, not this endpoint.
+	 * The source control provider that the workspace reads its work from. The server refuses any other kind.
 	 */
 	kind: IntegrationKind;
 	/**
