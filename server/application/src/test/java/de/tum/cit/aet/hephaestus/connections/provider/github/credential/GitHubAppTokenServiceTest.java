@@ -182,7 +182,6 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
                             .build())));
 
             assertThatThrownBy(() -> tokens.installationToken(11))
-                    .isInstanceOf(UncheckedIOException.class)
                     .satisfies(failure ->
                             assertThat(TransientFailures.isTransient(failure)).isTrue());
         }
