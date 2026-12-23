@@ -1,0 +1,10 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/admin.login-providers.tsx?tsr-split=component",
+			"growthBytes": 2055,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/7322",
+			"reason": "Before an instance admin disables or deletes a login provider, the confirmation counts the accounts that sign in only with it. Only an instance admin who opens the page loads it."
+		}
+	]
+}
