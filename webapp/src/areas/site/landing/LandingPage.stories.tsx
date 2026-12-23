@@ -46,13 +46,12 @@ export const Phone = meta.story({
 		const signIn = header.getByRole("button", { name: "Sign in" });
 		await expect(header.queryByRole("link", { name: /Code on GitHub/u })).toBeNull();
 		const hero = within(canvas.getByRole("region", { name: "Your personal AI mentor." }));
-		await expect(hero.getAllByText("Illustration · example work and feedback")).toHaveLength(1);
 		for (const element of [
 			canvas.getByRole("heading", { level: 1 }),
 			canvas.getByRole("link", { name: "See an example of feedback" }),
-			canvas.getByRole("link", { name: /^Run it yourself/u }),
 			signIn,
-			canvas.getByText("No test covers a discounted total."),
+			hero.getByText("Hi, I’m Hephaestus."),
+			hero.getByRole("link", { name: /^Who can see what/u }),
 		]) {
 			await expect(element.getBoundingClientRect().bottom).toBeLessThanOrEqual(667);
 		}
@@ -72,6 +71,7 @@ export const DarkMode = meta.story({ globals: { theme: "dark" } });
 export const KeyboardPath = meta.story({
 	play: async ({ canvas }) => {
 		const header = within(canvas.getByRole("banner"));
+		const hero = within(canvas.getByRole("region", { name: "Your personal AI mentor." }));
 		const closing = within(
 			canvas.getByRole("region", { name: "Start with the work in front of you." }),
 		);
@@ -83,7 +83,8 @@ export const KeyboardPath = meta.story({
 			header.getByRole("button", { name: "Change theme" }),
 			header.getByRole("button", { name: "Sign in" }),
 			canvas.getByRole("link", { name: "See an example of feedback" }),
-			canvas.getByRole("link", { name: /^Run it yourself/u }),
+			hero.getByRole("button", { name: "Sign in" }),
+			hero.getByRole("link", { name: /^Who can see what/u }),
 		];
 		for (const link of links) {
 			await userEvent.tab();

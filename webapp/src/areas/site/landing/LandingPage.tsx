@@ -12,7 +12,7 @@ interface LandingPageProps {
 export function LandingPage({ onSignIn }: LandingPageProps) {
 	return (
 		<div className="flex flex-col">
-			<LandingHeroSection />
+			<LandingHeroSection onSignIn={onSignIn} />
 			<LandingExampleSection />
 			<LandingFeedbackSection />
 			<LandingProjectOriginsSection />

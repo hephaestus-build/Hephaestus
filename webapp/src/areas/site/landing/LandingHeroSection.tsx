@@ -1,206 +1,210 @@
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
-import { ArrowRight, CircleDot, Lightbulb } from "lucide-react";
-import { HephaestusLogoMark } from "@/components/brand/HephaestusLogo";
-import { DocLink } from "@/components/common/DocLink";
-import { GitHubIcon, GitLabIcon } from "@/components/icons/brand";
-import { getGroupVisual } from "@/components/practice-vocabulary/group-visuals";
-import { Badge } from "@/components/ui/badge";
-import { Bubble, BubbleContent } from "@/components/ui/bubble";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import styles from "./LandingIllustration.module.css";
+import { ArrowRight, CircleCheck, LockKeyhole, Target } from "lucide-react";
 
-const PROVIDERS = [
+import { DocLink } from "@/components/common/DocLink";
+import { GitHubIcon, GitLabIcon, OutlineIcon, SlackIcon } from "@/components/icons/brand";
+import { STANDING_LABEL } from "@/components/practice-vocabulary/standing-words";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+
+import { HephaestusSpeaks } from "./HephaestusFigure";
+import {
+	LandingCard,
+	LandingCluster,
+	LandingNextStep,
+	LandingNote,
+	LandingNoteText,
+	LandingPractice,
+	LandingPullRequest,
+} from "./LandingCards";
+import styles from "./LandingScene.module.css";
+
+const TOOLS = [
 	{ name: "GitHub", Icon: GitHubIcon },
 	{ name: "GitLab", Icon: GitLabIcon },
+	{ name: "Slack", Icon: SlackIcon },
+	{ name: "Outline", Icon: OutlineIcon },
 ];
 
-/** The shipped example's change. Lines 41–42 are its cited quote; the lines around them frame it. */
-const BEFORE = { line: 40, text: "  const subtotal = sum(items);" };
-const CITED = [
-	{ line: 41, text: "  const discounted = subtotal * (1 - discount);" },
-	{ line: 42, text: "  return Math.round(discounted * 100) / 100;" },
-];
-const AFTER = { line: 43, text: "}" };
-
-/** Testing your changes, the example practice's group, in the icon it has in the product. */
-const testing = getGroupVisual("TestTube", "amber");
-
-function CodeLine({ line, text }: { line: number; text: string }) {
+/** One small project: a goal, a pull request that went well, a question about the next one, and its next step. */
+function LandingCards() {
 	return (
-		<p className="flex gap-3 px-4">
-			<span className="w-6 shrink-0 text-right text-muted-foreground tabular-nums">{line}</span>
-			<span className={styles.codeText}>{text}</span>
-		</p>
-	);
-}
-
-/**
- * The reader's work with the mentor's note on it: one pull request, the lines Hephaestus looked at
- * ringed in the brand blue, and the note with its next step. Neutral work, blue mentor.
- */
-export function LandingWorkIllustration() {
-	const GroupIcon = testing.Icon;
-	return (
-		<figure className={styles.work}>
-			<figcaption className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
-				<span className="size-1.5 shrink-0 rounded-full bg-brand" aria-hidden="true" />
-				Illustration · example work and feedback
-				<span className="sr-only">
-					: an open pull request, #34, “Fix rounding of discounts in the cart total”. Hephaestus
-					rings lines 41 and 42 of src/cart/total.ts and notes: no test covers a discounted total.
-					The bug report’s case, 15% off 9.99, appears in no test. Next step: add a test that takes
-					15% off 9.99 and expects 8.49.
-				</span>
-			</figcaption>
-
-			<div aria-hidden="true">
-				<Card flush>
-					<div className="flex flex-col gap-1.5 border-b border-border px-4 py-3">
-						<span className="flex items-center gap-2 text-sm text-muted-foreground">
-							<Badge variant="outline">
-								<CircleDot />
-								Open
-							</Badge>
-							<span className="font-mono">example/web-shop #34</span>
+		<ol className={styles.cards}>
+			<LandingCluster side="left" about="strength">
+				<LandingCard tilt={-2.5}>
+					<LandingPullRequest state="MERGED" number={412} title="Add CSV export">
+						<span className="inline-flex items-center gap-1 text-provider-success-foreground">
+							<CircleCheck className="size-3.5" aria-hidden="true" />
+							12 checks passed
 						</span>
-						<p className="text-base font-semibold">Fix rounding of discounts in the cart total</p>
-					</div>
-					<p className="border-b border-border bg-muted/50 px-4 py-1.5 font-mono text-sm text-muted-foreground">
-						src/cart/total.ts
-					</p>
-					<div className={cn(styles.code, "py-2 font-mono")}>
-						<CodeLine {...BEFORE} />
-						<div className={styles.cited}>
-							{CITED.map((line) => (
-								<CodeLine key={line.line} {...line} />
-							))}
-							<svg
-								className={styles.ring}
-								viewBox="0 0 400 60"
-								preserveAspectRatio="none"
-								aria-hidden="true"
-							>
-								<path
-									pathLength={1}
-									d="M14 4 C 120 1, 300 2, 388 4 C 396 5, 397 12, 397 30 C 397 47, 396 55, 386 56 C 280 59, 120 58, 14 57 C 5 56, 3 49, 3 30 C 3 13, 5 6, 16 4"
-								/>
-							</svg>
-						</div>
-						<CodeLine {...AFTER} />
-					</div>
-				</Card>
+						<span>4 files</span>
+					</LandingPullRequest>
+				</LandingCard>
+				<LandingNote tilt={2}>
+					<LandingPractice name="Keep the change reviewable" color="sky" />
+					<LandingNoteText>
+						<Badge variant="success" className="mb-1.5">
+							<CircleCheck />
+							{STANDING_LABEL.STRENGTH}
+						</Badge>
+						<p>You moved the rename out first, so this change does one thing.</p>
+					</LandingNoteText>
+				</LandingNote>
+			</LandingCluster>
 
-				<div className={styles.note}>
-					<div className="flex items-center gap-2.5">
-						<HephaestusLogoMark className="size-9" />
-						<p className="flex flex-col">
-							<span className="text-base leading-tight font-semibold">Hephaestus</span>
-							<span className="inline-flex items-center gap-1 text-sm text-muted-foreground">
-								<GroupIcon className="size-3.5 shrink-0" />
-								Include tests with the change
-							</span>
+			<LandingCluster side="right" about="goal">
+				<LandingCard tilt={2.5}>
+					<div className="flex flex-col gap-2 p-3.5">
+						<p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+							<Target className="size-3.5" aria-hidden="true" />
+							Our work
+						</p>
+						<p className="text-sm font-medium">What do you want to get better at?</p>
+						<p className="rounded-lg border border-input px-2.5 py-2 text-sm leading-snug">
+							Making changes that are easy to review.
 						</p>
 					</div>
-					<p className="mt-3 text-lg leading-snug font-bold">No test covers a discounted total</p>
-					<p className="mt-1 text-base leading-relaxed text-muted-foreground">
-						The bug report’s case, 15% off 9.99, appears in no test. If the old rounding comes back,
-						nothing fails.
-					</p>
-					<p className="mt-3 flex items-start gap-2 rounded-lg border border-highlight/40 bg-highlight-wash px-3 py-2 text-base">
-						<Lightbulb className="mt-1 size-4 shrink-0 text-highlight" />
-						<span>
-							<span className="font-semibold">Next step:</span> Add a test that takes 15% off 9.99
-							and expects 8.49.
+				</LandingCard>
+				<LandingNote tilt={-2}>
+					<LandingNoteText>
+						<p>Your goal, in your words. Only you can see it.</p>
+					</LandingNoteText>
+				</LandingNote>
+			</LandingCluster>
+
+			<LandingCluster side="left" about="question">
+				<LandingCard tilt={2.5}>
+					<div className="flex flex-col gap-1.5 p-3.5">
+						<p className="text-xs text-muted-foreground">
+							<span className="font-semibold text-foreground">You</span> 10:42
+						</p>
+						<p className="text-base leading-snug">How do I keep the PDF export easy to review?</p>
+					</div>
+				</LandingCard>
+				<LandingNote tilt={-2}>
+					<LandingNoteText>
+						<p className="mb-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+							<span className="font-semibold text-foreground">Hephaestus</span>
+							<Badge variant="muted">AI</Badge>
+							10:42
+						</p>
+						<p>
+							You did it on <span className="underline underline-offset-2">#412</span>: the rename
+							went first, on its own. Do the same here.
+						</p>
+					</LandingNoteText>
+				</LandingNote>
+			</LandingCluster>
+
+			<LandingCluster side="right" about="next-step">
+				<LandingCard tilt={-2.5}>
+					<LandingPullRequest state="OPEN" number={418} title="Add PDF export">
+						<span className="font-mono">
+							<span className="text-provider-success-foreground">+86</span>{" "}
+							<span className="text-provider-danger-foreground">−4</span>
 						</span>
-					</p>
-				</div>
-			</div>
-		</figure>
+						<span>3 files</span>
+					</LandingPullRequest>
+				</LandingCard>
+				<LandingNote tilt={2}>
+					<LandingPractice name="Include tests with the change" color="amber" />
+					<LandingNoteText>
+						<p>No test exports an empty report yet. If that breaks, nobody notices.</p>
+					</LandingNoteText>
+					<LandingNextStep>Export a report with no rows and check the PDF.</LandingNextStep>
+				</LandingNote>
+			</LandingCluster>
+		</ol>
 	);
 }
 
-/**
- * The mentor's voice above the fold on a phone, where the full illustration falls below it: the
- * example's finding in one line. Hidden where the illustration sits beside the copy.
- */
-function PhoneMentorLine() {
-	return (
-		<Bubble variant="speech" className="mt-6 w-full max-w-full lg:hidden" aria-hidden="true">
-			<BubbleContent className="w-full">
-				<div className="flex items-start gap-3">
-					<HephaestusLogoMark className="size-9" />
-					<p className="text-base leading-snug">
-						<span className="font-semibold">No test covers a discounted total.</span>{" "}
-						<span className="text-muted-foreground">Add one that takes 15% off 9.99.</span>
-					</p>
-				</div>
-			</BubbleContent>
-		</Bubble>
-	);
+interface LandingHeroSectionProps {
+	onSignIn: () => void;
 }
 
-export function LandingHeroSection() {
+export function LandingHeroSection({ onSignIn }: LandingHeroSectionProps) {
 	return (
 		<section
 			aria-labelledby="landing-hero-heading"
-			className="w-full bg-background text-foreground"
+			className="w-full overflow-x-clip bg-background text-foreground"
 		>
-			<div className="mx-auto w-full max-w-6xl px-4 md:px-6">
-				<div className={styles.stage}>
-					<div>
-						<p className="text-base font-medium text-muted-foreground">Open source · from TUM</p>
-						<h1
-							id="landing-hero-heading"
-							className="mt-3 text-4xl font-bold tracking-display text-balance sm:text-5xl lg:text-6xl"
+			<div className={styles.hero}>
+				<div className={cn(styles.copy, "flex flex-col items-center text-center")}>
+					<HephaestusSpeaks>
+						<p className="text-lg leading-snug font-bold tracking-tight sm:text-2xl">
+							Hi, I’m Hephaestus.
+						</p>
+						<p className="mt-0.5 text-base leading-snug sm:text-lg">
+							What do you want to get better at?
+						</p>
+					</HephaestusSpeaks>
+
+					<h1
+						id="landing-hero-heading"
+						className="mt-5 max-w-xl text-5xl font-bold tracking-display text-balance sm:text-7xl"
+					>
+						Your personal <span className={styles.underlined}>AI mentor.</span>
+					</h1>
+
+					<p className="mt-6 max-w-2xl text-lg leading-relaxed text-pretty sm:text-xl">
+						<strong className="block sm:inline">Get better at the work you already do.</strong>{" "}
+						<span className="text-muted-foreground">
+							I show you what goes well in your pull requests and issues, and what to try next. You
+							can always ask me why.
+						</span>
+					</p>
+
+					<div className="mt-7 flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
+						<Button size="lg" render={<Link to="/example" />}>
+							See an example of feedback
+							<ArrowRight data-icon="inline-end" />
+						</Button>
+						<Button
+							size="lg"
+							variant="outline"
+							className="hidden sm:inline-flex"
+							onClick={onSignIn}
 						>
-							Your personal <span className={styles.underlined}>AI mentor.</span>
-						</h1>
-						<p className="mt-7 max-w-xl text-lg leading-relaxed text-pretty sm:text-xl">
-							<strong>Get better at the work you already do.</strong> Hephaestus reads your pull
-							requests and issues, and it can tell you what matters, why, and what to try next.
-						</p>
-
-						<div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
-							<Button
-								size="lg"
-								variant="highlight"
-								render={<Link to="/example" />}
-								className="w-full sm:w-auto"
-							>
-								See an example of feedback
-								<ArrowRight data-icon="inline-end" />
-							</Button>
-							<DocLink doc="firstSteps" className="self-center py-0.5 text-base font-medium">
-								Run it yourself
-							</DocLink>
-						</div>
-
-						<PhoneMentorLine />
-
-						<p className="mt-6 text-base text-muted-foreground">
-							In a course or team? Ask them for its Hephaestus address, then sign in.
-						</p>
-
-						<div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-base text-muted-foreground">
-							<p id="landing-providers">Works with</p>
-							<ul
-								aria-labelledby="landing-providers"
-								className="flex flex-wrap items-center gap-x-4 gap-y-2 font-medium text-foreground"
-							>
-								{PROVIDERS.map(({ name, Icon }) => (
-									<li key={name} className="inline-flex items-center gap-1.5">
-										<Icon className="size-4" />
-										{name}
-									</li>
-								))}
-							</ul>
-						</div>
+							Sign in
+						</Button>
 					</div>
 
-					<LandingWorkIllustration />
+					<p className="mt-5 max-w-2xl text-sm leading-relaxed text-pretty">
+						<LockKeyhole
+							className="mr-1.5 inline size-4 align-[-0.2em] text-highlight"
+							aria-hidden="true"
+						/>
+						Your goal, your Practice profile and our conversation are private to you.{" "}
+						<DocLink doc="whoCanSeeWhat">Who can see what</DocLink>
+					</p>
+
+					<div className="-mx-2 mt-6 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-2 text-sm text-muted-foreground sm:gap-2">
+						<p id="landing-tools" className="w-full sm:w-auto">
+							Works with
+						</p>
+						<ul aria-labelledby="landing-tools" className="contents">
+							{TOOLS.map(({ name, Icon }) => (
+								<Badge key={name} variant="secondary" size="lg" render={<li />}>
+									<Icon />
+									{name}
+								</Badge>
+							))}
+						</ul>
+					</div>
+
+					<p className="mt-5 max-w-md text-sm leading-relaxed text-balance text-muted-foreground">
+						Open source, from TUM. The cards show an example. I’m an AI and can be wrong, so check
+						what I say.
+					</p>
 				</div>
+
+				<figure className={styles.scene}>
+					<figcaption className="sr-only">
+						An example project, with what Hephaestus says about it.
+					</figcaption>
+					<LandingCards />
+				</figure>
 			</div>
 		</section>
 	);
