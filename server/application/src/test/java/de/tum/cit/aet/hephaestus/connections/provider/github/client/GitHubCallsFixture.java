@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.client;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -75,7 +76,7 @@ public final class GitHubCallsFixture {
     public static GitHubCalls over(
             WebClient.Builder github, String token, GitHubGraphQlModel model, MeterRegistry metrics, Clock clock) {
         var tokens = mock(InstallationTokens.class);
-        lenient().when(tokens.installationToken(anyLong())).thenReturn(token);
+        lenient().when(tokens.installationToken(anyLong(), any())).thenReturn(token);
         return over(github, token, tokens, model, new GitHubLimits(new ProviderLimits(clock), metrics, clock));
     }
 

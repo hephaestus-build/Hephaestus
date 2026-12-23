@@ -53,13 +53,15 @@ abstract class AbstractGitHubCallsTest extends BaseUnitTest {
     int mints;
     int failedMints;
     HttpStatus mintStatus = HttpStatus.CREATED;
+    boolean mintAnswers = true;
     GitHubCalls calls;
 
     @BeforeEach
     void startGitHub() throws Exception {
         var limits = new GitHubLimits(new ProviderLimits(clock), metrics, clock);
         var tokens = new GitHubAppTokenService(GitHubAppCallsFixture.over(
-                WebClient.builder().exchangeFunction(request -> Mono.fromSupplier(this::mint)),
+                WebClient.builder()
+                        .exchangeFunction(request -> mintAnswers ? Mono.fromSupplier(this::mint) : Mono.never()),
                 new GitHubAppKey(new GitHubProperties(new GitHubProperties.App(7, null, pem(), null, null, null))),
                 limits));
         calls = GitHubCallsFixture.over(

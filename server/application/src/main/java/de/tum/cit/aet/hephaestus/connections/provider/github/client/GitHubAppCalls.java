@@ -18,7 +18,7 @@ public class GitHubAppCalls {
     GitHubAppCalls(GitHubAppKey key, GitHubRest rest) {
         this.key = key;
         this.rest = rest.as(
-                () -> new GitHubCredential(key.jwt(), GitHubLimits.app(key.appId()), null, null), refused -> {});
+                left -> new GitHubCredential(key.jwt(), GitHubLimits.app(key.appId()), null, null), refused -> {});
     }
 
     public boolean isConfigured() {

@@ -13,8 +13,8 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Predicate;
-import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -49,18 +49,18 @@ class GitHubRest {
     }
 
     /**
-     * @param credential asked before each attempt
+     * @param credential asked before each attempt, with the time that is left for it
      * @param refused gets a credential that GitHub refused itself, before the caller sees the refusal
      */
-    Calls as(Supplier<GitHubCredential> credential, Consumer<GitHubCredential> refused) {
+    Calls as(Function<Duration, GitHubCredential> credential, Consumer<GitHubCredential> refused) {
         return new Calls(credential, refused);
     }
 
     final class Calls implements GitHubCalls.Rest {
-        private final Supplier<GitHubCredential> credential;
+        private final Function<Duration, GitHubCredential> credential;
         private final Consumer<GitHubCredential> refused;
 
-        private Calls(Supplier<GitHubCredential> credential, Consumer<GitHubCredential> refused) {
+        private Calls(Function<Duration, GitHubCredential> credential, Consumer<GitHubCredential> refused) {
             this.credential = credential;
             this.refused = refused;
         }
@@ -73,7 +73,7 @@ class GitHubRest {
             return reads.read(longest, () -> {}, left -> {
                 Instant end = Instant.now().plus(left);
                 // Inside the attempt, because GitHub can fail while it makes the token too.
-                var first = usable(credential);
+                var first = usable(credential, left);
                 try {
                     return exchange(
                             first,
@@ -85,7 +85,7 @@ class GitHubRest {
                 } catch (WebClientResponseException.Unauthorized refusal) {
                     // GitHub can end an installation token early. A second refusal is about more than the token.
                     if (first.installationId() == null || !renewed.compareAndSet(false, true)) throw refusal;
-                    var next = usable(credential);
+                    var next = usable(credential, Duration.between(Instant.now(), end));
                     return exchange(
                             next,
                             refused,
@@ -122,7 +122,7 @@ class GitHubRest {
             var request =
                     http.method(method).uri(address(uri, variables)).header(HttpHeaders.ACCEPT, GitHubRestApi.JSON);
             if (payload != null) request.bodyValue(payload);
-            var current = usable(credential);
+            var current = usable(credential, longest);
             last.run();
             return exchange(current, refused, longest, body, status -> !status.is2xxSuccessful(), request);
         }
@@ -132,8 +132,8 @@ class GitHubRest {
         return http.get().uri(address).header(HttpHeaders.ACCEPT, accept);
     }
 
-    private GitHubCredential usable(Supplier<GitHubCredential> credential) {
-        var current = credential.get();
+    private GitHubCredential usable(Function<Duration, GitHubCredential> credential, Duration left) {
+        var current = credential.apply(left);
         limits.check(current.limit(), Count.REST);
         return current;
     }

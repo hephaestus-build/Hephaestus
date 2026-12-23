@@ -15,6 +15,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -201,6 +202,21 @@ class GitHubClientTest extends AbstractGitHubCallsTest {
         assertThatThrownBy(() -> read(github)).isInstanceOf(WebClientResponseException.BadGateway.class);
         assertThat(asked).hasSize(5);
         assertThat(received()).isZero();
+    }
+
+    @Test
+    void shouldEndAReadInItsTimeWhenGitHubGivesNoToken() {
+        connect(1L, app(10L));
+        mintAnswers = false;
+        var github = calls.ofWorkspace(1L);
+        Instant began = Instant.now();
+
+        assertThatThrownBy(() -> github.read(Duration.ofMillis(300), String.class, "/user"))
+                .hasRootCauseInstanceOf(TimeoutException.class);
+        assertThatThrownBy(() -> github.graphQl(Duration.ofMillis(300))).hasRootCauseInstanceOf(TimeoutException.class);
+
+        assertThat(Duration.between(began, Instant.now())).isLessThan(Duration.ofSeconds(5));
+        assertThat(asked).isEmpty();
     }
 
     @Test

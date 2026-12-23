@@ -13,7 +13,7 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Supplier;
+import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.client.ClientGraphQlRequest;
 import org.springframework.graphql.client.ClientGraphQlResponse;
@@ -124,13 +124,13 @@ class GitHubGraphQlClients {
      */
     HttpGraphQlClient client(
             Duration longest,
-            Supplier<GitHubCredential> credential,
+            Function<Duration, GitHubCredential> credential,
             @Nullable ProviderWriteGuard guard,
             ProviderReply.@Nullable Exchange given) {
         // A caller that reads page after page must hear before its first page that the installation is gone.
         // A writer calls after its last check, and what it was allowed must not grow old while a new token is awaited.
-        if (guard != null) Objects.requireNonNull(credential.get());
-        else reads.read(longest, () -> {}, left -> credential.get());
+        if (guard != null) Objects.requireNonNull(credential.apply(longest));
+        else reads.read(longest, () -> {}, credential);
         return http.mutate()
                 .interceptor(new GraphQlClientInterceptor() {
                     @Override
@@ -146,14 +146,15 @@ class GitHubGraphQlClients {
 
     private Mono<ClientGraphQlResponse> read(
             Duration longest,
-            Supplier<GitHubCredential> credential,
+            Function<Duration, GitHubCredential> credential,
             ProviderReply.@Nullable Exchange given,
             ClientGraphQlRequest request,
             Chain chain) {
         return Mono.defer(() -> {
             var renewed = new AtomicBoolean();
             return reads.readAsync(longest, left -> {
-                var first = usable(credential);
+                Instant end = Instant.now().plus(left);
+                var first = usable(credential, left);
                 return exchange(first, given, request, chain).onErrorResume(failure -> {
                     // GitHub can end an installation token early. A second refusal is about more than the token.
                     if (!isUnauthorized(failure)
@@ -161,7 +162,8 @@ class GitHubGraphQlClients {
                             || !renewed.compareAndSet(false, true)) {
                         return Mono.error(failure);
                     }
-                    return Mono.defer(() -> exchange(usable(credential), given, request, chain))
+                    return Mono.defer(() -> exchange(
+                                    usable(credential, Duration.between(Instant.now(), end)), given, request, chain))
                             .subscribeOn(Schedulers.boundedElastic());
                 });
             });
@@ -171,21 +173,21 @@ class GitHubGraphQlClients {
     /** Sends the mutation once. After an outage it may have arrived, so only its writer can read GitHub and decide. */
     private Mono<ClientGraphQlResponse> write(
             Duration longest,
-            Supplier<GitHubCredential> credential,
+            Function<Duration, GitHubCredential> credential,
             @Nullable ProviderWriteGuard guard,
             String operation,
             ClientGraphQlRequest request,
             Chain chain) {
         return Mono.defer(() -> {
             if (guard == null) throw new IllegalStateException("The client may only read: operation=" + operation);
-            var current = usable(credential);
+            var current = usable(credential, longest);
             guard.requireAllowed(operation);
             return exchange(current, null, request, chain).timeout(longest);
         });
     }
 
-    private GitHubCredential usable(Supplier<GitHubCredential> credential) {
-        var current = credential.get();
+    private GitHubCredential usable(Function<Duration, GitHubCredential> credential, Duration left) {
+        var current = credential.apply(left);
         limits.check(current.limit(), Count.GRAPHQL);
         return current;
     }

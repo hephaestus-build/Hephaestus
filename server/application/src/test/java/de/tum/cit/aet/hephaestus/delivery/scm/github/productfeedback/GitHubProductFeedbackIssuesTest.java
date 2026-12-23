@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
@@ -479,7 +481,7 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
     @Test
     void shouldReadStatesAcrossInstallationsAndEveryCommentPage() throws Exception {
         installationToken();
-        when(app.installationToken(8)).thenReturn("other-installation");
+        when(app.installationToken(eq(8L), any())).thenReturn("other-installation");
         respond(200, "{\"slug\":\"hephaestus\"}");
         respond(200, "[{\"id\":7},{\"id\":8}]");
         respond(200, """
@@ -590,7 +592,7 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
 
     @Test
     void shouldTellAGoneInstallationFromAMissingRepository() {
-        when(app.installationToken(7)).thenThrow(new InstallationNotFoundException(7));
+        when(app.installationToken(eq(7L), any())).thenThrow(new InstallationNotFoundException(7));
 
         assertThat(adapter.isPrivate(REPOSITORY)).isEmpty();
         assertThatThrownBy(() -> adapter.permission(REPOSITORY, "reader"))
@@ -657,7 +659,7 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
         headers.set(HttpHeaders.RETRY_AFTER, "60");
         var rateLimit =
                 WebClientResponseException.create(403, "Forbidden", headers, new byte[0], StandardCharsets.UTF_8);
-        when(app.installationToken(7)).thenThrow(new InstallationSuspendedException(7, rateLimit));
+        when(app.installationToken(eq(7L), any())).thenThrow(new InstallationSuspendedException(7, rateLimit));
 
         assertThatThrownBy(() -> adapter.create(REPOSITORY, "title", "body", null))
                 .isInstanceOf(ProductFeedbackIssues.Limited.class)
@@ -673,7 +675,7 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
         var limit = new ProviderReply.ThrottleException(until);
         limit.initCause(WebClientResponseException.create(
                 403, "Forbidden", new HttpHeaders(), new byte[0], StandardCharsets.UTF_8));
-        when(app.installationToken(7)).thenThrow(limit);
+        when(app.installationToken(eq(7L), any())).thenThrow(limit);
 
         assertThatThrownBy(() -> adapter.create(REPOSITORY, "title", "body", null))
                 .isInstanceOf(ProductFeedbackIssues.Limited.class)
@@ -704,7 +706,7 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
     }
 
     private void installationToken() {
-        when(app.installationToken(7)).thenReturn("installation-token");
+        when(app.installationToken(eq(7L), any())).thenReturn("installation-token");
     }
 
     private void respond(int status, String body) {

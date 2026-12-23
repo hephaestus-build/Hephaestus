@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubLimits.Count;
 import java.time.Duration;
 import java.util.Optional;
-import java.util.function.Supplier;
+import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpMethod;
@@ -54,7 +54,7 @@ class GitHubClient implements GitHubCalls {
         return access(credentials.ofToken(token));
     }
 
-    private Access access(Supplier<GitHubCredential> credential) {
+    private Access access(Function<Duration, GitHubCredential> credential) {
         var calls = rest.as(credential, credentials::refused);
         return new Access() {
             @Override

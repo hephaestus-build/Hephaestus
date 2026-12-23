@@ -25,6 +25,7 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeoutException;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Service;
@@ -85,7 +86,12 @@ public class GitHubAppTokenService
      */
     @Override
     public String installationToken(long installationId) {
-        return resolveToken(installationId).token();
+        return installationToken(installationId, LONGEST);
+    }
+
+    @Override
+    public String installationToken(long installationId, Duration atMost) {
+        return resolveToken(installationId, Instant.now().plus(atMost)).token();
     }
 
     /**
@@ -95,15 +101,18 @@ public class GitHubAppTokenService
      * @throws InstallationSuspendedException if the installation is suspended
      * @throws ProviderReply.ThrottleException if GitHub limits the App now
      */
-    private CachedToken fetchTokenWithExpiry(Long installationId) {
+    private CachedToken fetchTokenWithExpiry(Long installationId, Instant end) {
         // Fail fast for suspended installations - don't waste API calls
         if (suspendedInstallations.contains(installationId)) {
             throw new InstallationSuspendedException(installationId);
         }
 
         try {
+            Duration left = Duration.between(Instant.now(), end);
+            if (!left.isPositive())
+                throw new IllegalStateException("No time is left for a token", new TimeoutException());
             var response = app.send(
-                            LONGEST,
+                            left.compareTo(LONGEST) < 0 ? left : LONGEST,
                             HttpMethod.POST,
                             InstallationTokenResponse.class,
                             "/app/installations/{installationId}/access_tokens",
@@ -167,7 +176,7 @@ public class GitHubAppTokenService
                 .computeIfPresent(installationId, (id, stored) -> stored.token().equals(token) ? null : stored);
     }
 
-    private CachedToken resolveToken(long installationId) {
+    private CachedToken resolveToken(long installationId, Instant end) {
         CachedToken cached = installTokenCache.getIfPresent(installationId);
         if (cached != null && cached.expiresAt.isAfter(Instant.now().plusSeconds(60))) {
             return cached;
@@ -175,7 +184,7 @@ public class GitHubAppTokenService
 
         CachedToken fresh;
         try {
-            fresh = CacheLoads.get(installTokens, installationId, this::fetchTokenWithExpiry);
+            fresh = CacheLoads.get(installTokens, installationId, id -> fetchTokenWithExpiry(id, end), end);
         } catch (InstallationNotFoundException e) {
             // The installation is gone: no token of it stays cached.
             installTokenCache.invalidate(installationId);
@@ -187,7 +196,7 @@ public class GitHubAppTokenService
         }
 
         if (fresh.expiresAt.isBefore(Instant.now().plusSeconds(30))) {
-            fresh = fetchTokenWithExpiry(installationId);
+            fresh = fetchTokenWithExpiry(installationId, end);
             installTokenCache.put(installationId, fresh);
         }
 

@@ -7,15 +7,16 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorde
 import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
+import java.time.Duration;
 import java.util.Optional;
-import java.util.function.Supplier;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
- * Finds the credential of a GitHub call. A supplier gives the current one for each attempt, so ask it before each
- * request. It can read the database and mint a token.
+ * Finds the credential of a GitHub call. A function gives the current one for each attempt, so ask it before each
+ * request. It can read the database and mint a token, for which it takes the time that the call has left.
  */
 @Component
 @RequiredArgsConstructor
@@ -26,7 +27,7 @@ class GitHubCredentials {
     private final ConnectionProblemRecorder problems;
 
     /** @throws IllegalStateException if the workspace has no active GitHub connection */
-    Supplier<GitHubCredential> ofWorkspace(long workspaceId) {
+    Function<Duration, GitHubCredential> ofWorkspace(long workspaceId) {
         var began = connections
                 .withToken(workspaceId)
                 .orElseThrow(() -> new IllegalStateException(
@@ -37,22 +38,22 @@ class GitHubCredentials {
     }
 
     /** Follows a renewed token of {@code began}. After a disconnect or a reconnect it throws {@link ConnectionEndedException}. */
-    Supplier<GitHubCredential> ofWorkspace(long workspaceId, ConnectionFencingToken began) {
-        return () -> connections
+    Function<Duration, GitHubCredential> ofWorkspace(long workspaceId, ConnectionFencingToken began) {
+        return left -> connections
                 .withToken(workspaceId)
                 .filter(now -> now.source().connectionId() == began.connectionId()
                         && now.source().fencingToken().lifecycleGeneration() == began.lifecycleGeneration())
-                .map(now -> current(workspaceId, now))
+                .map(now -> current(workspaceId, now, left))
                 .orElseThrow(() -> new ConnectionEndedException(workspaceId));
     }
 
-    Supplier<GitHubCredential> ofInstallation(long installationId) {
-        return () -> current(installationId);
+    Function<Duration, GitHubCredential> ofInstallation(long installationId) {
+        return left -> current(installationId, left);
     }
 
-    Supplier<GitHubCredential> ofToken(String token) {
+    Function<Duration, GitHubCredential> ofToken(String token) {
         var credential = new GitHubCredential(token, GitHubLimits.user(token), null, null);
-        return () -> credential;
+        return left -> credential;
     }
 
     /** The name under which GitHub counts the workspace's calls. It mints no token. */
@@ -82,15 +83,15 @@ class GitHubCredentials {
         }
     }
 
-    private GitHubCredential current(long installationId) {
+    private GitHubCredential current(long installationId, Duration left) {
         return new GitHubCredential(
-                tokens.installationToken(installationId),
+                tokens.installationToken(installationId, left),
                 GitHubLimits.installation(installationId),
                 installationId,
                 null);
     }
 
-    private GitHubCredential current(long workspaceId, SourceAccess access) {
+    private GitHubCredential current(long workspaceId, SourceAccess access, Duration left) {
         var source = access.source();
         if (source.kind() != IntegrationKind.GITHUB) throw new IllegalStateException("Expected a GitHub connection");
         if (source.authMode() == AuthMode.INSTALLATION_APP) {
@@ -98,7 +99,7 @@ class GitHubCredentials {
             if (installationId == null) {
                 throw new IllegalStateException("Connection " + source.connectionId() + " has no installation ID.");
             }
-            return current(installationId);
+            return current(installationId, left);
         }
         if (access.bearer() == null || access.bearer().token().isBlank()) {
             throw new IllegalStateException(
