@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.InstanceOfAssertFactories.LONG;
 
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Account;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Answer;
@@ -8,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -131,10 +133,30 @@ class GitHubTokenCheckTest extends BaseUnitTest {
         assertThat(asked).containsExactly("/user");
     }
 
-    @ParameterizedTest
-    @CsvSource({"TOO_MANY_REQUESTS", "SERVICE_UNAVAILABLE"})
-    void shouldNotBlameTheTokenWhenGitHubFailsOrLimitsRequests(HttpStatus github) {
-        answers.put("/user", answer(github, "{}"));
+    private static void assertLimited(Answer answer) {
+        assertThat(answer).isInstanceOfSatisfying(Answer.Unanswered.class, unanswered -> {
+            assertThat(unanswered.reason()).isEqualTo("GitHub limits requests and did not confirm this token");
+            assertThat(unanswered.limit())
+                    .isNotNull()
+                    .extracting(limit -> limit.waitSeconds(Instant.now()))
+                    .asInstanceOf(LONG)
+                    .isBetween(80L, 90L);
+        });
+    }
+
+    @Test
+    void shouldPassOnTheWaitThatGitHubNames() {
+        answers.put("/user", answer(HttpStatus.TOO_MANY_REQUESTS, "{}", HttpHeaders.RETRY_AFTER, "90"));
+
+        assertLimited(check(1L));
+        assertLimited(checkAccount(HttpStatus.TOO_MANY_REQUESTS, "{}", HttpHeaders.RETRY_AFTER, "90"));
+
+        assertThat(asked).containsExactly("/user", "/users/octo");
+    }
+
+    @Test
+    void shouldNotBlameTheTokenWhenGitHubFails() {
+        answers.put("/user", answer(HttpStatus.SERVICE_UNAVAILABLE, "{}"));
 
         assertUnanswered(check(1L));
 
@@ -154,9 +176,9 @@ class GitHubTokenCheckTest extends BaseUnitTest {
     @CsvSource({"TOO_MANY_REQUESTS, {}", "FORBIDDEN, '{\"message\":\"You have exceeded a secondary rate limit\"}'"})
     void shouldNotSayThatTheTokenReadsNothingWhenGitHubLimitsTheCheck(HttpStatus limited, String body) {
         repository(1L, notFound());
-        repository(2L, answer(limited, body, HttpHeaders.RETRY_AFTER, "60"));
+        repository(2L, answer(limited, body, HttpHeaders.RETRY_AFTER, "90"));
 
-        assertUnanswered(check(1L, 2L, 3L));
+        assertLimited(check(1L, 2L, 3L));
 
         assertThat(asked).doesNotContain("/repositories/3");
     }
@@ -194,8 +216,8 @@ class GitHubTokenCheckTest extends BaseUnitTest {
         assertThat(asked).isEmpty();
     }
 
-    private Answer checkAccount(HttpStatus status, String body) {
-        answers.put("/users/octo", answer(status, body));
+    private Answer checkAccount(HttpStatus status, String body, String... headers) {
+        answers.put("/users/octo", answer(status, body, headers));
         var github = WebClient.builder().exchangeFunction(request -> {
             asked.add(request.url().getPath());
             assertThat(request.headers().getFirst(HttpHeaders.AUTHORIZATION)).isEqualTo("Bearer " + TOKEN);
@@ -239,7 +261,7 @@ class GitHubTokenCheckTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"TOO_MANY_REQUESTS, {}", "SERVICE_UNAVAILABLE, {}", "OK, {}", "OK, '{\"id\":42}'", "OK, not json"})
+    @CsvSource({"SERVICE_UNAVAILABLE, {}", "OK, {}", "OK, '{\"id\":42}'", "OK, not json"})
     void shouldNotTakeAnUnreadableNamedAccountForAConfirmation(HttpStatus github, String body) {
         assertUnanswered(checkAccount(github, body));
     }

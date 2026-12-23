@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
@@ -43,20 +44,19 @@ public class OutlineTokenCheck implements TokenCheck {
                 case 401 -> new Answer.Refused("Outline does not accept this key. Check that you copied all of it.");
                 case 403 ->
                     new Answer.Refused("Outline refused this key for reading. Give the key read access to the API.");
-                default -> unconfirmed(e);
+                default -> {
+                    log.warn("Outline key check failed: error={}", e.getMessage());
+                    yield new Answer.Unanswered("Outline did not confirm this key");
+                }
             };
         } catch (ThrottleException e) {
-            return unconfirmed(e);
+            return new Answer.Unanswered(
+                    "Outline limits requests and did not confirm this key", new ProviderReply.Throttled(e.until()));
         }
         if (question.accountId() != null && !question.accountId().equals(identity.teamId())) {
             return new Answer.Refused(
                     "This key belongs to another Outline workspace. Use a key of the connected Outline workspace.");
         }
         return new Answer.Confirmed(new OutlineConfig(question.serverUrl(), identity.teamId()));
-    }
-
-    private static Answer unconfirmed(RuntimeException cause) {
-        log.warn("Outline key check failed: error={}", cause.getMessage());
-        return new Answer.Unanswered("Outline did not confirm this key");
     }
 }

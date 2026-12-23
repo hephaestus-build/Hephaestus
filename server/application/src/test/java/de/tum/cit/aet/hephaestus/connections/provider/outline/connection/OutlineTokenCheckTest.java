@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.outline.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Answer;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
@@ -58,12 +59,14 @@ class OutlineTokenCheckTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldNotBlameTheKeyWhileOutlineLimitsTheCheck() {
-        when(outline.validateToken(SERVER_URL, "ol_new"))
-                .thenThrow(new ThrottleException(Instant.parse("2026-12-22T12:00:00Z")));
+    void shouldPassOnTheLimitOfOutlineAndNotBlameTheKey() {
+        var until = Instant.parse("2026-12-22T12:00:00Z");
+        when(outline.validateToken(SERVER_URL, "ol_new")).thenThrow(new ThrottleException(until));
+        var limited = new Answer.Unanswered(
+                "Outline limits requests and did not confirm this key", new ProviderReply.Throttled(until));
 
-        assertThat(check("team-1")).isEqualTo(new Answer.Unanswered("Outline did not confirm this key"));
-        assertThat(check(null)).isEqualTo(new Answer.Unanswered("Outline did not confirm this key"));
+        assertThat(check("team-1")).isEqualTo(limited);
+        assertThat(check(null)).isEqualTo(limited);
     }
 
     @Test
@@ -89,8 +92,8 @@ class OutlineTokenCheckTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {429, 500, 503})
-    void shouldNotBlameTheKeyWhenOutlineFailsOrLimitsRequests(int status) {
+    @ValueSource(ints = {500, 503})
+    void shouldNotBlameTheKeyWhenOutlineFails(int status) {
         outlineAnswers(status);
 
         assertThat(check("team-1")).isEqualTo(new Answer.Unanswered("Outline did not confirm this key"));

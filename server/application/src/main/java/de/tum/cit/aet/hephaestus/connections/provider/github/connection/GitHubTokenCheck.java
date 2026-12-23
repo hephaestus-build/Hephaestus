@@ -157,6 +157,8 @@ class GitHubTokenCheck implements TokenCheck {
                         + " not expired.");
             case ProviderReply.Forbidden _ -> new Answer.Refused(forbidden);
             case ProviderReply.NotFound _ when notFound != null -> new Answer.Refused(notFound);
+            case ProviderReply.Throttled limit ->
+                new Answer.Unanswered("GitHub limits requests and did not confirm this token", limit);
             case ProviderReply reply -> {
                 log.warn("GitHub token check failed: reply={}", reply);
                 yield UNANSWERED;
