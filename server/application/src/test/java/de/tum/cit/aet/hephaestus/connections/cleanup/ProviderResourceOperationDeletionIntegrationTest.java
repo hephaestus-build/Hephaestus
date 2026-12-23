@@ -157,15 +157,19 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
     }
 
     @Test
-    @WithMockUser(authorities = "app_admin")
     void adminReleaseDeletesAnOrphanAndRecordsItsConfirmation() {
         var actor = persistAccount("operation admin " + UUID.randomUUID());
-        SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
-                Objects.requireNonNull(actor.getId()).toString(), new String[] {"app_admin"}, "operation-admin"));
         UUID id = pending();
         String identity = rows.findById(id).orElseThrow().getIdentityHash();
         transactions.executeWithoutResult(status -> references.deleteAll(references.findByOperation_Id(id)));
-        admin.releaseOrphan(id, true, identity);
+        http.post()
+                .uri("/admin/provider-resource-cleanup/" + id + "/release")
+                .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + actor.getId()))
+                .bodyValue(new ReleaseProviderResourceCleanupRequestDTO(true, identity))
+                .exchange()
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM provider_resource_operation WHERE id = ?", Long.class, id))
                 .isZero();
         assertThat(jdbc.queryForObject(

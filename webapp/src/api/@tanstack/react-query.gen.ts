@@ -252,7 +252,6 @@ export {
 } from "./react-query/authorizeMcpClient.gen.js";
 export { bindPracticeGroupMutation } from "./react-query/bindPracticeGroup.gen.js";
 export { callbackGetOptions, callbackGetQueryKey } from "./react-query/callbackGet.gen.js";
-export { callbackPostMutation } from "./react-query/callbackPost.gen.js";
 export { cancelErasureMutation } from "./react-query/cancelErasure.gen.js";
 export { cancelReviewMutation } from "./react-query/cancelReview.gen.js";
 export { changePracticeEditedInMutation } from "./react-query/changePracticeEditedIn.gen.js";

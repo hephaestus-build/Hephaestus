@@ -16795,52 +16795,6 @@ export type CallbackGetErrors = {
 
 export type CallbackGetError = CallbackGetErrors[keyof CallbackGetErrors];
 
-export type CallbackPostData = {
-	body?: never;
-	path: {
-		kind: string;
-	};
-	query: {
-		allParams: {
-			[key: string]: string;
-		};
-	};
-	url: "/oauth/callback/{kind}";
-};
-
-export type CallbackPostErrors = {
-	/**
-	 * The caller accepts only JSON, and the request or the provider ended the connection
-	 */
-	400: ProblemDetail;
-	/**
-	 * The caller accepts only JSON, and the person who started may not connect tools in the workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * The caller accepts only JSON, and this server has no such integration or the workspace is gone
-	 */
-	404: ProblemDetail;
-	/**
-	 * The caller accepts only JSON, and the workspace was busy, or the connection changed in the meantime or belongs to another workspace
-	 */
-	409: ProblemDetail;
-	/**
-	 * The caller accepts only JSON, and Hephaestus is updating
-	 */
-	503: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type CallbackPostError = CallbackPostErrors[keyof CallbackPostErrors];
-
 export type GetOperatorStatementData = {
 	body?: never;
 	path?: never;

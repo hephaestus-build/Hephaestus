@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationOwnerRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
@@ -46,6 +47,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebho
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
+import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.OfflineNetwork;
@@ -55,7 +57,10 @@ import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.dto.CreateWorkspaceRequestDTO;
+import de.tum.cit.aet.hephaestus.workspaces.dto.GitLabGroupDTO;
+import de.tum.cit.aet.hephaestus.workspaces.dto.GitLabProjectDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.GitLabTokenValidationRequestDTO;
+import de.tum.cit.aet.hephaestus.workspaces.dto.GitLabTokenValidationResponseDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceListItemDTO;
 import java.util.ArrayList;
@@ -63,6 +68,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import org.assertj.core.api.InstanceOfAssertFactories;
@@ -77,6 +83,8 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.invocation.InvocationOnMock;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -87,9 +95,13 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.reactive.function.client.ClientRequest;
+import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.server.ResponseStatusException;
+import reactor.core.publisher.Mono;
 
 @DisplayName("GitLab workspace creation integration")
+@Import(GitLabSetupAnswers.Configuration.class)
 class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
@@ -100,6 +112,9 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
 
     @MockitoSpyBean
     private GitLabTokenCheck fixtureGitLabGroups;
+
+    @Autowired
+    private GitLabSetupAnswers setupAnswers;
 
     /** GitLab has the group under the path that the request names. */
     private static Answer confirmedGroup(InvocationOnMock call) {
@@ -123,6 +138,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
 
     @AfterEach
     void resetWebhookProvider() {
+        setupAnswers.clear();
         reset(webhookProvider);
     }
 
@@ -572,7 +588,8 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         Connection disconnected = connectionRepository.findById(previousId).orElseThrow();
         assertThat(disconnected.getState()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(disconnected.getProviderResourceCleanupRequestedAt()).isNotNull();
-        assertThat(disconnected.hasCredentials()).isFalse();
+        // The token stays stored until the webhook is removed, and nothing else gets it.
+        assertThatThrownBy(() -> tokenOf(disconnected)).isInstanceOf(ConnectionEndedException.class);
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
                 .isEmpty();
 
@@ -1246,6 +1263,132 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 .expectStatus()
                 .isForbidden()
                 .expectBody(Void.class);
+    }
+
+    @Test
+    void shouldNameTheUserOfAnAcceptedToken() {
+        List<ClientRequest> sent = givenGitLabAnswers("", """
+                {"id": 77, "username": "ada", "name": "Ada", "state": "active"}
+                """);
+
+        GitLabTokenValidationResponseDTO user = webTestClient
+                .post()
+                .uri("/workspaces/gitlab/token-validation")
+                .headers(gitLabCaller("token-check"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(new GitLabTokenValidationRequestDTO("glpat-test", null, null))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(GitLabTokenValidationResponseDTO.class)
+                .returnResult()
+                .getResponseBody();
+
+        assertThat(user).isEqualTo(new GitLabTokenValidationResponseDTO("ada", 77L));
+        assertAsked(sent, "/api/v4/user", "/api/v4/personal_access_tokens/self");
+    }
+
+    @Test
+    void shouldListTheGroupsOfTheTokenAndNameTheNextPage() {
+        List<ClientRequest> sent = givenGitLabAnswers("2", """
+                [{
+                  "id": 42,
+                  "name": "Team One",
+                  "full_path": "course/team-one",
+                  "avatar_url": null,
+                  "web_url": "https://gitlab.lrz.de/groups/course/team-one",
+                  "visibility": "private"
+                }]
+                """);
+
+        CursorPageDTO<GitLabGroupDTO> page = webTestClient
+                .post()
+                .uri("/workspaces/gitlab/groups?search=team")
+                .headers(gitLabCaller("group-list"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(new GitLabTokenValidationRequestDTO("glpat-test", null, null))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(new ParameterizedTypeReference<CursorPageDTO<GitLabGroupDTO>>() {})
+                .returnResult()
+                .getResponseBody();
+
+        assertThat(page)
+                .isEqualTo(new CursorPageDTO<>(
+                        List.of(new GitLabGroupDTO(
+                                42L,
+                                "Team One",
+                                "course/team-one",
+                                null,
+                                "https://gitlab.lrz.de/groups/course/team-one",
+                                "private")),
+                        "2"));
+        assertAsked(sent, "/api/v4/groups");
+        assertThat(sent.getFirst().url().getQuery()).contains("&page=1&").contains("search=team");
+    }
+
+    @Test
+    void shouldListTheProjectsInsideTheGroupOnTheLastPage() {
+        List<ClientRequest> sent = givenGitLabAnswers("", """
+                [{
+                  "id": 5,
+                  "name": "Exercise",
+                  "path_with_namespace": "course/team-one/exercise",
+                  "web_url": "https://gitlab.lrz.de/course/team-one/exercise"
+                }, {
+                  "id": 6,
+                  "name": "Shared",
+                  "path_with_namespace": "elsewhere/shared",
+                  "web_url": "https://gitlab.lrz.de/elsewhere/shared"
+                }]
+                """);
+
+        CursorPageDTO<GitLabProjectDTO> page = webTestClient
+                .post()
+                .uri("/workspaces/gitlab/projects?cursor=2")
+                .headers(gitLabCaller("project-list"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(new GitLabTokenValidationRequestDTO("glpat-test", null, "course/team-one"))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(new ParameterizedTypeReference<CursorPageDTO<GitLabProjectDTO>>() {})
+                .returnResult()
+                .getResponseBody();
+
+        assertThat(page)
+                .isEqualTo(new CursorPageDTO<>(
+                        List.of(new GitLabProjectDTO(
+                                5L,
+                                "Exercise",
+                                "course/team-one/exercise",
+                                "https://gitlab.lrz.de/course/team-one/exercise")),
+                        null));
+        assertAsked(sent, "/api/v4/groups/course%2Fteam-one/projects");
+        assertThat(sent.getFirst().url().getQuery()).contains("page=2");
+    }
+
+    /** Answers each setup request with {@code body}, and returns the requests that GitLab gets. */
+    private List<ClientRequest> givenGitLabAnswers(String nextPage, String body) {
+        List<ClientRequest> sent = new CopyOnWriteArrayList<>();
+        setupAnswers.answerWith(request -> {
+            sent.add(request);
+            return Mono.just(ClientResponse.create(HttpStatus.OK)
+                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                    .header("X-Next-Page", nextPage)
+                    .body(body)
+                    .build());
+        });
+        return sent;
+    }
+
+    private static void assertAsked(List<ClientRequest> sent, String... paths) {
+        assertThat(sent).extracting(request -> request.url().getRawPath()).containsExactly(paths);
+        assertThat(sent).allSatisfy(request -> {
+            assertThat(request.url()).hasScheme("https").hasHost("gitlab.lrz.de");
+            assertThat(request.headers().getFirst(HttpHeaders.AUTHORIZATION)).isEqualTo("Bearer glpat-test");
+        });
     }
 
     private static long persistedId(@Nullable Long id) {

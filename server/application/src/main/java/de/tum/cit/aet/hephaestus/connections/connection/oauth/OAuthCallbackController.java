@@ -43,7 +43,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -151,17 +150,7 @@ public class OAuthCallbackController {
         return handleCallback(kind, allParams.get("state"), allParams.get("error"), allParams, request, response);
     }
 
-    @PostMapping("/{kind}")
-    @PreAuthorize("permitAll()")
-    public ResponseEntity<?> callbackPost(
-            @PathVariable String kind,
-            @RequestParam Map<String, String> allParams,
-            HttpServletRequest request,
-            HttpServletResponse response) {
-        return handleCallback(kind, allParams.get("state"), allParams.get("error"), allParams, request, response);
-    }
-
-    /** Shared core for GET + POST callbacks. Package-visible for unit tests. */
+    /** Package-visible for unit tests. */
     ResponseEntity<?> handleCallback(
             String kindPathSegment,
             @Nullable String state,
