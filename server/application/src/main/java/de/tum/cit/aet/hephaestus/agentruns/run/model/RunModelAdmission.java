@@ -19,6 +19,12 @@ public interface RunModelAdmission {
      */
     Optional<FrozenRunModel> readmit(ModelRoute route, JsonNode frozen);
 
+    /**
+     * Whether the route's tier slot and its available model are still the ones of {@code frozen}, by the comparison of
+     * {@link #readmit}. It locks and prices nothing. A frozen model that cannot be read answers no.
+     */
+    boolean stillResolvesTo(ModelRoute route, JsonNode frozen);
+
     /** The facts of a model frozen earlier. A frozen model of another schema version is refused. */
     FrozenRunModel read(JsonNode frozen);
 

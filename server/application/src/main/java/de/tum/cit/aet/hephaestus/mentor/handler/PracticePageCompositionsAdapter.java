@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopy;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.mentor.composer.JsonText;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextRefusedException;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
@@ -60,6 +61,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.node.StringNode;
 
 /**
  * The mentor's session for a person's practice page (ADR 0160, amendment of 2026-12-14, item 6). It reads the person's
@@ -150,8 +152,8 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
         var input = mapper.createObjectNode();
         var results = input.putArray("results");
         own.practices().forEach((slug, owned) -> owned.forEach(row -> results.add(result(row, slug, own.answered()))));
-        input.set("practicePageSupport", mapper.valueToTree(FeedbackCompositionService.page(read)));
-        input.set("privateHistory", mapper.valueToTree(FeedbackCompositionService.privateHistory(read)));
+        input.set("practicePageSupport", shown(mapper.valueToTree(FeedbackCompositionService.page(read)), 2));
+        input.set("privateHistory", history(mapper.valueToTree(FeedbackCompositionService.privateHistory(read))));
         return Optional.of(new PracticePageCompositions.Session.Open(new Prompt(
                 SYSTEM,
                 input.toString(),
@@ -159,6 +161,22 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
                 DESCRIPTION,
                 parameters(own.practices().keySet()),
                 opened.cutoff())));
+    }
+
+    /**
+     * The person's earlier feedback within the size that a composition gives it: without its words when they are too
+     * many, and left out when its facts alone are too many.
+     */
+    private static JsonNode history(JsonNode history) {
+        if (JsonText.stringify(history, 1).length() <= JsonText.BLOCK_LIMIT) return history;
+        history.path("delivered").forEach(entry -> ((ObjectNode) entry).remove("body"));
+        return shown(history, 1);
+    }
+
+    private static JsonNode shown(JsonNode block, int indent) {
+        return JsonText.stringify(block, indent).length() <= JsonText.BLOCK_LIMIT
+                ? block
+                : StringNode.valueOf("Too large to show here; not available in this turn.");
     }
 
     /** A review only about the person, or one whose model is now within the person's own AI choice. */

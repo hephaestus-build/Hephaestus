@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.handler.SealedAdmissions;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import java.util.List;
 import java.util.Optional;
@@ -21,8 +22,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The model route of a sealed review's mentor work: the workspace's practice review model, as it routes for the scope
- * now. Mentor work for one person takes the route of a review job about them, so their feedback uses the model that
- * reviewed their work. A team's review routes only to the course-approved model, the workspace's team model ({@link
+ * now. Mentor work for one person takes the route of a review job about them. Their feedback and that of a work place
+ * use only the model that the review's own job froze: when the assignment changed since, there is no route, as there is
+ * none for that job. A team's review routes only to the course-approved model, the workspace's team model ({@link
  * RunModelRoutes#isTeamModel}). A work place's review uses the workspace's practice review model without a member. The
  * team AI rule can refuse all three routes before the mentor makes a call.
  */
@@ -33,13 +35,15 @@ class MentorReviewRoutes implements ReviewRouteAdmission {
     private final RunModelRoutes routes;
     private final RunModelAdmission models;
     private final TeamAiReviewCheck teamAi;
+    private final SealedAdmissions reviews;
 
     @Override
     @Transactional(readOnly = true)
     public RouteAdmission admitReview(ReviewScope scope, SealedReviewRef review) {
         if (!teamAi.permits(review.workspaceId(), review.reviewId()))
             return new RouteAdmission.Refused("TEAM_AI_NOT_PERMITTED");
-        return frozen(scope, review.workspaceId())
+        return available(scope, review)
+                .flatMap(found -> frozen(review.workspaceId(), found.target()))
                 .<RouteAdmission>map(RouteAdmission.Admitted::new)
                 .orElseGet(() ->
                         new RouteAdmission.Refused(scope instanceof ReviewScope.Team ? "NOT_TEAM_MODEL" : "NO_ROUTE"));
@@ -63,7 +67,7 @@ class MentorReviewRoutes implements ReviewRouteAdmission {
     private Optional<ModelRoute> now(ReviewScope scope, SealedReviewRef review, FrozenRoute frozen) {
         long workspace = review.workspaceId();
         return teamAi.permits(workspace, review.reviewId())
-                ? available(scope, workspace)
+                ? available(scope, review)
                         .filter(found -> frozen(workspace, found.target())
                                 .filter(frozen::equals)
                                 .isPresent())
@@ -76,16 +80,24 @@ class MentorReviewRoutes implements ReviewRouteAdmission {
      */
     @Transactional(readOnly = true)
     public boolean routesTeam(ReviewScope.Team team, FrozenRoute frozen) {
-        return frozen(team, team.workspaceId()).filter(frozen::equals).isPresent();
+        return teamRoute(team, team.workspaceId())
+                .flatMap(found -> frozen(team.workspaceId(), found.target()))
+                .filter(frozen::equals)
+                .isPresent();
     }
 
-    /** The scope's route as an attempt freezes it, or empty when its model is not available. */
-    private Optional<FrozenRoute> frozen(ReviewScope scope, long workspace) {
-        return available(scope, workspace).flatMap(found -> frozen(workspace, found.target()));
-    }
-
-    private Optional<ModelRoute> available(ReviewScope scope, long workspace) {
+    /** The scope's route for the review, or empty when its model is not available or not the one of the review's job. */
+    private Optional<ModelRoute> available(ReviewScope scope, SealedReviewRef review) {
+        long workspace = review.workspaceId();
+        if (scope instanceof ReviewScope.Team team) return teamRoute(team, workspace);
         return route(scope, workspace)
+                .filter(found -> reviews.frozenModel(review.jobId(), workspace)
+                        .filter(frozen -> models.stillResolvesTo(found, frozen))
+                        .isPresent());
+    }
+
+    private Optional<ModelRoute> teamRoute(ReviewScope.Team team, long workspace) {
+        return route(team, workspace)
                 .filter(found -> models.pinIfAvailable(found).isPresent());
     }
 

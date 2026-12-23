@@ -17,14 +17,17 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.mentor.composer.JsonText;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionContext;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCompositions;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCompositions.Prompt;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageDecision;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageSupport;
+import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackHistory;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
@@ -33,6 +36,7 @@ import de.tum.cit.aet.hephaestus.reviews.handler.SealedAdmissions;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
@@ -56,6 +60,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -238,6 +243,36 @@ class PracticePageCompositionsAdapterTest {
         assertThat(adapter.vouches(review)).isTrue();
     }
 
+    /**
+     * Earlier words that a composition of today leaves out for their size are left out of the mentor's request too: first
+     * the words, then the whole block.
+     */
+    @Test
+    void shouldLeaveOutEarlierWordsThatAreTooManyForOneBlock() {
+        results(1);
+        reads(page(List.of()), new PrivateFeedbackHistory(AT, 30, false, 0, List.of(card("Kept words"))));
+        assertThat(open().input()).contains("Kept words");
+
+        reads(
+                page(List.of()),
+                new PrivateFeedbackHistory(
+                        AT, 30, false, 0, List.of(card("Marked words"), card("x".repeat(JsonText.BLOCK_LIMIT)))));
+        assertThat(mapper.readTree(open().input()).at("/privateHistory/delivered"))
+                .hasSize(2);
+        assertThat(open().input()).doesNotContain("Marked words");
+
+        reads(
+                page(List.of()),
+                new PrivateFeedbackHistory(
+                        AT,
+                        200,
+                        false,
+                        0,
+                        Stream.generate(() -> card("Marked words")).limit(200).toList()));
+        assertThat(mapper.readTree(open().input()).path("privateHistory").isString())
+                .isTrue();
+    }
+
     /** When no unmet practice has anything new to say, there is no prompt, and the withheld drafts record why. */
     @Test
     void shouldStayQuietWhenNoPracticeHasAnythingNew() {
@@ -402,12 +437,29 @@ class PracticePageCompositionsAdapterTest {
     }
 
     private void reads(PracticePageSupport page, Map<FeedbackDestination, List<UUID>> nothingNew) {
-        var read = new FeedbackCompositionService.Read(
-                new FeedbackCompositionContext(page, null, nothingNew), List.of(), List.of(), null, Map.of(), null, AT);
+        reads(new FeedbackCompositionContext(page, null, nothingNew), null);
+    }
+
+    private void reads(PracticePageSupport page, PrivateFeedbackHistory said) {
+        reads(new FeedbackCompositionContext(page, null, Map.of()), said);
+    }
+
+    private void reads(FeedbackCompositionContext context, @Nullable PrivateFeedbackHistory said) {
+        var read = new FeedbackCompositionService.Read(context, List.of(), List.of(), said, Map.of(), null, AT);
         when(composition.readForPracticePage(anyLong(), any(), any(), any(), any()))
                 .thenReturn(read);
         when(composition.readForPreparation(anyLong(), any(), any(), any(), any()))
                 .thenReturn(read);
+    }
+
+    /** One earlier card on the page with these words. */
+    private static PrivateFeedbackHistory.Entry card(String body) {
+        var row = mock(FeedbackHistoryEntry.class);
+        when(row.feedbackId()).thenReturn(UUID.randomUUID());
+        when(row.destination()).thenReturn(FeedbackDestination.PRACTICE_PAGE);
+        when(row.deliveredAt()).thenReturn(AT);
+        when(row.body()).thenReturn(body);
+        return new PrivateFeedbackHistory.Entry(row, List.of(), Currentness.CURRENT, false, null);
     }
 
     private static PracticePageSupport.Occurrence occurrence(UUID result, String item) {

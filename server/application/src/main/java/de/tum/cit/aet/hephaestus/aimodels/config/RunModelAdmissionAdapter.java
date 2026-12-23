@@ -21,6 +21,7 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -86,8 +87,7 @@ class RunModelAdmissionAdapter implements RunModelAdmission, RunModelStarts {
     @Override
     public Optional<FrozenRunModel> readmit(ModelRoute route, JsonNode frozen) {
         ConfigSnapshot submitted = ConfigSnapshot.fromJson(frozen, mapper);
-        if (Objects.requireNonNullElse(submitted.model().dataHandlingTier(), DataHandlingTier.UNDECLARED)
-                != route.tier()) return Optional.empty();
+        if (!inTier(submitted, route)) return Optional.empty();
         return assignment(route)
                 .flatMap(admission::admitIfAvailable)
                 .filter(admitted -> submitted.model().isAdmittedAs(admitted))
@@ -95,6 +95,30 @@ class RunModelAdmissionAdapter implements RunModelAdmission, RunModelStarts {
                         submitted.model().priceSnapshot() == null
                                 ? admitted.price()
                                 : submitted.model().priceSnapshot())));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean stillResolvesTo(ModelRoute route, JsonNode frozen) {
+        ConfigSnapshot submitted;
+        try {
+            submitted = ConfigSnapshot.fromJson(frozen, mapper);
+        } catch (IllegalArgumentException | IllegalStateException | JacksonException unreadable) {
+            return false;
+        }
+        return inTier(submitted, route)
+                && assignment(route)
+                        .filter(assignment -> {
+                            var resolved = resolver.resolveIfAvailable(assignment);
+                            return resolved != null
+                                    && submitted.model().isResolvedAs(resolver.connectionRef(assignment), resolved);
+                        })
+                        .isPresent();
+    }
+
+    private static boolean inTier(ConfigSnapshot submitted, ModelRoute route) {
+        return Objects.requireNonNullElse(submitted.model().dataHandlingTier(), DataHandlingTier.UNDECLARED)
+                == route.tier();
     }
 
     @Override
