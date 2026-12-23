@@ -136,7 +136,11 @@ public class CompositionPlans {
         return new Plan(identity, requestBytes, request, state);
     }
 
-    /** The retained inputs a session renders from, with what the turns read of them. */
+    /**
+     * The retained inputs a session renders from, with what the turns read of them.
+     *
+     * @param notReached the practices with no admitted result, which only a private turn may name
+     */
     record Basis(
             ComposerFiles files,
             CapturedWork captured,
@@ -168,7 +172,7 @@ public class CompositionPlans {
                 folderIndex,
                 practiceIndex,
                 ComposerTurns.practiceSlugs(practiceIndex),
-                ComposerTurns.notReached(practiceIndex, plan.state()));
+                ComposerTurns.notReached(practiceIndex, plan.state().admittedPractices()));
     }
 
     private ReviewAttemptCustody.Retained read(ReviewJob job) {

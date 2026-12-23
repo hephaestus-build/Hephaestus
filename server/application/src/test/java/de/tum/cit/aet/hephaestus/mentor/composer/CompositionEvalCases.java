@@ -836,7 +836,6 @@ final class CompositionEvalCases {
         JsonNode folderIndex = files.json(SandboxLayout.MANIFEST_PATH, MAPPER).orElseThrow();
         JsonNode practiceIndex =
                 files.json(ComposerFiles.PRACTICE_INDEX, MAPPER).orElseThrow();
-        var notReached = ComposerTurns.notReached(practiceIndex, state);
         var captured = new CapturedWork(files, MAPPER);
         return ComposerTurns.reviewTurn(
                 files,
@@ -846,7 +845,6 @@ final class CompositionEvalCases {
                 state,
                 request,
                 history,
-                notReached,
                 PrimarySource.captured(files, folderIndex, ComposerFiles.CONTEXT_ROOT, ComposerFiles.REPOSITORY_ROOT));
     }
 

@@ -361,6 +361,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         assertThat(response.packageDigest()).isEqualTo("package-digest");
         assertThat(response.preparedAt()).isEqualTo(preparedAt);
         verify(feedback).prepareAll(eq(1L), eq(job.getReviewId()), any(), isNull());
+        verify(feedback, never()).compositionContext(anyLong(), any(), any());
         verify(records).publicReviewAccepted(1, job.getReviewId(), job.getId(), 0, preparedAt, "package-digest");
     }
 
@@ -430,8 +431,68 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 }))
                 .isSameAs(refused);
 
-        assertThat(rechecks.get()).isEqualTo(2);
+        assertThat(rechecks.get())
+                .as("the recheck also refuses the answer without private feedback")
+                .isEqualTo(3);
         verify(feedback, never()).compositionContext(anyLong(), any(), any());
+    }
+
+    @Test
+    void shouldAnswerWithThePublicResultsWhenThePrivateReadFails() {
+        var admitted = admittedReview();
+        when(feedback.compositionContext(anyLong(), any(), any()))
+                .thenThrow(new IllegalStateException("The earlier feedback cannot be read"));
+
+        var answer = answers.admittedResponse(job);
+
+        assertThat(answer.admitted()).singleElement().satisfies(result -> {
+            assertThat(result.resultId()).isEqualTo(admitted.getFirst().id());
+            assertThat(result.publicEligible()).isTrue();
+        });
+        assertThat(answer.practicePageSupport()).isNull();
+        assertThat(answer.conversationEligibility()).isNull();
+        assertThat(answer.privateHistory()).isNull();
+    }
+
+    @Test
+    void shouldRefuseAnAttemptThatLostItsLeaseWhileThePrivateReadFailed() {
+        admittedReview();
+        when(feedback.compositionContext(anyLong(), any(), any())).thenAnswer(call -> {
+            job.setRunId(UUID.randomUUID());
+            throw new IllegalStateException("The earlier feedback cannot be read");
+        });
+
+        assertThatThrownBy(() -> answers.admittedResponse(job))
+                .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
+    }
+
+    /** An admitted item review of the job with one result that may speak on the work. */
+    private List<AdmittedResultSnapshot> admittedReview() {
+        job.setAdmissionAttempt(0);
+        job.setAdmissionDigest("admitted");
+        var assignment = RuntimeReviewTestData.assignment(5L, null);
+        when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, assignment));
+        when(assignments.load(job)).thenReturn(List.of(assignment));
+        var admitted = List.of(new AdmittedResultSnapshot(
+                UUID.randomUUID(),
+                new ResultCandidate(
+                        31,
+                        32,
+                        20,
+                        "docs:one",
+                        5L,
+                        ResultOutcome.NOT_MET,
+                        "Names hide intent",
+                        "The names do not say what they hold.",
+                        new ResultEvidence(List.of(), null, null, List.of()),
+                        null,
+                        new HostCoverage(true, List.of(), 0, 0, 0, List.of()),
+                        List.of()),
+                List.of()));
+        when(proof.forAttempt(1, job.getReviewId(), job.getId(), 0)).thenReturn(admitted);
+        when(publicEligibility.publicResultIds(job, admitted))
+                .thenReturn(Set.of(admitted.getFirst().id()));
+        return admitted;
     }
 
     @Test

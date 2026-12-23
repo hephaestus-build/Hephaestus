@@ -128,6 +128,11 @@ public class AdmittedResultProjectionService {
                 .toList();
     }
 
+    /** See {@link PublicReviewEligibility#publicResultIds}. */
+    public Set<UUID> publicResultIds(ReviewJob job, List<AdmittedResultSnapshot> admitted) {
+        return publicEligibility.publicResultIds(job, admitted);
+    }
+
     /** See {@link PublicReviewEligibility#unlinkedAuthorResultIds}. */
     public Set<UUID> unlinkedAuthorResultIds(ReviewJob job, List<AdmittedResultSnapshot> admitted) {
         return publicEligibility.unlinkedAuthorResultIds(job, admitted);

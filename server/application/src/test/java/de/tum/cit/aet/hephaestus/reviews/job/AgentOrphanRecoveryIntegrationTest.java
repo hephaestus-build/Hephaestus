@@ -864,6 +864,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                     new FeedbackPackage(
                             Arrays.stream(admitted).map(Result::getId).toList(), List.of(piece), false, null),
                     rows,
+                    Set.of(),
                     new FeedbackCompositionService.Read(
                             new FeedbackCompositionContext(null, null),
                             List.of(),

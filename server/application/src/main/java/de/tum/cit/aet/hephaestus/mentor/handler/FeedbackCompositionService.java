@@ -78,10 +78,11 @@ public class FeedbackCompositionService {
             ReviewJob job,
             FeedbackPackage request,
             List<AdmittedResultSnapshot> rows,
+            Set<UUID> publicResults,
             Read context,
             Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors,
             boolean publicAlreadyAccepted) {
-        var drafts = checkedDrafts(job, request, rows, context, anchors, publicAlreadyAccepted).stream()
+        var drafts = checkedDrafts(job, request, rows, publicResults, context, anchors, publicAlreadyAccepted).stream()
                 .map(draft -> draft.withCopiedPeople(context.copiedPeople()))
                 .toList();
         long workspaceId = job.getWorkspaceId();
@@ -119,10 +120,11 @@ public class FeedbackCompositionService {
             ReviewJob job,
             FeedbackPackage request,
             List<AdmittedResultSnapshot> rows,
+            Set<UUID> publicResults,
             Read context,
             Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors,
             boolean publicAlreadyAccepted) {
-        checkedDrafts(job, request, rows, context, anchors, publicAlreadyAccepted);
+        checkedDrafts(job, request, rows, publicResults, context, anchors, publicAlreadyAccepted);
     }
 
     public boolean ownCopy(ReviewJob job, UUID target) {
@@ -134,11 +136,12 @@ public class FeedbackCompositionService {
             ReviewJob job,
             FeedbackPackage request,
             List<AdmittedResultSnapshot> rows,
+            Set<UUID> publicResults,
             Read context,
             Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors,
             boolean publish) {
         if (!request.publicComposition() || request.editOf() == null) throw new AdmissionConflictException();
-        var drafts = FeedbackDraftBuilder.build(job, request, rows, context.support(), anchors);
+        var drafts = FeedbackDraftBuilder.build(job, request, rows, publicResults, context.support(), anchors);
         if (drafts.size() != 1) throw new AdmissionConflictException();
         var draft = drafts.getFirst().withCopiedPeople(context.copiedPeople());
         Long itemId = draft.itemId();
@@ -168,10 +171,11 @@ public class FeedbackCompositionService {
             ReviewJob job,
             FeedbackPackage request,
             List<AdmittedResultSnapshot> rows,
+            Set<UUID> publicResults,
             Read context,
             Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors,
             boolean publicAlreadyAccepted) {
-        var drafts = FeedbackDraftBuilder.build(job, request, rows, context.support(), anchors);
+        var drafts = FeedbackDraftBuilder.build(job, request, rows, publicResults, context.support(), anchors);
         boolean hasPublic = drafts.stream().anyMatch(draft -> draft.destination() == FeedbackDestination.ON_WORK);
         if (hasPublic && !request.publicComposition()) throw new AdmissionConflictException();
         if (request.publicComposition()
@@ -294,9 +298,7 @@ public class FeedbackCompositionService {
                 .map(row -> row.candidate().developerId())
                 .distinct()
                 .toList();
-        if (people.size() != 1 || people.getFirst() == null)
-            return new Read(
-                    new FeedbackCompositionContext(null, null), List.of(), List.of(), null, Map.of(), null, answerAsOf);
+        if (people.size() != 1 || people.getFirst() == null) return Read.none(answerAsOf);
         long developer = Objects.requireNonNull(people.getFirst());
         var resultIds = admitted.stream().map(AdmittedResultSnapshot::id).toList();
         var context = answerAsOf == null
@@ -519,6 +521,12 @@ public class FeedbackCompositionService {
             support = List.copyOf(support);
             supportItems = Map.copyOf(supportItems);
             copiedPeople = copiedPeople == null ? null : List.copyOf(copiedPeople);
+        }
+
+        /** Nothing private was read, so no private destination is open. */
+        static Read none(@Nullable Instant answerAsOf) {
+            return new Read(
+                    new FeedbackCompositionContext(null, null), List.of(), List.of(), null, Map.of(), null, answerAsOf);
         }
 
         Read withCopiedPeople(@Nullable List<PersonCopyIdentity> people) {

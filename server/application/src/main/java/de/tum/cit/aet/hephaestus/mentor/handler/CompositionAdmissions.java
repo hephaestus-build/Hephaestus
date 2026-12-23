@@ -49,6 +49,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -170,16 +171,12 @@ public class CompositionAdmissions {
         if (job.isLegacyProducer() && assignments.review(job).kind() == ReviewKind.ITEM && !admitted.isEmpty()) {
             progress = composition.privateProgress(job, admitted);
             var identity = new AdmissionIdentity(job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId());
-            privateRead = receipts.indexLateRead(
+            privateRead = privateRead(
                     identity,
-                    () -> Objects.requireNonNull(transactions.execute(status -> {
-                        admission.ownedJob(identity);
-                        beforeRead.run();
-                        return firstAdmission == null
-                                ? composition.read(job, admitted)
-                                : composition.read(job, admitted, answeredResultIds, firstAdmission);
-                    })),
-                    read -> new AttemptCopyReceipts.LateCopies(read.copies()));
+                    beforeRead,
+                    () -> firstAdmission == null
+                            ? composition.read(job, admitted)
+                            : composition.read(job, admitted, answeredResultIds, firstAdmission));
         }
         var response = new AdmissionResponseDTO(
                 AdmissionResponseDTO.CONTRACT_VERSION,
@@ -203,6 +200,28 @@ public class CompositionAdmissions {
                 response,
                 answered,
                 privateRead == null ? Map.of() : privateRead.context().nothingNew());
+    }
+
+    /**
+     * The private read of an answer. A read that fails leaves the private destinations unavailable, which the closing
+     * hands on, and never stops the review on the work. The second pass repeats the attempt's own checks without a
+     * private word, so an attempt that lost its lease, its authority or its own copy is still refused.
+     */
+    private FeedbackCompositionService.Read privateRead(
+            AdmissionIdentity identity, Runnable beforeRead, Supplier<FeedbackCompositionService.Read> read) {
+        return lateRead(identity, beforeRead, read);
+    }
+
+    private FeedbackCompositionService.Read lateRead(
+            AdmissionIdentity identity, Runnable beforeRead, Supplier<FeedbackCompositionService.Read> read) {
+        return receipts.indexLateRead(
+                identity,
+                () -> Objects.requireNonNull(transactions.execute(status -> {
+                    admission.ownedJob(identity);
+                    beforeRead.run();
+                    return read.get();
+                })),
+                result -> new AttemptCopyReceipts.LateCopies(result.copies()));
     }
 
     public void checkPackage(AdmissionIdentity identity, FeedbackPackage request) {
@@ -251,6 +270,8 @@ public class CompositionAdmissions {
                                     && !entry.withdrawn()
                                     && !entry.bodyUnavailable())) throw new AdmissionConflictException();
         }
+        boolean onWork =
+                request.composition().stream().anyMatch(piece -> piece.destination() == FeedbackDestination.ON_WORK);
         var read = receipts.indexLateRead(
                 identity,
                 () -> Objects.requireNonNull(transactions.execute(status -> {
@@ -261,6 +282,7 @@ public class CompositionAdmissions {
                             .filter(run -> run.kind() == AgentRunKind.REVIEW_COMPOSE)
                             .map(CompositionAdmissions::firstAdmission)
                             .orElse(null);
+                    // A review on the work rests on nothing private, so no private read can stop it.
                     return composition.readForPreparation(
                             owned,
                             proof.forAttempt(
@@ -281,14 +303,16 @@ public class CompositionAdmissions {
             context.support().stream().map(row -> row.resultId()).forEach(allowed::add);
             if (!allowed.containsAll(request.basisResultIds())) throw new AdmissionConflictException();
             var anchors = projection.anchors(job, rows);
+            var publicResults = onWork ? projection.publicResultIds(job, rows) : Set.<UUID>of();
             if (request.editOf() != null) {
-                return composition.repair(job, request, rows, context, anchors, publish);
+                return composition.repair(job, request, rows, publicResults, context, anchors, publish);
             }
             if (!publish) {
                 composition.check(
                         job,
                         request,
                         rows,
+                        publicResults,
                         context,
                         anchors,
                         request.publicComposition() && composition.publicReviewed(job));
@@ -298,6 +322,7 @@ public class CompositionAdmissions {
                     job,
                     request,
                     rows,
+                    publicResults,
                     context,
                     anchors,
                     request.publicComposition() && composition.publicReviewed(job));

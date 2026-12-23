@@ -176,8 +176,8 @@ class FeedbackCompositionSupportTest extends BaseUnitTest {
                 true,
                 null);
 
-        assertThatThrownBy(() ->
-                        composition.check(job, request.apply("The severity is MAJOR."), rows, read, anchors, false))
+        assertThatThrownBy(() -> composition.check(
+                        job, request.apply("The severity is MAJOR."), rows, Set.of(), read, anchors, false))
                 .isInstanceOfSatisfying(FeedbackTextRefusedException.class, refused -> {
                     assertThat(refused.rule()).isEqualTo("ONLY_REVIEW_TERMS");
                     assertThat(refused.field()).isEqualTo("notes[1]");
@@ -185,7 +185,7 @@ class FeedbackCompositionSupportTest extends BaseUnitTest {
         verify(feedback, never()).checkPackage(anyLong(), any(), any(), any());
 
         var kept = request.apply("The severity is MAJOR. Keep the failure cause.");
-        composition.check(job, kept, rows, read, anchors, false);
+        composition.check(job, kept, rows, Set.of(), read, anchors, false);
         verify(feedback).checkPackage(anyLong(), any(), any(), any());
     }
 

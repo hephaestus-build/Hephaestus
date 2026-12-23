@@ -867,7 +867,6 @@ public class CompositionSessions {
                 plan.state(),
                 plan.request(),
                 read,
-                basis.notReached(),
                 PrimarySource.captured(
                         basis.files(), basis.folderIndex(), ComposerFiles.CONTEXT_ROOT, ComposerFiles.REPOSITORY_ROOT));
     }
