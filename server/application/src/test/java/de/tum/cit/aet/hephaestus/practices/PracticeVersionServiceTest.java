@@ -8,7 +8,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.practices.curated.PracticeIdentities;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import java.util.List;
@@ -72,12 +71,10 @@ class PracticeVersionServiceTest extends BaseUnitTest {
     void shouldNameEveryVersionThatRunsTheReviewOfTheCurrentOneUnderAnyAcceptedPin() {
         var current = DefinitionTestFixtures.definition();
         var predecessor = DefinitionTestFixtures.onPredecessorContract(current);
-        var version = mock(PracticeVersion.class);
-        when(version.getWorkspaceId()).thenReturn(7L);
-        when(version.getDefinition()).thenReturn(definition());
-        var practice = mock(Practice.class);
-        when(practice.getId()).thenReturn(5L);
-        when(practice.getCurrentVersion()).thenReturn(version);
+        var practice = new Practice();
+        practice.setId(5L);
+        practice.setWorkspace(TestEntities.workspace(7L));
+        practice.setCurrentVersion(TestEntities.version(practice, 1, definition(), null));
         doReturn(List.of(predecessor, current)).when(pins).acceptedForms(any());
         when(digests.of(current)).thenReturn("v6:current");
         when(digests.of(predecessor)).thenReturn("v6:predecessor");
@@ -88,7 +85,7 @@ class PracticeVersionServiceTest extends BaseUnitTest {
                         new PracticeVersionRepository.ReviewDigestRow(3, 5, "v6:predecessor"),
                         new PracticeVersionRepository.ReviewDigestRow(4, 5, null)));
 
-        assertThat(service.withTheReviewOf(practice)).containsExactlyInAnyOrder(1L, 3L);
+        assertThat(service.withTheReviewOf(7L, practice)).containsExactlyInAnyOrder(1L, 3L);
     }
 
     private static Stream<ObjectNode> incompleteDefinitions() {

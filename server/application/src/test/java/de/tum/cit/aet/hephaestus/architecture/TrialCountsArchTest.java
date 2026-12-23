@@ -31,7 +31,6 @@ class TrialCountsArchTest extends HephaestusArchitectureTest {
             // The items of the reviews that the caller names.
             "ReviewItemRepository#progress",
             // A trial is a review of one item, never a scan.
-            "ReviewRepository#findScans",
             "ScanMembershipQueriesImpl#items",
             "ScanReportRepository#counts",
             // Whether the one review that the caller names is cancelled, and a trial can be cancelled too.

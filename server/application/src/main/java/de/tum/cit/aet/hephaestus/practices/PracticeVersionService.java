@@ -61,12 +61,11 @@ public class PracticeVersionService {
      * version can be stored with another accepted pin than the version that a merge saves, and it ran the same review.
      */
     @Transactional(readOnly = true)
-    public Set<Long> withTheReviewOf(Practice practice) {
-        var current = practice.getCurrentVersion();
-        var same = pins.acceptedForms(definitionOf(current)).stream()
+    public Set<Long> withTheReviewOf(long workspaceId, Practice practice) {
+        var same = pins.acceptedForms(definitionOf(practice.getCurrentVersion())).stream()
                 .map(digests::of)
                 .collect(Collectors.toSet());
-        return versions.findReviewDigests(current.getWorkspaceId(), List.of(practice.getId())).stream()
+        return versions.findReviewDigests(workspaceId, List.of(practice.getId())).stream()
                 .filter(version -> same.contains(version.reviewDigest()))
                 .map(PracticeVersionRepository.ReviewDigestRow::versionId)
                 .collect(Collectors.toSet());

@@ -162,7 +162,7 @@ class PracticeRepositorySync {
      */
     private PracticeSyncResultDTO changed(
             WorkspaceContext ctx, String slug, PracticeSyncStatus status, Practice practice) {
-        boolean tried = trials.ranToTheEnd(ctx.id(), versions.withTheReviewOf(practice));
+        boolean tried = trials.ranToTheEnd(ctx.id(), versions.withTheReviewOf(ctx.id(), practice));
         return new PracticeSyncResultDTO(slug, status, List.of(), !tried);
     }
 

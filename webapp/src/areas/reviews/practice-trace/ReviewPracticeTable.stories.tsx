@@ -198,11 +198,12 @@ export const KeptMet = meta.story({
 	play: async ({ canvas }) => {
 		const metIn = (practice: RegExp) =>
 			within(canvas.getByRole("row", { name: practice })).getByRole("button", { name: "Met" });
+		// The open tooltip puts the label before the sentence, and the pointer can rest on this badge.
 		await expect(metIn(/Descriptive pull requests/u)).toHaveAccessibleDescription(
-			"This review found no problem in what it read.",
+			/This review found no problem in what it read\.$/u,
 		);
 		await expect(metIn(/Product language/u)).toHaveAccessibleDescription(
-			"An earlier review found no problem in what it read.",
+			/An earlier review found no problem in what it read\.$/u,
 		);
 	},
 });

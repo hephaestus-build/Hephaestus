@@ -154,7 +154,7 @@ class PracticeRepositorySyncTest extends BaseUnitTest {
 
         when(practices.takeOverDraft(CONTEXT, draft, document(DEFINITION), COMMIT))
                 .thenReturn(draft);
-        when(versions.withTheReviewOf(draft)).thenReturn(Set.of(1L, 3L));
+        when(versions.withTheReviewOf(7L, draft)).thenReturn(Set.of(1L, 3L));
         when(trials.ranToTheEnd(7L, Set.of(1L, 3L))).thenReturn(true);
 
         var report = apply(Map.of("explain", valid(DEFINITION)));
