@@ -488,7 +488,11 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
 
         settledEmail(new ActionResult.Cancelled(ActionStopReason.EXPIRED));
         settledEmail(new ActionResult.Cancelled(ActionStopReason.SILENCED));
-        settledEmail(new ActionResult.Uncertain(ActionStopReason.RESTORE_UNPROVEN));
+        UUID stopped = settledEmail(new ActionResult.Retry(Duration.ofHours(1)));
+        holdForRestore(stopped);
+        assertThat(context.getBean(RestoreCheckStore.class).suppress(stopped, ActionStoreIntegrationTest::ignore))
+                .isPresent();
+        assertThat(row(stopped)).containsEntry("stop_reason", "RESTORE_UNPROVEN");
         assertThat(actions.lastAttempt(ActionKind.EMAIL))
                 .as("none of these reached the provider")
                 .map(LastAttempt::state)
@@ -499,10 +503,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(failed.state()).isEqualTo(ActionState.ADMITTED);
         assertThat(failed.waitingForRetry()).isPositive();
         try {
-            jdbc.update("""
-                    UPDATE agent_action SET restore_outcome = 'PENDING', restore_barrier_at = now(),
-                      check_after = now() + interval '1 hour' WHERE id = ?
-                    """, waiting);
+            holdForRestore(waiting);
             var held = actions.lastAttempt(ActionKind.EMAIL).orElseThrow();
             assertThat(held.state()).isEqualTo(ActionState.DONE);
             assertThat(held.waitingForRetry()).isEqualTo(failed.waitingForRetry() - 1);
@@ -525,6 +526,13 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(actions.lastAttempt(ActionKind.EMAIL))
                 .map(LastAttempt::state)
                 .contains(ActionState.CANCELLED);
+    }
+
+    private void holdForRestore(UUID id) {
+        jdbc.update("""
+                UPDATE agent_action SET restore_outcome = 'PENDING', restore_barrier_at = now(),
+                  check_after = now() + interval '1 hour' WHERE id = ?
+                """, id);
     }
 
     private UUID settledEmail(ActionResult result) {
@@ -1034,10 +1042,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         long unclaimed = account("UNCLAIMED");
         UUID id = actions.enqueue(request("lane:" + UUID.randomUUID(), "key:" + UUID.randomUUID(), unclaimed, 3));
         try {
-            jdbc.update("""
-                    UPDATE agent_action SET restore_outcome = 'PENDING', restore_barrier_at = now(),
-                      check_after = now() + interval '1 hour' WHERE id = ?
-                    """, id);
+            holdForRestore(id);
             var before = jdbc.queryForMap("SELECT * FROM agent_action WHERE id = ?", id);
 
             join(claimed, unclaimed);
