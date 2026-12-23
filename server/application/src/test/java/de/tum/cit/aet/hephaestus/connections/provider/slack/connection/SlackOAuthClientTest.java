@@ -251,6 +251,7 @@ class SlackOAuthClientTest extends BaseUnitTest {
                 "{\"ok\":false,\"error\":\"service_unavailable\"}",
                 "{\"ok\":false,\"error\":\"internal_error\"}",
                 "{\"ok\":false,\"error\":\"ratelimited\"}",
+                "{\"ok\":false,\"error\":\"rate_limited\"}",
                 "{\"ok\":false,\"error\":\"team_added_to_org\"}",
                 "{\"ok\":false}",
                 "{\"ok\":true}",

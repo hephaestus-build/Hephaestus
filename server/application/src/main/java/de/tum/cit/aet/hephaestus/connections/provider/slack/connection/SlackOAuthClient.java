@@ -49,6 +49,7 @@ public class SlackOAuthClient {
             "fatal_error",
             "internal_error",
             "ratelimited",
+            "rate_limited",
             "request_timeout",
             "service_unavailable",
             "team_added_to_org");
