@@ -4,6 +4,7 @@ import {
 	REVIEW_STATUS_DEFS,
 	reviewStopReasonSentence,
 } from "@/components/practice-vocabulary/review-status-defs";
+import { hasText } from "@/lib/text";
 
 import {
 	countOf,
@@ -38,8 +39,12 @@ export function reviewStepState(
 	const def = definitionFor(REVIEW_STATUS_DEFS, review.status);
 	const known = def !== UNKNOWN_STATUS_DEF;
 	const stopReason = detail?.stopReason ?? null;
+	// A Done practice has a reason only when Hephaestus refused the observation that its run produced.
 	const withheld =
-		detail?.practices.filter((practice) => practice.status === "WITHHELD").length ?? 0;
+		detail?.practices.filter(
+			(practice) =>
+				practice.status === "WITHHELD" || (practice.status === "DONE" && hasText(practice.reason)),
+		).length ?? 0;
 	return {
 		def,
 		title: known ? `Review ${def.label.toLowerCase()}` : "Review status unknown",
