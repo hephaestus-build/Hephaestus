@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.HeapOrder;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
@@ -130,6 +131,7 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
         var ids = ascending(2);
         UUID lower = reviewRequest(ids.get(0), reviews.get(1), "PERSONAL", null);
         UUID higher = reviewRequest(ids.get(1), reviews.get(0), "PERSONAL", null);
+        HeapOrder.store("mentor_request", List.of(higher, lower));
 
         race("mentor_request", List.of(lock("mentor_request", lower)), this::purge);
 
@@ -143,6 +145,7 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
         UUID otherSlack = source(ids.get(0), ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE), "SLACK");
         UUID app = source(ids.get(1), person, "APP");
         UUID personSlack = source(ids.get(2), person, "SLACK");
+        HeapOrder.store("mentor_source", List.of(personSlack, app, otherSlack));
 
         race("mentor_source", List.of(lock("mentor_source", app)), this::purge);
 
@@ -156,18 +159,20 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
         var ids = ascending(2);
         UUID lower = reviewEvent(ids.get(0), reviews.get(1));
         UUID higher = reviewEvent(ids.get(1), reviews.get(0));
+        HeapOrder.store("mentor_event", List.of(higher, lower));
 
         race("mentor_event", List.of(lock("mentor_event", lower)), this::purge);
 
         assertGone("mentor_event", lower, higher);
     }
 
-    /** Case 3b: a notice has no request. The higher one is first in the heap, where the purge's delete starts. */
+    /** Case 3b: a notice has no request. The purge's delete starts at the higher one, which the table stores first. */
     @Test
     void shouldFinishAPurgeAndAMembersErasureOverTwoNotices() {
         var ids = ascending(2);
-        UUID higher = effect(ids.get(1), null, "RETENTION_NOTICE");
         UUID lower = effect(ids.get(0), null, "RETENTION_NOTICE");
+        UUID higher = effect(ids.get(1), null, "RETENTION_NOTICE");
+        HeapOrder.store("mentor_effect", List.of(higher, lower));
 
         race("mentor_effect", List.of(lock("mentor_effect", lower)), this::purge);
 
@@ -186,8 +191,9 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
         UUID first = reviewRequest(requestIds.get(0), reviews.get(0), "PERSONAL", null);
         UUID second = reviewRequest(requestIds.get(1), reviews.get(1), "PERSONAL", null);
         var effectIds = ascending(2);
-        UUID higher = effect(effectIds.get(1), second, "ANSWER");
         UUID lower = effect(effectIds.get(0), first, "ANSWER");
+        UUID higher = effect(effectIds.get(1), second, "ANSWER");
+        HeapOrder.store("mentor_effect", List.of(higher, lower));
 
         race(
                 "mentor_effect",
@@ -203,8 +209,9 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
         UUID request = messageRequest(source(UUID.randomUUID(), person, "APP"));
         UUID place = place();
         var ids = ascending(2);
-        UUID answer = message(ids.get(1), place, request, "ANSWER");
         UUID question = message(ids.get(0), place, request, "QUESTION");
+        UUID answer = message(ids.get(1), place, request, "ANSWER");
+        HeapOrder.store("mentor_message", List.of(answer, question));
 
         race("mentor_message", List.of(lock("mentor_message", question)), this::purge);
 

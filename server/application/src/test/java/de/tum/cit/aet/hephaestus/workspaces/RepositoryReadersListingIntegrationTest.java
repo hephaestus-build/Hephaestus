@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.testconfig.HeapOrder;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -782,6 +783,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(readers(lower)).containsExactly(reader);
         long higherGeneration = generation(higher);
         long lowerGeneration = generation(lower);
+        HeapOrder.store("repository_to_monitor", List.of(higher.getId(), lower.getId()));
 
         // Pause the removal at its first lock. A suspension that takes the smaller monitor id first
         // now holds the second row that the removal needs, and neither transaction can commit.
@@ -833,6 +835,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
             assertThat(provider.deferUnavailableRepository(workspace, monitor.getId()))
                     .isTrue();
         }
+        HeapOrder.store("repository_to_monitor", List.of(higher.getId(), lower.getId()));
 
         // Pause suspension at its first monitor. A heap scan would hold the higher native id while waiting here.
         var suspension = HeldTransaction.holdIn(
