@@ -844,7 +844,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
             try {
                 MrCoordinates mr = GitLabMrResolver.parseSubjectExternalId(subject);
                 if (access == null) access = gitlab.ofWorkspace(workspaceId);
-                note = GitLabNotesApi.mergeRequest(access, mr, "/notes/{note}", noteId);
+                note = GitLabNotesApi.mergeRequest(access, mr, GitLabNotesApi.NOTE, noteId);
                 user = GitLabNotesApi.account(access);
                 parent = GitLabNotesApi.mergeRequest(access, mr, "");
             } catch (RuntimeException unavailable) {

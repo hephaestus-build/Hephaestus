@@ -37,6 +37,9 @@ class GitLabNotesApi {
 
     static final JsonMapper MAPPER = new JsonMapper();
 
+    /** One note of an item. The client knows a limit of GitLab by this text. */
+    static final String NOTE = "/notes/{note}";
+
     private final OutboundEgressGuard egressGuard;
 
     GitLabNotesApi(OutboundEgressGuard egressGuard) {

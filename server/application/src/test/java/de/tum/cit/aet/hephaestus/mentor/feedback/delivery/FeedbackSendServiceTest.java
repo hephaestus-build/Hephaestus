@@ -143,6 +143,31 @@ class FeedbackSendServiceTest {
     }
 
     @Test
+    void shouldKeepTheAttemptOfAnEditThatWaitsForTheProvider() {
+        var editor = mock(FeedbackOwnCopyEditor.class);
+        when(editor.edit(any(), eq(target), eq(owner), any())).thenReturn(true);
+        when(transactions.claim(eq(1L), eq(id), eq(owner)))
+                .thenReturn(new FeedbackSendTransactions.Attempt(
+                        feedback, FeedbackSendAction.EDIT, List.of(copy(FeedbackCopyState.PLANNED)), 1));
+        var sender = new FeedbackSendService(
+                transactions,
+                targets,
+                List.of(),
+                mock(PostedCopyCorrector.class),
+                new FeedbackReadbackMeters(meters),
+                mock(FeedbackProviderReadback.class),
+                editor,
+                gate,
+                mock(SilentModeQuery.class),
+                Clock.systemUTC());
+
+        assertThat(sender.send(owner)).isEqualTo(new ActionResult.Defer(FeedbackSendService.LIMITED));
+
+        verify(transactions, never()).finish(anyLong(), any(), any());
+        verify(transactions, never()).error(anyLong(), any(), any());
+    }
+
+    @Test
     void shouldSyncTheSourcesBeforeTheClaimSoTheLockedCheckReadsACurrentMirror() {
         attempt(FeedbackCopyState.PLANNED);
 

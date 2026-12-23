@@ -16,7 +16,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
@@ -76,6 +78,7 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
     private GitLabDiffVersionReader diffVersions;
 
     private final ScriptedGitLabRest rest = new ScriptedGitLabRest();
+    private final GitLabCalls gitlab = GitLabCallsFixture.answeredBy(1L, SERVER, "glpat-test", rest);
     private GitLabLineNoteWriter channel;
     private HttpGraphQlClient client;
 
@@ -83,7 +86,7 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
     void setUp() {
         channel = new GitLabLineNoteWriter(
                 gitLabProvider,
-                GitLabCallsFixture.answeredBy(1L, SERVER, "glpat-test", rest),
+                gitlab,
                 new GitLabNotesApi(egressGuard),
                 egressGuard,
                 ScmFeedbackFixtures.resolver(),
@@ -95,6 +98,21 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
     /** The token holds no draft notes on the merge request. */
     private void noDrafts() {
         rest.answer(200, List.of());
+    }
+
+    @Test
+    void shouldRefuseAnEditWhileGitLabLimitsTheChangeOfNotes() {
+        var reader = new GitLabFeedbackCopyReader(gitLabProvider, ScmFeedbackFixtures.resolver(), gitlab);
+        reader.checkEditLimit(target());
+        rest.answer(200, Map.of("id", 1));
+        rest.answer(200, restNote(5303062, "DiffNote", posted(item("fix", "result:a:0")), 1));
+        rest.answer(429, "{\"message\":\"429 Too Many Requests\"}");
+        channel.retract(target(), List.of(copy("gid://gitlab/DiffNote/5303062")));
+        assertThat(rest.calls().getLast().method()).isEqualTo(HttpMethod.PUT);
+
+        assertThatThrownBy(() -> reader.checkEditLimit(target())).isInstanceOf(ProviderReply.ThrottleException.class);
+
+        assertThat(rest.calls()).as("the check asks GitLab nothing").hasSize(3);
     }
 
     @Test

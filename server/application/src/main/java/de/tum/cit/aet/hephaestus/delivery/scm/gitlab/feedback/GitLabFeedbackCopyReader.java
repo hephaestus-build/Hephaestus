@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 import static de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabMrResolver.GRAPHQL_TIMEOUT;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
@@ -27,6 +28,7 @@ import java.util.Objects;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Flux;
@@ -61,6 +63,16 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
     @Override
     public IntegrationKind kind() {
         return IntegrationKind.GITLAB;
+    }
+
+    @Override
+    public void checkEditLimit(FeedbackTarget target) {
+        var access = gitlab.ofWorkspace(target.item().workspaceId());
+        var mr = GitLabMrResolver.parseSubjectExternalId(targets.subject(target, kind()));
+        GitLabNotesApi.account(access).checkLimit(HttpMethod.GET);
+        var note = GitLabNotesApi.mergeRequest(access, mr, GitLabNotesApi.NOTE);
+        note.checkLimit(HttpMethod.GET);
+        note.checkLimit(HttpMethod.PUT);
     }
 
     @Override
@@ -133,6 +145,7 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
                             fullyRead))
                     .toList();
         } catch (RuntimeException unavailable) {
+            if (ProviderReply.causeOf(unavailable, ProviderReply.ThrottleException.class) != null) throw unavailable;
             log.warn(
                     "GitLab feedback copies could not be read back: workspaceId={}, copies={}, reason={}",
                     target.item().workspaceId(),

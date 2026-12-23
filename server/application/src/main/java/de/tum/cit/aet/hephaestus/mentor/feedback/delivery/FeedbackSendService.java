@@ -110,7 +110,15 @@ public class FeedbackSendService {
             var writes = new FirstWrite(owner);
             switch (attempt.action()) {
                 case READBACK -> {}
-                case EDIT -> editor.edit(attempt, target, owner, writes);
+                case EDIT -> {
+                    if (editor.edit(attempt, target, owner, writes)) {
+                        log.info(
+                                "Feedback edit waits for a limit of the provider: workspaceId={}, feedbackId={}",
+                                workspaceId,
+                                feedbackId);
+                        return new ActionResult.Defer(LIMITED);
+                    }
+                }
                 case RETRACT -> corrector.correct(attempt, target, owner);
                 case POST -> {
                     if (target.item().kind().value().equals("scm.pull_request")) {

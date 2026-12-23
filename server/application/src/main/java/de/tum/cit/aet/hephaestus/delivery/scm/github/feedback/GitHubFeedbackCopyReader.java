@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.delivery.scm.github.feedback;
 import static de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubPrNodeIdResolver.GRAPHQL_TIMEOUT;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadRequest;
@@ -13,6 +14,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
@@ -43,7 +45,9 @@ public class GitHubFeedbackCopyReader implements FeedbackCopyReader {
         if (copies.size() > 31) throw new IllegalArgumentException("A package has at most 31 copies");
         long workspace = target.item().workspaceId();
         try {
-            if (provider.isRateLimitCritical(workspace)) return unavailable(copies);
+            if (provider.isRateLimitCritical(workspace))
+                throw new ProviderReply.ThrottleException(
+                        Objects.requireNonNullElseGet(provider.getRateLimitResetAt(workspace), Instant::now));
             String subject = subjects.resolveSubject(workspace, targets.subject(target, kind()));
             var ids = copies.stream()
                     .map(GitHubFeedbackCopyReader::nodeId)
@@ -71,6 +75,7 @@ public class GitHubFeedbackCopyReader implements FeedbackCopyReader {
                     .map(copy -> snapshot(copy, indexed.get(nodeId(copy)), subject, viewer))
                     .toList();
         } catch (RuntimeException unavailable) {
+            if (ProviderReply.causeOf(unavailable, ProviderReply.ThrottleException.class) != null) throw unavailable;
             return unavailable(copies);
         }
     }
