@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.agentruns.task;
 
-import java.nio.charset.StandardCharsets;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectWriter;
@@ -25,9 +24,5 @@ public class TaskEnvelopeWriter {
         } catch (JacksonException e) {
             throw new IllegalStateException("Failed to serialize TaskEnvelope", e);
         }
-    }
-
-    public String writeAsString(TaskEnvelope envelope) {
-        return new String(write(envelope), StandardCharsets.UTF_8);
     }
 }
