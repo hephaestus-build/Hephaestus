@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
+import de.tum.cit.aet.hephaestus.platform.metrics.WorkReason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import io.micrometer.core.instrument.Counter;
@@ -120,9 +121,12 @@ public class ActionExecutor implements SmartLifecycle {
             if (!this.adapters.containsKey(kind)) throw new IllegalStateException("No adapter carries out " + kind);
         admission = ActionAdmission.of(adapters);
         // Alerts read an uncertain end and a failed record. A counter that first appears at 1 shows no increase to
-        // Prometheus, so each of these series exists at 0 from the start.
-        for (ActionKind kind : ActionKind.values())
-            for (ActionStopReason reason : ActionStopReason.values()) endCounter(kind, ActionState.UNCERTAIN, reason);
+        // Prometheus, so each of these series exists at 0 from the start. An action ends uncertain only for a reason
+        // whose conclusion is unknown.
+        for (ActionStopReason reason : ActionStopReason.values()) {
+            if (WorkReason.valueOf(reason.name()).conclusion() != WorkReason.Conclusion.UNKNOWN) continue;
+            for (ActionKind kind : ActionKind.values()) endCounter(kind, ActionState.UNCERTAIN, reason);
+        }
         recordFailures("end");
         recordFailures("settle");
     }
