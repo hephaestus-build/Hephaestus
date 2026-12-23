@@ -7,11 +7,12 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
@@ -37,6 +38,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -50,7 +52,7 @@ import org.springframework.test.context.TestPropertySource;
 @TestPropertySource(properties = "hephaestus.email.from=noreply@hephaestus.test")
 class WorkspaceAlertEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
-    private ConnectionProblemRecorder recorder;
+    private ConnectionProblemService recorder;
 
     @Autowired
     private ConnectionRepository connections;
@@ -162,6 +164,37 @@ class WorkspaceAlertEmailIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(content.toString(StandardCharsets.UTF_8))
                 .contains("Slack ended the access")
                 .doesNotContain("before that date");
+    }
+
+    /** GitLab or its limit can be away for some minutes. An email then asks for a change that nobody has to make. */
+    @Test
+    void shouldSendAnEmailAboutAWebhookOnlyAfterARefusalAndThenAlsoAboutItsEnd() {
+        connection = new Connection(
+                workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.invalid", 42L, null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        connection = connections.save(connection);
+
+        reportUnconfirmedWebhook(false);
+        endUnconfirmedWebhook();
+        assertThat(emailsTo(owner)).isEmpty();
+
+        reportUnconfirmedWebhook(false);
+        reportUnconfirmedWebhook(true);
+        assertThat(emailsTo(owner)).hasSize(1);
+
+        endUnconfirmedWebhook();
+        assertThat(emailsTo(owner)).hasSize(2);
+    }
+
+    private void reportUnconfirmedWebhook(boolean refused) {
+        recorder.reportUnconfirmedWebhooks(connection.fencingToken(), workspace.getId(), Set.of(), refused);
+        ActionTestSupport.drain(executor, jdbc);
+    }
+
+    private void endUnconfirmedWebhook() {
+        recorder.observeWebhooks(
+                connection.fencingToken(), workspace.getId(), ConnectionProblemType.WEBHOOK_UNAVAILABLE, true);
+        ActionTestSupport.drain(executor, jdbc);
     }
 
     private void refuse() {

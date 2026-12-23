@@ -221,7 +221,7 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
                             .containsExactly(entry(
                                     ConnectionProblemType.CREDENTIAL_REFUSED,
                                     new Connection.ReportedProblem(
-                                            Instant.parse("2026-09-02T00:00:00Z"), 1, Set.of())));
+                                            Instant.parse("2026-09-02T00:00:00Z"), 1, Set.of(), true)));
                 });
 
         assertThat(rows)

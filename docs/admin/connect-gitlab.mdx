@@ -301,9 +301,13 @@ If GitLab refuses only some project webhooks, the page shows **New work in some 
 It gives the number of these projects and up to three names.
 If the connection has another problem too, the page shows that one first.
 
-Workspace admins also get an email. If only the projects change, no second email follows.
 The page shows the same notice if GitLab does not say whether a webhook exists, for example because it does not answer.
 If the connection has every webhook that it needs, the notice waits for a second try without an answer, about 5 minutes later.
+
+Workspace admins also get an email as soon as GitLab refuses a webhook.
+If GitLab only gives no answer, the email goes out at the first try after one hour.
+If only the projects change, no second email follows.
+When the notice ends, an email says so only if the first one went out.
 
 Hephaestus tries again after 5 minutes. The wait doubles with each try, up to one hour.
 A new token starts the check at once.

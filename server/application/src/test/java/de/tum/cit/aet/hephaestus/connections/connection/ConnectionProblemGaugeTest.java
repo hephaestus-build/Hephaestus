@@ -97,7 +97,7 @@ class ConnectionProblemGaugeTest extends BaseUnitTest {
                 unreadableSince,
                 Stream.of(reported)
                         .collect(Collectors.toMap(
-                                type -> type, type -> new ReportedProblem(Instant.EPOCH, 1L, Set.of()))));
+                                type -> type, type -> new ReportedProblem(Instant.EPOCH, 1L, Set.of(), true))));
     }
 
     private MeterRegistry sampled() {

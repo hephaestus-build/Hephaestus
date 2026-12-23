@@ -294,6 +294,43 @@ class WebhookRegistrarTest extends BaseUnitTest {
         assertThat(connection.restored).isEqualTo(1);
     }
 
+    /** A refusal needs somebody who changes the token. After no answer, the next try can work. */
+    @Test
+    void shouldTellARefusalFromAMissingAnswer() {
+        tool.plan = Plan.Change.of(Target.GROUP, webhook(null));
+        tool.answer = webhook -> new Creation.NotCreated(false);
+        connection.check(tool);
+        assertThat(connection.problems).containsExactly(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
+        assertThat(connection.refused).as("a limit of the provider").isFalse();
+
+        tool.answer = webhook -> new Creation.NotCreated(true);
+        connection.check(tool);
+        assertThat(connection.refused).as("the creation").isTrue();
+
+        tool.plan = null;
+        connection.check(tool);
+        assertThat(connection.refused).as("no comparison").isFalse();
+
+        tool.plan = new Plan.Keep(WebhookSetup.Reason.REFUSED);
+        connection.check(tool);
+        assertThat(connection.refused).as("the comparison").isTrue();
+    }
+
+    @Test
+    void shouldTellTheRefusalOfOneProjectFromAMissingAnswerAboutAnother() {
+        connection.held = projects(REGISTRATION, 1L);
+        tool.plan = projectsPlan(REGISTRATION, 2L, 3L);
+        tool.answer = webhook -> new Creation.NotCreated(false);
+        connection.check(tool);
+        assertThat(connection.withoutWebhook).containsExactlyInAnyOrder(2L, 3L);
+        assertThat(connection.refused).isFalse();
+
+        tool.answer = webhook -> new Creation.NotCreated(Objects.equals(webhook.projectId(), 2L));
+        connection.check(tool);
+        assertThat(connection.withoutWebhook).containsExactlyInAnyOrder(2L, 3L);
+        assertThat(connection.refused).isTrue();
+    }
+
     /** The next check finds the new webhook of the first project in order, so it cannot announce that gap. */
     @Test
     void shouldAnnounceTheEndOfTheGapOfOneProjectWhenTheConnectionChangesBeforeTheNextWebhook() {

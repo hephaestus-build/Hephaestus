@@ -257,7 +257,7 @@ public class WebhookRegistrar {
             case REFUSED -> {
                 postpone(connection, binding);
                 report(connection, ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS, false);
-                showUnconfirmed(connection, Set.of());
+                showUnconfirmed(connection, Set.of(), true);
                 yield Outcome.REFUSED;
             }
             case NEWER_KEY -> {
@@ -285,7 +285,7 @@ public class WebhookRegistrar {
                 .filter(webhook -> setup.isCurrent(binding, webhook))
                 .toList()));
         boolean some = !binding.stored().projectHooks().isEmpty() && !without.containsAll(binding.monitoredProjects());
-        showUnconfirmed(connection, some ? without : Set.of());
+        showUnconfirmed(connection, some ? without : Set.of(), false);
     }
 
     private void postpone(Connection connection, Binding binding) {
@@ -308,13 +308,14 @@ public class WebhookRegistrar {
      * Shows that webhooks are not confirmed, unless the connection already shows why Hephaestus cannot ask.
      *
      * @param projectIds the projects without a confirmed webhook, or none if the whole connection has none
+     * @param refused    whether the provider refused one of them
      */
-    private void showUnconfirmed(Connection connection, Set<Long> projectIds) {
+    private void showUnconfirmed(Connection connection, Set<Long> projectIds, boolean refused) {
         long workspaceId = connection.toRef().workspaceId();
         if (hasUsableCredential(connection)
-                && (!connection.hasReported(ConnectionProblemType.WEBHOOK_UNAVAILABLE)
+                && (!connection.hasAnnounced(ConnectionProblemType.WEBHOOK_UNAVAILABLE)
                         || !connection.projectsWithoutWebhook().equals(projectIds))) {
-            problems.reportUnconfirmedWebhooks(connection.fencingToken(), workspaceId, projectIds);
+            problems.reportUnconfirmedWebhooks(connection.fencingToken(), workspaceId, projectIds, refused);
         }
     }
 
@@ -396,7 +397,7 @@ public class WebhookRegistrar {
             try {
                 Outcome stopped = create();
                 if (stopped == Outcome.SUPERSEDED) return stopped;
-                conclude();
+                conclude(stopped);
                 return stopped == null ? outcome() : stopped;
             } finally {
                 discardWaiting();
@@ -551,7 +552,7 @@ public class WebhookRegistrar {
          * Shows which webhooks are not confirmed and when to ask again, or that every one is. A webhook that still
          * delivers while its replacement is missing is no problem, but Hephaestus asks for the replacement again.
          */
-        private void conclude() {
+        private void conclude(@Nullable Outcome stopped) {
             if (!stored.equals(binding.stored())) {
                 log.info(
                         "Webhooks changed: workspaceId={}, kind={}, before={}, now={}",
@@ -566,7 +567,12 @@ public class WebhookRegistrar {
             else postpone(connection, binding);
             Set<Long> without = withoutWebhook();
             if (without == null) report(connection, ConnectionProblemType.WEBHOOK_UNAVAILABLE, false);
-            else showUnconfirmed(connection, without);
+            else showUnconfirmed(connection, without, stopped == Outcome.REFUSED || hasRefusal(without));
+        }
+
+        /** Whether the provider refused the webhook of one of these projects, or of any while none has a webhook. */
+        private boolean hasRefusal(Set<Long> without) {
+            return without.isEmpty() ? !refused.isEmpty() : without.stream().anyMatch(refused::contains);
         }
 
         /** The projects without a confirmed webhook, none for the whole connection, or {@code null} if each has one. */

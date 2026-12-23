@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.EnumSet;
 import java.util.Locale;
@@ -26,6 +27,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class ConnectionProblemService implements ConnectionProblemRecorder, ConnectionProblemQuery {
     private static final Set<ConnectionProblemType> DELIVERY_PROBLEMS =
             EnumSet.of(ConnectionProblemType.WEBHOOK_CONNECTION_ERROR, ConnectionProblemType.WEBHOOK_HTTP_ERROR);
+
+    /** A provider that gives no answer for this time does not recover soon, so the admins hear about it. */
+    private static final Duration LASTING = Duration.ofHours(1);
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -55,20 +59,34 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
 
     /**
      * Reports that the provider refuses webhooks, or does not say whether they exist, with the same limit as
-     * {@link #observeWebhooks}. When only the projects changed since the last report, the page shows the new ones and no
-     * alert goes out. A connection whose credential is refused shows only that, also when the refusal answered a request of
-     * this check.
+     * {@link #observeWebhooks}. The page shows it at once. The alert goes out once: at a refusal, or when the provider
+     * gave no answer for {@link #LASTING}. When only the projects changed, no other alert goes out. A connection whose
+     * credential is refused shows only that, also when the refusal answered a request of this check.
      *
      * @param projectIds the projects without a confirmed webhook, or none when the connection has none at all
+     * @param refused whether the provider refused one of them. Otherwise it gave no answer, and the next try can work
      */
     @Transactional
-    public void reportUnconfirmedWebhooks(ConnectionFencingToken fencingToken, long workspaceId, Set<Long> projectIds) {
+    public void reportUnconfirmedWebhooks(
+            ConnectionFencingToken fencingToken, long workspaceId, Set<Long> projectIds, boolean refused) {
         lockUnchanged(fencingToken, workspaceId)
                 .filter(connection -> !connection.hasReported(ConnectionProblemType.CREDENTIAL_REFUSED))
                 .ifPresent(connection -> {
-                    recordChange(connection.getId(), workspaceId, ConnectionProblemType.WEBHOOK_UNAVAILABLE, false);
-                    connection.nameProjectsWithoutWebhook(projectIds);
+                    Instant now = clock.instant();
+                    boolean announced = connection.hasAnnounced(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
+                    boolean announces = refused || lasts(connection, now);
+                    var reported = connection.reportUnconfirmedWebhooks(projectIds, now, announces);
+                    if (!announced && announces) {
+                        publish(connection, ConnectionProblemType.WEBHOOK_UNAVAILABLE, false, reported.revision(), now);
+                    }
                 });
+    }
+
+    private static boolean lasts(Connection connection, Instant now) {
+        var reported = connection.getProblems().get(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
+        return reported != null
+                && reported.since() != null
+                && !now.isBefore(reported.since().plus(LASTING));
     }
 
     /** The connection under its lock. It is empty after a disconnect, a reconnect or a new credential. */
@@ -194,6 +212,8 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
     private void change(Connection connection, long workspaceId, ConnectionProblemType problem, boolean recovered) {
         long connectionId = connection.getId();
         Instant now = clock.instant();
+        // Nobody waits for the end of a problem that no event told about.
+        boolean silent = recovered && !connection.hasAnnounced(problem);
         if (recovered) connection.endProblems(problem);
         else connection.reportProblem(problem, now);
         if (problem == ConnectionProblemType.CREDENTIAL_REFUSED) {
@@ -216,13 +236,18 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
                                 connection.getKind());
             }
         }
+        if (!silent) publish(connection, problem, recovered, connection.getProblemsRevision(), now);
+    }
+
+    private void publish(
+            Connection connection, ConnectionProblemType problem, boolean recovered, long revision, Instant now) {
         events.publishEvent(new ConnectionProblemChangedEvent(
-                connectionId,
-                workspaceId,
+                connection.getId(),
+                connection.getWorkspaceId(),
                 connection.getKind(),
                 problem,
                 recovered,
-                connection.getProblemsRevision(),
+                revision,
                 now));
     }
 

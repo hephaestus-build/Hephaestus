@@ -81,7 +81,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
                 config(IntegrationKind.GITHUB, false),
                 true,
                 null,
-                Map.of(ConnectionProblemType.CREDENTIAL_REFUSED, new ReportedProblem(Instant.EPOCH, 1, Set.of())),
+                Map.of(ConnectionProblemType.CREDENTIAL_REFUSED, new ReportedProblem(Instant.EPOCH, 1, Set.of(), true)),
                 null,
                 4L);
         var removed = new SummaryRow(
@@ -462,7 +462,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
                 types.stream()
                         .filter(type -> type != ConnectionProblemType.CREDENTIAL_UNREADABLE)
                         .collect(Collectors.toMap(
-                                Function.identity(), type -> new ReportedProblem(Instant.EPOCH, 1, Set.of()))),
+                                Function.identity(), type -> new ReportedProblem(Instant.EPOCH, 1, Set.of(), true))),
                 null,
                 3L);
     }
@@ -545,7 +545,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
                                 failed,
                                 Map.of(
                                         ConnectionProblemType.CREDENTIAL_REFUSED,
-                                        new ReportedProblem(Instant.EPOCH, 1, Set.of())),
+                                        new ReportedProblem(Instant.EPOCH, 1, Set.of(), true)),
                                 null,
                                 5L)));
 
@@ -605,7 +605,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
                 null,
                 Map.of(
                         ConnectionProblemType.WEBHOOK_UNAVAILABLE,
-                        new ReportedProblem(Instant.EPOCH, 1, Set.of(projects))),
+                        new ReportedProblem(Instant.EPOCH, 1, Set.of(projects), true)),
                 null,
                 3L);
     }

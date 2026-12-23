@@ -115,9 +115,9 @@ class ConnectionProblemsTest extends BaseUnitTest {
                 null,
                 Map.of(
                         ConnectionProblemType.WEBHOOK_UNAVAILABLE,
-                        new ReportedProblem(REPORTED, 1, Set.of(7L)),
+                        new ReportedProblem(REPORTED, 1, Set.of(7L), true),
                         ConnectionProblemType.WEBHOOK_HTTP_ERROR,
-                        new ReportedProblem(REPORTED, 2, Set.of())));
+                        new ReportedProblem(REPORTED, 2, Set.of(), true)));
 
         assertThat(ConnectionProblems.first(facts))
                 .isNotNull()
@@ -126,9 +126,17 @@ class ConnectionProblemsTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldReadAProblemOfAnEarlierReleaseWithoutProjects() {
+    void shouldReadAProblemOfAnEarlierReleaseAsAnnouncedAndWithoutProjects() {
         assertThat(new ObjectMapper().readValue("{\"since\":null,\"revision\":3}", ReportedProblem.class))
-                .isEqualTo(new ReportedProblem(null, 3, Set.of()));
+                .isEqualTo(new ReportedProblem(null, 3, Set.of(), true));
+    }
+
+    @Test
+    void shouldStoreWhetherAnEventToldAboutTheProblem() {
+        var json = new ObjectMapper();
+        var silent = new ReportedProblem(REPORTED, 3, Set.of(7L), false);
+        assertThat(json.readValue(json.writeValueAsString(silent), ReportedProblem.class))
+                .isEqualTo(silent);
     }
 
     @Test
@@ -137,7 +145,7 @@ class ConnectionProblemsTest extends BaseUnitTest {
                 ConnectionState.ACTIVE,
                 CredentialUse.PASTED,
                 null,
-                Map.of(ConnectionProblemType.WEBHOOK_HTTP_ERROR, new ReportedProblem(null, 0, Set.of())));
+                Map.of(ConnectionProblemType.WEBHOOK_HTTP_ERROR, new ReportedProblem(null, 0, Set.of(), true)));
         assertThat(ConnectionProblems.first(facts))
                 .isEqualTo(new ConnectionProblem(
                         ConnectionProblemType.WEBHOOK_HTTP_ERROR,
@@ -184,6 +192,7 @@ class ConnectionProblemsTest extends BaseUnitTest {
 
     private static Map<ConnectionProblemType, ReportedProblem> reports(ConnectionProblemType... problems) {
         return Arrays.stream(problems)
-                .collect(Collectors.toMap(Function.identity(), type -> new ReportedProblem(REPORTED, 1, Set.of())));
+                .collect(Collectors.toMap(
+                        Function.identity(), type -> new ReportedProblem(REPORTED, 1, Set.of(), true)));
     }
 }

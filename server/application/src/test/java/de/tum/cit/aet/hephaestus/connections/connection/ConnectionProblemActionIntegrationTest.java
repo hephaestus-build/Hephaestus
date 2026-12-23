@@ -155,7 +155,7 @@ class ConnectionProblemActionIntegrationTest extends AbstractWorkspaceIntegratio
 
         // The last project is no longer monitored, so nobody names it.
         connectionProblemService.reportUnconfirmedWebhooks(
-                token, workspace.getId(), Set.of(first, first + 1, first + 3));
+                token, workspace.getId(), Set.of(first, first + 1, first + 3), true);
         var found = Objects.requireNonNull(detail(connection).problem());
         assertThat(found.type()).isEqualTo(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
         assertThat(found.projects()).containsExactly("acme/api", "acme/web");
@@ -167,12 +167,12 @@ class ConnectionProblemActionIntegrationTest extends AbstractWorkspaceIntegratio
                 .extracting(ConnectionSummaryDTO::problem)
                 .containsExactly(found);
 
-        connectionProblemService.reportUnconfirmedWebhooks(token, workspace.getId(), Set.of(first));
+        connectionProblemService.reportUnconfirmedWebhooks(token, workspace.getId(), Set.of(first), true);
         var changed = Objects.requireNonNull(detail(connection).problem());
         assertThat(changed.projects()).containsExactly("acme/web");
         assertThat(changed.since()).isEqualTo(found.since());
 
-        connectionProblemService.reportUnconfirmedWebhooks(token, workspace.getId(), Set.of());
+        connectionProblemService.reportUnconfirmedWebhooks(token, workspace.getId(), Set.of(), true);
         assertThat(Objects.requireNonNull(detail(connection).problem()).projects())
                 .isNull();
 

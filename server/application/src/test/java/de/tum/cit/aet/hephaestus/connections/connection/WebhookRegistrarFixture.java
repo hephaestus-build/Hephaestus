@@ -67,6 +67,9 @@ public final class WebhookRegistrarFixture {
     /** The projects that the unconfirmed webhooks among {@link #problems} name. */
     public Set<Long> withoutWebhook = Set.of();
 
+    /** Whether the provider refused one of the unconfirmed webhooks, as the last report says. */
+    public boolean refused;
+
     /** How often the connection announced that a webhook delivers again after a gap. */
     public int restored;
 
@@ -301,10 +304,11 @@ public final class WebhookRegistrarFixture {
                 .doAnswer(call -> {
                     if (!token().equals(call.getArgument(0))) return null;
                     withoutWebhook = call.getArgument(2);
+                    refused = call.getArgument(3);
                     return problems.add(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
                 })
                 .when(recorder)
-                .reportUnconfirmedWebhooks(any(), eq(ref.workspaceId()), any());
+                .reportUnconfirmedWebhooks(any(), eq(ref.workspaceId()), any(), anyBoolean());
         lenient()
                 .doAnswer(call -> restored++)
                 .when(recorder)
