@@ -1,9 +1,16 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.sync;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
@@ -30,6 +37,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Predicate;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,13 +46,15 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import reactor.core.publisher.Mono;
 
-/** What a pass over the notes of a project asks while GitLab is down. */
+/** A pass over the notes of a project while GitLab is down, and while the token is renewed. */
 @Tag("unit")
-class GitLabNoteReconciliationOutageTest extends BaseUnitTest {
+class GitLabNoteReconciliationServiceTest extends BaseUnitTest {
     private static final long WORKSPACE = 1L;
     private static final int PARENTS = 100;
 
@@ -60,6 +70,10 @@ class GitLabNoteReconciliationOutageTest extends BaseUnitTest {
     @Mock
     private GitLabOrganizationLinkService links;
 
+    @Mock
+    private TransactionTemplate transactions;
+
+    private GitLabProjectAdmission.ProjectRead read;
     private final AtomicInteger requests = new AtomicInteger();
     private final Set<Long> answered = new HashSet<>();
     private final Repository repository = TestEntities.repository(500L, "team/notes");
@@ -67,7 +81,7 @@ class GitLabNoteReconciliationOutageTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         repository.setNativeId(4001L);
-        GitLabAdmissionTestFixtures.permit(admission, WORKSPACE, repository, 7L);
+        read = GitLabAdmissionTestFixtures.permit(admission, WORKSPACE, repository, 7L);
         when(links.mayWriteRepository(WORKSPACE, repository)).thenReturn(true);
         when(issues.findLiveNoteParentIds(500L))
                 .thenReturn(LongStream.rangeClosed(1, PARENTS).boxed().toList());
@@ -122,6 +136,30 @@ class GitLabNoteReconciliationOutageTest extends BaseUnitTest {
         assertThat(answered).hasSize(PARENTS - 2);
     }
 
+    /** The notes of the parent that was read during the renewal wait for the next pass. */
+    @Test
+    void shouldRemoveTheNotesOfTheParentsBehindARenewalOfTheToken() {
+        haveOneNote(parent -> true);
+        var notes = mock(GitLabNoteClient.class);
+        var duringTheRenewal = new AtomicLong();
+        when(notes.listNotes(any(), anyString(), any(), any())).thenAnswer(call -> {
+            Issue parent = call.getArgument(2);
+            if (duringTheRenewal.compareAndSet(0, parent.getId())) GitLabAdmissionTestFixtures.renew(admission, read);
+            return Set.of();
+        });
+        when(notes.confirmParent(any(), any(), any())).thenReturn(true);
+        when(notes.confirmMissingNotes(any(), anyString(), anyInt(), anyBoolean(), any(), any()))
+                .thenReturn(true);
+        when(transactions.execute(any()))
+                .thenAnswer(call ->
+                        call.<TransactionCallback<?>>getArgument(0).doInTransaction(mock(TransactionStatus.class)));
+
+        service(notes).reconcileRepository(WORKSPACE, repository, null);
+
+        verify(comments, times(PARENTS - 1)).deleteReconciled(anyLong(), any());
+        verify(comments, never()).deleteReconciled(eq(duringTheRenewal.get()), any());
+    }
+
     private void haveOneNote(Predicate<Long> parents) {
         when(comments.findNoteIdsByParentId(anyLong())).thenAnswer(call -> {
             long parent = call.getArgument(0);
@@ -148,13 +186,17 @@ class GitLabNoteReconciliationOutageTest extends BaseUnitTest {
                     .build());
         });
         var properties = new GitLabSyncProperties(Duration.ofSeconds(5), Duration.ofSeconds(5), Duration.ZERO);
+        return service(new GitLabNoteClient(gitlab, properties, new GitLabItemIdentity(new SimpleMeterRegistry())));
+    }
+
+    private GitLabNoteReconciliationService service(GitLabNoteClient notes) {
         return new GitLabNoteReconciliationService(
                 issues,
                 comments,
                 mock(PullRequestReviewCommentRepository.class),
                 mock(PullRequestReviewThreadRepository.class),
-                new GitLabNoteClient(gitlab, properties, new GitLabItemIdentity(new SimpleMeterRegistry())),
-                mock(TransactionTemplate.class),
+                notes,
+                transactions,
                 links,
                 mock(ApplicationEventPublisher.class),
                 Clock.systemUTC(),

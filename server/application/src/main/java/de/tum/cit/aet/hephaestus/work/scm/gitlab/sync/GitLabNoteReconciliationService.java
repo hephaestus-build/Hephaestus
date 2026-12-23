@@ -160,7 +160,7 @@ public class GitLabNoteReconciliationService {
             Repository repository,
             Issue parent,
             GitLabSyncReports.Cancellation cancellation,
-            GitLabProjectAdmission.ProjectRead read,
+            GitLabProjectAdmission.ProjectRead start,
             RepeatedOutage outage) {
         if (parent.getRepository() == null
                 || !parent.getRepository().getId().equals(repository.getId())
@@ -175,6 +175,8 @@ public class GitLabNoteReconciliationService {
                 : List.<Long>of();
         if (localComments.isEmpty() && localDiff.isEmpty() && localThreads.isEmpty()) return new Outcome(0, false, 0);
         try {
+            // The pass can last longer than the token that it began with.
+            var read = admission.renewed(start);
             Set<Long> upstream = notes.listNotes(read, repository.getNameWithOwner(), parent, cancellation);
             outage.answered();
             if (!admission.current(read)) return new Outcome(0, false, 0);
@@ -254,7 +256,7 @@ public class GitLabNoteReconciliationService {
             return new Outcome(Objects.requireNonNull(removed), false, 0);
         } catch (RuntimeException e) {
             outage.failed(e);
-            if (!admission.current(read)) return new Outcome(0, false, 0);
+            if (!admission.current(start)) return new Outcome(0, false, 0);
             log.debug(
                     "GitLab note reconciliation failed for parent: workspaceId={}, parentId={}, error={}",
                     workspaceId,
