@@ -1,0 +1,211 @@
+package de.tum.cit.aet.hephaestus.reviews.adapter;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
+import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeQueryAdapter;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+import org.assertj.core.groups.Tuple;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.web.server.ResponseStatusException;
+
+/** A disconnect is never refused because a review runs, and the review stores no result after it. */
+class ReviewDuringDisconnectIntegrationTest extends AbstractResultAdmissionIntegrationTest {
+    @Autowired
+    private ReviewIntegrationData data;
+
+    @Autowired
+    private ReviewAdmissionData admissions;
+
+    @Autowired
+    private ResultStore store;
+
+    @Autowired
+    private ReviewJobRepository jobRows;
+
+    @Autowired
+    private ReviewRuntimeRepository runtimeRows;
+
+    @Autowired
+    private ConnectionLifecycle lifecycle;
+
+    @Autowired
+    private ConnectionErasures erasures;
+
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private JdbcClient sql;
+
+    private Scenario base;
+    private long workspace;
+
+    @BeforeEach
+    void setUp() {
+        databaseTestUtils.cleanDatabase();
+        base = data.scenario();
+        workspace = Objects.requireNonNull(base.workspace().getId());
+        when(custody.find(anyLong(), anyList()))
+                .thenAnswer(call -> new HistoryCustody(true, false, List.of(), List.of(), call.getArgument(1)));
+        // The runtime answers from the rows, as in production.
+        var rows = new ReviewRuntimeQueryAdapter(
+                jobRows, runtimeRows, mock(RunModelUsage.class), mock(ReviewTimingFactsQuery.class));
+        when(runtime.runtime(anyLong(), any()))
+                .thenAnswer(call -> rows.runtime(call.getArgument(0), call.getArgument(1)));
+        when(runtime.activeJobIds(anyLong(), any()))
+                .thenAnswer(call -> rows.activeJobIds(call.getArgument(0), call.getArgument(1)));
+        when(runtime.unsettledJobIds(anyLong(), any()))
+                .thenAnswer(call -> rows.unsettledJobIds(call.getArgument(0), call.getArgument(1)));
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IntegrationKind.class,
+            names = {"GITHUB", "GITLAB", "SLACK", "OUTLINE"})
+    void shouldStopTheRunningReviewsOfADisconnectedToolAndKeepNoResultOfThem(IntegrationKind kind) {
+        connect(kind);
+        var early = running(workOf(kind));
+        var late = running(workOf(kind));
+        var other = running(workOfAnotherTool(kind));
+        storeResult(early);
+        assertThat(results(early)).isOne();
+
+        ConnectionFixtures.disconnect(lifecycle, erasures, connection(), byAnAdmin(), anyStrategy());
+
+        assertThat(connection().getState()).isEqualTo(ConnectionState.DISCONNECTED);
+        assertThat(connection().getEraseAfter()).isNull();
+        assertThat(state(early)).isEqualTo(tuple("RUNNING", true));
+        assertThat(state(late)).isEqualTo(tuple("RUNNING", true));
+        assertThatThrownBy(() -> storeResult(late)).isInstanceOf(ResponseStatusException.class);
+        assertThat(results(early)).isZero();
+        assertThat(results(late)).isZero();
+        assertGoesOn(other);
+    }
+
+    private void assertGoesOn(ReviewAdmissionData.Pending review) {
+        assertThat(state(review)).isEqualTo(tuple("RUNNING", false));
+        storeResult(review);
+        assertThat(results(review)).isOne();
+    }
+
+    private void connect(IntegrationKind kind) {
+        String name = UUID.randomUUID().toString();
+        switch (kind) {
+            case GITHUB -> WorkspaceTestFixtures.connectGitHubApp(connections, base.workspace(), randomId());
+            case GITLAB ->
+                WorkspaceTestFixtures.connectGitLab(connections, base.workspace(), "https://" + name + ".example.test");
+            case SLACK -> active(new Connection(workspace, kind, new SlackConfig(name, name, null)));
+            case OUTLINE ->
+                active(new Connection(workspace, kind, new OutlineConfig("https://" + name + ".example.test", name)));
+            default -> throw new IllegalArgumentException("No review reads work of " + kind);
+        }
+    }
+
+    private void active(Connection connection) {
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        connections.saveAndFlush(connection);
+    }
+
+    private Connection connection() {
+        return connections.findByWorkspaceId(workspace).getFirst();
+    }
+
+    private static Cause byAnAdmin() {
+        return Cause.byAccount("DISCONNECT", "ADMIN", null, UUID.randomUUID().toString(), null);
+    }
+
+    /** The disconnect reads from it only that this server runs the integration. This context runs no Outline. */
+    private static ConnectionStrategy anyStrategy() {
+        return mock(ConnectionStrategy.class);
+    }
+
+    private static ItemKind workOf(IntegrationKind kind) {
+        return new ItemKind(
+                switch (kind.family()) {
+                    case MESSAGING -> "chat.thread";
+                    case DOCUMENTATION -> "docs.document";
+                    default -> "scm.pull_request";
+                });
+    }
+
+    private static ItemKind workOfAnotherTool(IntegrationKind kind) {
+        return workOf(kind == IntegrationKind.SLACK ? IntegrationKind.GITHUB : IntegrationKind.SLACK);
+    }
+
+    private ReviewAdmissionData.Pending running(ItemKind kind) {
+        var pending = admissions.pending(
+                data.onOtherWork(base, kind, randomId()),
+                Instant.now(),
+                Objects.requireNonNull(base.account().getId()));
+        admissions.running(pending, 1);
+        return pending;
+    }
+
+    /** Stores a result as the review's attempt does. */
+    private void storeResult(ReviewAdmissionData.Pending pending) {
+        store.admit(
+                workspace,
+                pending.review().getId(),
+                pending.jobId(),
+                1,
+                List.of(admissions.candidate(pending, ResultOutcome.NOT_MET)));
+    }
+
+    private int results(ReviewAdmissionData.Pending pending) {
+        return sql.sql("SELECT COUNT(*) FROM result WHERE review_id=:id")
+                .param("id", pending.review().getId())
+                .query(Integer.class)
+                .single();
+    }
+
+    /** The status of the review, and whether it was told to stop. */
+    private Tuple state(ReviewAdmissionData.Pending pending) {
+        return sql.sql("SELECT status,cancel_requested FROM review WHERE id=:id")
+                .param("id", pending.review().getId())
+                .query((row, number) -> tuple(row.getString(1), row.getBoolean(2)))
+                .single();
+    }
+
+    private static long randomId() {
+        return ThreadLocalRandom.current().nextLong(1000000000000L, Long.MAX_VALUE);
+    }
+}
