@@ -236,6 +236,8 @@ export interface FeedbackRatingProps {
 /**
  * The copy on the work, closed by default. Closed, it says the line of the page's summary. Open, only
  * the copy's own read speaks, which may be newer. A card whose work got no copy has nothing to open.
+ * Once the reader has opened it, the control stays also when the copy is gone: a post that was refused
+ * can leave no copy, and the open section says why.
  */
 function CopyDisclosure({
 	summary,
@@ -247,15 +249,26 @@ function CopyDisclosure({
 	whileClosed?: ReactNode;
 }) {
 	const [open, setOpen] = useState(false);
+	const [everOpened, setEverOpened] = useState(false);
 	const now = new Date(useNow());
 	const lineId = useId();
-	if (summary === undefined || summary.copyState === "NONE" || children === undefined) {
+	if (
+		summary === undefined ||
+		children === undefined ||
+		(summary.copyState === "NONE" && !everOpened)
+	) {
 		return null;
 	}
 	return (
 		// Above the card's link, which would take a press on a command.
 		<div className={cn("relative z-10 border-t px-4 py-2", INNER_RULE)}>
-			<Collapsible open={open} onOpenChange={setOpen}>
+			<Collapsible
+				open={open}
+				onOpenChange={(next) => {
+					setOpen(next);
+					setEverOpened(true);
+				}}
+			>
 				<CollapsibleTrigger
 					render={
 						<Button
