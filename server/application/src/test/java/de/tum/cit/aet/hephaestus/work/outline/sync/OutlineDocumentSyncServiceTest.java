@@ -652,7 +652,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-1"))
                 .thenThrow(new ThrottleException(Instant.now().plusSeconds(600)));
 
-        service(10).syncWorkspace(REF);
+        service(10).syncWorkspace(REF, null, SyncJobType.RECONCILIATION);
 
         assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.PENDING);
         assertThat(collection.getDocumentsSyncedAt()).isNull();
@@ -693,8 +693,14 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     void rateLimit_abortsThePassWithoutMarkingComplete() {
         when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID))
                 .thenThrow(new ThrottleException(Instant.now().plusSeconds(600)));
+        SyncExecutionHandle handle = mock(SyncExecutionHandle.class);
 
-        service(10).syncWorkspace(REF);
+        service(10).syncWorkspace(REF, handle, SyncJobType.RECONCILIATION);
+
+        ArgumentCaptor<SyncProgress> warning = ArgumentCaptor.forClass(SyncProgress.class);
+        verify(handle).reportWarnings(warning.capture());
+        assertThat(warning.getValue().currentStep())
+                .isEqualTo("Collection synchronization stopped at the provider rate limit.");
 
         assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.PENDING);
         assertThat(collection.getDocumentsSyncedAt()).isNull();
@@ -967,7 +973,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 .thenThrow(new ThrottleException(Instant.now().plusMillis(50)))
                 .thenReturn("# body");
 
-        service(10).syncWorkspace(REF);
+        service(10).syncWorkspace(REF, null, SyncJobType.RECONCILIATION);
 
         assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
         verify(outlineApiClient, times(2)).exportDocument(SERVER_URL, "token", "doc-1");
@@ -986,6 +992,21 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 .isSameAs(limited);
 
         verify(outlineApiClient).exportDocument(SERVER_URL, "token", "doc-1");
+    }
+
+    /** A delivery that names no document reads the whole workspace. It holds a worker of the inbox, so it never sleeps. */
+    @Test
+    void shouldGiveALimitedDeliveryBackToTheInboxWhenItNamesNoDocument() {
+        var limited = new ThrottleException(Instant.now().plusMillis(50));
+        when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID))
+                .thenThrow(limited)
+                .thenReturn(List.of());
+
+        assertThatThrownBy(() -> service(10).syncWorkspace(REF)).isSameAs(limited);
+
+        verify(outlineApiClient).listDocuments(SERVER_URL, "token", COLLECTION_ID);
+        assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.PENDING);
+        assertThat(collection.getLastSyncError()).isNull();
     }
 
     @Test

@@ -125,68 +125,76 @@ public class OutlineDocumentSyncService {
     }
 
     /**
-     * Full reconcile of the workspace's mirror against upstream Outline. A no-op when the workspace has
-     * no ACTIVE Outline Connection, no server URL, no resolvable token — or no registered collections.
+     * Full reconcile of the workspace's mirror against upstream Outline, for a delivery that names no document. A
+     * no-op when the connection of the grant is not usable any more, or has no registered collections.
+     *
+     * @throws ThrottleException if Outline limits a read, so that the inbox waits and gives the delivery again. What
+     *     this try stored stays in the mirror.
      */
     public void syncWorkspace(Grant grant) {
-        syncWorkspace(grant, null, SyncJobType.RECONCILIATION);
+        SyncContext ctx = resolveContext(grant, LimitWaits.DELIVERY).orElse(null);
+        if (ctx == null) return;
+        syncWorkspace(ctx, null, SyncJobType.RECONCILIATION);
     }
 
     /**
-     * Same full reconcile as {@link #syncWorkspace(Grant)}, additionally reporting per-collection progress
-     * and checking cooperative cancellation between collections through {@code handle} — the port the
-     * unified sync-job runner threads its job handle through. {@code null} behaves exactly like
-     * {@link #syncWorkspace(Grant)}.
+     * The full reconcile of a job: it waits for a short limit itself, and a longer one ends the run with a warning.
+     * It reports per-collection progress and checks cooperative cancellation between collections through
+     * {@code handle} — the port the unified sync-job runner threads its job handle through. {@code null} does neither.
      *
      * <p>{@code type} is forwarded rather than dropped: it is what decides whether a clean enumeration ends
      * by tombstoning that collection's vanished documents, and it is the only difference between an
      * {@code INITIAL} and a {@code RECONCILIATION} run here — every other step only ever upserts.
      */
     public void syncWorkspace(Grant grant, @Nullable SyncExecutionHandle handle, SyncJobType type) {
-        long workspaceId = grant.workspaceId();
         SyncContext ctx = resolveContext(grant, LimitWaits.JOB).orElse(null);
         if (ctx == null) {
             reportWarning(handle, SyncPhase.CONNECTION, "Connection context is unavailable.", null);
             return;
         }
-        Instant now = Instant.now();
-        BooleanSupplier cancelled = cancellationOf(handle);
         try {
-            Map<String, OutlineCollectionModel> live = refreshCatalog(ctx);
-            List<OutlineCollection> collections =
-                    collectionRepository.findForSync(workspaceId, ctx.connectionId(), MirrorState.ENABLED);
-            SyncPass pass = new SyncPass(properties.sync().exportBudget());
-            Map<String, OutlineDocumentSnapshot> existing = loadExisting(ctx);
-            int synced = syncCollections(handle, collections, cancelled, collection -> {
-                if (!live.containsKey(collection.getCollectionId())) {
-                    // Visibility loss ≠ deletion: never tombstone documents we merely cannot see.
-                    recordCollectionError(ctx, collection, "Collection is no longer visible to the Outline API key");
-                    reportWarning(
-                            handle,
-                            SyncPhase.COLLECTIONS,
-                            "Collection is no longer visible to the Outline API key.",
-                            collection.getName());
-                    return CollectionOutcome.INVISIBLE;
-                }
-                return syncOneCollectionRecordingError(ctx, collection, existing, pass, now, type, cancelled);
-            });
-            retention.enforceSizeCap(grant);
-            long stale = mirrorWriter.dropStaleTombstones(grant, now.minus(properties.staleness()));
-            log.info(
-                    "outline.sync: workspaceId={} collections={} synced={} budgetLeft={} staleDropped={}",
-                    workspaceId,
-                    collections.size(),
-                    synced,
-                    pass.remaining(),
-                    stale);
+            syncWorkspace(ctx, handle, type);
         } catch (ThrottleException e) {
-            logRateLimited(workspaceId, e);
+            logRateLimited(grant.workspaceId(), e);
             reportWarning(
                     handle,
                     SyncPhase.COLLECTIONS,
                     "Collection synchronization stopped at the provider rate limit.",
                     null);
         }
+    }
+
+    private void syncWorkspace(SyncContext ctx, @Nullable SyncExecutionHandle handle, SyncJobType type) {
+        long workspaceId = ctx.workspaceId();
+        Instant now = Instant.now();
+        BooleanSupplier cancelled = cancellationOf(handle);
+        Map<String, OutlineCollectionModel> live = refreshCatalog(ctx);
+        List<OutlineCollection> collections =
+                collectionRepository.findForSync(workspaceId, ctx.connectionId(), MirrorState.ENABLED);
+        SyncPass pass = new SyncPass(properties.sync().exportBudget());
+        Map<String, OutlineDocumentSnapshot> existing = loadExisting(ctx);
+        int synced = syncCollections(handle, collections, cancelled, collection -> {
+            if (!live.containsKey(collection.getCollectionId())) {
+                // Visibility loss ≠ deletion: never tombstone documents we merely cannot see.
+                recordCollectionError(ctx, collection, "Collection is no longer visible to the Outline API key");
+                reportWarning(
+                        handle,
+                        SyncPhase.COLLECTIONS,
+                        "Collection is no longer visible to the Outline API key.",
+                        collection.getName());
+                return CollectionOutcome.INVISIBLE;
+            }
+            return syncOneCollectionRecordingError(ctx, collection, existing, pass, now, type, cancelled);
+        });
+        retention.enforceSizeCap(ctx.grant());
+        long stale = mirrorWriter.dropStaleTombstones(ctx.grant(), now.minus(properties.staleness()));
+        log.info(
+                "outline.sync: workspaceId={} collections={} synced={} budgetLeft={} staleDropped={}",
+                workspaceId,
+                collections.size(),
+                synced,
+                pass.remaining(),
+                stale);
     }
 
     /**

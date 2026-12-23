@@ -156,8 +156,8 @@ public class OutlineDocumentSyncScheduler {
     }
 
     /**
-     * Full reconcile of a single workspace immediately — the entry point for webhook consumers and async
-     * listeners, which reach the sync service through this bean. Explicitly workspace-SCOPED: it carries no
+     * Full reconcile of a single workspace for a webhook delivery that names no document. A limit of Outline
+     * leaves this method, so that the inbox waits for it. Explicitly workspace-SCOPED: it carries no
      * tenancy bypass, so {@code WorkspaceStatementInspector} stays armed for the whole call (see the class
      * javadoc — these are the paths fed by vendor-supplied ids).
      */
@@ -166,9 +166,9 @@ public class OutlineDocumentSyncScheduler {
     }
 
     /**
-     * Same pass as {@link #syncWorkspaceNow(Grant)}, threading the job's {@link SyncExecutionHandle} so it
-     * sees per-collection progress and can cancel cooperatively — the shape the manual-trigger
-     * {@code OutlineIntegrationSyncRunner} uses. Workspace-scoped, no bypass — see
+     * The same pass for a job, which waits for a short limit itself. It threads the job's
+     * {@link SyncExecutionHandle}, so the job sees per-collection progress and can cancel cooperatively — the
+     * shape the manual-trigger {@code OutlineIntegrationSyncRunner} uses. Workspace-scoped, no bypass — see
      * {@link #syncWorkspaceNow(Grant)}.
      *
      * <p>{@code type} is forwarded rather than dropped, exactly as the SCM schedulers do: it decides whether
