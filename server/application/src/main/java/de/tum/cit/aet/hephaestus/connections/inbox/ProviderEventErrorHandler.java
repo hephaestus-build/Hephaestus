@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
@@ -237,6 +238,9 @@ public class ProviderEventErrorHandler {
         for (Throwable cause = failure; cause != null && seen.add(cause); cause = cause.getCause()) {
             if (cause instanceof PayloadParsingException) return FailureKind.PERMANENT;
             if (cause instanceof UnprovenDeliveryException) return FailureKind.UNPROVEN;
+            // The connection changed under the handler, or its workspace is suspended. The next attempt starts with the
+            // connection of then. Nothing holds a lock, so this is not a lock wait.
+            if (cause instanceof ConnectionEndedException) return FailureKind.TRANSIENT;
         }
         return TransientFailures.isTransient(failure) ? FailureKind.TRANSIENT : FailureKind.UNKNOWN;
     }

@@ -21,11 +21,23 @@ public interface ConnectionLocks {
     Optional<LockedConnection> hold(long workspaceId, ConnectionFencingToken fencingToken);
 
     /**
-     * May I write data of this connection? The same comparison as {@link #hold}, but writers of one connection do not wait
-     * for each other. A disconnect and a new credential wait for them. A transaction that shares the row must not then
-     * {@link #hold} or update it: two of them would wait for each other.
+     * May I write data of this connection? The same comparison as {@link #hold}, and the workspace must be active. Writers
+     * of one connection do not wait for each other. A disconnect and a new credential wait for them. A transaction that
+     * shares the row must not then {@link #hold} or update it: two of them would wait for each other.
      */
     boolean share(long workspaceId, ConnectionFencingToken fencingToken);
+
+    /**
+     * As {@link #share}, but it never waits: {@code false} also while another transaction changes the workspace or the
+     * connection. For a caller that already holds rows which the end of a connection waits for.
+     */
+    boolean tryShare(long workspaceId, ConnectionFencingToken fencingToken);
+
+    /**
+     * May I change what is stored of {@code providerAccountId}? True while its connection is active, and after a removal while
+     * its data waits for the erasure. The workspace can be suspended. New data needs {@link #share}.
+     */
+    boolean shareStored(long workspaceId, IntegrationKind kind, String providerAccountId);
 
     /**
      * For a caller that read nothing before: the newest active connection of the kind. Empty when there is none, or when

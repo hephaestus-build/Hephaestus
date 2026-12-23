@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.outline.documentation;
 
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
@@ -24,9 +25,11 @@ public class OutlineDocumentSelector {
     static final int MAX_LIMIT = 50;
 
     private final OutlineDocumentRepository documentRepository;
+    private final OutlineSources sources;
 
-    public OutlineDocumentSelector(OutlineDocumentRepository documentRepository) {
+    public OutlineDocumentSelector(OutlineDocumentRepository documentRepository, OutlineSources sources) {
         this.documentRepository = documentRepository;
+        this.sources = sources;
     }
 
     /** Live documents ranked by relevance to {@code queryText}; empty for a blank query or non-positive limit. */
@@ -35,6 +38,11 @@ public class OutlineDocumentSelector {
         if (queryText == null || queryText.isBlank() || limit <= 0) {
             return List.of();
         }
-        return documentRepository.searchByRelevance(workspaceId, queryText.trim(), Math.min(limit, MAX_LIMIT));
+        return sources.findActive(workspaceId).stream()
+                .flatMap(source ->
+                        documentRepository
+                                .searchByRelevance(workspaceId, source, queryText.trim(), Math.min(limit, MAX_LIMIT))
+                                .stream())
+                .toList();
     }
 }

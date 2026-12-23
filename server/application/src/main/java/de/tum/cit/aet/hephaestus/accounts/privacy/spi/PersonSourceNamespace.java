@@ -24,7 +24,6 @@ public record PersonSourceNamespace(String providerType, String serverUrl) {
     }
 
     public static Optional<PersonSourceNamespace> from(String kind, @Nullable String configuredUrl) {
-        if (memberOnly(kind)) return Optional.empty();
         String url = switch (kind) {
             case "GITHUB", "GITLAB", "OUTLINE" -> configuredUrl;
             case "SLACK" -> "https://slack.com";

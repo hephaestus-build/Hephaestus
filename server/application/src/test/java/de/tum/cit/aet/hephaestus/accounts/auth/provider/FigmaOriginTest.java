@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.provider.figma.client;
+package de.tum.cit.aet.hephaestus.accounts.auth.provider;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -15,8 +15,8 @@ class FigmaOriginTest {
 
     private static final String PROPERTY = "hephaestus.integration.figma.api-base-url";
 
-    private static FigmaProperties properties(MockEnvironment environment) {
-        return Binder.get(environment).bindOrCreate("hephaestus.integration.figma", FigmaProperties.class);
+    private static FigmaAppProperties properties(MockEnvironment environment) {
+        return Binder.get(environment).bindOrCreate("hephaestus.integration.figma", FigmaAppProperties.class);
     }
 
     @Test

@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -25,7 +24,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.Outline
 import de.tum.cit.aet.hephaestus.operations.settings.PublicAddressAdminController.ConfirmPublicAddressRequestDTO;
 import de.tum.cit.aet.hephaestus.operations.settings.PublicAddressAdminController.PublicAddressDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
-import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -110,11 +108,7 @@ class ProviderChangesStopIntegrationTest extends AbstractWorkspaceIntegrationTes
         transactions = new TransactionTemplate(manager);
         var beans = new StaticListableBeanFactory();
         beans.addBean("provider", provider);
-        resources = new ConnectionResources(
-                connections,
-                webhooks,
-                credentials,
-                HeldResourcesFixture.ofEachKind(new PublicApiUrls(AuthPropertiesFixture.defaults())));
+        resources = HeldResourcesFixture.resources(connections, webhooks, credentials);
         var coordination = new ProviderResourceOperations(
                 rows,
                 references,

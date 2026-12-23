@@ -78,7 +78,8 @@ class SlackChannelJoinNoticeHandlerTest extends BaseUnitTest {
     void activeChannel_realJoiner_postsEphemeralConsentNotice() {
         when(workspaceResolver.resolveWorkspaceId(TEAM)).thenReturn(Optional.of(WORKSPACE_ID));
         when(consentGate.ingestAllowed(WORKSPACE_ID, TEAM, CHANNEL)).thenReturn(true);
-        when(participantConsentGate.ingestionAllowed(WORKSPACE_ID, JOINER)).thenReturn(true);
+        when(participantConsentGate.ingestionAllowed(WORKSPACE_ID, TEAM, JOINER))
+                .thenReturn(true);
         when(slackConnections.findBotUserId(WORKSPACE_ID)).thenReturn(Optional.of(BOT));
 
         handler.onMemberJoined(TEAM, joinEvent(JOINER, CHANNEL), true);
@@ -96,7 +97,8 @@ class SlackChannelJoinNoticeHandlerTest extends BaseUnitTest {
     void optedOutJoiner_noOp() {
         when(workspaceResolver.resolveWorkspaceId(TEAM)).thenReturn(Optional.of(WORKSPACE_ID));
         when(consentGate.ingestAllowed(WORKSPACE_ID, TEAM, CHANNEL)).thenReturn(true);
-        when(participantConsentGate.ingestionAllowed(WORKSPACE_ID, JOINER)).thenReturn(false);
+        when(participantConsentGate.ingestionAllowed(WORKSPACE_ID, TEAM, JOINER))
+                .thenReturn(false);
         when(slackConnections.findBotUserId(WORKSPACE_ID)).thenReturn(Optional.of(BOT));
 
         handler.onMemberJoined(TEAM, joinEvent(JOINER, CHANNEL), true);

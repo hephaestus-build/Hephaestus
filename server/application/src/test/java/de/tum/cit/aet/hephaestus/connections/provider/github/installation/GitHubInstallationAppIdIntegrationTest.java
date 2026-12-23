@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
@@ -17,7 +18,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHub
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceService;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -59,7 +59,7 @@ class GitHubInstallationAppIdIntegrationTest extends BaseIntegrationTest {
     private GitHubInstallations gitHubInstallations;
 
     @Autowired
-    private WorkspaceLocks workspaceLocks;
+    private InstallationConnections installations;
 
     @Autowired
     private WorkspaceSummaryQuery workspaces;
@@ -105,7 +105,7 @@ class GitHubInstallationAppIdIntegrationTest extends BaseIntegrationTest {
                 appTokens,
                 copies,
                 gitHubInstallations,
-                workspaceLocks,
+                installations,
                 workspaces,
                 connector,
                 scopeFilter,

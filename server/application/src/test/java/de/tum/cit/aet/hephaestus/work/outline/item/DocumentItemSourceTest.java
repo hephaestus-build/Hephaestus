@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.outline.item;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
@@ -54,6 +55,8 @@ class DocumentItemSourceTest extends BaseUnitTest {
     private final OutlineDocumentPermission permission = mock(OutlineDocumentPermission.class);
     private final ItemRef item = new ItemRef(7L, 41L, DocumentEvents.DOCUMENT, 19L, null, null);
     private final OutlineDocument document = new OutlineDocument();
+    private final OutlineSource connection =
+            new OutlineSource(21L, 7L, true, "https://wiki.example.com", "https://wiki.example.com", "team-a");
     private DocumentItemSource source;
 
     @BeforeEach
@@ -68,9 +71,8 @@ class DocumentItemSourceTest extends BaseUnitTest {
     }
 
     private void readyDocument() {
-        String url = "https://wiki.example.com";
-        var connection = new OutlineSource(21L, 7L, true, url, url, "team-a");
         when(connections.find(7L, 21L)).thenReturn(Optional.of(connection));
+        when(connections.findActive(7L)).thenReturn(List.of(connection));
         document.setId(19L);
         document.setWorkspaceId(7L);
         document.setConnectionId(21L);
@@ -78,7 +80,7 @@ class DocumentItemSourceTest extends BaseUnitTest {
         document.setTitle("Document");
         document.setBodyMarkdown("Full body");
         when(documents.existsByWorkspaceIdAndIdAndDeletedAtIsNull(7L, 19L)).thenReturn(true);
-        when(documents.findByWorkspaceIdAndIdForProjection(7L, 19L)).thenReturn(Optional.of(document));
+        when(documents.findByWorkspaceIdAndIdForProjection(7L, connection, 19L)).thenReturn(Optional.of(document));
         when(permission.identities(7L, 19L)).thenReturn(List.of());
         when(permission.permits(7L, 19L)).thenReturn(true);
     }
@@ -114,7 +116,7 @@ class DocumentItemSourceTest extends BaseUnitTest {
     void shouldWithholdEvidenceWhenAnyCreatorEditorOrCollaboratorIsDenied() {
         readyDocument();
         var pinned = source.pin(item, null);
-        when(documents.findByWorkspaceIdAndIdForProjection(7L, 19L)).thenReturn(Optional.empty());
+        when(documents.findByWorkspaceIdAndIdForProjection(7L, connection, 19L)).thenReturn(Optional.empty());
         when(documents.existsByWorkspaceIdAndId(7L, 19L)).thenReturn(true);
         var capture = source.capture(pinned, request());
         assertThat(capture.files()).isEmpty();
@@ -124,6 +126,17 @@ class DocumentItemSourceTest extends BaseUnitTest {
                 .containsEntry(
                         DocumentContentSource.SOURCE,
                         new SourceCaptureState.Redacted(SourceAbsenceReason.ACCESS_NOT_PERMITTED));
+    }
+
+    @Test
+    void shouldReadNoDocumentOfAnOutlineThatIsNoLongerConnected() {
+        readyDocument();
+        var pinned = source.pin(item, null);
+        when(connections.findActive(7L)).thenReturn(List.of());
+        when(documents.existsByWorkspaceIdAndId(7L, 19L)).thenReturn(true);
+        clearInvocations(documents);
+        assertThat(source.capture(pinned, request()).files()).isEmpty();
+        verify(documents, never()).findByWorkspaceIdAndIdForProjection(anyLong(), any(), anyLong());
     }
 
     @Test
@@ -195,7 +208,7 @@ class DocumentItemSourceTest extends BaseUnitTest {
         when(permission.permits(7L, 19L)).thenReturn(true);
         assertThat(source.kinds()).containsExactly(DocumentEvents.DOCUMENT);
         assertThat(source.permits(item, purpose)).isTrue();
-        verify(documents, never()).findByWorkspaceIdAndIdForProjection(anyLong(), anyLong());
+        verify(documents, never()).findByWorkspaceIdAndIdForProjection(anyLong(), any(), anyLong());
         verify(projection, never()).documentById(anyLong(), anyLong());
     }
 

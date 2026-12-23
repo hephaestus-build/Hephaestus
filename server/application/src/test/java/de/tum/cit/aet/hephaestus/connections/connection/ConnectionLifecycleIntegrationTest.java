@@ -398,9 +398,7 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         var workspace =
                 workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("lifecycle-" + UUID.randomUUID()));
         var connection = new Connection(workspace.getId(), kind, config);
-        if (config.credentialUse() != ConnectionConfig.CredentialUse.NONE) {
-            connection.setCredentials(new BearerToken("old-generation", null), credentials);
-        }
+        connection.setCredentials(new BearerToken("old-generation", null), credentials);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         return connections.saveAndFlush(connection);
     }

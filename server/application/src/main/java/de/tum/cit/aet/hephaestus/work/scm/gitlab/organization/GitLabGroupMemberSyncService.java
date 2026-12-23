@@ -7,11 +7,11 @@ import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstan
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants.extractNumericId;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMemberRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;

@@ -57,10 +57,10 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabCo
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabTokenValidationService;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.SelectedRepositoryVerifier;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabConnectionWebhookController;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSecretToken;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookIngestPipeline;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
@@ -421,7 +421,6 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
     private final List<GitLabWebhookClient.WebhookConfig> registeredHooks = new CopyOnWriteArrayList<>();
     private final AtomicLong nextHookId = new AtomicLong(WEBHOOK_ID);
     private final String deliveryPrefix = UUID.randomUUID().toString();
-    private @Nullable GitLabConnectionWebhookController ingress;
 
     private final CountDownLatch syncBlocked = new CountDownLatch(1);
     private final CountDownLatch releaseSync = new CountDownLatch(1);
@@ -477,7 +476,6 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                     hooks.removeIf(hook -> hook.id() == (long) invocation.getArgument(3));
                     return true;
                 });
-        ingress = new GitLabConnectionWebhookController(webhookPipeline, webhookSecretToken, subjectKeyDeriver);
         when(deletionSweepService.sweepScope(anyLong(), any()))
                 .thenReturn(new GitLabDeletionSweepService.SweepOutcome(0, 0, 0, false, 0));
     }
@@ -2319,16 +2317,15 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
             long connectionId, String route, String token, String instance, String deliveryKey, byte[] body)
             throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest(
-                "POST", GitLabConnectionWebhookController.PATH_PREFIX + connectionId + "/" + route);
+                "POST", GitLabWebhookSignatureVerifier.PATH_PREFIX + connectionId + "/" + route);
         request.setContentType("application/json");
         request.setContent(body);
         request.addHeader("X-Gitlab-Token", token);
         request.addHeader("X-Gitlab-Instance", instance);
         request.addHeader("Idempotency-Key", eventId(deliveryKey));
         request.addHeader("X-Gitlab-Event-UUID", eventId(deliveryKey));
-        String[] segments = route.split("/", -1);
-        return Objects.requireNonNull(ingress)
-                .ingest(connectionId, segments[0], segments[1], request)
+        return webhookPipeline
+                .handle("gitlab", "/connections/" + connectionId + "/" + route, request)
                 .getStatusCode();
     }
 

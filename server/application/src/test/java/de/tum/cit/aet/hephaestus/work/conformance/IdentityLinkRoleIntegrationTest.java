@@ -11,13 +11,13 @@ import de.tum.cit.aet.hephaestus.accounts.auth.oauth.LinkOnlyProviderLoginExcept
 import de.tum.cit.aet.hephaestus.accounts.auth.oauth.LinkedAccountPrincipal;
 import de.tum.cit.aet.hephaestus.accounts.auth.oauth.ProviderBinding;
 import de.tum.cit.aet.hephaestus.accounts.auth.oauth.ProviderBoundToken;
+import de.tum.cit.aet.hephaestus.accounts.auth.provider.FigmaApp;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccount;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.PinnedOAuthApp;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
@@ -44,7 +44,7 @@ class IdentityLinkRoleIntegrationTest extends RealAuthIntegrationTest {
     private SystemSecrets secrets;
 
     @Autowired
-    private PinnedOAuthApp figma;
+    private FigmaApp figma;
 
     @Autowired
     private ProviderBinding binding;

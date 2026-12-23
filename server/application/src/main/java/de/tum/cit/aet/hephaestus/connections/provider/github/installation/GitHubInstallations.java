@@ -7,12 +7,12 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OpenConnectAttempts;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.AccountType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceClosing;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -45,7 +45,7 @@ public class GitHubInstallations {
     private final GitProviderRegistry providers;
     private final PersonDataWriteFence fence;
     private final PersonDataCopyFence copies;
-    private final WorkspaceSummaryQuery workspaces;
+    private final InstallationConnections installations;
     private final WorkspaceClosing closing;
     private final ConnectionQueries connections;
     private final OpenConnectAttempts attempts;
@@ -56,7 +56,7 @@ public class GitHubInstallations {
             GitProviderRegistry providers,
             PersonDataWriteFence fence,
             PersonDataCopyFence copies,
-            WorkspaceSummaryQuery workspaces,
+            InstallationConnections installations,
             WorkspaceClosing closing,
             ConnectionQueries connections,
             OpenConnectAttempts attempts) {
@@ -65,7 +65,7 @@ public class GitHubInstallations {
         this.providers = providers;
         this.fence = fence;
         this.copies = copies;
-        this.workspaces = workspaces;
+        this.installations = installations;
         this.closing = closing;
         this.connections = connections;
         this.attempts = attempts;
@@ -199,7 +199,7 @@ public class GitHubInstallations {
         if (!requiresApproval() || !admitAccount(accountId, kind)) return;
         // A person can be connecting the installation: look for its workspace after they finished.
         requests.lock(installationId);
-        if (workspaces.findStateByInstallationId(installationId).isEmpty()) {
+        if (installations.findWorkspaceId(installationId).isEmpty()) {
             requests.recordPending(installationId, accountId, accountLogin, kind.name());
         }
     }

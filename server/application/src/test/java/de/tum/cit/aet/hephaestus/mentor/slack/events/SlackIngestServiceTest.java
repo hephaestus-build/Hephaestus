@@ -197,7 +197,8 @@ class SlackIngestServiceTest extends BaseUnitTest {
                 .thenReturn(Optional.of(8L));
         when(consentGate.ingestAllowed(anyLong(), eq("T1"), eq("C1"))).thenReturn(true);
         when(monitoredChannelRepository.readIngestAfter(anyLong(), eq("C1"))).thenReturn(Optional.of(INGEST_AFTER));
-        when(participantConsentGate.ingestionAllowed(anyLong(), eq("U1"))).thenReturn(true);
+        when(participantConsentGate.ingestionAllowed(anyLong(), eq("T1"), eq("U1")))
+                .thenReturn(true);
         when(identityResolver.displayName(7L, "T1", "U1")).thenReturn(Optional.of("Ada"));
 
         assertThatThrownBy(() -> service.ingestChannelMessage("T1", "C1", "100.1", null, "U1", "hi"))
@@ -251,9 +252,9 @@ class SlackIngestServiceTest extends BaseUnitTest {
         when(workspaceResolver.resolveWorkspaceId("T1")).thenReturn(Optional.of(7L));
         when(consentGate.ingestAllowed(7L, "T1", "C1")).thenReturn(true);
         when(monitoredChannelRepository.readIngestAfter(7L, "C1")).thenReturn(Optional.of(INGEST_AFTER));
-        when(participantConsentGate.ingestionAllowed(7L, "U1")).thenReturn(true);
+        when(participantConsentGate.ingestionAllowed(7L, "T1", "U1")).thenReturn(true);
         when(identityResolver.displayName(7L, "T1", "U1")).thenReturn(Optional.of("A person"));
-        when(participantConsentGate.admitIngestionWrite(eq(7L), eq("U1"), anyString()))
+        when(participantConsentGate.admitIngestionWrite(eq(7L), eq("T1"), eq("U1"), anyString()))
                 .thenReturn(true);
         when(identityResolver.humanAccountId(7L, "T1", "U1", "A person")).thenReturn(Optional.of(42L));
         when(messageRepository.insertIfAbsent(7L, "T1", "C1", "300.000000", "100.000000", "U1", 42L, "late reply"))
@@ -272,7 +273,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
         when(workspaceResolver.resolveWorkspaceId("T1")).thenReturn(Optional.of(7L));
         when(consentGate.ingestAllowed(7L, "T1", "C1")).thenReturn(true);
         when(monitoredChannelRepository.readIngestAfter(7L, "C1")).thenReturn(Optional.of(INGEST_AFTER));
-        when(participantConsentGate.ingestionAllowed(7L, "U1")).thenReturn(false);
+        when(participantConsentGate.ingestionAllowed(7L, "T1", "U1")).thenReturn(false);
 
         service.ingestChannelMessage("T1", "C1", "100.1", "99.0", "U1", "hi");
 
@@ -331,9 +332,9 @@ class SlackIngestServiceTest extends BaseUnitTest {
         when(workspaceResolver.resolveWorkspaceId("T1")).thenReturn(Optional.of(7L));
         when(consentGate.ingestAllowed(7L, "T1", "C1")).thenReturn(true);
         when(monitoredChannelRepository.readIngestAfter(7L, "C1")).thenReturn(Optional.of(INGEST_AFTER));
-        when(participantConsentGate.ingestionAllowed(7L, "U1")).thenReturn(true);
+        when(participantConsentGate.ingestionAllowed(7L, "T1", "U1")).thenReturn(true);
         when(identityResolver.displayName(7L, "T1", "U1")).thenReturn(Optional.of("A person"));
-        when(participantConsentGate.admitIngestionWrite(eq(7L), eq("U1"), anyString()))
+        when(participantConsentGate.admitIngestionWrite(eq(7L), eq("T1"), eq("U1"), anyString()))
                 .thenReturn(true);
         when(identityResolver.humanAccountId(7L, "T1", "U1", "A person")).thenReturn(Optional.of(42L));
         when(messageRepository.insertIfAbsent(7L, "T1", "C1", "100.1", "99.0", "U1", 42L, "hi"))
@@ -351,9 +352,9 @@ class SlackIngestServiceTest extends BaseUnitTest {
         when(workspaceResolver.resolveWorkspaceId("T1")).thenReturn(Optional.of(7L));
         when(consentGate.ingestAllowed(7L, "T1", "C1")).thenReturn(true);
         when(monitoredChannelRepository.readIngestAfter(7L, "C1")).thenReturn(Optional.of(INGEST_AFTER));
-        when(participantConsentGate.ingestionAllowed(7L, "U1")).thenReturn(true);
+        when(participantConsentGate.ingestionAllowed(7L, "T1", "U1")).thenReturn(true);
         when(identityResolver.displayName(7L, "T1", "U1")).thenReturn(Optional.of("A person"));
-        when(participantConsentGate.admitIngestionWrite(eq(7L), eq("U1"), anyString()))
+        when(participantConsentGate.admitIngestionWrite(eq(7L), eq("T1"), eq("U1"), anyString()))
                 .thenReturn(true);
         when(identityResolver.humanAccountId(7L, "T1", "U1", "A person")).thenReturn(Optional.of(42L));
         when(messageRepository.insertIfAbsent(
@@ -441,9 +442,9 @@ class SlackIngestServiceTest extends BaseUnitTest {
         when(workspaceResolver.resolveWorkspaceId("T1")).thenReturn(Optional.of(7L));
         when(consentGate.ingestAllowed(7L, "T1", "C1")).thenReturn(true);
         when(monitoredChannelRepository.readIngestAfter(7L, "C1")).thenReturn(Optional.of(INGEST_AFTER));
-        when(participantConsentGate.ingestionAllowed(7L, "U1")).thenReturn(true);
+        when(participantConsentGate.ingestionAllowed(7L, "T1", "U1")).thenReturn(true);
         when(identityResolver.displayName(7L, "T1", "U1")).thenReturn(Optional.of("A person"));
-        when(participantConsentGate.admitIngestionWrite(eq(7L), eq("U1"), anyString()))
+        when(participantConsentGate.admitIngestionWrite(eq(7L), eq("T1"), eq("U1"), anyString()))
                 .thenReturn(true);
         when(identityResolver.humanAccountId(7L, "T1", "U1", "A person")).thenReturn(Optional.of(42L));
         when(messageRepository.insertIfAbsent(7L, "T1", "C1", "100.1", null, "U1", 42L, "hi"))

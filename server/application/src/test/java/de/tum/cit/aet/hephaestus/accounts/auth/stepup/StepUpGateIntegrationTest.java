@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmConnection;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
@@ -56,6 +57,9 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired
     private AuthProperties authProperties;
+
+    @Autowired
+    private InstallationConnections installationConnections;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
@@ -747,7 +751,7 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
                         String.class,
                         installationId))
                 .isEqualTo("PENDING");
-        assertThat(workspaceRepository.findByInstallationId(installationId)).isEmpty();
+        assertThat(installationConnections.findWorkspaceId(installationId)).isEmpty();
     }
 
     /** Who runs the server is a promise to everyone who uses it, so a stale session cannot change it. */

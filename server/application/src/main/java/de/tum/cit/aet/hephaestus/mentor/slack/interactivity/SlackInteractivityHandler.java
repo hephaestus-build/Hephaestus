@@ -205,8 +205,8 @@ public class SlackInteractivityHandler {
         var subject = event.subjectIdentity();
         String teamId = subject.providerTeamId();
         String userId = subject.subject();
-        BooleanSupplier eligible =
-                () -> participantConsentService.isCurrentWithdrawal(event.workspaceId(), userId, event.decidedAt());
+        BooleanSupplier eligible = () ->
+                participantConsentService.isCurrentWithdrawal(event.workspaceId(), teamId, userId, event.decidedAt());
         var capture = copyFence.capture();
         try (capture) {
             confirmSlackOptOut(event, teamId, userId, eligible);

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -17,6 +18,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.OrganizationWorkspace;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
@@ -49,6 +51,9 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
     private WorkspaceRepository workspaceRepository;
 
     @Mock
+    private InstallationConnections installations;
+
+    @Mock
     private ProviderUninstalls uninstalls;
 
     @Mock
@@ -73,6 +78,7 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
         var closing = new WorkspaceClosingAdapter(workspaceRepository);
         listener = new GitHubInstallationLifecycle(
                 roots,
+                installations,
                 roots,
                 mock(),
                 mock(),
@@ -155,7 +161,7 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
 
     @Test
     void shouldCloseNothingWhenNoWorkspaceUsesTheInstallation() {
-        when(workspaceRepository.findByInstallationIdForUpdate(INSTALLATION_ID)).thenReturn(Optional.empty());
+        when(installations.findWorkspaceId(INSTALLATION_ID)).thenReturn(Optional.empty());
 
         assertThat(listener.closeWorkspaceForInstallation(INSTALLATION_ID)).isEmpty();
 
@@ -296,13 +302,13 @@ class GitHubInstallationLifecyclePurgeTest extends BaseUnitTest {
         assertThat(listener.resumeForInstallation(INSTALLATION_ID)).contains(workspace);
 
         assertThat(workspace.getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
-        verify(workspaceRepository).findByInstallationIdForUpdate(INSTALLATION_ID);
+        verify(workspaceRepository, atLeastOnce()).findByIdForUpdate(11L);
     }
 
     /** The installation's workspace, as the adapter's locking reads return it. */
     private void locked(Workspace workspace) {
-        when(workspaceRepository.findByInstallationIdForUpdate(INSTALLATION_ID)).thenReturn(Optional.of(workspace));
-        lenient().when(workspaceRepository.findByIdForUpdate(workspace.getId())).thenReturn(Optional.of(workspace));
+        when(installations.findWorkspaceId(INSTALLATION_ID)).thenReturn(Optional.of(workspace.getId()));
+        when(workspaceRepository.findByIdForUpdate(workspace.getId())).thenReturn(Optional.of(workspace));
         var inUse = new ConnectionQueries.ConnectionView(
                 1L,
                 IntegrationKind.GITHUB,

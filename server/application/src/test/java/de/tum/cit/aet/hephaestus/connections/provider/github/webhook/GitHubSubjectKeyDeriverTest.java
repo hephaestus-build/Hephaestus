@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryRoute.Origin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope;
@@ -192,10 +191,5 @@ class GitHubSubjectKeyDeriverTest extends BaseUnitTest {
         Map<String, String> headers = Map.of("X-GitHub-Event", "push");
 
         assertThat(deriver.deriveDedupKey(body, headers)).isEqualTo(deriver.deriveDedupKey(body, headers));
-    }
-
-    @Test
-    void deriverIdentifiesAsGithubKind() {
-        assertThat(deriver.kind()).isEqualTo(IntegrationKind.GITHUB);
     }
 }

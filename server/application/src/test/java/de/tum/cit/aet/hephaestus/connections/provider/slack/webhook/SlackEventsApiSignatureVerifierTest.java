@@ -21,14 +21,15 @@ class SlackEventsApiSignatureVerifierTest extends BaseUnitTest {
 
     private final SlackEventsApiSignatureVerifier verifier = new SlackEventsApiSignatureVerifier(
             new SlackSignatureVerifier(SECRET, "", "", Clock.systemUTC()),
-            JsonMapper.builder().build());
+            JsonMapper.builder().build(),
+            new SlackSubjectKeyDeriver());
 
     @Test
     void urlVerificationRespondsWithPlainChallenge() {
         byte[] body = "{\"type\":\"url_verification\",\"challenge\":\"abc123\"}".getBytes(StandardCharsets.UTF_8);
 
-        VerificationResult result = verifier.verify(
-                new WebhookRequest(body, signedHeaders(body, Instant.now().getEpochSecond())));
+        VerificationResult result = verifier.verify(new WebhookRequest(
+                "", null, body, signedHeaders(body, Instant.now().getEpochSecond())));
 
         assertThat(result).isInstanceOf(VerificationResult.RespondImmediately.class);
         VerificationResult.RespondImmediately response = (VerificationResult.RespondImmediately) result;
@@ -42,8 +43,8 @@ class SlackEventsApiSignatureVerifierTest extends BaseUnitTest {
         byte[] body = "{\"type\":\"event_callback\",\"event_id\":\"Ev1\",\"event\":{\"type\":\"message\"}}"
                 .getBytes(StandardCharsets.UTF_8);
 
-        VerificationResult result = verifier.verify(
-                new WebhookRequest(body, signedHeaders(body, Instant.now().getEpochSecond())));
+        VerificationResult result = verifier.verify(new WebhookRequest(
+                "", null, body, signedHeaders(body, Instant.now().getEpochSecond())));
 
         assertThat(result).isInstanceOf(VerificationResult.Verified.class);
     }
@@ -52,8 +53,8 @@ class SlackEventsApiSignatureVerifierTest extends BaseUnitTest {
     void aSignedBodyThatIsNoJsonIsNotARefusedSignature() {
         byte[] body = "{not json".getBytes(StandardCharsets.UTF_8);
 
-        VerificationResult result = verifier.verify(
-                new WebhookRequest(body, signedHeaders(body, Instant.now().getEpochSecond())));
+        VerificationResult result = verifier.verify(new WebhookRequest(
+                "", null, body, signedHeaders(body, Instant.now().getEpochSecond())));
 
         assertThat(result).isInstanceOf(VerificationResult.Verified.class);
     }
@@ -65,6 +66,8 @@ class SlackEventsApiSignatureVerifierTest extends BaseUnitTest {
         long now = Instant.now().getEpochSecond();
 
         VerificationResult result = verifier.verify(new WebhookRequest(
+                "",
+                null,
                 body,
                 Map.of("x-slack-request-timestamp", String.valueOf(now), "x-slack-signature", signature(body, now))));
 
@@ -75,7 +78,7 @@ class SlackEventsApiSignatureVerifierTest extends BaseUnitTest {
     void shouldReportAMissingSignatureWhenTheHeadersAreAbsent() {
         byte[] body = "{}".getBytes(StandardCharsets.UTF_8);
 
-        assertThat(verifier.verify(new WebhookRequest(body, Map.of("Content-Type", "application/json"))))
+        assertThat(verifier.verify(new WebhookRequest("", null, body, Map.of("Content-Type", "application/json"))))
                 .isInstanceOf(VerificationResult.MissingSignature.class);
     }
 
@@ -89,7 +92,7 @@ class SlackEventsApiSignatureVerifierTest extends BaseUnitTest {
                 "X-Slack-Signature",
                 "v0=deadbeef");
 
-        VerificationResult result = verifier.verify(new WebhookRequest(body, headers));
+        VerificationResult result = verifier.verify(new WebhookRequest("", null, body, headers));
 
         assertThat(result).isInstanceOf(VerificationResult.Invalid.class);
     }
@@ -100,9 +103,19 @@ class SlackEventsApiSignatureVerifierTest extends BaseUnitTest {
                 .getBytes(StandardCharsets.UTF_8);
         long expiredTimestamp = Instant.now().getEpochSecond() - 301;
 
-        VerificationResult result = verifier.verify(new WebhookRequest(body, signedHeaders(body, expiredTimestamp)));
+        VerificationResult result =
+                verifier.verify(new WebhookRequest("", null, body, signedHeaders(body, expiredTimestamp)));
 
         assertThat(result).isInstanceOf(VerificationResult.StaleTimestamp.class);
+    }
+
+    @Test
+    void shouldRefuseASignedDeliveryBelowItsOwnAddress() {
+        byte[] body = "{\"type\":\"url_verification\",\"challenge\":\"abc123\"}".getBytes(StandardCharsets.UTF_8);
+
+        assertThat(verifier.verify(new WebhookRequest(
+                        "/other", null, body, signedHeaders(body, Instant.now().getEpochSecond()))))
+                .isEqualTo(new VerificationResult.Invalid("unknown-address"));
     }
 
     private static Map<String, String> signedHeaders(byte[] body, long timestamp) {

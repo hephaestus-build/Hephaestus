@@ -198,7 +198,7 @@ class SlackInteractivityHandlerTest extends BaseUnitTest {
         UUID fact = UUID.randomUUID();
         var confirmation = new SlackInteractivityHandler.OptOutConfirmation(
                 fact, WORKSPACE_ID, RATER_ID, new PersonIdentity(7, USER, TEAM), CHANNEL, SIGNED_AT, "original-view");
-        when(participantConsentService.isCurrentWithdrawal(WORKSPACE_ID, USER, SIGNED_AT))
+        when(participantConsentService.isCurrentWithdrawal(WORKSPACE_ID, TEAM, USER, SIGNED_AT))
                 .thenReturn(true);
         doThrow(JournalPendingException.class).doNothing().when(journal).confirmStored(fact);
 
@@ -239,7 +239,7 @@ class SlackInteractivityHandlerTest extends BaseUnitTest {
         verify(appHomeService)
                 .publishHome(eq(WORKSPACE_ID), eq(TEAM), eq(USER), eq("original-view"), eligible.capture());
         assertThat(eligible.getValue().getAsBoolean()).isFalse();
-        verify(participantConsentService).isCurrentWithdrawal(WORKSPACE_ID, USER, SIGNED_AT);
+        verify(participantConsentService).isCurrentWithdrawal(WORKSPACE_ID, TEAM, USER, SIGNED_AT);
         verifyNoInteractions(workspaceResolver);
     }
 

@@ -1,10 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.outline.adapter;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
-import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineTeamPredicate;
+import de.tum.cit.aet.hephaestus.work.outline.identity.OutlinePersonSubjects;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -17,10 +16,13 @@ import tools.jackson.databind.ObjectMapper;
 final class OutlineCollaboratorPersonDataContributor implements PersonDataContributor {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
+    private final OutlinePersonSubjects subjects;
 
-    OutlineCollaboratorPersonDataContributor(NamedParameterJdbcTemplate jdbc, ObjectMapper mapper) {
+    OutlineCollaboratorPersonDataContributor(
+            NamedParameterJdbcTemplate jdbc, ObjectMapper mapper, OutlinePersonSubjects subjects) {
         this.jdbc = jdbc;
         this.mapper = mapper;
+        this.subjects = subjects;
     }
 
     @Override
@@ -38,16 +40,12 @@ final class OutlineCollaboratorPersonDataContributor implements PersonDataContri
         return new PersonDataSelection(jdbc.query(
                 """
                 SELECT t.id, jsonb_agg(DISTINCT i.subject ORDER BY i.subject)::text
-                FROM outline_document t
-                JOIN connection c ON c.id=t.connection_id AND c.workspace_id=t.workspace_id
-                JOIN identity_provider p ON p.type='OUTLINE' AND p.outline_origin=c.origin
-                JOIN jsonb_to_recordset(CAST(:identities AS jsonb)) AS i("providerId" bigint,subject text,"teamId" text)
-                  ON i."providerId"=p.id AND jsonb_exists(t.collaborator_subjects,i.subject)
-                WHERE c.kind='OUTLINE' AND COALESCE(i."teamId",'')""" + OutlineTeamPredicate.SQL_MATCH + """
-
+                FROM outline_document t JOIN\s""" + OutlinePersonSubjects.ROWS + """
+                  ON t.workspace_id=i."workspaceId" AND t.connection_id=i."connectionId"
+                    AND jsonb_exists(t.collaborator_subjects,i.subject)
                 GROUP BY t.id ORDER BY t.id
                 """,
-                JdbcPersonDataStore.parameters(person, mapper),
+                Map.of("subjects", mapper.writeValueAsString(subjects.of(person))),
                 (rs, row) -> new PersonDataSelection.RowKey(Map.of(
                         "id", Long.toString(rs.getLong(1)), "subjects", Objects.requireNonNull(rs.getString(2))))));
     }

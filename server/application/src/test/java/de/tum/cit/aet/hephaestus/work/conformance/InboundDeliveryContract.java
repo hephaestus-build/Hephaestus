@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.conformance;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.InstanceOfAssertFactories.STRING;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -14,15 +15,24 @@ import de.tum.cit.aet.hephaestus.connections.inbox.DeadLetterReplayService;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
+import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.net.Socket;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -36,6 +46,7 @@ import javax.crypto.spec.SecretKeySpec;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -104,6 +115,12 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
     @Autowired
     private ApplicationContext context;
 
+    @Autowired
+    private SqlRequestTrace trace;
+
+    @Value("${hephaestus.webhook.http.max-payload-bytes}")
+    private long maxPayloadBytes;
+
     abstract IntegrationKind kind();
 
     /** The key and the configuration of the connection that the deliveries belong to. */
@@ -165,6 +182,59 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         assertThat(storedPayloads(connection))
                 .as("a refused copy must not hide the real delivery")
                 .containsExactly(signed.body());
+    }
+
+    /**
+     * Everybody can send a request here, so a refused one costs no database work and tells nothing. Only the reference
+     * of the request differs, where tracing is on.
+     */
+    @Test
+    void shouldGiveOneAnswerToEachRefusedDeliveryAndNotAskTheDatabase() {
+        var connection = connect(ConnectionState.ACTIVE);
+        var signed = delivery(connection, handledEvent(), UUID.randomUUID().toString());
+        var refused = new ArrayList<>(List.of(unsigned(signed), forged(signed)));
+        if (signed.path().indexOf('/', "/webhooks/".length()) > 0) {
+            refused.add(new Delivery(signed.path() + "x", signed.headers(), signed.body()));
+            refused.add(new Delivery(signed.path() + "/x", signed.headers(), signed.body()));
+        }
+
+        var answers = new HashSet<String>();
+        for (var delivery : refused) {
+            var measured = trace.measure(http, client -> answer(client, delivery));
+            assertThat(measured.sent()).as(delivery.path()).isEmpty();
+            answers.add(measured.value()
+                    .replace(delivery.path(), "<address>")
+                    .replaceAll(",\"" + RequestReference.PROPERTY + "\":\"[0-9a-f]{32}\"", ""));
+        }
+
+        assertThat(answers).singleElement(STRING).startsWith("401 ").contains("\"detail\":\"invalid\"");
+    }
+
+    /** The sender declares a large body and then sends none of it, so an answer proves that nothing waited for it. */
+    @Test
+    void shouldRefuseATooLargeDeliveryBeforeItsBodyArrives() throws IOException {
+        var connection = connect(ConnectionState.ACTIVE);
+        var signed = delivery(connection, handledEvent(), UUID.randomUUID().toString());
+        var address = URI.create(ApiWebTestClient.root(context, signed.path()));
+
+        try (var socket = new Socket(address.getHost(), address.getPort())) {
+            socket.setSoTimeout(20_000);
+            var request = new StringBuilder("POST ")
+                    .append(signed.path())
+                    .append(" HTTP/1.1\r\nHost: ")
+                    .append(address.getAuthority())
+                    .append("\r\nContent-Type: application/json\r\nContent-Length: ")
+                    .append(maxPayloadBytes + 1)
+                    .append("\r\n");
+            signed.headers()
+                    .forEach((name, value) ->
+                            request.append(name).append(": ").append(value).append("\r\n"));
+            socket.getOutputStream().write(request.append("\r\n").toString().getBytes(StandardCharsets.US_ASCII));
+
+            assertThat(new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII))
+                            .readLine())
+                    .startsWith("HTTP/1.1 413");
+        }
     }
 
     @Test
@@ -381,6 +451,18 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
                 .returnResult()
                 .getStatus();
         return HttpStatus.valueOf(status.value());
+    }
+
+    private String answer(WebTestClient client, Delivery delivery) {
+        var answer = client.post()
+                .uri(ApiWebTestClient.root(context, delivery.path()))
+                .headers(values -> delivery.headers().forEach(values::set))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(delivery.body().getBytes(StandardCharsets.UTF_8))
+                .exchange()
+                .expectBody(String.class)
+                .returnResult();
+        return answer.getStatus().value() + " " + answer.getResponseBody();
     }
 
     protected final List<String> storedPayloads(Connection connection) {

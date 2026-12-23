@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.outline.item;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -26,10 +26,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class OutlineDocumentEventRecorder {
     private final ItemIndexService items;
 
-    private final OutlineAccess access;
+    private final ConnectionLocks locks;
 
-    public OutlineDocumentEventRecorder(ItemIndexService items, OutlineAccess access) {
-        this.access = access;
+    public OutlineDocumentEventRecorder(ItemIndexService items, ConnectionLocks locks) {
+        this.locks = locks;
         this.items = items;
     }
 
@@ -51,7 +51,7 @@ public class OutlineDocumentEventRecorder {
             case "documents.archive" -> DocumentEvents.ARCHIVED;
             default -> null;
         };
-        if (event == null || !access.hold(grant)) return Optional.empty();
+        if (event == null || !locks.share(grant.workspaceId(), grant.connection())) return Optional.empty();
         long workspaceId = grant.workspaceId();
         if (!DeliveryInbox.current().claim("outline.document.event." + document.id())) return Optional.empty();
         var item = items.upsert(new ItemRegistration(workspaceId, DocumentEvents.DOCUMENT, document.id(), null, null));

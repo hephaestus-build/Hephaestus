@@ -178,11 +178,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
                         new InstanceWebhooksFixture(new PublicApiUrls(
                                 AuthPropertiesFixture.withIssuer(URI.create("https://receiver.example.test"))))));
 
-        var resources = new ConnectionResources(
-                connections,
-                webhooks,
-                credentials,
-                HeldResourcesFixture.ofEachKind(new PublicApiUrls(AuthPropertiesFixture.defaults())));
+        var resources = HeldResourcesFixture.resources(connections, webhooks, credentials);
         ProviderResourceOperations coordination = new ProviderResourceOperations(
                 rows,
                 references,

@@ -49,9 +49,7 @@ public interface ConnectionConfig {
         /** The provider gives it, and the requests of the workspace use it. */
         ISSUED,
         /** It only identifies the installation. The requests use another key. */
-        IDENTITY,
-        /** The connection never stores one. */
-        NONE;
+        IDENTITY;
 
         /** Whether a request fails when the stored credential cannot be read. */
         public boolean carriesRequests() {

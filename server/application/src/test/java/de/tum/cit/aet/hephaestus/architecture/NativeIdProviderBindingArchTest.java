@@ -63,10 +63,11 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
     private static final Set<String> QUERY_ANNOTATIONS = Set.of("Query", "NativeQuery");
 
     // This predicate binds the repository provider to the monitor workspace's source connection.
-    // Pin its shape so weakening the shared predicate cannot weaken this test's check.
+    // The view of Connections, workspace_source_provider, names that provider. Pin its shape so weakening the shared
+    // predicate cannot weaken this test's check.
     private static final String MONITOR_SCOPE = normalized(MonitoredRepositoryScope.NATIVE_RTM_R);
     private static final boolean REVIEWED_MONITOR_SCOPE =
-            fingerprint(MONITOR_SCOPE).equals("a2f130581df212cf20511cb6931082fe38c5790c8c52bdd387803c89e8d753a3");
+            fingerprint(MONITOR_SCOPE).equals("fd72d5a711244f787abbd4ba1362462dc02877280640bfc7d478aa9d2663a526");
 
     // The one predicate that compares a copied identity's subject binds its provider by type and origin, which
     // identity_provider holds unique together. Pin its text so a change to it needs a review of this test.
@@ -143,7 +144,7 @@ class NativeIdProviderBindingArchTest extends HephaestusArchitectureTest {
         scan(Path.of("fixture"), 1, query, violations);
         assertThat(violations).isEmpty();
 
-        scan(Path.of("fixture"), 1, query.replace("monitor_provider.id = r.provider_id", "TRUE"), violations);
+        scan(Path.of("fixture"), 1, query.replace("monitor_source.provider_id = r.provider_id", "TRUE"), violations);
         assertThat(violations).hasSize(1);
     }
 

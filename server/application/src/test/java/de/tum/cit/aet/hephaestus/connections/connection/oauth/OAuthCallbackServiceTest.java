@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataKeptException;
@@ -29,7 +30,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.Connect
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.IntegrationCatalog;
 import de.tum.cit.aet.hephaestus.connections.provider.RedirectConnectionStrategy;
-import de.tum.cit.aet.hephaestus.connections.provider.figma.connection.FigmaConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
@@ -285,7 +285,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
 
         assertThat(result.getProviderAccountId()).isEqualTo("4242");
         assertThat(result.getDisplayName()).isEqualTo("acme");
-        assertThat(result.getConfig()).isEqualTo(new FigmaConfig("4242"));
+        assertThat(result.getConfig()).isEqualTo(new TestTool.Settings("4242"));
         assertThat(result.getCredentialsEncrypted()).isNull();
     }
 
@@ -434,7 +434,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
     private static final Set<ConnectionState> HOLDING_STATES = Set.of(ConnectionState.ACTIVE);
 
     private static ConnectFinalization.Completed verifiedInstance() {
-        return new ConnectFinalization.Completed("4242", null, "acme", new FigmaConfig("4242"));
+        return new ConnectFinalization.Completed("4242", null, "acme", new TestTool.Settings("4242"));
     }
 
     private static Connection heldBy(long workspaceId, ConnectionState state) {
@@ -452,7 +452,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
                 new GitHubAppConfig(providerAccountId == null ? null : Long.valueOf(providerAccountId), null);
             case GITLAB -> new GitLabConfig("https://gitlab.com", 42L, null);
             case SLACK -> new SlackConfig(providerAccountId, null, null);
-            case FIGMA -> new FigmaConfig(providerAccountId);
+            case FIGMA -> new TestTool.Settings(providerAccountId);
             case OUTLINE -> new OutlineConfig("https://app.getoutline.com", providerAccountId);
         };
         Connection c = new Connection(workspaceId, kind, cfg);

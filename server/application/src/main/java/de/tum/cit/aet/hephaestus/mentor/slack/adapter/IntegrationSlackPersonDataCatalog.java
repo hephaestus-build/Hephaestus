@@ -1,13 +1,22 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.adapter;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.LiveJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
+import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -32,6 +41,8 @@ import tools.jackson.databind.ObjectMapper;
 public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
+    private final IdentityProviderLookup providers;
+    private final SlackStoredConnections slackStoredConnections;
 
     @Override
     public List<PersonDataContributor> contributors() {
@@ -57,16 +68,7 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog {
                         "id",
                         "",
                         -45),
-                new JdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "slack_participant_consent",
-                        "slack_participant_consent",
-                        "EXISTS(SELECT 1 FROM jsonb_to_recordset(CAST(:identities AS jsonb)) AS i(\"providerId\" bigint,subject text,\"teamId\" text) JOIN identity_provider p ON p.id=i.\"providerId\" AND p.type='SLACK' AND p.server_url='https://slack.com' JOIN connection c ON c.workspace_id=t.workspace_id AND c.kind='SLACK' AND c.provider_team_id=i.\"teamId\" WHERE i.subject=t.slack_user_id)",
-                        "workspace_id,slack_user_id,ingestion_opted_out,decided_at",
-                        "workspace_id,slack_user_id",
-                        "",
-                        -40),
+                participantConsent(),
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -87,5 +89,46 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog {
                         "id",
                         "",
                         0));
+    }
+
+    /** A choice names no team. It is of every team that its workspace ever had a connection to. */
+    private JdbcPersonDataStore participantConsent() {
+        return new JdbcPersonDataStore(
+                jdbc,
+                mapper,
+                "slack_participant_consent",
+                "slack_participant_consent",
+                """
+                EXISTS (SELECT 1 FROM jsonb_to_recordset(CAST(:slackUsers AS jsonb)) AS i("workspaceId" bigint,subject text)
+                  WHERE t.workspace_id=i."workspaceId" AND t.slack_user_id=i.subject)
+                """,
+                "workspace_id,slack_user_id,ingestion_opted_out,decided_at",
+                "workspace_id,slack_user_id",
+                "",
+                -40) {
+            @Override
+            public PersonDataSelection select(PersonScope person) {
+                return selectUsing(Map.of("slackUsers", mapper.writeValueAsString(slackUsers(person))));
+            }
+        };
+    }
+
+    private record SlackUser(long workspaceId, String subject) {}
+
+    private List<SlackUser> slackUsers(PersonScope person) {
+        Long slack = providers
+                .findId(IdentityProviderType.SLACK, SlackConversationIdentityResolver.SLACK_SERVER_URL)
+                .orElse(null);
+        if (slack == null) return List.of();
+        Map<String, List<String>> subjectsByTeam = person.identities().stream()
+                .filter(identity -> identity.providerId() == slack
+                        && !identity.providerTeamId().isEmpty())
+                .collect(Collectors.groupingBy(
+                        PersonIdentity::providerTeamId,
+                        Collectors.mapping(PersonIdentity::subject, Collectors.toList())));
+        return slackStoredConnections.findWorkspacesOfTeams(subjectsByTeam.keySet()).stream()
+                .flatMap(workspace -> subjectsByTeam.getOrDefault(workspace.teamId(), List.of()).stream()
+                        .map(subject -> new SlackUser(workspace.workspaceId(), subject)))
+                .toList();
     }
 }

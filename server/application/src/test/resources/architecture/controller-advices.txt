@@ -23,7 +23,6 @@ ModelAssignmentController <- ModelControllerAdvice -2147483648
 NotificationPreferencesController <- NotificationPreferencesControllerAdvice -2147483648
 OutlineCollectionAdminController <- OutlineCollectionControllerAdvice -2147483648
 OutlineConnectionAdminController <- OutlineCollectionControllerAdvice -2147483648
-OutlineWebhookController <- OutlineCollectionControllerAdvice -2147483648
 PasskeyController <- PasskeyExceptionHandler -2147483648
 PersonalAiController <- ModelControllerAdvice -2147483648
 PersonalAiSettingsController <- ModelControllerAdvice -2147483648

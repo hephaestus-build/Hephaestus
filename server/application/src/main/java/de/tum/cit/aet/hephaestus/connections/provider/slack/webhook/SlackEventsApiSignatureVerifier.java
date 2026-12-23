@@ -24,10 +24,13 @@ public class SlackEventsApiSignatureVerifier implements WebhookSignatureVerifier
 
     private final SlackSignatureVerifier signatureVerifier;
     private final ObjectMapper objectMapper;
+    private final SlackSubjectKeyDeriver deriver;
 
-    public SlackEventsApiSignatureVerifier(SlackSignatureVerifier signatureVerifier, ObjectMapper objectMapper) {
+    public SlackEventsApiSignatureVerifier(
+            SlackSignatureVerifier signatureVerifier, ObjectMapper objectMapper, SlackSubjectKeyDeriver deriver) {
         this.signatureVerifier = signatureVerifier;
         this.objectMapper = objectMapper;
+        this.deriver = deriver;
     }
 
     @Override
@@ -37,6 +40,7 @@ public class SlackEventsApiSignatureVerifier implements WebhookSignatureVerifier
 
     @Override
     public VerificationResult verify(WebhookRequest request) {
+        if (!request.path().isEmpty()) return new VerificationResult.Invalid("unknown-address");
         SlackRequestSignatures.Verification verification = signatureVerifier.check(
                 header(request.headers(), HEADER_TIMESTAMP),
                 header(request.headers(), HEADER_SIGNATURE),
@@ -56,7 +60,7 @@ public class SlackEventsApiSignatureVerifier implements WebhookSignatureVerifier
             root = objectMapper.readTree(body);
         } catch (Exception e) {
             // The signature is good. The pipeline refuses the body, so it does not count as a refused signature.
-            return new VerificationResult.Verified();
+            return verified(body);
         }
         if ("url_verification".equals(root.path("type").asString(""))) {
             return new VerificationResult.RespondImmediately(
@@ -64,7 +68,12 @@ public class SlackEventsApiSignatureVerifier implements WebhookSignatureVerifier
                     "text/plain; charset=utf-8",
                     root.path("challenge").asString("").getBytes(StandardCharsets.UTF_8));
         }
-        return new VerificationResult.Verified();
+        return verified(body);
+    }
+
+    private VerificationResult.Verified verified(byte[] body) {
+        return new VerificationResult.Verified(
+                deriver::subjectFor, () -> deriver.deriveDedupKey(body), payload -> Map.of());
     }
 
     private static @Nullable String header(@Nullable Map<String, String> headers, String name) {

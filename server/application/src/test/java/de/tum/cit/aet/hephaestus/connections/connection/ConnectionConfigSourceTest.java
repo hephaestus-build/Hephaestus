@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.AccountLink;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.CredentialUse;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.SourceAccess;
-import de.tum.cit.aet.hephaestus.connections.provider.figma.connection.FigmaConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
@@ -33,11 +32,9 @@ class ConnectionConfigSourceTest {
     }
 
     @Test
-    void distinguishesATeamOnASharedOriginFromAMemberOnlyIntegration() {
-        var slack = new SlackConfig("T1", null, null);
-
-        assertThat(slack.sourceOrigin(IntegrationKind.SLACK)).contains("https://slack.com");
-        assertThat(new FigmaConfig(null).sourceNamespace(IntegrationKind.FIGMA)).isEmpty();
+    void shouldNameTheSharedOriginOfASlackTeam() {
+        assertThat(new SlackConfig("T1", null, null).sourceOrigin(IntegrationKind.SLACK))
+                .contains("https://slack.com");
     }
 
     @Test
@@ -57,11 +54,9 @@ class ConnectionConfigSourceTest {
                 "https://gitlab.example.test", 42L, new ConnectionConfig.TokenMetadata(null, Instant.EPOCH));
         var slack = new SlackConfig("T1", "Team", null);
         var outline = new OutlineConfig("https://outline.example.test", "team-id");
-        var figma = new FigmaConfig(null);
 
         assertThat(app.credentialUse()).isEqualTo(CredentialUse.IDENTITY);
         assertThat(slack.credentialUse()).isEqualTo(CredentialUse.ISSUED);
-        assertThat(figma.credentialUse()).isEqualTo(CredentialUse.NONE);
         assertThat(List.of(pat, gitlab, outline))
                 .extracting(ConnectionConfig::credentialUse)
                 .containsOnly(CredentialUse.PASTED);
@@ -70,12 +65,12 @@ class ConnectionConfigSourceTest {
         assertThat(pat.sourceAccess()).contains(new SourceAccess(AuthMode.ACCESS_TOKEN, "https://github.com", null));
         assertThat(gitlab.sourceAccess())
                 .contains(new SourceAccess(AuthMode.ACCESS_TOKEN, "https://gitlab.example.test", null));
-        assertThat(List.of(slack, outline, figma))
+        assertThat(List.of(slack, outline))
                 .allMatch(config -> config.sourceAccess().isEmpty());
 
         assertThat(slack.accountLink()).contains(new AccountLink("https://slack.com", "T1", "Team"));
         assertThat(outline.accountLink()).contains(new AccountLink("https://outline.example.test", "team-id", null));
-        assertThat(List.of(app, pat, gitlab, figma))
+        assertThat(List.of(app, pat, gitlab))
                 .allMatch(config -> config.accountLink().isEmpty());
 
         assertThat(gitlab.withNewToken().tokenMetadata()).isNull();

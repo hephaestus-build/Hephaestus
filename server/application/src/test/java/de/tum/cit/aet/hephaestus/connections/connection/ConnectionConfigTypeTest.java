@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionSettingsType;
-import de.tum.cit.aet.hephaestus.connections.provider.figma.connection.FigmaConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
@@ -32,12 +32,11 @@ class ConnectionConfigTypeTest extends BaseUnitTest {
             "github_app_id", "gitlab_group_id", "github_installation_id", "server_url", "config", "provider_team_id");
 
     private final ConnectionConfigType type = new ConnectionConfigType(List.of(
-            new ConnectionSettingsType("GITHUB_APP", GitHubAppConfig.class),
-            new ConnectionSettingsType("GITHUB_PAT", GitHubPatConfig.class),
-            new ConnectionSettingsType("GITLAB", GitLabConfig.class),
-            new ConnectionSettingsType("SLACK", SlackConfig.class),
-            new ConnectionSettingsType("OUTLINE", OutlineConfig.class),
-            new ConnectionSettingsType("FIGMA", FigmaConfig.class)));
+            new ConnectionSettingsType(IntegrationKind.GITHUB, "GITHUB_APP", GitHubAppConfig.class),
+            new ConnectionSettingsType(IntegrationKind.GITHUB, "GITHUB_PAT", GitHubPatConfig.class),
+            new ConnectionSettingsType(IntegrationKind.GITLAB, "GITLAB", GitLabConfig.class),
+            new ConnectionSettingsType(IntegrationKind.SLACK, "SLACK", SlackConfig.class),
+            new ConnectionSettingsType(IntegrationKind.OUTLINE, "OUTLINE", OutlineConfig.class)));
 
     static Stream<ConnectionConfig> configs() {
         return Stream.of(
@@ -52,9 +51,7 @@ class ConnectionConfigTypeTest extends BaseUnitTest {
                 new SlackConfig("T42", "Team", 14),
                 new SlackConfig(null, null, null),
                 new OutlineConfig("https://outline.example.test", "1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed"),
-                new OutlineConfig(null, null),
-                new FigmaConfig("team-6"),
-                new FigmaConfig(null));
+                new OutlineConfig(null, null));
     }
 
     @ParameterizedTest

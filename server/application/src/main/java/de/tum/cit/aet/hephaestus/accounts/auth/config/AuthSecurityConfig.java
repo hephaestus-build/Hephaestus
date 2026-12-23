@@ -16,11 +16,11 @@ import de.tum.cit.aet.hephaestus.accounts.auth.oauth.HephaestusAuthSuccessHandle
 import de.tum.cit.aet.hephaestus.accounts.auth.oauth.LinkedAccountPrincipal;
 import de.tum.cit.aet.hephaestus.accounts.auth.oauth.OutlineAuthInfoUserService;
 import de.tum.cit.aet.hephaestus.accounts.auth.oauth.ProviderBoundToken;
+import de.tum.cit.aet.hephaestus.accounts.auth.provider.FigmaApp;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderClientRegistrationRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitFilter;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.PinnedOAuthApp;
 import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
@@ -129,7 +129,7 @@ public class AuthSecurityConfig {
     private final WebClient.Builder webClients;
     private final ScmServerEndpointPolicy scmEndpoints;
     private final SecurityHeaders securityHeaders;
-    private final PinnedOAuthApp app;
+    private final FigmaApp app;
 
     @SuppressWarnings("removal") // RestTemplateBuilder: see the field
     public AuthSecurityConfig(
@@ -139,7 +139,7 @@ public class AuthSecurityConfig {
             WebClient.Builder webClients,
             ScmServerEndpointPolicy scmEndpoints,
             SecurityHeaders securityHeaders,
-            PinnedOAuthApp app) {
+            FigmaApp app) {
         this.app = app;
         this.loginProviderRepository = loginProviderRepository;
         this.restClients = restClients;

@@ -59,7 +59,6 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import io.github.resilience4j.retry.Retry;
 import io.github.resilience4j.retry.RetryConfig;
 import java.time.Duration;
@@ -124,9 +123,6 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     private ConnectionLocks locks;
 
     @Mock
-    private WorkspaceLocks workspaces;
-
-    @Mock
     private OutlineApiClient outlineApiClient;
 
     @Mock
@@ -162,14 +158,17 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         var access = new OutlineConnectionResolver(
                 connections,
                 mock(ConnectionWebhooks.class),
-                locks,
                 credentials,
-                workspaces,
                 new OutlineOriginPolicy(Set.of(SERVER_URL)),
                 WorkspaceSummaryFixtures.active(WORKSPACE),
                 mock(ConnectionProblemRecorder.class));
         OutlineMirrorWriter mirrorWriter = new OutlineMirrorWriter(new OutlineMirrorTransactions(
-                access, documentRepository, collectionRepository, people, mock(ApplicationEventPublisher.class)));
+                access,
+                locks,
+                documentRepository,
+                collectionRepository,
+                people,
+                mock(ApplicationEventPublisher.class)));
         return new OutlineDocumentSyncService(
                 access,
                 outlineApiClient,
@@ -188,8 +187,8 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         lenient().when(connection.getProviderAccountId()).thenReturn("team-1");
         lenient().when(connection.getId()).thenReturn(CONNECTION);
         lenient().when(connection.fencingToken()).thenReturn(REF.connection());
-        lenient().when(connections.tryHoldGrant(WORKSPACE, CONNECTION, 3L, 7L)).thenReturn(Optional.of(CONNECTION));
-        lenient().when(workspaces.holdActive(WORKSPACE)).thenReturn(true);
+        lenient().when(locks.tryShare(WORKSPACE, REF.connection())).thenReturn(true);
+        lenient().when(locks.share(WORKSPACE, REF.connection())).thenReturn(true);
         lenient()
                 .when(locks.hold(WORKSPACE, REF.connection()))
                 .thenReturn(Optional.of(new LockedConnection(REF.connection(), 1L)));
@@ -347,9 +346,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 new OutlineConnectionResolver(
                         connections,
                         mock(ConnectionWebhooks.class),
-                        locks,
                         credentials,
-                        workspaces,
                         new OutlineOriginPolicy(Set.of(SERVER_URL)),
                         WorkspaceSummaryFixtures.active(WORKSPACE),
                         mock(ConnectionProblemRecorder.class)),
@@ -1147,7 +1144,8 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                 .thenReturn(List.of());
         when(documentRepository.sumBodySizeByWorkspaceId(WORKSPACE)).thenReturn(1_000L);
         when(documentRepository.findEvictionCandidates(WORKSPACE, 1000)).thenAnswer(invocation -> {
-            when(connection.fencingToken()).thenReturn(generations(3L, 8L));
+            when(locks.share(WORKSPACE, REF.connection())).thenReturn(false);
+            when(locks.hold(WORKSPACE, REF.connection())).thenReturn(Optional.empty());
             return List.of(new Object[][] {{11L, 1_000L}});
         });
 
@@ -1269,7 +1267,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
                     .thenReturn(Optional.of(mirrored("moved")))
                     .thenReturn(Optional.of(moved));
         }
-        when(connections.tryHoldGrant(WORKSPACE, CONNECTION, 3L, 7L)).thenReturn(Optional.empty());
+        when(locks.tryShare(WORKSPACE, REF.connection())).thenReturn(false);
         when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID))
                 .thenReturn(failEarlier ? List.of(meta("other", T2), meta("moved", T2)) : List.of(meta("moved", T2)));
         when(outlineApiClient.exportDocument(SERVER_URL, "token", failEarlier ? "other" : "moved"))
@@ -1279,7 +1277,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
 
         service(10).syncWorkspace(REF);
 
-        verify(connections, times(2)).tryHoldGrant(WORKSPACE, CONNECTION, 3L, 7L);
+        verify(locks, times(2)).tryShare(WORKSPACE, REF.connection());
         verify(documentRepository, never()).saveAndFlush(any());
         assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.PENDING);
         assertThat(former.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
@@ -1448,7 +1446,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         var unseen = mirrored("unseen");
         inMirror(unseen);
         collection.setSyncStatus(SyncStatus.COMPLETE);
-        when(connections.tryHoldGrant(WORKSPACE, CONNECTION, 3L, 7L)).thenReturn(Optional.empty());
+        when(locks.tryShare(WORKSPACE, REF.connection())).thenReturn(false);
         when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID))
                 .thenReturn(archived ? List.of() : List.of(meta("doc-1", T2)));
         if (archived) {
@@ -1459,7 +1457,7 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
 
         service(10).syncWorkspace(REF);
 
-        verify(connections, times(2)).tryHoldGrant(WORKSPACE, CONNECTION, 3L, 7L);
+        verify(locks, times(2)).tryShare(WORKSPACE, REF.connection());
         verify(collectionRepository, never()).shareForWrite(anyLong(), anyLong(), anyString());
         verify(documentRepository, never()).saveAndFlush(any());
         assertThat(collection.getSyncStatus()).isEqualTo(SyncStatus.PENDING);

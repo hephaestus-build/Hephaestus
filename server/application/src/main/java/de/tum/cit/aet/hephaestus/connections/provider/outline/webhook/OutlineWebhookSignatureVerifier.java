@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.webhook;
 
-import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.VerificationResult;
-import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.WebhookRequest;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.nio.charset.StandardCharsets;
 import java.security.InvalidKeyException;
@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.jspecify.annotations.Nullable;
@@ -27,12 +28,13 @@ import org.springframework.stereotype.Component;
  * recomputes the digest over the exact request bytes, compares constant-time, and enforces a
  * ±{@value #MAX_SKEW_SECONDS}s replay window on the timestamp.
  *
- * <p>{@link OutlineWebhookController} is its one caller.
+ * <p>The inbox stores the verified route in {@link OutlineDeliveryRoute#ROUTE} and drops a delivery for a subscription
+ * that registered another route.
  */
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
-public class OutlineWebhookSignatureVerifier {
+public class OutlineWebhookSignatureVerifier implements WebhookSignatureVerifier {
 
     static final String HEADER_SIGNATURE = "outline-signature";
     private static final String HMAC_ALG = "HmacSHA256";
@@ -40,20 +42,37 @@ public class OutlineWebhookSignatureVerifier {
     /** Outline's replay window; {@code t} is millis, the window is seconds. */
     static final long MAX_SKEW_SECONDS = 300;
 
-    private final Clock clock;
+    /** What follows {@code /webhooks/outline}: {@code /<keyId>/<routeId>}. */
+    private static final Pattern PATH = Pattern.compile("/([^/]+)/([^/]+)");
 
-    public OutlineWebhookSignatureVerifier(Clock clock) {
+    private final Clock clock;
+    private final OutlineWebhookSigningSecret outlineWebhookSigningSecret;
+    private final OutlineSubjectKeyDeriver deriver;
+
+    public OutlineWebhookSignatureVerifier(
+            Clock clock, OutlineWebhookSigningSecret outlineWebhookSigningSecret, OutlineSubjectKeyDeriver deriver) {
         this.clock = clock;
+        this.outlineWebhookSigningSecret = outlineWebhookSigningSecret;
+        this.deriver = deriver;
     }
 
-    /** Verifies a delivery posted to a route against that route's {@code secret}. */
-    public VerificationResult verify(WebhookRequest request, byte[] secret) {
+    @Override
+    public IntegrationKind kind() {
+        return IntegrationKind.OUTLINE;
+    }
+
+    @Override
+    public VerificationResult verify(WebhookRequest request) {
         Map<String, String> headers = normalizeHeaders(request.headers());
         Optional<ParsedSignature> parsed = parse(headers.get(HEADER_SIGNATURE));
         if (parsed.isEmpty()) {
             return new VerificationResult.MissingSignature();
         }
         ParsedSignature signature = parsed.get();
+        var address = PATH.matcher(request.path());
+        if (!address.matches()) return new VerificationResult.Invalid("unknown-address");
+        Optional<byte[]> secret = outlineWebhookSigningSecret.signingSecret(address.group(1), address.group(2));
+        if (secret.isEmpty()) return new VerificationResult.Invalid("unknown-route");
 
         final long tsMillis;
         try {
@@ -73,11 +92,14 @@ public class OutlineWebhookSignatureVerifier {
             return new VerificationResult.Invalid("malformed-signature-hex");
         }
 
-        byte[] expected = computeHmac(secret, signature.timestamp(), request.body());
-        if (MessageDigest.isEqual(expected, provided)) {
-            return new VerificationResult.Verified();
+        byte[] expected = computeHmac(secret.get(), signature.timestamp(), request.body());
+        if (!MessageDigest.isEqual(expected, provided)) {
+            return new VerificationResult.Invalid("signature-mismatch");
         }
-        return new VerificationResult.Invalid("signature-mismatch");
+        return new VerificationResult.Verified(
+                deriver::deriveSubject,
+                () -> deriver.deriveDedupKey(request.body()),
+                payload -> Map.of(OutlineDeliveryRoute.ROUTE, address.group(1) + "/" + address.group(2)));
     }
 
     private static byte[] computeHmac(byte[] secret, String timestamp, byte[] body) {

@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
+import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthCallbackService;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateProperties;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService;
@@ -138,6 +139,9 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private WorkspaceActivationService activation;
 
     @Autowired
+    private InstallationConnections installationConnections;
+
+    @Autowired
     private WorkspaceRepository workspaces;
 
     @Autowired
@@ -214,7 +218,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .getId();
         states.issue(attempting, IntegrationKind.GITHUB, accountId(admin));
         event("created", false);
-        assertThat(workspaces.findByInstallationId(installationId)).isEmpty();
+        assertThat(installationConnections.findWorkspaceId(installationId)).isEmpty();
         jdbc.update(
                 "UPDATE oauth_state_nonce SET issued_at = now() - make_interval(secs => ?) WHERE workspace_id = ?",
                 (double) stateProperties.ttl().plusMinutes(3).toSeconds(),
@@ -230,7 +234,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldConnectAndSyncOnceWhenAnInstallationThatWasCreatedSuspendedIsReleased() throws Exception {
         event("created", true);
-        assertThat(workspaces.findByInstallationId(installationId)).isEmpty();
+        assertThat(installationConnections.findWorkspaceId(installationId)).isEmpty();
 
         event("unsuspend", false);
 
@@ -407,7 +411,11 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private long connected() {
-        return workspaces.findByInstallationId(installationId).orElseThrow().getId();
+        return installationConnections
+                .findWorkspaceId(installationId)
+                .flatMap(workspaces::findById)
+                .orElseThrow()
+                .getId();
     }
 
     private void startServer(WorkspaceProvisioning bootstrap, WorkspaceProvisioningHook... hooks) {

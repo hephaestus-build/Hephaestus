@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionModeConflictException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -74,7 +73,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.event.OutlineDocumentsErasedEvent;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -89,6 +87,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
@@ -212,13 +211,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
     private OutlineAccess access;
 
     @Autowired
-    private ConnectionLocks connectionLocks;
-
-    @Autowired
     private CredentialReader credentialReader;
-
-    @Autowired
-    private WorkspaceLocks workspaceLocks;
 
     private Grant grant() {
         return access.require(workspaceId).grant();
@@ -386,9 +379,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         var admitting = new OutlineConnectionResolver(
                 connectionRepository,
                 connectionWebhooks,
-                connectionLocks,
                 credentialReader,
-                workspaceLocks,
                 new OutlineOriginPolicy(Set.of(SERVER_URL)),
                 workspaceStates,
                 mock(ConnectionProblemRecorder.class));
@@ -1218,6 +1209,29 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         OutlineDocument reExported = documentById(DOC_ONE);
         assertThat(reExported.getBodyMarkdown()).isEqualTo("# Alpha v2");
         assertThat(reExported.getBodyEvictedAt()).isNull();
+    }
+
+    @Test
+    void shouldKeepABodyEvictedWhenAnUpdateLoadedTheDocumentBefore() {
+        stubCollection(List.of(DOC_ONE), T1, T1);
+        scheduler.syncAllNow();
+        Long id = documentById(DOC_ONE).getId();
+        var grant = grant();
+        var evicted = new AtomicBoolean();
+
+        mirrorWriter.updateDocument(grant, DOC_ONE, null, doc -> {
+            // The size cap runs in its own transaction, after this one loaded the document with its body.
+            if (evicted.compareAndSet(false, true))
+                assertThat(mirrorWriter.evictBodies(grant, List.of(id))).isTrue();
+            doc.setArchivedAt(T2);
+        });
+
+        OutlineDocument stored = documentById(DOC_ONE);
+        assertThat(stored.getBodyMarkdown()).isNull();
+        assertThat(stored.getBodyEvictedAt()).isNotNull();
+        assertThat(stored.getArchivedAt())
+                .as("the update runs again on the row as it is")
+                .isEqualTo(T2);
     }
 
     @Test

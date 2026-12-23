@@ -95,7 +95,7 @@ public class WebhookPayloadSizeFilter extends PayloadSizeFilter {
         }
     }
 
-    /** Any reader of the body counts through here: the pipeline, and the controllers that read a body themselves. */
+    /** Any reader of the body counts through here: the pipeline, and the filter that reads a Slack button click. */
     private static final class CountedBody extends HttpServletRequestWrapper {
         private final WebhookInFlightBudget.@Nullable Holding holding;
         private final long deadlineNanos;

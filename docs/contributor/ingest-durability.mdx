@@ -47,7 +47,7 @@ No consumer has to start or attach first, so a new repository or connection miss
 
 The unique index `uq_provider_event_delivery` is (workspace, provider, delivery key) with NULLS NOT DISTINCT.
 `INSERT … ON CONFLICT DO NOTHING` makes a provider's retry or redelivery add no row.
-`SubjectKeyDeriver` owns the key of each provider.
+The `WebhookSignatureVerifier` of each provider gives the key with the route that it proved.
 A handled row stays for `hephaestus.integration.consumer.replay-window` (default `3d`), the time in which GitHub can redeliver.
 The commit wakes the claimers of the receiving server through `ProviderEventNotifications`. Claimers of other servers find the row at their next poll, every 5 seconds.
 The inbox opens no `LISTEN` connection, so the chart's connection budget stays as it is.
@@ -122,7 +122,7 @@ The first transient failure sets `transient_since` and starts a 6-hour window (`
 Time in the queue before that failure does not count.
 The first transient failure after the window expires makes the event DEAD and keeps its payload for replay.
 A counted failure, an expired lease or a replay clears the start time.
-A lock or write fence that blocks a delivery starts the same window. A server stop that gives the lease back leaves the window unchanged.
+A lock or write fence that blocks a delivery starts the same window. So does a connection or a token that changes while the handler runs, or a workspace that is suspended meanwhile (`ConnectionEndedException`), but only a lock or a fence counts as a lock wait. A server stop that gives the lease back leaves the window unchanged.
 The window counts wall time, also while the event cannot run, for example while its workspace is suspended.
 After such a pause, one more transient failure ends the event. Its payload stays for replay.
 The inbox uses `SKIP LOCKED` for workspace and event-row fences and distinguishes a busy event row from a deleted row.

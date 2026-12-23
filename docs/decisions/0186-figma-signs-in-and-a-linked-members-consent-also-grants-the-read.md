@@ -9,6 +9,8 @@
 
 **Builds on:** [ADR 0185](0185-hephaestus-reads-a-figma-version-with-the-members-own-grant-at-the-members-request.md)
 
+**Amended by:** [ADR 0185, update of 2026-12-22](0185-hephaestus-reads-a-figma-version-with-the-members-own-grant-at-the-members-request.md#update--2026-12-22-rules-2-and-3-no-figma-connection) (rules 2 and 5: a workspace setting replaces the Figma connection)
+
 **Relates to:** [ADR 0187](0187-a-person-signs-in-to-one-account-across-workspaces.md) rules 1 and 4 include Figma sign-in and identity links.
 
 ## Context

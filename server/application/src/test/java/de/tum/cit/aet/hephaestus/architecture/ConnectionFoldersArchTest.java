@@ -170,7 +170,9 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
                         .map(ConnectionFoldersArchTest::providerFolder)
                         .filter(name -> !name.isEmpty())
                         .distinct())
+                // Nobody connects Figma: its plugin sends the board.
                 .containsExactlyInAnyOrderElementsOf(Arrays.stream(IntegrationKind.values())
+                        .filter(kind -> kind != IntegrationKind.FIGMA)
                         .map(kind -> kind.name().toLowerCase(Locale.ROOT))
                         .toList());
     }

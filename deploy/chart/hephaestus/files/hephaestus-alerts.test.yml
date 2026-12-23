@@ -927,13 +927,15 @@ tests:
               summary: The webhook receiver refuses deliveries because large ones fill its memory
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: deliveries of one provider that no signing secret verifies fire, two strays and other refusals do not
+  - name: deliveries of one provider that no signing secret verifies fire, two strays, webhooks of an earlier version and other refusals do not
     interval: 1m
     input_series:
       - series: 'webhook_rejected_total{job="hephaestus",namespace="hephaestus",instance="server:9090",provider="github",reason="unverified"}'
         values: "0+0x30 1 2 3 4x60"
       - series: 'webhook_rejected_total{job="hephaestus",namespace="hephaestus",instance="server:9090",provider="slack",reason="unverified"}'
         values: "0+0x30 1 2x60"
+      - series: 'webhook_rejected_total{job="hephaestus",namespace="hephaestus",instance="server:9090",provider="gitlab",reason="earlier-version"}'
+        values: "0+5x90"
       - series: 'webhook_rejected_total{job="hephaestus",namespace="hephaestus",instance="server:9090",provider="slack",reason="busy"}'
         values: "0+1x90"
     alert_rule_test:

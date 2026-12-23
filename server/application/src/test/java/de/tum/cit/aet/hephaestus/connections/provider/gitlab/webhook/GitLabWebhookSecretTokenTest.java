@@ -10,12 +10,14 @@ import com.nimbusds.jose.crypto.MACSigner;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.PlainJWT;
 import com.nimbusds.jwt.SignedJWT;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import de.tum.cit.aet.hephaestus.connections.webhook.RoutingKeys;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookPropertiesFixture;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -249,12 +251,33 @@ class GitLabWebhookSecretTokenTest {
                 h -> h,
                 claims(b -> b.claim("reg", null).claim("hook", null)));
         assertThat(rotating.verify(token, 7L, named[0], named[1])).isEmpty();
+        assertThat(rotating.isOfEarlierVersion(token, 7L, named[0])).isTrue();
+        assertThat(rotating.isOfEarlierVersion(token, 8L, named[0]))
+                .as("another connection")
+                .isFalse();
+        assertThat(rotating.isOfEarlierVersion(token + "x", 7L, named[0]))
+                .as("another signature")
+                .isFalse();
+        assertThat(rotating.isOfEarlierVersion(null, 7L, named[0])).isFalse();
+        assertThat(new GitLabWebhookSignatureVerifier(rotating, new GitLabSubjectKeyDeriver())
+                        .verify(new WebhookSignatureVerifier.WebhookRequest(
+                                "/connections/7/" + named[0] + "/" + named[1],
+                                null,
+                                new byte[0],
+                                Map.of("X-Gitlab-Token", token))))
+                .isInstanceOf(WebhookSignatureVerifier.VerificationResult.EarlierVersion.class);
+        assertThat(credential(NEXT_KEY, null).isOfEarlierVersion(token, 7L, named[0]))
+                .as("a retired key: the operator has to act")
+                .isFalse();
         assertThat(credential(NEXT_KEY, null).namesReleaseCandidateHook(named[0], named[1], ROUTE))
                 .as("a retired key")
                 .isFalse();
         GitLabWebhookSecretToken.Issued current = rotating.issue(ROUTE);
         assertThat(rotating.namesReleaseCandidateHook(current.keyId(), current.routeId(), ROUTE))
                 .as("a webhook with its own identity")
+                .isFalse();
+        assertThat(rotating.isOfEarlierVersion(current.token(), 7L, current.keyId()))
+                .as("the token of a webhook with its own identity")
                 .isFalse();
     }
 

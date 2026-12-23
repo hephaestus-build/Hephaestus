@@ -9,9 +9,9 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * What the connections of one kind hold at their provider, and how that kind names it. {@link #of} names what the
- * settings and the credential hold, and {@link #hook} each stored webhook. Each kind has one bean without
- * a feature or role condition: a server records what a connection leaves behind also while the integration is off, and
- * a missing answer would let a removal reach what a live connection uses. The start fails without it.
+ * settings and the credential hold, and {@link #hook} each stored webhook. Each kind that can have a connection has one bean
+ * without a feature or role condition: a server records what a connection leaves behind also while the integration is
+ * off, and a missing answer would let a removal reach what a live connection uses. The start fails without it.
  */
 public interface HeldResources {
     IntegrationKind kind();

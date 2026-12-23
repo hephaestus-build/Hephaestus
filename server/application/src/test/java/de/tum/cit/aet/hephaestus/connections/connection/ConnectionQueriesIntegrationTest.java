@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.hibernate.Session;
@@ -232,5 +233,24 @@ class ConnectionQueriesIntegrationTest extends BaseIntegrationTest {
         assertThat(queries.findAppInstallationKeys(workspace.getId(), IntegrationKind.SLACK))
                 .isEmpty();
         assertThat(session.getStatistics().getEntityCount()).isZero();
+    }
+
+    @Test
+    void shouldFindEachWorkspaceThatEverHadAConnectionToATeam() {
+        String team = "T-" + UUID.randomUUID();
+        var mine = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("ever-" + UUID.randomUUID()));
+        var former = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("former-" + UUID.randomUUID()));
+        var active = new Connection(mine.getId(), IntegrationKind.SLACK, new SlackConfig(team, "Engineering", null));
+        ConnectionFixtures.reachState(active, ConnectionState.ACTIVE);
+        connections.saveAndFlush(active);
+        var removed = new Connection(former.getId(), IntegrationKind.SLACK, new SlackConfig(team, "Engineering", null));
+        ConnectionFixtures.reachState(removed, ConnectionState.DISCONNECTED);
+        connections.saveAndFlush(removed);
+
+        assertThat(slack.findWorkspacesOfTeams(List.of(team, "T-unknown")))
+                .containsExactlyInAnyOrder(
+                        new SlackStoredConnections.TeamWorkspace(mine.getId(), team),
+                        new SlackStoredConnections.TeamWorkspace(former.getId(), team));
+        assertThat(slack.findWorkspacesOfTeams(List.of())).isEmpty();
     }
 }

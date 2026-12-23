@@ -200,7 +200,7 @@ class LeftoverOutlineErasureIntegrationTest extends BaseIntegrationTest {
         // The copy, its review item, the result and the feedback go through the team-less copy match
         // (CopiedIdentityMatch): the copy names COPY_TEAM, and the request names no team.
         assertThat(rows(erasedRows)).containsOnly(0L);
-        // The document goes through its own person keys (OutlineDocumentRepository.findPersonSourceIds), not through
+        // The document goes through its own person keys (OutlinePersonSubjects), not through
         // the copy match, so it cannot prove that match. It proves that a request without a team reaches a document in
         // another team than the copy's.
         // The document is the team's: the erasure takes the person off it and keeps its words.

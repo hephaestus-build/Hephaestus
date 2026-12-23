@@ -1,15 +1,23 @@
 package de.tum.cit.aet.hephaestus.work.scm.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.HoldsWorkspaceRows;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.support.SqlArrayValue;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -19,28 +27,70 @@ import tools.jackson.databind.ObjectMapper;
  * its purge otherwise. A row key names the connection and its workspace, so a connection deleted before the step still
  * names the workspace to erase.
  */
-final class InstallationAccountPersonDataStore extends JdbcPersonDataStore implements HoldsWorkspaceRows {
+@RequiredArgsConstructor
+final class InstallationAccountPersonDataStore implements PersonDataContributor, HoldsWorkspaceRows {
+    private final NamedParameterJdbcTemplate jdbc;
+    private final ObjectMapper mapper;
+    private final SourceConnections sources;
+    private final ConnectionQueries connections;
     private final ErasedNamespaces namespaces;
 
-    InstallationAccountPersonDataStore(
-            NamedParameterJdbcTemplate jdbc, ObjectMapper mapper, ErasedNamespaces namespaces) {
-        super(
-                jdbc,
-                mapper,
-                "installation_account",
-                "connection",
+    @Override
+    public String store() {
+        return "installation_account";
+    }
+
+    @Override
+    public int getOrder() {
+        return 195;
+    }
+
+    private record OwnWorkspace(long id, String providerType, String serverUrl) {
+        boolean isInstalledBy(SourceConnection connection) {
+            return connection.kind().name().equals(providerType)
+                    && connection.serverUrl().equals(serverUrl);
+        }
+    }
+
+    private record OwnConnection(String id, String workspaceId) {}
+
+    @Override
+    public PersonDataSelection select(PersonScope person) {
+        List<OwnWorkspace> own = jdbc.query(
                 """
-                t.kind IN ('GITHUB','GITLAB') AND EXISTS (SELECT 1 FROM workspace w
-                    JOIN identity_provider p ON p.type=t.kind AND p.server_url=t.server_url
-                    JOIN "user" u ON u.provider_id=p.id
-                    WHERE w.id=t.workspace_id AND w.account_type='USER' AND u.id=ANY(:users)
-                      AND lower(u.login)=lower(w.account_login))
+                SELECT DISTINCT w.id,p.type,p.server_url FROM "user" u
+                JOIN identity_provider p ON p.id=u.provider_id
+                JOIN workspace w ON w.account_type='USER' AND lower(w.account_login)=lower(u.login)
+                WHERE u.id=ANY(:users)
                 """,
-                "id,workspace_id,kind,display_name",
-                "id,workspace_id",
-                "",
-                195);
-        this.namespaces = namespaces;
+                Map.of("users", new SqlArrayValue("bigint", person.userIds().toArray())),
+                (rs, row) -> new OwnWorkspace(
+                        rs.getLong(1),
+                        Objects.requireNonNull(rs.getString(2)),
+                        Objects.requireNonNull(rs.getString(3))));
+        return new PersonDataSelection(own.stream()
+                .flatMap(workspace -> sources.findAll(workspace.id()).stream()
+                        .filter(workspace::isInstalledBy)
+                        .map(connection -> new OwnConnection(
+                                Long.toString(connection.connectionId()), Long.toString(workspace.id()))))
+                // An erasure compares its rows with the preview's in this order: the text order of the other stores.
+                .sorted(Comparator.comparing(OwnConnection::id).thenComparing(OwnConnection::workspaceId))
+                .map(row -> new PersonDataSelection.RowKey(Map.of("id", row.id(), "workspace_id", row.workspaceId())))
+                .toList());
+    }
+
+    @Override
+    public List<JsonNode> export(PersonDataSelection selection, PersonScope frozenScope) {
+        List<JsonNode> rows = new ArrayList<>();
+        byWorkspace(selection)
+                .forEach((workspaceId, connectionIds) -> connections.findByWorkspaceId(workspaceId).stream()
+                        .filter(connection -> connectionIds.contains(connection.id()))
+                        .forEach(connection -> rows.add(mapper.createObjectNode()
+                                .put("id", connection.id())
+                                .put("workspace_id", workspaceId)
+                                .put("kind", connection.kind().name())
+                                .put("display_name", connection.displayName()))));
+        return List.copyOf(rows);
     }
 
     /**

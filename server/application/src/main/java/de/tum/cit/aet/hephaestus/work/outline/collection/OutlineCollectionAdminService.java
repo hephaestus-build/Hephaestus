@@ -4,7 +4,9 @@ import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.ChangedException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Install;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
@@ -68,6 +70,7 @@ public class OutlineCollectionAdminService {
     private static final int MAX_DESCRIPTION_LENGTH = 2048;
 
     private final OutlineAccess access;
+    private final ConnectionLocks locks;
     private final TransactionOperations transactions;
     private final OutlineCollectionRepository collectionRepository;
     private final OutlineDocumentRepository documentRepository;
@@ -81,6 +84,7 @@ public class OutlineCollectionAdminService {
 
     public OutlineCollectionAdminService(
             OutlineAccess access,
+            ConnectionLocks locks,
             TransactionOperations transactions,
             OutlineCollectionRepository collectionRepository,
             OutlineDocumentRepository documentRepository,
@@ -92,6 +96,7 @@ public class OutlineCollectionAdminService {
             PrivacyJournal journal) {
         this.journal = journal;
         this.access = access;
+        this.locks = locks;
         this.transactions = transactions;
         this.collectionRepository = collectionRepository;
         this.documentRepository = documentRepository;
@@ -183,7 +188,8 @@ public class OutlineCollectionAdminService {
         row.setSyncStatus(SyncStatus.PENDING);
         // The provider read must finish outside the transaction. Admission and the insert share a lifecycle lock.
         OutlineCollection saved = Objects.requireNonNull(transactions.execute(status -> {
-            install.grant().requireHeld(access);
+            var grant = install.grant();
+            if (!locks.share(grant.workspaceId(), grant.connection())) throw new ChangedException();
             return collectionRepository.save(row);
         }));
 

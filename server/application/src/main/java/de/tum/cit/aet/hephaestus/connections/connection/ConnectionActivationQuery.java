@@ -16,4 +16,9 @@ public class ConnectionActivationQuery {
     public Optional<Instant> latestActivation(long workspaceId, long connectionId) {
         return connections.findActivatedAt(connectionId, workspaceId);
     }
+
+    /** When the connection was made. A reconnect keeps this time. */
+    public Optional<Instant> createdAt(long workspaceId, long connectionId) {
+        return connections.findCreatedAt(connectionId, workspaceId);
+    }
 }

@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSource;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
@@ -19,11 +21,14 @@ class OutlineDocumentSelectorTest extends BaseUnitTest {
     @Mock
     private OutlineDocumentRepository documentRepository;
 
+    @Mock
+    private OutlineSources sources;
+
     private OutlineDocumentSelector selector;
 
     @BeforeEach
     void setUp() {
-        selector = new OutlineDocumentSelector(documentRepository);
+        selector = new OutlineDocumentSelector(documentRepository, sources);
     }
 
     @Test
@@ -42,12 +47,23 @@ class OutlineDocumentSelectorTest extends BaseUnitTest {
     @Test
     void delegatesTrimmedQueryAndClampsTheLimit() {
         OutlineDocument hit = new OutlineDocument();
+        var source = new OutlineSource(
+                7L, WORKSPACE_ID, true, "https://wiki.example.com", "https://wiki.example.com", "team");
+        when(sources.findActive(WORKSPACE_ID)).thenReturn(List.of(source));
         when(documentRepository.searchByRelevance(
-                        WORKSPACE_ID, "deploy OR rollback", OutlineDocumentSelector.MAX_LIMIT))
+                        WORKSPACE_ID, source, "deploy OR rollback", OutlineDocumentSelector.MAX_LIMIT))
                 .thenReturn(List.of(hit));
 
         List<OutlineDocument> result = selector.select(WORKSPACE_ID, "  deploy OR rollback  ", 500);
 
         assertThat(result).containsExactly(hit);
+    }
+
+    @Test
+    void shouldReadNoDocumentWithoutAConnectedOutline() {
+        when(sources.findActive(WORKSPACE_ID)).thenReturn(List.of());
+
+        assertThat(selector.select(WORKSPACE_ID, "deploy OR rollback", 10)).isEmpty();
+        verifyNoInteractions(documentRepository);
     }
 }

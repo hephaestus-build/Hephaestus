@@ -98,8 +98,6 @@ de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java GITLAB
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java OUTLINE x2
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java SLACK x2
 de/tum/cit/aet/hephaestus/integration/core/connection/OutlineOriginBackfillChange.java OUTLINE x2
-de/tum/cit/aet/hephaestus/workspaces/resource/MonitoredRepositoryScope.java GITHUB x1
-de/tum/cit/aet/hephaestus/workspaces/resource/MonitoredRepositoryScope.java GITLAB x1
 de/tum/cit/aet/hephaestus/work/itemevent/ItemEventLedgerProperties.java scm.pull_request x1
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java FIGMA x1 | Declare the submission provider and restrict it to reading stored rows until an adapter is available.
 de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java GITHUB x1
@@ -155,8 +153,6 @@ de/tum/cit/aet/hephaestus/operations/productfeedback/GitHubLogins.java GITHUB x1
 de/tum/cit/aet/hephaestus/workspaces/WorkspaceActivationService.java GITHUB x1
 de/tum/cit/aet/hephaestus/workspaces/WorkspaceQueryService.java GITHUB x1
 de/tum/cit/aet/hephaestus/workspaces/WorkspaceQueryService.java GITLAB x1
-de/tum/cit/aet/hephaestus/workspaces/WorkspaceRepository.java GITHUB x2
-de/tum/cit/aet/hephaestus/workspaces/WorkspaceRepository.java GITLAB x1
 de/tum/cit/aet/hephaestus/workspaces/adapter/WorkspaceSyncTargetProvider.java GITHUB x1
 de/tum/cit/aet/hephaestus/workspaces/adapter/WorkspaceSyncTargetProvider.java GITLAB x2
 de/tum/cit/aet/hephaestus/workspaces/dto/CreateWorkspaceRequestDTO.java GITHUB x3

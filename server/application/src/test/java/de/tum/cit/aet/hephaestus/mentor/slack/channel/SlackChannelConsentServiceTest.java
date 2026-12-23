@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -12,6 +11,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEvent;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
@@ -28,7 +31,6 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -80,6 +82,9 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
     private SlackConnections slackConnections;
 
     @Mock
+    private ConnectionLocks locks;
+
+    @Mock
     private SlackChannelJoinActions joins;
 
     @Mock
@@ -87,9 +92,11 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
 
     @BeforeEach
     void transactionalCollaborators() {
+        var grant = new ConnectionFencingToken(5L, IntegrationKind.SLACK, 0L, 0L);
         lenient()
-                .when(slackConnections.whileConnected(anyLong(), anyString(), any()))
-                .thenAnswer(inv -> Optional.of(((Supplier<?>) inv.getArgument(2)).get()));
+                .when(locks.holdActive(WS, IntegrationKind.SLACK))
+                .thenReturn(Optional.of(new LockedConnection(grant, 1L)));
+        lenient().when(slackConnections.findGrant(WS, "T1")).thenReturn(Optional.of(grant));
         lenient().when(consentEventRepository.save(any())).thenAnswer(inv -> {
             SlackChannelConsentEvent event = inv.getArgument(0);
             ReflectionTestUtils.setField(event, "id", 42L);
@@ -104,6 +111,7 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
                 ingestService,
                 slackMessageService,
                 slackConnections,
+                locks,
                 inlineTransactionTemplate(),
                 eventPublisher,
                 joins,
@@ -416,7 +424,7 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
         assertThat(existing.getChannelName()).isEqualTo("general");
         verify(monitoredChannelRepository).save(existing);
         // Keep the channel's team under the lifecycle lock. A new default cannot replace it.
-        verify(slackConnections).whileConnected(eq(WS), eq("T1"), any());
+        verify(slackConnections).findGrant(WS, "T1");
         verify(slackConnections, never()).findActiveTeamId(anyLong());
     }
 

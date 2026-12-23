@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthBrowserBinding;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
@@ -111,6 +112,9 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
     private GitHubConnectionStrategy strategy;
 
     @Autowired
+    private InstallationConnections installationConnections;
+
+    @Autowired
     private WorkspaceRepository workspaces;
 
     @Autowired
@@ -170,7 +174,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
                 .value();
 
         deliver(created(installation, account));
-        assertThat(workspaces.findByInstallationId(installation))
+        assertThat(installationConnections.findWorkspaceId(installation).flatMap(workspaces::findById))
                 .as("the installation waits for a person")
                 .isEmpty();
         URI landing = callback(state, installation, account);
@@ -233,7 +237,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
                     assertThat(kept.getState()).isEqualTo(ConnectionState.DISCONNECTED);
                     assertThat(kept.getEraseAfter()).isNotNull();
                 });
-        assertThat(workspaces.findByInstallationId(installation)).isEmpty();
+        assertThat(installationConnections.findWorkspaceId(installation)).isEmpty();
         assertThat(status(installation)).isEmpty();
 
         assertThat(erasures.eraseDue(workspace.getId(), ended.getId())).isTrue();
@@ -246,7 +250,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
         assertThat(status(installation))
                 .as("the installation waits for a person, as after every disconnect")
                 .contains(GitHubInstallationStatus.PENDING);
-        assertThat(workspaces.findByInstallationId(installation)).isEmpty();
+        assertThat(installationConnections.findWorkspaceId(installation)).isEmpty();
 
         String state = states.issue(workspace.getId(), IntegrationKind.GITHUB, accountId(admin))
                 .value();
@@ -376,11 +380,11 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
         deliver(created(renamed, new GitHubAccount(account.id(), "renamed-" + newId(), account.type())));
         deliver(created(stranger, new GitHubAccount(newId(), account.login(), account.type())));
 
-        assertThat(workspaces.findByInstallationId(renamed))
+        assertThat(installationConnections.findWorkspaceId(renamed).flatMap(workspaces::findById))
                 .as("the account of the disconnected workspace")
                 .isEmpty();
         assertThat(status(renamed)).contains(GitHubInstallationStatus.PENDING);
-        assertThat(workspaces.findByInstallationId(stranger))
+        assertThat(installationConnections.findWorkspaceId(stranger).flatMap(workspaces::findById))
                 .as("another account that has the login now")
                 .isPresent();
     }
@@ -390,13 +394,16 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
         var account = account("User", admin());
         long first = newId();
         deliver(created(first, account));
-        var closed = workspaces.findByInstallationId(first).orElseThrow();
+        var closed = installationConnections
+                .findWorkspaceId(first)
+                .flatMap(workspaces::findById)
+                .orElseThrow();
         binding.end(first);
         long next = newId();
 
         deliver(created(next, account));
 
-        assertThat(workspaces.findByInstallationId(next))
+        assertThat(installationConnections.findWorkspaceId(next).flatMap(workspaces::findById))
                 .map(Workspace::getId)
                 .isPresent()
                 .get()
@@ -446,7 +453,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
 
         deliver(created(installation, account));
 
-        assertThat(workspaces.findByInstallationId(installation)).isEmpty();
+        assertThat(installationConnections.findWorkspaceId(installation)).isEmpty();
         assertThat(status(installation)).contains(GitHubInstallationStatus.PENDING);
     }
 
@@ -462,7 +469,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
 
         deliver(created(installation, account));
 
-        assertThat(workspaces.findByInstallationId(installation)).isEmpty();
+        assertThat(installationConnections.findWorkspaceId(installation)).isEmpty();
         assertThat(status(installation)).contains(GitHubInstallationStatus.DECLINED);
     }
 
@@ -483,7 +490,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
         deliver(created(installation, account));
 
         assertThat(status(installation)).contains(GitHubInstallationStatus.PENDING);
-        assertThat(workspaces.findByInstallationId(installation)).isEmpty();
+        assertThat(installationConnections.findWorkspaceId(installation)).isEmpty();
     }
 
     /** Starts {@code other} while a person's connection holds the installation, and ends when both have finished. */
@@ -531,7 +538,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
 
     private void assertConnected(Workspace workspace, long installation, GitHubAccount account, URI landing) {
         assertThat(landing).as("what the admin sees").hasParameter("status", "success");
-        assertThat(workspaces.findByInstallationId(installation))
+        assertThat(installationConnections.findWorkspaceId(installation).flatMap(workspaces::findById))
                 .as("the installation belongs to the workspace that the admin reconnected")
                 .map(Workspace::getId)
                 .contains(workspace.getId());
@@ -567,7 +574,10 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
     private Workspace connectedWorkspace(User admin, GitHubAccount account) {
         long first = newId();
         deliver(created(first, account));
-        var workspace = workspaces.findByInstallationId(first).orElseThrow();
+        var workspace = installationConnections
+                .findWorkspaceId(first)
+                .flatMap(workspaces::findById)
+                .orElseThrow();
         ensureMembership(workspace, admin, Membership.WorkspaceRole.OWNER);
         return workspace;
     }

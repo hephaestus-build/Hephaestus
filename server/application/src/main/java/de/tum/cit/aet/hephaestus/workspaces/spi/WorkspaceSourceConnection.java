@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import java.time.Instant;
 import java.util.Optional;
 
 /**
@@ -32,6 +33,9 @@ public interface WorkspaceSourceConnection {
      * active GitHub or GitLab connection.
      */
     boolean syncsMembers(long workspaceId);
+
+    /** When the active source connection was made. The connection keeps this time when it reconnects. */
+    Optional<Instant> activeCreatedAt(long workspaceId);
 
     /** Whether the active source connection holds the token that its sync reads with. */
     SyncCredential syncCredential(long workspaceId);

@@ -269,7 +269,7 @@ public class WorkspaceRepositoryMonitorService {
      */
     @Transactional
     public void removeRepositoryMonitorsForInstallation(long installationId, List<RepositoryRemoval> repositories) {
-        var workspaceOpt = workspaceLocks.lockActiveByInstallation(installationId);
+        var workspaceOpt = installations.findWorkspaceId(installationId).flatMap(workspaceLocks::lockActive);
         if (workspaceOpt.isEmpty()) {
             return;
         }
@@ -367,7 +367,7 @@ public class WorkspaceRepositoryMonitorService {
     }
 
     private Optional<Workspace> removeAllRepositoriesInTransaction(long installationId, boolean deleteRepositories) {
-        var workspaceOpt = workspaceLocks.lockActiveByInstallation(installationId);
+        var workspaceOpt = installations.findWorkspaceId(installationId).flatMap(workspaceLocks::lockActive);
         workspaceOpt.ifPresent(workspace -> removeMonitors(
                 workspace.getId(),
                 monitors.monitors(workspace.getId()).stream()
@@ -385,7 +385,7 @@ public class WorkspaceRepositoryMonitorService {
             return;
         }
 
-        var workspaceOpt = workspaceLocks.lockActiveByInstallation(installationId);
+        var workspaceOpt = installations.findWorkspaceId(installationId).flatMap(workspaceLocks::lockActive);
         if (workspaceOpt.isEmpty()) {
             return;
         }
@@ -454,8 +454,8 @@ public class WorkspaceRepositoryMonitorService {
             return false;
         }
         return Boolean.TRUE.equals(transactionTemplate.execute(status -> {
-            var workspace = workspaceLocks.lock(authority.workspaceId()).orElse(null);
-            if (workspace == null || workspace.getStatus() != Workspace.WorkspaceStatus.ACTIVE) {
+            var workspace = workspaceLocks.lockActive(authority.workspaceId()).orElse(null);
+            if (workspace == null) {
                 discardedEnumeration(installationId, authority, "workspaceChanged");
                 return false;
             }

@@ -203,6 +203,7 @@ GitLab does not send the refused deliveries again. A sync then reads the current
 
 If GitLab refuses or does not answer, the old webhook stays in GitLab and Hephaestus tries again every 6 hours.
 Until it is replaced, new work shows only after a sync.
+The meter `webhook.rejected` counts these deliveries with the reason `earlier-version`. The alert `HephaestusWebhookSignatureRefused` leaves them out.
 To check a webhook, open its **Recent events** in GitLab after the update. The latest delivery of the new webhook must show `200` or `202`.
 
 ## After the public address changes

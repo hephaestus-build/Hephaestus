@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceConnectionTokenRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.WebhookRequest;
-import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.WebhookSecretSource.SecretLookup;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.ReconnectGitLabRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAuthClient.OAuthV2Access;
 import de.tum.cit.aet.hephaestus.workspaces.dto.CreateWorkspaceRequestDTO;
@@ -71,15 +70,12 @@ class ConnectionSecretsTest extends HephaestusArchitectureTest {
                         OAuthV2Access.class);
     }
 
-    /** GitLab sends the secret of a webhook in a header. */
+    /** GitLab sends the secret of a webhook in a header, and its address holds the ID of the route. */
     @Test
     void shouldPrintOnlyTheNamesOfTheHeadersOfAWebhook() {
         var headers = Map.of("X-Gitlab-Token", SECRET);
 
-        assertThat(new WebhookRequest(new byte[0], headers).toString())
-                .contains("X-Gitlab-Token")
-                .doesNotContain(SECRET);
-        assertThat(new SecretLookup(headers).toString())
+        assertThat(new WebhookRequest("/" + SECRET, "key=" + SECRET, new byte[0], headers).toString())
                 .contains("X-Gitlab-Token")
                 .doesNotContain(SECRET);
     }

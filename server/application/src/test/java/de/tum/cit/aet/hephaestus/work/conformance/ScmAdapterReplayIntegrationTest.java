@@ -21,8 +21,8 @@ import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabConnectionWebhookController;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSecretToken;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -286,7 +286,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                                 null));
                 signed = post.uri(ApiWebTestClient.root(
                                 context,
-                                GitLabConnectionWebhookController.PATH_PREFIX + id + "/" + route.keyId() + "/"
+                                GitLabWebhookSignatureVerifier.PATH_PREFIX + id + "/" + route.keyId() + "/"
                                         + route.routeId()))
                         .header("X-Gitlab-Instance", gitLabProperties.defaultServerUrl())
                         .header("X-Gitlab-Token", valid ? route.token() : "invalid");

@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection.SourceInstance;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection.SyncCredential;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,11 +46,15 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
     @Mock
     private ConnectionQueries connectionQueries;
 
+    @Mock
+    private ConnectionActivationQuery metadata;
+
     private WorkspaceSourceConnectionAdapter adapter;
 
     @BeforeEach
     void setUp() {
-        adapter = new WorkspaceSourceConnectionAdapter(sources, credentials, identityProviders, connectionQueries);
+        adapter = new WorkspaceSourceConnectionAdapter(
+                sources, credentials, identityProviders, connectionQueries, metadata);
     }
 
     @Test
@@ -98,6 +103,17 @@ class WorkspaceSourceConnectionAdapterTest extends BaseUnitTest {
 
         assertThat(adapter.syncCredential(WORKSPACE)).isInstanceOf(SyncCredential.NotNeeded.class);
         verifyNoInteractions(credentials);
+    }
+
+    @Test
+    void shouldSayWhenOnlyTheActiveSourceConnectionWasMade() {
+        when(sources.findActive(WORKSPACE)).thenReturn(Optional.empty());
+        assertThat(adapter.activeCreatedAt(WORKSPACE)).isEmpty();
+
+        active(gitHubApp(1L, 7L));
+        var made = Instant.parse("2026-03-01T00:00:00Z");
+        when(metadata.createdAt(WORKSPACE, 1L)).thenReturn(Optional.of(made));
+        assertThat(adapter.activeCreatedAt(WORKSPACE)).contains(made);
     }
 
     @Test

@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthBrowserBinding;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateProperties;
@@ -22,7 +23,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.Connect
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.ProviderStep;
 import de.tum.cit.aet.hephaestus.connections.provider.SignedState;
-import de.tum.cit.aet.hephaestus.connections.provider.figma.connection.FigmaConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.ConnectGitHubRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
@@ -207,7 +207,7 @@ class ConnectionControllerTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldDisconnectAStoredFigmaConnectionThatHasNoStrategy() {
+    void shouldDisconnectAStoredConnectionOfAWithdrawnTool() {
         var c = newConnection(7L, 42L, IntegrationKind.FIGMA, ConnectionState.ACTIVE);
         when(admin.findInWorkspaceOrThrow(42L, 7L)).thenReturn(c);
 
@@ -240,7 +240,7 @@ class ConnectionControllerTest extends BaseUnitTest {
             case GITHUB -> new GitHubAppConfig(100L, null);
             case GITLAB -> new GitLabConfig("https://gitlab.com", 200L, null);
             case SLACK -> new SlackConfig(null, null, null);
-            case FIGMA -> new FigmaConfig(null);
+            case FIGMA -> new TestTool.Settings(null);
             case OUTLINE -> new OutlineConfig("https://app.getoutline.com", null);
         };
         Connection c = new Connection(workspaceId, kind, cfg);

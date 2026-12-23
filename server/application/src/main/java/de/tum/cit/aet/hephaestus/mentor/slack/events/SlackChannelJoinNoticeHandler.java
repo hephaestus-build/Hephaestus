@@ -97,7 +97,7 @@ public class SlackChannelJoinNoticeHandler {
         if (!consentGate.ingestAllowed(workspaceId, teamId, channelId)) {
             return;
         }
-        if (!participantConsentGate.ingestionAllowed(workspaceId, joinerUserId)) {
+        if (!participantConsentGate.ingestionAllowed(workspaceId, teamId, joinerUserId)) {
             return;
         }
 

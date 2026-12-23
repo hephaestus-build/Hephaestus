@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
@@ -70,6 +71,9 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Autowired
     private GitHubAppUserAuthorizationClient userAuthorization;
+
+    @Autowired
+    private InstallationConnections installationConnections;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
@@ -246,7 +250,7 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(refused.getOrganizationId()).isNull();
         assertThat(refused.getAccountLogin()).isEqualTo(target.getAccountLogin());
         assertThat(recordedWorkspace()).isEmpty();
-        assertThat(workspaceRepository.findByInstallationId(installationId))
+        assertThat(installationConnections.findWorkspaceId(installationId).flatMap(workspaceRepository::findById))
                 .map(Workspace::getId)
                 .contains(holder.getId());
     }
@@ -301,14 +305,14 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
         Workspace disconnected = workspaceOwnedBy(accountHolder("former"), "Former");
         connectInstallation(disconnected, ConnectionState.DISCONNECTED);
 
-        assertThat(workspaceRepository.findByInstallationId(installationId))
+        assertThat(installationConnections.findWorkspaceId(installationId).flatMap(workspaceRepository::findById))
                 .map(Workspace::getId)
                 .contains(disconnected.getId());
 
         Workspace holder = workspaceOwnedBy(accountHolder("current"), "Current");
         connectInstallation(holder, ConnectionState.ACTIVE);
 
-        assertThat(workspaceRepository.findByInstallationId(installationId))
+        assertThat(installationConnections.findWorkspaceId(installationId).flatMap(workspaceRepository::findById))
                 .map(Workspace::getId)
                 .contains(holder.getId());
     }

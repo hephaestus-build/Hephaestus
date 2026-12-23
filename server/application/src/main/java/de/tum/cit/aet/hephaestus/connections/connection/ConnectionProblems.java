@@ -60,8 +60,8 @@ final class ConnectionProblems {
                 switch (credential) {
                     case PASTED -> ConnectionProblemAction.REPLACE_TOKEN;
                     case ISSUED -> ConnectionProblemAction.RECONNECT;
-                    // The operator holds the key of the app, and a connection without a credential has none to replace.
-                    case IDENTITY, NONE -> ConnectionProblemAction.ASK_OPERATOR;
+                    // The operator holds the key of the app.
+                    case IDENTITY -> ConnectionProblemAction.ASK_OPERATOR;
                 };
             case PROVIDER_SUSPENDED -> ConnectionProblemAction.RESTORE_AT_PROVIDER;
             case WEBHOOK_UNAVAILABLE -> ConnectionProblemAction.GRANT_WEBHOOK_ACCESS;

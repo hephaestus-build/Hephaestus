@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.webhook;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.platform.security.SigningSecrets;
 import java.time.Clock;
@@ -9,9 +8,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
- * GitHub adapter for {@link WebhookSecretSource}. GitHub Apps share a single
- * app-wide signing secret across all installations, so the scope is
- * {@link Scope#APP_GLOBAL} and the secret is read from
+ * The secrets that may have signed a GitHub delivery. A GitHub App has one signing secret for all its installations,
  * {@code hephaestus.webhook.secret}. GitHub signs with one secret at a time, so
  * {@code hephaestus.webhook.previous-secret} is accepted beside it until the end time of a rotation.
  *
@@ -20,7 +17,7 @@ import org.springframework.stereotype.Component;
  * so dev environments without a configured secret degrade gracefully.
  */
 @Component
-public class GitHubWebhookSecretSource implements WebhookSecretSource {
+public class GitHubWebhookSecretSource {
 
     private final @Nullable SigningSecrets secrets;
 
@@ -36,18 +33,7 @@ public class GitHubWebhookSecretSource implements WebhookSecretSource {
                         clock);
     }
 
-    @Override
-    public IntegrationKind kind() {
-        return IntegrationKind.GITHUB;
-    }
-
-    @Override
-    public Scope scope() {
-        return Scope.APP_GLOBAL;
-    }
-
-    @Override
-    public List<byte[]> getSecrets(SecretLookup lookup) {
+    public List<byte[]> getSecrets() {
         return secrets == null ? List.of() : secrets.accepted();
     }
 }

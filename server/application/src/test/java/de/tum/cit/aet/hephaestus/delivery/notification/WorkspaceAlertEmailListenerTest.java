@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountContactQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery.Role;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemAction;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemChangedEvent;
@@ -17,7 +18,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.figma.connection.FigmaConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
@@ -197,7 +197,6 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
         "GITHUB,CREDENTIAL_REFUSED,Nothing syncs from GitHub while it refuses the token. Replace the token.",
         "GITLAB,CREDENTIAL_EXPIRING,Hephaestus has no new token for GitLab. Replace the token.",
         "GITLAB,CREDENTIAL_SHARED,'Another workspace uses the same GitLab token, so Hephaestus does not renew it. Create a separate one for this workspace in GitLab. Replace the token.'",
-        "FIGMA,CREDENTIAL_REFUSED,Nothing syncs from Figma while it refuses the token. Ask the operator of your Hephaestus instance to fix it.",
         "SLACK,CREDENTIAL_REFUSED,'If someone removed the app in Slack, select Disconnect Slack, which erases the data now. If the app is still installed, allow the IP address of the Hephaestus server in the settings of the Slack app, or replace the token. To replace the token, connect Slack again.'"
     })
     void shouldAskForTheActionThatTheServerOffers(IntegrationKind kind, ConnectionProblemType problem, String text) {
@@ -217,6 +216,16 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
                         .text())
                 .contains("Slack ended the access", "Hephaestus deletes the messages", "add each channel")
                 .doesNotContain("the date", "before that date", "To keep them");
+    }
+
+    @Test
+    void shouldAskForTheOperatorWhoHoldsTheKeyOfTheGitHubApp() {
+        var problem = ConnectionProblemType.CREDENTIAL_REFUSED;
+        var action = ConnectionFixtures.actionOf(problem, new GitHubAppConfig(100L, null));
+
+        assertThat(alert(IntegrationKind.GITHUB, problem, false, action).text())
+                .contains(
+                        "Nothing syncs from GitHub while it refuses the token. Ask the operator of your Hephaestus instance to fix it.");
     }
 
     @Test
@@ -270,9 +279,14 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
     }
 
     private EmailMessage alert(IntegrationKind kind, ConnectionProblemType problem, boolean recovered) {
+        return alert(kind, problem, recovered, actionOf(kind, problem));
+    }
+
+    private EmailMessage alert(
+            IntegrationKind kind, ConnectionProblemType problem, boolean recovered, ConnectionProblemAction action) {
         var event = new ConnectionProblemChangedEvent(3L, 7L, kind, problem, recovered, 1L, NOW);
         when(recorder.isCurrent(event)).thenReturn(true);
-        when(recorder.findAction(event)).thenReturn(Optional.of(actionOf(kind, problem)));
+        when(recorder.findAction(event)).thenReturn(Optional.of(action));
         when(subscriptions.unsubscribeToken(42L, NotificationSubscriptionKind.WORKSPACE_ALERTS, NOW))
                 .thenReturn(Optional.of("token"));
         when(contacts.activeVerifiedPrimaryEmail(42L)).thenReturn(Optional.of("admin@example.org"));
@@ -294,7 +308,7 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
             case GITLAB -> new GitLabConfig("https://gitlab.com", 42L, null);
             case SLACK -> new SlackConfig("T1", "Acme", null);
             case OUTLINE -> new OutlineConfig("https://wiki.example.com", null);
-            case FIGMA -> new FigmaConfig(null);
+            case FIGMA -> new TestTool.Settings(null);
         };
         return ConnectionFixtures.actionOf(problem, config);
     }

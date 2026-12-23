@@ -16,6 +16,6 @@ class GitLabConnectConfiguration {
 
     @Bean
     static ConnectionSettingsType gitLabSettings() {
-        return new ConnectionSettingsType("GITLAB", GitLabConfig.class);
+        return new ConnectionSettingsType(IntegrationKind.GITLAB, "GITLAB", GitLabConfig.class);
     }
 }

@@ -156,7 +156,7 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
                 workspaceLocks,
                 channels,
                 new SlackChannelConsentGate(channels),
-                new SlackParticipantConsentGate(participantConsent),
+                new SlackParticipantConsentGate(participantConsent, providers, suppression),
                 messages,
                 threads,
                 new SlackRosterIdentityResolver(providers, memberships, gateway, suppression),

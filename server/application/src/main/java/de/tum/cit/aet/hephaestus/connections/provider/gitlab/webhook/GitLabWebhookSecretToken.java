@@ -65,6 +65,10 @@ public class GitLabWebhookSecretToken {
             CLAIM_GROUP_PATH,
             CLAIM_REGISTRATION,
             CLAIM_HOOK);
+    /** What 1.0 release candidates and the releases before them signed: the owner of the webhook, and not the webhook. */
+    private static final Set<String> EARLIER_CLAIMS =
+            Set.of("iss", "aud", "sub", CLAIM_WORKSPACE, CLAIM_ORIGIN, CLAIM_GROUP_ID, CLAIM_GROUP_PATH);
+
     private static final Set<String> HEADER_PARAMETERS = Set.of("alg", "typ", "kid");
     private static final Pattern POSITIVE_ID = Pattern.compile("[1-9][0-9]{0,18}");
     private static final int ROUTE_ID_LENGTH = 22;
@@ -157,11 +161,35 @@ public class GitLabWebhookSecretToken {
      */
     public Optional<GitLabWebhookRoute> verify(
             @Nullable String token, long connectionId, String keyId, String routeId) {
-        if (token == null || token.isBlank() || token.length() > MAX_TOKEN_LENGTH) {
-            return Optional.empty();
-        }
         Optional<RoutingKeys.Key> key = keys.accepted(keyId);
         if (key.isEmpty()) {
+            return Optional.empty();
+        }
+        try {
+            return signedClaims(token, key.get())
+                    .flatMap(claims -> route(claims, connectionId))
+                    .filter(route -> matches(key.get(), routeId, route));
+        } catch (RuntimeException e) {
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Whether this instance signed {@code token} for a webhook of {@code connectionId} before a token named its webhook.
+     * It accepts no delivery: {@link #verify} refuses such a token. It only tells the webhook of an earlier version, which
+     * the health check replaces after the upgrade, from a wrong secret. Remove this with the rc-to-1.0 cutover code (#4559).
+     */
+    public boolean isOfEarlierVersion(@Nullable String token, long connectionId, String keyId) {
+        return keys.accepted(keyId)
+                .flatMap(key -> signedClaims(token, key))
+                .filter(claims -> EARLIER_CLAIMS.equals(claims.getClaims().keySet())
+                        && Long.toString(connectionId).equals(claims.getSubject()))
+                .isPresent();
+    }
+
+    /** The claims of {@code token} if {@code key} signed them for this purpose, whatever they name. */
+    private static Optional<JWTClaimsSet> signedClaims(@Nullable String token, RoutingKeys.Key key) {
+        if (token == null || token.isBlank() || token.length() > MAX_TOKEN_LENGTH) {
             return Optional.empty();
         }
         try {
@@ -170,11 +198,11 @@ public class GitLabWebhookSecretToken {
             if (!HEADER_PARAMETERS.equals(header.getIncludedParams())
                     || !JWSAlgorithm.HS256.equals(header.getAlgorithm())
                     || !TYPE.equals(header.getType())
-                    || !keyId.equals(header.getKeyID())
-                    || !jwt.verify(new MACVerifier(key.get().secret()))) {
+                    || !key.id().equals(header.getKeyID())
+                    || !jwt.verify(new MACVerifier(key.secret()))) {
                 return Optional.empty();
             }
-            return route(jwt.getJWTClaimsSet(), connectionId).filter(route -> matches(key.get(), routeId, route));
+            return Optional.of(jwt.getJWTClaimsSet());
         } catch (ParseException | JOSEException | RuntimeException e) {
             return Optional.empty();
         }

@@ -65,8 +65,6 @@ de/tum/cit/aet/hephaestus/work/scm/privacy/ErasedNamespaceAdminController.java G
 de/tum/cit/aet/hephaestus/work/scm/privacy/ErasedNamespaceAdminController.java GITLAB x1 | The message names the connections that have a namespace.
 de/tum/cit/aet/hephaestus/work/scm/privacy/ErasedNamespaces.java GITHUB x1 | The message names the connections that have a namespace.
 de/tum/cit/aet/hephaestus/work/scm/privacy/ErasedNamespaces.java GITLAB x5 | A GitLab group is not the namespace of a person.
-de/tum/cit/aet/hephaestus/work/scm/privacy/InstallationAccountPersonDataStore.java GITHUB x1 | The privacy query lists the source-control providers.
-de/tum/cit/aet/hephaestus/work/scm/privacy/InstallationAccountPersonDataStore.java GITLAB x1 | The privacy query lists the source-control providers.
 de/tum/cit/aet/hephaestus/work/scm/privacy/ScmPersonDataCatalog.java GITHUB x1 | The export lists the column of the signature field that only GitHub fills.
 de/tum/cit/aet/hephaestus/work/scm/privacy/ScmPersonMirrorLookup.java GITHUB x1 | The privacy lookup lists the source-control providers.
 de/tum/cit/aet/hephaestus/work/scm/privacy/ScmPersonMirrorLookup.java GITLAB x1 | The privacy lookup lists the source-control providers.

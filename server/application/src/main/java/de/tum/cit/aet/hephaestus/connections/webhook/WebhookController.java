@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.webhook;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import jakarta.servlet.http.HttpServletRequest;
@@ -13,11 +12,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Unified webhook ingest controller: {@code POST /webhooks/{kind}} serves each provider whose adapter has a {@link
- * WebhookSignatureVerifier}, and delegates to {@link WebhookIngestPipeline}. GitLab and Outline deliver only to their
- * connection's own route. Slack interactivity stays on {@code /webhooks/slack/interactivity} because
- * Slack configures it as a separate Request URL, and it is served by the server role, which
- * commits the consent change before the ACK; the edge routes that one path there.
+ * Receives the deliveries of every provider whose adapter has a {@link WebhookSignatureVerifier}, at {@code
+ * /webhooks/{kind}} or below it, and hands them to {@link WebhookIngestPipeline}. Slack interactivity has its own
+ * controller at {@code /webhooks/slack/interactivity}: Slack configures it as a separate Request URL, and a click
+ * commits the consent change before the answer.
  */
 @RestController
 @ConditionalOnServerRole
@@ -29,18 +27,12 @@ public class WebhookController {
         this.pipeline = pipeline;
     }
 
-    @PostMapping("/webhooks/{kind}")
+    /** The pattern also matches {@code /webhooks/{kind}} itself, with an empty {@code path}. */
+    @PostMapping("/webhooks/{kind}/{*path}")
     @PreAuthorize("permitAll()")
-    public ResponseEntity<?> ingest(@PathVariable String kind, HttpServletRequest req) throws IOException {
-        return pipeline.servedAt(kind)
-                .<ResponseEntity<?>>map(k -> doHandle(k, req))
-                .orElseGet(
-                        () -> WebhookIngestPipeline.problem(HttpStatus.NOT_FOUND, "unknown integration kind: " + kind));
-    }
-
-    private ResponseEntity<?> doHandle(IntegrationKind k, HttpServletRequest req) {
+    public ResponseEntity<?> ingest(@PathVariable String kind, @PathVariable String path, HttpServletRequest req) {
         try {
-            return pipeline.handle(k, req);
+            return pipeline.handle(kind, path, req);
         } catch (IOException e) {
             return WebhookIngestPipeline.problem(HttpStatus.BAD_REQUEST, "could not read body");
         }

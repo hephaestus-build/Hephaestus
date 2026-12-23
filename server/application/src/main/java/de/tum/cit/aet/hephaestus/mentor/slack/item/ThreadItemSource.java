@@ -104,13 +104,18 @@ public class ThreadItemSource implements ItemSource, ItemSourceAccess {
                         ? projection.threadReadability(
                                         item.workspaceId(), thread.getSlackChannelId(), thread.getSlackThreadTs())
                                 == ThreadProjection.ThreadReadability.READABLE
-                        : humanReadable(item.workspaceId(), thread.getSlackChannelId(), thread.getSlackThreadTs()))
+                        : humanReadable(item.workspaceId(), thread))
                 .isPresent();
     }
 
-    private boolean humanReadable(long workspaceId, String channelId, String threadTs) {
+    /** The caller found the active connection to the thread's team. */
+    private boolean humanReadable(long workspaceId, SlackThreadRepository.SettledCandidateRow thread) {
+        String channelId = thread.getSlackChannelId();
+        String threadTs = thread.getSlackThreadTs();
         long live = messages.countLiveTurns(workspaceId, channelId, threadTs);
-        return live > 0 && messages.countHumanStandingReadableTurns(workspaceId, channelId, threadTs) == live;
+        return live > 0
+                && messages.countHumanStandingReadableTurns(workspaceId, thread.getSlackTeamId(), channelId, threadTs)
+                        == live;
     }
 
     @Override
@@ -179,7 +184,11 @@ public class ThreadItemSource implements ItemSource, ItemSourceAccess {
                 projection.threadPayload(item.workspaceId(), thread.getSlackChannelId(), thread.getSlackThreadTs());
         var roles = messages
                 .findThreadMessages(
-                        item.workspaceId(), thread.getSlackChannelId(), thread.getSlackThreadTs(), Pageable.unpaged())
+                        item.workspaceId(),
+                        thread.getSlackTeamId(),
+                        thread.getSlackChannelId(),
+                        thread.getSlackThreadTs(),
+                        Pageable.unpaged())
                 .stream()
                 .filter(row -> row.authorAccountId() != null && row.authorSlackUserId() != null)
                 .map(row -> new RoleHolder(

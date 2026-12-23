@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import java.util.Optional;
@@ -45,11 +44,9 @@ public final class SourceWritesFixture {
         lenient()
                 .when(workspaces.findState(anyLong()))
                 .thenReturn(Optional.of(new WorkspaceState(1L, "workspace", "ACTIVE", true)));
-        var locks = mock(WorkspaceLocks.class);
-        lenient().when(locks.holdActive(anyLong())).thenReturn(true);
         var grants = mock(ConnectionLocks.class);
         lenient().when(grants.share(anyLong(), any())).thenReturn(holds);
-        return new SourceWrites(sources, workspaces, locks, grants, transactions);
+        return new SourceWrites(sources, workspaces, grants, transactions);
     }
 
     public static SourceGrant grant(long workspaceId, IntegrationKind kind) {

@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
-import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
+import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
@@ -14,17 +14,23 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
+import de.tum.cit.aet.hephaestus.connections.webhook.WebhookController;
+import de.tum.cit.aet.hephaestus.mentor.slack.interactivity.SlackInteractivityController;
 import jakarta.persistence.Entity;
+import java.lang.reflect.AnnotatedElement;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.web.bind.annotation.RequestMapping;
 
 /**
  * Pins the integration cutover so a future commit cannot silently re-introduce:
  * <ol>
  *   <li>A {@code gitprovider} package beside {@code work.scm}.</li>
- *   <li>Per-vendor webhook routes alongside the unified {@code /webhooks/{kind}}.</li>
+ *   <li>A webhook controller for one provider beside the one for all of them.</li>
  *   <li>Denormalised SCM columns on {@code Workspace} that the Connection registry owns.</li>
  * </ol>
  */
@@ -41,55 +47,31 @@ class IntegrationCutoverPinsTest extends HephaestusArchitectureTest {
     }
 
     /**
-     * Forbid retired per-vendor webhook ingress routes.
-     *
-     * <p>Vendor event payloads use {@code WebhookController @PostMapping("/webhooks/{kind}")};
-     * Slack interactivity is the only separate webhook URL. The rule fires when a @{@link PostMapping} value is <em>exactly</em>
-     * {@code /github}, {@code /gitlab}, {@code /slack}, or {@code /outline} — the retired
-     * top-level ingress paths the unified webhook framework replaced. Nested paths under a different
-     * class-level {@code @RequestMapping} (e.g. {@code WorkspaceRegistryController}'s
-     * {@code POST /workspaces/gitlab/token-validation}) are admin-API surfaces, not webhook
-     * ingress, and remain permitted.
+     * A provider delivers through {@link WebhookController}, which gives each request to the check of its adapter. A
+     * controller of an adapter would decide for itself what it reads and stores before that check. A click on a button
+     * that Hephaestus sent to Slack is no event of a provider.
      */
     @Test
-    @DisplayName("no retired per-vendor webhook PostMapping route")
-    void noRetiredVendorWebhookRoutes() {
-        Set<String> retiredVendorRouteNames =
-                Set.of("/github", "/gitlab", "/slack", "/outline", "/slack/interactivity");
-
-        ArchCondition<JavaMethod> notDeclareRetiredVendorRoute =
-                new ArchCondition<>("not declare a retired vendor webhook @PostMapping route") {
-                    @Override
-                    public void check(JavaMethod method, ConditionEvents events) {
-                        if (!method.isAnnotatedWith(PostMapping.class)) {
-                            return;
-                        }
-                        PostMapping mapping = method.getAnnotationOfType(PostMapping.class);
-                        String[] candidates = mapping.value().length > 0 ? mapping.value() : mapping.path();
-                        for (String value : candidates) {
-                            String trimmed = value == null ? "" : value.trim();
-                            if (trimmed.isEmpty()) {
-                                continue;
-                            }
-                            if (retiredVendorRouteNames.contains(trimmed)) {
-                                events.add(SimpleConditionEvent.violated(
-                                        method,
-                                        String.format(
-                                                "%s declares retired per-vendor webhook route '%s' — only "
-                                                        + "WebhookController.@PostMapping(\"/webhooks/{kind}\") is permitted",
-                                                method.getFullName(), trimmed)));
-                            }
-                        }
+    void shouldReceiveTheDeliveriesOfEachProviderInOneController() {
+        var receivers = new HashSet<Class<?>>();
+        for (JavaClass type : classes) {
+            for (JavaMethod method : type.getMethods()) {
+                if (!method.isMetaAnnotatedWith(RequestMapping.class)) continue;
+                var owner = type.reflect();
+                for (String prefix : paths(owner)) {
+                    for (String path : paths(method.reflect())) {
+                        if ((prefix + "/" + path).matches("/*webhooks(/.*)?")) receivers.add(owner);
                     }
-                };
+                }
+            }
+        }
 
-        ArchRule rule = methods()
-                .that()
-                .areAnnotatedWith(PostMapping.class)
-                .should(notDeclareRetiredVendorRoute)
-                .because("all vendor webhook receivers live behind /webhooks/{kind}; re-adding /github, "
-                        + "/gitlab, /slack, or /outline would bypass the unified webhook namespace");
-        rule.check(classes);
+        assertThat(receivers).containsExactlyInAnyOrder(WebhookController.class, SlackInteractivityController.class);
+    }
+
+    private static List<String> paths(AnnotatedElement mapped) {
+        var mapping = AnnotatedElementUtils.findMergedAnnotation(mapped, RequestMapping.class);
+        return mapping == null || mapping.path().length == 0 ? List.of("") : List.of(mapping.path());
     }
 
     /**

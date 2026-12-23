@@ -20,9 +20,6 @@ workspaces de.tum.cit.aet.hephaestus.workspaces.MembershipRepository reads Ident
 mentor de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository reads AgentRun of agentruns x6
 
 # Connections owns Connection and has no read port for this use yet.
-mentor de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository reads Connection of connections x6
-work de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository reads Connection of connections x8
-workspaces de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository reads Connection of connections x1
 
 # Accounts owns IdentityProvider and has no read port for this use yet.
 mentor de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository reads IdentityProvider of accounts x11

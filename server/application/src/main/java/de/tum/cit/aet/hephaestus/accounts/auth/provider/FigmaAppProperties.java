@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.provider.figma.client;
+package de.tum.cit.aet.hephaestus.accounts.auth.provider;
 
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -11,7 +11,7 @@ import org.springframework.core.env.Environment;
  *                   HTTP on localhost or 127.0.0.1 for a local test server.
  */
 @ConfigurationProperties(prefix = "hephaestus.integration.figma")
-public record FigmaProperties(
+public record FigmaAppProperties(
         @DefaultValue("https://api.figma.com") String apiBaseUrl) {
 
     String origin(Environment environment) {

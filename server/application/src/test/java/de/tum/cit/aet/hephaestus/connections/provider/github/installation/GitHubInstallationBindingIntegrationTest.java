@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.AccountType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.InstallationData;
@@ -28,7 +29,6 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Instant;
 import java.util.List;
@@ -57,9 +57,6 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
     private GitHubInstallations installations;
 
     @Autowired
-    private WorkspaceLocks workspaceLocks;
-
-    @Autowired
     private WorkspaceSummaryQuery workspaceSummaries;
 
     @Autowired
@@ -79,6 +76,9 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private IdentityProviderRepository identityProviders;
+
+    @Autowired
+    private InstallationConnections installationConnections;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -142,7 +142,7 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
         assertThat(workspaces.findById(workspace.getId()))
                 .map(Workspace::getAccountLogin)
                 .contains(workspace.getAccountLogin());
-        assertThat(workspaces.findByInstallationId(installationId)).isEmpty();
+        assertThat(installationConnections.findWorkspaceId(installationId)).isEmpty();
         assertThat(status()).isEmpty();
     }
 
@@ -159,7 +159,14 @@ class GitHubInstallationBindingIntegrationTest extends BaseIntegrationTest {
         var failing = mock(InstallationListener.class, delegatesTo(work));
         doThrow(new IllegalStateException("fixture")).when(failing).onRepositoriesAdded(anyLong(), any());
         var failingBinding = new GitHubInstallationBinding(
-                appTokens, copies, installations, workspaceLocks, workspaceSummaries, connector, scopeFilter, failing);
+                appTokens,
+                copies,
+                installations,
+                installationConnections,
+                workspaceSummaries,
+                connector,
+                scopeFilter,
+                failing);
 
         assertThatThrownBy(() -> transactions.executeWithoutResult(status ->
                         failingBinding.report(installation(repository("first")), RepositorySelection.SELECTED)))

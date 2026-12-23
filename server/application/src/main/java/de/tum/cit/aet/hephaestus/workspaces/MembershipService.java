@@ -19,7 +19,9 @@ import de.tum.cit.aet.hephaestus.workspaces.exception.InsufficientWorkspacePermi
 import de.tum.cit.aet.hephaestus.workspaces.exception.LastOwnerRemovalException;
 import de.tum.cit.aet.hephaestus.workspaces.exception.OwnerRoleFollowsNoProviderException;
 import de.tum.cit.aet.hephaestus.workspaces.instance.PublicActivityPolicy;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -52,6 +54,7 @@ public class MembershipService {
 
     private final MembershipRepository memberships;
     private final WorkspaceRepository workspaces;
+    private final WorkspaceSourceConnection sources;
     private final MembershipAudit audit;
     private final WorkspaceAccessService access;
     private final ObjectProvider<PeopleRegistry> people;
@@ -59,7 +62,6 @@ public class MembershipService {
     private final AccountDirectory accounts;
     private final GitProviderRegistry providers;
     private final MembershipSearch memberSearch;
-    private final WorkspaceActorSelector actors;
     private final PublicActivityPolicy publicActivityPolicy;
     // Only the server role changes roles over HTTP; the other roles never reach a gated change.
     private final ObjectProvider<WorkspaceOwnerChangeAssurance> ownerChangeAssurance;
@@ -123,7 +125,7 @@ public class MembershipService {
 
     public void syncWorkspaceMembers(ProviderSync sync, Map<Long, Membership.WorkspaceRole> providerRoles) {
         Workspace workspace = sync.workspace();
-        boolean initialImport = workspaces.isInitialMemberImport(workspace.getId());
+        boolean initialImport = isInitialImport(workspace);
         Map<Long, Membership.WorkspaceRole> desired = new HashMap<>();
         Set<Long> untouched = new HashSet<>();
         var profiles = providers.actors(providerRoles.keySet());
@@ -177,6 +179,15 @@ public class MembershipService {
         }
         workspace.setMembersSyncedAt(clock.instant());
         workspaces.save(workspace);
+    }
+
+    /** A replacement source connection has an initial roster of its own. */
+    private boolean isInitialImport(Workspace workspace) {
+        Instant synced = workspace.getMembersSyncedAt();
+        return synced == null
+                || sources.activeCreatedAt(workspace.getId())
+                        .filter(synced::isBefore)
+                        .isPresent();
     }
 
     /**
@@ -443,7 +454,7 @@ public class MembershipService {
         var page = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort.and(Sort.by("id.accountId")));
         return memberSearch.findMembers(
                 workspaceId,
-                actors.connectedProviderId(workspaceId).orElse(null),
+                sources.activeIdentityProviderId(workspaceId).orElse(null),
                 query == null || query.isBlank() ? null : query.strip(),
                 teamId,
                 activeOnly,

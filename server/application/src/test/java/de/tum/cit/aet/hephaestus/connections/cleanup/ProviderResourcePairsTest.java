@@ -7,7 +7,6 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -24,14 +23,12 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
-import de.tum.cit.aet.hephaestus.connections.provider.figma.connection.FigmaConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackHeldResources;
-import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -109,11 +106,8 @@ class ProviderResourcePairsTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        resources = new ConnectionResources(
-                mock(ConnectionRepository.class),
-                mock(ConnectionWebhooks.class),
-                credentials,
-                HeldResourcesFixture.ofEachKind(new PublicApiUrls(AuthPropertiesFixture.defaults())));
+        resources = HeldResourcesFixture.resources(
+                mock(ConnectionRepository.class), mock(ConnectionWebhooks.class), credentials);
         coordination = coordination(IntegrationKind.GITHUB);
     }
 
@@ -203,8 +197,7 @@ class ProviderResourcePairsTest extends BaseUnitTest {
                         IntegrationKind.OUTLINE,
                         new OutlineConfig("https://outline.example.test", null),
                         null,
-                        List.of()),
-                Arguments.of(IntegrationKind.FIGMA, new FigmaConfig(null), null, List.of()));
+                        List.of()));
     }
 
     @ParameterizedTest

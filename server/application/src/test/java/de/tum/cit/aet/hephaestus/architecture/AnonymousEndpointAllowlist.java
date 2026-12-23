@@ -37,8 +37,7 @@ final class AnonymousEndpointAllowlist {
             "HostPairingController.create",
             "HostPairingController.redeem",
             "HostSessionController.refresh",
-            "HostSessionController.logout",
-            "GitLabConnectionWebhookController.ingest");
+            "HostSessionController.logout");
 
     private AnonymousEndpointAllowlist() {}
 }

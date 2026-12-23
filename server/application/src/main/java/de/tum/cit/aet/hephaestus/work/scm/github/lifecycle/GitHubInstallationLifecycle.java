@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
@@ -44,6 +45,7 @@ public class GitHubInstallationLifecycle {
     private final WorkspaceRoots workspaces;
     private final WorkspaceClosing closing;
 
+    private final InstallationConnections installations;
     private final WorkspaceLocks workspaceLocks;
     private final WorkspaceRepositoryMonitors monitors;
     private final RepositoryMonitorCommands monitorCommands;
@@ -57,6 +59,7 @@ public class GitHubInstallationLifecycle {
 
     public GitHubInstallationLifecycle(
             WorkspaceRoots workspaces,
+            InstallationConnections installations,
             WorkspaceLocks workspaceLocks,
             WorkspaceRepositoryMonitors monitors,
             RepositoryMonitorCommands monitorCommands,
@@ -68,6 +71,7 @@ public class GitHubInstallationLifecycle {
             GitHubInstallationUsage usage,
             WorkspaceClosing closing) {
         this.workspaces = workspaces;
+        this.installations = installations;
         this.workspaceLocks = workspaceLocks;
         this.monitors = monitors;
         this.monitorCommands = monitorCommands;
@@ -96,7 +100,7 @@ public class GitHubInstallationLifecycle {
      */
     @Transactional
     public Optional<Workspace> closeWorkspaceForInstallation(long installationId) {
-        var workspaceOpt = workspaceLocks.lockByInstallation(installationId);
+        var workspaceOpt = lockWorkspaceOf(installationId);
         if (workspaceOpt.isEmpty()) {
             log.warn(
                     "Skipped installation closing: reason=noWorkspaceForInstallation, installationId={}",
@@ -161,15 +165,21 @@ public class GitHubInstallationLifecycle {
         return changeStatus(installationId, true);
     }
 
-    /** The workspace that the installation applies to, locked. */
-    private Optional<Workspace> lockUsing(long installationId) {
-        return workspaceLocks
-                .lockByInstallation(installationId)
+    /** The workspace that holds or last held the installation, locked. */
+    private Optional<Workspace> lockWorkspaceOf(long installationId) {
+        return installations.findWorkspaceId(installationId).flatMap(workspaceLocks::lock);
+    }
+
+    /** The active workspace that the installation applies to, locked. */
+    private Optional<Workspace> lockActiveUsing(long installationId) {
+        return installations
+                .findWorkspaceId(installationId)
+                .flatMap(workspaceLocks::lockActive)
                 .filter(workspace -> usage.appliesTo(workspace.getId(), installationId));
     }
 
     private Optional<Workspace> changeStatus(long installationId, boolean active) {
-        var workspaceOpt = workspaceLocks.lockByInstallation(installationId);
+        var workspaceOpt = lockWorkspaceOf(installationId);
         if (workspaceOpt.isEmpty()) {
             return workspaceOpt;
         }
@@ -198,8 +208,7 @@ public class GitHubInstallationLifecycle {
      */
     @Transactional
     public Optional<Workspace> updateRepositorySelection(long installationId, RepositorySelection selection) {
-        var workspaceOpt = lockUsing(installationId)
-                .filter(workspace -> workspace.getStatus() == Workspace.WorkspaceStatus.ACTIVE);
+        var workspaceOpt = lockActiveUsing(installationId);
         if (workspaceOpt.isEmpty() || selection == null) {
             return workspaceOpt;
         }
@@ -226,8 +235,7 @@ public class GitHubInstallationLifecycle {
             return;
         }
 
-        lockUsing(installationId)
-                .filter(workspace -> workspace.getStatus() == Workspace.WorkspaceStatus.ACTIVE)
+        lockActiveUsing(installationId)
                 .ifPresentOrElse(
                         workspace -> {
                             String oldLogin = !isBlank(previousLogin) ? previousLogin : workspace.getAccountLogin();

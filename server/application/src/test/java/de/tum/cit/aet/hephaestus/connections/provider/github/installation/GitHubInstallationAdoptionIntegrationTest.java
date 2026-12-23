@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
@@ -72,6 +73,9 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
 
     @Autowired
     private GitHubInstallationBinding binding;
+
+    @Autowired
+    private InstallationConnections installationConnections;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -134,7 +138,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         installationCreated(InstallationListener.AccountType.USER);
         installationCreated(InstallationListener.AccountType.USER);
 
-        assertThat(workspaces.findByInstallationId(installationId)).isEmpty();
+        assertThat(installationConnections.findWorkspaceId(installationId)).isEmpty();
         assertThat(workspaces.findByAccountLoginIgnoreCase(login)).isEmpty();
         GitHubInstallation request = request();
         assertThat(request.getStatus()).isEqualTo(GitHubInstallationStatus.PENDING);
@@ -183,7 +187,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
 
         installationCreated(InstallationListener.AccountType.ORGANIZATION);
 
-        assertThat(workspaces.findByInstallationId(installationId))
+        assertThat(installationConnections.findWorkspaceId(installationId).flatMap(workspaces::findById))
                 .map(Workspace::getId)
                 .contains(existing.getId());
         assertRecordedWithNothingToDecide(existing);
@@ -202,7 +206,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
 
         installationCreated(InstallationListener.AccountType.ORGANIZATION);
 
-        assertThat(workspaces.findByInstallationId(installationId))
+        assertThat(installationConnections.findWorkspaceId(installationId).flatMap(workspaces::findById))
                 .map(Workspace::getId)
                 .contains(organizations.getId());
         assertThat(connections.findActive(unrelated.getId(), IntegrationKind.GITHUB))
@@ -217,7 +221,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
 
         installationCreated(InstallationListener.AccountType.ORGANIZATION);
 
-        assertThat(workspaces.findByInstallationId(installationId)).isEmpty();
+        assertThat(installationConnections.findWorkspaceId(installationId)).isEmpty();
         assertThat(request().getStatus()).isEqualTo(GitHubInstallationStatus.PENDING);
     }
 
@@ -278,7 +282,10 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
 
         adopt(admin, HttpStatus.OK);
 
-        Workspace workspace = workspaces.findByInstallationId(installationId).orElseThrow();
+        Workspace workspace = installationConnections
+                .findWorkspaceId(installationId)
+                .flatMap(workspaces::findById)
+                .orElseThrow();
         assertThat(workspace.getAccountLogin()).isEqualTo(login);
         assertThat(workspaceMembershipRepository.findByWorkspace_IdAndId_AccountId(workspace.getId(), id(admin)))
                 .map(Membership::getRole)
@@ -323,11 +330,14 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         Account admin = persistInstanceAdmin("Adopting admin");
         givenGitHubConfirms("User");
         adopt(admin, HttpStatus.OK);
-        Workspace adopted = workspaces.findByInstallationId(installationId).orElseThrow();
+        Workspace adopted = installationConnections
+                .findWorkspaceId(installationId)
+                .flatMap(workspaces::findById)
+                .orElseThrow();
 
         installationCreated(InstallationListener.AccountType.USER);
 
-        assertThat(workspaces.findByInstallationId(installationId))
+        assertThat(installationConnections.findWorkspaceId(installationId).flatMap(workspaces::findById))
                 .map(Workspace::getId)
                 .contains(adopted.getId());
         assertThat(workspaceMembershipRepository.findByWorkspace_IdAndId_AccountId(adopted.getId(), id(admin)))
@@ -342,8 +352,9 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
 
         installationCreated(InstallationListener.AccountType.USER);
 
-        assertThat(workspaces
-                        .findByInstallationId(installationId)
+        assertThat(installationConnections
+                        .findWorkspaceId(installationId)
+                        .flatMap(workspaces::findById)
                         .filter(w -> w.getStatus() != Workspace.WorkspaceStatus.PURGED))
                 .isEmpty();
         assertThat(request().getStatus()).isEqualTo(GitHubInstallationStatus.ADOPTED);
@@ -359,7 +370,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         adopt(admin, HttpStatus.NOT_FOUND);
 
         assertThat(requests.findById(installationId)).isEmpty();
-        assertThat(workspaces.findByInstallationId(installationId)).isEmpty();
+        assertThat(installationConnections.findWorkspaceId(installationId)).isEmpty();
     }
 
     @Test
@@ -368,7 +379,10 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         Account admin = persistInstanceAdmin("Adopting admin");
         givenGitHubConfirms("Organization");
         adopt(admin, HttpStatus.OK);
-        Workspace adopted = workspaces.findByInstallationId(installationId).orElseThrow();
+        Workspace adopted = installationConnections
+                .findWorkspaceId(installationId)
+                .flatMap(workspaces::findById)
+                .orElseThrow();
 
         installationDeleted();
 
@@ -404,7 +418,10 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         Account admin = persistInstanceAdmin("Adopting admin");
         givenGitHubConfirms("Organization");
         adopt(admin, HttpStatus.OK);
-        Workspace adopted = workspaces.findByInstallationId(installationId).orElseThrow();
+        Workspace adopted = installationConnections
+                .findWorkspaceId(installationId)
+                .flatMap(workspaces::findById)
+                .orElseThrow();
         Account outsider = linkedToGitHub("Organization member", 4242L);
         givenTheCodeProves(4242L, true);
 
@@ -437,13 +454,13 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(request().getStatus()).isEqualTo(GitHubInstallationStatus.DECLINED);
         assertThat(decisions(admin, AuthEvent.EventType.GITHUB_INSTALLATION_DECLINED))
                 .hasSize(1);
-        assertThat(workspaces.findByInstallationId(installationId)).isEmpty();
+        assertThat(installationConnections.findWorkspaceId(installationId)).isEmpty();
 
         givenGitHubConfirms("Organization");
         adopt(admin, HttpStatus.OK);
 
         assertThat(request().getStatus()).isEqualTo(GitHubInstallationStatus.ADOPTED);
-        assertThat(workspaces.findByInstallationId(installationId)).isPresent();
+        assertThat(installationConnections.findWorkspaceId(installationId)).isPresent();
     }
 
     @Test
@@ -480,7 +497,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         GitHubInstallationClaimDTO claim = claim(installer, HttpStatus.OK);
 
         assertThat(claim.outcome()).isEqualTo(GitHubInstallationClaimDTO.Outcome.AWAITING_APPROVAL);
-        assertThat(workspaces.findByInstallationId(installationId)).isEmpty();
+        assertThat(installationConnections.findWorkspaceId(installationId)).isEmpty();
         assertThat(request().getStatus()).isEqualTo(GitHubInstallationStatus.PENDING);
     }
 
@@ -585,7 +602,7 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(request.getStatus()).isEqualTo(GitHubInstallationStatus.PENDING);
         assertThat(request.getDecidedByAccountId()).isNull();
         assertThat(request.getWorkspaceId()).isNull();
-        assertThat(workspaces.findByInstallationId(installationId)).isEmpty();
+        assertThat(installationConnections.findWorkspaceId(installationId)).isEmpty();
         assertThat(workspaces.findByAccountLoginIgnoreCase(login)).isEmpty();
     }
 

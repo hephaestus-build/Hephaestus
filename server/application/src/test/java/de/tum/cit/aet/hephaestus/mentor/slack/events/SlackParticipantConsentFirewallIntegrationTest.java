@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
@@ -97,6 +98,12 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
 
     @Autowired
     private SlackMonitoredChannelRepository monitoredChannelRepository;
+
+    @Autowired
+    private GitProviderRegistry providers;
+
+    @Autowired
+    private PersonProcessingSuppression suppression;
 
     @Autowired
     private SlackParticipantConsentRepository participantConsentRepository;
@@ -180,7 +187,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                 workspaceLocks,
                 monitoredChannelRepository,
                 new SlackChannelConsentGate(monitoredChannelRepository),
-                new SlackParticipantConsentGate(participantConsentRepository),
+                consentGate(),
                 messages,
                 threadRepository,
                 identityResolver,
@@ -198,6 +205,10 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                 /* conversationIngestEnabled */ true,
                 new TransactionTemplate(transactionManager),
                 (kind, refs) -> {});
+    }
+
+    private SlackParticipantConsentGate consentGate() {
+        return new SlackParticipantConsentGate(participantConsentRepository, providers, suppression);
     }
 
     @Test
@@ -319,6 +330,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                 .thenReturn(new PersonIdentity(slackProviderId, ALLOWED_USER, TEAM));
         var consent = new SlackParticipantConsentService(
                 participantConsentRepository,
+                consentGate(),
                 (kind, refs) -> {},
                 new SlackPersonErasureService(
                         messageRepository,
@@ -433,8 +445,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
 
         dataEraser.eraseWorkspace(workspaceId);
 
-        assertThat(new SlackParticipantConsentGate(participantConsentRepository)
-                        .ingestionAllowed(workspaceId, OPTED_OUT_USER))
+        assertThat(consentGate().ingestionAllowed(workspaceId, TEAM, OPTED_OUT_USER))
                 .isFalse();
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT count(*) FROM slack_participant_consent WHERE workspace_id=? AND slack_user_id=?",
@@ -464,7 +475,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
         assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, "200.1"))
                 .isTrue();
         jdbcTemplate.update("UPDATE identity_restriction SET provider_team_id=? WHERE id=?", "T-OTHER", suppressionId);
-        assertThat(participantConsentRepository.isPersonProcessingSuppressed(workspaceId, OPTED_OUT_USER))
-                .isFalse();
+        assertThat(consentGate().ingestionAllowed(workspaceId, TEAM, OPTED_OUT_USER))
+                .isTrue();
     }
 }

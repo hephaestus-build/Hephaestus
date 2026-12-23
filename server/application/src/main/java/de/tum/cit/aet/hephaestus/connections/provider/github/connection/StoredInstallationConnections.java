@@ -20,6 +20,12 @@ class StoredInstallationConnections implements InstallationConnections {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<Long> findWorkspaceId(long installationId) {
+        return connections.findWorkspaceId(installationId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     @WorkspaceAgnostic(
             "Installation reconciliation captures its workspace before provider I/O and revalidates before writes")
     public Optional<InstallationSnapshot> findActiveInstallationSnapshot(long installationId) {

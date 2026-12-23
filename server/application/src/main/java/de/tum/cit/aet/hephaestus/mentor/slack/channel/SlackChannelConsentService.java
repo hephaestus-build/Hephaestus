@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.channel;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEvent;
@@ -42,6 +44,7 @@ public class SlackChannelConsentService {
     private final SlackIngestService ingestService;
     private final SlackMessageService slackMessageService;
     private final SlackConnections slackConnections;
+    private final ConnectionLocks locks;
     private final TransactionTemplate transactionTemplate;
     private final ApplicationEventPublisher eventPublisher;
     private final SlackChannelJoinActions joins;
@@ -60,6 +63,7 @@ public class SlackChannelConsentService {
             SlackIngestService ingestService,
             SlackMessageService slackMessageService,
             SlackConnections slackConnections,
+            ConnectionLocks locks,
             TransactionTemplate transactionTemplate,
             ApplicationEventPublisher eventPublisher,
             SlackChannelJoinActions joins,
@@ -69,6 +73,7 @@ public class SlackChannelConsentService {
         this.ingestService = ingestService;
         this.slackMessageService = slackMessageService;
         this.slackConnections = slackConnections;
+        this.locks = locks;
         this.transactionTemplate = transactionTemplate;
         this.eventPublisher = eventPublisher;
         this.joins = joins;
@@ -256,9 +261,14 @@ public class SlackChannelConsentService {
     }
 
     private <T> T connected(long workspaceId, String teamId, Supplier<T> work) {
-        return slackConnections
-                .whileConnected(workspaceId, teamId, work)
-                .orElseThrow(() -> new EntityNotFoundException("Slack connection", Long.toString(workspaceId)));
+        return inTx(() -> {
+            // An admin's choice about a channel does not depend on the token, only on the team that is connected now.
+            boolean connected =
+                    locks.holdActive(workspaceId, IntegrationKind.SLACK).isPresent()
+                            && slackConnections.findGrant(workspaceId, teamId).isPresent();
+            if (!connected) throw new EntityNotFoundException("Slack connection", Long.toString(workspaceId));
+            return work.get();
+        });
     }
 
     /** Run {@code work} in one short DB-only transaction (remote Slack calls happen before it, never inside). */

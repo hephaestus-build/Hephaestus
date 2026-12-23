@@ -16,9 +16,14 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
+import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
@@ -84,7 +89,6 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Predicate;
-import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -141,6 +145,12 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SlackChannelConsentEventRepository consentEventRepository;
+
+    @Autowired
+    private GitProviderRegistry providers;
+
+    @Autowired
+    private PersonProcessingSuppression suppression;
 
     @Autowired
     private SlackParticipantConsentRepository participantConsentRepository;
@@ -230,9 +240,11 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
 
         SlackStoredConnections slackStoredConnections = mock(SlackStoredConnections.class);
         when(slackStoredConnections.resolveWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
-        when(slackStoredConnections.whileConnected(eq(workspaceId), eq(TEAM), any()))
-                .thenAnswer(inv -> Optional.ofNullable(new TransactionTemplate(transactionManager)
-                        .execute(status -> ((Supplier<?>) inv.getArgument(2)).get())));
+        var grant = new ConnectionFencingToken(1L, IntegrationKind.SLACK, 0L, 0L);
+        when(slackStoredConnections.findGrant(workspaceId, TEAM)).thenReturn(Optional.of(grant));
+        ConnectionLocks locks = mock(ConnectionLocks.class);
+        when(locks.holdActive(workspaceId, IntegrationKind.SLACK))
+                .thenReturn(Optional.of(new LockedConnection(grant, 1L)));
         SlackConversationIdentityResolver identityResolver = mock(SlackConversationIdentityResolver.class);
         SlackRosterIdentityResolver roster = mock(SlackRosterIdentityResolver.class);
         when(roster.displayName(workspaceId, TEAM, "U1")).thenReturn(Optional.of("A person"));
@@ -261,7 +273,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                 workspaceLocks,
                 monitoredChannelRepository,
                 new SlackChannelConsentGate(monitoredChannelRepository),
-                new SlackParticipantConsentGate(participantConsentRepository),
+                consentGate(),
                 messageRepository,
                 threadRepository,
                 roster,
@@ -285,6 +297,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                 ingestService,
                 slackMessageService,
                 slackStoredConnections,
+                locks,
                 new TransactionTemplate(transactionManager),
                 event -> {},
                 new SlackChannelJoinActions(actions, consentEventRepository, mapper),
@@ -307,6 +320,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                 mock(SlackAppHomeService.class),
                 new SlackParticipantConsentService(
                         participantConsentRepository,
+                        consentGate(),
                         (kind, refs) -> {},
                         new SlackPersonErasureService(
                                 messageRepository,
@@ -325,6 +339,10 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                 event -> {},
                 new SlackInteractiveReplyAdapter(slackMessageService),
                 mock(SlackConversationService.class));
+    }
+
+    private SlackParticipantConsentGate consentGate() {
+        return new SlackParticipantConsentGate(participantConsentRepository, providers, suppression);
     }
 
     @Test

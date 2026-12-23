@@ -4,9 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionSettingsType;
-import de.tum.cit.aet.hephaestus.connections.provider.figma.connection.FigmaConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
@@ -70,6 +70,7 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
     void shouldRegisterTheSettingsOfEachToolUnderTheirStoredName() {
         var scanner = new ClassPathScanningCandidateComponentProvider(false);
         scanner.addIncludeFilter(new AssignableTypeFilter(ConnectionConfig.class));
+        scanner.addExcludeFilter(new AssignableTypeFilter(TestTool.Settings.class));
         var written = scanner.findCandidateComponents("de.tum.cit.aet.hephaestus").stream()
                 .map(BeanDefinition::getBeanClassName)
                 .toList();
@@ -77,7 +78,7 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
         assertThat(types).extracting(type -> type.settings().getName()).containsExactlyInAnyOrderElementsOf(written);
         assertThat(types)
                 .extracting(ConnectionSettingsType::storedName)
-                .containsExactlyInAnyOrder("GITHUB_APP", "GITHUB_PAT", "GITLAB", "SLACK", "OUTLINE", "FIGMA");
+                .containsExactlyInAnyOrder("GITHUB_APP", "GITHUB_PAT", "GITLAB", "SLACK", "OUTLINE");
     }
 
     @Test
@@ -234,8 +235,7 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
                 Arguments.of(IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.com", 42L, null), "42"),
                 Arguments.of(IntegrationKind.SLACK, new SlackConfig("T9", null, null), "T9"),
                 Arguments.of(
-                        IntegrationKind.OUTLINE, new OutlineConfig("https://outline.example.com", "team-9"), "team-9"),
-                Arguments.of(IntegrationKind.FIGMA, new FigmaConfig("team-6"), "team-6"));
+                        IntegrationKind.OUTLINE, new OutlineConfig("https://outline.example.com", "team-9"), "team-9"));
     }
 
     /** A query reads the account from the columns, and the entity reads it from its settings. */

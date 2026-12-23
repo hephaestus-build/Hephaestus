@@ -185,9 +185,9 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
         when(workspaceResolver.resolveWorkspaceId("T1")).thenReturn(Optional.of(WORKSPACE));
         when(consentGate.ingestAllowed(WORKSPACE, "T1", "C1")).thenReturn(true);
         when(monitoredChannelRepository.readIngestAfter(WORKSPACE, "C1")).thenReturn(Optional.of(INGEST_AFTER_BEFORE));
-        when(participantConsentGate.ingestionAllowed(WORKSPACE, "U1")).thenReturn(true);
+        when(participantConsentGate.ingestionAllowed(WORKSPACE, "T1", "U1")).thenReturn(true);
         when(identityResolver.displayName(WORKSPACE, "T1", "U1")).thenReturn(Optional.of("A person"));
-        when(participantConsentGate.admitIngestionWrite(eq(WORKSPACE), eq("U1"), anyString()))
+        when(participantConsentGate.admitIngestionWrite(eq(WORKSPACE), eq("T1"), eq("U1"), anyString()))
                 .thenReturn(true);
         when(identityResolver.humanAccountId(WORKSPACE, "T1", "U1", "A person")).thenReturn(Optional.of(7L));
     }

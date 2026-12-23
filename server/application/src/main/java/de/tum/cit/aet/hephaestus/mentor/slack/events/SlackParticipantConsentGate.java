@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsent;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
@@ -24,9 +26,16 @@ import org.springframework.transaction.annotation.Transactional;
 public class SlackParticipantConsentGate {
 
     private final SlackParticipantConsentRepository participantConsentRepository;
+    private final GitProviderRegistry providers;
+    private final PersonProcessingSuppression suppression;
 
-    public SlackParticipantConsentGate(SlackParticipantConsentRepository participantConsentRepository) {
+    public SlackParticipantConsentGate(
+            SlackParticipantConsentRepository participantConsentRepository,
+            GitProviderRegistry providers,
+            PersonProcessingSuppression suppression) {
         this.participantConsentRepository = participantConsentRepository;
+        this.providers = providers;
+        this.suppression = suppression;
     }
 
     /**
@@ -34,9 +43,9 @@ public class SlackParticipantConsentGate {
      * choice: a history read must not bring back what they sent, or had deleted, while they refused.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean admitIngestionWrite(long workspaceId, String slackUserId, String messageTs) {
+    public boolean admitIngestionWrite(long workspaceId, String teamId, String slackUserId, String messageTs) {
         participantConsentRepository.lockDecision(workspaceId, slackUserId);
-        return allowsIngestion(workspaceId, slackUserId)
+        return allowsIngestion(workspaceId, teamId, slackUserId)
                 && participantConsentRepository
                         .findById(new SlackParticipantConsent.Id(workspaceId, slackUserId))
                         .map(choice -> SlackTs.isAfter(messageTs, choice.getDecidedAt()))
@@ -48,13 +57,21 @@ public class SlackParticipantConsentGate {
      *     An absent consent row means no opt-out; a permanent person-erasure control still denies ingestion.
      */
     @Transactional(readOnly = true)
-    public boolean ingestionAllowed(long workspaceId, String slackUserId) {
-        return allowsIngestion(workspaceId, slackUserId);
+    public boolean ingestionAllowed(long workspaceId, String teamId, String slackUserId) {
+        return allowsIngestion(workspaceId, teamId, slackUserId);
     }
 
-    private boolean allowsIngestion(long workspaceId, String slackUserId) {
-        return !participantConsentRepository.isPersonProcessingSuppressed(workspaceId, slackUserId)
+    private boolean allowsIngestion(long workspaceId, String teamId, String slackUserId) {
+        return !isErased(teamId, slackUserId)
                 && !participantConsentRepository.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(
                         workspaceId, slackUserId);
+    }
+
+    /** The permanent control of an erasure. It is separate from the reversible consent, and it holds in every workspace. */
+    boolean isErased(String teamId, String slackUserId) {
+        return providers
+                .findProviderId("SLACK", "https://slack.com")
+                .filter(provider -> suppression.isSuppressed(provider, slackUserId, teamId))
+                .isPresent();
     }
 }

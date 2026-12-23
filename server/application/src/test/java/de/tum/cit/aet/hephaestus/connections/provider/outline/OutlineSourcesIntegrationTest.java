@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -14,6 +15,8 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -62,5 +65,31 @@ class OutlineSourcesIntegrationTest extends BaseIntegrationTest {
         assertThat(sources.findActive(mine.getId())).doesNotContain(source);
         assertThat(sources.find(mine.getId(), id))
                 .contains(new OutlineSource(id, mine.getId(), false, url, url, "team"));
+    }
+
+    @Test
+    void shouldFindTheConnectionsOfEveryWorkspaceAtAServerInAnyState() {
+        var mine = workspace();
+        var second = workspace();
+        String url = "https://" + UUID.randomUUID() + ".example.test";
+        long active = Objects.requireNonNull(save(
+                        new Connection(mine.getId(), IntegrationKind.OUTLINE, new OutlineConfig(url, "team")),
+                        ConnectionState.ACTIVE)
+                .getId());
+        long removed = Objects.requireNonNull(save(
+                        new Connection(second.getId(), IntegrationKind.OUTLINE, new OutlineConfig(url + "/", "other")),
+                        ConnectionState.DISCONNECTED)
+                .getId());
+        save(
+                new Connection(
+                        workspace().getId(),
+                        IntegrationKind.OUTLINE,
+                        new OutlineConfig("https://elsewhere.example.test", "team")),
+                ConnectionState.ACTIVE);
+
+        assertThat(sources.findAt(List.of(url)))
+                .extracting(OutlineSource::connectionId, OutlineSource::workspaceId, OutlineSource::active)
+                .containsExactly(tuple(active, mine.getId(), true), tuple(removed, second.getId(), false));
+        assertThat(sources.findAt(List.of())).isEmpty();
     }
 }

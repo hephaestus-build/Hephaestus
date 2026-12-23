@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
-import java.util.Map;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -26,12 +25,12 @@ class OutlineSubjectKeyDeriverTest extends BaseUnitTest {
     @Test
     void deriveSubject_sanitizesEventDots() {
         JsonNode payload = json("{\"webhookSubscriptionId\":\"sub-1\",\"event\":\"documents.update\"}");
-        assertThat(deriver.deriveSubject(payload, Map.of())).isEqualTo("outline.sub-1.documents~update");
+        assertThat(deriver.deriveSubject(payload)).isEqualTo("outline.sub-1.documents~update");
     }
 
     @Test
     void deriveSubject_fallsBackToUnknownTokens() {
-        assertThat(deriver.deriveSubject(json("{}"), Map.of())).isEqualTo("outline.unknown.unknown");
+        assertThat(deriver.deriveSubject(json("{}"))).isEqualTo("outline.unknown.unknown");
     }
 
     @Test
@@ -40,8 +39,8 @@ class OutlineSubjectKeyDeriverTest extends BaseUnitTest {
         byte[] body =
                 "{\"id\":\"delivery-1\",\"webhookSubscriptionId\":\"sub-1\",\"event\":\"documents.update\",\"payload\":{\"id\":\"doc-9\"}}"
                         .getBytes(StandardCharsets.UTF_8);
-        String first = deriver.deriveDedupKey(body, Map.of());
-        String second = deriver.deriveDedupKey(body, Map.of());
+        String first = deriver.deriveDedupKey(body);
+        String second = deriver.deriveDedupKey(body);
         assertThat(first).isEqualTo(second).isEqualTo("outline-delivery-1");
     }
 
@@ -55,7 +54,7 @@ class OutlineSubjectKeyDeriverTest extends BaseUnitTest {
         byte[] second =
                 "{\"id\":\"delivery-2\",\"webhookSubscriptionId\":\"s\",\"event\":\"documents.update\",\"payload\":{\"id\":\"a\"}}"
                         .getBytes(StandardCharsets.UTF_8);
-        assertThat(deriver.deriveDedupKey(first, Map.of())).isNotEqualTo(deriver.deriveDedupKey(second, Map.of()));
+        assertThat(deriver.deriveDedupKey(first)).isNotEqualTo(deriver.deriveDedupKey(second));
     }
 
     @Test
@@ -64,15 +63,13 @@ class OutlineSubjectKeyDeriverTest extends BaseUnitTest {
                 .getBytes(StandardCharsets.UTF_8);
         byte[] delete = "{\"webhookSubscriptionId\":\"s\",\"event\":\"documents.delete\",\"payload\":{\"id\":\"a\"}}"
                 .getBytes(StandardCharsets.UTF_8);
-        assertThat(deriver.deriveDedupKey(update, Map.of())).isNotEqualTo(deriver.deriveDedupKey(delete, Map.of()));
+        assertThat(deriver.deriveDedupKey(update)).isNotEqualTo(deriver.deriveDedupKey(delete));
     }
 
     @Test
     void deriveDedupKey_fallsBackToBodyHashWithoutDeliveryId() {
         byte[] body =
                 "{\"webhookSubscriptionId\":\"s\",\"event\":\"documents.update\"}".getBytes(StandardCharsets.UTF_8);
-        assertThat(deriver.deriveDedupKey(body, Map.of()))
-                .startsWith("outline-")
-                .hasSize("outline-".length() + 32);
+        assertThat(deriver.deriveDedupKey(body)).startsWith("outline-").hasSize("outline-".length() + 32);
     }
 }

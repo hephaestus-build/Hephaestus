@@ -1,12 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.scm.common;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import java.time.Duration;
@@ -39,7 +38,6 @@ public class SourceWrites {
 
     private final SourceConnections sources;
     private final WorkspaceSummaryQuery workspaces;
-    private final WorkspaceLocks workspaceLocks;
     private final ConnectionLocks locks;
     private final TransactionTemplate transactions;
     private final RetryTemplate retries = new RetryTemplate(CONTENTION);
@@ -80,8 +78,7 @@ public class SourceWrites {
      */
     public <T extends @Nullable Object> T write(SourceGrant grant, Supplier<T> write) {
         return transactions.execute(status -> {
-            if (!workspaceLocks.holdActive(grant.workspaceId())
-                    || !locks.share(grant.workspaceId(), grant.connection())) {
+            if (!locks.share(grant.workspaceId(), grant.connection())) {
                 throw new ConnectionEndedException(grant.workspaceId());
             }
             return write.get();

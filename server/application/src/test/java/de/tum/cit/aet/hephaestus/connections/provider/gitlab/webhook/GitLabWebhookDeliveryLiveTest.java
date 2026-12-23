@@ -135,7 +135,7 @@ class GitLabWebhookDeliveryLiveTest extends BaseIntegrationTest {
             String target = host + ":" + port;
             fixture.allowLocal(target);
             long nativeHook = fixture.hook(
-                    "http://" + target + GitLabConnectionWebhookController.PATH_PREFIX + connectionId + "/"
+                    "http://" + target + GitLabWebhookSignatureVerifier.PATH_PREFIX + connectionId + "/"
                             + issued.keyId() + "/" + issued.routeId(),
                     issued.token());
             // The receiver admits only the webhook that the connection holds.

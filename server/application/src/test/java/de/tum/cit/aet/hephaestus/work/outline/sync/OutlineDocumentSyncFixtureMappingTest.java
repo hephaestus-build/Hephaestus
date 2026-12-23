@@ -44,7 +44,6 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.identity.OutlineRosterIdentityResolver;
 import de.tum.cit.aet.hephaestus.work.outline.item.OutlineDocumentEventRecorder;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Duration;
@@ -101,9 +100,6 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
     private ConnectionLocks locks;
 
     @Mock
-    private WorkspaceLocks workspaces;
-
-    @Mock
     private OutlineApiClient outlineApiClient;
 
     @Mock
@@ -131,14 +127,17 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
         var access = new OutlineConnectionResolver(
                 connections,
                 mock(ConnectionWebhooks.class),
-                locks,
                 credentials,
-                workspaces,
                 new OutlineOriginPolicy(Set.of(SERVER_URL)),
                 WorkspaceSummaryFixtures.active(WORKSPACE),
                 mock(ConnectionProblemRecorder.class));
         OutlineMirrorWriter mirrorWriter = new OutlineMirrorWriter(new OutlineMirrorTransactions(
-                access, documentRepository, collectionRepository, people, mock(ApplicationEventPublisher.class)));
+                access,
+                locks,
+                documentRepository,
+                collectionRepository,
+                people,
+                mock(ApplicationEventPublisher.class)));
         return new OutlineDocumentSyncService(
                 access,
                 outlineApiClient,
@@ -157,8 +156,8 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
         lenient().when(connection.getProviderAccountId()).thenReturn("team-1");
         lenient().when(connection.getId()).thenReturn(CONNECTION);
         lenient().when(connection.fencingToken()).thenReturn(REF.connection());
-        lenient().when(connections.tryHoldGrant(WORKSPACE, CONNECTION, 3L, 7L)).thenReturn(Optional.of(CONNECTION));
-        lenient().when(workspaces.holdActive(WORKSPACE)).thenReturn(true);
+        lenient().when(locks.tryShare(WORKSPACE, REF.connection())).thenReturn(true);
+        lenient().when(locks.share(WORKSPACE, REF.connection())).thenReturn(true);
         lenient()
                 .when(locks.hold(WORKSPACE, REF.connection()))
                 .thenReturn(Optional.of(new LockedConnection(REF.connection(), 1L)));

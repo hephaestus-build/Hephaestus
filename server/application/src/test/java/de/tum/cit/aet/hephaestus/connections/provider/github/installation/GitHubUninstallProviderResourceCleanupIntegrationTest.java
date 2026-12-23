@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
+import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
@@ -99,6 +100,9 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
 
     @Autowired
     private TransactionTemplate transactionTemplate;
+
+    @Autowired
+    private InstallationConnections installationConnections;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
@@ -301,7 +305,7 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
         long replacementId = newInstallationId();
         when(appTokens.isInstallationSuspended(replacementId)).thenReturn(false);
         installations.handleEvent(installationEvent("installation.created", replacementId, originalId));
-        assertThat(workspaceRepository.findByInstallationId(replacementId))
+        assertThat(installationConnections.findWorkspaceId(replacementId).flatMap(workspaceRepository::findById))
                 .hasValueSatisfying(reopened -> assertThat(reopened.getId()).isEqualTo(workspace.getId()));
         assertThat(workspaceStatus(workspace)).isEqualTo("ACTIVE");
         disconnectGitHub(workspace, replacementId);
@@ -465,7 +469,10 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
     private Workspace installedWorkspace(long installationId) throws Exception {
         when(appTokens.isInstallationSuspended(installationId)).thenReturn(false);
         installations.handleEvent(installationEvent("installation.created", installationId));
-        return workspaceRepository.findByInstallationId(installationId).orElseThrow();
+        return installationConnections
+                .findWorkspaceId(installationId)
+                .flatMap(workspaceRepository::findById)
+                .orElseThrow();
     }
 
     /** As an admin's request does it: the connection ends and the mirror is erased. */

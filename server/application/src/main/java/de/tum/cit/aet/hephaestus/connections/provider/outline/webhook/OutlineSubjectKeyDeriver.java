@@ -1,13 +1,10 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.webhook;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.SubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
-import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -39,7 +36,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
-public class OutlineSubjectKeyDeriver implements SubjectKeyDeriver {
+public class OutlineSubjectKeyDeriver {
 
     static final String SUBJECT_PREFIX = "outline.";
     static final String UNKNOWN_TOKEN = "unknown";
@@ -50,13 +47,7 @@ public class OutlineSubjectKeyDeriver implements SubjectKeyDeriver {
         this.objectMapper = objectMapper;
     }
 
-    @Override
-    public IntegrationKind kind() {
-        return IntegrationKind.OUTLINE;
-    }
-
-    @Override
-    public String deriveSubject(JsonNode payload, Map<String, String> headers) {
+    public String deriveSubject(JsonNode payload) {
         String subscriptionId = sanitize(textOrEmpty(payload, "webhookSubscriptionId"));
         if (subscriptionId.isEmpty()) {
             subscriptionId = UNKNOWN_TOKEN;
@@ -66,8 +57,7 @@ public class OutlineSubjectKeyDeriver implements SubjectKeyDeriver {
         return SUBJECT_PREFIX + subscriptionId + "." + eventToken;
     }
 
-    @Override
-    public String deriveDedupKey(byte[] body, Map<String, String> headers) {
+    public String deriveDedupKey(byte[] body) {
         JsonNode payload = tryParse(body);
         if (payload != null) {
             String deliveryId = textOrEmpty(payload, "id");

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.installation;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.AccountType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.InstallationData;
@@ -9,7 +10,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import java.util.Optional;
@@ -36,8 +36,8 @@ public class GitHubInstallationBinding {
 
     private final GitHubAppTokenService appTokens;
     private final PersonDataCopyFence copies;
-    private final GitHubInstallations installations;
-    private final WorkspaceLocks workspaceLocks;
+    private final GitHubInstallations gitHubInstallations;
+    private final InstallationConnections installations;
     private final WorkspaceSummaryQuery workspaces;
     private final InstallationConnector connector;
     private final WorkspaceScopeFilter scopeFilter;
@@ -67,7 +67,8 @@ public class GitHubInstallationBinding {
         }
         if (!scopeFilter.isOrganizationAllowed(login)) {
             log.debug("Skipped installation: reason=organizationFiltered, installationId={}", installationId);
-            installations.recordFiltered(installationId, installation.accountId(), login, installation.accountType());
+            gitHubInstallations.recordFiltered(
+                    installationId, installation.accountId(), login, installation.accountType());
             return new Reported(true, null, false);
         }
         return bind(installation, selection, null);
@@ -89,10 +90,10 @@ public class GitHubInstallationBinding {
         long installationId = installation.installationId();
         Long accountId = installation.accountId();
         AccountType accountType = installation.accountType();
-        boolean recordable = installations.hold(installationId, accountId, accountType);
+        boolean recordable = gitHubInstallations.hold(installationId, accountId, accountType);
         work.provision(installation, verified.repositorySelection(), workspaceId, null);
         T stored = connection.get();
-        if (recordable) installations.recordBound(installationId, accountId, accountType, workspaceId);
+        if (recordable) gitHubInstallations.recordBound(installationId, accountId, accountType, workspaceId);
         return stored;
     }
 
@@ -114,9 +115,9 @@ public class GitHubInstallationBinding {
      */
     @Transactional
     public void end(long installationId) {
-        installations.hold(installationId);
+        gitHubInstallations.hold(installationId);
         work.onInstallationDeleted(installationId);
-        installations.forgetUnadopted(installationId);
+        gitHubInstallations.forgetUnadopted(installationId);
         log.info("Completed installation cleanup: installationId={}", installationId);
     }
 
@@ -126,10 +127,11 @@ public class GitHubInstallationBinding {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void requestSync(long installationId) {
-        workspaces
-                .findStateByInstallationId(installationId)
+        installations
+                .findWorkspaceId(installationId)
+                .flatMap(workspaces::findState)
                 .filter(WorkspaceState::active)
-                .filter(workspace -> !installations.awaitsPerson(workspace.id(), installationId))
+                .filter(workspace -> !gitHubInstallations.awaitsPerson(workspace.id(), installationId))
                 .ifPresent(workspace -> work.onInstallationSyncRequested(workspace.id()));
     }
 
@@ -147,16 +149,16 @@ public class GitHubInstallationBinding {
         copies.holdForCapture();
         Long accountId = installation.accountId();
         AccountType accountType = installation.accountType();
-        boolean recordable = installations.hold(installationId, accountId, accountType);
+        boolean recordable = gitHubInstallations.hold(installationId, accountId, accountType);
 
         WorkspaceState known = lockKnownWorkspace(installationId).orElse(null);
         if (known != null && WorkspaceStatus.PURGED.name().equals(known.status())) {
             log.info("Skipped installation: reason=purgedWorkspace, installationId={}", installationId);
             return Reported.UNBOUND;
         }
-        if (known != null && installations.awaitsPerson(known.id(), installationId)) {
+        if (known != null && gitHubInstallations.awaitsPerson(known.id(), installationId)) {
             // A connection that ended before Hephaestus recorded bound installations gets its record here.
-            if (recordable) installations.recordBound(installationId, accountId, accountType, known.id());
+            if (recordable) gitHubInstallations.recordBound(installationId, accountId, accountType, known.id());
             log.info("Skipped installation: reason=awaitsPerson, installationId={}", installationId);
             return Reported.UNBOUND;
         }
@@ -196,7 +198,7 @@ public class GitHubInstallationBinding {
                 installationId,
                 installation.accountLogin(),
                 "install-bind-" + installationId);
-        if (recordable) installations.recordBound(installationId, accountId, accountType, bound);
+        if (recordable) gitHubInstallations.recordBound(installationId, accountId, accountType, bound);
         // The repositories need the active connection.
         if (!installation.repositories().isEmpty())
             work.onRepositoriesAdded(installationId, installation.repositories());
@@ -204,9 +206,7 @@ public class GitHubInstallationBinding {
     }
 
     private Optional<WorkspaceState> lockKnownWorkspace(long installationId) {
-        return workspaceLocks.lockByInstallation(installationId).isPresent()
-                ? workspaces.findStateByInstallationId(installationId)
-                : Optional.empty();
+        return installations.findWorkspaceId(installationId).flatMap(workspaces::findStateForUpdate);
     }
 
     /** Whether an installation without a workspace gets one now. One that waits is recorded. */
@@ -217,14 +217,16 @@ public class GitHubInstallationBinding {
             throw new IllegalArgumentException(
                     "Cannot create workspace from installation " + installationId + " without accountLogin.");
         }
-        if (installations.isDecided(installationId)) {
+        if (gitHubInstallations.isDecided(installationId)) {
             // The installation had its one workspace, which is gone now, or an instance admin declined it.
             log.info("Skipped installation: reason=alreadyDecided, installationId={}", installationId);
             return false;
         }
-        if (installations.awaitsDecision()
-                || installations.belongsToDisconnectedWorkspace(installation.accountId(), installation.accountType())) {
-            installations.recordPending(installationId, installation.accountId(), login, installation.accountType());
+        if (gitHubInstallations.awaitsDecision()
+                || gitHubInstallations.belongsToDisconnectedWorkspace(
+                        installation.accountId(), installation.accountType())) {
+            gitHubInstallations.recordPending(
+                    installationId, installation.accountId(), login, installation.accountType());
             log.info("Installation waits for a decision: installationId={}", installationId);
             return false;
         }

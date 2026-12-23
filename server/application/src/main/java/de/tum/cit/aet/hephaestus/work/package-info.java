@@ -12,7 +12,6 @@
             "accounts::installed-client-kinds",
             "accounts::person-data",
             "connections::connection",
-            "connections::figma",
             "connections::github",
             "connections::gitlab",
             "connections::inbox",

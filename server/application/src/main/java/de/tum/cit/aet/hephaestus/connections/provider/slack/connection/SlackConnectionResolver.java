@@ -1,23 +1,26 @@
 package de.tum.cit.aet.hephaestus.connections.provider.slack.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionGuard;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionActivationQuery;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.function.Supplier;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,7 +33,6 @@ class SlackConnectionResolver implements SlackStoredConnections {
 
     private final ConnectionRepository connections;
     private final ConnectionQueries queries;
-    private final ActiveConnectionGuard activeConnections;
     private final WorkspaceSummaryQuery workspaces;
     private final ConnectionActivationQuery metadata;
 
@@ -105,7 +107,13 @@ class SlackConnectionResolver implements SlackStoredConnections {
 
     @Override
     public Optional<Long> resolveWorkspaceId(String teamId) {
-        return activeConnections.findOwner(IntegrationKind.SLACK, teamId);
+        if (teamId.isBlank()) return Optional.empty();
+        // The database refuses a second active connection of a team (uq_connection_one_active_slack_per_team).
+        return connections
+                .findWorkspaceIdsByKindAndProviderAccountIdAndState(
+                        IntegrationKind.SLACK, teamId, ConnectionState.ACTIVE, Limit.of(1))
+                .stream()
+                .findFirst();
     }
 
     @Override
@@ -113,6 +121,14 @@ class SlackConnectionResolver implements SlackStoredConnections {
         if (teamId.isBlank()) return Optional.empty();
         List<Long> owners = connections.findWorkspaceIdsAwaitingErasure(IntegrationKind.SLACK, teamId);
         return owners.size() == 1 ? Optional.of(owners.getFirst()) : Optional.empty();
+    }
+
+    @Override
+    public List<TeamWorkspace> findWorkspacesOfTeams(Collection<String> teamIds) {
+        if (teamIds.isEmpty()) return List.of();
+        return connections.findWorkspacesOfAccounts(IntegrationKind.SLACK, teamIds).stream()
+                .map(row -> new TeamWorkspace(row.workspaceId(), row.providerAccountId()))
+                .toList();
     }
 
     @Override
@@ -127,26 +143,10 @@ class SlackConnectionResolver implements SlackStoredConnections {
     }
 
     @Override
-    @Transactional
-    public <T> Optional<T> whileConnected(long workspaceId, String teamId, Supplier<T> work) {
-        return activeConnections.whileActive(workspaceId, IntegrationKind.SLACK, teamId, work);
-    }
-
-    @Override
-    @Transactional
-    public <T> Optional<T> whileStored(long workspaceId, String teamId, Supplier<T> work) {
-        Optional<Long> connectionId = queries.findActive(workspaceId, IntegrationKind.SLACK)
-                .map(ConnectionQueries.ConnectionSnapshot::id)
-                .or(() -> queries.findAwaitingErasure(workspaceId, IntegrationKind.SLACK).stream()
-                        .filter(view -> teamId.equals(view.providerAccountId()))
-                        .map(ConnectionQueries.ConnectionView::id)
-                        .findFirst());
-        if (connectionId.isEmpty()) return Optional.empty();
-        connections.acquireLifecycleLock(connectionId.get(), workspaceId);
-        // A removal, a reconnect or the erasure can have committed while this waited. Only the erasure ends the work.
-        if (!resolveWorkspaceId(teamId)
-                .or(() -> resolveRemovedWorkspaceId(teamId))
-                .equals(Optional.of(workspaceId))) return Optional.empty();
-        return Optional.ofNullable(work.get());
+    public Optional<ConnectionFencingToken> findGrant(long workspaceId, String teamId) {
+        return connections
+                .findActive(workspaceId, IntegrationKind.SLACK)
+                .filter(connection -> teamId.equals(connection.getProviderAccountId()))
+                .map(Connection::fencingToken);
     }
 }

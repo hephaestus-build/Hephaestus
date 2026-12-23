@@ -14,75 +14,45 @@ import de.tum.cit.aet.hephaestus.connections.provider.Capability;
 import de.tum.cit.aet.hephaestus.connections.provider.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.IntegrationCatalog;
-import de.tum.cit.aet.hephaestus.connections.provider.SubjectKeyDeriver;
-import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope.Admitted;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
-import tools.jackson.databind.JsonNode;
 
 class ToolAdapterCheckTest extends BaseUnitTest {
-    private static final IntegrationKind OWN_ADDRESS = IntegrationKind.OUTLINE;
-    private static final IntegrationKind SHARED_ADDRESS = IntegrationKind.SLACK;
+    private static final IntegrationKind TOOL = IntegrationKind.OUTLINE;
 
     @Test
-    void shouldAcceptAToolWithItsOwnAddressAndNoVerifier() {
+    void shouldAcceptAToolThatAnswersEachQuestion() {
         assertThatCode(() -> check(
-                                Set.of(OWN_ADDRESS),
-                                List.of(implementation(OWN_ADDRESS, Capability.WEBHOOK_INGEST)),
-                                List.of(subjectParser(OWN_ADDRESS)),
-                                List.of(deliveryRoute(OWN_ADDRESS)),
-                                List.of(),
-                                List.of())
-                        .validate())
-                .doesNotThrowAnyException();
-    }
-
-    @Test
-    void shouldAcceptAToolOnTheSharedAddressThatDerivesItsSubjects() {
-        var verifier = webhookSignatureVerifier(SHARED_ADDRESS);
-        assertThatCode(() -> check(
-                                Set.of(SHARED_ADDRESS),
-                                List.of(verifier),
-                                List.of(subjectParser(SHARED_ADDRESS)),
-                                List.of(deliveryRoute(SHARED_ADDRESS)),
-                                List.of(verifier),
-                                List.of(subjectKeyDeriver(SHARED_ADDRESS)))
+                                Set.of(TOOL),
+                                List.of(implementation(TOOL, Capability.WEBHOOK_INGEST)),
+                                List.of(subjectParser(TOOL)),
+                                List.of(deliveryRoute(TOOL)))
                         .validate())
                 .doesNotThrowAnyException();
     }
 
     @Test
     void shouldNameEachMissingAnswerOfOneToolAtOnce() {
-        var verifier = webhookSignatureVerifier(SHARED_ADDRESS);
         assertThatThrownBy(() -> check(
-                                Set.of(SHARED_ADDRESS),
-                                List.of(verifier),
+                                Set.of(TOOL),
+                                List.of(implementation(TOOL, Capability.WEBHOOK_INGEST)),
                                 List.of(),
-                                List.of(),
-                                List.of(verifier),
                                 List.of())
                         .validate())
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("SLACK receives deliveries, but has no SubjectParser bean")
-                .hasMessageContaining("SLACK receives deliveries, but has no DeliveryRoute bean")
-                .hasMessageContaining("SLACK receives deliveries on the shared address, but has no SubjectKeyDeriver");
+                .hasMessageContaining("OUTLINE receives deliveries, but has no SubjectParser bean")
+                .hasMessageContaining("OUTLINE receives deliveries, but has no DeliveryRoute bean");
     }
 
     @Test
     void shouldAskAToolWithoutDeliveriesForNothing() {
         assertThatCode(() -> check(
-                                Set.of(OWN_ADDRESS),
-                                List.of(implementation(OWN_ADDRESS, Capability.CONNECT)),
-                                List.of(),
-                                List.of(),
-                                List.of(),
-                                List.of())
+                                Set.of(TOOL), List.of(implementation(TOOL, Capability.CONNECT)), List.of(), List.of())
                         .validate())
                 .doesNotThrowAnyException();
     }
@@ -91,9 +61,7 @@ class ToolAdapterCheckTest extends BaseUnitTest {
     void shouldLeaveOutAToolThatIsTurnedOff() {
         assertThatCode(() -> check(
                                 Set.of(),
-                                List.of(implementation(OWN_ADDRESS, Capability.WEBHOOK_INGEST)),
-                                List.of(),
-                                List.of(),
+                                List.of(implementation(TOOL, Capability.WEBHOOK_INGEST)),
                                 List.of(),
                                 List.of())
                         .validate())
@@ -104,32 +72,10 @@ class ToolAdapterCheckTest extends BaseUnitTest {
             Set<IntegrationKind> enabled,
             List<CapabilityImplementation> implementations,
             List<SubjectParser> subjectParsers,
-            List<DeliveryRoute> deliveryRoutes,
-            List<WebhookSignatureVerifier> signatureVerifiers,
-            List<SubjectKeyDeriver> subjectKeyDerivers) {
+            List<DeliveryRoute> deliveryRoutes) {
         var tools = mock(IntegrationCatalog.Registered.class);
         when(tools.enabledKinds()).thenReturn(enabled);
-        return new ToolAdapterCheck(
-                tools, implementations, subjectParsers, deliveryRoutes, signatureVerifiers, subjectKeyDerivers);
-    }
-
-    private static SubjectKeyDeriver subjectKeyDeriver(IntegrationKind kind) {
-        return new SubjectKeyDeriver() {
-            @Override
-            public IntegrationKind kind() {
-                return kind;
-            }
-
-            @Override
-            public String deriveSubject(JsonNode payload, Map<String, String> headers) {
-                return kind.name().toLowerCase(Locale.ROOT) + ".test";
-            }
-
-            @Override
-            public String deriveDedupKey(byte[] body, Map<String, String> headers) {
-                return "test";
-            }
-        };
+        return new ToolAdapterCheck(tools, implementations, subjectParsers, deliveryRoutes);
     }
 
     private static DeliveryRoute deliveryRoute(IntegrationKind kind) {
@@ -162,20 +108,6 @@ class ToolAdapterCheckTest extends BaseUnitTest {
             @Override
             public EventTypeKey parse(String fullSubject) {
                 return new EventTypeKey(kind, "test");
-            }
-        };
-    }
-
-    private static WebhookSignatureVerifier webhookSignatureVerifier(IntegrationKind kind) {
-        return new WebhookSignatureVerifier() {
-            @Override
-            public IntegrationKind kind() {
-                return kind;
-            }
-
-            @Override
-            public VerificationResult verify(WebhookRequest request) {
-                return new VerificationResult.Verified();
             }
         };
     }

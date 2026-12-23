@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
@@ -24,14 +25,14 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 /**
- * Each kind answers what its connections hold, in every process. A process without the answer must not start: "no
- * overlap" would let a removal reach what a live connection uses.
+ * Each kind that can have a connection answers what its connections hold, in every process. A process without the answer
+ * must not start: "no overlap" would let a removal reach what a live connection uses.
  */
 class HeldResourcesTest extends BaseUnitTest {
     private static final PublicApiUrls URLS = new PublicApiUrls(AuthPropertiesFixture.defaults());
 
     @ParameterizedTest
-    @EnumSource(IntegrationKind.class)
+    @EnumSource(value = IntegrationKind.class, mode = EnumSource.Mode.EXCLUDE, names = "FIGMA")
     void shouldRefuseToStartWhenAKindHasNoAnswer(IntegrationKind missing) {
         List<HeldResources> others = HeldResourcesFixture.ofEachKind(URLS).stream()
                 .filter(answers -> answers.kind() != missing)
@@ -40,6 +41,14 @@ class HeldResourcesTest extends BaseUnitTest {
         assertThatThrownBy(() -> resources(others))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining(missing.name());
+    }
+
+    @Test
+    void shouldStartWithoutAnAnswerOfAKindThatCanHaveNoConnection() {
+        var held = HeldResourcesFixture.ofEachKind(URLS);
+
+        assertThat(held).extracting(HeldResources::kind).doesNotContain(IntegrationKind.FIGMA);
+        assertThatCode(() -> resources(held)).doesNotThrowAnyException();
     }
 
     @Test
@@ -71,11 +80,15 @@ class HeldResourcesTest extends BaseUnitTest {
                 .run(context -> assertThat(
                                 context.getBeansOfType(HeldResources.class).values())
                         .extracting(HeldResources::kind)
-                        .containsExactlyInAnyOrder(IntegrationKind.values()));
+                        .containsExactlyInAnyOrder(
+                                IntegrationKind.GITHUB,
+                                IntegrationKind.GITLAB,
+                                IntegrationKind.SLACK,
+                                IntegrationKind.OUTLINE));
     }
 
     private static ConnectionResources resources(List<HeldResources> held) {
-        return new ConnectionResources(
+        return HeldResourcesFixture.resources(
                 mock(ConnectionRepository.class), mock(ConnectionWebhooks.class), mock(CredentialReader.class), held);
     }
 }

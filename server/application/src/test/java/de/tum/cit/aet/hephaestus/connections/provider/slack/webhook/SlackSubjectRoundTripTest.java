@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.connections.inbox.EventSubject;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
-import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -47,7 +46,7 @@ class SlackSubjectRoundTripTest extends BaseUnitTest {
         // so a filter built from the stored team id always matches the subjects the receiver publishes.
         JsonNode payload = MAPPER.readTree(
                 "{\"type\":\"event_callback\",\"team_id\":\"T.dotted\",\"event\":{\"type\":\"message\",\"channel_type\":\"channel\",\"channel\":\"C1\"}}");
-        String subject = DERIVER.deriveSubject(payload, Map.of());
+        String subject = DERIVER.subjectFor(payload);
         String filterPrefix = EventSubject.teamFilter("slack", "T.dotted");
         assertThat(filterPrefix).isEqualTo("slack.T~dotted.>");
         assertThat(subject).startsWith("slack.T~dotted.");
@@ -88,7 +87,7 @@ class SlackSubjectRoundTripTest extends BaseUnitTest {
     }
 
     private static String dedupKey(String body) {
-        return DERIVER.deriveDedupKey(body.getBytes(StandardCharsets.UTF_8), Map.of());
+        return DERIVER.deriveDedupKey(body.getBytes(StandardCharsets.UTF_8));
     }
 
     static Stream<Arguments> events() {

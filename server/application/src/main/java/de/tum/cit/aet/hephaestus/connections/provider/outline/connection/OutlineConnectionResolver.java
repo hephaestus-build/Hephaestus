@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.provider.outline.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
@@ -13,7 +12,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import java.util.Objects;
@@ -24,8 +22,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 
 @Component
 @RequiredArgsConstructor
@@ -35,9 +31,7 @@ public class OutlineConnectionResolver implements OutlineAccess {
 
     private final ConnectionRepository connections;
     private final ConnectionWebhooks webhooks;
-    private final ConnectionLocks locks;
     private final CredentialReader credentials;
-    private final WorkspaceLocks workspaces;
     private final OutlineOriginPolicy originPolicy;
     private final WorkspaceSummaryQuery workspaceStates;
     private final ConnectionProblemRecorder recorder;
@@ -74,31 +68,6 @@ public class OutlineConnectionResolver implements OutlineAccess {
     @Override
     public Optional<Install> current(Grant grant) {
         return find(grant.ref()).filter(install -> grant.equals(install.grant()));
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public boolean hold(Grant grant) {
-        // The workspace before the connection, as a purge locks them. The mirror starts a fresh transaction for each
-        // attempt. Lock before the first binding read.
-        return workspaces.holdActive(grant.workspaceId())
-                && locks.hold(grant.workspaceId(), grant.connection()).isPresent()
-                && current(grant).isPresent();
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public boolean tryHold(Grant grant) {
-        // The lock compares the stored generations, and this transaction may hold an older copy of the row. The read
-        // that follows still asks the database for the workspace.
-        return connections
-                        .tryHoldGrant(
-                                grant.workspaceId(),
-                                grant.connectionId(),
-                                grant.connection().lifecycleGeneration(),
-                                grant.connection().credentialGeneration())
-                        .isPresent()
-                && current(grant).isPresent();
     }
 
     @Override

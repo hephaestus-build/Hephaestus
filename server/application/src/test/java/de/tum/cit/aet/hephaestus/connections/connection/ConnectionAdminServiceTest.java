@@ -17,6 +17,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection.ReportedProblem;
@@ -31,7 +32,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.ProviderStep;
 import de.tum.cit.aet.hephaestus.connections.provider.IntegrationCatalog;
-import de.tum.cit.aet.hephaestus.connections.provider.figma.connection.FigmaConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
@@ -590,7 +590,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
             case GITLAB -> new GitLabConfig("https://gitlab.com", 42L, null);
             case SLACK -> new SlackConfig("T1", "Acme", null);
             case OUTLINE -> new OutlineConfig("https://wiki.example.com", null);
-            case FIGMA -> new FigmaConfig(null);
+            case FIGMA -> new TestTool.Settings(null);
         };
     }
 
@@ -736,10 +736,10 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRefuseAWorkspaceCredentialForAReaderOnlyIntegration() {
+    void shouldRefuseToConnectAToolThatNoWorkspaceCanConnect() {
         when(workspaces.findStateForUpdate(17L))
                 .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceState(17L, "test", "ACTIVE", true)));
-        var install = new ConnectInitiation.Install(new BearerToken("token", null), new FigmaConfig(null));
+        var install = new ConnectInitiation.Install(new BearerToken("token", null), new TestTool.Settings(null));
 
         assertThatThrownBy(() -> service.createInlineConnection(17L, IntegrationKind.FIGMA, install, 42L))
                 .isInstanceOf(IllegalStateException.class);

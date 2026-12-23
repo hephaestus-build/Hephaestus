@@ -30,15 +30,34 @@ class StoredConnectionLocks implements ConnectionLocks {
 
     @Override
     public boolean share(long workspaceId, ConnectionFencingToken fencingToken) {
+        return workspaces.holdActive(workspaceId)
+                && connections
+                        .shareGrant(
+                                workspaceId,
+                                fencingToken.connectionId(),
+                                fencingToken.kind().name(),
+                                fencingToken.lifecycleGeneration(),
+                                fencingToken.credentialGeneration())
+                        .isPresent();
+    }
+
+    @Override
+    public boolean tryShare(long workspaceId, ConnectionFencingToken fencingToken) {
+        return workspaces.tryHold(workspaceId) == WorkspaceLocks.Hold.ACTIVE
+                && connections
+                        .tryShareGrant(
+                                workspaceId,
+                                fencingToken.connectionId(),
+                                fencingToken.kind().name(),
+                                fencingToken.lifecycleGeneration(),
+                                fencingToken.credentialGeneration())
+                        .isPresent();
+    }
+
+    @Override
+    public boolean shareStored(long workspaceId, IntegrationKind kind, String providerAccountId) {
         shareWorkspace(workspaceId);
-        return connections
-                .shareGrant(
-                        workspaceId,
-                        fencingToken.connectionId(),
-                        fencingToken.kind().name(),
-                        fencingToken.lifecycleGeneration(),
-                        fencingToken.credentialGeneration())
-                .isPresent();
+        return connections.shareStored(workspaceId, kind, providerAccountId).isPresent();
     }
 
     @Override
@@ -54,7 +73,7 @@ class StoredConnectionLocks implements ConnectionLocks {
 
     /**
      * Each way to end a connection locks the workspace row first, so a caller that locked only the connection could
-     * deadlock with it. A suspended workspace keeps its grants, so the status decides nothing here.
+     * deadlock with it. A suspended workspace keeps its grants, so its status decides only about new data.
      */
     private void shareWorkspace(long workspaceId) {
         var _ = workspaces.holdActive(workspaceId);

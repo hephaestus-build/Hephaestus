@@ -11,6 +11,7 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.hibernate.jpa.HibernateHints;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -47,16 +48,6 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
 
     @Query("SELECT w.supportResources FROM Workspace w WHERE w.id = :id")
     Optional<String> findSupportResources(@Param("id") long id);
-
-    /** A replacement source connection has an initial roster of its own. */
-    @Query(value = """
-            SELECT w.members_synced_at IS NULL OR EXISTS (
-                SELECT 1 FROM connection c WHERE c.workspace_id = w.id
-                  AND c.kind IN ('GITHUB', 'GITLAB') AND c.state = 'ACTIVE'
-                  AND c.created_at > w.members_synced_at)
-            FROM workspace w WHERE w.id = :workspaceId
-            """, nativeQuery = true)
-    boolean isInitialMemberImport(@Param("workspaceId") long workspaceId);
 
     /** The workspace's authorization generation as committed now, never as a cached entity holds it. */
     @Query(value = "SELECT authority_generation FROM workspace WHERE id = :workspaceId", nativeQuery = true)
@@ -140,49 +131,6 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     @Query(
             "SELECT w FROM Workspace w WHERE w.workspaceSlug = :slug AND w.kind = de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM")
     Optional<Workspace> findByWorkspaceSlugForUpdate(@Param("slug") String slug);
-
-    /**
-     * Reverse-lookup a workspace by its GitHub App installation id, through the {@code Connection}
-     * that names this installation. At most one connection
-     * holds an installation ({@code uq_connection_one_github_installation}); uninstalled ones stay
-     * as history, so the holder wins and otherwise the latest to have held it — which a provider
-     * uninstall that follows a disconnect still finds.
-     */
-    default Optional<Workspace> findByInstallationId(Long installationId) {
-        if (installationId == null) {
-            return Optional.empty();
-        }
-        return findWorkspaceIdsByGitHubInstallation(installationId).stream()
-                .findFirst()
-                .flatMap(this::findById);
-    }
-
-    default Optional<Workspace> findByInstallationIdForUpdate(Long installationId) {
-        if (installationId == null) {
-            return Optional.empty();
-        }
-        return findWorkspaceIdsByGitHubInstallation(installationId).stream()
-                .findFirst()
-                .flatMap(this::findByIdForUpdate);
-    }
-
-    default Optional<Workspace> findActiveByInstallationIdForUpdate(Long installationId) {
-        return findByInstallationIdForUpdate(installationId)
-                .filter(workspace -> workspace.getStatus() == Workspace.WorkspaceStatus.ACTIVE);
-    }
-
-    @Query("""
-        SELECT c.workspaceId
-        FROM Connection c
-        WHERE c.kind = de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind.GITHUB
-          AND c.config.installationId = :installationId
-        ORDER BY CASE
-                   WHEN c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.DISCONNECTED THEN 1
-                   ELSE 0
-                 END,
-                 c.id DESC
-        """)
-    List<Long> findWorkspaceIdsByGitHubInstallation(@Param("installationId") long installationId);
 
     Optional<Workspace> findByRepositoriesToMonitor_NameWithOwner(String nameWithOwner);
 
@@ -318,7 +266,11 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
             nativeQuery = true)
     List<Long> lockTeamWorkspacesForShareOf(@Param("account") long account);
 
-    /** As {@link #lockStatusForShare}, or nothing while another transaction holds the row against it. */
+    /**
+     * As {@link #lockStatusForShare}, or nothing while another transaction holds the row against it. It does not flush, so
+     * it locks no row that the caller changed.
+     */
+    @QueryHints(@QueryHint(name = HibernateHints.HINT_FLUSH_MODE, value = "COMMIT"))
     @Query(value = "SELECT status FROM workspace WHERE id = :id FOR SHARE SKIP LOCKED", nativeQuery = true)
     Optional<String> lockStatusForShareOrSkip(@Param("id") long id);
 

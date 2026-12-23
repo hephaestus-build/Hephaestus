@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.outline;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OutlinePersonCopyScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
@@ -9,10 +8,10 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceIdentityContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentPermission;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.work.outline.identity.OutlinePersonSubjects;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
@@ -27,6 +26,7 @@ import org.springframework.stereotype.Component;
 public class OutlinePersonSourceIdentityContributor implements PersonSourceIdentityContributor, OutlinePersonCopyScope {
     private final OutlineDocumentRepository repository;
     private final IdentityProviderLookup providers;
+    private final OutlinePersonSubjects subjects;
     // Suppression collects source contributors; initialize permission only for exact attribution reads.
     private final ObjectProvider<OutlineDocumentPermission> permission;
 
@@ -43,7 +43,7 @@ public class OutlinePersonSourceIdentityContributor implements PersonSourceIdent
     @Override
     public List<Long> sourceIds(PersonScope person) {
         return matchingDocuments(person).stream()
-                .map(OutlineDocumentRepository.PersonSourceDocument::getId)
+                .map(PersonDocument::id)
                 .distinct()
                 .sorted()
                 .toList();
@@ -53,14 +53,16 @@ public class OutlinePersonSourceIdentityContributor implements PersonSourceIdent
     public Selection selectSources(PersonScope person) {
         var rows = matchingDocuments(person);
         Set<Long> frozen = Set.copyOf(person.outlineDocumentIds());
-        boolean complete = rows.stream().allMatch(row -> frozen.contains(row.getId()));
+        boolean complete = rows.stream().allMatch(row -> frozen.contains(row.id()));
         var sourcesByWorkspace = rows.stream()
-                .filter(row -> frozen.contains(row.getId()))
+                .filter(row -> frozen.contains(row.id()))
                 .collect(Collectors.groupingBy(
-                        OutlineDocumentRepository.PersonSourceDocument::getWorkspaceId,
+                        row -> row.at().workspaceId(),
                         Collectors.collectingAndThen(
                                 Collectors.mapping(
-                                        row -> new Source(row.getOrigin(), row.getTeam()), Collectors.toSet()),
+                                        row -> new Source(
+                                                row.at().origin(), row.at().team()),
+                                        Collectors.toSet()),
                                 sources -> sources.stream()
                                         .sorted(Comparator.comparing(Source::origin)
                                                 .thenComparing(Source::team))
@@ -71,25 +73,19 @@ public class OutlinePersonSourceIdentityContributor implements PersonSourceIdent
     @Override
     public List<Source> identitySources(PersonScope person) {
         return person.identities().stream()
-                .flatMap(identity -> providers
-                        .findById(identity.providerId())
-                        .filter(provider -> provider.type() == IdentityProviderType.OUTLINE)
-                        // The same canonical origin that a connection stores.
-                        .flatMap(provider -> ScmOrigin.of(provider.serverUrl()))
-                        .map(origin -> new Source(origin, identity.providerTeamId()))
-                        .stream())
+                .flatMap(identity ->
+                        subjects.origin(identity).map(origin -> new Source(origin, identity.providerTeamId())).stream())
                 .distinct()
                 .sorted(Comparator.comparing(Source::origin).thenComparing(Source::team))
                 .toList();
     }
 
-    private List<OutlineDocumentRepository.PersonSourceDocument> matchingDocuments(PersonScope person) {
-        return person.identities().stream()
-                .flatMap(
-                        identity -> repository
-                                .findPersonSourceIds(
-                                        identity.providerId(), identity.subject(), identity.providerTeamId())
-                                .stream())
+    private record PersonDocument(long id, OutlinePersonSubjects.At at) {}
+
+    private List<PersonDocument> matchingDocuments(PersonScope person) {
+        return subjects.of(person).stream()
+                .flatMap(at -> repository.findIdsOfPerson(at.workspaceId(), at.connectionId(), at.subject()).stream()
+                        .map(id -> new PersonDocument(id, at)))
                 .toList();
     }
 

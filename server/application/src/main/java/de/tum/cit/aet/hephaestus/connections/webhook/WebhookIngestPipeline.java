@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerResolver;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.connections.inbox.WebhookEventFilter;
-import de.tum.cit.aet.hephaestus.connections.provider.SubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.VerificationResult;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.WebhookRequest;
@@ -25,11 +24,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
@@ -44,19 +40,17 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Inbound webhook pipeline: verify → derive → check for a handler → store.
+ * Inbound webhook pipeline of every provider: verify → derive → check for a handler → store.
  *
- * <p>Verification can short-circuit with {@code RespondImmediately} (Slack
- * {@code url_verification}); on {@code Verified} the
- * pipeline derives the subject and delivery key via the per-kind {@link SubjectKeyDeriver}
- * and checks whether a handler reads it. For a delivery with a handler, it answers 202 after
- * {@link ProviderEventReceiver} returns, and 503 when PostgreSQL cannot store it. A delivery with no handler
- * gets 202 without an inbox write. A verifier that throws ends the request with 500 and stores nothing.
+ * <p>Verification can short-circuit with {@code RespondImmediately} (Slack {@code url_verification}); on
+ * {@code Verified} the pipeline takes the subject and the delivery key from the route that the check proved and checks
+ * whether a handler reads it. For a delivery with a handler, it answers 202 after {@link ProviderEventReceiver}
+ * returns, and 503 when PostgreSQL cannot store it. A delivery with no handler gets 202 without an inbox write. A
+ * verifier that throws ends the request with 500 and stores nothing.
  *
- * <p>Error responses carry only a coarse category ({@code "invalid"} / {@code "missing-signature"} /
- * {@code "stale-timestamp"}). The verifier's {@code Invalid.reason} — which distinguishes a missing secret from a
- * signature mismatch from a malformed header — is logged server-side only; echoing it would hand attacker probes a
- * side channel into the signing scheme.
+ * <p>At each address that the ingress chain opens, a delivery to a wrong route and a delivery that the check refuses get
+ * the same answer: 401 with {@code "invalid"}. What failed — a missing secret, a signature mismatch, an old timestamp — is
+ * logged server-side only; echoing it would hand attacker probes a side channel into the signing scheme.
  */
 @Component
 @ConditionalOnServerRole
@@ -70,8 +64,10 @@ public class WebhookIngestPipeline {
     /** The verifier did not accept the delivery: usually no configured secret made its signature. */
     static final String UNVERIFIED_REASON = "unverified";
 
+    /** Not {@link #UNVERIFIED_REASON}, on which an operator must act: the server replaces such a webhook by itself. */
+    static final String EARLIER_VERSION_REASON = "earlier-version";
+
     private final Map<IntegrationKind, WebhookSignatureVerifier> verifiersByKind;
-    private final Map<IntegrationKind, SubjectKeyDeriver> deriversByKind;
     private final Map<IntegrationKind, WebhookEventFilter> publishGatesByKind;
 
     private final ProviderEventReceiver receiver;
@@ -83,7 +79,6 @@ public class WebhookIngestPipeline {
 
     public WebhookIngestPipeline(
             List<WebhookSignatureVerifier> verifiers,
-            List<SubjectKeyDeriver> derivers,
             ProviderEventReceiver receiver,
             ProviderEventHandlerResolver resolver,
             ObjectMapper objectMapper,
@@ -95,10 +90,6 @@ public class WebhookIngestPipeline {
         this.verifiersByKind = verifiers.stream()
                 .collect(Collectors.toUnmodifiableMap(WebhookSignatureVerifier::kind, Function.identity(), (a, b) -> {
                     throw new IllegalStateException("Duplicate WebhookSignatureVerifier for kind=" + a.kind());
-                }));
-        this.deriversByKind = derivers.stream()
-                .collect(Collectors.toUnmodifiableMap(SubjectKeyDeriver::kind, Function.identity(), (a, b) -> {
-                    throw new IllegalStateException("Duplicate SubjectKeyDeriver for kind=" + a.kind());
                 }));
         this.publishGatesByKind = eventFilters.stream()
                 .collect(Collectors.toUnmodifiableMap(WebhookEventFilter::kind, Function.identity(), (a, b) -> {
@@ -117,28 +108,26 @@ public class WebhookIngestPipeline {
     }
 
     /**
-     * The provider that the shared address {@code /webhooks/{path}} serves. The sender writes the path, so it is only
-     * compared with the names of the adapters that verify a delivery there.
+     * @param provider the first part of the address. The sender writes it, so it is only compared with the names of the
+     *     adapters that verify a delivery.
+     * @param path what follows it, as {@link WebhookRequest#path()} describes it
      */
-    public Optional<IntegrationKind> servedAt(String path) {
-        String name = path.toLowerCase(Locale.ROOT);
-        return verifiersByKind.keySet().stream()
-                .filter(kind -> kind.path().equals(name))
-                .findFirst();
+    public ResponseEntity<?> handle(String provider, String path, HttpServletRequest req) throws IOException {
+        String name = provider.toLowerCase(Locale.ROOT);
+        for (IntegrationKind kind : verifiersByKind.keySet()) {
+            if (kind.path().equals(name)) {
+                byte[] body = req.getInputStream().readAllBytes();
+                return handle(kind, new WebhookRequest(path, req.getQueryString(), body, readHeaders(req)));
+            }
+        }
+        return refused();
     }
 
-    public ResponseEntity<?> handle(IntegrationKind kind, HttpServletRequest req) throws IOException {
-        byte[] body = req.getInputStream().readAllBytes();
-        Map<String, String> headers = readHeaders(req);
-        return handle(kind, body, headers);
-    }
-
-    /** Pre-read overload for tests and call sites that already consumed the servlet body. */
-    public ResponseEntity<?> handle(IntegrationKind kind, byte[] body, Map<String, String> headers) {
+    /** For a provider that verifies its deliveries. */
+    ResponseEntity<?> handle(IntegrationKind kind, WebhookRequest request) {
         WebhookSignatureVerifier verifier = verifiersByKind.get(kind);
-        if (verifier == null) throw new IllegalArgumentException(kind + " has no shared webhook address");
+        if (verifier == null) throw new IllegalArgumentException(kind + " has no webhook address");
 
-        WebhookRequest request = new WebhookRequest(body, headers);
         VerificationResult result;
         try {
             result = verifier.verify(request);
@@ -147,19 +136,39 @@ public class WebhookIngestPipeline {
         }
 
         return switch (result) {
-            case VerificationResult.Verified() -> publish(kind, body, headers, null);
+            case VerificationResult.Verified route -> publish(kind, request, route);
             case VerificationResult.RespondImmediately r -> respondImmediately(r);
             case VerificationResult.StaleTimestamp s -> {
-                log.debug("Webhook rejected for kind={}: stale timestamp drift={}s", kind, s.driftSeconds());
-                yield problem(HttpStatus.UNAUTHORIZED, "stale-timestamp");
+                // A wrong clock on this server refuses each delivery of the provider this way.
+                log.warn("Webhook rejected for kind={}: stale timestamp drift={}s", kind, s.driftSeconds());
+                yield refused();
             }
             case VerificationResult.Invalid i -> {
                 unverified(kind).increment();
                 log.warn("Webhook rejected for kind={}: {}", kind, i.reason());
-                yield problem(HttpStatus.UNAUTHORIZED, "invalid");
+                yield refused();
             }
-            case VerificationResult.MissingSignature() -> problem(HttpStatus.UNAUTHORIZED, "missing-signature");
+            case VerificationResult.EarlierVersion() -> {
+                meterRegistry
+                        .counter(
+                                ConnectionMetricNames.WEBHOOK_REJECTED,
+                                "provider",
+                                kind.path(),
+                                "reason",
+                                EARLIER_VERSION_REASON)
+                        .increment();
+                log.info("Webhook rejected for kind={}: an earlier version registered this webhook", kind);
+                yield refused();
+            }
+            case VerificationResult.MissingSignature() -> {
+                log.debug("Webhook rejected for kind={}: no signature", kind);
+                yield refused();
+            }
         };
+    }
+
+    private static ResponseEntity<ProblemDetail> refused() {
+        return problem(HttpStatus.UNAUTHORIZED, "invalid");
     }
 
     /**
@@ -177,27 +186,10 @@ public class WebhookIngestPipeline {
         return reported;
     }
 
-    /**
-     * Publishes a delivery its caller has authenticated for one route, on the subject {@code subject} derives from the
-     * payload, under {@code dedupId} and carrying {@code routeHeaders}. Those headers are written here, never copied
-     * from the request, so a sender cannot supply them.
-     */
-    public ResponseEntity<?> publishAuthenticated(
-            IntegrationKind kind,
-            byte[] body,
-            Map<String, String> headers,
-            Function<JsonNode, String> subject,
-            String dedupId,
-            Map<String, String> routeHeaders) {
-        return publish(kind, body, headers, new Route(subject, dedupId, routeHeaders));
-    }
-
-    private record Route(Function<JsonNode, String> subject, String dedupId, Map<String, String> headers) {}
-
-    private ResponseEntity<?> publish(
-            IntegrationKind kind, byte[] body, Map<String, String> headers, @Nullable Route route) {
+    private ResponseEntity<?> publish(IntegrationKind kind, WebhookRequest request, VerificationResult.Verified route) {
+        byte[] body = request.body();
         if (body.length <= WebhookInFlightBudget.SMALL_BODY_BYTES) {
-            return publishHeld(kind, body, headers, route);
+            return publishHeld(kind, request, route);
         }
         try (WebhookInFlightBudget.Holding holding = budget.forPublishing()) {
             if (!holding.add(body.length * WebhookInFlightBudget.PUBLISH_HEAP_PER_BODY_BYTE)) {
@@ -207,20 +199,13 @@ public class WebhookIngestPipeline {
                         .increment();
                 return busy();
             }
-            return publishHeld(kind, body, headers, route);
+            return publishHeld(kind, request, route);
         }
     }
 
     private ResponseEntity<?> publishHeld(
-            IntegrationKind kind, byte[] body, Map<String, String> headers, @Nullable Route route) {
-        SubjectKeyDeriver deriver = deriversByKind.get(kind);
-        if (route == null && deriver == null) {
-            // Kind has a verifier but no derivation — surface as NOT_IMPLEMENTED so the
-            // operator notices the gap rather than silently dropping into a default subject.
-            log.warn("WebhookIngestPipeline: no SubjectKeyDeriver wired for kind={}", kind);
-            return problem(HttpStatus.NOT_IMPLEMENTED, "no subject deriver for " + kind);
-        }
-
+            IntegrationKind kind, WebhookRequest request, VerificationResult.Verified route) {
+        byte[] body = request.body();
         JsonNode payload;
         try {
             // Erasure reads the stored bytes as PostgreSQL UTF-8 text. Jackson's byte parser also accepts UTF-16/32.
@@ -240,12 +225,8 @@ public class WebhookIngestPipeline {
         String subject;
         String dedupId;
         try {
-            subject = route != null
-                    ? route.subject().apply(payload)
-                    : Objects.requireNonNull(deriver).deriveSubject(payload, headers);
-            dedupId = route != null
-                    ? route.dedupId()
-                    : Objects.requireNonNull(deriver).deriveDedupKey(body, headers);
+            subject = route.subject().apply(payload);
+            dedupId = route.deliveryKey().get();
         } catch (IllegalArgumentException invalid) {
             meterRegistry
                     .counter(
@@ -276,7 +257,7 @@ public class WebhookIngestPipeline {
         if (filter != null) {
             WebhookEventFilter.Decision decision;
             try {
-                decision = filter.evaluate(payload, headers);
+                decision = filter.evaluate(payload, request.headers());
             } catch (DataAccessException e) {
                 // The gate cannot read what it decides on: nothing is stored, and the provider retries.
                 log.warn(
@@ -291,13 +272,10 @@ public class WebhookIngestPipeline {
             }
         }
 
-        Map<String, String> storedHeaders = route != null
-                ? route.headers()
-                : Objects.requireNonNull(deriver).storedHeaders(payload);
-
         int stored;
         try {
-            stored = receiver.receive(kind, subject, dedupId, storedHeaders, body);
+            stored = receiver.receive(
+                    kind, subject, dedupId, route.storedHeaders().apply(payload), body);
         } catch (DataAccessException | TransactionException e) {
             meterRegistry
                     .counter(ConnectionMetricNames.WEBHOOK_PUBLISH, "stream", provider, "outcome", "failure")
@@ -356,7 +334,7 @@ public class WebhookIngestPipeline {
                 .body(ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, BUSY_REASON));
     }
 
-    public static ResponseEntity<ProblemDetail> problem(HttpStatus status, String detail) {
+    static ResponseEntity<ProblemDetail> problem(HttpStatus status, String detail) {
         return ResponseEntity.status(status).body(ProblemDetail.forStatusAndDetail(status, detail));
     }
 
@@ -368,7 +346,7 @@ public class WebhookIngestPipeline {
         return resp.body(r.body());
     }
 
-    public static Map<String, String> readHeaders(HttpServletRequest req) {
+    private static Map<String, String> readHeaders(HttpServletRequest req) {
         Map<String, String> headers = new LinkedHashMap<>();
         var names = req.getHeaderNames();
         if (names == null) return Collections.unmodifiableMap(headers);

@@ -14,7 +14,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionModeConflictException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -30,7 +29,6 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
@@ -66,12 +64,6 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
     @Mock
     private CredentialReader credentials;
 
-    @Mock
-    private ConnectionLocks locks;
-
-    @Mock
-    private WorkspaceLocks workspaces;
-
     private OutlineConnectionAdminService service() {
         lenient().when(connection.getProviderAccountId()).thenReturn("team-1");
         lenient().when(connection.getState()).thenReturn(ConnectionState.ACTIVE);
@@ -84,9 +76,7 @@ class OutlineConnectionAdminServiceTest extends BaseUnitTest {
                 new OutlineConnectionResolver(
                         connections,
                         mock(ConnectionWebhooks.class),
-                        locks,
                         credentials,
-                        workspaces,
                         new OutlineOriginPolicy(Set.of(SERVER_URL)),
                         WorkspaceSummaryFixtures.active(WS),
                         mock(ConnectionProblemRecorder.class)),
