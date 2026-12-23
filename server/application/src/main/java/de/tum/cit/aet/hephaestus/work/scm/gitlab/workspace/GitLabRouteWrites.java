@@ -108,7 +108,9 @@ public class GitLabRouteWrites {
 
     /**
      * As {@link #holdActive(AdmittedRoute)}, for what {@code read} authorized. A new token, or a new path of the
-     * group, ends the read but not the route, so nothing else reports the event again: the delivery fails, and the inbox delivers it for a new read.
+     * group, ends the read but not the route. So the delivery fails, and the inbox delivers the event for a new read.
+     * An event about work that names its project by the earlier path of the group is then outside the group: it is
+     * skipped, and the next sync reads that work.
      */
     boolean holdActive(AdmittedRoute route, GitLabProjectAdmission.@Nullable ConnectionRead read) {
         // The mismatch check waits for the connection and holds it, so the authority is read from what is stored then.

@@ -25,6 +25,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
@@ -977,6 +978,19 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
         when(syncTargetProvider.getSyncSession(WORKSPACE_ID, IntegrationKind.GITLAB))
                 .thenReturn(Optional.of(session))
                 .thenReturn(Optional.empty());
+
+        scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.RECONCILIATION);
+
+        verify(teams, never()).syncTeamsForGroup(anyLong(), any());
+        verify(deletionSweepService, never()).sweepScope(any(), any());
+        verifyWarning(SyncPhase.CONNECTION, "Sync eligibility check did not complete.");
+    }
+
+    @Test
+    void shouldStopWhenTheConnectionEndsWhileGitLabReportsTheGroup() {
+        var teams = mock(GitLabTeamSyncService.class);
+        teamSyncService = teams;
+        when(teams.refreshGroupPath(WORKSPACE_ID)).thenThrow(new ConnectionEndedException(WORKSPACE_ID));
 
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.RECONCILIATION);
 

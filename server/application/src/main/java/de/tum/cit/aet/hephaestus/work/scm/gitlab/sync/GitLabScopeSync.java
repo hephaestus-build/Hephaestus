@@ -241,12 +241,15 @@ public class GitLabScopeSync {
     /**
      * The session with the path that the connected group has now, because each phase asks for the group by its path.
      * When GitLab does not answer, the stored path stays: each phase compares the ID in its answer. {@code null} when
-     * the workspace does not sync under the new path.
+     * the connection ended or its token was replaced during the read, or when the workspace does not sync under the new
+     * path.
      */
     private @Nullable SyncSession atPresentGroupPath(SyncSession session, @Nullable SyncExecutionHandle handle) {
         if (teamSync == null) return session;
         try {
             if (!teamSync.refreshGroupPath(session.scopeId())) return session;
+        } catch (ConnectionEndedException e) {
+            return null;
         } catch (RuntimeException e) {
             log.warn("Failed to read the connected GitLab group: scopeId={}", session.scopeId(), e);
             GitLabSyncReports.warn(
