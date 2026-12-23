@@ -119,7 +119,7 @@ export const handlers = [
 		HttpResponse.json({ readiness: "CHOOSE_AI" } satisfies PersonalAiReadiness),
 	),
 	http.get("*/user/settings", () => HttpResponse.json({ practiceFeedbackDeliveryEnabled: true })),
-	// No goal and no check-ins: settings offers a new check-in without a goal follow-up.
+	// No goal and no check-ins.
 	http.get("*/user/personal-goal", () => HttpResponse.json({ revision: 0 } satisfies PersonalGoal)),
 	http.get("*/user/check-ins", () => HttpResponse.json([] satisfies CheckIn[])),
 	// Never restored: every signed-in page reads the notice, and no banner shows.

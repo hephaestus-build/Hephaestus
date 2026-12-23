@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.mentor.checkin;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
-import de.tum.cit.aet.hephaestus.accounts.spi.KeptGoals;
 import de.tum.cit.aet.hephaestus.mentor.checkin.CheckInRejectedException.Reason;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckIn;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckInRepository;
@@ -39,7 +38,6 @@ public class CheckIns {
     private final MentorCheckInRepository checkIns;
     private final OwnerScope owners;
     private final PersonDataWriteFence fence;
-    private final KeptGoals goals;
     private final Clock clock;
 
     /** Newest first; {@code []} when none. */
@@ -53,90 +51,16 @@ public class CheckIns {
     }
 
     /**
-     * Agrees a new active check-in. A repeated request id returns the first check-in unchanged. A check-in about the goal
-     * links the goal that the account keeps now, under the goal's own lock, so a concurrent Forget deletes it.
-     */
-    @Transactional
-    public CheckInDTO create(PersonAct act, CreateCheckInRequestDTO request) {
-        long account = admitWrite(act);
-        ZoneId zone = zone(request.timeZone());
-        checkIns.lockCreates(account);
-        Instant now = clock.instant();
-        var existing = checkIns.findByAccountIdAndRequestId(account, request.requestId());
-        if (existing.isPresent()) return view(existing.get(), now);
-        @Nullable UUID goal = null;
-        if (request.aboutGoal()) {
-            goal = goals.lockCurrentGoal(account);
-            if (goal == null) throw new CheckInRejectedException(Reason.NO_GOAL);
-        }
-        var checkIn = new MentorCheckIn(
-                account,
-                request.requestId(),
-                goal,
-                request.weekday(),
-                LocalTime.parse(request.localTime(), HH_MM),
-                zone,
-                now);
-        return view(checkIns.saveAndFlush(checkIn), now);
-    }
-
-    /**
-     * Proof that the caller's transaction admitted the account for a first agreement save. Only {@link CheckIns}
-     * creates one, so the reflection write cannot run without it.
-     */
-    static final class Admission {
-        private final long account;
-
-        private Admission(long account) {
-            this.account = account;
-        }
-
-        long account() {
-            return account;
-        }
-    }
-
-    /**
-     * Admits a first agreement save once for its whole transaction: the account's identity locks, then the account
-     * row for update, in the order that erasure takes them. The reflection write uses this admission and does not scan
-     * the identities again: a second scan, made while the row is held, could find an identity linked since the first
-     * scan and wait on that identity's erasure lock while the erasure waits for the row.
+     * Admits a first agreement answer for its whole transaction: the account's identity locks, then the account row
+     * for update, in the order that erasure takes them. Returns the account.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Admission admitAgreement(PersonAct act) {
+    public long admitAgreement(PersonAct act) {
         long account = owners.fromPrincipal(act);
         if (!fence.holdForAccountRecordUpdate(account)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This account cannot answer the choices.");
         }
-        return new Admission(account);
-    }
-
-    /**
-     * The running weekly reflection, or a new active one, for a first agreement save. The check is made under the
-     * account's create lock, so a retry, a lost response or a second tab of the save finds the reflection that the save
-     * wrote instead of adding another. It does not limit {@link #create}: a person may agree several weekly check-ins.
-     * A check-in about the goal is not a reflection. It runs in the admitted transaction, so the reflection commits
-     * with the caller's other writes or not at all.
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public CheckInDTO agreeReflection(Admission admission, ReflectionScheduleDTO schedule) {
-        long account = admission.account();
-        ZoneId zone = zone(schedule.timeZone());
-        checkIns.lockCreates(account);
-        Instant now = clock.instant();
-        var running = checkIns.findByAccountIdOrderByCreatedAtDescIdDesc(account).stream()
-                .filter(checkIn -> checkIn.getGoalId() == null && checkIn.getState() != MentorCheckIn.State.STOPPED)
-                .findFirst();
-        if (running.isPresent()) return view(running.get(), now);
-        var reflection = new MentorCheckIn(
-                account,
-                UUID.randomUUID(),
-                null,
-                schedule.weekday(),
-                LocalTime.parse(schedule.localTime(), HH_MM),
-                zone,
-                now);
-        return view(checkIns.saveAndFlush(reflection), now);
+        return account;
     }
 
     /**

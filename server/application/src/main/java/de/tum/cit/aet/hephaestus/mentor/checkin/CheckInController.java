@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.checkin;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
+import de.tum.cit.aet.hephaestus.mentor.checkin.CheckInRejectedException.Reason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import io.swagger.v3.oas.annotations.Operation;
@@ -42,15 +43,16 @@ public class CheckInController {
         return checkIns.list(PersonAct.fromPrincipal());
     }
 
+    /** Hephaestus sends no check-in, so it agrees none. The operation stays, so an older page hears why. */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Agree a weekly check-in", operationId = "createCheckIn")
     @ApiResponse(
             responseCode = "409",
-            description = "The check-in follows up the goal, and you keep none (check-in.rejected.no-goal)",
+            description = "Hephaestus does not send check-ins (check-in.rejected.not-available). Nothing was saved",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public CheckInDTO create(@Valid @RequestBody CreateCheckInRequestDTO request) {
-        return checkIns.create(PersonAct.fromPrincipal(), request);
+        throw new CheckInRejectedException(Reason.NOT_AVAILABLE);
     }
 
     @PatchMapping("/{checkInId}")

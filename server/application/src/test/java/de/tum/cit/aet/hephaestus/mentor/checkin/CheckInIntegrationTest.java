@@ -2,11 +2,11 @@ package de.tum.cit.aet.hephaestus.mentor.checkin;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.SavePersonalGoalDTO;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentor.runtime.CheckInSchedule;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
@@ -14,6 +14,7 @@ import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,7 +26,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -45,43 +49,25 @@ class CheckInIntegrationTest extends RealAuthIntegrationTest {
     @Autowired
     private HephaestusJwtIssuer issuer;
 
-    @Test
-    void shouldCreateAnActiveCheckInWithItsNextOccurrence() {
-        String token = token(signup());
-        Instant before = Instant.now();
+    @Autowired
+    private OwnerScope owners;
 
-        CheckInDTO created = create(token, UUID.randomUUID(), false, DayOfWeek.TUESDAY, "09:30", BERLIN);
+    @Autowired
+    private PlatformTransactionManager transactions;
 
-        assertThat(created.state()).isEqualTo(CheckInState.ACTIVE);
-        assertThat(created.aboutGoal()).isFalse();
-        assertThat(created.weekday()).isEqualTo(DayOfWeek.TUESDAY);
-        assertThat(created.localTime()).isEqualTo("09:30");
-        assertThat(created.timeZone()).isEqualTo(BERLIN);
-        assertThat(created.revision()).isOne();
-        assertThat(created.nextOccurrenceAt()).isIn(expectedNext(DayOfWeek.TUESDAY, "09:30", BERLIN, before));
-    }
+    @Autowired
+    private JdbcTemplate jdbc;
 
-    @Test
-    void shouldReturnTheFirstCheckInForARepeatedRequestId() {
-        String token = token(signup());
-        UUID request = UUID.randomUUID();
-        CheckInDTO first = create(token, request, false, DayOfWeek.MONDAY, "09:00", BERLIN);
-
-        CheckInDTO repeated = create(token, request, false, DayOfWeek.FRIDAY, "17:00", "Asia/Tokyo");
-
-        assertThat(repeated.id()).isEqualTo(first.id());
-        assertThat(repeated.weekday()).isEqualTo(DayOfWeek.MONDAY);
-        assertThat(list(token)).extracting(CheckInDTO::id).containsExactly(first.id());
-    }
+    private final Map<String, Long> tokenAccounts = new HashMap<>();
 
     @Test
     void shouldListTheOwnersCheckInsNewestFirstAndNothingWhenThereAreNone() {
         String token = token(signup());
         assertThat(list(token)).isEmpty();
-        CheckInDTO older = create(token, UUID.randomUUID(), false, DayOfWeek.MONDAY, "09:00", BERLIN);
-        CheckInDTO newer = create(token, UUID.randomUUID(), false, DayOfWeek.THURSDAY, "10:00", BERLIN);
+        CheckInDTO older = create(token, DayOfWeek.MONDAY, "09:00", BERLIN);
+        CheckInDTO newer = create(token, DayOfWeek.THURSDAY, "10:00", BERLIN);
         String other = token(signup());
-        create(other, UUID.randomUUID(), false, DayOfWeek.MONDAY, "09:00", BERLIN);
+        create(other, DayOfWeek.MONDAY, "09:00", BERLIN);
 
         assertThat(list(token)).extracting(CheckInDTO::id).containsExactly(newer.id(), older.id());
     }
@@ -90,7 +76,7 @@ class CheckInIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldPauseAndResumeACheckIn() {
         String token = token(signup());
-        CheckInDTO created = create(token, UUID.randomUUID(), false, DayOfWeek.MONDAY, "09:00", BERLIN);
+        CheckInDTO created = create(token, DayOfWeek.MONDAY, "09:00", BERLIN);
 
         CheckInDTO paused = update(token, created.id(), CheckInState.PAUSED, 1, null, null, null);
         assertThat(paused.state()).isEqualTo(CheckInState.PAUSED);
@@ -108,7 +94,7 @@ class CheckInIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldRescheduleAnActiveCheckInInPlace() {
         String token = token(signup());
-        CheckInDTO created = create(token, UUID.randomUUID(), false, DayOfWeek.MONDAY, "09:00", BERLIN);
+        CheckInDTO created = create(token, DayOfWeek.MONDAY, "09:00", BERLIN);
 
         Instant before = Instant.now();
         CheckInDTO edited =
@@ -128,7 +114,7 @@ class CheckInIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldRescheduleAPausedCheckInAndResumeOnTheNewSchedule() {
         String token = token(signup());
-        CheckInDTO created = create(token, UUID.randomUUID(), false, DayOfWeek.MONDAY, "09:00", BERLIN);
+        CheckInDTO created = create(token, DayOfWeek.MONDAY, "09:00", BERLIN);
         update(token, created.id(), CheckInState.PAUSED, 1, null, null, null);
 
         CheckInDTO edited = update(token, created.id(), CheckInState.PAUSED, 2, DayOfWeek.SATURDAY, "08:00", null);
@@ -144,7 +130,7 @@ class CheckInIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldKeepEveryScheduleFieldThatAnEditLeavesOut() {
         String token = token(signup());
-        CheckInDTO created = create(token, UUID.randomUUID(), false, DayOfWeek.MONDAY, "09:00", BERLIN);
+        CheckInDTO created = create(token, DayOfWeek.MONDAY, "09:00", BERLIN);
 
         CheckInDTO edited = update(token, created.id(), CheckInState.ACTIVE, 1, null, "11:45", null);
 
@@ -157,7 +143,7 @@ class CheckInIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldRefuseAStaleRevisionAndChangeNothing() {
         String token = token(signup());
-        CheckInDTO created = create(token, UUID.randomUUID(), false, DayOfWeek.MONDAY, "09:00", BERLIN);
+        CheckInDTO created = create(token, DayOfWeek.MONDAY, "09:00", BERLIN);
         CheckInDTO paused = update(token, created.id(), CheckInState.PAUSED, 1, null, null, null);
 
         rejected(
@@ -171,7 +157,7 @@ class CheckInIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldStopACheckInAndRefuseEveryLaterUpdate() {
         String token = token(signup());
-        CheckInDTO created = create(token, UUID.randomUUID(), false, DayOfWeek.MONDAY, "09:00", BERLIN);
+        CheckInDTO created = create(token, DayOfWeek.MONDAY, "09:00", BERLIN);
 
         CheckInDTO stopped = update(token, created.id(), CheckInState.STOPPED, 1, null, null, null);
         assertThat(stopped.state()).isEqualTo(CheckInState.STOPPED);
@@ -187,7 +173,7 @@ class CheckInIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldUndoAnEditByEditingBackToTheOldSchedule() {
         String token = token(signup());
-        CheckInDTO created = create(token, UUID.randomUUID(), false, DayOfWeek.MONDAY, "09:00", BERLIN);
+        CheckInDTO created = create(token, DayOfWeek.MONDAY, "09:00", BERLIN);
         update(token, created.id(), CheckInState.ACTIVE, 1, DayOfWeek.FRIDAY, "16:00", "Asia/Tokyo");
 
         Instant before = Instant.now();
@@ -203,7 +189,7 @@ class CheckInIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldChangeNothingForTheCurrentStateAndSchedule() {
         String token = token(signup());
-        CheckInDTO created = create(token, UUID.randomUUID(), false, DayOfWeek.MONDAY, "09:00", BERLIN);
+        CheckInDTO created = create(token, DayOfWeek.MONDAY, "09:00", BERLIN);
 
         CheckInDTO same = update(token, created.id(), CheckInState.ACTIVE, 1, DayOfWeek.MONDAY, "09:00", BERLIN);
 
@@ -214,7 +200,7 @@ class CheckInIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldAnswerAnotherAccountsCheckInAsUnknown() {
         String owner = token(signup());
-        CheckInDTO created = create(owner, UUID.randomUUID(), false, DayOfWeek.MONDAY, "09:00", BERLIN);
+        CheckInDTO created = create(owner, DayOfWeek.MONDAY, "09:00", BERLIN);
         String other = token(signup());
 
         patch(other, created.id(), body(CheckInState.PAUSED, 1, null, null, null))
@@ -232,37 +218,32 @@ class CheckInIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldRefuseAnUnknownZoneWeekdayStateOrTime() {
         String token = token(signup());
-        CheckInDTO created = create(token, UUID.randomUUID(), false, DayOfWeek.MONDAY, "09:00", BERLIN);
+        CheckInDTO created = create(token, DayOfWeek.MONDAY, "09:00", BERLIN);
 
-        badRequest(post(token, createBody(UUID.randomUUID(), false, "MONDAY", "09:00", "Mars/Olympus")));
-        badRequest(post(token, createBody(UUID.randomUUID(), false, "MONDAY", "09:00", "+01:00")));
-        badRequest(post(token, createBody(UUID.randomUUID(), false, "FUNDAY", "09:00", BERLIN)));
-        badRequest(post(token, createBody(UUID.randomUUID(), false, "MONDAY", "9:00", BERLIN)));
-        badRequest(post(token, createBody(UUID.randomUUID(), false, "MONDAY", "24:00", BERLIN)));
-        var unknownState = new LinkedHashMap<String, Object>();
-        unknownState.put("state", "SNOOZED");
-        unknownState.put("revision", 1);
-        badRequest(patch(token, created.id(), unknownState));
+        for (var field : List.of(
+                Map.entry("timeZone", "Mars/Olympus"),
+                Map.entry("timeZone", "+01:00"),
+                Map.entry("weekday", "FUNDAY"),
+                Map.entry("localTime", "9:00"),
+                Map.entry("localTime", "24:00"),
+                Map.entry("state", "SNOOZED"))) {
+            var body = body(CheckInState.ACTIVE, 1, null, null, null);
+            body.put(field.getKey(), field.getValue());
+            badRequest(patch(token, created.id(), body));
+        }
         assertThat(list(token)).containsExactly(created);
     }
 
-    /** A required choice or revision that is missing or null is a bad request, never a default. */
+    /** A revision that is missing or null is a bad request, never a default. */
     @Test
-    void shouldRefuseACreateWithoutAboutGoalAndAnUpdateWithoutRevision() {
+    void shouldRefuseAnUpdateWithoutRevision() {
         String token = token(signup());
-        CheckInDTO created = create(token, UUID.randomUUID(), false, DayOfWeek.MONDAY, "09:00", BERLIN);
-
-        var noChoice = createBody(UUID.randomUUID(), false, "MONDAY", "09:00", BERLIN);
-        noChoice.remove("aboutGoal");
-        badRequest(post(token, noChoice));
-        // A raw body: the test client's mapper leaves a null map entry out, so a map cannot send null.
-        badRequest(post(token, """
-                {"requestId": "%s", "aboutGoal": null, "weekday": "MONDAY", "localTime": "09:00", "timeZone": "%s"}
-                """.formatted(UUID.randomUUID(), BERLIN)));
+        CheckInDTO created = create(token, DayOfWeek.MONDAY, "09:00", BERLIN);
 
         var noRevision = body(CheckInState.STOPPED, created.revision(), null, null, null);
         noRevision.remove("revision");
         badRequest(patch(token, created.id(), noRevision));
+        // A raw body: the test client's mapper leaves a null map entry out, so a map cannot send null.
         badRequest(patch(token, created.id(), """
                 {"state": "STOPPED", "revision": null}
                 """));
@@ -270,35 +251,15 @@ class CheckInIntegrationTest extends RealAuthIntegrationTest {
         assertThat(list(token)).containsExactly(created);
     }
 
-    /** A check-in about the goal needs a kept goal, and a Forget of the goal removes it with the goal. */
+    /** Hephaestus sends no check-in, so it saves none, whatever the request asks for. */
     @Test
-    void shouldLinkTheKeptGoalAndLoseTheCheckInWhenTheGoalIsForgotten() {
+    void shouldRefuseANewCheckInAndSaveNothing() {
         String token = token(signup());
-        var refused = post(token, createBody(UUID.randomUUID(), true, "MONDAY", "09:00", BERLIN));
-        rejected(refused, "no-goal");
+
+        rejected(post(token, createBody(UUID.randomUUID(), false, "MONDAY", "09:00", BERLIN)), "not-available");
+        rejected(post(token, createBody(UUID.randomUUID(), true, "FRIDAY", "17:00", BERLIN)), "not-available");
+
         assertThat(list(token)).isEmpty();
-
-        client.put()
-                .uri("/user/personal-goal")
-                .headers(headers -> headers.setBearerAuth(token))
-                .bodyValue(new SavePersonalGoalDTO(0L, "Explain the reason for one review comment."))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(Void.class);
-        CheckInDTO aboutGoal = create(token, UUID.randomUUID(), true, DayOfWeek.MONDAY, "09:00", BERLIN);
-        CheckInDTO plain = create(token, UUID.randomUUID(), false, DayOfWeek.TUESDAY, "09:00", BERLIN);
-        assertThat(aboutGoal.aboutGoal()).isTrue();
-
-        client.delete()
-                .uri("/user/personal-goal?revision=1")
-                .headers(headers -> headers.setBearerAuth(token))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(Void.class);
-
-        assertThat(list(token)).extracting(CheckInDTO::id).containsExactly(plain.id());
     }
 
     private static List<Instant> expectedNext(DayOfWeek weekday, String localTime, String zone, Instant before) {
@@ -306,14 +267,22 @@ class CheckInIntegrationTest extends RealAuthIntegrationTest {
         return List.of(schedule.nextAfter(before), schedule.nextAfter(Instant.now()));
     }
 
-    private CheckInDTO create(
-            String token, UUID request, boolean aboutGoal, DayOfWeek weekday, String localTime, String zone) {
-        return Objects.requireNonNull(post(token, createBody(request, aboutGoal, weekday.name(), localTime, zone))
-                .expectStatus()
-                .isCreated()
-                .expectBody(CheckInDTO.class)
-                .returnResult()
-                .getResponseBody());
+    /** A saved check-in, as an earlier release agreed it: no request can make one now. */
+    private CheckInDTO create(String token, DayOfWeek weekday, String localTime, String zone) {
+        UUID id = UUID.randomUUID();
+        long account = Objects.requireNonNull(tokenAccounts.get(token));
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            owners.ofJob(account);
+            jdbc.update("""
+                    INSERT INTO mentor_check_in(id, account_id, request_id, weekday, local_time, time_zone, state,
+                        revision, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, CAST(? AS time), ?, 'ACTIVE', 1, clock_timestamp(), clock_timestamp())
+                    """, id, account, UUID.randomUUID(), weekday.name(), localTime, zone);
+        });
+        return list(token).stream()
+                .filter(saved -> saved.id().equals(id))
+                .findFirst()
+                .orElseThrow();
     }
 
     private CheckInDTO update(
@@ -412,7 +381,9 @@ class CheckInIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private String token(long account) {
-        return issuer.issue(account, TokenConstraints.session(null, Instant.now()), null)
+        String token = issuer.issue(account, TokenConstraints.session(null, Instant.now()), null)
                 .value();
+        tokenAccounts.put(token, account);
+        return token;
     }
 }

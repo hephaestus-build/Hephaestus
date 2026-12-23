@@ -37,16 +37,11 @@ const STOPPED: CheckIn = {
 
 type Ready = Extract<CheckInsSectionState, { status: "ready" }>;
 
-function ready(
-	fields: Partial<Omit<Ready, "status" | "onCreate" | "onChangeState" | "onEditSchedule">> = {},
-) {
+function ready(fields: Partial<Omit<Ready, "status" | "onChangeState" | "onEditSchedule">> = {}) {
 	return {
 		status: "ready",
 		checkIns: [ACTIVE, PAUSED],
-		hasGoal: true,
-		defaultTimeZone: "Europe/Berlin",
 		zones: ["America/New_York", "Europe/Berlin", "UTC"],
-		onCreate: vi.fn(),
 		onChangeState: vi.fn(),
 		onEditSchedule: vi.fn(),
 		...fields,
@@ -61,13 +56,13 @@ function row(when: string) {
 }
 
 describe("CheckInsSection", () => {
-	it("shows each check-in's schedule, state and next occurrence in its own zone", () => {
+	it("shows each check-in's schedule and state, and promises no next one", () => {
 		render(<CheckInsSection state={ready()} />);
 
 		const active = row("Every Monday at 09:00 (Europe/Berlin)");
 		active.getByText("Active");
 		active.getByText("About your goal");
-		active.getByText("Next: Monday, 7 December 2026 at 09:00");
+		expect(active.queryByText(/^Next: /u)).toBeNull();
 		const paused = row("Every Thursday at 16:30 (America/New_York)");
 		paused.getByText("Paused");
 		paused.getByText("Paused. Resume it to make it active again.");
@@ -101,21 +96,25 @@ describe("CheckInsSection", () => {
 		expect(state.onChangeState.mock.calls).toStrictEqual([[ACTIVE, "STOPPED"]]);
 	});
 
-	it("says on the form and on each active or paused check-in that it is saved, not sent yet", () => {
-		render(<CheckInsSection state={ready({ checkIns: [ACTIVE, PAUSED, STOPPED] })} />);
+	it("says that no check-in is sent, and offers no new one", () => {
+		render(<CheckInsSection state={ready()} />);
 
-		const line = "Hephaestus saves your check-ins. Sending them is not available yet.";
-		row("Every Monday at 09:00 (Europe/Berlin)").getByText(line);
-		row("Every Thursday at 16:30 (America/New_York)").getByText(line);
-		expect(row("Every Friday at 11:00 (Europe/Berlin)").queryByText(line)).toBeNull();
-		within(screen.getByRole("form", { name: "New check-in" })).getByText(line);
+		screen.getByText(/does not send check-ins/u);
+		expect(screen.queryByRole("button", { name: "Add check-in" })).toBeNull();
+		expect(screen.queryByRole("form")).toBeNull();
+	});
+
+	it("shows no section to a person without a check-in", () => {
+		const { container } = render(<CheckInsSection state={ready({ checkIns: [] })} />);
+
+		expect(container.innerHTML).toBe("");
 	});
 
 	it("offers no change to a stopped check-in", () => {
 		render(<CheckInsSection state={ready({ checkIns: [STOPPED] })} />);
 
 		const stopped = row("Every Friday at 11:00 (Europe/Berlin)");
-		stopped.getByText("Stopped. Add a new check-in to start again.");
+		stopped.getByText("Stopped.");
 		expect(stopped.queryAllByRole("button")).toStrictEqual([]);
 	});
 
@@ -135,34 +134,9 @@ describe("CheckInsSection", () => {
 		expect(screen.queryByRole("form", { name: "Change the schedule" })).toBeNull();
 	});
 
-	it("adds a check-in that follows up on the goal", async () => {
-		const state = ready({ checkIns: [] });
-		render(<CheckInsSection state={state} />);
-		screen.getByText("You have no check-ins.");
-
-		await userEvent.click(screen.getByRole("checkbox", { name: "Follow up on your goal" }));
-		await userEvent.click(screen.getByRole("button", { name: "Add check-in" }));
-
-		expect(state.onCreate.mock.calls).toStrictEqual([
-			[{ weekday: "MONDAY", localTime: "09:00", timeZone: "Europe/Berlin", aboutGoal: true }],
-		]);
-	});
-
-	it("offers no goal follow-up without a goal", async () => {
-		const state = ready({ checkIns: [], hasGoal: false });
-		render(<CheckInsSection state={state} />);
-
-		expect(screen.queryByRole("checkbox", { name: "Follow up on your goal" })).toBeNull();
-		await userEvent.click(screen.getByRole("button", { name: "Add check-in" }));
-		expect(state.onCreate.mock.calls).toStrictEqual([
-			[{ weekday: "MONDAY", localTime: "09:00", timeZone: "Europe/Berlin", aboutGoal: false }],
-		]);
-	});
-
 	it("holds every change while one is out", () => {
-		render(<CheckInsSection state={ready({ pendingId: "new" })} />);
+		render(<CheckInsSection state={ready({ pendingId: ACTIVE.id })} />);
 
-		expect(screen.getByRole("button", { name: "Add check-in" })).toHaveProperty("disabled", true);
 		expect(row("Every Monday").getByRole("button", { name: "Pause" })).toHaveProperty(
 			"disabled",
 			true,
@@ -201,11 +175,10 @@ describe("CheckInsSection", () => {
 		expect(unknown.queryAllByRole("button")).toStrictEqual([]);
 	});
 
-	it("shows no check-ins while they load", () => {
-		render(<CheckInsSection state={{ status: "loading" }} />);
+	it("shows no section while the check-ins load", () => {
+		const { container } = render(<CheckInsSection state={{ status: "loading" }} />);
 
-		expect(screen.queryByRole("list")).toBeNull();
-		expect(screen.queryByRole("button", { name: "Add check-in" })).toBeNull();
+		expect(container.innerHTML).toBe("");
 	});
 
 	it("offers Retry when the check-ins cannot load", async () => {

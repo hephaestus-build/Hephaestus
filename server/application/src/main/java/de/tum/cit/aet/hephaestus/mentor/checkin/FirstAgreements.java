@@ -3,17 +3,13 @@ package de.tum.cit.aet.hephaestus.mentor.checkin;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.FirstAgreementAnswers;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
+import de.tum.cit.aet.hephaestus.mentor.checkin.CheckInRejectedException.Reason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import java.time.Instant;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * The choices that the conversation offers once, after the person's first Helpful answer. One answer writes every
- * accepted item and the answer itself in one transaction, so they commit together or not at all.
- */
+/** The choices that the conversation offers once, after the person's first Helpful answer. */
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -29,16 +25,13 @@ public class FirstAgreements {
     }
 
     /**
-     * The admission takes the account's identity locks, then the account row for update, then the reflection takes the
-     * check-in create lock. A save never holds the row while it waits for an identity, and a second save waits on the
-     * row, then finds the reflection that the first one wrote.
+     * A weekly reflection is a check-in, and Hephaestus sends none, so an answer that asks for one is refused and
+     * nothing is written.
      */
     @Transactional
     public FirstAgreementAnswerDTO answer(PersonAct act, AnswerFirstAgreementRequestDTO request) {
-        var admission = checkIns.admitAgreement(act);
-        Instant answeredAt = answers.answerFirstAgreement(admission.account());
-        var schedule = request.weeklyReflection();
-        @Nullable CheckInDTO reflection = schedule == null ? null : checkIns.agreeReflection(admission, schedule);
-        return new FirstAgreementAnswerDTO(answeredAt, reflection);
+        if (request.weeklyReflection() != null) throw new CheckInRejectedException(Reason.NOT_AVAILABLE);
+        long account = checkIns.admitAgreement(act);
+        return new FirstAgreementAnswerDTO(answers.answerFirstAgreement(account), null);
     }
 }

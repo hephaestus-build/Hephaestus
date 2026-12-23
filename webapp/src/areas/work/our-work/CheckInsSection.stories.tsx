@@ -4,7 +4,6 @@ import preview from "#.storybook/preview";
 import { TIME_ZONES } from "@/lib/dates";
 import { type CheckIn, CheckInsSection } from "./CheckInsSection";
 
-const onCreate = fn();
 const onChangeState = fn();
 const onEditSchedule = fn();
 
@@ -44,16 +43,10 @@ const STOPPED: CheckIn = {
 const ready = {
 	status: "ready",
 	checkIns: [ACTIVE, PAUSED],
-	hasGoal: true,
-	defaultTimeZone: "Europe/Berlin",
 	zones: TIME_ZONES,
-	onCreate,
 	onChangeState,
 	onEditSchedule,
 } as const;
-
-/** The line on the form and on each active or paused check-in until a release sends them. */
-const NOT_SENT_YET = "Hephaestus saves your check-ins. Sending them is not available yet.";
 
 const meta = preview.meta({
 	component: CheckInsSection,
@@ -69,16 +62,12 @@ const meta = preview.meta({
 	],
 });
 
-/**
- * An active check-in shows its next occurrence and Pause; a paused one shows Resume, its reverse. Each
- * saved check-in, and the form, says that Hephaestus does not send it yet.
- */
+/** An active check-in offers Pause; a paused one Resume, its reverse. Nothing adds a check-in. */
 export const ActiveAndPaused = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/^Next: /u)).toBeVisible();
-		const saved = canvas.getByRole("list", { name: "Your check-ins" });
-		await expect(within(saved).getAllByText(NOT_SENT_YET)).toHaveLength(2);
-		await expect(canvas.getAllByText(NOT_SENT_YET)).toHaveLength(3);
+		await expect(canvas.getByText(/does not send check-ins/u)).toBeVisible();
+		await expect(canvas.queryByText(/^Next: /u)).toBeNull();
+		await expect(canvas.queryByRole("button", { name: "Add check-in" })).toBeNull();
 		await expect(canvas.getByText("Paused. Resume it to make it active again.")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Pause" }));
 		await expect(onChangeState).toHaveBeenCalledWith(ACTIVE, "PAUSED");
@@ -100,16 +89,12 @@ export const StopAsksFirst = meta.story({
 	},
 });
 
-/** A stopped check-in has no controls. Its reverse is a new check-in. */
+/** A stopped check-in has no controls. */
 export const Stopped = meta.story({
 	args: { state: { ...ready, checkIns: [STOPPED] } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Stopped. Add a new check-in to start again.")).toBeVisible();
-		const saved = canvas.getByRole("list", { name: "Your check-ins" });
-		await expect(within(saved).queryByText(NOT_SENT_YET)).toBeNull();
-		await expect(canvas.queryByRole("button", { name: "Stop" })).toBeNull();
-		await expect(canvas.queryByRole("button", { name: "Resume" })).toBeNull();
-		await expect(canvas.queryByRole("button", { name: "Edit" })).toBeNull();
+		await expect(canvas.getByText("Stopped.")).toBeVisible();
+		await expect(canvas.queryByRole("button")).toBeNull();
 	},
 });
 
@@ -143,42 +128,19 @@ export const EditCancelled = meta.story({
 	},
 });
 
+/** A person without a saved check-in sees no section. */
 export const Empty = meta.story({
 	args: { state: { ...ready, checkIns: [] } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("You have no check-ins.")).toBeVisible();
-		await expect(canvas.getByText(NOT_SENT_YET)).toBeVisible();
+		await expect(canvas.queryByRole("region")).toBeNull();
 	},
 });
 
-/** A new check-in starts on Monday at 09:00 in the browser's zone. */
-export const AddCheckIn = meta.story({
-	args: { state: { ...ready, checkIns: [] } },
+export const Saving = meta.story({
+	args: { state: { ...ready, pendingId: ACTIVE.id } },
 	play: async ({ canvas }) => {
-		await userEvent.click(canvas.getByRole("checkbox", { name: "Follow up on your goal" }));
-		await userEvent.click(canvas.getByRole("button", { name: "Add check-in" }));
-		await expect(onCreate).toHaveBeenCalledWith({
-			weekday: "MONDAY",
-			localTime: "09:00",
-			timeZone: "Europe/Berlin",
-			aboutGoal: true,
-		});
-	},
-});
-
-/** Without an account goal, there is nothing to follow up. */
-export const NoGoal = meta.story({
-	args: { state: { ...ready, hasGoal: false } },
-	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("checkbox")).toBeNull();
-	},
-});
-
-export const Creating = meta.story({
-	args: { state: { ...ready, pendingId: "new" } },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: "Add check-in" })).toBeDisabled();
 		await expect(canvas.getByRole("button", { name: "Pause" })).toBeDisabled();
+		await expect(canvas.getByRole("button", { name: "Resume" })).toBeDisabled();
 	},
 });
 
@@ -211,18 +173,6 @@ export const Unavailable = meta.story({
 	},
 });
 
-/**
- * The goal was forgotten elsewhere before a check-in that follows it up was added. Nothing was added,
- * and with the goal gone, the form no longer offers the follow-up.
- */
-export const GoalGone = meta.story({
-	args: { state: { ...ready, hasGoal: false, problem: { kind: "no-goal" } } },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("You have no goal to check in on")).toBeVisible();
-		await expect(canvas.queryByRole("checkbox")).toBeNull();
-	},
-});
-
 export const SaveFailed = meta.story({
 	args: {
 		state: { ...ready, problem: { kind: "failed", error: { status: 500, title: "Server error" } } },
@@ -244,11 +194,11 @@ export const UnknownCodes = meta.story({
 	},
 });
 
+/** Until the list is read, nobody knows whether there is anything to show. */
 export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("button")).toBeNull();
-		await expect(canvas.queryByText(NOT_SENT_YET)).toBeNull();
+		await expect(canvas.queryByRole("region")).toBeNull();
 	},
 });
 
@@ -256,6 +206,5 @@ export const LoadError = meta.story({
 	args: { state: { pending: false, status: "error", error: { status: 503 }, onRetry: fn() } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/could not load your check-ins/iu)).toBeVisible();
-		await expect(canvas.queryByText(NOT_SENT_YET)).toBeNull();
 	},
 });

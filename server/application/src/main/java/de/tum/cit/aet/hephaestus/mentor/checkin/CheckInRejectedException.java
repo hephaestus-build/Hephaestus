@@ -15,8 +15,8 @@ public final class CheckInRejectedException extends RuntimeException {
         STALE_REVISION,
         /** A stopped check-in is final. */
         STOPPED,
-        /** The check-in should follow up the goal, and the account keeps none. */
-        NO_GOAL;
+        /** Hephaestus does not send check-ins, so it agrees no new one. */
+        NOT_AVAILABLE;
 
         public LabelDTO label() {
             return MentoringCopy.label(MentoringCopy.code("check-in.rejected.", this));

@@ -15,10 +15,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
-import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -28,7 +26,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -36,12 +33,11 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * A first agreement save takes its locks in erasure's order: the account's identities, then the account row, then the
- * check-in create lock. A save that races an erasure or another save therefore waits instead of deadlocking.
+ * A first agreement save takes its locks in erasure's order: the account's identities, then the account row. A save
+ * that races an erasure therefore waits instead of deadlocking.
  */
 class FirstAgreementConcurrencyIntegrationTest extends RealAuthIntegrationTest {
     private static final String FIRST_AGREEMENT = "/user/first-agreement";
-    private static final String CHECK_INS = "/user/check-ins";
 
     @Autowired
     private WebTestClient client;
@@ -97,59 +93,20 @@ class FirstAgreementConcurrencyIntegrationTest extends RealAuthIntegrationTest {
             }
 
             assertThat(eraser.get(20, TimeUnit.SECONDS)).isEqualTo("ACTIVE");
-            assertThat(saver.get(20, TimeUnit.SECONDS).weeklyReflection()).isNotNull();
+            assertThat(saver.get(20, TimeUnit.SECONDS).answeredAt()).isNotNull();
         } finally {
             release.countDown();
         }
-        assertThat(list(token)).hasSize(1);
-    }
-
-    /** Two saves of one account wait on the account row in turn; the second finds the first one's reflection. */
-    @Test
-    void shouldKeepOneReflectionWhenTwoSavesRace() throws Exception {
-        var account = accounts.save(new Account("First agreement save race"));
-        long accountId = Objects.requireNonNull(account.getId());
-        link(account);
-        String token = token(accountId);
-        var held = new CountDownLatch(1);
-        var release = new CountDownLatch(1);
-        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            var blocker = executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
-                jdbc.queryForObject("SELECT id FROM account WHERE id=? FOR NO KEY UPDATE", Long.class, accountId);
-                held.countDown();
-                waitFor(release);
-            }));
-            assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
-            var first = executor.submit(() -> answer(token));
-            var second = executor.submit(() -> answer(token));
-            try {
-                await().atMost(Duration.ofSeconds(10)).until(() -> backendsWaitingForARowLock() >= 2);
-            } finally {
-                release.countDown();
-            }
-            blocker.get(20, TimeUnit.SECONDS);
-
-            UUID firstReflection = Objects.requireNonNull(
-                            first.get(20, TimeUnit.SECONDS).weeklyReflection())
-                    .id();
-            UUID secondReflection = Objects.requireNonNull(
-                            second.get(20, TimeUnit.SECONDS).weeklyReflection())
-                    .id();
-            assertThat(secondReflection).isEqualTo(firstReflection);
-        } finally {
-            release.countDown();
-        }
-        assertThat(list(token)).hasSize(1);
     }
 
     /**
      * An identity is linked after the save scanned the account's identities and before it holds the account row, and
-     * an erasure of that identity holds its lock and queues for the row behind the save. The reflection write uses the
+     * an erasure of that identity holds its lock and queues for the row behind the save. The answer is written on the
      * save's one admission, so the save finishes and the erasure then takes the row. A second identity scan after the
      * row lock would find the new identity and wait on the erasure's lock while the erasure waits for the row.
      */
     @Test
-    void shouldWriteTheReflectionOnItsOneAdmissionWhenAnIdentityIsLinkedMeanwhile() throws Exception {
+    void shouldWriteTheAnswerOnItsOneAdmissionWhenAnIdentityIsLinkedMeanwhile() throws Exception {
         var account = accounts.save(new Account("First agreement late link"));
         long accountId = Objects.requireNonNull(account.getId());
         link(account);
@@ -179,20 +136,15 @@ class FirstAgreementConcurrencyIntegrationTest extends RealAuthIntegrationTest {
                 release.countDown();
                 blocker.get(20, TimeUnit.SECONDS);
 
-                assertThat(saver.get(20, TimeUnit.SECONDS).weeklyReflection()).isNotNull();
+                assertThat(saver.get(20, TimeUnit.SECONDS).answeredAt()).isNotNull();
                 assertThat(eraser.get(20, TimeUnit.SECONDS)).isEqualTo("ACTIVE");
             } finally {
                 release.countDown();
             }
         }
-        assertThat(list(token)).hasSize(1);
     }
 
     private FirstAgreementAnswerDTO answer(String token) {
-        var schedule = new LinkedHashMap<String, Object>();
-        schedule.put("weekday", DayOfWeek.FRIDAY.name());
-        schedule.put("localTime", "16:00");
-        schedule.put("timeZone", "Europe/Berlin");
         // The request waits on purpose while a test holds a lock, longer than the client's default timeout.
         return Objects.requireNonNull(client.mutate()
                 .responseTimeout(Duration.ofSeconds(30))
@@ -201,23 +153,11 @@ class FirstAgreementConcurrencyIntegrationTest extends RealAuthIntegrationTest {
                 .uri(FIRST_AGREEMENT)
                 .headers(headers -> headers.setBearerAuth(token))
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("weeklyReflection", schedule))
+                .bodyValue(Map.of())
                 .exchange()
                 .expectStatus()
                 .isOk()
                 .expectBody(FirstAgreementAnswerDTO.class)
-                .returnResult()
-                .getResponseBody());
-    }
-
-    private List<CheckInDTO> list(String token) {
-        return Objects.requireNonNull(client.get()
-                .uri(CHECK_INS)
-                .headers(headers -> headers.setBearerAuth(token))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(new ParameterizedTypeReference<List<CheckInDTO>>() {})
                 .returnResult()
                 .getResponseBody());
     }

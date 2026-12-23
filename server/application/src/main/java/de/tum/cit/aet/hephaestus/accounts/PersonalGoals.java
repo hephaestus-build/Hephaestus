@@ -77,16 +77,6 @@ public class PersonalGoals {
         return findKeptGoalId(accountId);
     }
 
-    /**
-     * {@link #keptGoalId}, after the goal's owner lock, which Save and Forget also take. A check-in that links the goal
-     * in the caller's transaction is then deleted by a later Forget, never missed by an earlier one.
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public @Nullable UUID lockKeptGoalId(long accountId) {
-        goals.lockOwner(accountId);
-        return findKeptGoalId(accountId);
-    }
-
     /** The export publisher already holds the owner and export source fence. */
     @Transactional(propagation = Propagation.MANDATORY)
     public @Nullable String wordsForExport(long accountId) {
