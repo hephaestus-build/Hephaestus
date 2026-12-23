@@ -9,10 +9,13 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -109,6 +112,54 @@ class ConnectionColumnsMigrationTest {
 
         PracticeMigrationFixture.execute(owner, seed("connection-columns.expect.sql"));
         assertThat(PracticeMigrationFixture.column(owner, OLD_SHAPE)).isEmpty();
+    }
+
+    /**
+     * The upgrade guide has a query for the operator, and it runs before the upgrade. Of the seven connections of the
+     * seed, only three have recorded a webhook, and GitLab refuses the token of one.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"baseline", "before"})
+    void shouldCountTheConnectionsWithARecordedWebhookAsTheUpgradeGuideDoes(String release) throws Exception {
+        var owner = release.equals("baseline") ? copyOfBaseline() : copy();
+        PracticeMigrationFixture.execute(owner, seed("connection-columns.seed.sql"));
+        PracticeMigrationFixture.execute(owner, "UPDATE connection SET state = 'ACTIVE' WHERE id = 971803");
+
+        assertThat(runAsInTheGuide(owner))
+                .containsExactly(
+                        "GITLAB ACTIVE ACTIVE t 1", "GITLAB UNINSTALLED ACTIVE f 1", "OUTLINE ACTIVE ACTIVE f 1");
+    }
+
+    /** Runs the whole text that the guide gives to psql, with the role that it uses. */
+    private static List<String> runAsInTheGuide(TestDatabase database) throws Exception {
+        String guide = Files.readString(Path.of("../../docs/admin/upgrade.mdx"));
+        String section = guide.substring(guide.indexOf("[#recorded-webhooks]"));
+        String start = "<<'SQL'\n";
+        int from = section.indexOf(start) + start.length();
+        var administrator = PostgreSQLTestContainer.administrator();
+        var rows = new ArrayList<String>();
+        try (var connection = DriverManager.getConnection(
+                        database.jdbcUrl(), administrator.username(), administrator.password());
+                var statement = connection.createStatement()) {
+            boolean result = statement.execute(section.substring(from, section.indexOf("\nSQL\n", from)));
+            while (result || statement.getUpdateCount() != -1) {
+                if (result) {
+                    try (var row = statement.getResultSet()) {
+                        while (row.next()) {
+                            rows.add(String.join(
+                                    " ",
+                                    row.getString("kind"),
+                                    row.getString("state"),
+                                    row.getString("workspace"),
+                                    row.getString("token_refused"),
+                                    row.getString("connections")));
+                        }
+                    }
+                }
+                result = statement.getMoreResults();
+            }
+        }
+        return rows;
     }
 
     @Test
