@@ -246,7 +246,7 @@ class NewWorkspaceBudgetIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .getResponseBody());
     }
 
-    /** Through the service itself: the fixture's {@code createWorkspace} never reads the instance's default. */
+    /** Through the service itself: the fixture's {@code createWorkspace} would choose the budgets afterwards. */
     private Workspace createdByTheService(String slug) {
         User owner = persistUser(slug + "-owner");
         return workspaceService.createWorkspace(

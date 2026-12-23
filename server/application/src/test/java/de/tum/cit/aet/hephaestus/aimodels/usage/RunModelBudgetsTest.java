@@ -6,6 +6,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelBudgets;
 import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
@@ -13,6 +15,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Optional;
@@ -31,11 +34,20 @@ class RunModelBudgetsTest extends BaseUnitTest {
     @Mock
     private WorkspaceRepository workspaceRepository;
 
+    @Mock
+    private ModelCharges modelCharges;
+
     private RunModelBudgets budgets;
 
     @BeforeEach
     void setUp() {
-        budgets = new LlmBudgetService(usageRepository, WorkspacePortFixtures.queries(workspaceRepository));
+        budgets =
+                new LlmBudgetService(usageRepository, WorkspacePortFixtures.queries(workspaceRepository), modelCharges);
+    }
+
+    private static ModelRoute route(UsageFundingSource funding) {
+        return new ModelRoute(
+                WORKSPACE_ID, 5L, funding, DataHandlingTier.CLOUD, new ModelTarget(funding, 8L, 9L, WORKSPACE_ID));
     }
 
     /** The host's purse is spent; the workspace's own provider has an unpriced call under its cap. */
@@ -65,9 +77,9 @@ class RunModelBudgetsTest extends BaseUnitTest {
     void shouldJudgeOnlyThePurseThatPaysWhenTheFundingIsKnown() {
         spentInstanceAndUnpricedOwnProvider();
 
-        assertThat(budgets.verdict(WORKSPACE_ID, UsageFundingSource.INSTANCE))
+        assertThat(budgets.verdict(WORKSPACE_ID, route(UsageFundingSource.INSTANCE)))
                 .isEqualTo(LlmBudgetBlockReason.EXHAUSTED);
-        assertThat(budgets.verdict(WORKSPACE_ID, UsageFundingSource.WORKSPACE))
+        assertThat(budgets.verdict(WORKSPACE_ID, route(UsageFundingSource.WORKSPACE)))
                 .isEqualTo(LlmBudgetBlockReason.UNPRICED_USAGE_BLOCKED);
     }
 
@@ -82,8 +94,32 @@ class RunModelBudgetsTest extends BaseUnitTest {
     void shouldAllowAWorkspaceWithoutCaps() {
         Workspace workspace = new Workspace();
         workspace.setId(WORKSPACE_ID);
+        workspace.chooseInstanceLlmBudget(null);
+        workspace.chooseOwnProviderLlmBudget(null);
         when(workspaceRepository.findById(WORKSPACE_ID)).thenReturn(Optional.of(workspace));
 
         assertThat(budgets.verdict(WORKSPACE_ID, null)).isEqualTo(LlmBudgetBlockReason.NONE);
+        assertThat(budgets.verdict(WORKSPACE_ID, route(UsageFundingSource.INSTANCE)))
+                .isEqualTo(LlmBudgetBlockReason.NONE);
+    }
+
+    /**
+     * Nobody chose the own provider's cap. A paid model of that purse waits for the choice. A free model, the shared
+     * models' purse and a run whose route is not known yet do not.
+     */
+    @Test
+    void shouldRefuseOnlyAPaidModelOfThePurseThatNobodyChose() {
+        Workspace workspace = new Workspace();
+        workspace.setId(WORKSPACE_ID);
+        workspace.chooseInstanceLlmBudget(null);
+        when(workspaceRepository.findById(WORKSPACE_ID)).thenReturn(Optional.of(workspace));
+        ModelRoute ownProvider = route(UsageFundingSource.WORKSPACE);
+
+        assertThat(budgets.verdict(WORKSPACE_ID, ownProvider)).isEqualTo(LlmBudgetBlockReason.NOT_CHOSEN);
+        assertThat(budgets.verdict(WORKSPACE_ID, route(UsageFundingSource.INSTANCE)))
+                .isEqualTo(LlmBudgetBlockReason.NONE);
+        assertThat(budgets.verdict(WORKSPACE_ID, null)).isEqualTo(LlmBudgetBlockReason.NONE);
+        when(modelCharges.free(ownProvider)).thenReturn(true);
+        assertThat(budgets.verdict(WORKSPACE_ID, ownProvider)).isEqualTo(LlmBudgetBlockReason.NONE);
     }
 }

@@ -397,6 +397,21 @@ The previous release writes only the amount, so during an upgrade or after a rol
 If the previous release removes an amount in that time, the row holds neither, and it reads as `NOT_CHOSEN`.
 The database checks only the origin's values, not the pair.
 
+A `NOT_CHOSEN` budget refuses every call that it pays for, except a call of a `NO_CHARGE` model.
+An `UNPRICED` model's call is refused too, because nobody chose to pay for an unknown cost.
+Admission refuses with the verdict `NOT_CHOSEN` only for a known route, so a check without a model skips it.
+A repository review is refused before it starts, and an open one waits until its deadline.
+
+`LlmBudgetService#hold` refuses the same call before it opens its row, and before it takes the purse's lock.
+The proxy maps that hold to its `BUDGET` refusal.
+A capability probe is the one paid call that a `NOT_CHOSEN` budget lets open, so an admin can test a model first.
+
+An instance admin chooses the shared-model budget. A workspace admin chooses the provider cap.
+The upgrade writes `UPGRADE` for each budget that is still `NOT_CHOSEN`.
+The instance default applies only when Hephaestus creates a workspace.
+During a rolling upgrade, the previous release can create a workspace after the migration.
+The new release enforces any budget that still has the state `NOT_CHOSEN`.
+
 ## Where the words are enforced
 
 | Concern | Owner |
@@ -406,6 +421,7 @@ The database checks only the origin's values, not the pair.
 | Which purse, and whether it pauses (rules 2, 4) | `LlmBudgetVerdict`, `UsageFundingSource`, `LlmBudgetService` |
 | What a budget is (rule 13) | `LlmBudgetChoice`, `LlmBudgetOrigin`, `UpdateLlmBudgetRequestDTO`, `webapp/src/areas/ai-models/vocabulary/cap-state-defs.ts` |
 | The budget a new workspace starts with (rule 13) | `Workspace#create`, `NewWorkspaceBudgets` |
+| Which calls wait for a choice (rule 13) | `LlmBudgetService#verdict`, `LlmBudgetService#hold`, `ModelCharges` |
 | Measurement acceptance and repair eligibility (rule 9) | `MeasurementVerification`, `LlmUsageRecorder`, `LlmUsageRepricer`, `LlmUsageEventRepository` |
 | One row per model call, settlement, late calls (rule 10) | `LlmUsageRecorder`, `ProxyCallLedger`, `AgentRuns` |
 | The upper bound and what a row adds to a total (rule 11) | `OutputLimit`, `LlmPriceSnapshot#upperBound`, `LlmUsageEventRepository#SPEND`, `LlmUsageEventRepository#CONFIRMED`, `LlmBudgetService#hold` |

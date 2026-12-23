@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabCo
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle;
@@ -171,15 +172,16 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
 
     /**
      * A workspace without a connection and without practices, as a test that brings its own needs it. The ways in which
-     * a workspace is created in production also copy the practice catalog into it.
+     * a workspace is created in production also copy the practice catalog into it. Each budget has no limit
+     * ({@link WorkspaceTestFixtures#withBudgetsChosen}). A test of the unchosen state calls {@code workspaceService}.
      */
     protected Workspace createWorkspace(
             String slug, String displayName, String accountLogin, AccountType accountType, User owner) {
         if (owner == null || owner.getId() == null) {
             throw new IllegalArgumentException("Owner user must be persisted before creating a workspace");
         }
-        Workspace workspace = fixtureWorkspaces.saveAndFlush(
-                Workspace.create(slug, displayName, accountLogin, accountType, NewWorkspaceBudget.NOT_SET));
+        Workspace workspace = fixtureWorkspaces.saveAndFlush(WorkspaceTestFixtures.withBudgetsChosen(
+                Workspace.create(slug, displayName, accountLogin, accountType, NewWorkspaceBudget.NOT_SET)));
         workspaceMembershipService.createMembership(workspace, accountId(owner), Membership.WorkspaceRole.OWNER);
         return workspace;
     }
@@ -209,7 +211,8 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
         signedIn.setAuthentication(new PreAuthenticatedAuthenticationToken(principal, null));
         SecurityContextHolder.setContext(signedIn);
         try {
-            return workspaceCreation.create(request, false);
+            return fixtureWorkspaces.save(
+                    WorkspaceTestFixtures.withBudgetsChosen(workspaceCreation.create(request, false)));
         } finally {
             SecurityContextHolder.setContext(previous);
         }

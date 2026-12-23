@@ -77,7 +77,7 @@ const PAUSE_EXPLANATIONS: Record<NonNullable<ReviewBatch["pauseReason"]>, string
 	PAUSED_BY_ADMIN:
 		"A workspace admin paused this review. Resume it to continue from where it stopped.",
 	BUDGET_EXHAUSTED:
-		"The monthly AI budget funding these reviews is used up. Nothing has been skipped. The review continues from where it stopped once the budget resets or the cap is raised.",
+		"The monthly AI budget funding these reviews is used up or not chosen yet. Nothing has been skipped. The review continues from where it stopped once the budget resets, the cap is raised, or an admin chooses the budget.",
 	REVIEW_MODEL_UNBOUND:
 		"This workspace has no review model that can run. Nothing has been skipped. The review continues once one is chosen under AI models.",
 	WORKSPACE_UNAVAILABLE:

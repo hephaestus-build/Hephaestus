@@ -149,11 +149,13 @@ export const ConnectedBeforeFirstSpend = meta.story({
 		await expect(own.getByText("$0.00")).toBeVisible();
 		await expect(own.getByText("Not chosen")).toBeVisible();
 		own.getByText(
-			"Nobody has chosen this cap yet. A workspace admin chooses an amount or No limit.",
+			"Nobody has chosen this cap yet, so paid models wait. A workspace admin chooses an amount or No limit.",
 		);
 		const alert = within(canvas.getByRole("status"));
 		alert.getByText("Choose a cap for your own provider");
-		alert.getByText("Nobody has chosen this cap yet. Choose a monthly amount or No limit.");
+		alert.getByText(
+			"Nobody has chosen this cap yet, so paid models on your own provider wait. Choose a monthly amount or No limit.",
+		);
 		await expect(canvas.getByRole("button", { name: "Choose provider cap" })).toBeVisible();
 		const runTypes = within(canvas.getByRole("table", { name: "AI spend by use" }));
 		await expect(runTypes.getByRole("columnheader", { name: "Own provider" })).toBeVisible();
@@ -203,12 +205,14 @@ export const SharedBudgetNotChosen = meta.story({
 		const shared = within(await tileOf(canvas, "Shared models"));
 		await expect(shared.getByText("Not chosen")).toBeVisible();
 		shared.getByText(
-			"Nobody has chosen this budget yet. An instance admin chooses an amount or No limit.",
+			"Nobody has chosen this budget yet, so paid models wait. An instance admin chooses an amount or No limit.",
 		);
 		await expect(shared.queryByText("Set by an instance admin")).toBeNull();
 		const alert = within(canvas.getByRole("status"));
 		alert.getByText("No shared-model budget is chosen yet");
-		alert.getByText("An instance admin chooses a monthly amount or No limit for this workspace.");
+		alert.getByText(
+			"Paid shared models wait until an instance admin chooses a monthly amount or No limit for this workspace.",
+		);
 		await expect(canvas.queryByRole("button", { name: /budget/u })).toBeNull();
 	},
 });

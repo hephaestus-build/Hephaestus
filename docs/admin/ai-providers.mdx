@@ -247,6 +247,14 @@ Each budget is a choice: a monthly amount, or **No limit**.
 To choose, open the budget's dialog and save an amount, or select **No limit**.
 To stop shared-model spend in the middle of a month, set the budget to $0.
 
+Until someone chooses a budget, the model calls that it pays for wait.
+A practice review waits, and it is cancelled after 7 days.
+A repository review does not start, and a recurring check pauses until the choice.
+
+A conversation answer says who chooses the budget.
+Only a model with **No metered API cost** still runs, and **Test tool choice** still tests a model.
+You choose the shared-model budget. A workspace admin chooses the provider cap.
+
 You can set the shared-model budget that each new workspace starts with.
 Go to **Instance administration → AI models**, then use **Set default** or **Change default** in **Budget for new workspaces**.
 Save an amount, or select **No limit**.
@@ -258,10 +266,13 @@ Without a default, a new workspace has no shared-model budget, and its row shows
 The provider cap of a new workspace has no default.
 It shows **Not chosen** until a workspace admin chooses it.
 
-The upgrade to this release keeps every budget working.
-Each amount stays, including $0, and a budget that was empty keeps no limit.
-Such a budget shows **No limit (not chosen by a person)**, and its row offers **Choose budget**.
+The upgrade keeps every amount, including $0, and every explicit choice of **No limit**.
+It does not apply the instance default to existing workspaces.
+Each empty shared-model budget and provider cap keeps **No limit (not chosen by a person)**.
 Save an amount, or select **No limit** to confirm it.
+
+During a rolling upgrade, the previous release can create a workspace or remove a cap after the migration.
+Paid calls for a budget that still shows **Not chosen** wait until an admin chooses it.
 
 The API changes in the same way.
 Send `{"monthlyBudgetUsd": 50}` for a limit, or `{"unlimited": true}` for no limit.

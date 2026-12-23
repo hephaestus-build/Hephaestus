@@ -72,6 +72,8 @@ vp run dev:e2e:setup \
   --model example-model
 ```
 
+If nobody has chosen the workspace's provider cap, the script selects **No limit**.
+
 The script is idempotent. It creates or validates the workspace and connection, configures the model,
 disables the review cooldown, and leaves three focused practices active. It requires an explicit cost
 declaration: use `PRICED` with contract rates, or `NO_CHARGE` with `E2E_LLM_PRICE_NOTE`. Set
