@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.FrozenRunModel;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
@@ -87,12 +88,13 @@ class ReviewJobSourceHoldTest extends BaseUnitTest {
     @ValueSource(booleans = {false, true})
     void shouldPutTheRunBackWithoutSpendingAnAttemptWhileTheToolRefusesTheWork(boolean composing) {
         if (composing) admittedByAnEarlierAttempt();
-        when(starts.waitsForSource(RuntimeReviewTestData.ITEM)).thenReturn(true);
+        when(starts.waitsForSource(job.getWorkspaceId(), job.getInput().itemId()))
+                .thenReturn(true);
 
         assertThat(claims.claimLeased(fence)).isEmpty();
 
         assertThat(job.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        verify(runs).requeue(fence, AgentRuns.Charge.FREE, Duration.ofHours(1), null);
+        verify(runs).requeue(fence, AgentRuns.Charge.FREE, Duration.ofHours(1), AgentRunHold.SOURCE);
         verify(starts, never()).start(anyLong(), any());
         verify(starts, never()).compose(anyLong(), any());
     }
@@ -111,7 +113,9 @@ class ReviewJobSourceHoldTest extends BaseUnitTest {
     @Test
     void shouldStopWaitingForTheToolAfterSevenDays() {
         job.setSubmittedAt(Instant.now().minus(Duration.ofDays(7)).minusSeconds(1));
-        lenient().when(starts.waitsForSource(RuntimeReviewTestData.ITEM)).thenReturn(true);
+        lenient()
+                .when(starts.waitsForSource(job.getWorkspaceId(), job.getInput().itemId()))
+                .thenReturn(true);
 
         assertThat(claims.claimLeased(fence)).isPresent();
     }

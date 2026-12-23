@@ -727,27 +727,6 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldTakeBackTheSandboxInTheLeaseThatPutItsRunBackForLongerThanASandboxMayStayIdle() {
-        String subject = "review:" + UUID.randomUUID();
-        queueReview(subject);
-        var sandbox = ensure(subject, AgentSandboxKind.REVIEW);
-        sandboxes.authenticate(token(sandbox), ADDRESS);
-
-        assertThat(sandboxes.lease(
-                        sandbox,
-                        Set.of(AgentRunKind.REVIEW),
-                        lease -> !runs.requeue(lease.fence(), AgentRuns.Charge.FREE, Duration.ofHours(1), null)))
-                .isEmpty();
-
-        assertThat(runState(subject)).isEqualTo("QUEUED");
-        assertThat(sandboxes.isLive(sandbox)).isFalse();
-        assertThat(claims.created).doesNotContainKey(claimName(sandbox));
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM agent_sandbox WHERE id = ?", Long.class, sandbox.id()))
-                .as("so the dispatch counts its slot as free for the reviews of other workspaces")
-                .isZero();
-    }
-
-    @Test
     void shouldKeepAHeldReviewsSandboxThatLeasedARunJustNow() {
         String subject = "review:" + UUID.randomUUID();
         var run = queueReview(subject);

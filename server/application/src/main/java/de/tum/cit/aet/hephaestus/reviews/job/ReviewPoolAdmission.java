@@ -30,6 +30,8 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
@@ -42,6 +44,8 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnAgentRuntime
 public class ReviewPoolAdmission implements RunAdmission {
+    private static final Logger log = LoggerFactory.getLogger(ReviewPoolAdmission.class);
+
     static final String SESSION_LIMIT = "reviewSessionLimit";
 
     private final ReviewJobRepository jobs;
@@ -50,6 +54,7 @@ public class ReviewPoolAdmission implements RunAdmission {
     private final ReviewAssignmentProgress progress;
     private final AgentRuns runs;
     private final ActiveWorkspaceIds workspaces;
+    private final ReviewSourceHold sourceHold;
     private final MeterRegistry meters;
     private final Map<Held, AtomicLong> held = new ConcurrentHashMap<>();
     private final Map<String, AtomicLong> startingAge = new ConcurrentHashMap<>();
@@ -67,6 +72,7 @@ public class ReviewPoolAdmission implements RunAdmission {
             ReviewAssignmentProgress progress,
             AgentRuns runs,
             ActiveWorkspaceIds workspaces,
+            ReviewSourceHold sourceHold,
             MeterRegistry meters) {
         this.jobs = jobs;
         this.pools = pools;
@@ -74,6 +80,7 @@ public class ReviewPoolAdmission implements RunAdmission {
         this.progress = progress;
         this.runs = runs;
         this.workspaces = workspaces;
+        this.sourceHold = sourceHold;
         this.meters = meters;
     }
 
@@ -128,21 +135,42 @@ public class ReviewPoolAdmission implements RunAdmission {
 
         @Override
         public boolean admits(AgentRuns.DueRun due) {
+            if (due.kind() == AgentRunKind.REVIEW_COMPOSE) return !heldForSource(due);
             if (due.kind() != AgentRunKind.REVIEW) return true;
             if (!poolOfRun.containsKey(due.run().id())) read(List.of(due));
             Long pool = poolOfRun.get(due.run().id());
             // The claim refuses an unreadable snapshot or an unavailable model with its own reason.
-            if (pool == null) return true;
+            if (pool == null) return !heldForSource(due);
             // One admission for each pool in a pass: the next one waits until the first shows its load.
             int practices = practicesOfRun.getOrDefault(due.run().id(), 1);
             var refusal = decided.computeIfAbsent(
                     pool, key -> Optional.ofNullable(ReviewPoolAdmission.this.refusal(key, practices)));
             if (refusal.isEmpty()) {
+                // Asked last, so a review that the pool refuses asks no tool.
+                if (heldForSource(due)) {
+                    // The pool answered for this review's practices, so it answers again for the next review.
+                    decided.remove(pool);
+                    return false;
+                }
                 decided.put(pool, Optional.of(ReviewHoldReason.ADMITTED));
                 return true;
             }
             holding.merge(new PoolRefusal(pool, refusal.get()), 1L, Long::sum);
             return false;
+        }
+
+        /** A review whose source cannot be asked gets its sandbox: its claim decides with its own reason. */
+        private boolean heldForSource(AgentRuns.DueRun due) {
+            try {
+                return sourceHold.hold(due.run());
+            } catch (RuntimeException failure) {
+                log.warn(
+                        "The source of a due review could not be asked: runId={}, workspaceId={}, errorType={}",
+                        due.run().id(),
+                        due.run().workspaceId(),
+                        failure.getClass().getName());
+                return false;
+            }
         }
 
         @Override

@@ -2198,6 +2198,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 context.getBean(ReviewAssignmentProgress.class),
                 agentRuns,
                 context.getBean(ActiveWorkspaceIds.class),
+                SandboxReviewClaims.sourceHold(context),
                 meters);
         var reviews = EnumSet.of(AgentRunKind.REVIEW);
 
@@ -2474,14 +2475,40 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         verifyNoInteractions(modelAdmission);
     }
 
-    /** The wait has no hold reason: raising a budget or freeing a pool does not end it. */
+    @Test
+    void shouldHoldADueReviewForItsSourceBeforeItsSandboxStarts() {
+        var pool = poolScenario();
+        var job = queued(pool.selected());
+        var starts = mock(ReviewStart.class);
+        when(starts.waitsForSource(job.getWorkspaceId(), job.getInput().itemId()))
+                .thenReturn(true);
+        var admission = new ReviewPoolAdmission(
+                jobs,
+                pool.pools(),
+                context.getBean(RunModelAdmission.class),
+                context.getBean(ReviewAssignmentProgress.class),
+                agentRuns,
+                context.getBean(ActiveWorkspaceIds.class),
+                SandboxReviewClaims.sourceHold(context, starts),
+                new SimpleMeterRegistry());
+
+        // The dispatch opens no transaction around its pass, so the hold must bring its own.
+        assertThat(admission.pass(EnumSet.of(AgentRunKind.REVIEW)).admits(due(job)))
+                .isFalse();
+        var waiting = jobs.findById(job.getId()).orElseThrow();
+        assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
+        assertThat(waiting.getHoldReason()).isEqualTo(AgentRunHold.SOURCE.name());
+        assertThat(waiting.spentAttempts()).isZero();
+        assertThat(waiting.getAvailableAt()).isAfter(Instant.now().plus(Duration.ofMinutes(50)));
+    }
+
     @Test
     void shouldKeepAReviewQueuedAndItsAttemptsUnspentWhileTheToolRefusesItsWork() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));
         var snapshots = mock(ReviewJobAssignments.class);
         when(snapshots.load(any())).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
         var starts = mock(ReviewStart.class);
-        when(starts.waitsForSource(any())).thenReturn(true);
+        when(starts.waitsForSource(anyLong(), anyLong())).thenReturn(true);
         var budgets = mock(RunModelBudgets.class);
         var modelAdmission = mock(RunModelAdmission.class);
         var claims = new ReviewJobClaimService(
@@ -2502,7 +2529,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
 
         var waiting = jobs.findById(job.getId()).orElseThrow();
         assertThat(waiting.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        assertThat(waiting.getHoldReason()).isNull();
+        assertThat(waiting.getHoldReason()).isEqualTo(AgentRunHold.SOURCE.name());
         assertThat(waiting.spentAttempts()).isZero();
         assertThat(waiting.getAvailableAt()).isAfter(Instant.now().plus(Duration.ofMinutes(50)));
         assertThat(RuntimeJobTestData.runState(jdbc, waiting)).isEqualTo("QUEUED");

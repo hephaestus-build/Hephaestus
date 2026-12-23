@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797984900000-1" author="hephaestus">
+        <comment>A review whose tool refuses this server's access to the work waits with the hold SOURCE, so no sandbox starts for it and the run gauge names the cause.</comment>
+        <sql>
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE agent_run DROP CONSTRAINT ck_agent_run_hold_reason;
+ALTER TABLE agent_run ADD CONSTRAINT ck_agent_run_hold_reason
+    CHECK (hold_reason IS NULL OR hold_reason IN ('BUDGET', 'SANDBOX_ROOM', 'MODEL_POOL', 'SOURCE'));
+        </sql>
+        <rollback>
+SET LOCAL lock_timeout = '5s';
+UPDATE agent_run SET hold_reason = NULL WHERE hold_reason = 'SOURCE';
+ALTER TABLE agent_run DROP CONSTRAINT ck_agent_run_hold_reason;
+ALTER TABLE agent_run ADD CONSTRAINT ck_agent_run_hold_reason
+    CHECK (hold_reason IS NULL OR hold_reason IN ('BUDGET', 'SANDBOX_ROOM', 'MODEL_POOL'));
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

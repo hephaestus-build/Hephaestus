@@ -136,6 +136,28 @@ class AgentRunSamplerIntegrationTest extends BaseIntegrationTest {
         assertThat(oldestDue(AgentRunKind.REVIEW, AgentRunBand.BATCH)).isGreaterThanOrEqualTo(7200.0);
     }
 
+    /** Only a claim clears a hold, so a review that waits for capacity after its source hold must still count as due. */
+    @Test
+    void shouldCountAReviewAsDueAfterItsSourceHoldRanOut() {
+        AgentRunRef review = enqueue(AgentRunKind.REVIEW, AgentRunBand.BATCH, "review:source");
+        hold(review, AgentRunHold.SOURCE);
+        var sampler = new AgentRunSampler(repository, meters, timing);
+
+        sampler.sample();
+        assertThat(runs(AgentRunKind.REVIEW, AgentRunBand.BATCH, "queued", "source"))
+                .isOne();
+        assertThat(due(AgentRunKind.REVIEW, AgentRunBand.BATCH)).isZero();
+
+        dueSince(review, "2 hours");
+        sampler.sample();
+        assertThat(runs(AgentRunKind.REVIEW, AgentRunBand.BATCH, "queued", "source"))
+                .isZero();
+        assertThat(runs(AgentRunKind.REVIEW, AgentRunBand.BATCH, "queued", "none"))
+                .isOne();
+        assertThat(due(AgentRunKind.REVIEW, AgentRunBand.BATCH)).isOne();
+        assertThat(oldestDue(AgentRunKind.REVIEW, AgentRunBand.BATCH)).isGreaterThanOrEqualTo(7200.0);
+    }
+
     private AgentRunRef enqueue(AgentRunKind kind, AgentRunBand band, String subject) {
         return Objects.requireNonNull(
                 transactions.execute(status -> runs.enqueue(workspace, kind, band, subject, null)));

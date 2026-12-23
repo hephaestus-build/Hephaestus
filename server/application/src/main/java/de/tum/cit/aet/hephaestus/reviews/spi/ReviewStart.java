@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.spi;
 
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -57,8 +56,8 @@ public interface ReviewStart {
     ReviewStopReason endBeforeStart(long workspaceId, UUID reviewId);
 
     /**
-     * Whether a review of {@code item} waits before it starts or composes, because the tool refuses this server's access
-     * to the item now and can accept it again.
+     * Whether a review of the item waits before it starts or composes, because the tool refuses this server's access to
+     * the item now and can accept it again.
      */
-    boolean waitsForSource(ItemRef item);
+    boolean waitsForSource(long workspaceId, long itemId);
 }
