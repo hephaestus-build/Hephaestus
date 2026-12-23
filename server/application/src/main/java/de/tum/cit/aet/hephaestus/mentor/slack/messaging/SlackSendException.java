@@ -14,7 +14,7 @@ public class SlackSendException extends RuntimeException {
         return PROVIDER_UNAVAILABLE.contains(slackError);
     }
 
-    /** Nothing left: the connection ended or holds no token. */
+    /** Nothing left: the connection ended or holds no token, or the workspace is not active. */
     public boolean isNotConnected() {
         return SlackMessageService.NO_CONNECTION.equals(slackError);
     }

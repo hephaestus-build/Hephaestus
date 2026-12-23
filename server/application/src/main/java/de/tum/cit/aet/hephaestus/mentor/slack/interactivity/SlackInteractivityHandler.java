@@ -6,6 +6,7 @@ import static com.slack.api.model.block.composition.BlockCompositions.markdownTe
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Purpose;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
@@ -223,6 +224,7 @@ public class SlackInteractivityHandler {
                         userId,
                         new EphemeralMessage(
                                 SlackConsentBlocks.optOutConfirmation(), SlackConsentBlocks.confirmationText()),
+                        Purpose.CONSENT_WITHDRAWAL,
                         eligible);
             } catch (SlackSendException failure) {
                 log.debug("Slack opt-out confirmation was unavailable: {}", failure.slackError());
@@ -231,7 +233,8 @@ public class SlackInteractivityHandler {
         String homeViewHash = event.homeViewHash();
         if (homeViewHash != null && !homeViewHash.isBlank()) {
             try {
-                appHomeService.publishHome(event.workspaceId(), teamId, userId, homeViewHash, eligible);
+                appHomeService.publishHome(
+                        event.workspaceId(), teamId, userId, homeViewHash, Purpose.CONSENT_WITHDRAWAL, eligible);
             } catch (SlackSendException failure) {
                 log.debug("Slack opt-out App Home refresh was unavailable: {}", failure.slackError());
             }

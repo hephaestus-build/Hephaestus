@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.conversation;
 
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Purpose;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
@@ -24,7 +25,8 @@ import java.util.Arrays;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Function;
+import java.util.function.BiFunction;
+import java.util.function.LongPredicate;
 
 /** Removes the post of an earlier mentor effect from its pinned Slack DM route, for a retraction effect. */
 final class MentorSlackRetraction {
@@ -35,13 +37,18 @@ final class MentorSlackRetraction {
     private static final Duration RETRACT_WAIT = Duration.ofMinutes(1);
     private static final Duration SILENCED_WAIT = Duration.ofMinutes(5);
 
-    private final Function<Route, Optional<SlackMessageService.BoundRoute>> bind;
+    private final BiFunction<Route, Purpose, Optional<SlackMessageService.BoundRoute>> bind;
+    private final LongPredicate workspaceActive;
     private final Clock clock;
     private final MentorSlackWire wire;
 
     MentorSlackRetraction(
-            Function<Route, Optional<SlackMessageService.BoundRoute>> bind, Clock clock, MentorSlackWire wire) {
+            BiFunction<Route, Purpose, Optional<SlackMessageService.BoundRoute>> bind,
+            LongPredicate workspaceActive,
+            Clock clock,
+            MentorSlackWire wire) {
         this.bind = bind;
+        this.workspaceActive = workspaceActive;
         this.clock = clock;
         this.wire = wire;
     }
@@ -72,13 +79,17 @@ final class MentorSlackRetraction {
                 return kept(DeleteRefusal.TOO_OLD);
             Optional<SlackMessageService.BoundRoute> binding;
             try {
-                binding = bind.apply(route);
+                binding = bind.apply(
+                        route, retract.reason() == RetractReason.ERASURE ? Purpose.PERSON_ERASURE : Purpose.WORK);
             } catch (MissingCredentialKeyException missing) {
-                return awaitKey(attempt, retract.reason(), deadline);
+                return await(attempt, retract.reason(), deadline, ActionStopReason.NOT_CONFIGURED);
             } catch (CredentialUnreadableException unreadable) {
                 return attempt.writeStarted()
                         ? MentorSlackWire.unconfirmed()
                         : kept(DeleteRefusal.CREDENTIAL_UNREADABLE);
+            }
+            if (binding.isEmpty() && waitsForResume(retract.reason(), route)) {
+                return await(attempt, retract.reason(), deadline, ActionStopReason.WORKSPACE_INACTIVE);
             }
             if (binding.isEmpty()) {
                 return attempt.writeStarted() ? MentorSlackWire.unconfirmed() : kept(DeleteRefusal.NO_CONNECTION);
@@ -89,6 +100,9 @@ final class MentorSlackRetraction {
                 try {
                     found = bound.readPost(retract.originalKey(), MentorSlackWire.READBACK_PAGES);
                 } catch (SlackSendException unavailable) {
+                    if (unavailable.isNotConnected() && waitsForResume(retract.reason(), route)) {
+                        return await(attempt, retract.reason(), deadline, ActionStopReason.WORKSPACE_INACTIVE);
+                    }
                     return wire.unreadable(attempt, deadline, unavailable);
                 }
                 if (found.more() || found.ts().size() > 1) return MentorSlackWire.unconfirmed();
@@ -99,7 +113,7 @@ final class MentorSlackRetraction {
                 ts = post;
                 if (tooOld(retract.reason(), ts)) return kept(DeleteRefusal.TOO_OLD);
             }
-            return delete(retract.reason(), wire.fence(attempt, proof, observed, allowed), bound, ts);
+            return delete(route, retract.reason(), wire.fence(attempt, proof, observed, allowed), bound, ts);
         });
     }
 
@@ -146,19 +160,24 @@ final class MentorSlackRetraction {
     }
 
     /**
-     * An operator restores the key, and the same token reads again, so the wait spends no attempt. An erasure treats a
+     * An operator restores the key or resumes the workspace, and the same token reads again, so the wait spends no
+     * attempt. An erasure treats a
      * refusal and an unconfirmed delete alike and may drop the write marker. A deleted question keeps it, so a post
      * that an earlier delete may have removed is never reported as kept.
      */
-    private ActionResult awaitKey(ActionAttempt attempt, RetractReason reason, Instant deadline) {
+    private ActionResult await(
+            ActionAttempt attempt, RetractReason reason, Instant deadline, ActionStopReason atDeadline) {
         if (!wire.canWait(deadline, SILENCED_WAIT)) {
-            return attempt.writeStarted()
-                    ? MentorSlackWire.unconfirmed()
-                    : new ActionResult.Cancelled(ActionStopReason.NOT_CONFIGURED);
+            return attempt.writeStarted() ? MentorSlackWire.unconfirmed() : new ActionResult.Cancelled(atDeadline);
         }
         return attempt.writeStarted() && reason == RetractReason.QUESTION_DELETED
                 ? new ActionResult.Reread(SILENCED_WAIT)
                 : new ActionResult.Defer(SILENCED_WAIT);
+    }
+
+    /** An erasure reaches Slack also while the workspace is not active; a deleted question waits for the resume. */
+    private boolean waitsForResume(RetractReason reason, Route route) {
+        return reason == RetractReason.QUESTION_DELETED && !workspaceActive.test(route.workspaceId());
     }
 
     /** A deleted question keeps a reply that is older than the limit; an erasure has no limit. */
@@ -177,7 +196,11 @@ final class MentorSlackRetraction {
      * read back and tried again within the action's attempts. The age limit is asked again after the write fence.
      */
     private ActionResult delete(
-            RetractReason reason, MentorSlackWire.Fence fence, SlackMessageService.BoundRoute bound, String ts) {
+            Route route,
+            RetractReason reason,
+            MentorSlackWire.Fence fence,
+            SlackMessageService.BoundRoute bound,
+            String ts) {
         try {
             // The age is asked last: the fence can wait for its lock and its proof, and nothing but the send follows.
             bound.delete(ts, () -> fence.getAsBoolean() && !tooOld(reason, ts));
@@ -189,6 +212,9 @@ final class MentorSlackRetraction {
                 return MentorSlackWire.refused(fence.attempt, fence.refusal, RETRACT_WAIT);
             }
             var deadline = fence.deadline();
+            if (failure.isNotConnected() && waitsForResume(reason, route)) {
+                return await(fence.attempt, reason, deadline, ActionStopReason.WORKSPACE_INACTIVE);
+            }
             if ("not_admitted".equals(code)) {
                 return tooOld(reason, ts) ? kept(DeleteRefusal.TOO_OLD) : new ActionResult.Abandoned();
             }

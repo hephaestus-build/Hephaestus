@@ -86,6 +86,10 @@ An uncertain write on the work can record its resolution once. Its original outc
 Each path that deletes feedback and keeps its actions records `ERASED` in the same transaction, because no later check can prove the write.
 Every ended action has a `stop_reason`.
 
+A Slack post of a workspace that is not active ends `CANCELLED` with `WORKSPACE_INACTIVE`, and a later resume does not send it.
+A channel join and a consent announcement wait for the resume with `Defer`, because their end would fail the channel.
+A deletion for an erasure, the confirmation of a consent withdrawal, and a restore check still reach Slack.
+
 ## The lease and the fence
 
 The executor claims due lane heads with `FOR UPDATE SKIP LOCKED`.

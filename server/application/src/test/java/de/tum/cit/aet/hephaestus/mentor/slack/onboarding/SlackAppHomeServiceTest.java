@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 
 import com.slack.api.model.block.LayoutBlock;
 import com.slack.api.model.view.View;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Purpose;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationRefusal;
@@ -255,7 +256,7 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
 
         service.onHomeOpened("T1", "U1");
 
-        verify(messageService, never()).publishHomeView(anyLong(), any(), any(), any(), any(), any());
+        verify(messageService, never()).publishHomeView(anyLong(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -265,7 +266,8 @@ class SlackAppHomeServiceTest extends BaseUnitTest {
 
         service.onHomeOpened("T1", "U1");
 
-        verify(messageService).publishHomeView(eq(7L), eq("T1"), eq("U1"), any(View.class), isNull(), any());
+        verify(messageService)
+                .publishHomeView(eq(7L), eq("T1"), eq("U1"), any(View.class), isNull(), eq(Purpose.WORK), any());
     }
 
     @Test

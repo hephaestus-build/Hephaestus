@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.channel;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -27,6 +29,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -203,7 +206,8 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
     }
 
     private void lookup(SlackMessageService.ConversationLookup answer) {
-        when(slack.lookupConversationDetailed(workspace, CHANNEL)).thenReturn(answer);
+        when(slack.lookupConversationDetailed(eq(workspace), eq(CHANNEL), any()))
+                .thenReturn(answer);
     }
 
     private Map<String, @Nullable Object> row() {
@@ -224,6 +228,7 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
                 channels,
                 events,
                 slackConnections,
+                context.getBean(WorkspaceSummaryQuery.class),
                 context.getBean(ObjectMapper.class));
     }
 }

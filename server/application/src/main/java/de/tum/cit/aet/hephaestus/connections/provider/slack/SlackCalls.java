@@ -16,7 +16,8 @@ import java.util.function.BooleanSupplier;
  * over pages goes on after the token is replaced, and it ends when the connection ends, also when the workspace connects
  * Slack again.
  *
- * <p>Each call throws {@link NotConnected} when its connection ended or holds no token, and
+ * <p>Each call throws {@link NotConnected} when its connection ended or holds no token or, for {@link Purpose#WORK},
+ * when its workspace is not active, and
  * {@link CredentialUnreadableException} for a token that no key reads. It never waits for a limit: a call to a method that
  * Slack limits for the team ends with {@link ThrottleException}, and until that time it does not leave.
  */
@@ -54,8 +55,27 @@ public interface SlackCalls {
         T on(MethodsClient methods) throws SlackApiException, IOException;
     }
 
+    /**
+     * Why a caller needs Slack. A workspace that is not active reaches Slack only for what a person is owed and for the
+     * check after a restore. {@code InactiveWorkspaceSlackArchTest} lists the callers of these purposes.
+     */
+    enum Purpose {
+        /** Everything else. It ends with the activity of the workspace. */
+        WORK,
+        /** Deletes the messages of the app that hold data of an erased person. */
+        PERSON_ERASURE,
+        /** Tells a person that their withdrawal of consent is stored. */
+        CONSENT_WITHDRAWAL,
+        /** Reads what Slack already holds, before anything is sent again after a restore. */
+        RESTORE_READBACK
+    }
+
     /** @param lifecycleGeneration changes when the connection ends and starts again, and not with a new token */
-    record Grant(long workspaceId, long connectionId, String teamId, long lifecycleGeneration) {}
+    record Grant(long workspaceId, long connectionId, String teamId, long lifecycleGeneration, Purpose purpose) {
+        public Grant(long workspaceId, long connectionId, String teamId, long lifecycleGeneration) {
+            this(workspaceId, connectionId, teamId, lifecycleGeneration, Purpose.WORK);
+        }
+    }
 
     /** @param userId the user ID of the app's bot, which Slack names as the author of its messages */
     record Bot(Grant connection, String userId) {}
@@ -64,7 +84,7 @@ public interface SlackCalls {
         private static final long serialVersionUID = 1L;
 
         public NotConnected() {
-            super("The Slack connection ended or holds no token");
+            super("The Slack connection ended or holds no token, or its workspace is not active");
         }
     }
 

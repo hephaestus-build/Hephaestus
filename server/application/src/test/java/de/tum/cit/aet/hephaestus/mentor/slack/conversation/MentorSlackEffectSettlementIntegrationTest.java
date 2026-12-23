@@ -296,7 +296,7 @@ class MentorSlackEffectSettlementIntegrationTest extends BaseIntegrationTest {
 
     private ActionExecutor executor(MentorEffectProof runtime, SlackMessageService.BoundRoute bound) {
         SlackMessageService slack = mock();
-        when(slack.bind(any())).thenReturn(Optional.of(bound));
+        when(slack.bind(any(), any())).thenReturn(Optional.of(bound));
         SlackHephaestusUiLinks links = mock();
         when(links.userSettingsUrl()).thenReturn("https://app.example.test/settings");
         when(links.conversationUrl(any())).thenReturn("https://app.example.test/w/ase/conversation");

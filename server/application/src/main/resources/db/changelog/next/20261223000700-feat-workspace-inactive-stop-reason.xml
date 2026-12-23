@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797984420000-1" author="hephaestus">
+        <comment>Allow the outbox to record that it withheld an action because its workspace is not active.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE agent_action DROP CONSTRAINT ck_agent_action_stop_reason,
+              ADD CONSTRAINT ck_agent_action_stop_reason
+              CHECK (stop_reason IS NULL OR stop_reason IN ('COMPLETED','REJECTED','RECIPIENT_UNAVAILABLE','NOT_CONFIGURED','WITHDRAWN','SUPERSEDED','WORKSPACE_INACTIVE','SILENCED','ATTEMPTS_EXHAUSTED','EXPIRED','ABSENT','WRITE_UNCONFIRMED','LEASE_LOST_AFTER_WRITE','RESTORE_UNPROVEN','RESTORE_HELD')) NOT VALID;
+        </sql>
+        <rollback>
+            <sql>
+                -- An ended action never changes, so an action that ended with the new reason keeps it.
+                SET LOCAL lock_timeout = '5s';
+                ALTER TABLE agent_action DROP CONSTRAINT ck_agent_action_stop_reason,
+                  ADD CONSTRAINT ck_agent_action_stop_reason
+                  CHECK (stop_reason IS NULL OR stop_reason IN ('COMPLETED','REJECTED','RECIPIENT_UNAVAILABLE','NOT_CONFIGURED','WITHDRAWN','SUPERSEDED','SILENCED','ATTEMPTS_EXHAUSTED','EXPIRED','ABSENT','WRITE_UNCONFIRMED','LEASE_LOST_AFTER_WRITE','RESTORE_UNPROVEN','RESTORE_HELD')) NOT VALID;
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797984420000-2" author="hephaestus">
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE agent_action VALIDATE CONSTRAINT ck_agent_action_stop_reason;
+        </sql>
+        <rollback>
+            <sql>SELECT 1;</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

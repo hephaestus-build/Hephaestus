@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.conversation;
 
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackAccess;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Purpose;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
@@ -54,7 +55,7 @@ class SlackDeliveryMarkers implements DeliveryMarkers {
         if (oldest == null || (conversation.latestTs() != null && (latest == null || latest.isBefore(oldest))))
             return new Incomplete("invalid-target");
         try {
-            var bot = access.findBot(workspaceId, conversation.team());
+            var bot = access.findBot(workspaceId, conversation.team(), Purpose.RESTORE_READBACK);
             if (bot.isEmpty()) return new Incomplete("no-binding");
             if (conversation.channel().startsWith("dm-user:")) {
                 String prefix = "dm-user:" + conversation.team() + ":";

@@ -73,6 +73,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
@@ -1805,5 +1806,30 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         end(running, "Only in app");
         changed(running);
         verifyNoInteractions(slack);
+    }
+
+    @Test
+    void shouldWithholdAnAnswerOfASuspendedWorkspaceAndNotSendItAfterTheResume() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        var running = claims.claim(asked.turn());
+        end(running, "Complete");
+        when(slack.postAdmitted(anyLong(), any(), any())).thenAnswer(_ -> {
+            // The suspension commits after the answer was queued.
+            status(WorkspaceStatus.SUSPENDED);
+            throw new SlackSendException(workspace.getId(), "D9", "no_active_slack_connection");
+        });
+        changed(running);
+
+        assertThat(jdbc.queryForMap("SELECT state, stop_reason FROM agent_action WHERE id = ?", action(asked)))
+                .isEqualTo(Map.of("state", "CANCELLED", "stop_reason", "WORKSPACE_INACTIVE"));
+
+        status(WorkspaceStatus.ACTIVE);
+        changed(running);
+        assertThat(ActionTestSupport.runLane(executor, jdbc, key(asked))).isEmpty();
+        verify(slack, times(1)).postAdmitted(anyLong(), any(), any());
+    }
+
+    private void status(WorkspaceStatus status) {
+        jdbc.update("UPDATE workspace SET status = ? WHERE id = ?", status.name(), workspace.getId());
     }
 }

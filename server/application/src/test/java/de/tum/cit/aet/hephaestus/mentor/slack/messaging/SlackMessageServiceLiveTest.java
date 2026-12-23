@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.client.LocalSlack;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.client.SlackProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
 import de.tum.cit.aet.hephaestus.testconfig.CredentialReaders;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import java.util.Optional;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -66,7 +67,9 @@ class SlackMessageServiceLiveTest {
         when(connections.findByIdAndWorkspaceId(42L, workspaceId)).thenReturn(Optional.of(connection));
 
         var grants = new SlackGrants(
-                new StoredConnectionQuery(connections), CredentialReaders.forTests(connections, converter));
+                new StoredConnectionQuery(connections),
+                CredentialReaders.forTests(connections, converter),
+                WorkspaceSummaryFixtures.active(workspaceId));
         var calls = LocalSlack.calls(LocalSlack.configOf(SlackProperties.SLACK), grants, (_, _, _) -> {});
 
         // The real send: block-kit payload through the app's SlackMessageService to the live channel.

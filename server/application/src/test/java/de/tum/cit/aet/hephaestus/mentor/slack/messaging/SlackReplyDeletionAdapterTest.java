@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion.Outcome
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Grant;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Purpose;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.client.LocalSlack;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
@@ -218,7 +219,7 @@ class SlackReplyDeletionAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldReportAWorkspaceWithoutAConnectionForTheTeam() {
-        when(grants.find(eq(7L), eq("T1"), any())).thenReturn(Optional.empty());
+        when(grants.find(eq(7L), eq("T1"), eq(Purpose.PERSON_ERASURE), any())).thenReturn(Optional.empty());
 
         assertThat(delete(LOCATOR)).isEqualTo(new Outcome.NotDeletable("no_active_slack_connection"));
         assertThat(slackApi.getRequestCount()).isZero();
@@ -271,7 +272,7 @@ class SlackReplyDeletionAdapterTest extends BaseUnitTest {
     }
 
     private void found() {
-        when(grants.find(eq(7L), eq("T1"), any())).thenReturn(Optional.of(GRANT));
+        when(grants.find(eq(7L), eq("T1"), eq(Purpose.PERSON_ERASURE), any())).thenReturn(Optional.of(GRANT));
     }
 
     private static MockResponse answer(String body) {

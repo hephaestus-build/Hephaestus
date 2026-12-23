@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Call;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.NotAdmitted;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.NotConnected;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Purpose;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers.SlackConversation;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
@@ -163,13 +164,13 @@ public class SlackMessageService implements CapabilityImplementation {
      * The route's connection while it is active and its token can be read. The outbox still proves its binding generation
      * at the send fence.
      */
-    public Optional<BoundRoute> bind(Route target) {
+    public Optional<BoundRoute> bind(Route target, Purpose purpose) {
         if (target.transport() != Transport.SLACK
                 || !target.channelId().startsWith("D")
                 || SlackTs.toEpochMicros(target.sourceTs()) == null) {
             return Optional.empty();
         }
-        return access.findBot(target.workspaceId(), target.connectionId(), target.teamId())
+        return access.findBot(target.workspaceId(), target.connectionId(), target.teamId(), purpose)
                 .filter(bot -> calls.isUsable(bot.connection()))
                 .map(bot -> new BoundRoute(target, bot));
     }
@@ -345,12 +346,17 @@ public class SlackMessageService implements CapabilityImplementation {
      * sent once; a 429 returns to the caller. Throws {@link SlackSendException} with Slack's error.
      */
     public void deleteOwnMessage(
-            long workspaceId, String teamId, String channelId, String ts, BooleanSupplier admitAtSend) {
+            long workspaceId,
+            String teamId,
+            String channelId,
+            String ts,
+            Purpose purpose,
+            BooleanSupplier admitAtSend) {
         var request = ChatDeleteRequest.builder().channel(channelId).ts(ts).build();
         admitted(
                 workspaceId,
                 channelId,
-                () -> access.find(workspaceId, teamId, () -> true),
+                () -> access.find(workspaceId, teamId, purpose, () -> true),
                 admitAtSend,
                 methods -> methods.chatDelete(request));
     }
@@ -375,7 +381,7 @@ public class SlackMessageService implements CapabilityImplementation {
         admitted(
                 workspaceId,
                 channelId,
-                () -> access.find(workspaceId, teamId, () -> true),
+                () -> access.find(workspaceId, teamId, Purpose.WORK, () -> true),
                 admitAtSend,
                 methods -> methods.chatUpdate(request));
     }
@@ -401,8 +407,14 @@ public class SlackMessageService implements CapabilityImplementation {
             String channelId,
             String slackUserId,
             EphemeralMessage message,
+            Purpose purpose,
             BooleanSupplier eligible) {
-        sendEphemeral(workspaceId, channelId, slackUserId, message, () -> access.find(workspaceId, teamId, eligible));
+        sendEphemeral(
+                workspaceId,
+                channelId,
+                slackUserId,
+                message,
+                () -> access.find(workspaceId, teamId, purpose, eligible));
     }
 
     private void sendEphemeral(
@@ -548,7 +560,7 @@ public class SlackMessageService implements CapabilityImplementation {
             @Nullable String threadTs,
             String oldest,
             Predicate<Message> match) {
-        var bot = access.findBot(workspaceId, team)
+        var bot = access.findBot(workspaceId, team, Purpose.RESTORE_READBACK)
                 .orElseThrow(() -> new SlackSendException(workspaceId, channel, NO_CONNECTION));
         return readMessages(
                 bot.connection(),
@@ -663,12 +675,13 @@ public class SlackMessageService implements CapabilityImplementation {
             String slackUserId,
             View view,
             @Nullable String homeViewHash,
+            Purpose purpose,
             BooleanSupplier eligible) {
         try {
             send(
                     workspaceId,
                     slackUserId,
-                    () -> access.find(workspaceId, teamId, eligible),
+                    () -> access.find(workspaceId, teamId, purpose, eligible),
                     methods -> methods.viewsPublish(
                             req -> req.userId(slackUserId).view(view).hash(homeViewHash)));
         } catch (SlackSendException e) {
@@ -853,8 +866,12 @@ public class SlackMessageService implements CapabilityImplementation {
      * healthy channel on a network blip would be a consent-state lie in the other direction.
      */
     public ConversationLookup lookupConversationDetailed(long workspaceId, String channelId) {
+        return lookupConversationDetailed(workspaceId, channelId, Purpose.WORK);
+    }
+
+    public ConversationLookup lookupConversationDetailed(long workspaceId, String channelId, Purpose purpose) {
         try {
-            var connection = access.find(workspaceId).orElseThrow(NotConnected::new);
+            var connection = access.find(workspaceId, purpose).orElseThrow(NotConnected::new);
             ConversationsInfoResponse response = callHonoringRateLimit(
                     SlackBackoff.interactive(time),
                     () -> calls.read(connection, methods -> methods.conversationsInfo(req -> req.channel(channelId))));
