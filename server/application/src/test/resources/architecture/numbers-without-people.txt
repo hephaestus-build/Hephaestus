@@ -128,7 +128,6 @@ FeedbackWorkspaceRefDTO.id  # identifier
 FrozenModelDTO.options  # opaque: model options
 FxRateInfoDTO.ratePerUsd
 GitHubInstallationDTO.installationId  # identifier
-GitLabConnectionWebhookController.ingest()  # opaque: a webhook acknowledgement
 GitLabGroupDTO.id  # identifier
 GitLabTokenValidationResponseDTO.userId  # identifier
 GitLabProjectDTO.id  # identifier
@@ -225,7 +224,6 @@ OutcomeVectorDTO.notMet
 OutlineCollectionDTO.documentCount
 OutlineCollectionDTO.documentsUpstream
 OutlineCollectionDTO.exportsSkippedForBudget
-OutlineWebhookController.ingest()  # opaque: a webhook acknowledgement
 OwnerDTO.connectionId  # identifier
 PersonDataProviderDTO.id  # identifier
 PersonDataRequestDTO.completed

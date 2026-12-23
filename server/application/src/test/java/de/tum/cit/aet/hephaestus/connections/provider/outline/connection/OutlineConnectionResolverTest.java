@@ -15,7 +15,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
@@ -23,7 +22,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixture
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks.Holder;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
-import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Target;
@@ -32,7 +30,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Gran
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import java.util.List;
@@ -61,13 +58,7 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
     private ConnectionWebhooks webhooks;
 
     @Mock
-    private ConnectionLocks locks;
-
-    @Mock
     private CredentialReader credentials;
-
-    @Mock
-    private WorkspaceLocks workspaces;
 
     @Mock
     private ConnectionProblemRecorder recorder;
@@ -78,9 +69,7 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
         return new OutlineConnectionResolver(
                 connections,
                 webhooks,
-                locks,
                 credentials,
-                workspaces,
                 new OutlineOriginPolicy(Set.of(SERVER_URL, OTHER_SERVER_URL)),
                 workspaceStates,
                 recorder);
@@ -297,34 +286,5 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
 
         assertThat(resolver().current(current)).isPresent();
         assertThat(resolver().current(earlier)).isEmpty();
-    }
-
-    @Test
-    void shouldHoldAGrantOnlyWhileTheWorkspaceIsActiveAndTheConnectionKeepsIt() {
-        connected(SERVER_URL);
-        Grant grant = resolver().findActive(WORKSPACE_ID).orElseThrow().grant();
-
-        assertThat(resolver().hold(grant)).isFalse();
-        verifyNoInteractions(locks);
-
-        when(workspaces.holdActive(WORKSPACE_ID)).thenReturn(true);
-        when(locks.hold(WORKSPACE_ID, grant.connection())).thenReturn(Optional.empty());
-        assertThat(resolver().hold(grant)).isFalse();
-
-        when(locks.hold(WORKSPACE_ID, grant.connection()))
-                .thenReturn(Optional.of(new LockedConnection(grant.connection(), 1L)));
-        assertThat(resolver().hold(grant)).isTrue();
-    }
-
-    @Test
-    void shouldRefuseAGrantWhoseConnectionCannotBeLocked() {
-        connected(SERVER_URL);
-        Grant grant = resolver().findActive(WORKSPACE_ID).orElseThrow().grant();
-        when(connections.tryHoldGrant(WORKSPACE_ID, CONNECTION_ID, 2L, 4L))
-                .thenReturn(Optional.empty())
-                .thenReturn(Optional.of(CONNECTION_ID));
-
-        assertThat(resolver().tryHold(grant)).isFalse();
-        assertThat(resolver().tryHold(grant)).isTrue();
     }
 }

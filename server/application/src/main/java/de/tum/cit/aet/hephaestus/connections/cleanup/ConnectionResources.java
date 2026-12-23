@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionSettingsType;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.HeldResources;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
@@ -16,11 +17,11 @@ import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -40,14 +41,17 @@ public class ConnectionResources {
             ConnectionRepository connections,
             ConnectionWebhooks webhooks,
             CredentialReader credentials,
+            List<ConnectionSettingsType> connectable,
             List<HeldResources> held) {
         this.connections = connections;
         this.webhooks = webhooks;
         this.credentials = credentials;
         this.held = held.stream().collect(Collectors.toUnmodifiableMap(HeldResources::kind, Function.identity()));
         // The start fails, because a removal without an answer could reach what a live connection uses.
-        Set<IntegrationKind> unanswered = EnumSet.allOf(IntegrationKind.class);
-        unanswered.removeAll(this.held.keySet());
+        Set<IntegrationKind> unanswered = connectable.stream()
+                .map(ConnectionSettingsType::kind)
+                .filter(kind -> !this.held.containsKey(kind))
+                .collect(Collectors.toCollection(TreeSet::new));
         if (!unanswered.isEmpty())
             throw new IllegalStateException(
                     "No bean says what these connections hold at their provider: " + unanswered);

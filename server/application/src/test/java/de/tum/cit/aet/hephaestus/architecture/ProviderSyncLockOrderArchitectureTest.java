@@ -66,7 +66,8 @@ class ProviderSyncLockOrderArchitectureTest extends HephaestusArchitectureTest {
     private static final Set<String> CONNECTION_LOCKS =
             Set.of("acquireLifecycleLock", "findAndLockLifecycleConnection");
 
-    private static final Set<String> GRANT_LOCKS = Set.of("hold", "holdActive", "share");
+    /** {@code tryShare} never waits, so it has no place in the order. */
+    private static final Set<String> GRANT_LOCKS = Set.of("hold", "holdActive", "share", "shareStored");
 
     private static final Set<String> NAMESPACE_WAITS = Set.of("holdBeforeConnection", "ensure");
 

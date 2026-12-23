@@ -81,6 +81,11 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
     }
 
     @Override
+    public Optional<Workspace> lockActive(long workspaceId) {
+        return lock(workspaceId).filter(workspace -> workspace.getStatus() == Workspace.WorkspaceStatus.ACTIVE);
+    }
+
+    @Override
     public Workspace beginConnection(long workspaceId) {
         return workspaces
                 .findUnpurgedByIdForUpdate(workspaceId)
@@ -113,16 +118,6 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
                         ? WorkspaceLocks.Hold.ACTIVE
                         : WorkspaceLocks.Hold.INACTIVE)
                 .orElse(WorkspaceLocks.Hold.BUSY);
-    }
-
-    @Override
-    public Optional<Workspace> lockByInstallation(long installationId) {
-        return workspaces.findByInstallationIdForUpdate(installationId);
-    }
-
-    @Override
-    public Optional<Workspace> lockActiveByInstallation(long installationId) {
-        return workspaces.findActiveByInstallationIdForUpdate(installationId);
     }
 
     @Override

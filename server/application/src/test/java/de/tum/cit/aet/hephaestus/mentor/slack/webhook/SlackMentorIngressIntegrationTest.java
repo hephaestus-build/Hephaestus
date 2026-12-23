@@ -596,11 +596,7 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
         var subjects = new SlackSubjectKeyDeriver();
         var payload = mapper.readTree(body);
         receiver.receive(
-                IntegrationKind.SLACK,
-                subjects.deriveSubject(payload, Map.of()),
-                subjects.deriveDedupKey(body, Map.of()),
-                Map.of(),
-                body);
+                IntegrationKind.SLACK, subjects.subjectFor(payload), subjects.deriveDedupKey(body), Map.of(), body);
     }
 
     private long deliveries(String eventId) {

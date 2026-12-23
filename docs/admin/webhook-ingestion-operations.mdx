@@ -36,8 +36,8 @@ With one slot, the server takes turns across providers and workspaces. With zero
 | --- | --- | --- |
 | `202` | The inbox stored the delivery. A duplicate, or a delivery that no active connection admits, adds no event. | `Stored <kind> webhook`, or `Webhook admission refused` with the reason |
 | `202` with `status: dropped` | No handler reads the event, or the Slack channel has no consent to ingest messages. The inbox adds no event. | For an unhandled event, `webhook.unhandled` increases. |
-| `401` with the detail `invalid` | No configured signing secret made the signature. | `Webhook rejected for kind=<kind>`. `webhook.rejected` counts `reason=unverified`, but not for the press of a button in Slack. |
-| `500` | The server failed while it checked the signature. This is a fault of the server, not a wrong secret. The inbox adds no event. | An `ERROR` record names the failure, for GitHub and Slack events as `Signature check failed for kind=<kind>`. `http.server.requests` counts the answer with `status=500`. |
+| `401` with the detail `invalid` | The delivery has no valid signature or token, its Slack or Outline timestamp is too old, or the provider does not use this address. The answer does not say which. | `Webhook rejected for kind=<kind>`, for a missing signature only at the level `DEBUG`. A GitLab webhook that Hephaestus [replaces after an update](./connect-gitlab#after-an-update) counts with `reason=earlier-version`. Otherwise `webhook.rejected` counts `reason=unverified`, but not for a missing signature, an old timestamp or the press of a button in Slack. |
+| `500` | The server failed while it checked the signature. This is a fault of the server, not a wrong secret. The inbox adds no event. | An `ERROR` record names the failure, for each provider event as `Signature check failed for kind=<kind>`. `http.server.requests` counts the answer with `status=500`. |
 | `400` with the detail `invalid-json` | The receiver verified the delivery, but the body is not JSON text that the inbox can store. | `Refused webhook body`. `webhook.rejected` counts `reason=invalid-json`. |
 | `503` with the detail `store-failed` | PostgreSQL did not store the delivery in time. | `event.name=webhook.publish.failed`. The message names the exception class. |
 | `503` with the detail `gate-unavailable` | The publish gate of the provider could not read the database. | `Publish gate for kind=<kind> unavailable` |
@@ -127,7 +127,7 @@ The server exports these meters on its private management listener.
 | Meter | Type | What it counts | Shipped alert |
 | --- | --- | --- | --- |
 | `webhook.publish` | counter | Deliveries that the inbox stored (`outcome=success`) or did not store (`outcome=failure`), by `stream`, which names the provider. | `HephaestusWebhookPublishFailing` |
-| `webhook.rejected` | counter | Deliveries that the receiver refused, by `provider` and `reason`, such as `busy`, `too-slow`, `unverified` or `connection-not-active`. | `HephaestusWebhookReceiverBusy` (`reason=busy`), `HephaestusWebhookSignatureRefused` (`reason=unverified`) |
+| `webhook.rejected` | counter | Deliveries that the receiver refused, by `provider` and `reason`, such as `busy`, `too-slow`, `unverified`, `earlier-version` or `connection-not-active`. | `HephaestusWebhookReceiverBusy` (`reason=busy`), `HephaestusWebhookSignatureRefused` (`reason=unverified`) |
 | `integration.inbox.oldest.lock.wait.seconds` | gauge (s) | Age of the oldest continuous lock wait by `provider`. It includes the delay between retries. A provider wait ends the lock wait. | `HephaestusProviderEventLockWait` |
 | `integration.inbox.oldest.due.seconds` | gauge (s) | Age since receipt of the oldest due event outside a lock wait, by `provider`. 0 if no such event exists. | `HephaestusProviderEventsWaiting` |
 | `integration.event.lag` | timer | How long an event waited in the inbox before its first handling, by `kind`. | `HephaestusEventsDelayed` |

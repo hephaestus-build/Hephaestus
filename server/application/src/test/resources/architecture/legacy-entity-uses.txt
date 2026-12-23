@@ -4,7 +4,7 @@ de.tum.cit.aet.hephaestus.work.activity.ActivityAutomation -> de.tum.cit.aet.hep
 de.tum.cit.aet.hephaestus.work.activity.overview.ActivityAutomationService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
 de.tum.cit.aet.hephaestus.work.sync.activity.ConnectionActivity -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
 de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle -> de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor x6
-de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle -> de.tum.cit.aet.hephaestus.workspaces.Workspace x20
+de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle -> de.tum.cit.aet.hephaestus.workspaces.Workspace x19
 de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationProvisioning -> de.tum.cit.aet.hephaestus.workspaces.Workspace x3
 de.tum.cit.aet.hephaestus.work.scm.github.sync.status.GitHubConnectionSyncStateProvider -> de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor x25
 de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabSelectionSnapshots -> de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor x3
@@ -29,7 +29,7 @@ de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser -> de.tum
 de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceOrganizationLookup -> de.tum.cit.aet.hephaestus.workspaces.Workspace x2
 de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceProvisioningService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x10
 de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService -> de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor x28
-de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x38
+de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x37
 de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceTeamLabelService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x7
 de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceTeamScopeResolver -> de.tum.cit.aet.hephaestus.workspaces.Workspace x5
 de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter -> de.tum.cit.aet.hephaestus.workspaces.Workspace x10

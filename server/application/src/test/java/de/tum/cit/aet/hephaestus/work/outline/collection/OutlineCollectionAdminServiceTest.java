@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
-import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient;
@@ -44,7 +43,6 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.event.AgentContextChangedEvent;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -84,9 +82,6 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
     private ConnectionLocks locks;
 
     @Mock
-    private WorkspaceLocks workspaces;
-
-    @Mock
     private OutlineCollectionRepository collectionRepository;
 
     @Mock
@@ -110,10 +105,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
     private final RecordingPrivacyJournal journal = new RecordingPrivacyJournal();
 
     private OutlineCollectionAdminService service() {
-        lenient().when(workspaces.holdActive(WS)).thenReturn(true);
-        lenient()
-                .when(locks.hold(WS, REF.connection()))
-                .thenReturn(Optional.of(new LockedConnection(REF.connection(), 1L)));
+        lenient().when(locks.share(WS, REF.connection())).thenReturn(true);
         lenient().when(connection.getState()).thenReturn(ConnectionState.ACTIVE);
         lenient().when(connection.getProviderAccountId()).thenReturn("team-1");
         lenient().when(connection.getId()).thenReturn(CONNECTION_ID);
@@ -131,12 +123,11 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
                 new OutlineConnectionResolver(
                         connections,
                         mock(ConnectionWebhooks.class),
-                        locks,
                         credentials,
-                        workspaces,
                         new OutlineOriginPolicy(Set.of(SERVER_URL)),
                         WorkspaceSummaryFixtures.active(WS),
                         mock(ConnectionProblemRecorder.class)),
+                locks,
                 TransactionOperations.withoutTransaction(),
                 collectionRepository,
                 documentRepository,
@@ -203,7 +194,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
     void shouldDiscardTheCatalogAfterDisconnectDuringRegistration() {
         var service = service();
         when(outlineApiClient.listCollections(SERVER_URL, TOKEN)).thenAnswer(call -> {
-            when(connection.getState()).thenReturn(ConnectionState.DISCONNECTED);
+            when(locks.share(WS, REF.connection())).thenReturn(false);
             return List.of(OutlineClientModels.collection(
                     COLLECTION_ID, "Design", "col1", "#F00", "ruler", "Design team docs"));
         });

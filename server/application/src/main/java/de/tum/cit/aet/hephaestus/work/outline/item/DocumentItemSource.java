@@ -33,6 +33,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -142,11 +143,17 @@ public class DocumentItemSource implements ItemSource, ItemSourceAccess {
         }
         if (!permission.permits(item.workspaceId(), sourceId))
             throw new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Document is not available");
-        return documents
-                .findByWorkspaceIdAndIdForProjection(item.workspaceId(), sourceId)
+        return readable(item.workspaceId(), sourceId)
                 .map(doc -> snapshot(item, doc))
                 .orElseThrow(
                         () -> new ItemCaptureException(ItemCaptureCode.ITEM_NOT_VISIBLE, "Document is not available"));
+    }
+
+    private Optional<OutlineDocument> readable(long workspaceId, long documentId) {
+        return connections.findActive(workspaceId).stream()
+                .flatMap(source ->
+                        documents.findByWorkspaceIdAndIdForProjection(workspaceId, source, documentId).stream())
+                .findFirst();
     }
 
     private ItemSnapshot snapshot(ItemRef item, OutlineDocument doc) {
@@ -239,8 +246,7 @@ public class DocumentItemSource implements ItemSource, ItemSourceAccess {
             throw new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "Document source id is required");
         if (!permission.permits(pinned.item().workspaceId(), sourceId))
             return withheld(SourceAbsenceReason.ACCESS_NOT_PERMITTED);
-        var readable =
-                documents.findByWorkspaceIdAndIdForProjection(pinned.item().workspaceId(), sourceId);
+        var readable = readable(pinned.item().workspaceId(), sourceId);
         if (readable.isEmpty()) {
             return documents.existsByWorkspaceIdAndId(pinned.item().workspaceId(), sourceId)
                     ? withheld(SourceAbsenceReason.ACCESS_NOT_PERMITTED)

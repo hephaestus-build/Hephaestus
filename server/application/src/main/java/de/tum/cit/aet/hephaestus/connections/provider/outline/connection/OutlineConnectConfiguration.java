@@ -16,6 +16,6 @@ class OutlineConnectConfiguration {
 
     @Bean
     static ConnectionSettingsType outlineSettings() {
-        return new ConnectionSettingsType("OUTLINE", OutlineConfig.class);
+        return new ConnectionSettingsType(IntegrationKind.OUTLINE, "OUTLINE", OutlineConfig.class);
     }
 }

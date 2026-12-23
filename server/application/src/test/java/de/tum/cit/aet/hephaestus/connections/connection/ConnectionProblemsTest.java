@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection.ReportedProbl
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblems.Facts;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.CredentialUse;
-import de.tum.cit.aet.hephaestus.connections.provider.figma.connection.FigmaConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
@@ -137,8 +136,8 @@ class ConnectionProblemsTest extends BaseUnitTest {
                 Arguments.of(new GitLabConfig("https://gitlab.com", 42L, null), ConnectionProblemAction.REPLACE_TOKEN),
                 Arguments.of(new SlackConfig("T1", "Acme", null), ConnectionProblemAction.RECONNECT),
                 Arguments.of(
-                        new OutlineConfig("https://outline.example.test", null), ConnectionProblemAction.REPLACE_TOKEN),
-                Arguments.of(new FigmaConfig(null), ConnectionProblemAction.ASK_OPERATOR));
+                        new OutlineConfig("https://outline.example.test", null),
+                        ConnectionProblemAction.REPLACE_TOKEN));
     }
 
     private static Facts working(CredentialUse credential) {

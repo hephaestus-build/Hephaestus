@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
@@ -46,6 +47,7 @@ public class OutlineMirrorTransactions {
     private static final Logger log = LoggerFactory.getLogger(OutlineMirrorTransactions.class);
 
     private final OutlineAccess access;
+    private final ConnectionLocks locks;
     private final OutlineDocumentRepository documentRepository;
     private final OutlineCollectionRepository collectionRepository;
     private final OutlineRosterIdentityResolver people;
@@ -56,11 +58,13 @@ public class OutlineMirrorTransactions {
 
     public OutlineMirrorTransactions(
             OutlineAccess access,
+            ConnectionLocks locks,
             OutlineDocumentRepository documentRepository,
             OutlineCollectionRepository collectionRepository,
             OutlineRosterIdentityResolver people,
             ApplicationEventPublisher events) {
         this.access = access;
+        this.locks = locks;
         this.documentRepository = documentRepository;
         this.collectionRepository = collectionRepository;
         this.people = people;
@@ -106,7 +110,7 @@ public class OutlineMirrorTransactions {
         }
         // Disconnect locks the connection before the collection. Take the nonblocking share in that
         // order too, before an insert can wait for the connection through its foreign key.
-        if (!access.tryHold(grant)) {
+        if (!locks.tryShare(workspaceId, grant.connection())) {
             throw new ObjectOptimisticLockingFailureException(OutlineDocument.class, documentId);
         }
         // Even a stale delivery can commit an inbox claim.
@@ -134,7 +138,7 @@ public class OutlineMirrorTransactions {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public @Nullable OutlineDocumentSnapshot updateDocument(
             Grant grant, String documentId, @Nullable Instant sourceUpdatedAt, Consumer<OutlineDocument> mutator) {
-        if (!access.hold(grant)) return null;
+        if (!shares(grant)) return null;
         long workspaceId = grant.workspaceId();
         long connectionId = grant.connectionId();
         return documentRepository
@@ -165,7 +169,7 @@ public class OutlineMirrorTransactions {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void updateCollection(
             Grant grant, String collectionId, String purpose, Consumer<OutlineCollection> mutator) {
-        if (!access.hold(grant)) return;
+        if (!shares(grant)) return;
         long workspaceId = grant.workspaceId();
         long connectionId = grant.connectionId();
         if (!DeliveryInbox.current().claim("outline.collection." + purpose + "." + connectionId + "." + collectionId))
@@ -186,7 +190,7 @@ public class OutlineMirrorTransactions {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean evictBodies(Grant grant, List<Long> ids) {
-        if (!access.hold(grant)) return false;
+        if (!shares(grant)) return false;
         documentRepository.evictBodies(grant.workspaceId(), ids);
         return true;
     }
@@ -200,9 +204,14 @@ public class OutlineMirrorTransactions {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public long dropStaleTombstones(Grant grant, Instant cutoff) {
-        if (!access.hold(grant)) return 0;
+        // Alone: a document that comes back during the deletion would fail the whole step.
+        if (locks.hold(grant.workspaceId(), grant.connection()).isEmpty()) return 0;
         long workspaceId = grant.workspaceId();
         if (!DeliveryInbox.current().claim("outline.tombstones.prune." + workspaceId)) return 0;
         return documentRepository.deleteByWorkspaceIdAndDeletedAtBefore(workspaceId, cutoff);
+    }
+
+    private boolean shares(Grant grant) {
+        return locks.share(grant.workspaceId(), grant.connection());
     }
 }

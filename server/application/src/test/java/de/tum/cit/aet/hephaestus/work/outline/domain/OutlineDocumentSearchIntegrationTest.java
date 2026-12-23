@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.work.outline.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSource;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -32,6 +34,9 @@ class OutlineDocumentSearchIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConnectionRepository connections;
+
+    @Autowired
+    private OutlineSources sources;
 
     private long workspaceId;
     private long connectionId;
@@ -74,7 +79,8 @@ class OutlineDocumentSearchIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void ranksLiveMatchesByRelevanceAndExcludesTombstonedAndUnrelatedRows() {
-        List<OutlineDocument> hits = documentRepository.searchByRelevance(workspaceId, "deployment OR rollback", 10);
+        List<OutlineDocument> hits =
+                documentRepository.searchByRelevance(workspaceId, source(workspaceId), "deployment OR rollback", 10);
 
         assertThat(hits).extracting(OutlineDocument::getDocumentId).containsExactly("doc-strong", "doc-weak");
     }
@@ -90,14 +96,16 @@ class OutlineDocumentSearchIntegrationTest extends BaseIntegrationTest {
                 "Deployment rollback everywhere.",
                 null);
 
-        List<OutlineDocument> hits = documentRepository.searchByRelevance(other.getId(), "deployment OR rollback", 10);
+        List<OutlineDocument> hits = documentRepository.searchByRelevance(
+                other.getId(), source(other.getId()), "deployment OR rollback", 10);
 
         assertThat(hits).extracting(OutlineDocument::getDocumentId).containsExactly("doc-foreign");
     }
 
     @Test
     void returnsEmptyWhenNoTermMatches() {
-        assertThat(documentRepository.searchByRelevance(workspaceId, "quantum OR entanglement", 10))
+        assertThat(documentRepository.searchByRelevance(
+                        workspaceId, source(workspaceId), "quantum OR entanglement", 10))
                 .isEmpty();
     }
 
@@ -114,15 +122,19 @@ class OutlineDocumentSearchIntegrationTest extends BaseIntegrationTest {
         }
         seed(workspaceId, connectionId, "doc-huge", "Enormous appendix", huge.toString(), null);
 
-        assertThat(documentRepository.searchByRelevance(workspaceId, "deployment OR rollback", 10))
+        assertThat(documentRepository.searchByRelevance(workspaceId, source(workspaceId), "deployment OR rollback", 10))
                 .extracting(OutlineDocument::getDocumentId)
                 .containsExactly("doc-strong", "doc-weak");
 
         // The oversized document is still searchable itself — through the truncated prefix, which is what
         // the index is built over. (Its terms appear well inside the first 900 000 characters.)
-        assertThat(documentRepository.searchByRelevance(workspaceId, "consectetur", 10))
+        assertThat(documentRepository.searchByRelevance(workspaceId, source(workspaceId), "consectetur", 10))
                 .extracting(OutlineDocument::getDocumentId)
                 .containsExactly("doc-huge");
+    }
+
+    private OutlineSource source(long workspace) {
+        return sources.findActive(workspace).getFirst();
     }
 
     private void seed(

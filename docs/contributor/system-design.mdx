@@ -428,11 +428,11 @@ It grants no access to a workspace or a resource.
 A bean that carries out a capability implements `CapabilityImplementation`.
 `DeclaredCapabilitiesTest` compares the declarations of all adapters with these classes, and with the table in the user guide.
 `IntegrationFrameworkBootstrap` repeats the comparison for the beans of the instance, and stops the start of the server if they differ.
-`DeclaredWebhookRoutesIntegrationTest` also compares the declared event reception with the paths of the running application.
-It also checks that the security configuration lets each of these paths reach its controller.
+`DeclaredWebhookRoutesIntegrationTest` also compares the declared event reception with the adapters that check deliveries.
+It also lists each webhook path that the security configuration opens.
 
 An adapter gets a shared address through a bean.
-A `WebhookSignatureVerifier` serves `/webhooks/{kind}`, and a `RedirectConnectionStrategy` serves `/oauth/callback/{kind}`.
+A `WebhookSignatureVerifier` serves `/webhooks/{kind}` and the paths below it, and a `RedirectConnectionStrategy` serves `/oauth/callback/{kind}`.
 A new webhook path must also be in the ingress chain of `SecurityConfig`.
 A `DeliveryRoute` gives the subjects that a connection receives, and compares the locked connection with the verified route.
 

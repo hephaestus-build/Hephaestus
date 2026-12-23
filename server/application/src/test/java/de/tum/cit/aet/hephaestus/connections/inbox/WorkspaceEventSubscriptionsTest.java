@@ -5,6 +5,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries.ConnectionView;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
@@ -13,7 +14,6 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventSubscriptions.Su
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.provider.figma.connection.FigmaConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubDeliveryRoute;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
@@ -125,7 +125,7 @@ class WorkspaceEventSubscriptionsTest extends BaseUnitTest {
 
     @Test
     void shouldReachTheWorkspaceOfAProviderThatThisCodeDoesNotName() {
-        connection(IntegrationKind.FIGMA, new FigmaConfig(null));
+        connection(IntegrationKind.FIGMA, new TestTool.Settings(null));
         subscriptions = new WorkspaceEventSubscriptions(workspaces, connections, List.of(new FileRoute()));
 
         assertThat(subscriptions.subscribers("figma.file-42.update", Map.of()))

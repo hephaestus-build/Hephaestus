@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.events;
 
 import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
@@ -16,7 +15,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIden
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationPosts;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackNotice;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackNoticeActions;
-import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
+import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackConversationWrites.Source;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackInteractiveReplyAdapter;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMembershipUnavailableException;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
@@ -59,7 +58,7 @@ public class SlackConversationService {
     static final String SLACK_MEMBERSHIP_UNAVAILABLE =
             "Hephaestus couldn’t verify your Slack workspace membership. Ask an admin to check the Slack connection.";
 
-    private final SlackStoredConnections workspaceResolver;
+    private final SlackConversationWrites writes;
     private final SlackMessageService slack;
     private final SlackInteractiveReplyAdapter interactiveReplies;
     private final SlackNoticeActions notices;
@@ -73,7 +72,7 @@ public class SlackConversationService {
     private final ConversationTimeline timeline;
 
     public SlackConversationService(
-            SlackStoredConnections workspaceResolver,
+            SlackConversationWrites writes,
             SlackMessageService slack,
             SlackInteractiveReplyAdapter interactiveReplies,
             SlackNoticeActions notices,
@@ -85,7 +84,7 @@ public class SlackConversationService {
             ConversationEntryService entries,
             ConversationTurnService turns,
             ConversationTimeline timeline) {
-        this.workspaceResolver = workspaceResolver;
+        this.writes = writes;
         this.slack = slack;
         this.interactiveReplies = interactiveReplies;
         this.notices = notices;
@@ -109,37 +108,29 @@ public class SlackConversationService {
         if (text.isBlank() || slackUserId.isBlank() || DeliveryInbox.current().completed(SUBMISSION_RECEIPT)) {
             return;
         }
-        Optional<Long> workspaceOpt = workspaceResolver.resolveWorkspaceId(teamId);
-        if (workspaceOpt.isEmpty()) {
+        Optional<Source> connected = writes.source(teamId);
+        if (connected.isEmpty()) {
             log.warn("Slack DM for unknown/inactive team {} — no workspace connection", teamId);
             return;
         }
-        long workspaceId = workspaceOpt.get();
-        if (predatesConnection(workspaceId, messageTs)) return;
+        Source source = connected.get();
+        long workspaceId = source.workspaceId();
+        if (writes.predatesConnection(workspaceId, messageTs)) return;
         String replyTs = threadTs.equals(messageTs) ? null : threadTs;
         SlackConversationInputGuard.Verdict verdict = inputGuard.decide(text);
         if (!verdict.allowsConversationTurn()) {
             if (verdict.responseText() != null && !verdict.responseText().isBlank()) {
-                reply(
-                        workspaceId,
-                        teamId,
-                        slackUserId,
-                        channelId,
-                        replyTs,
-                        messageTs,
-                        verdict.responseText(),
-                        false,
-                        null);
+                reply(source, teamId, slackUserId, channelId, replyTs, messageTs, verdict.responseText(), false, null);
             }
             log.info("Slack DM diverted by input guard: workspace={} action={}", workspaceId, verdict.action());
             return;
         }
-        if (!checkMembership(workspaceId, teamId, channelId, slackUserId)) {
+        if (!checkMembership(source, teamId, channelId, slackUserId)) {
             return;
         }
         if (!conversationReadinessQuery.isReady(workspaceId)) {
             reply(
-                    workspaceId,
+                    source,
                     teamId,
                     slackUserId,
                     channelId,
@@ -152,14 +143,14 @@ public class SlackConversationService {
         }
         Optional<Long> account = identityResolver.resolveActiveAccountId(workspaceId, teamId, slackUserId);
         if (account.isEmpty()) {
-            reply(workspaceId, teamId, slackUserId, channelId, replyTs, messageTs, NOT_LINKED, true, null);
+            reply(source, teamId, slackUserId, channelId, replyTs, messageTs, NOT_LINKED, true, null);
             return;
         }
         long accountId = account.get();
         Optional<ConversationRefusal> refusal = conversationAdmission.refusal(workspaceId, accountId);
         if (refusal.isPresent()) {
             reply(
-                    workspaceId,
+                    source,
                     teamId,
                     slackUserId,
                     channelId,
@@ -171,8 +162,7 @@ public class SlackConversationService {
             return;
         }
         try {
-            // A disconnect either commits first, and nothing is stored, or waits and then erases what this stored.
-            Optional<Boolean> accepted = workspaceResolver.whileConnected(workspaceId, teamId, () -> {
+            writes.write(source, () -> {
                 if (!DeliveryInbox.current().claim(SUBMISSION_RECEIPT)) return false;
                 UUID conversationId = replyTs == null
                         ? topLevel(workspaceId, accountId, teamId, slackUserId, channelId)
@@ -194,14 +184,9 @@ public class SlackConversationService {
                         submission.created());
                 return true;
             });
-            if (accepted.isEmpty()) {
-                log.info(
-                        "Slack DM for workspace {} arrived while its Slack connection ended; stored nothing",
-                        workspaceId);
-            }
         } catch (ConversationRejectedException rejected) {
             reply(
-                    workspaceId,
+                    source,
                     teamId,
                     slackUserId,
                     channelId,
@@ -211,14 +196,6 @@ public class SlackConversationService {
                     false,
                     accountId);
         }
-    }
-
-    /** What a developer wrote before the current connection gets no answer, also when it is handled only now. */
-    private boolean predatesConnection(long workspaceId, String ts) {
-        return workspaceResolver
-                .activeSince(workspaceId)
-                .filter(activated -> !SlackTs.isAfter(ts, activated))
-                .isPresent();
     }
 
     private UUID topLevel(long workspaceId, long accountId, String teamId, String slackUserId, String channelId) {
@@ -248,13 +225,12 @@ public class SlackConversationService {
      */
     public void supportAfterEdit(String teamId, String channelId, String slackUserId, String editedTs, String text) {
         if (slackUserId.isBlank() || text.isBlank()) return;
-        workspaceResolver
-                .resolveWorkspaceId(teamId)
-                .filter(workspaceId -> !predatesConnection(workspaceId, editedTs))
-                .ifPresent(workspaceId -> inputGuard
+        writes.source(teamId)
+                .filter(source -> !writes.predatesConnection(source.workspaceId(), editedTs))
+                .ifPresent(source -> inputGuard
                         .supportReply(text)
-                        .ifPresent(support -> reply(
-                                workspaceId, teamId, slackUserId, channelId, null, editedTs, support, false, null)));
+                        .ifPresent(support ->
+                                reply(source, teamId, slackUserId, channelId, null, editedTs, support, false, null)));
     }
 
     /** The developer edited a DM: the ledger keeps the new text and marks it edited. */
@@ -270,11 +246,10 @@ public class SlackConversationService {
                     && conversations
                             .findMainBySlack(found.workspaceId(), entry.getAccountId(), teamId, slackUserId, channelId)
                             .isPresent()) {
-                workspaceResolver.whileStored(found.workspaceId(), teamId, () -> {
+                writes.changeStored(found.workspaceId(), teamId, () -> {
                     if (DeliveryInbox.current().claim("slack.conversation.edit")) {
                         entries.editSlackMessage(found.workspaceId(), entry.getConversationId(), messageTs, text);
                     }
-                    return true;
                 });
             }
         });
@@ -287,22 +262,21 @@ public class SlackConversationService {
                 .filter(found -> slackUserId.isBlank()
                         || !conversations.hasConflictingSlackSender(
                                 found.workspaceId(), teamId, channelId, slackUserId))
-                .ifPresent(found -> workspaceResolver.whileStored(found.workspaceId(), teamId, () -> {
+                .ifPresent(found -> writes.changeStored(found.workspaceId(), teamId, () -> {
                     if (DeliveryInbox.current().claim("slack.conversation.delete")) {
                         entries.deleteMessage(found.workspaceId(), found.entry().getId());
                     }
-                    return true;
                 }));
     }
 
     /** The developer pressed Helpful or Not helpful under one of Hephaestus's answers. */
     public void handleFeedback(String teamId, String channelId, String slackUserId, String value) {
         Optional<SlackConversationPosts.Feedback> feedback = SlackConversationPosts.feedback(value);
-        Optional<Long> workspaceOpt = workspaceResolver.resolveWorkspaceId(teamId);
-        if (feedback.isEmpty() || workspaceOpt.isEmpty()) {
+        Optional<Source> source = writes.source(teamId);
+        if (feedback.isEmpty() || source.isEmpty()) {
             return;
         }
-        long workspaceId = workspaceOpt.get();
+        long workspaceId = source.get().workspaceId();
         Optional<Conversation> main = identityResolver
                 .resolveActiveAccountId(workspaceId, teamId, slackUserId)
                 .flatMap(accountId ->
@@ -328,10 +302,7 @@ public class SlackConversationService {
 
     /** The submission key stays fixed even if the account later uses another DM. */
     private Optional<OwnMessage> originalMessage(String teamId, String channelId, String ts) {
-        // A change that Slack sent before the app was removed still applies while the removed app's data is stored.
-        Optional<Long> workspaceOpt = workspaceResolver
-                .resolveWorkspaceId(teamId)
-                .or(() -> workspaceResolver.resolveRemovedWorkspaceId(teamId));
+        Optional<Long> workspaceOpt = writes.storedWorkspace(teamId);
         if (workspaceOpt.isEmpty() || channelId.isBlank() || ts.isBlank()) {
             return Optional.empty();
         }
@@ -346,37 +317,29 @@ public class SlackConversationService {
         return "slack:" + teamId + ":" + channelId + ":" + messageTs;
     }
 
-    private boolean checkMembership(long workspaceId, String teamId, String channelId, String slackUserId) {
+    private boolean checkMembership(Source source, String teamId, String channelId, String slackUserId) {
         try {
-            if (slack.isCurrentFullMember(workspaceId, teamId, slackUserId)) return true;
+            if (slack.isCurrentFullMember(source.workspaceId(), teamId, slackUserId)) return true;
         } catch (SlackMembershipUnavailableException unavailable) {
             if (DeliveryInbox.current().isLastCountedAttempt() && !TransientFailures.isTransient(unavailable)) {
                 // Keep submission open so an operator can replay the question after the connection is fixed.
-                refuseMembership(workspaceId, teamId, channelId, slackUserId, SLACK_MEMBERSHIP_UNAVAILABLE, false);
+                refuseMembership(source, channelId, slackUserId, SLACK_MEMBERSHIP_UNAVAILABLE, false);
             }
             throw unavailable;
         }
-        refuseMembership(workspaceId, teamId, channelId, slackUserId, SLACK_MEMBERSHIP_REQUIRED, true);
+        refuseMembership(source, channelId, slackUserId, SLACK_MEMBERSHIP_REQUIRED, true);
         return false;
     }
 
     private void refuseMembership(
-            long workspaceId,
-            String teamId,
-            String channelId,
-            String slackUserId,
-            String text,
-            boolean closesSubmission) {
+            Source source, String channelId, String slackUserId, String text, boolean closesSubmission) {
+        long workspaceId = source.workspaceId();
         // Slack's ephemeral replies have no readback. Commit the receipt before sending, so a replay never repeats it.
-        if (!workspaceResolver
-                .whileConnected(
-                        workspaceId,
-                        teamId,
-                        () -> (!closesSubmission || DeliveryInbox.current().claim(SUBMISSION_RECEIPT))
-                                && DeliveryInbox.current().claim(MEMBERSHIP_REPLY_RECEIPT))
-                .orElse(false)) {
-            return;
-        }
+        boolean claimed = writes.write(
+                source,
+                () -> (!closesSubmission || DeliveryInbox.current().claim(SUBMISSION_RECEIPT))
+                        && DeliveryInbox.current().claim(MEMBERSHIP_REPLY_RECEIPT));
+        if (!claimed) return;
         try {
             interactiveReplies.sendEphemeralForWorkspace(workspaceId, channelId, slackUserId, List.of(), text);
         } catch (SlackSendException failed) {
@@ -385,7 +348,7 @@ public class SlackConversationService {
     }
 
     private void reply(
-            long workspaceId,
+            Source source,
             String teamId,
             String slackUserId,
             String channelId,
@@ -394,10 +357,10 @@ public class SlackConversationService {
             String text,
             boolean linkAccount,
             @Nullable Long accountId) {
-        workspaceResolver.whileConnected(workspaceId, teamId, () -> {
+        writes.write(source, () -> {
             if (!DeliveryInbox.current().claim(SUBMISSION_RECEIPT)) return false;
             notices.reply(
-                    workspaceId,
+                    source.workspaceId(),
                     teamId,
                     slackUserId,
                     accountId,

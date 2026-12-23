@@ -5,10 +5,16 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.Creden
 import java.util.Optional;
 import org.springframework.modulith.NamedInterface;
 
-/** The active connection that a GitHub App installation is bound to. */
+/** The connection that a GitHub App installation is bound to. */
 @SourceControlContract
 @NamedInterface(name = "connection", propagate = false)
 public interface InstallationConnections {
+    /**
+     * The workspace that holds the installation, or else the latest that held it. A disconnected connection stays as
+     * history, so a provider uninstall that follows a disconnect still finds its workspace.
+     */
+    Optional<Long> findWorkspaceId(long installationId);
+
     /** What an enumeration of the installation's repositories was started for. The workspace is active too. */
     Optional<InstallationSnapshot> findActiveInstallationSnapshot(long installationId);
 

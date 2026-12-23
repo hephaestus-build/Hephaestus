@@ -183,7 +183,7 @@ class SubjectGrammarRoundTripTest extends BaseUnitTest {
         if (subscriptionId.isEmpty()) {
             return;
         }
-        String publisherSubject = OUTLINE.deriveSubject(payload, Map.of());
+        String publisherSubject = OUTLINE.deriveSubject(payload);
         assertThat(OUTLINE_PARSER.parse(publisherSubject).kind()).isEqualTo(IntegrationKind.OUTLINE);
         String consumerPrefix = consumerSubscriptionPrefix(subscriptionId);
         assertThat(publisherSubject)
@@ -202,7 +202,7 @@ class SubjectGrammarRoundTripTest extends BaseUnitTest {
         String subscriptionId = "Sub-ABC-123";
         JsonNode payload = MAPPER.readTree(
                 "{\"webhookSubscriptionId\":\"" + subscriptionId + "\",\"event\":\"documents.update\"}");
-        String publisherSubject = OUTLINE.deriveSubject(payload, Map.of());
+        String publisherSubject = OUTLINE.deriveSubject(payload);
         assertThat(publisherSubject).startsWith(consumerSubscriptionPrefix(subscriptionId));
     }
 

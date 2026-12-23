@@ -12,8 +12,8 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Builds the event subject and dedup key of a delivery that {@link GitLabConnectionWebhookController} authenticated for
- * one connection.
+ * Builds the event subject and dedup key of a delivery that {@link GitLabWebhookSignatureVerifier} verified for one
+ * connection.
  *
  * <p>Subject format: {@code gitlab.?connection.<connectionId>.<event>}. The {@code event} token is the payload's
  * {@code object_kind}, or its {@code event_name} folded onto a handler key; lowercased via {@link Locale#ROOT}, with

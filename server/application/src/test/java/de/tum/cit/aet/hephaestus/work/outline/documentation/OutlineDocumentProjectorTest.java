@@ -76,6 +76,7 @@ class OutlineDocumentProjectorTest extends BaseUnitTest {
         lenient().when(permission.workspaceReadable(WORKSPACE_ID)).thenReturn(true);
         lenient().when(permission.permits(eq(WORKSPACE_ID), anyLong())).thenReturn(true);
         lenient().when(sources.find(WORKSPACE_ID, 7L)).thenReturn(Optional.of(activeConnection()));
+        lenient().when(sources.findActive(WORKSPACE_ID)).thenReturn(List.of(activeConnection()));
         lenient()
                 .when(identityResolver.resolveAccountId(anyLong(), anyString(), any(), anyString()))
                 .thenReturn(Optional.empty());
@@ -154,7 +155,7 @@ class OutlineDocumentProjectorTest extends BaseUnitTest {
     @Test
     @DisplayName("documentsForWorkspace maps entity fields onto the projected document")
     void documentsForWorkspace_mapsFieldsCorrectly() {
-        when(documentRepository.findForProjection(eq(WORKSPACE_ID), any(Pageable.class)))
+        when(documentRepository.findForProjection(eq(WORKSPACE_ID), eq(activeConnection()), any(Pageable.class)))
                 .thenReturn(List.of(liveDocument()));
 
         List<ProjectedDocument> result = projector.documentsForWorkspace(WORKSPACE_ID);
@@ -175,7 +176,7 @@ class OutlineDocumentProjectorTest extends BaseUnitTest {
     @Test
     @DisplayName("a tombstoned row projects as deleted=true with a null body")
     void documentsForWorkspace_tombstonedRowIsDeletedWithNullBody() {
-        when(documentRepository.findForProjection(eq(WORKSPACE_ID), any(Pageable.class)))
+        when(documentRepository.findForProjection(eq(WORKSPACE_ID), eq(activeConnection()), any(Pageable.class)))
                 .thenReturn(List.of(tombstonedDocument()));
 
         List<ProjectedDocument> result = projector.documentsForWorkspace(WORKSPACE_ID);
@@ -191,7 +192,7 @@ class OutlineDocumentProjectorTest extends BaseUnitTest {
     @Test
     @DisplayName("an archived (soft, recoverable) row projects archived=true and keeps its body, unlike a tombstone")
     void documentsForWorkspace_archivedRowProjectsArchivedTrueWithBodyIntact() {
-        when(documentRepository.findForProjection(eq(WORKSPACE_ID), any(Pageable.class)))
+        when(documentRepository.findForProjection(eq(WORKSPACE_ID), eq(activeConnection()), any(Pageable.class)))
                 .thenReturn(List.of(archivedDocument()));
 
         List<ProjectedDocument> result = projector.documentsForWorkspace(WORKSPACE_ID);
@@ -206,7 +207,7 @@ class OutlineDocumentProjectorTest extends BaseUnitTest {
     @Test
     @DisplayName("a live (never-archived) row projects archived=false")
     void documentsForWorkspace_liveRowProjectsArchivedFalse() {
-        when(documentRepository.findForProjection(eq(WORKSPACE_ID), any(Pageable.class)))
+        when(documentRepository.findForProjection(eq(WORKSPACE_ID), eq(activeConnection()), any(Pageable.class)))
                 .thenReturn(List.of(liveDocument()));
 
         List<ProjectedDocument> result = projector.documentsForWorkspace(WORKSPACE_ID);
@@ -219,7 +220,7 @@ class OutlineDocumentProjectorTest extends BaseUnitTest {
     @Test
     @DisplayName("collectionName resolves from the registered collection's captured name, keyed by collection id")
     void documentsForWorkspace_resolvesCollectionNameFromTheRegistry() {
-        when(documentRepository.findForProjection(eq(WORKSPACE_ID), any(Pageable.class)))
+        when(documentRepository.findForProjection(eq(WORKSPACE_ID), eq(activeConnection()), any(Pageable.class)))
                 .thenReturn(List.of(liveDocument()));
         when(collectionRepository.findByWorkspaceIdOrderByCreatedAtAsc(WORKSPACE_ID))
                 .thenReturn(List.of(registeredCollection("col-uuid-1", "Architecture")));
@@ -236,7 +237,7 @@ class OutlineDocumentProjectorTest extends BaseUnitTest {
     @Test
     @DisplayName("an unregistered/unnamed collection degrades to a null collectionName")
     void documentsForWorkspace_unknownCollection_collectionNameIsNull() {
-        when(documentRepository.findForProjection(eq(WORKSPACE_ID), any(Pageable.class)))
+        when(documentRepository.findForProjection(eq(WORKSPACE_ID), eq(activeConnection()), any(Pageable.class)))
                 .thenReturn(List.of(liveDocument()));
         when(collectionRepository.findByWorkspaceIdOrderByCreatedAtAsc(WORKSPACE_ID))
                 .thenReturn(List.of());
@@ -252,7 +253,7 @@ class OutlineDocumentProjectorTest extends BaseUnitTest {
     @DisplayName("author substrate projects and a linked author resolves to their workspace member id")
     void authorFields_projectedAndResolved() {
         OutlineDocument doc = authoredDocument("doc-uuid-1", "0aa1bb2c-user", "Ada Lovelace");
-        when(documentRepository.findForProjection(eq(WORKSPACE_ID), any(Pageable.class)))
+        when(documentRepository.findForProjection(eq(WORKSPACE_ID), eq(activeConnection()), any(Pageable.class)))
                 .thenReturn(List.of(doc));
         when(identityResolver.resolveAccountId(WORKSPACE_ID, SERVER_URL, TEAM_ID, "0aa1bb2c-user"))
                 .thenReturn(Optional.of(555L));
@@ -275,7 +276,7 @@ class OutlineDocumentProjectorTest extends BaseUnitTest {
         OutlineDocument first = authoredDocument("doc-uuid-1", "0aa1bb2c-user", "Ada Lovelace");
         OutlineDocument second = authoredDocument("doc-uuid-2", "0aa1bb2c-user", "Ada Lovelace");
         second.setSlug("second-doc");
-        when(documentRepository.findForProjection(eq(WORKSPACE_ID), any(Pageable.class)))
+        when(documentRepository.findForProjection(eq(WORKSPACE_ID), eq(activeConnection()), any(Pageable.class)))
                 .thenReturn(List.of(first, second));
 
         projector.documentsForWorkspace(WORKSPACE_ID);
@@ -287,7 +288,7 @@ class OutlineDocumentProjectorTest extends BaseUnitTest {
     @DisplayName("an unlinked author degrades to name-only (memberId null) — the graceful floor")
     void unlinkedAuthor_degradesToNameOnly() {
         OutlineDocument doc = authoredDocument("doc-uuid-1", "0aa1bb2c-user", "Ada Lovelace");
-        when(documentRepository.findForProjection(eq(WORKSPACE_ID), any(Pageable.class)))
+        when(documentRepository.findForProjection(eq(WORKSPACE_ID), eq(activeConnection()), any(Pageable.class)))
                 .thenReturn(List.of(doc));
         when(identityResolver.resolveAccountId(WORKSPACE_ID, SERVER_URL, TEAM_ID, "0aa1bb2c-user"))
                 .thenReturn(Optional.empty());
@@ -304,7 +305,7 @@ class OutlineDocumentProjectorTest extends BaseUnitTest {
     @DisplayName("a document without current connection permission is omitted before author resolution")
     void noActiveConnection_deniesProjection() {
         when(permission.permits(WORKSPACE_ID, 11L)).thenReturn(false);
-        when(documentRepository.findForProjection(eq(WORKSPACE_ID), any(Pageable.class)))
+        when(documentRepository.findForProjection(eq(WORKSPACE_ID), eq(activeConnection()), any(Pageable.class)))
                 .thenReturn(List.of(authoredDocument("doc-uuid-1", "0aa1bb2c-user", "Ada Lovelace")));
 
         assertThat(projector.documentsForWorkspace(WORKSPACE_ID)).isEmpty();
@@ -320,8 +321,11 @@ class OutlineDocumentProjectorTest extends BaseUnitTest {
         String other = "https://other.example.com";
         var otherConnection = new OutlineSource(8L, WORKSPACE_ID, true, other, other, "other-team");
         when(sources.find(WORKSPACE_ID, 8L)).thenReturn(Optional.of(otherConnection));
-        when(documentRepository.findForProjection(eq(WORKSPACE_ID), any(Pageable.class)))
-                .thenReturn(List.of(first, second));
+        when(sources.findActive(WORKSPACE_ID)).thenReturn(List.of(activeConnection(), otherConnection));
+        when(documentRepository.findForProjection(eq(WORKSPACE_ID), eq(activeConnection()), any(Pageable.class)))
+                .thenReturn(List.of(first));
+        when(documentRepository.findForProjection(eq(WORKSPACE_ID), eq(otherConnection), any(Pageable.class)))
+                .thenReturn(List.of(second));
         when(identityResolver.resolveAccountId(WORKSPACE_ID, SERVER_URL, TEAM_ID, "same-subject"))
                 .thenReturn(Optional.of(555L));
         when(identityResolver.resolveAccountId(WORKSPACE_ID, "https://other.example.com", "other-team", "same-subject"))
@@ -347,7 +351,7 @@ class OutlineDocumentProjectorTest extends BaseUnitTest {
     void collaborators_projectWithResolvedMemberIds() {
         OutlineDocument doc = authoredDocument("doc-uuid-1", "0aa1bb2c-user", "Ada Lovelace");
         doc.setCollaboratorSubjects(List.of("0aa1bb2c-user", "9dd8ee7f-user", "0aa1bb2c-user"));
-        when(documentRepository.findForProjection(eq(WORKSPACE_ID), any(Pageable.class)))
+        when(documentRepository.findForProjection(eq(WORKSPACE_ID), eq(activeConnection()), any(Pageable.class)))
                 .thenReturn(List.of(doc));
         when(identityResolver.resolveAccountId(WORKSPACE_ID, SERVER_URL, TEAM_ID, "0aa1bb2c-user"))
                 .thenReturn(Optional.of(555L));
@@ -375,7 +379,7 @@ class OutlineDocumentProjectorTest extends BaseUnitTest {
     @Test
     @DisplayName("a row without collaborator subjects projects an empty collaborator list")
     void noCollaborators_projectsEmptyList() {
-        when(documentRepository.findForProjection(eq(WORKSPACE_ID), any(Pageable.class)))
+        when(documentRepository.findForProjection(eq(WORKSPACE_ID), eq(activeConnection()), any(Pageable.class)))
                 .thenReturn(List.of(liveDocument()));
 
         assertThat(projector.documentsForWorkspace(WORKSPACE_ID))
@@ -386,7 +390,8 @@ class OutlineDocumentProjectorTest extends BaseUnitTest {
     @Test
     @DisplayName("documentsByReference expands a URL reference to its trailing path segment before querying")
     void documentsByReference_expandsUrlToTrailingSegment() {
-        when(documentRepository.findByWorkspaceIdAndReferenceIn(eq(WORKSPACE_ID), refsCaptor.capture()))
+        when(documentRepository.findByWorkspaceIdAndReferenceIn(
+                        eq(WORKSPACE_ID), eq(activeConnection()), refsCaptor.capture()))
                 .thenReturn(List.of(liveDocument()));
 
         List<ProjectedDocument> result = projector.documentsByReference(
@@ -412,7 +417,8 @@ class OutlineDocumentProjectorTest extends BaseUnitTest {
         // "<title>-<urlId>" segment full reconcile derives from the document tree; reference
         // matching must handle both forms.
         legacyRow.setSlug("psUl8qCles");
-        when(documentRepository.findByWorkspaceIdAndReferenceIn(eq(WORKSPACE_ID), refsCaptor.capture()))
+        when(documentRepository.findByWorkspaceIdAndReferenceIn(
+                        eq(WORKSPACE_ID), eq(activeConnection()), refsCaptor.capture()))
                 .thenReturn(List.of(legacyRow));
 
         List<ProjectedDocument> result = projector.documentsByReference(
@@ -426,7 +432,8 @@ class OutlineDocumentProjectorTest extends BaseUnitTest {
     @Test
     @DisplayName("documentsByReference does not derive a urlId candidate from a short trailing segment")
     void documentsByReference_shortTrailingSegment_noUrlIdCandidateDerived() {
-        when(documentRepository.findByWorkspaceIdAndReferenceIn(eq(WORKSPACE_ID), refsCaptor.capture()))
+        when(documentRepository.findByWorkspaceIdAndReferenceIn(
+                        eq(WORKSPACE_ID), eq(activeConnection()), refsCaptor.capture()))
                 .thenReturn(List.of());
 
         projector.documentsByReference(WORKSPACE_ID, List.of("https://wiki.example.com/doc/design-doc"));
@@ -471,6 +478,6 @@ class OutlineDocumentProjectorTest extends BaseUnitTest {
                 deniedPermission);
 
         assertThat(denied.documentsForWorkspace(WORKSPACE_ID)).isEmpty();
-        verify(documentRepository, never()).findForProjection(anyLong(), any());
+        verify(documentRepository, never()).findForProjection(anyLong(), any(), any());
     }
 }

@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.connections.provider.slack.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionGuard;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionActivationQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -27,7 +26,6 @@ class SlackRoleContextTest {
                 .withBean(ConnectionRepository.class, () -> mock(ConnectionRepository.class))
                 .withBean(ConnectionQueries.class, () -> mock(ConnectionQueries.class))
                 .withBean(ConnectionActivationQuery.class, () -> mock(ConnectionActivationQuery.class))
-                .withBean(ActiveConnectionGuard.class, () -> mock(ActiveConnectionGuard.class))
                 .withBean(WorkspaceSummaryQuery.class, () -> mock(WorkspaceSummaryQuery.class))
                 .withUserConfiguration(
                         SlackChannelMessagePublishGate.class,

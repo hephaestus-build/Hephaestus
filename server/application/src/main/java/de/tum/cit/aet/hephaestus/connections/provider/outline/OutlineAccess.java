@@ -22,12 +22,6 @@ public interface OutlineAccess {
     /** Check the admitted grant before reading its credential. A mismatch must never select a replacement. */
     Optional<Install> current(Grant grant);
 
-    /** Recheck under the lifecycle lock in the transaction applying a provider deletion or status change. */
-    boolean hold(Grant grant);
-
-    /** Nonblocking final check for a transaction that has already admitted authors. */
-    boolean tryHold(Grant grant);
-
     /**
      * The usable connection that registered {@code subscriptionId} and receives its deliveries on {@code route}. Empty
      * if the subscription is not known, the delivery came in on another route, or the connection may no longer be used.
@@ -71,15 +65,7 @@ public interface OutlineAccess {
         }
 
         public void requireCurrent(OutlineAccess access) {
-            if (access.current(this).isEmpty()) throw changed();
-        }
-
-        public void requireHeld(OutlineAccess access) {
-            if (!access.hold(this)) throw changed();
-        }
-
-        private static ChangedException changed() {
-            return new ChangedException();
+            if (access.current(this).isEmpty()) throw new ChangedException();
         }
 
         public WorkspaceConnectionRef ref() {
@@ -96,7 +82,7 @@ public interface OutlineAccess {
         @Serial
         private static final long serialVersionUID = 1L;
 
-        private ChangedException() {
+        public ChangedException() {
             super("The Outline connection changed. Reload the page and try again.");
         }
     }

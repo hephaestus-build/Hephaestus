@@ -16,9 +16,6 @@ public interface WorkspaceSummaryQuery {
     /** The state as the database holds it now, never as a cached entity holds it. */
     Optional<WorkspaceState> findState(long workspaceId);
 
-    /** The workspace that holds or last held the GitHub App installation. */
-    Optional<WorkspaceState> findStateByInstallationId(long installationId);
-
     /** Hold the tenant root steady until the caller's transaction ends. */
     Optional<WorkspaceState> findStateForUpdate(long workspaceId);
 

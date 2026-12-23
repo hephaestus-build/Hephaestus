@@ -17,6 +17,6 @@ class SlackConnectConfiguration {
 
     @Bean
     static ConnectionSettingsType slackSettings() {
-        return new ConnectionSettingsType("SLACK", SlackConfig.class);
+        return new ConnectionSettingsType(IntegrationKind.SLACK, "SLACK", SlackConfig.class);
     }
 }

@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
+import java.time.Instant;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
 
@@ -15,16 +16,19 @@ class WorkspaceSourceConnectionAdapter implements WorkspaceSourceConnection {
     private final SourceCredentials credentials;
     private final IdentityProviderLookup identityProviders;
     private final ConnectionQueries connectionQueries;
+    private final ConnectionActivationQuery metadata;
 
     WorkspaceSourceConnectionAdapter(
             SourceConnections sources,
             SourceCredentials credentials,
             IdentityProviderLookup identityProviders,
-            ConnectionQueries connectionQueries) {
+            ConnectionQueries connectionQueries,
+            ConnectionActivationQuery metadata) {
         this.sources = sources;
         this.credentials = credentials;
         this.identityProviders = identityProviders;
         this.connectionQueries = connectionQueries;
+        this.metadata = metadata;
     }
 
     @Override
@@ -61,6 +65,12 @@ class WorkspaceSourceConnectionAdapter implements WorkspaceSourceConnection {
         return connectionQueries.findByWorkspaceId(workspaceId).stream()
                 .anyMatch(connection -> connection.kind().family() == IntegrationFamily.SCM
                         && connection.state() == ConnectionState.ACTIVE);
+    }
+
+    @Override
+    public Optional<Instant> activeCreatedAt(long workspaceId) {
+        return sources.findActive(workspaceId)
+                .flatMap(source -> metadata.createdAt(workspaceId, source.connectionId()));
     }
 
     @Override

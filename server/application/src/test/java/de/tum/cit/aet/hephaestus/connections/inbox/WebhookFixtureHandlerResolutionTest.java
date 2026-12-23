@@ -42,7 +42,7 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * Mechanical dispatcher round-trip guard. For every committed webhook fixture whose event the system
  * <em>claims to handle</em>, the real routing pipeline
- * (fixture payload → {@code SubjectKeyDeriver} → {@code SubjectParser} → {@link EventTypeKey} →
+ * (fixture payload → subject deriver of the provider → {@code SubjectParser} → {@link EventTypeKey} →
  * handler-registry lookup) MUST resolve a registered handler. A key that no handler owns is
  * ACK-dropped silently at DEBUG by {@code ProviderEventConsumer} — an invisible data-loss bug. This
  * test makes that whole class fail loudly at build time and names the offending fixture.
@@ -210,7 +210,7 @@ class WebhookFixtureHandlerResolutionTest extends BaseUnitTest {
                 "Slack",
                 SLACK_FIXTURE_DIR,
                 registeredKeys,
-                payload -> SLACK_PARSER.parse(SLACK_DERIVER.deriveSubject(payload, Map.of())),
+                payload -> SLACK_PARSER.parse(SLACK_DERIVER.subjectFor(payload)),
                 SLACK_ACK_DROP_ALLOWLIST);
     }
 
@@ -229,7 +229,7 @@ class WebhookFixtureHandlerResolutionTest extends BaseUnitTest {
                 "Outline",
                 OUTLINE_FIXTURE_DIR,
                 registeredKeys,
-                payload -> OUTLINE_PARSER.parse(OUTLINE_DERIVER.deriveSubject(payload, Map.of())),
+                payload -> OUTLINE_PARSER.parse(OUTLINE_DERIVER.deriveSubject(payload)),
                 OUTLINE_ACK_DROP_ALLOWLIST);
     }
 

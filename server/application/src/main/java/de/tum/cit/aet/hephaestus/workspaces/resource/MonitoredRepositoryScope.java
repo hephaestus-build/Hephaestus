@@ -14,7 +14,8 @@ import org.hibernate.type.StandardBasicTypes;
  *   <li>the monitor's native id is the repository's, and
  *   <li>the repository's provider is the one registered for the workspace's active GitHub or
  *       GitLab connection: the same kind and the connection's server URL. {@code
- *       SourceProviderNamespaces} registers exactly that spelling, so it is compared as stored.
+ *       SourceProviderNamespaces} registers exactly that spelling, so it is compared as stored. Connections answers this with
+ *       the view {@code workspace_source_provider}.
  * </ul>
  *
  * A workspace without such a connection has no source provider, and its monitors cover nothing.
@@ -28,8 +29,8 @@ public final class MonitoredRepositoryScope implements FunctionContributor {
 
     public static final String FUNCTION = "monitor_covers_repository";
 
-    private static final String SOURCE_PROVIDER =
-            " FROM connection monitor_connection JOIN identity_provider monitor_provider ON monitor_provider.type = monitor_connection.kind AND monitor_provider.server_url = monitor_connection.server_url WHERE monitor_connection.kind IN ('GITHUB', 'GITLAB') AND monitor_connection.state = 'ACTIVE'";
+    /** The view of Connections. It must stay in the statement: some queries answer for all workspaces at once. */
+    private static final String SOURCE_PROVIDER = " FROM workspace_source_provider monitor_source WHERE";
 
     /**
      * The predicate over {@code ?1} monitor workspace id, {@code ?2} monitor native id, {@code ?3}
@@ -37,7 +38,7 @@ public final class MonitoredRepositoryScope implements FunctionContributor {
      */
     static final String PATTERN = "(?2 = ?3 AND EXISTS (SELECT 1"
             + SOURCE_PROVIDER
-            + " AND monitor_connection.workspace_id = ?1 AND monitor_provider.id = ?4))";
+            + " monitor_source.workspace_id = ?1 AND monitor_source.provider_id = ?4))";
 
     /**
      * Whether repository {@code r} is on the source provider of the workspace that owns monitor
@@ -45,7 +46,7 @@ public final class MonitoredRepositoryScope implements FunctionContributor {
      */
     public static final String NATIVE_RTM_SOURCE_OF_R = "EXISTS (SELECT 1"
             + SOURCE_PROVIDER
-            + " AND monitor_connection.workspace_id = rtm.workspace_id AND monitor_provider.id = r.provider_id)";
+            + " monitor_source.workspace_id = rtm.workspace_id AND monitor_source.provider_id = r.provider_id)";
 
     /**
      * Whether provider {@code :providerId} is the source provider of the workspace that owns
@@ -53,7 +54,7 @@ public final class MonitoredRepositoryScope implements FunctionContributor {
      */
     public static final String NATIVE_RTM_SOURCE_PROVIDER = "EXISTS (SELECT 1"
             + SOURCE_PROVIDER
-            + " AND monitor_connection.workspace_id = rtm.workspace_id AND monitor_provider.id = :providerId)";
+            + " monitor_source.workspace_id = rtm.workspace_id AND monitor_source.provider_id = :providerId)";
 
     /**
      * {@link #PATTERN} for native SQL that aliases {@code repository_to_monitor} as {@code rtm} and
@@ -61,7 +62,7 @@ public final class MonitoredRepositoryScope implements FunctionContributor {
      */
     public static final String NATIVE_RTM_R = "(rtm.native_id = r.native_id AND EXISTS (SELECT 1"
             + SOURCE_PROVIDER
-            + " AND monitor_connection.workspace_id = rtm.workspace_id AND monitor_provider.id = r.provider_id))";
+            + " monitor_source.workspace_id = rtm.workspace_id AND monitor_source.provider_id = r.provider_id))";
 
     @Override
     public void contributeFunctions(FunctionContributions contributions) {

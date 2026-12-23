@@ -449,7 +449,7 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 null);
-        return urls.originUri(GitLabConnectionWebhookController.PATH_PREFIX + "{connectionId}/", connection.getId())
+        return urls.originUri(GitLabWebhookSignatureVerifier.PATH_PREFIX + "{connectionId}/", connection.getId())
                 + releaseCandidateRoute(secret, route);
     }
 }

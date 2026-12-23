@@ -224,16 +224,18 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
         ending.commitAfter(writer, () -> {
             assertThat(writer).isNotDone();
             // Another writer can share the workspace, and nobody can change it.
-            assertThat(lockable(template, workspaceId, "FOR SHARE")).isTrue();
-            assertThat(lockable(template, workspaceId, "FOR NO KEY UPDATE")).isFalse();
+            assertThat(lockable(template, "workspace", workspaceId, "FOR SHARE"))
+                    .isTrue();
+            assertThat(lockable(template, "workspace", workspaceId, "FOR NO KEY UPDATE"))
+                    .isFalse();
         });
 
         assertThat(writer.get(20, TimeUnit.SECONDS)).isPresent();
     }
 
-    private boolean lockable(TransactionTemplate template, long workspaceId, String mode) {
-        return !Objects.requireNonNull(template.execute(status -> jdbc.queryForList(
-                        "SELECT id FROM workspace WHERE id = ? " + mode + " SKIP LOCKED", workspaceId)))
+    private boolean lockable(TransactionTemplate template, String table, long id, String mode) {
+        return !Objects.requireNonNull(template.execute(status ->
+                        jdbc.queryForList("SELECT id FROM " + table + " WHERE id = ? " + mode + " SKIP LOCKED", id)))
                 .isEmpty();
     }
 
@@ -271,6 +273,107 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOf(IllegalTransactionStateException.class);
         assertThatThrownBy(() -> locks.holdActive(workspaceId, IntegrationKind.SLACK))
                 .isInstanceOf(IllegalTransactionStateException.class);
+        assertThatThrownBy(() -> locks.tryShare(workspaceId, mine.fencingToken()))
+                .isInstanceOf(IllegalTransactionStateException.class);
+        assertThatThrownBy(() -> locks.shareStored(workspaceId, IntegrationKind.SLACK, providerAccountId(mine)))
+                .isInstanceOf(IllegalTransactionStateException.class);
+    }
+
+    @Test
+    void shouldAdmitOnlyChangesOfStoredDataWhileTheWorkspaceIsSuspended() {
+        var mine = activeConnection();
+        long workspaceId = mine.getWorkspaceId();
+        jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspaceId);
+
+        assertThat(locks.share(workspaceId, mine.fencingToken())).isFalse();
+        assertThat(locks.tryShare(workspaceId, mine.fencingToken())).isFalse();
+        assertThat(locks.shareStored(workspaceId, IntegrationKind.SLACK, providerAccountId(mine)))
+                .isTrue();
+    }
+
+    @Test
+    void shouldAdmitOnlyChangesOfStoredDataUntilARemovedConnectionIsErased() {
+        var mine = activeConnection();
+        long workspaceId = mine.getWorkspaceId();
+        var grant = mine.fencingToken();
+        jdbc.update(
+                "UPDATE connection SET state = 'DISCONNECTED', erase_after = now() + interval '7 days' WHERE id = ?",
+                mine.getId());
+
+        assertThat(locks.share(workspaceId, grant)).isFalse();
+        assertThat(locks.shareStored(workspaceId, IntegrationKind.SLACK, providerAccountId(mine)))
+                .isTrue();
+        assertThat(locks.shareStored(workspaceId, IntegrationKind.SLACK, "T-other"))
+                .isFalse();
+        assertThat(locks.shareStored(
+                        activeConnection().getWorkspaceId(), IntegrationKind.SLACK, providerAccountId(mine)))
+                .isFalse();
+
+        jdbc.update("UPDATE connection SET erase_after = NULL WHERE id = ?", mine.getId());
+
+        assertThat(locks.shareStored(workspaceId, IntegrationKind.SLACK, providerAccountId(mine)))
+                .isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"workspace", "connection"})
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldRefuseWithoutAWaitWhileAnotherTransactionHoldsTheRow(String table) throws Exception {
+        var mine = activeConnection();
+        long workspaceId = mine.getWorkspaceId();
+        long held = table.equals("workspace") ? workspaceId : mine.getId();
+        var template = new TransactionTemplate(transactions);
+
+        var ending = HeldTransaction.holdIn(
+                template, jdbc, () -> jdbc.queryForList("SELECT id FROM " + table + " WHERE id = ? FOR UPDATE", held));
+        var writer = CompletableFuture.supplyAsync(() ->
+                Objects.requireNonNull(template.execute(status -> locks.tryShare(workspaceId, mine.fencingToken()))));
+        try {
+            assertThat(writer.get(20, TimeUnit.SECONDS)).isFalse();
+        } finally {
+            ending.commitAfter(writer);
+        }
+        assertThat(template.<Boolean>execute(status -> locks.tryShare(workspaceId, mine.fencingToken())))
+                .isTrue();
+    }
+
+    /** A disconnect locks the workspace and then the connection. A new row of the writer refers to the workspace. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldLetAWriterFinishWhenADisconnectBeginsDuringItsWrite(boolean stored) throws Exception {
+        var mine = activeConnection();
+        long workspaceId = mine.getWorkspaceId();
+        var template = new TransactionTemplate(transactions);
+
+        var writer = HeldTransaction.holdIn(
+                template,
+                jdbc,
+                () -> assertThat(
+                                stored
+                                        ? locks.shareStored(workspaceId, IntegrationKind.SLACK, providerAccountId(mine))
+                                        : locks.share(workspaceId, mine.fencingToken()))
+                        .isTrue(),
+                () -> jdbc.queryForList("SELECT id FROM workspace WHERE id = ? FOR KEY SHARE", workspaceId));
+        var disconnect = CompletableFuture.runAsync(() -> template.executeWithoutResult(status -> {
+            jdbc.queryForList("SELECT id FROM workspace WHERE id = ? FOR UPDATE", workspaceId);
+            jdbc.queryForList("SELECT id FROM connection WHERE id = ? FOR UPDATE", mine.getId());
+        }));
+
+        writer.commitAfter(disconnect, () -> {
+            assertThat(disconnect).isNotDone();
+            // The disconnect waits for the workspace, so only these two show the lock on the connection.
+            assertThat(lockable(template, "connection", mine.getId(), "FOR SHARE"))
+                    .isTrue();
+            assertThat(lockable(template, "connection", mine.getId(), "FOR NO KEY UPDATE"))
+                    .isFalse();
+        });
+
+        disconnect.get(20, TimeUnit.SECONDS);
+    }
+
+    private static String providerAccountId(Connection connection) {
+        return Objects.requireNonNull(connection.getProviderAccountId());
     }
 
     private Connection activeConnection() {

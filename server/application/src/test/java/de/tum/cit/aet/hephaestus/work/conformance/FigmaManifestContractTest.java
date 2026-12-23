@@ -1,16 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.conformance;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQuery;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.provider.figma.connection.FigmaConfig;
-import de.tum.cit.aet.hephaestus.work.figma.adapter.FigmaSelectionIndexer;
 import de.tum.cit.aet.hephaestus.work.figma.manifest.FigmaManifest;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationFrameworkBootstrap;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
@@ -18,10 +12,8 @@ import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ReviewContractValidator;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
-import java.io.IOException;
 import java.util.List;
 import org.junit.jupiter.api.Test;
-import org.springframework.core.io.ClassPathResource;
 
 class FigmaManifestContractTest extends IntegrationManifestContractTest {
 
@@ -33,19 +25,6 @@ class FigmaManifestContractTest extends IntegrationManifestContractTest {
     @Override
     protected List<ItemDescriptor> descriptors() {
         return List.of();
-    }
-
-    @Test
-    void shouldReadASubmittedSelectionWithoutGrantingAWorkspaceSource() throws IOException {
-        var selection = new ClassPathResource("team-review/figma-v1.json").getContentAsByteArray();
-        assertThat(new FigmaSelectionIndexer().index(selection).elements()).isNotEmpty();
-
-        var rows = mock(ConnectionRepository.class);
-        var kind = manifest().kind();
-        var stored = new ConnectionRepository.WorkspaceConfigRow(7L, kind, new FigmaConfig(null));
-        when(rows.findActiveWorkspaceConfigs(List.of(7L))).thenReturn(List.of(stored));
-        assertThat(new ConnectionQuery(rows).hasActiveSourceInstance(7L, kind, "https://www.figma.com"))
-                .isFalse();
     }
 
     @Test

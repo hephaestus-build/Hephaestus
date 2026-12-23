@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventSubject;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import java.util.Map;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -50,7 +49,7 @@ class OutlineSubjectParserTest extends BaseUnitTest {
                 .build()
                 .readTree("{\"webhookSubscriptionId\":\"" + subscriptionId + "\",\"event\":\"documents.update\"}");
 
-        String subject = deriver.deriveSubject(payload, Map.of());
+        String subject = deriver.deriveSubject(payload);
 
         // Consumer subscribes to outline.<sub>.> — the deriver's subject must fall under it.
         String filterPrefix =

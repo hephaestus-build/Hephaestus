@@ -12,6 +12,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -76,6 +77,13 @@ class ProviderEventErrorHandlerTest extends BaseUnitTest {
     void shouldRetryProviderOutage() {
         ProviderEventStore.Claimed message = claimed(100);
         handler.handleFailure(message, new ConnectException("provider unavailable"));
+        verify(store).retry(eq(1L), eq(1), any(Duration.class), eq(ProviderEventStore.RetryKind.TRANSIENT));
+        verify(store, never()).dead(anyLong(), anyInt(), anyString(), any(Duration.class));
+    }
+
+    @Test
+    void shouldNotCountAChangedConnectionOrASuspendedWorkspaceAsALockWait() {
+        handler.handleFailure(claimed(100), new IllegalStateException("handler", new ConnectionEndedException(42L)));
         verify(store).retry(eq(1L), eq(1), any(Duration.class), eq(ProviderEventStore.RetryKind.TRANSIENT));
         verify(store, never()).dead(anyLong(), anyInt(), anyString(), any(Duration.class));
     }

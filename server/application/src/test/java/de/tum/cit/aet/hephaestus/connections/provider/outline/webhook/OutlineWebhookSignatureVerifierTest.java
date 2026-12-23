@@ -6,6 +6,8 @@ import static org.mockito.Mockito.mockStatic;
 
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.VerificationResult;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.WebhookRequest;
+import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
+import de.tum.cit.aet.hephaestus.connections.webhook.WebhookPropertiesFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
 import java.security.NoSuchAlgorithmException;
@@ -13,6 +15,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -20,6 +23,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The Outline verifier: a correct HMAC over {@code "<millis>." + body} keyed by the route's secret
@@ -29,11 +33,16 @@ import org.junit.jupiter.params.provider.ValueSource;
  */
 class OutlineWebhookSignatureVerifierTest extends BaseUnitTest {
 
-    private static final byte[] SECRET = "signing-secret".getBytes(StandardCharsets.UTF_8);
+    private static final OutlineWebhookSigningSecret CREDENTIAL =
+            new OutlineWebhookSigningSecret(WebhookPropertiesFixture.withRouting(
+                    new WebhookProperties.Routing("routing-key-for-outline-verifier-tests", null)));
+    private static final OutlineWebhookSigningSecret.Issued ROUTE = CREDENTIAL.issue();
+    private static final byte[] SECRET = ROUTE.signingSecret().getBytes(StandardCharsets.UTF_8);
     private static final Instant NOW = Instant.parse("2026-07-05T12:00:00Z");
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
 
-    private static final OutlineWebhookSignatureVerifier VERIFIER = new OutlineWebhookSignatureVerifier(CLOCK);
+    private static final OutlineWebhookSignatureVerifier VERIFIER = new OutlineWebhookSignatureVerifier(
+            CLOCK, CREDENTIAL, new OutlineSubjectKeyDeriver(JsonMapper.builder().build()));
 
     private static String sign(long timestampMillis, byte[] body, byte[] secret) {
         try {
@@ -48,7 +57,42 @@ class OutlineWebhookSignatureVerifierTest extends BaseUnitTest {
 
     private static WebhookRequest request(@Nullable String signatureHeader, byte[] body) {
         Map<String, String> headers = signatureHeader == null ? Map.of() : Map.of("Outline-Signature", signatureHeader);
-        return new WebhookRequest(body, headers);
+        return new WebhookRequest("/" + ROUTE.route(), null, body, headers);
+    }
+
+    @Test
+    void shouldStoreAVerifiedDeliveryUnderTheRouteItProved() {
+        byte[] body = "{\"id\":\"delivery-1\",\"webhookSubscriptionId\":\"sub-1\",\"event\":\"documents.update\"}"
+                .getBytes(StandardCharsets.UTF_8);
+        long ts = NOW.toEpochMilli();
+        var payload = JsonMapper.builder().build().readTree(body);
+
+        assertThat(VERIFIER.verify(request("t=" + ts + ",s=" + sign(ts, body, SECRET), body)))
+                .isInstanceOfSatisfying(VerificationResult.Verified.class, verified -> {
+                    assertThat(verified.subject().apply(payload)).isEqualTo("outline.sub-1.documents~update");
+                    assertThat(verified.deliveryKey().get()).isEqualTo("outline-delivery-1");
+                    assertThat(verified.storedHeaders().apply(payload))
+                            .isEqualTo(Map.of(OutlineDeliveryRoute.ROUTE, ROUTE.route()));
+                });
+    }
+
+    /** The secret of one route signs no delivery at another one, at an unknown key, or at the general address. */
+    @Test
+    void shouldRefuseASignedDeliveryAtEachAddressExceptItsOwn() {
+        byte[] body = "{}".getBytes(StandardCharsets.UTF_8);
+        long ts = NOW.toEpochMilli();
+        var headers = Map.of("Outline-Signature", "t=" + ts + ",s=" + sign(ts, body, SECRET));
+
+        assertThat(List.of(
+                        "",
+                        "/",
+                        "/" + ROUTE.keyId(),
+                        "/" + ROUTE.route() + "/more",
+                        "/unknown-key/" + ROUTE.routeId(),
+                        "/" + ROUTE.keyId() + "/short",
+                        "/" + CREDENTIAL.issue().route()))
+                .allSatisfy(path -> assertThat(VERIFIER.verify(new WebhookRequest(path, null, body, headers)))
+                        .isInstanceOf(VerificationResult.Invalid.class));
     }
 
     @Test
@@ -57,7 +101,7 @@ class OutlineWebhookSignatureVerifierTest extends BaseUnitTest {
         long ts = NOW.toEpochMilli();
         String header = "t=" + ts + ",s=" + sign(ts, body, SECRET);
 
-        assertThat(VERIFIER.verify(request(header, body), SECRET)).isInstanceOf(VerificationResult.Verified.class);
+        assertThat(VERIFIER.verify(request(header, body))).isInstanceOf(VerificationResult.Verified.class);
     }
 
     @Test
@@ -67,8 +111,7 @@ class OutlineWebhookSignatureVerifierTest extends BaseUnitTest {
         long ts = NOW.toEpochMilli();
         String header = "t=" + ts + ",s=" + sign(ts, signedBody, SECRET);
 
-        assertThat(VERIFIER.verify(request(header, tamperedBody), SECRET))
-                .isInstanceOf(VerificationResult.Invalid.class);
+        assertThat(VERIFIER.verify(request(header, tamperedBody))).isInstanceOf(VerificationResult.Invalid.class);
     }
 
     @Test
@@ -77,7 +120,7 @@ class OutlineWebhookSignatureVerifierTest extends BaseUnitTest {
         long staleTs = NOW.minusSeconds(301).toEpochMilli();
         String header = "t=" + staleTs + ",s=" + sign(staleTs, body, SECRET);
 
-        VerificationResult result = VERIFIER.verify(request(header, body), SECRET);
+        VerificationResult result = VERIFIER.verify(request(header, body));
         assertThat(result).isInstanceOf(VerificationResult.StaleTimestamp.class);
         assertThat(((VerificationResult.StaleTimestamp) result).driftSeconds()).isEqualTo(301);
     }
@@ -85,8 +128,7 @@ class OutlineWebhookSignatureVerifierTest extends BaseUnitTest {
     @Test
     void verify_missingHeaderIsMissingSignature() {
         byte[] body = "{}".getBytes(StandardCharsets.UTF_8);
-        assertThat(VERIFIER.verify(request(null, body), SECRET))
-                .isInstanceOf(VerificationResult.MissingSignature.class);
+        assertThat(VERIFIER.verify(request(null, body))).isInstanceOf(VerificationResult.MissingSignature.class);
     }
 
     @Test
@@ -94,7 +136,7 @@ class OutlineWebhookSignatureVerifierTest extends BaseUnitTest {
         byte[] body = "{}".getBytes(StandardCharsets.UTF_8);
         String header = "t=notanumber,s=" + sign(NOW.toEpochMilli(), body, SECRET);
 
-        VerificationResult result = VERIFIER.verify(request(header, body), SECRET);
+        VerificationResult result = VERIFIER.verify(request(header, body));
         assertThat(result).isInstanceOf(VerificationResult.Invalid.class);
         assertThat(((VerificationResult.Invalid) result).reason()).isEqualTo("malformed-timestamp");
     }
@@ -104,7 +146,7 @@ class OutlineWebhookSignatureVerifierTest extends BaseUnitTest {
         byte[] body = "{}".getBytes(StandardCharsets.UTF_8);
         String header = "t=" + NOW.toEpochMilli() + ",s=zz"; // 'z' is not a hex digit
 
-        VerificationResult result = VERIFIER.verify(request(header, body), SECRET);
+        VerificationResult result = VERIFIER.verify(request(header, body));
         assertThat(result).isInstanceOf(VerificationResult.Invalid.class);
         assertThat(((VerificationResult.Invalid) result).reason()).isEqualTo("malformed-signature-hex");
     }
@@ -127,7 +169,7 @@ class OutlineWebhookSignatureVerifierTest extends BaseUnitTest {
     void shouldNotVerifyWhenTheHeaderIsMalformed(String header) {
         byte[] body = "{}".getBytes(StandardCharsets.UTF_8);
 
-        assertThat(VERIFIER.verify(request(header, body), SECRET)).isNotInstanceOf(VerificationResult.Verified.class);
+        assertThat(VERIFIER.verify(request(header, body))).isNotInstanceOf(VerificationResult.Verified.class);
     }
 
     @Test
@@ -139,7 +181,7 @@ class OutlineWebhookSignatureVerifierTest extends BaseUnitTest {
         try (var mac = mockStatic(Mac.class)) {
             mac.when(() -> Mac.getInstance("HmacSHA256")).thenThrow(new NoSuchAlgorithmException("no provider"));
 
-            assertThatThrownBy(() -> VERIFIER.verify(request, SECRET))
+            assertThatThrownBy(() -> VERIFIER.verify(request))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessage("HmacSHA256 unavailable");
         }

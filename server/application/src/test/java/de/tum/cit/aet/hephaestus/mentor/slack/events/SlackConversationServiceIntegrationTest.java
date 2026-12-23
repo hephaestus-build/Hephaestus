@@ -10,9 +10,12 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumerProperties;
@@ -118,6 +121,12 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Autowired
     private SlackStoredConnections workspaceResolver;
+
+    @Autowired
+    private ConnectionLocks locks;
+
+    @Autowired
+    private CredentialBundleConverter credentialConverter;
 
     @Autowired
     private ConversationRepository conversationRepository;
@@ -255,7 +264,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
             when(admission.refusal(each.getId(), developerId)).thenReturn(Optional.empty());
         }
         service = new SlackConversationService(
-                workspaceResolver,
+                new SlackConversationWrites(workspaceResolver, locks, transactionTemplate),
                 slack,
                 new SlackInteractiveReplyAdapter(slack),
                 new SlackNoticeActions(actions, mapper, registry),
@@ -946,13 +955,49 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 () -> service.handleDm(TEAM, CHANNEL, SLACK_USER, "How is my review practice?", "100.1", "100.1"));
 
         disconnecting.commitAfter(dm);
-        dm.get(20, TimeUnit.SECONDS);
+        // The inbox delivers the message again, and then the team has no connection.
+        assertThatThrownBy(() -> dm.get(20, TimeUnit.SECONDS)).hasCauseInstanceOf(ConnectionEndedException.class);
+        service.handleDm(TEAM, CHANNEL, SLACK_USER, "How is my review practice?", "100.1", "100.1");
 
         assertThat(maybeQuestion("100.1")).isEmpty();
         assertThat(conversationRepository
                         .findMain(workspace.getId(), developerId)
                         .map(Conversation::getSlackChannelId))
                 .isEmpty();
+    }
+
+    @Test
+    void shouldStoreTheQuestionOnceWithoutSpendingAnAttemptWhenTheTokenChangesMeanwhile() {
+        when(identities.resolveActiveAccountId(workspace.getId(), TEAM, SLACK_USER))
+                .thenAnswer(_ -> {
+                    var connection = connectionRepository
+                            .findActive(workspace.getId(), IntegrationKind.SLACK)
+                            .orElseThrow();
+                    connection.setCredentials(new BearerToken("xoxb-new", null), credentialConverter);
+                    connectionRepository.saveAndFlush(connection);
+                    return Optional.of(developerId);
+                })
+                .thenReturn(Optional.of(developerId));
+        var claimed = claimedDm();
+
+        assertThatThrownBy(() -> dispatchDm(claimed))
+                .isInstanceOfSatisfying(
+                        ConnectionEndedException.class, failure -> inboxFailures.handleFailure(claimed, failure));
+
+        assertQueuedForRetry(claimed, 0);
+        var retry = claimRetry(claimed.id());
+        dispatchDm(retry);
+        assertThat(providerEvents.complete(retry.id(), retry.leaseEpoch())).isTrue();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM conversation_entry WHERE workspace_id = ? AND slack_ts = '100.1'",
+                        Integer.class,
+                        workspace.getId()))
+                .isOne();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM conversation_turn WHERE workspace_id = ?",
+                        Integer.class,
+                        workspace.getId()))
+                .isOne();
     }
 
     @Test

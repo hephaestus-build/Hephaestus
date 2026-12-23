@@ -16,11 +16,11 @@ class GitHubConnectConfiguration {
 
     @Bean
     static ConnectionSettingsType gitHubAppSettings() {
-        return new ConnectionSettingsType("GITHUB_APP", GitHubAppConfig.class);
+        return new ConnectionSettingsType(IntegrationKind.GITHUB, "GITHUB_APP", GitHubAppConfig.class);
     }
 
     @Bean
     static ConnectionSettingsType gitHubTokenSettings() {
-        return new ConnectionSettingsType("GITHUB_PAT", GitHubPatConfig.class);
+        return new ConnectionSettingsType(IntegrationKind.GITHUB, "GITHUB_PAT", GitHubPatConfig.class);
     }
 }

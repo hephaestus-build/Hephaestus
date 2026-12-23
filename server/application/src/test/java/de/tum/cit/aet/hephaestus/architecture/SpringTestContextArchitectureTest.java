@@ -48,6 +48,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("workspaces.WorkspacePurgeIntegrationTest", "gitlab-workspace-creation"),
             assignment("StartupBudgetIntegrationTest", "startup"),
             assignment("connections.SixthToolIntegrationTest", "sixth-tool"),
+            assignment("connections.WithdrawnToolIntegrationTest", "withdrawn-tool"),
             assignment("AgentRuntimeOffIntegrationTest", "agent-off-e2e"),
             assignment("mentor.feedback.FeedbackRecipientRowSecurityIntegrationTest", "recipient-row-security"),
             assignment("accounts.privacy.PersonDataRecoveryStartupIntegrationTest", "erasure-recovery"),
@@ -300,6 +301,9 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             Map.entry(
                     "sixth-tool",
                     "the adapter beans of a tool that shared code does not know, to prove that it needs no edit there"),
+            Map.entry(
+                    "withdrawn-tool",
+                    "only the settings of that tool, so that a stored connection can be read and ended without its adapter"),
             Map.entry(
                     "connection-problem-actions",
                     "Outline enabled and a Slack app configured, so an admin can take the offered action of every tool"),

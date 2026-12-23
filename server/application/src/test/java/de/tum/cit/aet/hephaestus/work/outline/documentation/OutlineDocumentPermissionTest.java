@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.outline.documentation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -82,7 +84,7 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
                         new PersonIdentity(PROVIDER_ID, "collaborator", TEAM));
         for (String subject : List.of("creator", "editor", "collaborator"))
             verify(identities).accountFor(new PersonIdentity(PROVIDER_ID, subject, TEAM));
-        verify(documents, never()).findByWorkspaceIdAndIdForProjection(WORKSPACE_ID, DOCUMENT_ID);
+        verify(documents, never()).findByWorkspaceIdAndIdForProjection(anyLong(), any(), anyLong());
         verify(connections, never()).findActive(WORKSPACE_ID);
         verify(providers, never()).resolveProviderId("OUTLINE", SERVER_URL);
         verifyNoInteractions(accounts);
@@ -265,6 +267,6 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
                         List.of("collaborator"),
                         Instant.EPOCH)));
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isTrue();
-        verify(documents, never()).findByWorkspaceIdAndIdForProjection(WORKSPACE_ID, DOCUMENT_ID);
+        verify(documents, never()).findByWorkspaceIdAndIdForProjection(anyLong(), any(), anyLong());
     }
 }

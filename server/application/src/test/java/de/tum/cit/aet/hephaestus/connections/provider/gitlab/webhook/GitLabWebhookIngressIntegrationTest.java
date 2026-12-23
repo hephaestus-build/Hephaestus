@@ -235,7 +235,7 @@ class GitLabWebhookIngressIntegrationTest extends BaseIntegrationTest {
                 .post()
                 .uri(ApiWebTestClient.root(
                         context,
-                        GitLabConnectionWebhookController.PATH_PREFIX + connectionId + "/" + route.keyId() + "/"
+                        GitLabWebhookSignatureVerifier.PATH_PREFIX + connectionId + "/" + route.keyId() + "/"
                                 + route.routeId()))
                 .contentType(MediaType.APPLICATION_JSON)
                 .headers(headers)

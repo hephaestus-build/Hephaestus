@@ -1,41 +1,28 @@
 package de.tum.cit.aet.hephaestus.connections.provider.slack.webhook;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.SubjectKeyDeriver;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
-import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Slack adapter for {@link SubjectKeyDeriver}. The unified {@code /webhooks/slack}
+ * Builds the event subject and the delivery key of a Slack delivery. The unified {@code /webhooks/slack}
  * receiver publishes every verified Slack Events API callback to a flat Slack stream:
  * {@code slack.<team>.<scope>.<event>}.
  */
 @Component
-public class SlackSubjectKeyDeriver implements SubjectKeyDeriver {
+public class SlackSubjectKeyDeriver {
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
     private static final String PLACEHOLDER = "?";
     private static final String SUBJECT_PREFIX = "slack.";
 
-    @Override
-    public IntegrationKind kind() {
-        return IntegrationKind.SLACK;
-    }
-
-    @Override
-    public String deriveSubject(JsonNode payload, Map<String, String> headers) {
-        return subjectFor(payload);
-    }
-
-    @Override
-    public String deriveDedupKey(byte[] body, Map<String, String> headers) {
+    /** The delivery key of a body, also of one that is no JSON. */
+    public String deriveDedupKey(byte[] body) {
         try {
             return dedupIdFor(MAPPER.readTree(body));
         } catch (Exception e) {

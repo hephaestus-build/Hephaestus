@@ -143,7 +143,7 @@ class GitLabWebhookAddresses {
 
     private String connectionWebhookUrl(long connectionId) {
         return publicApiUrls
-                .originUri(GitLabConnectionWebhookController.PATH_PREFIX + "{connectionId}/", connectionId)
+                .originUri(GitLabWebhookSignatureVerifier.PATH_PREFIX + "{connectionId}/", connectionId)
                 .toString();
     }
 }

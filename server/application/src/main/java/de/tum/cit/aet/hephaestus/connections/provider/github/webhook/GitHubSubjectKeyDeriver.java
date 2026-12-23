@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.webhook;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.SubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationAction;
 import java.nio.charset.StandardCharsets;
@@ -14,7 +12,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
 /**
- * GitHub adapter for {@link SubjectKeyDeriver}. Produces provider event subjects of the
+ * Builds the event subject, the delivery key and the stored headers of a GitHub delivery. Subjects have the
  * shape {@code github.<org>.<repo>.<event>} where {@code <org>} and {@code <repo>}
  * are sourced from {@code repository.full_name} (or {@code organization.login} for
  * org-tier events) and {@code <event>} comes from the {@code X-GitHub-Event} header.
@@ -32,19 +30,13 @@ import tools.jackson.databind.JsonNode;
  * each delivery identifier once per workspace.
  */
 @Component
-public class GitHubSubjectKeyDeriver implements SubjectKeyDeriver {
+public class GitHubSubjectKeyDeriver {
 
     private static final String HEADER_EVENT = "X-GitHub-Event";
     private static final String HEADER_DELIVERY = "X-GitHub-Delivery";
     private static final String PLACEHOLDER = "?";
     private static final String SUBJECT_PREFIX = "github.";
 
-    @Override
-    public IntegrationKind kind() {
-        return IntegrationKind.GITHUB;
-    }
-
-    @Override
     public String deriveSubject(JsonNode payload, Map<String, String> headers) {
         String event = headerCaseInsensitive(headers, HEADER_EVENT);
         String eventSegment = sanitize(event == null || event.isBlank() ? PLACEHOLDER : event);
@@ -136,7 +128,6 @@ public class GitHubSubjectKeyDeriver implements SubjectKeyDeriver {
         return id.isIntegralNumber() && id.canConvertToLong() && id.asLong(0L) > 0;
     }
 
-    @Override
     public String deriveDedupKey(byte[] body, Map<String, String> headers) {
         String deliveryId = headerCaseInsensitive(headers, HEADER_DELIVERY);
         if (deliveryId != null && !deliveryId.isBlank()) {
@@ -146,7 +137,7 @@ public class GitHubSubjectKeyDeriver implements SubjectKeyDeriver {
         return "github-" + sha256TruncatedHex(body, event);
     }
 
-    @Override
+    /** The installation that the signed payload names. */
     public Map<String, String> storedHeaders(JsonNode payload) {
         JsonNode installation = payload.path("installation").path("id");
         return positiveId(installation)

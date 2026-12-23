@@ -85,13 +85,18 @@ public class SlackThreadProjector implements ThreadProjection {
 
     @Override
     public boolean isMessageReadable(long workspaceId, String channelId, String messageTs) {
-        return messageRepository.isMessageReadable(workspaceId, channelId, messageTs);
+        return connections
+                .findActiveTeamId(workspaceId)
+                .filter(teamId -> messageRepository.isMessageReadable(workspaceId, teamId, channelId, messageTs))
+                .isPresent();
     }
 
     @Override
     @Transactional(readOnly = true)
     public void forEachWorkspaceMessage(long workspaceId, Consumer<ObjectNode> consumer) {
-        try (var messages = messageRepository.streamWorkspaceMessages(workspaceId)) {
+        String teamId = connections.findActiveTeamId(workspaceId).orElse(null);
+        if (teamId == null) return;
+        try (var messages = messageRepository.streamWorkspaceMessages(workspaceId, teamId)) {
             messages.forEach(message -> {
                 recordNative(message.getAuthorSlackUserId(), message.getSlackTeamId());
                 ObjectNode record = objectMapper.createObjectNode();
@@ -156,7 +161,8 @@ public class SlackThreadProjector implements ThreadProjection {
                         .toList())
                 .orElse(List.of());
         // An opted-out author's messages are never stored, so their threads cannot be found either.
-        if (subjects.stream().anyMatch(subject -> !participantConsent.ingestionAllowed(workspaceId, subject)))
+        if (subjects.stream()
+                .anyMatch(subject -> !participantConsent.ingestionAllowed(workspaceId, teams.getFirst(), subject)))
             return unavailable(
                     root,
                     "This developer opted out of Slack message ingestion, so their Slack conversations are unknown, not"
@@ -250,8 +256,7 @@ public class SlackThreadProjector implements ThreadProjection {
      * @return how many messages the thread holds
      */
     private int appendAudienceMessages(long workspaceId, ThreadKey key, ArrayNode messages, long audienceAccountId) {
-        List<SlackThreadMessageRow> rows =
-                messageRepository.findThreadMessages(workspaceId, key.channelId(), key.threadTs(), Pageable.unpaged());
+        List<SlackThreadMessageRow> rows = readableMessages(workspaceId, key);
         List<SlackThreadMessageRow> newest =
                 rows.subList(Math.max(0, rows.size() - MAX_MESSAGES_PER_THREAD), rows.size());
         append(newest, messages);
@@ -303,9 +308,11 @@ public class SlackThreadProjector implements ThreadProjection {
         // A turn with no words would read as an empty reply: a claim about its author.
         if (messageRepository.countWordlessTurns(workspaceId, channelId, threadTs) > 0)
             return ThreadReadability.WORDS_ERASED;
-        return messageRepository.countReadableTurns(workspaceId, channelId, threadTs) == live
-                ? ThreadReadability.READABLE
-                : ThreadReadability.CONSENT_NOT_ACTIVE;
+        long readable = connections
+                .findActiveTeamId(workspaceId)
+                .map(teamId -> messageRepository.countReadableTurns(workspaceId, teamId, channelId, threadTs))
+                .orElse(0L);
+        return readable == live ? ThreadReadability.READABLE : ThreadReadability.CONSENT_NOT_ACTIVE;
     }
 
     @Override
@@ -338,10 +345,16 @@ public class SlackThreadProjector implements ThreadProjection {
 
     private boolean appendThreadMessages(long workspaceId, ThreadKey key, ArrayNode messages) {
         if (threadReadability(workspaceId, key.channelId(), key.threadTs()) != ThreadReadability.READABLE) return true;
-        append(
-                messageRepository.findThreadMessages(workspaceId, key.channelId(), key.threadTs(), Pageable.unpaged()),
-                messages);
+        append(readableMessages(workspaceId, key), messages);
         return false;
+    }
+
+    private List<SlackThreadMessageRow> readableMessages(long workspaceId, ThreadKey key) {
+        return connections
+                .findActiveTeamId(workspaceId)
+                .map(teamId -> messageRepository.findThreadMessages(
+                        workspaceId, teamId, key.channelId(), key.threadTs(), Pageable.unpaged()))
+                .orElseGet(List::of);
     }
 
     private void append(List<SlackThreadMessageRow> rows, ArrayNode messages) {

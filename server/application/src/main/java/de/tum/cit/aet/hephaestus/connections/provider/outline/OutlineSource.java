@@ -8,4 +8,9 @@ public record OutlineSource(
         boolean active,
         @Nullable String serverUrl,
         @Nullable String origin,
-        @Nullable String teamId) {}
+        @Nullable String teamId) {
+    /** The team ID, or an empty text when Outline named none. Stored identities use the same form. */
+    public String providerTeamId() {
+        return teamId == null ? "" : teamId;
+    }
+}

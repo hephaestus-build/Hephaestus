@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
-import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.WebhookSecretSource.SecretLookup;
 import java.nio.charset.StandardCharsets;
 import java.security.InvalidKeyException;
 import java.security.MessageDigest;
@@ -19,7 +18,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * GitHub adapter for {@link WebhookSignatureVerifier}: validates
- * {@code X-Hub-Signature-256} HMAC-SHA256 against the raw body using the APP_GLOBAL
+ * {@code X-Hub-Signature-256} HMAC-SHA256 against the raw body using the
  * shared secrets resolved by {@link GitHubWebhookSecretSource}. Constant-time compare
  * via {@link MessageDigest#isEqual(byte[], byte[])} against every secret; SHA-1 deliberately rejected.
  *
@@ -43,10 +42,12 @@ public class GitHubWebhookSignatureVerifier implements WebhookSignatureVerifier 
     private static final String HMAC_SHA256 = "HmacSHA256";
     private static final byte[] PONG_BODY = "{\"status\":\"pong\"}".getBytes(StandardCharsets.UTF_8);
 
-    private final WebhookSecretSource secretSource;
+    private final GitHubWebhookSecretSource secretSource;
+    private final GitHubSubjectKeyDeriver deriver;
 
-    public GitHubWebhookSignatureVerifier(GitHubWebhookSecretSource secretSource) {
+    public GitHubWebhookSignatureVerifier(GitHubWebhookSecretSource secretSource, GitHubSubjectKeyDeriver deriver) {
         this.secretSource = secretSource;
+        this.deriver = deriver;
     }
 
     @Override
@@ -56,6 +57,7 @@ public class GitHubWebhookSignatureVerifier implements WebhookSignatureVerifier 
 
     @Override
     public VerificationResult verify(WebhookRequest request) {
+        if (!request.path().isEmpty()) return new VerificationResult.Invalid("unknown-address");
         String eventType = headerCaseInsensitive(request, HEADER_EVENT);
         if (PING_EVENT.equalsIgnoreCase(eventType)) {
             // Setup-only liveness ping — no payload to publish; 200 OK with a pong body
@@ -70,7 +72,7 @@ public class GitHubWebhookSignatureVerifier implements WebhookSignatureVerifier 
             return new VerificationResult.Invalid("unsupported-signature-algo");
         }
 
-        List<byte[]> secrets = secretSource.getSecrets(new SecretLookup(request.headers()));
+        List<byte[]> secrets = secretSource.getSecrets();
         if (secrets.isEmpty()) {
             log.warn("GitHub webhook rejected: shared secret not configured");
             return new VerificationResult.Invalid("missing-secret");
@@ -91,7 +93,11 @@ public class GitHubWebhookSignatureVerifier implements WebhookSignatureVerifier 
             throw new IllegalStateException("HmacSHA256 unavailable", e);
         }
 
-        return verified ? new VerificationResult.Verified() : new VerificationResult.Invalid("signature-mismatch");
+        if (!verified) return new VerificationResult.Invalid("signature-mismatch");
+        return new VerificationResult.Verified(
+                payload -> deriver.deriveSubject(payload, request.headers()),
+                () -> deriver.deriveDedupKey(request.body(), request.headers()),
+                deriver::storedHeaders);
     }
 
     private static @Nullable String headerCaseInsensitive(WebhookRequest request, String name) {

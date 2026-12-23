@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797978600000-1" author="hephaestus">
+        <comment>Connections promises other modules one answer for their statements: the identity provider that a workspace reads its repositories from now. It is the provider of the active GitHub or GitLab connection, so a workspace has at most one row, and none while it is not connected. Other modules read this view and never the table connection. It holds no data. A row ends with the commit that ends the connection. It runs with the rights of the reader, so the row level security of its tables applies.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+CREATE VIEW public.workspace_source_provider WITH (security_invoker = true) AS
+    SELECT c.workspace_id, p.id AS provider_id
+    FROM public.connection AS c
+    JOIN public.identity_provider AS p ON p.type = c.kind AND p.server_url = c.server_url
+    WHERE c.kind IN ('GITHUB', 'GITLAB') AND c.state = 'ACTIVE';
+COMMENT ON VIEW public.workspace_source_provider IS 'The identity provider that a workspace reads its repositories from now. Connections owns it. Statements of other modules read it instead of the table connection.';
+        ]]></sql>
+        <rollback><sql>DROP VIEW public.workspace_source_provider</sql></rollback>
+    </changeSet>
+</databaseChangeLog>

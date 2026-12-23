@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
@@ -69,6 +70,9 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private IdentityProviderRepository identityProviders;
+
+    @Autowired
+    private InstallationConnections installationConnections;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
@@ -175,20 +179,29 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
         long installationId = installationId(event);
         when(appTokens.isInstallationSuspended(installationId)).thenReturn(false);
         installations.handleEvent(event);
-        var workspace = workspaceRepository.findByInstallationId(installationId).orElseThrow();
+        var workspace = installationConnections
+                .findWorkspaceId(installationId)
+                .flatMap(workspaceRepository::findById)
+                .orElseThrow();
         workspace.suspend();
         workspaceRepository.saveAndFlush(workspace);
 
         reconciler(installationId, true).ensureGitHubAppInstallations();
 
-        var both = workspaceRepository.findByInstallationId(installationId).orElseThrow();
+        var both = installationConnections
+                .findWorkspaceId(installationId)
+                .flatMap(workspaceRepository::findById)
+                .orElseThrow();
         assertThat(both.getSuspendedByProviderAt()).isNotNull();
         assertThat(both.getSuspendedByAdminAt()).isNotNull();
 
         reconciler(installationId, false).ensureGitHubAppInstallations();
         installations.handleEvent(event);
 
-        var paused = workspaceRepository.findByInstallationId(installationId).orElseThrow();
+        var paused = installationConnections
+                .findWorkspaceId(installationId)
+                .flatMap(workspaceRepository::findById)
+                .orElseThrow();
         assertThat(paused.getSuspendedByAdminAt()).isEqualTo(both.getSuspendedByAdminAt());
         assertThat(paused.getSuspendedByProviderAt()).isNull();
         assertThat(paused.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
@@ -221,7 +234,10 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
     private Purged purgedWorkspace(long installationId) throws Exception {
         when(appTokens.isInstallationSuspended(installationId)).thenReturn(false);
         installations.handleEvent(withInstallation("installation.created", installationId));
-        var created = workspaceRepository.findByInstallationId(installationId).orElseThrow();
+        var created = installationConnections
+                .findWorkspaceId(installationId)
+                .flatMap(workspaceRepository::findById)
+                .orElseThrow();
         long id = Objects.requireNonNull(created.getId());
         workspaceLifecycleService.purgeWorkspace(created.getWorkspaceSlug());
         assertThat(row(id)).containsEntry("status", "PURGED");

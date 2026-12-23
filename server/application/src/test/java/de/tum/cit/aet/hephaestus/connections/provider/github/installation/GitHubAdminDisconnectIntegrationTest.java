@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.AccountType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.InstallationData;
@@ -78,6 +79,9 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
     private WorkspaceService workspaceService;
 
     @Autowired
+    private InstallationConnections installationConnections;
+
+    @Autowired
     private WorkspaceRepository workspaces;
 
     @Autowired
@@ -126,7 +130,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         restart(disconnected, next);
 
         assertThat(state(connection)).isEqualTo(ConnectionState.DISCONNECTED);
-        assertThat(workspaces.findByInstallationId(next.id()))
+        assertThat(installationConnections.findWorkspaceId(next.id()).flatMap(workspaces::findById))
                 .as("a disconnected installation does not stop the next one")
                 .isPresent();
     }
@@ -142,7 +146,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         restart(disconnected, next);
 
         assertThat(state(connection)).isEqualTo(ConnectionState.DISCONNECTED);
-        assertThat(workspaces.findByInstallationId(next.id())).isPresent();
+        assertThat(installationConnections.findWorkspaceId(next.id())).isPresent();
     }
 
     @Test
@@ -330,8 +334,8 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
 
         restart(failing, next);
 
-        assertThat(workspaces.findByInstallationId(failing.id())).isEmpty();
-        assertThat(workspaces.findByInstallationId(next.id())).isPresent();
+        assertThat(installationConnections.findWorkspaceId(failing.id())).isEmpty();
+        assertThat(installationConnections.findWorkspaceId(next.id())).isPresent();
     }
 
     @Test
@@ -480,7 +484,10 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
     }
 
     private Connection connection(Installation installation) {
-        var workspace = workspaces.findByInstallationId(installation.id()).orElseThrow();
+        var workspace = installationConnections
+                .findWorkspaceId(installation.id())
+                .flatMap(workspaces::findById)
+                .orElseThrow();
         return connections
                 .findByProviderAccount(workspace.getId(), IntegrationKind.GITHUB, Long.toString(installation.id()))
                 .orElseThrow();

@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -102,6 +103,9 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private OutlineDocumentRepository documents;
+
+    @Autowired
+    private OutlineSources outlineSources;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -382,12 +386,17 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
     private boolean projected(OutlineDocument document) {
         long workspace = document.getWorkspaceId();
         long id = Objects.requireNonNull(document.getId());
-        boolean read =
-                documents.findByWorkspaceIdAndIdForProjection(workspace, id).isPresent();
-        assertThat(documents.searchByRelevance(workspace, "needle", 10).isEmpty())
+        var source = outlineSources.find(workspace, document.getConnectionId()).orElseThrow();
+        assertThat(source.active()).isTrue();
+        boolean read = documents
+                .findByWorkspaceIdAndIdForProjection(workspace, source, id)
+                .isPresent();
+        assertThat(documents.searchByRelevance(workspace, source, "needle", 10).isEmpty())
                 .as("the search answers as the read by ID")
                 .isEqualTo(!read);
-        assertThat(documents.findForProjection(workspace, Pageable.unpaged()).isEmpty())
+        assertThat(documents
+                        .findForProjection(workspace, source, Pageable.unpaged())
+                        .isEmpty())
                 .as("the list answers as the read by ID")
                 .isEqualTo(!read);
         return read;

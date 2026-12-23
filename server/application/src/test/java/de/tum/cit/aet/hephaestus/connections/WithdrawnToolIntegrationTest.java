@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Caus
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
-import de.tum.cit.aet.hephaestus.connections.provider.figma.connection.FigmaConfig;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookController;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -22,14 +21,17 @@ import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 /**
  * The tool of {@link SixthToolIntegrationTest} after its adapter is gone: connecting and receiving end, but a connection
- * that is still stored can be read and ended. A database restore can bring one back at any time.
+ * that is still stored can be read and ended, because its settings stay. A database restore can bring one back at any
+ * time.
  */
+@Import(TestTool.Stored.class)
 class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
-    private static final IntegrationKind TOOL = IntegrationKind.FIGMA;
+    private static final IntegrationKind TOOL = TestTool.KIND;
 
     @Autowired
     private WebhookController webhooks;
@@ -60,7 +62,7 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
         MockMvcBuilders.standaloneSetup(webhooks)
                 .build()
                 .perform(post("/webhooks/figma").header("X-Sixth", "signed").content("{\"team\":\"team-a\"}"))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -91,7 +93,7 @@ class WithdrawnToolIntegrationTest extends BaseIntegrationTest {
 
     private Connection store() {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("withdrawn"));
-        var connection = new Connection(Objects.requireNonNull(workspace.getId()), TOOL, new FigmaConfig(null));
+        var connection = new Connection(Objects.requireNonNull(workspace.getId()), TOOL, new TestTool.Settings(null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         return connections.saveAndFlush(connection);
     }

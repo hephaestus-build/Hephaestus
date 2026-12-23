@@ -25,8 +25,6 @@ import de.tum.cit.aet.hephaestus.architecture.conditions.WorkspaceQueryParameter
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthCallbackController;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationClaimController;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabTokenValidationController;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabConnectionWebhookController;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookController;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookController;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationPreferencesController;
 import de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurnController;
@@ -328,12 +326,9 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             // Unauthenticated provider deliveries and redirects. The workspace comes from the verified payload or the
             // signed state, never from the request.
             WebhookController.class,
-            GitLabConnectionWebhookController.class,
-            OutlineWebhookController.class,
             OAuthCallbackController.class,
             // The Slack request signature: the workspace is the one active connection of the signed team. An unbound
-            // team resolves to none (SlackConnectionResolverIntegrationTest), and so do two matches
-            // (ActiveConnectionGuardTest), which the database refuses to store.
+            // team resolves to none (SlackConnectionResolverIntegrationTest), and the database refuses a second one.
             SlackInteractivityController.class,
             // GitHub's own authorization: the caller's linked GitHub user must reach the installation in the path.
             GitHubInstallationClaimController.class,

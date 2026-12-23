@@ -12,6 +12,9 @@ public interface WorkspaceLocks {
     /** The workspace, locked. */
     Optional<Workspace> lock(long workspaceId);
 
+    /** The workspace, locked, if it is active. */
+    Optional<Workspace> lockActive(long workspaceId);
+
     /**
      * Share-locks the workspace until the caller's transaction ends, and says whether it is active. A suspension, a
      * purge or an erasure of the workspace waits for the caller, and a caller after one of them finds it inactive.
@@ -38,12 +41,6 @@ public interface WorkspaceLocks {
         INACTIVE,
         BUSY
     }
-
-    /** The workspace that holds or last held the GitHub App installation, locked. */
-    Optional<Workspace> lockByInstallation(long installationId);
-
-    /** The active workspace that holds or last held the GitHub App installation, locked. */
-    Optional<Workspace> lockActiveByInstallation(long installationId);
 
     /**
      * The one workspace that binds the organization, locked, for a new installation on the organization. A workspace

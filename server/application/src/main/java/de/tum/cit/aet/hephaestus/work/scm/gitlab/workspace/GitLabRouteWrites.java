@@ -5,9 +5,9 @@ import static de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.dto.GitLabPro
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInterceptor.number;
 import static de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInterceptor.text;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookDeliveryAuthority;
 import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
@@ -99,7 +99,8 @@ public class GitLabRouteWrites {
      * change does, and confirms everything the route was admitted for still holds, the webhook's authority included. A handler calls this before its
      * first write, so a disconnect either finishes first and the handler writes nothing, or waits until it is done.
      *
-     * @throws ConnectionEndedException when the token that read GitLab for this delivery was replaced
+     * @throws ConnectionEndedException when the token that read GitLab for this delivery was replaced, or when the
+     *     workspace is suspended
      */
     public boolean holdActive(AdmittedRoute route) {
         return holdActive(route, GitLabEventInterceptor.currentRead());

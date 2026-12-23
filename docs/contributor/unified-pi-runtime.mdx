@@ -429,8 +429,10 @@ An uninstall of the app or a revoked token closes access at once, and the same e
 Until then, the model gets no entry written in Slack and no tool result that can copy Slack data (`ConversationEntryRepository.MODEL_HISTORY`).
 It also gets no answer from before the removal, because such an answer can repeat Slack data.
 
-A disconnect and the erasure after it each take the lifecycle lock of the Slack connection.
-A Slack question is stored in one transaction that takes the same lock and checks that the connection is still active for the Slack workspace (`SlackConnections.whileConnected`).
+A disconnect and the erasure after it each lock the row of the Slack connection.
+A Slack question is stored in one transaction that shares this row (`ConnectionLocks.share`).
+The transaction checks that the connection and its token did not change since the question arrived.
+If they changed, the inbox delivers the question again. This spends no attempt.
 Thus, a question that arrives during a disconnect is either not stored or erased by it.
 
 ## Conversation sandbox

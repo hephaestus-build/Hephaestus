@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.connections.provider.slack;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import java.util.function.Supplier;
 
 /**
  * The Slack data that stays stored after Slack removed the connection, until its erasure or a reconnect. It serves only
@@ -26,14 +26,11 @@ public interface SlackStoredConnections extends SlackConnections {
      */
     Optional<Long> resolveRemovedWorkspaceId(String teamId);
 
+    /** The workspaces that ever had a connection to one of these teams, for the export and the erasure of a person. */
+    List<TeamWorkspace> findWorkspacesOfTeams(Collection<String> teamIds);
+
+    record TeamWorkspace(long workspaceId, String teamId) {}
+
     /** The workspaces that keep the data of a removed connection until its erasure. */
     List<Long> findRemovedWorkspaceIds();
-
-    /**
-     * Runs {@code work}, which changes stored data only, while the workspace stores the team's data: its connection is
-     * ACTIVE, or it was removed and its erasure date has not come.
-     *
-     * @return what {@code work} returned; empty when the data is gone
-     */
-    <T> Optional<T> whileStored(long workspaceId, String teamId, Supplier<T> work);
 }

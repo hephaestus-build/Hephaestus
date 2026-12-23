@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.LockedConnection;
@@ -34,7 +35,6 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.UnprovenDeliveryException;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
@@ -53,6 +53,7 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.UnusedRepositories;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.Credential;
@@ -195,6 +196,10 @@ class GitLabEventInterceptorTest {
         when(sources.findActive(WORKSPACE_ID)).thenReturn(Optional.of(gitLab(connectionId, GROUP_ID, serverUrl)));
     }
 
+    private void workspaceIs(WorkspaceStatus status) {
+        ReflectionTestUtils.setField(workspace, "status", status);
+    }
+
     private void noActiveConnection() {
         when(locks.holdActive(WORKSPACE_ID, IntegrationKind.GITLAB)).thenReturn(Optional.empty());
     }
@@ -287,6 +292,27 @@ class GitLabEventInterceptorTest {
             // A disconnect ends the route with the token, and the event with both.
             noActiveConnection();
             assertThat(routeWrites.holdActive(route, originalConnection)).isFalse();
+        }
+
+        @Test
+        void shouldKeepTheDeliveryForTheInboxWhenTheWorkspaceIsSuspended() {
+            Runnable suspendedMeanwhile = () -> {
+                workspaceIs(WorkspaceStatus.SUSPENDED);
+                routeWrites.holdActive(route);
+            };
+            assertThatThrownBy(
+                            () -> interceptor.admit(WORKSPACE_ID, message(NEUTRAL_EVENT, h -> {}), suspendedMeanwhile))
+                    .as("the workspace was suspended while the handler ran")
+                    .isInstanceOf(ConnectionEndedException.class);
+
+            Runnable handling = mock(Runnable.class);
+            assertThatThrownBy(() -> interceptor.admit(WORKSPACE_ID, message(NEUTRAL_EVENT, h -> {}), handling))
+                    .as("the workspace was suspended after a server claimed the event")
+                    .isInstanceOf(ConnectionEndedException.class);
+            verify(handling, never()).run();
+
+            workspaceIs(WorkspaceStatus.PURGED);
+            assertNotAdmitted(WORKSPACE_ID, h -> {});
         }
 
         @Test

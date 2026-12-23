@@ -18,8 +18,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.figma.connection.FigmaConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -66,6 +66,9 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private OutlineDocumentRepository documents;
+
+    @Autowired
+    private OutlineSources outlineSources;
 
     @Autowired
     private PersonIdentityResolver resolver;
@@ -323,7 +326,8 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
         assertThat(suppression.isSourceSuppressed(workspaceId, "docs.document", other.getId()))
                 .isFalse();
-        assertThat(documents.searchByRelevance(workspaceId, "needle", 1))
+        assertThat(documents.searchByRelevance(
+                        workspaceId, outlineSources.findActive(workspaceId).getFirst(), "needle", 1))
                 .extracting(OutlineDocument::getId)
                 .containsExactly(mirrored.getId());
         assertThat(documents.findById(mirrored.getId()).orElseThrow().getBodyMarkdown())
@@ -355,10 +359,10 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void storedFigmaConnectionCannotBecomeAnActiveSource() {
+    void aConnectionWithoutAnAddressCannotBecomeAnActiveSource() {
         var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("source-" + UUID.randomUUID()));
         var row = connections.saveAndFlush(
-                new Connection(workspace.getId(), IntegrationKind.FIGMA, new FigmaConfig(null)));
+                new Connection(workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig(null, "team")));
         assertThatThrownBy(() -> activate(row))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("exact provider instance");

@@ -836,7 +836,7 @@ tasks.jacocoTestCoverageVerification {
                 listOf(
                     "de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubject*",
                     "de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubWebhook*",
-                    "de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabConnectionWebhookController",
+                    "de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSignatureVerifier*",
                     "de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSecretToken*",
                     "de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabSubject*",
                 )
@@ -1012,7 +1012,9 @@ for ((taskName, command) in
                 // verifies it.
                 // The mentor's partial uniques (uk_mentor_*) are native too; their integration
                 // tests insert the duplicate that each one refuses.
-                "--exclude-objects=table:shedlock,table:restore_barrier,table:account_public_activity_hidden_by_default,table:event_publication,table:reply_coverage,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:idx_activity_event_workspace_covering,index:uq_issued_jwt_live_successor,index:uk_mentor_source_app,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version",
+                // workspace_source_provider is the view that Connections offers to the SQL of
+                // other modules.
+                "--exclude-objects=view:workspace_source_provider,table:shedlock,table:restore_barrier,table:account_public_activity_hidden_by_default,table:event_publication,table:reply_coverage,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:idx_activity_event_workspace_covering,index:uq_issued_jwt_live_successor,index:uk_mentor_source_app,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version",
             )
         }
     }

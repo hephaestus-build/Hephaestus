@@ -393,8 +393,6 @@ public class Connection {
 
     /** Encrypts or clears this connection's credentials. */
     public void setCredentials(@Nullable CredentialBundle bundle, CredentialBundleConverter converter) {
-        if (bundle != null && config.credentialUse() == ConnectionConfig.CredentialUse.NONE)
-            throw new IllegalArgumentException("A connection of kind " + kind + " cannot hold a workspace credential");
         this.credentialsGeneration++;
         this.tokenDigest = digestOf(bundle);
         if (bundle == null) {

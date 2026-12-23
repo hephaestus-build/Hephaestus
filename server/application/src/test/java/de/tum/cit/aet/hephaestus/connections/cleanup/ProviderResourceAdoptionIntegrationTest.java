@@ -1073,8 +1073,8 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         var factory = new StaticListableBeanFactory();
         factory.addBean("provider", adapter);
         TestClock clock = new TestClock();
-        var resources =
-                new ConnectionResources(connections, webhooks, credentials, HeldResourcesFixture.ofEachKind(URLS));
+        var resources = HeldResourcesFixture.resources(
+                connections, webhooks, credentials, HeldResourcesFixture.ofEachKind(URLS));
         ProviderResourceOperations coordination = new ProviderResourceOperations(
                 rows,
                 references,

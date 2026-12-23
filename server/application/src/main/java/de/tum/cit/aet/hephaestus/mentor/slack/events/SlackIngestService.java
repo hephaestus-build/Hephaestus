@@ -133,7 +133,7 @@ public class SlackIngestService {
         if (!stillAdmitted(workspaceId, teamId, channelId, ts, authorSlackUserId)) return;
         Long authorAccountId = null;
         if (authorSlackUserId != null && !authorSlackUserId.isBlank()) {
-            if (!participantConsentGate.admitIngestionWrite(workspaceId, authorSlackUserId, ts)) return;
+            if (!participantConsentGate.admitIngestionWrite(workspaceId, teamId, authorSlackUserId, ts)) return;
             authorAccountId = identityResolver
                     .humanAccountId(workspaceId, teamId, authorSlackUserId, Objects.requireNonNull(authorName))
                     .orElse(null);
@@ -200,7 +200,7 @@ public class SlackIngestService {
         // person to gate, so it proceeds — it stamps no member id and unions nothing into participant_account_ids).
         if (authorSlackUserId != null
                 && !authorSlackUserId.isBlank()
-                && !participantConsentGate.ingestionAllowed(workspaceId, authorSlackUserId)) {
+                && !participantConsentGate.ingestionAllowed(workspaceId, teamId, authorSlackUserId)) {
             return null;
         }
         return workspaceId;

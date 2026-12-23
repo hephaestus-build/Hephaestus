@@ -181,12 +181,25 @@ class GitHubWebhookSignatureVerifierTest extends BaseUnitTest {
         headers.put("X-GitHub-Event", "ping");
         headers.put("X-GitHub-Delivery", "delivery-id");
 
-        VerificationResult result = newVerifier(SECRET).verify(new WebhookRequest(body("{}"), headers));
+        VerificationResult result = newVerifier(SECRET).verify(new WebhookRequest("", null, body("{}"), headers));
 
         assertThat(result).isInstanceOf(VerificationResult.RespondImmediately.class);
         VerificationResult.RespondImmediately respond = (VerificationResult.RespondImmediately) result;
         assertThat(respond.statusCode()).isEqualTo(200);
         assertThat(new String(respond.body(), StandardCharsets.UTF_8)).contains("pong");
+    }
+
+    /** GitHub delivers to one address. Not even its ping gets an answer at another one. */
+    @ParameterizedTest
+    @ValueSource(strings = {"/", "/other", "/connections/1/key/route"})
+    void shouldRefuseEachAddressBelowItsOwn(String path) {
+        byte[] body = body("{}");
+        var signed = signed(SECRET, body);
+
+        assertThat(newVerifier(SECRET).verify(new WebhookRequest(path, null, body, signed.headers())))
+                .isEqualTo(new VerificationResult.Invalid("unknown-address"));
+        assertThat(newVerifier(SECRET).verify(new WebhookRequest(path, null, body, Map.of("X-GitHub-Event", "ping"))))
+                .isEqualTo(new VerificationResult.Invalid("unknown-address"));
     }
 
     // Helpers
@@ -201,7 +214,8 @@ class GitHubWebhookSignatureVerifierTest extends BaseUnitTest {
 
     private static GitHubWebhookSignatureVerifier newVerifier(
             @Nullable String secret, @Nullable String previous, Clock clock) {
-        return new GitHubWebhookSignatureVerifier(new GitHubWebhookSecretSource(props(secret, previous), clock));
+        return new GitHubWebhookSignatureVerifier(
+                new GitHubWebhookSecretSource(props(secret, previous), clock), new GitHubSubjectKeyDeriver());
     }
 
     /** Builds a fully-populated WebhookProperties (record requires all components). */
@@ -243,6 +257,6 @@ class GitHubWebhookSignatureVerifierTest extends BaseUnitTest {
         for (var h : headers) {
             map.put(h.getKey(), h.getValue());
         }
-        return new WebhookRequest(body, map);
+        return new WebhookRequest("", null, body, map);
     }
 }

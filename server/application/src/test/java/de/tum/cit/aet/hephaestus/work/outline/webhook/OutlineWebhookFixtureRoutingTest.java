@@ -19,6 +19,9 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.Outli
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineSubjectParser;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookSignatureVerifier;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookSigningSecret;
+import de.tum.cit.aet.hephaestus.connections.webhook.WebhookProperties;
+import de.tum.cit.aet.hephaestus.connections.webhook.WebhookPropertiesFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
 import java.io.IOException;
@@ -62,7 +65,9 @@ import tools.jackson.databind.json.JsonMapper;
 class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
 
     private static final Path FIXTURE_DIR = Paths.get("src/test/resources/outline");
-    private static final byte[] TEST_SECRET = "outline-fixture-test-secret".getBytes(StandardCharsets.UTF_8);
+    private static final OutlineWebhookSigningSecret CREDENTIAL =
+            new OutlineWebhookSigningSecret(WebhookPropertiesFixture.withRouting(
+                    new WebhookProperties.Routing("routing-key-for-outline-fixture-tests", null)));
     private static final Instant NOW = Instant.parse("2026-07-11T06:00:00Z");
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
     private static final long WORKSPACE_ID = 42L;
@@ -115,18 +120,19 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
     }
 
     private void verifySignatureOverRealBytes(byte[] body) {
-        OutlineWebhookSignatureVerifier verifier = new OutlineWebhookSignatureVerifier(CLOCK);
+        OutlineWebhookSignatureVerifier verifier = new OutlineWebhookSignatureVerifier(CLOCK, CREDENTIAL, DERIVER);
+        var route = CREDENTIAL.issue();
         long ts = NOW.toEpochMilli();
-        String header = "t=" + ts + ",s=" + sign(ts, body, TEST_SECRET);
+        String header = "t=" + ts + ",s=" + sign(ts, body, route.signingSecret().getBytes(StandardCharsets.UTF_8));
 
-        VerificationResult result =
-                verifier.verify(new WebhookRequest(body, Map.of("Outline-Signature", header)), TEST_SECRET);
+        VerificationResult result = verifier.verify(
+                new WebhookRequest("/" + route.route(), null, body, Map.of("Outline-Signature", header)));
 
         assertThat(result).isInstanceOf(VerificationResult.Verified.class);
     }
 
     private String verifySubjectRoundTrip(JsonNode payload, String subscriptionId, String event) {
-        String subject = DERIVER.deriveSubject(payload, Map.of());
+        String subject = DERIVER.deriveSubject(payload);
         String sanitizedEvent = event.toLowerCase(Locale.ROOT).replace('.', '~');
         assertThat(subject).isEqualTo("outline." + subscriptionId + "." + sanitizedEvent);
 

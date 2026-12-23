@@ -17,6 +17,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.AccountType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.InstallationData;
@@ -28,7 +29,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import java.time.Instant;
@@ -56,10 +56,10 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
     private PersonDataCopyFence copies;
 
     @Mock
-    private GitHubInstallations installations;
+    private GitHubInstallations gitHubInstallations;
 
     @Mock
-    private WorkspaceLocks workspaceLocks;
+    private InstallationConnections installations;
 
     @Mock
     private WorkspaceSummaryQuery workspaces;
@@ -78,10 +78,12 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         binding = new GitHubInstallationBinding(
-                appTokens, copies, installations, workspaceLocks, workspaces, connector, scopeFilter, work);
+                appTokens, copies, gitHubInstallations, installations, workspaces, connector, scopeFilter, work);
         lenient().when(scopeFilter.isOrganizationAllowed("acme")).thenReturn(true);
         lenient().when(appTokens.appId()).thenReturn(APP);
-        lenient().when(installations.hold(eq(INSTALLATION), eq(ACCOUNT), any())).thenReturn(true);
+        lenient()
+                .when(gitHubInstallations.hold(eq(INSTALLATION), eq(ACCOUNT), any()))
+                .thenReturn(true);
     }
 
     @Test
@@ -90,8 +92,8 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
 
         assertThat(report(AccountType.ORGANIZATION)).isEqualTo(new Reported(true, null, false));
 
-        verify(installations).recordFiltered(INSTALLATION, ACCOUNT, "acme", AccountType.ORGANIZATION);
-        verifyNoInteractions(work, connector, workspaceLocks);
+        verify(gitHubInstallations).recordFiltered(INSTALLATION, ACCOUNT, "acme", AccountType.ORGANIZATION);
+        verifyNoInteractions(work, connector, installations, workspaces);
     }
 
     @Test
@@ -100,7 +102,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
 
         assertThat(binding.report(unnamed, null)).isEqualTo(new Reported(false, null, false));
 
-        verifyNoInteractions(installations, work, connector, workspaceLocks);
+        verifyNoInteractions(gitHubInstallations, work, connector, installations, workspaces);
     }
 
     @Test
@@ -109,7 +111,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
 
         assertThat(report(AccountType.ORGANIZATION).workspaceId()).isNull();
 
-        verifyNoInteractions(installations, work, connector, workspaceLocks);
+        verifyNoInteractions(gitHubInstallations, work, connector, installations, workspaces);
     }
 
     /**
@@ -129,14 +131,14 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
         assertThat(binding.report(installation, RepositorySelection.SELECTED))
                 .isEqualTo(new Reported(false, WORKSPACE, true));
 
-        var order = inOrder(copies, installations, workspaceLocks, work, connector);
+        var order = inOrder(copies, gitHubInstallations, installations, work, connector);
         order.verify(copies).holdForCapture();
-        order.verify(installations).hold(INSTALLATION, ACCOUNT, accountType);
-        order.verify(workspaceLocks).lockByInstallation(INSTALLATION);
+        order.verify(gitHubInstallations).hold(INSTALLATION, ACCOUNT, accountType);
+        order.verify(installations).findWorkspaceId(INSTALLATION);
         if (accountType == AccountType.ORGANIZATION) order.verify(work).lockForOrganization(ACCOUNT);
         order.verify(work).provision(installation, RepositorySelection.SELECTED, null, null);
         order.verify(connector).toInstallation(WORKSPACE, APP, INSTALLATION, "acme", "install-bind-" + INSTALLATION);
-        order.verify(installations).recordBound(INSTALLATION, ACCOUNT, accountType, WORKSPACE);
+        order.verify(gitHubInstallations).recordBound(INSTALLATION, ACCOUNT, accountType, WORKSPACE);
         order.verify(work).onRepositoriesAdded(INSTALLATION, List.of(repository));
     }
 
@@ -170,11 +172,11 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
     @Test
     void shouldOnlyRecordTheBindingWhenTheConnectionWaitsForAPerson() {
         known("ACTIVE");
-        when(installations.awaitsPerson(WORKSPACE, INSTALLATION)).thenReturn(true);
+        when(gitHubInstallations.awaitsPerson(WORKSPACE, INSTALLATION)).thenReturn(true);
 
         assertThat(report(AccountType.ORGANIZATION).workspaceId()).isNull();
 
-        verify(installations).recordBound(INSTALLATION, ACCOUNT, AccountType.ORGANIZATION, WORKSPACE);
+        verify(gitHubInstallations).recordBound(INSTALLATION, ACCOUNT, AccountType.ORGANIZATION, WORKSPACE);
         verifyNoInteractions(work, connector);
     }
 
@@ -203,20 +205,20 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
 
     @Test
     void shouldBindTheWorkspaceOfTheOrganizationWhenApprovalIsNeededForANewOne() {
-        lenient().when(installations.awaitsDecision()).thenReturn(true);
+        lenient().when(gitHubInstallations.awaitsDecision()).thenReturn(true);
         when(work.lockForOrganization(ACCOUNT)).thenReturn(Optional.of(new OrganizationWorkspace(WORKSPACE, false)));
         when(work.provision(any(), any(), eq(WORKSPACE), any())).thenReturn(Optional.of(WORKSPACE));
 
         assertThat(report(AccountType.ORGANIZATION).workspaceId()).isEqualTo(WORKSPACE);
 
         verify(connector).toInstallation(WORKSPACE, APP, INSTALLATION, "acme", "install-bind-" + INSTALLATION);
-        verify(installations, never()).recordPending(anyLong(), any(), anyString(), any());
+        verify(gitHubInstallations, never()).recordPending(anyLong(), any(), anyString(), any());
     }
 
     @Test
     void shouldLeaveNoRequestWhenTheInstallationIsDecided() {
-        when(installations.isDecided(INSTALLATION)).thenReturn(true);
-        lenient().when(installations.awaitsDecision()).thenReturn(true);
+        when(gitHubInstallations.isDecided(INSTALLATION)).thenReturn(true);
+        lenient().when(gitHubInstallations.awaitsDecision()).thenReturn(true);
 
         assertThat(report(AccountType.ORGANIZATION).workspaceId()).isNull();
 
@@ -227,7 +229,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
 
     @Test
     void shouldOnlyRecordARequestWhenANewWorkspaceNeedsApproval() {
-        when(installations.awaitsDecision()).thenReturn(true);
+        when(gitHubInstallations.awaitsDecision()).thenReturn(true);
 
         assertThat(report(AccountType.ORGANIZATION).workspaceId()).isNull();
 
@@ -236,7 +238,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
 
     @Test
     void shouldOnlyRecordARequestWhenAnAdminDisconnectedTheWorkspaceOfTheAccount() {
-        when(installations.belongsToDisconnectedWorkspace(ACCOUNT, AccountType.ORGANIZATION))
+        when(gitHubInstallations.belongsToDisconnectedWorkspace(ACCOUNT, AccountType.ORGANIZATION))
                 .thenReturn(true);
 
         assertThat(report(AccountType.ORGANIZATION).workspaceId()).isNull();
@@ -256,14 +258,14 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
 
     @Test
     void shouldCreateTheWorkspaceForTheAdminWhoAdoptsADeclinedInstallation() {
-        lenient().when(installations.isDecided(INSTALLATION)).thenReturn(true);
-        lenient().when(installations.awaitsDecision()).thenReturn(true);
+        lenient().when(gitHubInstallations.isDecided(INSTALLATION)).thenReturn(true);
+        lenient().when(gitHubInstallations.awaitsDecision()).thenReturn(true);
         when(work.provision(any(), any(), any(), eq(4L))).thenReturn(Optional.of(WORKSPACE));
 
         assertThat(binding.adopt(installation(AccountType.ORGANIZATION), RepositorySelection.ALL, 4L))
                 .contains(WORKSPACE);
 
-        verify(installations).recordBound(INSTALLATION, ACCOUNT, AccountType.ORGANIZATION, WORKSPACE);
+        verify(gitHubInstallations).recordBound(INSTALLATION, ACCOUNT, AccountType.ORGANIZATION, WORKSPACE);
     }
 
     /** The failure leaves the transaction, so it takes the workspace of {@code provision} back. */
@@ -286,7 +288,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
     void shouldLinkTheOrganizationBeforeTheConnectionRowAndRecordTheBindingAfterItWhenAPersonConnects(
             boolean recordable) {
         var installation = installation(AccountType.ORGANIZATION);
-        when(installations.hold(INSTALLATION, ACCOUNT, AccountType.ORGANIZATION))
+        when(gitHubInstallations.hold(INSTALLATION, ACCOUNT, AccountType.ORGANIZATION))
                 .thenReturn(recordable);
         Supplier<String> connection = mock();
         when(connection.get()).thenReturn("stored");
@@ -295,11 +297,11 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
                         new VerifiedInstallation(installation, RepositorySelection.ALL), WORKSPACE, connection))
                 .isEqualTo("stored");
 
-        var order = inOrder(installations, work, connection);
-        order.verify(installations).hold(INSTALLATION, ACCOUNT, AccountType.ORGANIZATION);
+        var order = inOrder(gitHubInstallations, work, connection);
+        order.verify(gitHubInstallations).hold(INSTALLATION, ACCOUNT, AccountType.ORGANIZATION);
         order.verify(work).provision(installation, RepositorySelection.ALL, WORKSPACE, null);
         order.verify(connection).get();
-        order.verify(installations, times(recordable ? 1 : 0))
+        order.verify(gitHubInstallations, times(recordable ? 1 : 0))
                 .recordBound(INSTALLATION, ACCOUNT, AccountType.ORGANIZATION, WORKSPACE);
     }
 
@@ -307,15 +309,15 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
     void shouldHoldTheInstallationBeforeItsWorkspaceClosesWhenItEnds() {
         binding.end(INSTALLATION);
 
-        var order = inOrder(installations, work);
-        order.verify(installations).hold(INSTALLATION);
+        var order = inOrder(gitHubInstallations, work);
+        order.verify(gitHubInstallations).hold(INSTALLATION);
         order.verify(work).onInstallationDeleted(INSTALLATION);
-        order.verify(installations).forgetUnadopted(INSTALLATION);
+        order.verify(gitHubInstallations).forgetUnadopted(INSTALLATION);
     }
 
     @Test
     void shouldRequestTheSyncOfTheResumedWorkspace() {
-        state("ACTIVE", true);
+        state("ACTIVE");
 
         binding.requestSync(INSTALLATION);
 
@@ -324,8 +326,8 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
 
     @Test
     void shouldRequestNoSyncWhenTheConnectionWaitsForAPerson() {
-        state("ACTIVE", true);
-        when(installations.awaitsPerson(WORKSPACE, INSTALLATION)).thenReturn(true);
+        state("ACTIVE");
+        when(gitHubInstallations.awaitsPerson(WORKSPACE, INSTALLATION)).thenReturn(true);
 
         binding.requestSync(INSTALLATION);
 
@@ -337,7 +339,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
             value = Workspace.WorkspaceStatus.class,
             names = {"SUSPENDED", "PURGED"})
     void shouldRequestNoSyncWhenTheWorkspaceIsNotActive(Workspace.WorkspaceStatus status) {
-        state(status.name(), false);
+        state(status.name());
 
         binding.requestSync(INSTALLATION);
 
@@ -354,18 +356,22 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
 
     /** The installation has the workspace already. */
     private void known(String status) {
-        when(workspaceLocks.lockByInstallation(INSTALLATION)).thenReturn(Optional.of(new Workspace()));
-        state(status, "ACTIVE".equals(status));
+        when(installations.findWorkspaceId(INSTALLATION)).thenReturn(Optional.of(WORKSPACE));
+        when(workspaces.findStateForUpdate(WORKSPACE)).thenReturn(Optional.of(stateOf(status)));
     }
 
-    private void state(String status, boolean active) {
-        when(workspaces.findStateByInstallationId(INSTALLATION))
-                .thenReturn(Optional.of(new WorkspaceState(WORKSPACE, "acme", status, active)));
+    private void state(String status) {
+        when(installations.findWorkspaceId(INSTALLATION)).thenReturn(Optional.of(WORKSPACE));
+        when(workspaces.findState(WORKSPACE)).thenReturn(Optional.of(stateOf(status)));
+    }
+
+    private static WorkspaceState stateOf(String status) {
+        return new WorkspaceState(WORKSPACE, "acme", status, "ACTIVE".equals(status));
     }
 
     private void assertOnlyRequested() {
-        verify(installations).recordPending(INSTALLATION, ACCOUNT, "acme", AccountType.ORGANIZATION);
-        verify(installations, never()).recordBound(anyLong(), any(), any(), anyLong());
+        verify(gitHubInstallations).recordPending(INSTALLATION, ACCOUNT, "acme", AccountType.ORGANIZATION);
+        verify(gitHubInstallations, never()).recordBound(anyLong(), any(), any(), anyLong());
         verify(work, never()).provision(any(), any(), any(), any());
         assertNothingBound();
     }
@@ -375,7 +381,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
     }
 
     private void assertNothingRecorded() {
-        verify(installations, never()).recordBound(anyLong(), any(), any(), anyLong());
-        verify(installations, never()).recordPending(anyLong(), any(), anyString(), any());
+        verify(gitHubInstallations, never()).recordBound(anyLong(), any(), any(), anyLong());
+        verify(gitHubInstallations, never()).recordPending(anyLong(), any(), anyString(), any());
     }
 }

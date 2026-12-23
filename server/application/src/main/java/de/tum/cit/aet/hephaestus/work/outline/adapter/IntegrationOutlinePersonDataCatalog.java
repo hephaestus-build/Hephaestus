@@ -8,8 +8,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelectionIncompl
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineTeamPredicate;
+import de.tum.cit.aet.hephaestus.work.outline.identity.OutlinePersonSubjects;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -22,23 +23,20 @@ import tools.jackson.databind.ObjectMapper;
 @PersonDataStores({"outline_document", "outline_collection", "outline_document_editor", "outline_document_collaborator"
 })
 public class IntegrationOutlinePersonDataCatalog implements PersonDataCatalog {
-    private static final String DOCUMENT_AUTHOR_SCOPE = """
-        EXISTS (SELECT 1
-          FROM jsonb_to_recordset(CAST(:identities AS jsonb)) AS i("providerId" bigint,subject text,"teamId" text)
-          JOIN identity_provider p ON i."providerId"=p.id AND p.type='OUTLINE'
-          JOIN connection c ON c.origin=p.outline_origin AND c.kind='OUTLINE'
-          WHERE c.id=t.connection_id AND c.workspace_id=t.workspace_id
-            AND COALESCE(i."teamId",'')""" + OutlineTeamPredicate.SQL_MATCH;
+    private static final String DOCUMENT_OF_PERSON = """
+        EXISTS (SELECT 1 FROM\s""" + OutlinePersonSubjects.ROWS + """
+          WHERE t.workspace_id=i."workspaceId" AND t.connection_id=i."connectionId" AND\s""";
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
+    private final OutlinePersonSubjects subjects;
 
     @Override
     public List<PersonDataContributor> contributors() {
         return List.of(
                 documentStore(
                         "outline_document",
-                        DOCUMENT_AUTHOR_SCOPE + " AND t.created_by_subject=i.subject)",
+                        DOCUMENT_OF_PERSON + "t.created_by_subject=i.subject)",
                         "id,workspace_id,connection_id,document_id,collection_id,collection_slug,parent_document_id,title,slug,body_markdown,content_hash,outline_updated_at,deleted_at,last_materialized_at,created_at,updated_at,created_by_subject,created_by_name,outline_created_at,body_evicted_at,archived_at,version",
                         "created_by_subject=NULL,created_by_name=NULL,version=version+1",
                         300),
@@ -54,11 +52,11 @@ public class IntegrationOutlinePersonDataCatalog implements PersonDataCatalog {
                         0),
                 documentStore(
                         "outline_document_editor",
-                        DOCUMENT_AUTHOR_SCOPE + " AND t.updated_by_subject=i.subject)",
+                        DOCUMENT_OF_PERSON + "t.updated_by_subject=i.subject)",
                         "id,workspace_id,connection_id,document_id,updated_by_subject,updated_by_name,outline_updated_at",
                         "updated_by_subject=NULL,updated_by_name=NULL,version=version+1",
                         280),
-                new OutlineCollaboratorPersonDataContributor(jdbc, mapper));
+                new OutlineCollaboratorPersonDataContributor(jdbc, mapper, subjects));
     }
 
     // A document is the team's work: an erasure takes the person off it and leaves its title and body readable.
@@ -68,6 +66,11 @@ public class IntegrationOutlinePersonDataCatalog implements PersonDataCatalog {
             String store, String predicate, String columns, String redact, int order) {
         return new JdbcPersonDataStore(
                 jdbc, mapper, store, "outline_document", predicate, columns, "id", redact, order) {
+            @Override
+            public PersonDataSelection select(PersonScope person) {
+                return selectUsing(Map.of("subjects", mapper.writeValueAsString(subjects.of(person))));
+            }
+
             @Override
             public void prepareErasure(PersonDataSelection selection, PersonScope frozenScope) {
                 requireRows(selection, select(frozenScope));

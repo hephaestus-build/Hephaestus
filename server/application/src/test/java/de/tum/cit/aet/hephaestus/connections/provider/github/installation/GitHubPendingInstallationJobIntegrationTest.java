@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthCallbackService;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateProperties;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService;
@@ -87,6 +88,9 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
 
     @Autowired
     private GitHubInstallationRepository requests;
+
+    @Autowired
+    private InstallationConnections installationConnections;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -186,7 +190,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
 
         reported();
 
-        assertThat(workspaces.findByInstallationId(installationId)).isPresent();
+        assertThat(installationConnections.findWorkspaceId(installationId)).isPresent();
     }
 
     @Test
@@ -272,7 +276,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
 
         pass().decidePending();
 
-        assertThat(workspaces.findByInstallationId(installationId)).isEmpty();
+        assertThat(installationConnections.findWorkspaceId(installationId)).isEmpty();
         assertThat(requests.findStatus(installationId)).isEmpty();
     }
 
@@ -361,6 +365,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
                 providers,
                 new GitHubInstallationReader(github),
                 gate,
+                installationConnections,
                 workspaceSummaries,
                 memberships,
                 scopeFilter,
@@ -426,16 +431,16 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
 
     private void assertDeclined() {
         assertThat(requests.findStatus(installationId)).contains(GitHubInstallationStatus.DECLINED);
-        assertThat(workspaces.findByInstallationId(installationId)).isEmpty();
+        assertThat(installationConnections.findWorkspaceId(installationId)).isEmpty();
     }
 
     private void assertWaits() {
         assertThat(requests.findStatus(installationId)).contains(GitHubInstallationStatus.PENDING);
-        assertThat(workspaces.findByInstallationId(installationId)).isEmpty();
+        assertThat(installationConnections.findWorkspaceId(installationId)).isEmpty();
     }
 
     private void assertOnlyWorkspace(Workspace workspace) {
-        assertThat(workspaces.findByInstallationId(installationId))
+        assertThat(installationConnections.findWorkspaceId(installationId).flatMap(workspaces::findById))
                 .map(Workspace::getId)
                 .contains(workspace.getId());
         assertThat(workspaces.findAllByAccountLoginIgnoreCase(login))
@@ -446,7 +451,10 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
     }
 
     private void assertCreatedOnce() {
-        assertOnlyWorkspace(workspaces.findByInstallationId(installationId).orElseThrow());
+        assertOnlyWorkspace(installationConnections
+                .findWorkspaceId(installationId)
+                .flatMap(workspaces::findById)
+                .orElseThrow());
     }
 
     /** Each activation starts one first sync. */

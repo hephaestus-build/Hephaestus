@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.work.outline.OutlinePersonSourceIdentityContrib
 import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentPermission;
 import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentProjector;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.work.outline.identity.OutlinePersonSubjects;
 import de.tum.cit.aet.hephaestus.work.outline.item.DocumentItemSource;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.Clock;
@@ -51,6 +52,7 @@ class ChatDocsRoleStartupTest extends BaseUnitTest {
         new ApplicationContextRunner()
                 .withUserConfiguration(
                         OutlinePersonSourceIdentityContributor.class,
+                        OutlinePersonSubjects.class,
                         OutlineDocumentPermission.class,
                         DocumentItemSource.class)
                 .withPropertyValues(
@@ -84,6 +86,7 @@ class ChatDocsRoleStartupTest extends BaseUnitTest {
                         ThreadCaptureSource.class,
                         OutlineDocumentPermission.class,
                         OutlinePersonSourceIdentityContributor.class,
+                        OutlinePersonSubjects.class,
                         SlackThreadsCaptureSource.class,
                         SlackPersonErasureService.class)
                 .withPropertyValues(

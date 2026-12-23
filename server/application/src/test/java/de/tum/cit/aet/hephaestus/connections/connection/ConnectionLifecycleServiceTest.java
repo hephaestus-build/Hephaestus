@@ -17,6 +17,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ConnectionResources;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceRegistrations;
@@ -30,7 +31,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.Connect
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.IntegrationCatalog;
-import de.tum.cit.aet.hephaestus.connections.provider.figma.connection.FigmaConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
@@ -307,8 +307,8 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void disconnectsAStoredFigmaConnectionWithoutProviderResourceCleanup() {
-        var stored = connection(55L, IntegrationKind.FIGMA, new FigmaConfig(null));
+    void disconnectsAStoredConnectionOfAWithdrawnToolWithoutProviderResourceCleanup() {
+        var stored = connection(55L, IntegrationKind.FIGMA, new TestTool.Settings(null));
         connectionLifecycle.disconnect(stored, adminCause(), null);
         assertThat(stored.getState()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(stored.getProviderResourceCleanupRequestedAt()).isNull();
@@ -318,7 +318,7 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
     @Test
     @ExtendWith(OutputCaptureExtension.class)
     void shouldEndARestoredConnectionOfAToolThatNoWorkspaceCanConnectAndSayThatNothingWasErased(CapturedOutput output) {
-        var stored = connection(55L, IntegrationKind.FIGMA, new FigmaConfig(null));
+        var stored = connection(55L, IntegrationKind.FIGMA, new TestTool.Settings(null));
         var recovery = new RestoredConnectionErasure(
                 connectionRepository, connectionLifecycle, erasures, tools, Clock.fixed(NOW, ZoneOffset.UTC));
         assertThat(recovery.disconnectAgain(7L, 55L)).isTrue();

@@ -25,6 +25,20 @@ interface GitHubConnectionRepository extends Repository<Connection, Long> {
     Optional<Connection> findActiveInstallationForUpdateAndIncrementVersion(
             @Param("workspaceId") Long workspaceId, @Param("installationId") long installationId);
 
+    /** At most one connection holds an installation ({@code uq_connection_one_github_installation}). It comes first. */
+    @Query("""
+        SELECT c.workspaceId FROM Connection c
+        WHERE c.kind=de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind.GITHUB
+          AND c.config.installationId=:installationId
+        ORDER BY CASE
+                   WHEN c.state=de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.DISCONNECTED THEN 1
+                   ELSE 0
+                 END,
+                 c.id DESC
+        LIMIT 1
+        """)
+    Optional<Long> findWorkspaceId(@Param("installationId") long installationId);
+
     String ACTIVE_INSTALLATION_SNAPSHOT_SQL = """
         SELECT c.id, c.workspace_id, c.lifecycle_generation, c.version
         FROM connection c

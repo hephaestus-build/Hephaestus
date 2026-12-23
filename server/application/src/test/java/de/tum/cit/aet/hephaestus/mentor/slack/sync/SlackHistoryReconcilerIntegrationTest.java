@@ -9,6 +9,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.slack.api.model.Message;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
@@ -84,6 +86,12 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
     private SlackMonitoredChannelRepository channels;
 
     @Autowired
+    private GitProviderRegistry providers;
+
+    @Autowired
+    private PersonProcessingSuppression suppression;
+
+    @Autowired
     private SlackParticipantConsentRepository participantConsents;
 
     @Autowired
@@ -123,7 +131,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                 workspaceLocks,
                 channels,
                 new SlackChannelConsentGate(channels),
-                new SlackParticipantConsentGate(participantConsents),
+                new SlackParticipantConsentGate(participantConsents, providers, suppression),
                 messages,
                 threads,
                 mock(SlackRosterIdentityResolver.class),

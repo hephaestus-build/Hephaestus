@@ -1,10 +1,11 @@
 package de.tum.cit.aet.hephaestus.connections.provider.slack;
 
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.util.function.Supplier;
 
 /**
  * Slack team ownership, its bot and the connection state. Only active workspaces can supply sources for sync and
@@ -38,10 +39,8 @@ public interface SlackConnections {
     Optional<String> findBotUserId(long workspaceId);
 
     /**
-     * Runs {@code work} while the workspace's Slack connection is ACTIVE for {@code teamId}, so a disconnect erases
-     * what it wrote.
-     *
-     * @return what {@code work} returned; empty when the connection ended
+     * The active connection of the team as it is now, for a write that {@link ConnectionLocks#share} admits later. Empty
+     * when the workspace has no active connection of this team.
      */
-    <T> Optional<T> whileConnected(long workspaceId, String teamId, Supplier<T> work);
+    Optional<ConnectionFencingToken> findGrant(long workspaceId, String teamId);
 }

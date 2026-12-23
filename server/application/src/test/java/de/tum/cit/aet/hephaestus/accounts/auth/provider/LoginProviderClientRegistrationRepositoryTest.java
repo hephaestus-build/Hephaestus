@@ -8,7 +8,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.PinnedOAuthApp;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.platform.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
@@ -33,7 +32,7 @@ import org.springframework.web.reactive.function.client.WebClient;
 
 class LoginProviderClientRegistrationRepositoryTest extends BaseUnitTest {
 
-    private static final PinnedOAuthApp.Registration FIGMA_APP = new PinnedOAuthApp.Registration(
+    private static final FigmaApp.Registration FIGMA_APP = new FigmaApp.Registration(
             "figma",
             "https://figma.example",
             "current_user:read file_content:read file_versions:read",

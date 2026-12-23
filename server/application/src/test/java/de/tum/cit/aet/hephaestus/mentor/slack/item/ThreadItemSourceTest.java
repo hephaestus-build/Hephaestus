@@ -67,12 +67,13 @@ class ThreadItemSourceTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
+        lenient().when(connections.findActiveTeamId(7L)).thenReturn(Optional.of("T1"));
         var projector = new SlackThreadProjector(
                 threads,
                 messages,
                 mapper,
                 mock(PersonDataCopyRecorder.class),
-                mock(SlackConnections.class),
+                connections,
                 mock(AccountIdentityQuery.class),
                 mock(GitProviderRegistry.class),
                 mock(SlackParticipantConsentGate.class));
@@ -100,7 +101,7 @@ class ThreadItemSourceTest extends BaseUnitTest {
         lenient().when(threads.findConsentedCandidateRow(7L, 19L)).thenReturn(Optional.of(candidate));
         lenient().when(messages.countLiveTurns(7L, "C1", "1700000000.000000")).thenReturn(2L);
         lenient()
-                .when(messages.countReadableTurns(7L, "C1", "1700000000.000000"))
+                .when(messages.countReadableTurns(7L, "T1", "C1", "1700000000.000000"))
                 .thenReturn(2L);
         return candidate;
     }
@@ -109,7 +110,7 @@ class ThreadItemSourceTest extends BaseUnitTest {
         var candidate = readableThread();
         lenient().when(candidate.getLastTs()).thenReturn("1700000001.000000");
         lenient()
-                .when(messages.findThreadMessages(anyLong(), any(), any(), any()))
+                .when(messages.findThreadMessages(anyLong(), any(), any(), any(), any()))
                 .thenReturn(List.of(turn("First", "U1", 55L), turn("Second", "U1", 55L)));
         lenient().when(providers.findProviderId("SLACK", "https://slack.com")).thenReturn(Optional.of(3L));
     }
@@ -148,7 +149,7 @@ class ThreadItemSourceTest extends BaseUnitTest {
         readyThread();
         allowCapture();
         var pinned = source.pin(item, null);
-        when(messages.findThreadMessages(anyLong(), any(), any(), any()))
+        when(messages.findThreadMessages(anyLong(), any(), any(), any(), any()))
                 .thenReturn(List.of(turn("Edited", "U1", 55L), turn("Second", "U1", 55L)));
         assertThatThrownBy(() -> source.capture(pinned, request())).isInstanceOf(ItemCaptureException.class);
     }
@@ -158,7 +159,7 @@ class ThreadItemSourceTest extends BaseUnitTest {
         readyThread();
         allowCapture();
         var pinned = source.pin(item, null);
-        when(messages.countReadableTurns(7L, "C1", "1700000000.000000")).thenReturn(1L);
+        when(messages.countReadableTurns(7L, "T1", "C1", "1700000000.000000")).thenReturn(1L);
         var captured = source.capture(pinned, request());
         assertThat(captured.files()).isEmpty();
         assertThat(captured.completeness()).isEmpty();
@@ -174,7 +175,7 @@ class ThreadItemSourceTest extends BaseUnitTest {
         readyThread();
         allowCapture();
         String first = "Ada said \"review it\".\nZażółć 🚀";
-        when(messages.findThreadMessages(anyLong(), any(), any(), any()))
+        when(messages.findThreadMessages(anyLong(), any(), any(), any(), any()))
                 .thenReturn(List.of(turn(first, "U1", 55L), turn("Second", "U1", 55L)));
         var captured = source.capture(source.pin(item, null), request());
         var record = captured.citableTexts().stream()
@@ -208,7 +209,7 @@ class ThreadItemSourceTest extends BaseUnitTest {
     @Test
     void shouldPreserveBothAuthorRolesWhenTheThreadHasTwoHumanAccounts() {
         readyThread();
-        when(messages.findThreadMessages(anyLong(), any(), any(), any()))
+        when(messages.findThreadMessages(anyLong(), any(), any(), any(), any()))
                 .thenReturn(List.of(turn("First", "U1", 55L), turn("Second", "U2", 56L)));
         assertThat(source.pin(item, null).roles()).hasSize(2);
     }
@@ -216,7 +217,7 @@ class ThreadItemSourceTest extends BaseUnitTest {
     @Test
     void aNativeBotDoesNotReceiveAnAuthorAccountRole() {
         readyThread();
-        when(messages.findThreadMessages(anyLong(), any(), any(), any()))
+        when(messages.findThreadMessages(anyLong(), any(), any(), any(), any()))
                 .thenReturn(List.of(turn("First", "U1", 55L), turn("Bot reply", "B1", null)));
         assertThat(source.pin(item, null).roles())
                 .singleElement()
@@ -278,7 +279,7 @@ class ThreadItemSourceTest extends BaseUnitTest {
     @Test
     void shouldSayAThreadWithAWithheldParticipantIsWithheld() {
         readyThread();
-        when(messages.countReadableTurns(7L, "C1", "1700000000.000000")).thenReturn(1L);
+        when(messages.countReadableTurns(7L, "T1", "C1", "1700000000.000000")).thenReturn(1L);
         assertCode(item, ItemCaptureCode.CONSENT_WITHHELD);
     }
 
@@ -336,7 +337,7 @@ class ThreadItemSourceTest extends BaseUnitTest {
         when(providers.findProviderId("SLACK", "https://slack.com")).thenReturn(Optional.empty());
         assertCode(item, ItemCaptureCode.ITEM_NOT_VISIBLE);
         verify(providers, never()).resolveProviderId("SLACK", "https://slack.com");
-        verify(messages, never()).findThreadMessages(anyLong(), any(), any(), any());
+        verify(messages, never()).findThreadMessages(anyLong(), any(), any(), any(), any());
     }
 
     @Test
@@ -366,16 +367,16 @@ class ThreadItemSourceTest extends BaseUnitTest {
         readableThread();
         assertThat(source.kinds()).containsExactly(ThreadEvents.THREAD);
         assertThat(source.permits(item, purpose)).isTrue();
-        verify(messages, never()).findThreadMessages(anyLong(), any(), any(), any());
+        verify(messages, never()).findThreadMessages(anyLong(), any(), any(), any(), any());
     }
 
     @Test
     void shouldRefuseThreadAccessWhenAnyNativeParticipantIsNoLongerReadable() {
         readableThread();
-        when(messages.countReadableTurns(7L, "C1", "1700000000.000000")).thenReturn(1L);
+        when(messages.countReadableTurns(7L, "T1", "C1", "1700000000.000000")).thenReturn(1L);
         assertThat(source.permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isFalse();
-        when(messages.countReadableTurns(7L, "C1", "1700000000.000000")).thenReturn(2L);
+        when(messages.countReadableTurns(7L, "T1", "C1", "1700000000.000000")).thenReturn(2L);
         assertThat(source.permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isTrue();
         when(connections.findActiveRefs(7L)).thenReturn(List.of());
@@ -392,8 +393,8 @@ class ThreadItemSourceTest extends BaseUnitTest {
         readableThread();
         var human = SourceReadAudience.HUMAN_RECORDED_STANDING;
         // One author chose No AI: every AI read sees one of two live turns, the human standing sees both.
-        when(messages.countReadableTurns(7L, "C1", "1700000000.000000")).thenReturn(1L);
-        when(messages.countHumanStandingReadableTurns(7L, "C1", "1700000000.000000"))
+        when(messages.countReadableTurns(7L, "T1", "C1", "1700000000.000000")).thenReturn(1L);
+        when(messages.countHumanStandingReadableTurns(7L, "T1", "C1", "1700000000.000000"))
                 .thenReturn(2L);
         for (var purpose : SourceUsePurpose.values()) {
             assertThat(source.permits(item, purpose)).isFalse();
@@ -402,22 +403,22 @@ class ThreadItemSourceTest extends BaseUnitTest {
         }
         assertThat(source.permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
                 .isTrue();
-        verify(messages, never()).findThreadMessages(anyLong(), any(), any(), any());
+        verify(messages, never()).findThreadMessages(anyLong(), any(), any(), any(), any());
 
         // A turn that visibility hides (opt-out, tombstone, erasure, paused channel) hides the thread here too.
-        when(messages.countHumanStandingReadableTurns(7L, "C1", "1700000000.000000"))
+        when(messages.countHumanStandingReadableTurns(7L, "T1", "C1", "1700000000.000000"))
                 .thenReturn(1L);
         assertThat(source.permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
                 .isFalse();
-        when(messages.countHumanStandingReadableTurns(7L, "C1", "1700000000.000000"))
+        when(messages.countHumanStandingReadableTurns(7L, "T1", "C1", "1700000000.000000"))
                 .thenReturn(2L);
         when(messages.countLiveTurns(7L, "C1", "1700000000.000000")).thenReturn(0L);
-        when(messages.countHumanStandingReadableTurns(7L, "C1", "1700000000.000000"))
+        when(messages.countHumanStandingReadableTurns(7L, "T1", "C1", "1700000000.000000"))
                 .thenReturn(0L);
         assertThat(source.permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
                 .isFalse();
         when(messages.countLiveTurns(7L, "C1", "1700000000.000000")).thenReturn(2L);
-        when(messages.countHumanStandingReadableTurns(7L, "C1", "1700000000.000000"))
+        when(messages.countHumanStandingReadableTurns(7L, "T1", "C1", "1700000000.000000"))
                 .thenReturn(2L);
         when(connections.findActiveRefs(7L)).thenReturn(List.of());
         assertThat(source.permits(item, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))

@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.CredentialUse;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
 import java.time.Instant;
 import java.util.Collection;
@@ -17,6 +18,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
@@ -134,6 +136,9 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     @Query("SELECT c.activatedAt FROM Connection c WHERE c.id = :id AND c.workspaceId = :workspaceId")
     Optional<Instant> findActivatedAt(@Param("id") long id, @Param("workspaceId") long workspaceId);
 
+    @Query("SELECT c.createdAt FROM Connection c WHERE c.id = :id AND c.workspaceId = :workspaceId")
+    Optional<Instant> findCreatedAt(@Param("id") long id, @Param("workspaceId") long workspaceId);
+
     @Query("SELECT c.version FROM Connection c WHERE c.id = :id AND c.workspaceId = :workspaceId")
     Optional<Long> findLifecycleVersion(@Param("id") long id, @Param("workspaceId") long workspaceId);
 
@@ -178,16 +183,6 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     List<Connection> findAllByKindAndProviderAccountIdAndStateIn(
             IntegrationKind kind, String providerAccountId, Collection<ConnectionState> states);
 
-    /** After author admission, never wait for removal or flush a dirty document before locking its collection. */
-    @QueryHints(@QueryHint(name = HibernateHints.HINT_FLUSH_MODE, value = "COMMIT"))
-    @NativeQuery("""
-        SELECT id FROM connection
-        WHERE workspace_id = :workspaceId AND id = :connectionId AND state = 'ACTIVE'
-          AND lifecycle_generation = :lifecycle AND credentials_generation = :credentials
-        FOR SHARE SKIP LOCKED
-        """)
-    Optional<Long> tryHoldGrant(long workspaceId, long connectionId, long lifecycle, long credentials);
-
     /**
      * The version of the connection if it is active in these generations. PostgreSQL compares the row again after a wait,
      * so the answer never comes from an entity that was loaded before.
@@ -208,6 +203,29 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
         FOR SHARE
         """)
     Optional<Long> shareGrant(long workspaceId, long connectionId, String kind, long lifecycle, long credentials);
+
+    /**
+     * As {@link #shareGrant}, but it never waits. It does not flush: the caller has changed rows that it must lock only
+     * after this one.
+     */
+    @QueryHints(@QueryHint(name = HibernateHints.HINT_FLUSH_MODE, value = "COMMIT"))
+    @NativeQuery("""
+        SELECT id FROM connection
+        WHERE workspace_id = :workspaceId AND id = :connectionId AND kind = :kind AND state = 'ACTIVE'
+          AND lifecycle_generation = :lifecycle AND credentials_generation = :credentials
+        FOR SHARE SKIP LOCKED
+        """)
+    Optional<Long> tryShareGrant(long workspaceId, long connectionId, String kind, long lifecycle, long credentials);
+
+    /** The connection whose data is stored: the active one, or a removed one that keeps its data until the erasure. */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("""
+        SELECT c.id FROM Connection c
+        WHERE c.workspaceId = :workspaceId AND c.kind = :kind AND c.providerAccountId = :providerAccountId
+          AND (c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.ACTIVE
+            OR (c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.DISCONNECTED AND c.eraseAfter IS NOT NULL))
+        """)
+    Optional<Long> shareStored(long workspaceId, IntegrationKind kind, String providerAccountId);
 
     @NativeQuery("""
         SELECT id, lifecycle_generation AS "lifecycleGeneration",
@@ -382,6 +400,16 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             ORDER BY c.eraseAfter, c.id
             """)
     List<AwaitingErasure> findDueErasures(@Param("now") Instant now);
+
+    record AccountWorkspace(long workspaceId, String providerAccountId) {}
+
+    /** The workspaces that ever had a connection to one of these accounts at the provider, in any state. */
+    @Query("""
+            SELECT DISTINCT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$AccountWorkspace(
+                c.workspaceId, c.providerAccountId)
+            FROM Connection c WHERE c.kind = :kind AND c.providerAccountId IN :providerAccountIds
+            """)
+    List<AccountWorkspace> findWorkspacesOfAccounts(IntegrationKind kind, Collection<String> providerAccountIds);
 
     @Query("""
             SELECT DISTINCT c.workspaceId FROM Connection c

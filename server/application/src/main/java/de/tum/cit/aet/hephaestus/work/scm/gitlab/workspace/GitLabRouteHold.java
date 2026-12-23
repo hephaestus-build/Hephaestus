@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
@@ -28,7 +29,12 @@ class GitLabRouteHold {
     private final WorkspaceScopeFilter workspaceScopeFilter;
     private final GitLabProperties gitLabProperties;
 
-    /** Why the held connection is not the active GitLab connection of group {@code groupId} at {@code groupPath}. */
+    /**
+     * Why the held connection is not the active GitLab connection of group {@code groupId} at {@code groupPath}.
+     *
+     * @throws ConnectionEndedException when the workspace is suspended, so that the inbox keeps the event until the
+     *     workspace is active again
+     */
     @Nullable
     String mismatch(long workspaceId, long connectionId, long groupId, String groupPath) {
         SourceConnection source = locks.holdActive(workspaceId, IntegrationKind.GITLAB)
@@ -39,8 +45,11 @@ class GitLabRouteHold {
             return "connectionInactive";
         }
         Workspace workspace = workspace(workspaceId);
-        if (workspace.getStatus() != Workspace.WorkspaceStatus.ACTIVE
-                || !workspaceScopeFilter.isWorkspaceAllowed(workspace)) {
+        var status = workspace.getStatus();
+        if (status == Workspace.WorkspaceStatus.SUSPENDED) {
+            throw new ConnectionEndedException(workspaceId);
+        }
+        if (status != Workspace.WorkspaceStatus.ACTIVE || !workspaceScopeFilter.isWorkspaceAllowed(workspace)) {
             return "workspaceInactive";
         }
         if (!source.isAt(gitLabProperties.defaultServerUrl())) {

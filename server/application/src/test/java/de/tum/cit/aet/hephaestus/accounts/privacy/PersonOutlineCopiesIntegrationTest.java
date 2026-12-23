@@ -19,6 +19,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSource;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.integration.core.connection.OutlineOriginBackfillChange;
 import de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge;
@@ -104,6 +106,9 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private OutlineDocumentRepository documents;
+
+    @Autowired
+    private OutlineSources outlineSources;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -612,6 +617,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
             case DOCUMENT ->
                 assertThat(documents.findByWorkspaceIdAndIdForProjection(
                                 example.document().getWorkspaceId(),
+                                source(example.document()),
                                 example.document().getId()))
                         .hasValueSatisfying(document ->
                                 assertThat(document.getBodyMarkdown()).isEqualTo(COPIED_WORDS));
@@ -622,11 +628,19 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    private OutlineSource source(OutlineDocument document) {
+        return outlineSources
+                .find(document.getWorkspaceId(), document.getConnectionId())
+                .filter(OutlineSource::active)
+                .orElseThrow();
+    }
+
     private void assertReadable(Example example) {
         var document = example.document();
-        assertThat(documents.findByWorkspaceIdAndIdForProjection(document.getWorkspaceId(), document.getId()))
+        assertThat(documents.findByWorkspaceIdAndIdForProjection(
+                        document.getWorkspaceId(), source(document), document.getId()))
                 .hasValueSatisfying(found -> assertThat(found.getBodyMarkdown()).isEqualTo(COPIED_WORDS));
-        assertThat(documents.searchByRelevance(document.getWorkspaceId(), "canary", 10))
+        assertThat(documents.searchByRelevance(document.getWorkspaceId(), source(document), "canary", 10))
                 .extracting(OutlineDocument::getId)
                 .contains(document.getId());
     }
@@ -947,13 +961,14 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT body_markdown FROM outline_document WHERE id=995705", String.class))
                 .isEqualTo("Unrelated body canary");
         // The documents are the team's: Hephaestus still reads all three, now without the person.
-        assertThat(documents.findForProjection(995701L, Pageable.unpaged()))
+        var source = outlineSources.findActive(995701L).getFirst();
+        assertThat(documents.findForProjection(995701L, source, Pageable.unpaged()))
                 .extracting(OutlineDocument::getId)
                 .containsExactlyInAnyOrder(995703L, 995704L, 995705L);
-        assertThat(documents.findByWorkspaceIdAndIdForProjection(995701L, 995703L))
+        assertThat(documents.findByWorkspaceIdAndIdForProjection(995701L, source, 995703L))
                 .hasValueSatisfying(
                         document -> assertThat(document.getUpdatedBySubject()).isNull());
-        assertThat(documents.searchByRelevance(995701L, "body", 10))
+        assertThat(documents.searchByRelevance(995701L, source, "body", 10))
                 .extracting(OutlineDocument::getId)
                 .containsExactlyInAnyOrder(995703L, 995704L, 995705L);
     }
