@@ -32,7 +32,7 @@ export interface HephaestusProps {
 	lit?: boolean;
 	/** The shadow under it, where it stands free. */
 	stands?: boolean;
-	/** Hephaestus looks where the pointer is. */
+	/** The eyes follow the pointer. */
 	follows?: boolean;
 	className?: string;
 }

@@ -1,6 +1,6 @@
-import type { StyleWithCustomProperties } from "../landing/custom-properties";
-import { Hephaestus } from "../landing/Hephaestus";
-import { LandingBubble } from "../landing/LandingCards";
+import type { StyleWithCustomProperties } from "@/areas/site/landing/custom-properties";
+import { Hephaestus } from "@/areas/site/landing/Hephaestus";
+import { LandingBubble } from "@/areas/site/landing/LandingCards";
 
 export function AboutHeroSection() {
 	return (

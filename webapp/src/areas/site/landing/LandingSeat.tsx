@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import type { ReactNode } from "react";
 
-import styles from "./LandingScenes.module.css";
+import styles from "./LandingSeat.module.css";
 
 interface LandingSeatProps {
 	/** Somebody sits here, or is meant to. */
@@ -31,4 +31,15 @@ export function LandingSeat({ taken, free, className, children }: LandingSeatPro
 			{children}
 		</span>
 	);
+}
+
+/** Seats side by side, with the middle of the row in the middle of the page. */
+export function LandingSeatRow({
+	className,
+	children,
+}: {
+	className?: string;
+	children: ReactNode;
+}) {
+	return <div className={cn(styles.row, className)}>{children}</div>;
 }

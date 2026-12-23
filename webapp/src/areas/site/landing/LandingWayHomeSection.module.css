@@ -1,0 +1,156 @@
+/*
+ * The street from the hall to tonight.
+ *
+ * Vite emits these rules unlayered, so a declaration here beats a utility on the same element.
+ */
+
+.home {
+	--figure: clamp(8rem, 13vw, 11.5rem);
+
+	position: relative;
+	isolation: isolate;
+	overflow: hidden;
+	background: linear-gradient(180deg, oklch(0.15 0.025 264), oklch(0.27 0.08 264));
+	color: var(--foreground);
+}
+
+.street {
+	position: relative;
+	margin-top: 3rem;
+	border-bottom: 3px solid oklch(0.62 0.09 264);
+}
+
+.houses {
+	position: absolute;
+	bottom: 0;
+	left: 50%;
+	z-index: -1;
+	display: block;
+	width: max(100%, 80rem);
+	height: auto;
+	color: oklch(0.255 0.05 264);
+	transform: translateX(-50%);
+}
+
+.walk {
+	display: flex;
+	flex-direction: column;
+	gap: 2rem;
+	padding-block: 2rem;
+	list-style: none;
+}
+
+/* The way that Hephaestus came: from the board to where it is now, one light after the other. */
+.trail {
+	width: 0.5rem;
+	height: 4rem;
+	margin: -1rem 0 -1rem 3rem;
+	background: radial-gradient(circle, var(--highlight) 0.16rem, transparent 0.2rem) 50% 0 / 0.5rem
+		1.3rem no-repeat round;
+}
+
+/* What was before stands at the street like a billboard, on two posts. */
+.sign {
+	position: relative;
+	/* Above the light of the bulb. */
+	z-index: 1;
+	width: min(100%, 19rem);
+}
+
+@media (width >= 64rem) {
+	.walk {
+		--post: 5.5rem;
+
+		flex-direction: row;
+		align-items: flex-end;
+		gap: 0;
+		min-height: 21rem;
+		padding-block: 0;
+	}
+
+	.sign {
+		flex: none;
+		padding-bottom: var(--post);
+	}
+
+	.sign::after {
+		content: "";
+		position: absolute;
+		bottom: 0;
+		left: 18%;
+		z-index: -1;
+		width: 64%;
+		height: calc(var(--post) + 1rem);
+		border: 3px solid oklch(0.62 0.09 264);
+		border-block: 0;
+	}
+
+	.trail {
+		flex: 1;
+		align-self: flex-end;
+		width: auto;
+		height: 0.5rem;
+		margin: 0 1.25rem 0.7rem -2.4rem;
+		background-position: 0 50%;
+		background-size: 1.6rem 0.5rem;
+		background-repeat: round no-repeat;
+		mask-image: linear-gradient(90deg, rgb(0 0 0 / 0.2), black);
+	}
+}
+
+.lamp {
+	position: relative;
+	width: min(100%, 23rem);
+	padding-bottom: 1.75rem;
+}
+
+/* The light of the bulb on what is near it. */
+.lamp::before {
+	content: "";
+	position: absolute;
+	z-index: -1;
+	top: calc(var(--figure) * -1.35);
+	left: 50%;
+	width: calc(var(--figure) * 3);
+	aspect-ratio: 1;
+	border-radius: 50%;
+	background: radial-gradient(
+		circle,
+		color-mix(in oklab, var(--highlight) 55%, transparent),
+		transparent 68%
+	);
+	transform: translateX(-50%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	@supports (animation-timeline: view()) {
+		/* Hephaestus walks the last steps of the way home with the reader. */
+		.lamp {
+			animation: walk linear both;
+			animation-timeline: view();
+			animation-range: entry 0% cover 45%;
+		}
+
+		.trail {
+			animation: lights linear both;
+			animation-timeline: view();
+			animation-range: entry 0% cover 45%;
+		}
+	}
+}
+
+@keyframes walk {
+	from {
+		transform: translateX(-9rem);
+	}
+}
+
+@keyframes lights {
+	from {
+		clip-path: inset(0 100% 0 0);
+	}
+
+	to {
+		clip-path: inset(0);
+	}
+}

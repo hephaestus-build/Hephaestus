@@ -11,7 +11,8 @@ import { docUrl } from "@/lib/docs-url";
 
 import type { StyleWithCustomProperties } from "./custom-properties";
 import { Hephaestus, HephaestusHand } from "./Hephaestus";
-import styles from "./LandingScenes.module.css";
+import section from "./LandingSection.module.css";
+import styles from "./LandingStartSection.module.css";
 
 const TOOLS = [
 	{ name: "GitHub", Icon: GitHubIcon, at: "8%", up: 0.75, tilt: -14 },
@@ -59,9 +60,9 @@ interface LandingStartSectionProps {
 export function LandingStartSection({ onSignIn }: LandingStartSectionProps) {
 	return (
 		<div className="w-full border-y bg-muted/30 py-20 sm:py-28">
-			<div className={cn(styles.wrap, "grid items-center gap-14 lg:grid-cols-2 lg:gap-16")}>
+			<div className={cn(section.wrap, "grid items-center gap-14 lg:grid-cols-2 lg:gap-16")}>
 				<section aria-labelledby="landing-start-heading">
-					<h2 id="landing-start-heading" className={cn(styles.headline, styles.quiet)}>
+					<h2 id="landing-start-heading" className={cn(section.headline, section.quiet)}>
 						I’m starting with teams that build software.
 					</h2>
 					<p className="mt-6 max-w-xl text-lg leading-relaxed text-pretty text-muted-foreground sm:text-xl">
@@ -95,7 +96,7 @@ export function LandingStartSection({ onSignIn }: LandingStartSectionProps) {
 			</div>
 			<section
 				aria-labelledby="landing-project-heading"
-				className={cn(styles.wrap, "mt-20 sm:mt-28")}
+				className={cn(section.wrap, "mt-20 sm:mt-28")}
 			>
 				<div className="grid items-center gap-6 border-t pt-10 md:grid-cols-[1fr_auto] md:gap-16">
 					<div>

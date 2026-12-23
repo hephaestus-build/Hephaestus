@@ -6,7 +6,8 @@ import { GitHubIcon, GitLabIcon } from "@/components/icons/brand";
 
 import { Hephaestus, HephaestusHand } from "./Hephaestus";
 import { LandingCard } from "./LandingCards";
-import styles from "./LandingScenes.module.css";
+import styles from "./LandingPrivateSection.module.css";
+import section from "./LandingSection.module.css";
 
 const BETWEEN_US = [
 	{
@@ -36,9 +37,9 @@ export function LandingPrivateSection() {
 			aria-labelledby="landing-private-heading"
 			className="w-full overflow-x-clip py-20 sm:py-28"
 		>
-			<div className={styles.wrap}>
+			<div className={section.wrap}>
 				<div className="grid items-end gap-6 lg:grid-cols-2 lg:gap-16">
-					<h2 id="landing-private-heading" className={cn(styles.headline, styles.quiet)}>
+					<h2 id="landing-private-heading" className={cn(section.headline, section.quiet)}>
 						You can talk to me in private.
 					</h2>
 					<p className="max-w-xl text-lg leading-relaxed text-pretty text-muted-foreground sm:text-xl">

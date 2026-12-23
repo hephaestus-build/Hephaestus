@@ -5,8 +5,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import { Hephaestus, HephaestusHand, type HephaestusMood } from "./Hephaestus";
 import { LandingCard, LandingMessage, LandingNote, LandingNoteText } from "./LandingCards";
-import { LandingSeat } from "./LandingSeat";
-import styles from "./LandingScenes.module.css";
+import { LandingSeat, LandingSeatRow } from "./LandingSeat";
+import styles from "./LandingRehearsalSection.module.css";
+import section from "./LandingSection.module.css";
 
 interface Try {
 	label: string;
@@ -57,12 +58,12 @@ export function LandingRehearsalSection() {
 		<div className="dark">
 			<section
 				aria-labelledby="landing-ask-heading"
-				className={cn(styles.evening, "pt-20 sm:pt-24")}
+				className={cn(section.night, styles.evening, "pt-20 sm:pt-24")}
 			>
 				<span className={styles.spot} aria-hidden="true" />
-				<div className={cn(styles.wrap, "grid items-start gap-12 lg:grid-cols-2 lg:gap-16")}>
+				<div className={cn(section.wrap, "grid items-start gap-12 lg:grid-cols-2 lg:gap-16")}>
 					<div>
-						<h2 id="landing-ask-heading" className={styles.headline}>
+						<h2 id="landing-ask-heading" className={section.headline}>
 							Want to try it on me first?
 						</h2>
 						<p className="mt-6 max-w-lg text-lg leading-relaxed text-pretty text-muted-foreground sm:text-xl">
@@ -110,12 +111,12 @@ export function LandingRehearsalSection() {
 					</Tabs>
 				</div>
 				<div className={styles.stalls}>
-					<div className={cn(styles.row, styles.back)}>
+					<LandingSeatRow className={styles.back}>
 						{["a", "b", "c", "d", "e", "f", "g", "h"].map((seat) => (
 							<LandingSeat key={seat} />
 						))}
-					</div>
-					<div className={styles.row}>
+					</LandingSeatRow>
+					<LandingSeatRow>
 						<LandingSeat />
 						<LandingSeat />
 						<LandingSeat />
@@ -127,7 +128,7 @@ export function LandingRehearsalSection() {
 						<LandingSeat />
 						<LandingSeat />
 						<LandingSeat />
-					</div>
+					</LandingSeatRow>
 				</div>
 			</section>
 		</div>

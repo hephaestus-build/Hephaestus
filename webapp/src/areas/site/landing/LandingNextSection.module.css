@@ -1,0 +1,123 @@
+/*
+ * The hall of the evening before, by day.
+ *
+ * Vite emits these rules unlayered, so a declaration here beats a utility on the same element.
+ */
+
+.next {
+	--seat: clamp(9.5rem, 16vw, 14.5rem);
+	--figure: calc(var(--seat) * 0.72);
+	--seat-fill: color-mix(in oklab, var(--foreground) 7%, var(--background));
+	--seat-ink: color-mix(in oklab, var(--foreground) 22%, var(--background));
+
+	position: relative;
+	overflow: hidden;
+}
+
+.turn {
+	position: relative;
+	margin-top: clamp(10rem, 13vw, 12.5rem);
+	border-bottom: 3px solid var(--foreground);
+}
+
+.turnSeats {
+	margin-bottom: calc(var(--seat) * -0.045);
+}
+
+.next [data-free] {
+	--seat-fill: color-mix(in oklab, var(--highlight) 24%, var(--card));
+	--seat-ink: var(--foreground);
+	--seat-stroke: 2.2;
+}
+
+.next [data-taken] {
+	--seat-ink: color-mix(in oklab, var(--foreground) 40%, var(--background));
+}
+
+.asks {
+	position: relative;
+	z-index: 1;
+}
+
+.question {
+	--tail-at: 62%;
+
+	position: absolute;
+	right: -14%;
+	bottom: calc(100% + 1.4rem);
+	width: max-content;
+	max-width: min(84vw, 40rem);
+}
+
+/* The name on the back of the seat. */
+.yours {
+	position: absolute;
+	top: 27%;
+	left: 50%;
+	padding: 0.3em 0.9em;
+	border: 3px solid var(--foreground);
+	border-radius: 0.6rem;
+	background: var(--card);
+	font-size: calc(var(--seat) * 0.1);
+	font-weight: 700;
+	line-height: 1.2;
+	transform: translateX(-50%) rotate(-4deg);
+}
+
+.microphone {
+	position: absolute;
+	bottom: 0;
+	left: 50%;
+	display: none;
+	width: calc(var(--seat) * 0.62);
+	margin-left: calc(var(--seat) * -2.45);
+	overflow: visible;
+	fill: var(--card);
+	stroke: var(--foreground);
+	stroke-width: 7;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+/* A narrow screen shows the two seats that matter. */
+@media (width < 48rem) {
+	.turnSeats {
+		transform: translateX(calc(var(--seat) * -0.525));
+	}
+
+	.question {
+		--tail-at: 34%;
+
+		right: auto;
+		left: 0.25rem;
+	}
+}
+
+/* From here on, there is room for it beside the bubble. */
+@media (width >= 72rem) {
+	.microphone {
+		display: block;
+	}
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	@supports (animation-timeline: view()) {
+		.beside > [data-mood],
+		.beside > [data-hand] {
+			animation: one-seat-on linear both;
+			animation-timeline: view();
+			animation-range: entry 30% cover 45%;
+		}
+	}
+}
+
+/* It leaves the seat to the reader, over the arm between them. */
+@keyframes one-seat-on {
+	from {
+		transform: translateX(calc(var(--seat) * -1.05));
+	}
+
+	50% {
+		transform: translate(calc(var(--seat) * -0.5), calc(var(--seat) * -0.35)) rotate(8deg);
+	}
+}

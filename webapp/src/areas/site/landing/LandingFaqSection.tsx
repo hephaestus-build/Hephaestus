@@ -7,8 +7,9 @@ import {
 	AccordionTrigger,
 } from "@/components/ui/accordion";
 
+import type { StyleWithCustomProperties } from "./custom-properties";
 import { Hephaestus } from "./Hephaestus";
-import styles from "./LandingScenes.module.css";
+import section from "./LandingSection.module.css";
 
 const faqItems = [
 	{
@@ -68,14 +69,11 @@ export function LandingFaqSection() {
 	return (
 		<section id="faq" aria-labelledby="landing-faq-heading" className="w-full py-20 sm:py-28">
 			<div
-				className={cn(
-					styles.wrap,
-					styles.questions,
-					"grid gap-10 lg:grid-cols-[1fr_1.15fr] lg:gap-16",
-				)}
+				className={cn(section.wrap, "grid gap-10 lg:grid-cols-[1fr_1.15fr] lg:gap-16")}
+				style={{ "--figure": "11rem" } satisfies StyleWithCustomProperties}
 			>
 				<div>
-					<h2 id="landing-faq-heading" className={cn(styles.headline, styles.quiet)}>
+					<h2 id="landing-faq-heading" className={cn(section.headline, section.quiet)}>
 						What else would you like to know?
 					</h2>
 					<div className="mt-10 hidden lg:block">

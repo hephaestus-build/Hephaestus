@@ -1,0 +1,57 @@
+/*
+ * A theater seat, seen from the stage. A scene sets `--seat`, its width, and can set its colors.
+ *
+ * Vite emits these rules unlayered, so a declaration here beats a utility on the same element.
+ */
+
+.seat {
+	display: block;
+	flex: none;
+	width: var(--seat);
+	color: var(--seat-ink, var(--foreground));
+}
+
+.seat > svg {
+	display: block;
+	width: 100%;
+	height: auto;
+	overflow: visible;
+}
+
+.seat > svg :is(path, rect) {
+	fill: var(--seat-fill, var(--card));
+	stroke: currentColor;
+	stroke-width: var(--seat-stroke, 1.6);
+	stroke-linejoin: round;
+}
+
+.row {
+	display: flex;
+	justify-content: center;
+	gap: calc(var(--seat) * 0.05);
+}
+
+/* Hephaestus on the seat, with its hands on the arms. */
+.sits {
+	position: relative;
+}
+
+.sits > [data-mood] {
+	position: absolute;
+	bottom: 27%;
+	left: 50%;
+	margin-left: calc(var(--figure) * -0.5);
+}
+
+.sits > [data-hand] {
+	position: absolute;
+	bottom: 31%;
+}
+
+.sits > [data-hand="left"] {
+	left: 0.5%;
+}
+
+.sits > [data-hand="right"] {
+	right: 0.5%;
+}

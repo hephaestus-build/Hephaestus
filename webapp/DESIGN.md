@@ -228,7 +228,7 @@ Thus, they add no specificity.
 `dark:data-checked:bg-primary`, `hover:not-data-checked:bg-muted/50`.
 
 **A `*.module.css` is only for what a utility cannot express.**
-The modules cover `HephaestusMark`, the landing scene, the fade of a streaming answer and `ToastHost.module.css`.
+The modules cover `HephaestusMark`, the start page, the fade of a streaming answer and `ToastHost.module.css`.
 Each holds one or more of these:
 
 - `@keyframes`.

@@ -1,0 +1,79 @@
+/*
+ * The empty hall on the evening before the talk.
+ *
+ * Vite emits these rules unlayered, so a declaration here beats a utility on the same element.
+ */
+
+.evening {
+	--seat: clamp(10.5rem, 19vw, 17rem);
+	--figure: calc(var(--seat) * 0.72);
+	--hall: oklch(0.17 0.025 264);
+	--seat-fill: oklch(0.25 0.035 264);
+	--seat-ink: oklch(0.37 0.04 264);
+
+	position: relative;
+	isolation: isolate;
+	overflow: hidden;
+	background:
+		radial-gradient(
+			ellipse 46rem 34rem at 50% 88%,
+			color-mix(in oklab, var(--brand) 42%, transparent),
+			transparent 70%
+		),
+		var(--hall);
+	color: var(--foreground);
+}
+
+/* The spotlight: one cone from above onto the seat that is taken. */
+.spot {
+	position: absolute;
+	inset: -2rem 0 0;
+	z-index: -1;
+	filter: blur(18px);
+}
+
+.spot::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(180deg, oklch(1 0 0 / 0.02), oklch(0.9 0.06 264 / 0.26));
+	clip-path: polygon(
+		48% 0,
+		52% 0,
+		calc(50% + var(--seat) * 0.85) 100%,
+		calc(50% - var(--seat) * 0.85) 100%
+	);
+}
+
+.evening [data-taken] {
+	--seat-fill: oklch(0.42 0.12 264);
+	--seat-ink: oklch(0.86 0.04 264);
+}
+
+.stalls {
+	position: relative;
+	z-index: -1;
+	margin-top: 1rem;
+	margin-bottom: calc(var(--seat) * -0.16);
+}
+
+.back {
+	--seat: clamp(7.5rem, 13.5vw, 12rem);
+	--seat-fill: oklch(0.2 0.03 264);
+	--seat-ink: oklch(0.28 0.035 264);
+
+	margin-bottom: calc(var(--seat) * -0.5);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	/* The answer comes a moment after the question. */
+	.answer {
+		animation: answer 280ms var(--ease-enter) 120ms both;
+	}
+}
+
+@keyframes answer {
+	from {
+		transform: translateY(1.25rem) rotate(2deg);
+	}
+}

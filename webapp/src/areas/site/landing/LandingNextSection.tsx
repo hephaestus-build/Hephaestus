@@ -2,8 +2,9 @@ import { cn } from "cn";
 
 import { Hephaestus, HephaestusHand } from "./Hephaestus";
 import { LandingBubble } from "./LandingCards";
-import { LandingSeat } from "./LandingSeat";
-import styles from "./LandingScenes.module.css";
+import { LandingSeat, LandingSeatRow } from "./LandingSeat";
+import styles from "./LandingNextSection.module.css";
+import section from "./LandingSection.module.css";
 
 /** The microphone on the stage, seen from behind it: the place of the one who speaks first today. */
 function Microphone() {
@@ -22,10 +23,10 @@ function Microphone() {
 export function LandingNextSection() {
 	return (
 		<section aria-labelledby="landing-next-heading" className={cn(styles.next, "pt-20 sm:pt-28")}>
-			<div className={cn(styles.wrap, "grid items-end gap-6 lg:grid-cols-2 lg:gap-16")}>
+			<div className={cn(section.wrap, "grid items-end gap-6 lg:grid-cols-2 lg:gap-16")}>
 				<div>
 					<p className="mb-4 text-lg font-semibold text-highlight">Where I’m headed</p>
-					<h2 id="landing-next-heading" className={cn(styles.headline, "lg:-mr-16")}>
+					<h2 id="landing-next-heading" className={cn(section.headline, "lg:-mr-16")}>
 						Imagine you’re the mentor.
 					</h2>
 				</div>
@@ -35,7 +36,7 @@ export function LandingNextSection() {
 				</p>
 			</div>
 			<div className={styles.turn}>
-				<div className={styles.row}>
+				<LandingSeatRow className={styles.turnSeats}>
 					<LandingSeat />
 					<LandingSeat />
 					<LandingSeat />
@@ -57,7 +58,7 @@ export function LandingNextSection() {
 					</LandingSeat>
 					<LandingSeat />
 					<LandingSeat />
-				</div>
+				</LandingSeatRow>
 				<Microphone />
 			</div>
 		</section>

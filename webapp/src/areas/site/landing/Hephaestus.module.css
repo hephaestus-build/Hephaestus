@@ -109,8 +109,6 @@
 	--look-y: 0.7;
 }
 
-/* ---- Hands. Only where Hephaestus holds something. ---- */
-
 .hand {
 	display: block;
 	width: calc(var(--figure) * 0.22);

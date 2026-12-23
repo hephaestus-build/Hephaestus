@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { docUrl } from "@/lib/docs-url";
 
 import { Hephaestus, HephaestusHand } from "./Hephaestus";
-import styles from "./LandingScenes.module.css";
+import styles from "./LandingClosingSection.module.css";
+import section from "./LandingSection.module.css";
 
 interface LandingClosingSectionProps {
 	onSignIn: () => void;
@@ -22,12 +23,12 @@ export function LandingClosingSection({ onSignIn }: LandingClosingSectionProps) 
 			>
 				<div
 					className={cn(
-						styles.wrap,
+						section.wrap,
 						"flex flex-col-reverse items-start gap-10 md:flex-row md:items-center md:justify-between",
 					)}
 				>
 					<div>
-						<h2 id="landing-closing-heading" className={cn(styles.headline, "max-w-2xl")}>
+						<h2 id="landing-closing-heading" className={cn(section.headline, "max-w-2xl")}>
 							What shall we look at together?
 						</h2>
 						<div className="mt-8 flex flex-wrap gap-3">

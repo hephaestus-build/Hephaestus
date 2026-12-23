@@ -1,0 +1,74 @@
+/*
+ * Hephaestus keeps the tools in the air.
+ *
+ * Vite emits these rules unlayered, so a declaration here beats a utility on the same element.
+ */
+
+.juggles {
+	--figure: clamp(7.5rem, 15vw, 12.5rem);
+
+	position: relative;
+	width: calc(var(--figure) * 2.1);
+	margin-inline: auto;
+	padding-top: calc(var(--figure) * 0.85);
+}
+
+.juggles > [data-mood] {
+	margin-inline: auto;
+}
+
+.juggles > [data-hand] {
+	position: absolute;
+	bottom: calc(var(--figure) * 0.38);
+}
+
+.juggles > [data-hand="left"] {
+	left: 4%;
+	transform: rotate(160deg);
+}
+
+.juggles > [data-hand="right"] {
+	right: 4%;
+	transform: rotate(-160deg);
+}
+
+.tool {
+	position: absolute;
+	bottom: calc(var(--figure) * var(--up));
+	left: var(--at);
+	display: grid;
+	place-items: center;
+	width: calc(var(--figure) * 0.42);
+	aspect-ratio: 1;
+	margin-left: calc(var(--figure) * -0.21);
+	border: 1px solid var(--border);
+	border-radius: 28%;
+	background: var(--card);
+	transform: rotate(var(--tilt));
+	box-shadow: 0 1rem 1.75rem -0.9rem color-mix(in oklab, var(--foreground) 40%, transparent);
+}
+
+:global(.dark) .tool {
+	box-shadow: 0 1rem 1.75rem -0.6rem black;
+}
+
+.tool svg {
+	width: 52%;
+	height: 52%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	@supports (animation-timeline: view()) {
+		.tool {
+			animation: toss linear both;
+			animation-timeline: view();
+			animation-range: entry 0% cover 50%;
+		}
+	}
+}
+
+@keyframes toss {
+	from {
+		transform: translateY(calc(var(--figure) * 0.6)) rotate(calc(var(--tilt) * -5));
+	}
+}

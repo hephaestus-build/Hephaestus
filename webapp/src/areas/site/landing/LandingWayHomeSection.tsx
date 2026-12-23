@@ -8,7 +8,8 @@ import {
 	LandingNoteText,
 	LandingWorkItem,
 } from "./LandingCards";
-import styles from "./LandingScenes.module.css";
+import section from "./LandingSection.module.css";
+import styles from "./LandingWayHomeSection.module.css";
 
 const HOUSES = [
 	{ x: 0, width: 150, height: 190, lit: [1, 6] },
@@ -67,11 +68,11 @@ export function LandingWayHomeSection() {
 		<div className="dark">
 			<section
 				aria-labelledby="landing-memory-heading"
-				className={cn(styles.home, "pt-20 sm:pt-28")}
+				className={cn(section.night, styles.home, "pt-20 sm:pt-28")}
 			>
-				<div className={cn(styles.wrap, "grid items-start gap-12 lg:grid-cols-2 lg:gap-16")}>
+				<div className={cn(section.wrap, "grid items-start gap-12 lg:grid-cols-2 lg:gap-16")}>
 					<div>
-						<h2 id="landing-memory-heading" className={styles.headline}>
+						<h2 id="landing-memory-heading" className={section.headline}>
 							We can pick up where we left off.
 						</h2>
 						<p className="mt-6 max-w-xl text-lg leading-relaxed text-pretty text-muted-foreground sm:text-xl">
@@ -102,7 +103,7 @@ export function LandingWayHomeSection() {
 				</div>
 				<div className={styles.street}>
 					<Houses />
-					<ol className={cn(styles.wrap, styles.walk)}>
+					<ol className={cn(section.wrap, styles.walk)}>
 						<li className={styles.sign}>
 							<LandingCard>
 								<When>In March</When>

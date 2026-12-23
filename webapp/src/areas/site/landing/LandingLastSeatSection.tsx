@@ -11,8 +11,9 @@ import {
 	LandingPractice,
 	LandingWorkItem,
 } from "./LandingCards";
-import { LandingSeat } from "./LandingSeat";
-import styles from "./LandingScenes.module.css";
+import { LandingSeat, LandingSeatRow } from "./LandingSeat";
+import styles from "./LandingLastSeatSection.module.css";
+import section from "./LandingSection.module.css";
 
 const TEST = [
 	{ line: 21, text: 'it("sells seat G7 once", async () => {' },
@@ -40,7 +41,7 @@ function Ticket({ tilt }: { tilt: number }) {
 function LastRow() {
 	return (
 		<div className={styles.lastRow} aria-hidden="true">
-			<div className={styles.row}>
+			<LandingSeatRow className={styles.lastSeats}>
 				{["a", "b", "c", "d", "e", "f", "g", "h"].map((seat) => (
 					<LandingSeat key={seat} />
 				))}
@@ -50,7 +51,7 @@ function LastRow() {
 				</span>
 				<LandingSeat />
 				<LandingSeat />
-			</div>
+			</LandingSeatRow>
 		</div>
 	);
 }
@@ -115,9 +116,9 @@ export function LandingLastSeatSection() {
 			aria-labelledby="landing-work-heading"
 			className="w-full overflow-x-clip pt-10 sm:pt-16"
 		>
-			<div className={cn(styles.wrap, "grid items-center gap-14 lg:grid-cols-2")}>
+			<div className={cn(section.wrap, "grid items-center gap-14 lg:grid-cols-2")}>
 				<div>
-					<h2 id="landing-work-heading" className={styles.headline}>
+					<h2 id="landing-work-heading" className={section.headline}>
 						Can we still buy the last seat twice?
 					</h2>
 					<p className="mt-6 max-w-xl text-lg leading-relaxed text-pretty text-muted-foreground sm:text-xl">
