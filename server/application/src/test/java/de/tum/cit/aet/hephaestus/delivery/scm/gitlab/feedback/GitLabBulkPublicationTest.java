@@ -643,6 +643,15 @@ public class GitLabBulkPublicationTest extends BaseUnitTest implements InlineFee
         assertThat(provider.pendingDrafts()).isZero();
     }
 
+    @Test
+    void shouldWaitWithoutADraftWhenTheReadsBeforeItSpendTheLastOfTheBudget() {
+        when(provider.provider().isRateLimitCritical(1L)).thenReturn(false, true);
+
+        assertThatItWaits(publication());
+
+        assertThat(draftsAsked()).isZero();
+    }
+
     private void assertThatItWaits(OnWorkPackage publication) {
         var fenced = new AtomicInteger();
         assertThat(writer.postPackage(TARGET, publication, (ids, done) -> fenced.incrementAndGet() > 0))
