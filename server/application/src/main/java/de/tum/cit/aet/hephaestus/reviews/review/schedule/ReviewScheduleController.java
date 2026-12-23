@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.review.schedule;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
@@ -45,6 +48,7 @@ public class ReviewScheduleController {
         return schedules.list(ws);
     }
 
+    @RateLimited(RateLimit.START_WORK)
     @PostMapping
     @Operation(operationId = "createReviewSchedule", summary = "Create a review schedule")
     @ApiResponse(responseCode = "201", description = "Created")
@@ -54,6 +58,7 @@ public class ReviewScheduleController {
         return ResponseEntity.status(201).body(schedules.create(ws, input));
     }
 
+    @RateLimited(RateLimit.START_WORK)
     @PutMapping("/{scheduleId}")
     @Operation(operationId = "updateReviewSchedule", summary = "Update a review schedule")
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "REVIEW_SCHEDULE")
@@ -65,6 +70,7 @@ public class ReviewScheduleController {
         return schedules.replace(ws, scheduleId, input, precondition(etag));
     }
 
+    @RateLimitExempt(reason = "a stop must always work, and enabling a schedule never brings its next run forward")
     @PatchMapping("/{scheduleId}")
     @Operation(operationId = "setReviewScheduleEnabled", summary = "Enable or disable a review schedule")
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "REVIEW_SCHEDULE")

@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.oauth;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.auth.OAuthLoginPaths;
 import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.ClientSignInParameters;
 import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.ClientSignInRedirect;
@@ -52,6 +54,7 @@ public class AuthBeginController {
         this.installedClients = installedClients;
     }
 
+    @RateLimited(RateLimit.OPEN_REQUEST)
     @GetMapping("/login")
     @PreAuthorize("permitAll()")
     @Hidden
@@ -125,6 +128,7 @@ public class AuthBeginController {
      * not even an error, is sent to the callback. After that every refusal returns there with the
      * client's {@code state}. The browser never receives a Hephaestus session on this path.
      */
+    @RateLimited(RateLimit.OPEN_REQUEST)
     @GetMapping(value = "/login", params = "mode=client")
     @PreAuthorize("permitAll()")
     @Hidden

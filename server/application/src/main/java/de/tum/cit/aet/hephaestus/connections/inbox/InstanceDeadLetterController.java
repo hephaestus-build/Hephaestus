@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
@@ -59,6 +60,7 @@ public class InstanceDeadLetterController {
         return service.listInstallation(cursor, size);
     }
 
+    @RateLimitExempt(reason = "queues one stored event, which must fail again before anyone can replay it again")
     @PostMapping("/{id}/replays")
     @Operation(operationId = "replayInstanceDeadLetter", summary = "Replay an unassigned installation dead letter")
     @ApiResponse(responseCode = "200", description = "The dead letter, which waits to be processed again")
