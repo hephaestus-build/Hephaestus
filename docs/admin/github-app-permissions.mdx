@@ -28,25 +28,6 @@ Synchronization and feedback delivery need these permissions.
 
 [Product feedback](./product-feedback.mdx) also uses the App, with **Issues: read and write**, on the repositories that it names.
 
-## Provisioned permissions
-
-These read permissions enable no feature.
-The App asks for them at registration, because a permission increase needs the approval of each installation's account owner.
-Until the owner approves an increase, the installation keeps its earlier grants.
-Leave out a provisioned read that you prefer to approve later.
-
-| Permission (manifest key) | Scope | Level | Why |
-| --- | --- | --- | --- |
-| Actions (`actions`) | Repository | Read | Workflow, run, and job signals. No workflow dispatch or cancellation. |
-| Deployments (`deployments`) | Repository | Read | Delivery cadence, outcomes, and approval history |
-| Merge queues (`merge_queues`) | Repository | Read | Queue use and ejection signals. No queue control. |
-| Dependabot alerts (`vulnerability_alerts`) | Repository | Read | Response times to vulnerabilities, and dismissal practices |
-| Secret scanning alerts (`secret_scanning_alerts`) | Repository | Read | Response times to leaked credentials |
-| Code scanning alerts (`security_events`) | Repository | Read | Triage practices for static analysis |
-
-A provisioned permission gives access, not a subscription.
-Their events stay [unsubscribed](#events-not-subscribed).
-
 ## Held permissions
 
 The manifest grants none of these permissions at the level shown or above.
@@ -57,6 +38,12 @@ The manifest grants none of these permissions at the level shown or above.
 | Administration (`administration`) | Repository | Read | GitHub has no narrower grant for branch protection. |
 | Issue fields (`issue_fields`) | Organization | Read | Custom issue fields have no reader. Issue-type sync uses Issue types. |
 | Copilot metrics (`organization_copilot_metrics`) | Organization | Read | No privacy assessment approves it. |
+| Actions (`actions`) | Repository | Read | No feature reads workflows, runs or jobs. Checks gives the results of CI. |
+| Deployments (`deployments`) | Repository | Read | No feature reads deployments. |
+| Merge queues (`merge_queues`) | Repository | Read | No feature reads merge queues. |
+| Dependabot alerts (`vulnerability_alerts`) | Repository | Read | No feature reads security alerts. |
+| Secret scanning alerts (`secret_scanning_alerts`) | Repository | Read | No feature reads security alerts. |
+| Code scanning alerts (`security_events`) | Repository | Read | No feature reads security alerts. |
 
 ## Fine-grained token permissions
 
@@ -129,7 +116,7 @@ The manifest's `description` is the consent text that an installer reads.
 {
   "name": "your-hephaestus",
   "url": "https://<host>",
-  "description": "Reads repository and organization data, including CI, deployment, merge-queue and security-alert signals. Can write pull-request reviews and issue/PR comments for practice feedback. Never modifies your code.",
+  "description": "Reads repository and organization data, including the results of checks. Can write pull-request reviews and issue/PR comments for practice feedback. Never modifies your code.",
   "public": true,
   "hook_attributes": {
     "url": "https://<host>/webhooks/github",
@@ -145,13 +132,7 @@ The manifest's `description` is the consent text that an installer reads.
     "members": "read",
     "issue_types": "read",
     "checks": "read",
-    "statuses": "read",
-    "actions": "read",
-    "deployments": "read",
-    "merge_queues": "read",
-    "vulnerability_alerts": "read",
-    "secret_scanning_alerts": "read",
-    "security_events": "read"
+    "statuses": "read"
   },
   "default_events": [
     "push",
