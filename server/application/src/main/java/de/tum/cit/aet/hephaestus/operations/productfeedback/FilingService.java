@@ -510,6 +510,7 @@ class FilingService {
                     ProductFeedbackIssues.Repository frozen = filing.recipient();
                     if (filing.getFirstAttemptAt() != null && frozen != null) {
                         if (present != null && present.id() == frozen.id()) {
+                            filing.setRepositoryNodeId(present.nodeId());
                             filing.setRepository(present.fullName());
                             filing.setInstallationId(present.installationId());
                             frozen = present;
@@ -535,9 +536,10 @@ class FilingService {
     }
 
     /**
-     * The repository that a tried private report went to, as GitHub reports it now. After a move to another owner it
-     * has another installation, and the old one can no longer find the issue. Empty when GitHub does not answer: the
-     * search then goes on with what is stored.
+     * The saved private repository, as GitHub reports it now, for the retry of a tried private report. If the report went
+     * to it before it moved to another owner, it now has another installation, and the old one can no longer find the
+     * issue. The caller compares the IDs. Empty when GitHub does not answer: the search then goes on with what is
+     * stored.
      */
     private Optional<ProductFeedbackIssues.Repository> presentRecipient(UUID feedbackId) {
         boolean tried = filings.findById(feedbackId)

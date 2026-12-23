@@ -30,14 +30,17 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobRequest;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import java.time.Duration;
 import java.util.Optional;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.task.AsyncTaskExecutor;
+import org.springframework.core.task.support.TaskExecutorAdapter;
 
 @Tag("unit")
 class GitHubDataSyncTriggerTest extends BaseUnitTest {
@@ -134,6 +137,61 @@ class GitHubDataSyncTriggerTest extends BaseUnitTest {
         order.verify(monitorService).ensureAllInstallationRepositoriesCovered(INSTALLATION_ID, null, true);
         order.verify(dataSyncService).syncAllRepositories(WORKSPACE_ID, handle);
         verify(dataSyncService, never()).syncAllRepositories(anyLong());
+    }
+
+    @Test
+    void shouldSyncAnAddedRepositoryAfterTheJobThatRunsOnTheConnection() {
+        var targetProvider = mock(SyncTargetProvider.class);
+        var target = mock(SyncTarget.class);
+        when(target.id()).thenReturn(7L);
+        when(target.scopeId()).thenReturn(WORKSPACE_ID);
+        when(targetProvider.findSyncTargetById(7L)).thenReturn(Optional.of(target));
+        when(dataSyncService.syncAddedTarget(target)).thenReturn(true);
+        activeConnection(app());
+        SyncJob activeJob = mock(SyncJob.class);
+        doThrow(new SyncJobConflictException(activeJob))
+                .doAnswer(invocation -> {
+                    invocation.<Consumer<SyncJobHandle>>getArgument(1).accept(handle);
+                    return null;
+                })
+                .when(syncJobService)
+                .run(any(SyncJobRequest.class), any());
+
+        waitingTrigger(targetProvider).syncSingleSyncTarget(7L);
+
+        verify(dataSyncService).syncAddedTarget(target);
+    }
+
+    @Test
+    @Timeout(10)
+    void shouldStopWaitingForAnAddedRepositoryThatWasRemoved() {
+        var targetProvider = mock(SyncTargetProvider.class);
+        var target = mock(SyncTarget.class);
+        when(target.id()).thenReturn(7L);
+        when(target.scopeId()).thenReturn(WORKSPACE_ID);
+        when(targetProvider.findSyncTargetById(7L))
+                .thenReturn(Optional.of(target))
+                .thenReturn(Optional.empty());
+        activeConnection(app());
+        SyncJob activeJob = mock(SyncJob.class);
+        doThrow(new SyncJobConflictException(activeJob)).when(syncJobService).run(any(SyncJobRequest.class), any());
+
+        waitingTrigger(targetProvider).syncSingleSyncTarget(7L);
+
+        verify(syncJobService).run(any(SyncJobRequest.class), any());
+        verifyNoInteractions(dataSyncService);
+    }
+
+    /** Runs each task at once, and tries again without a pause. */
+    private GitHubDataSyncTrigger waitingTrigger(SyncTargetProvider targetProvider) {
+        return new GitHubDataSyncTrigger(
+                lazyProvider(dataSyncService),
+                optionalProvider(targetProvider),
+                sources,
+                optionalProvider(syncJobService),
+                absentProvider(),
+                new TaskExecutorAdapter(Runnable::run),
+                Duration.ZERO);
     }
 
     @Test

@@ -42,6 +42,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabProjectRes
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issue.GitLabIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuetype.GitLabIssueTypeSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.label.GitLabLabelSyncService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone.GitLabMilestoneSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupMemberSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabSelectedMembershipProjection;
@@ -151,6 +152,7 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
     // The sync services a test sets; every other one is null, so its phase no-ops and the run reaches the sweep.
     private @Nullable GitLabGroupSyncService groupSyncService;
     private @Nullable GitLabLabelSyncService labelSyncService;
+    private @Nullable GitLabMilestoneSyncService milestoneSyncService;
     private @Nullable GitLabIssueSyncService issueSyncService;
     private @Nullable GitLabCommitBackfillService commitBackfillService;
     private @Nullable GitLabMergeRequestSyncService mergeRequestSyncService;
@@ -1074,6 +1076,73 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
         verifyWarning(SyncPhase.ISSUES, "Issue type sync did not complete.");
     }
 
+    /** The place of the whole project stays, because one of its listings can miss what the renewal refused. */
+    @Test
+    void shouldRecordEachKindThatStartsAfterTheTokenWasRenewed() {
+        var labels = mock(GitLabLabelSyncService.class);
+        var milestones = mock(GitLabMilestoneSyncService.class);
+        var issues = mock(GitLabIssueSyncService.class);
+        var mergeRequests = mock(GitLabMergeRequestSyncService.class);
+        labelSyncService = labels;
+        milestoneSyncService = milestones;
+        Repository project = prepareProject();
+        var start = GitLabAdmissionTestFixtures.permit(projectAdmission, WORKSPACE_ID, project, 77L);
+        var renewed = new AtomicReference<GitLabProjectAdmission.ProjectRead>();
+        when(labels.syncLabelsForRepository(WORKSPACE_ID, project, start)).thenAnswer(call -> {
+            renewed.set(GitLabAdmissionTestFixtures.renew(projectAdmission, start));
+            return SyncResult.completed(1);
+        });
+        when(milestones.syncMilestonesForRepository(eq(WORKSPACE_ID), eq(project), any()))
+                .thenReturn(SyncResult.completed(1));
+        complete(project, issues, mergeRequests);
+
+        scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
+
+        verify(milestones).syncMilestonesForRepository(WORKSPACE_ID, project, renewed.get());
+        verify(issues).syncIssues(eq(WORKSPACE_ID), eq(project), any(), any(), eq(renewed.get()));
+        verify(mergeRequests).syncMergeRequests(eq(WORKSPACE_ID), eq(project), any(), any(), eq(renewed.get()));
+        verify(syncTargetProvider, never()).updateSyncTimestamp(eq(77L), eq(SyncType.LABELS), any());
+        verify(syncTargetProvider).updateSyncTimestamp(eq(77L), eq(SyncType.MILESTONES), any());
+        verify(syncTargetProvider).updateSyncTimestamp(eq(77L), eq(SyncType.ISSUES), any());
+        verify(syncTargetProvider).updateSyncTimestamp(eq(77L), eq(SyncType.PULL_REQUESTS), any());
+        verify(repositoryRepository, never()).updateLastSyncAt(eq(99L), any());
+    }
+
+    /** An issue is stored without a milestone that the renewal refused, and the next sync does not read it again. */
+    @Test
+    void shouldListTheMilestonesAgainBeforeTheIssuesWhenTheTokenIsRenewedDuringThem() {
+        var milestones = mock(GitLabMilestoneSyncService.class);
+        var issues = mock(GitLabIssueSyncService.class);
+        milestoneSyncService = milestones;
+        Repository project = prepareProject();
+        var start = GitLabAdmissionTestFixtures.permit(projectAdmission, WORKSPACE_ID, project, 77L);
+        var renewed = new AtomicReference<GitLabProjectAdmission.ProjectRead>();
+        when(milestones.syncMilestonesForRepository(eq(WORKSPACE_ID), eq(project), any()))
+                .thenAnswer(call -> {
+                    if (renewed.get() == null) renewed.set(GitLabAdmissionTestFixtures.renew(projectAdmission, start));
+                    return SyncResult.completed(1);
+                });
+        complete(project, issues, mock(GitLabMergeRequestSyncService.class));
+
+        scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
+
+        InOrder order = inOrder(milestones, issues);
+        order.verify(milestones).syncMilestonesForRepository(WORKSPACE_ID, project, start);
+        order.verify(milestones).syncMilestonesForRepository(WORKSPACE_ID, project, renewed.get());
+        order.verify(issues).syncIssues(eq(WORKSPACE_ID), eq(project), any(), any(), eq(renewed.get()));
+        verify(syncTargetProvider).updateSyncTimestamp(eq(77L), eq(SyncType.MILESTONES), any());
+    }
+
+    private void complete(
+            Repository project, GitLabIssueSyncService issues, GitLabMergeRequestSyncService mergeRequests) {
+        issueSyncService = issues;
+        mergeRequestSyncService = mergeRequests;
+        when(issues.syncIssues(eq(WORKSPACE_ID), eq(project), any(), any(), any()))
+                .thenReturn(new RecentSyncResult(SyncResult.completed(1), null));
+        when(mergeRequests.syncMergeRequests(eq(WORKSPACE_ID), eq(project), any(), any(), any()))
+                .thenReturn(new RecentSyncResult(SyncResult.completed(1), null));
+    }
+
     /** The merge requests go on with the renewed token. What follows them must write with it too. */
     @Test
     void shouldWriteWithTheRenewedTokenAfterItWasRenewedDuringTheMergeRequests() throws InterruptedException {
@@ -1105,6 +1174,7 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
 
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
 
+        verify(syncTargetProvider, never()).updateSyncTimestamp(eq(77L), eq(SyncType.PULL_REQUESTS), any());
         verify(collaborators).syncCollaboratorsForRepository(WORKSPACE_ID, project, renewed.get());
         verify(syncTargetProvider).updateSyncTimestamp(eq(77L), eq(SyncType.COLLABORATORS), any());
         verify(syncTargetProvider).recordRepositoryReaders(any(), eq(refused));
@@ -1274,7 +1344,7 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
                 activityLedgerRepair,
                 projectAdmission,
                 labelSyncService,
-                null,
+                milestoneSyncService,
                 issueSyncService,
                 mergeRequestSyncService,
                 collaboratorSyncService,

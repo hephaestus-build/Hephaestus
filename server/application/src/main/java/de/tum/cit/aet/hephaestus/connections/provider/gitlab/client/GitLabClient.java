@@ -106,7 +106,12 @@ public class GitLabClient implements GitLabCalls {
                 serverUrl,
                 () -> stored(
                         workspaceId,
-                        connections.follow(workspaceId, began.connectionId(), began.lifecycleGeneration(), purpose),
+                        connections.follow(
+                                workspaceId,
+                                IntegrationKind.GITLAB,
+                                began.connectionId(),
+                                began.lifecycleGeneration(),
+                                purpose),
                         recordedOn));
     }
 

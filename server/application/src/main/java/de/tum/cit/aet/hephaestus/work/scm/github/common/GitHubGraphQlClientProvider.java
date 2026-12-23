@@ -13,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.client.HttpGraphQlClient;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 
 /**
@@ -21,6 +22,7 @@ import org.springframework.stereotype.Component;
  *
  * <p>{@code longest} ends each call of the client, with all its attempts. A caller sets no second time beside it.
  */
+@NamedInterface(name = "github-common", propagate = false)
 @Component
 @RequiredArgsConstructor
 @Slf4j

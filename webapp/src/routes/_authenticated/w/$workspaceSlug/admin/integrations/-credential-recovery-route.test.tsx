@@ -65,7 +65,7 @@ const TOKEN_LABEL = {
 const scmUrl = "/w/acme/admin/integrations/scm";
 const REFUSED_TOKEN = { type: "CREDENTIAL_REFUSED", action: "REPLACE_TOKEN" };
 
-/** What the server says next about an active connection with no problem, and about a disconnected GitLab group. */
+/** What the server says next about an active connection with no problem, and about a disconnected account. */
 const SYNCS = { nextAction: "SYNC", noActionReason: undefined, problem: undefined } as const;
 const RECONNECTS = { ...SYNCS, connectionState: "DISCONNECTED", nextAction: "RECONNECT" } as const;
 
@@ -73,6 +73,7 @@ function mockConnection(kind: "GITHUB" | "GITLAB", installationId?: number) {
 	const listed = workspaceListItem("acme", { providerType: kind });
 	const workspace = {
 		...listed,
+		accountLogin: "acme-org",
 		kind,
 		publicActivityEnabled: false,
 		practiceReviewEventEnabled: false,
@@ -84,6 +85,7 @@ function mockConnection(kind: "GITHUB" | "GITLAB", installationId?: number) {
 		installationId == null
 			? { type: "CREDENTIAL_UNREADABLE", action: "REPLACE_TOKEN", since: listed.createdAt }
 			: undefined;
+	const gitHubTool = installationId == null ? "GITHUB_TOKEN" : "GITHUB_APP";
 	const entry: IntegrationCatalogEntry = {
 		kind,
 		displayName: kind === "GITLAB" ? "GitLab" : "GitHub",
@@ -94,7 +96,7 @@ function mockConnection(kind: "GITHUB" | "GITLAB", installationId?: number) {
 		connectionState: "ACTIVE",
 		connectionEtag: '"4"',
 		problem: unreadable,
-		disconnectEffects: DISCONNECT_EFFECTS[kind],
+		disconnectEffects: DISCONNECT_EFFECTS[kind === "GITLAB" ? kind : gitHubTool],
 	};
 	// The server decides one problem for both reads, so the detail follows the entry unless a test sets its own.
 	const detail: Wire<ConnectionDetail> = {
@@ -796,13 +798,143 @@ describe("GitLab disconnect", () => {
 			});
 		});
 	});
+});
 
-	it("offers no disconnect for a GitHub connection", async () => {
-		mockConnection("GITHUB");
-		renderRouteAt("/w/acme/admin/integrations/scm");
+describe("return from GitHub", () => {
+	it("says that GitHub is connected while the workspace still loads", async () => {
+		const { workspace } = mockConnection("GITHUB", 42);
+		const workspaceRead = deferred();
+		server.use(
+			http.get("*/workspaces/acme", async () => {
+				await workspaceRead.promise;
+				return HttpResponse.json(workspace);
+			}),
+		);
+		renderRouteAt(`${scmUrl}?status=success`);
 
-		await screen.findByLabelText("New personal access token", undefined, ROUTE_RENDER_WAIT);
-		expect(screen.queryByRole("button", { name: /^Disconnect/u })).toBeNull();
+		await screen.findByText("GitHub connected", undefined, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("link", { name: /^Manage installation on GitHub/u })).toBeNull();
+		workspaceRead.resolve();
+		await screen.findByRole("link", { name: /^Manage installation on GitHub/u });
+	});
+});
+
+describe("GitHub disconnect", () => {
+	it("disconnects the app and then opens its installation again", async () => {
+		const { entry, workspace } = mockConnection("GITHUB", 42);
+		const requests: unknown[] = [];
+		// jsdom follows a hash change without loading a page.
+		const installation = new URL("#github-install", window.location.href).href;
+		server.use(
+			http.delete("*/workspaces/acme/connections/7", ({ request }) => {
+				requests.push(`If-Match: ${String(request.headers.get("If-Match"))}`);
+				server.use(
+					http.get("*/workspaces/acme", () => HttpResponse.json({ ...workspace, kind: undefined })),
+					http.get("*/workspaces/acme/connections/catalog", () =>
+						HttpResponse.json([{ ...entry, ...RECONNECTS }]),
+					),
+				);
+				return new HttpResponse(null, { status: 204 });
+			}),
+			http.post("*/workspaces/acme/connections", async ({ request }) => {
+				requests.push(await request.json());
+				return HttpResponse.json({
+					nextAction: { type: "REDIRECT", url: installation, expiresAt: "2026-12-01T09:10:00Z" },
+				});
+			}),
+		);
+		renderRouteAt(scmUrl);
+		const user = userEvent.setup();
+		await user.click(
+			await screen.findByRole("button", { name: "Disconnect GitHub…" }, ROUTE_RENDER_WAIT),
+		);
+		const dialog = within(await screen.findByRole("alertdialog", { name: "Disconnect GitHub?" }));
+		dialog.getByText(/removes its app installation from GitHub/u);
+		expect(dialog.queryByText("Revoke the access token yourself.")).toBeNull();
+		await user.click(dialog.getByRole("button", { name: "Disconnect GitHub" }));
+
+		const reconnect = await screen.findByRole(
+			"button",
+			{ name: "Reconnect GitHub" },
+			ROUTE_RENDER_WAIT,
+		);
+		screen.getByText(/on the GitHub account acme-org again/u);
+		expect(screen.queryByRole("link", { name: /^Manage installation on GitHub/u })).toBeNull();
+		expect(screen.queryByLabelText(TOKEN_LABEL.GITHUB)).toBeNull();
+		await user.click(reconnect);
+		try {
+			await waitFor(() => expect(window.location.href).toBe(installation));
+			expect(requests).toStrictEqual(['If-Match: "4"', { kind: "GITHUB" }]);
+		} finally {
+			window.location.hash = "";
+		}
+	});
+
+	it("disconnects a token connection and takes a new token", async () => {
+		const { entry, workspace } = mockConnection("GITHUB");
+		const requests: unknown[] = [];
+		const serve = (kind: "GITHUB" | undefined, next: typeof SYNCS | typeof RECONNECTS) => {
+			server.use(
+				http.get("*/workspaces/acme", () => HttpResponse.json({ ...workspace, kind })),
+				http.get("*/workspaces/acme/connections/catalog", () =>
+					HttpResponse.json([{ ...entry, ...next }]),
+				),
+			);
+		};
+		server.use(
+			http.delete("*/workspaces/acme/connections/7", () => {
+				serve(undefined, RECONNECTS);
+				return new HttpResponse(null, { status: 204 });
+			}),
+			http.post("*/workspaces/acme/connections", async ({ request }) => {
+				requests.push(await request.json());
+				serve("GITHUB", SYNCS);
+				return HttpResponse.json({
+					connection: { id: 7, kind: "GITHUB", family: "SCM", state: "ACTIVE" },
+				});
+			}),
+		);
+		renderRouteAt(scmUrl);
+		const user = userEvent.setup();
+		await user.click(
+			await screen.findByRole("button", { name: "Disconnect GitHub…" }, ROUTE_RENDER_WAIT),
+		);
+		const dialog = within(await screen.findByRole("alertdialog", { name: "Disconnect GitHub?" }));
+		dialog.getByText("Revoke the access token yourself.");
+		dialog.getByText(/Enter a new token and add each repository again/u);
+		expect(dialog.queryByText(/removes its app installation from GitHub/u)).toBeNull();
+		await user.click(dialog.getByRole("button", { name: "Disconnect GitHub" }));
+
+		const reconnect = await screen.findByRole(
+			"button",
+			{ name: "Reconnect GitHub" },
+			ROUTE_RENDER_WAIT,
+		);
+		screen.getByText(/to the GitHub account acme-org with a new token/u);
+		await user.type(screen.getByLabelText(TOKEN_LABEL.GITHUB), "fresh-token");
+		await user.click(reconnect);
+		await screen.findByRole("button", { name: "Disconnect GitHub…" }, ROUTE_RENDER_WAIT);
+		expect(requests).toStrictEqual([{ kind: "GITHUB", accessToken: "fresh-token" }]);
+	});
+
+	it("names who can help when this instance has no app to install again", async () => {
+		const { entry, workspace } = mockConnection("GITHUB", 42);
+		server.use(
+			http.get("*/workspaces/acme", () => HttpResponse.json({ ...workspace, kind: undefined })),
+			http.get("*/workspaces/acme/connections/catalog", () =>
+				HttpResponse.json([
+					{ ...entry, ...RECONNECTS, nextAction: "NONE", noActionReason: "NOT_ENABLED" },
+				]),
+			),
+		);
+		renderRouteAt(scmUrl);
+
+		await screen.findByText(
+			/Ask your instance operator to set it up/u,
+			undefined,
+			ROUTE_RENDER_WAIT,
+		);
+		expect(screen.queryByRole("button", { name: "Reconnect GitHub" })).toBeNull();
 	});
 });
 

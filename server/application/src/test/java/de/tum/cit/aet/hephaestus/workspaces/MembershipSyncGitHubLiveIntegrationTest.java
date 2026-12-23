@@ -21,8 +21,12 @@ class MembershipSyncGitHubLiveIntegrationTest extends AbstractGitHubLiveSyncInte
     @Test
     void syncsOrganizationMembersFromGitHub() {
         // Sync the HephaestusTest organization (our test GitHub App is installed there)
-        Organization org = orgSyncService.syncOrganization(workspace.getId(), "HephaestusTest");
-        assertThat(org).as("Organization should be synced from GitHub").isNotNull();
+        var synced = orgSyncService.syncOrganization(workspace.getId(), "HephaestusTest");
+        assertThat(synced).as("Organization should be synced from GitHub").isNotNull();
+        assertThat(synced.rosterComplete())
+                .as("the installation reads every member with the role")
+                .isTrue();
+        Organization org = synced.organization();
         assertThat(org.getLogin()).isEqualTo("HephaestusTest");
 
         List<Long> orgMemberUserIds = organizationMembershipRepository.findUserIdsByOrganizationId(org.getId());

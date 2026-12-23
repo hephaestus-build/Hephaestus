@@ -874,6 +874,43 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
             assertThat(outcome.skipped()).isTrue();
         }
 
+        /** The listing of the issues proves nothing, because the token was renewed during it. */
+        @Test
+        void shouldSweepTheMergeRequestsWithTheTokenThatWasRenewedDuringTheIssues() {
+            var repository = repository();
+            var start = GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
+            var issues = issuePage(List.of(1), false, 1);
+            scriptedResponses.add(Mono.fromSupplier(() -> {
+                GitLabAdmissionTestFixtures.renew(projectAdmission, start);
+                return issues;
+            }));
+            scriptedResponses.add(Mono.just(mergeRequestPage(List.of(10), false, 1)));
+            stubLocalNumbers(List.of(1, 2), List.of(10, 11));
+            when(issueRepository.tombstonePullRequestsByRepositoryIdAndNumbers(eq(REPO_ID), eq(List.of(11)), any()))
+                    .thenReturn(1);
+            Logger logger = (Logger) LoggerFactory.getLogger(GitLabDeletionSweepService.class);
+            ListAppender<ILoggingEvent> appender = new ListAppender<>();
+            appender.start();
+            logger.addAppender(appender);
+            GitLabDeletionSweepService.SweepOutcome outcome;
+            try {
+                outcome = service.sweepRepository(SCOPE_ID, repository, handle);
+            } finally {
+                logger.detachAppender(appender);
+                appender.stop();
+            }
+
+            assertThat(outcome.mergeRequestsTombstoned()).isEqualTo(1);
+            assertThat(outcome.skipped()).isTrue();
+            verify(issueRepository, never()).tombstoneIssuesByRepositoryIdAndNumbers(anyLong(), anyCollection(), any());
+            assertThat(appender.list)
+                    .extracting(ILoggingEvent::getFormattedMessage)
+                    .filteredOn(message -> message.contains("reason="))
+                    .singleElement()
+                    .asString()
+                    .contains("reason=tokenRenewed", "entity=issues");
+        }
+
         @Test
         void shouldTombstoneNothingWhenTheRepositoryStoppedBeingThisScopesDuringTheListing() {
             // A complete listing that proves #2 gone, but by the time it ends the monitor, the connection or

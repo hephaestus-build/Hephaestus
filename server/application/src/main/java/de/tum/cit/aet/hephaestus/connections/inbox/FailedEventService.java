@@ -13,33 +13,33 @@ import org.springframework.web.server.ResponseStatusException;
 /** Lists the provider events that failed for good and wait for a replay. */
 @Service
 @ConditionalOnServerRole
-public class DeadLetterService {
+public class FailedEventService {
     private static final int MAX_PAGE = 100;
 
     private final ProviderEventStore store;
 
-    public DeadLetterService(ProviderEventStore store) {
+    public FailedEventService(ProviderEventStore store) {
         this.store = store;
     }
 
     @Transactional(readOnly = true)
-    public CursorPageDTO<DeadLetterDTO> listWorkspace(Long workspaceId, @Nullable String cursor, int size) {
+    public CursorPageDTO<FailedEventDTO> listWorkspace(Long workspaceId, @Nullable String cursor, int size) {
         int capped = Math.clamp(size, 1, MAX_PAGE);
-        return page(store.deadLetters(workspaceId, idAfter(cursor), capped + 1), capped);
+        return page(store.failedEvents(workspaceId, idAfter(cursor), capped + 1), capped);
     }
 
     @Transactional(readOnly = true)
     @WorkspaceAgnostic("Instance administrators can read only unassigned installation rows (workspace IS NULL)")
-    public CursorPageDTO<DeadLetterDTO> listInstallation(@Nullable String cursor, int size) {
+    public CursorPageDTO<FailedEventDTO> listInstallation(@Nullable String cursor, int size) {
         int capped = Math.clamp(size, 1, MAX_PAGE);
-        return page(store.deadLetters(null, idAfter(cursor), capped + 1), capped);
+        return page(store.failedEvents(null, idAfter(cursor), capped + 1), capped);
     }
 
-    private static CursorPageDTO<DeadLetterDTO> page(List<ProviderEventStore.DeadLetter> rows, int size) {
+    private static CursorPageDTO<FailedEventDTO> page(List<ProviderEventStore.FailedEvent> rows, int size) {
         boolean more = rows.size() > size;
         var page = rows.subList(0, Math.min(size, rows.size()));
         return new CursorPageDTO<>(
-                page.stream().map(DeadLetterDTO::from).toList(),
+                page.stream().map(FailedEventDTO::from).toList(),
                 more ? String.valueOf(page.getLast().id()) : null);
     }
 

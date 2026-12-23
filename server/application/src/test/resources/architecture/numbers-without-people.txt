@@ -67,8 +67,8 @@ ConfigAuditEntryViewDTO.workspaceId  # identifier
 ConnectionDetailDTO.id  # identifier
 ConnectionSummaryDTO.id  # identifier
 ConnectionSyncStatusDTO.connectionId  # identifier
-DeadLetterDTO.id  # identifier
-DeadLetterDTO.replayedBy  # the account that replayed it, an identifier
+FailedEventDTO.id  # identifier
+FailedEventDTO.replayedBy  # the account that replayed it, an identifier
 ContributorDTO.contributions  # contributions of one named project contributor
 ContributorDTO.id  # identifier
 ConversationDTO.latestSeq

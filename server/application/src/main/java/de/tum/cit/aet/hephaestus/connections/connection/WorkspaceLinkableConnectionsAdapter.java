@@ -7,14 +7,16 @@ import org.springframework.stereotype.Component;
 @Component
 class WorkspaceLinkableConnectionsAdapter implements WorkspaceLinkableConnections {
     private final ConnectionRepository connections;
+    private final IntegrationCatalog tools;
 
-    WorkspaceLinkableConnectionsAdapter(ConnectionRepository connections) {
+    WorkspaceLinkableConnectionsAdapter(ConnectionRepository connections, IntegrationCatalog tools) {
         this.connections = connections;
+        this.tools = tools;
     }
 
     @Override
     public List<LinkableConnection> of(long workspaceId) {
-        return connections.findSettingsRows(workspaceId).stream()
+        return connections.findSettingsRows(workspaceId, tools.readableKinds()).stream()
                 .flatMap(connection -> connection.config().accountLink().stream()
                         .map(link -> new LinkableConnection(
                                 connection.id(),

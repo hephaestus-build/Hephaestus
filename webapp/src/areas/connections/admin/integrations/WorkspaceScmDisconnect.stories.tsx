@@ -10,24 +10,25 @@ import {
 import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
 
 import { DISCONNECT_EFFECTS } from "./disconnect-fixtures";
-import { WorkspaceGitLabDisconnect } from "./WorkspaceGitLabDisconnect";
-import { SCM_TOKEN_HEADING_ID } from "./WorkspaceScmTokenSettings";
+import { WorkspaceScmDisconnect } from "./WorkspaceScmDisconnect";
+import { SCM_CONNECTION_HEADING_ID } from "./WorkspaceScmTokenSettings";
 
 const target = { connectionId: 7, etag: '"3"' };
 
 const meta = preview.meta({
-	component: WorkspaceGitLabDisconnect,
+	component: WorkspaceScmDisconnect,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: {
+		tool: "GITLAB",
 		target,
 		disconnectEffects: DISCONNECT_EFFECTS.GITLAB,
 		onDisconnect: fn(),
-		isDisconnecting: false,
+		pending: false,
 	},
 });
 
-export const Default = meta.story({
+export const GitLab = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Disconnect GitLab…" }));
 		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect GitLab?" });
@@ -40,9 +41,31 @@ export const Default = meta.story({
 	},
 });
 
+/** A disconnect removes the app installation, and the card says how to change only the repositories. */
+export const GitHubApp = meta.story({
+	args: { tool: "GITHUB_APP", disconnectEffects: DISCONNECT_EFFECTS.GITHUB_APP },
+	play: async ({ args, canvas, userEvent }) => {
+		await expect(canvas.getByText(/change the app installation on GitHub instead/u)).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Disconnect GitHub…" }));
+		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect GitHub?" });
+		await expectSettledVisible(dialog);
+		await userEvent.click(within(dialog).getByRole("button", { name: "Disconnect GitHub" }));
+		await expect(args.onDisconnect).toHaveBeenCalledOnce();
+		await expect(args.onDisconnect).toHaveBeenCalledWith(target);
+		await expectDismissed("alertdialog");
+	},
+});
+
+export const GitHubToken = meta.story({
+	args: { tool: "GITHUB_TOKEN", disconnectEffects: DISCONNECT_EFFECTS.GITHUB_TOKEN },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/replace the token above/u)).toBeVisible();
+	},
+});
+
 /** Pending, not disabled: the button stays focusable and starts nothing. */
 export const Disconnecting = meta.story({
-	args: { isDisconnecting: true },
+	args: { pending: true },
 	play: async ({ canvas }) => {
 		const disconnecting = canvas.getByRole("button", { name: "Disconnecting…" });
 		await expect(disconnecting).toHaveAttribute("aria-disabled", "true");
@@ -55,17 +78,17 @@ export const Disconnecting = meta.story({
  * The page's part: the disconnect runs, then the page reads GitLab as disconnected and this card
  * leaves. The token card, where GitLab connects again, stays.
  */
-function DisconnectThatEnds(props: ComponentProps<typeof WorkspaceGitLabDisconnect>) {
+function DisconnectThatEnds(props: ComponentProps<typeof WorkspaceScmDisconnect>) {
 	const [state, setState] = useState<"connected" | "disconnecting" | "disconnected">("connected");
 	return (
 		<div className="space-y-4">
-			<h2 id={SCM_TOKEN_HEADING_ID} tabIndex={-1} className="font-medium">
+			<h2 id={SCM_CONNECTION_HEADING_ID} tabIndex={-1} className="font-medium">
 				Access token
 			</h2>
 			{state !== "disconnected" && (
-				<WorkspaceGitLabDisconnect
+				<WorkspaceScmDisconnect
 					{...props}
-					isDisconnecting={state === "disconnecting"}
+					pending={state === "disconnecting"}
 					onDisconnect={(confirmed) => {
 						props.onDisconnect(confirmed);
 						setState("disconnecting");

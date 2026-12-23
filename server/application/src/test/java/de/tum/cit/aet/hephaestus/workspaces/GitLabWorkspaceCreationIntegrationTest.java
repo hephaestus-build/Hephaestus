@@ -588,7 +588,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         Connection disconnected = connectionRepository.findById(previousId).orElseThrow();
         assertThat(disconnected.getState()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(disconnected.getProviderResourceCleanupRequestedAt()).isNotNull();
-        // The token stays stored until the webhook is removed, and nothing else gets it.
+        // A disconnect keeps the token for the removal of the webhook. No work of the connection gets it.
         assertThatThrownBy(() -> tokenOf(disconnected)).isInstanceOf(ConnectionEndedException.class);
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
                 .isEmpty();

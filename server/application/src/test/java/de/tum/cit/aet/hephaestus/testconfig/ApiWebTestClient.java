@@ -28,8 +28,8 @@ public class ApiWebTestClient {
             "/workspaces/{workspaceSlug}/connections/**",
             "/oauth/callback/{kind}",
             "/admin/provider-resource-cleanup/**",
-            "/workspaces/{workspaceSlug}/dead-letters/**",
-            "/admin/dead-letters/**",
+            "/workspaces/{workspaceSlug}/failed-events/**",
+            "/admin/failed-events/**",
             "/admin/person-data/erased-namespaces",
             "/workspaces/{workspaceSlug}/sync/progress",
             // Connecting a tool, and what it covers

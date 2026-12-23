@@ -54,12 +54,13 @@ class TokenChecks {
         Answer.Refused first = null;
         for (Disconnected candidate : candidates) {
             switch (ask(kind, candidate.question())) {
-                case Answer.Confirmed(var _, var account, var _) -> {
+                case Answer.Confirmed(var config, var account, var _) -> {
                     return new CheckedConnect.ReconnectSource(
                             new BearerToken(candidate.question().token(), null),
                             candidate.connectionId(),
                             Objects.requireNonNull(account, "A source has an account")
-                                    .name());
+                                    .name(),
+                            config);
                 }
                 case Answer.Refused refused -> first = first == null ? refused : first;
                 case Answer.Unanswered unanswered -> throw unanswered(unanswered, "connected nothing");
@@ -78,7 +79,7 @@ class TokenChecks {
         // The adapter refuses a token of another account in its own words. This stops one that does not.
         if (question.accountId() != null
                 && answer instanceof Answer.Confirmed confirmed
-                && !question.accountId().equals(confirmed.config().providerAccountId())) {
+                && !question.accountId().equals(confirmed.config().tokenAccountId())) {
             throw new IllegalStateException("The check of " + kind + " confirmed a token of another account");
         }
         return answer;

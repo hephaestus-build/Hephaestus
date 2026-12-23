@@ -186,7 +186,7 @@ public class ProviderEventReceiver {
             String deliveryKey,
             Map<String, String> headers,
             byte[] body) {
-        return new Arrival(workspaceId, kind, event.subject(), deliveryKey, event.endsAccess(), headers, body);
+        return new Arrival(workspaceId, kind, event.subject(), deliveryKey, event.onlyRemoves(), headers, body);
     }
 
     /** The stored headers with the server that sent the delivery. */
