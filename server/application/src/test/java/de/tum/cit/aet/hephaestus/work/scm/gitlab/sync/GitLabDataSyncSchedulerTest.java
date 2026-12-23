@@ -146,6 +146,7 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
     @Mock
     private SyncJobHandle syncJobHandle;
 
+    private final GitLabGraphQlClientProvider graphQlClientProvider = mock(GitLabGraphQlClientProvider.class);
     private final GitLabProjectSyncService projectSyncService = mock(GitLabProjectSyncService.class);
     private final ActivityLedgerRepair activityLedgerRepair = mock(ActivityLedgerRepair.class);
 
@@ -1166,6 +1167,50 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
         verify(syncTargetProvider).updateSyncTimestamp(eq(77L), eq(SyncType.MILESTONES), any());
     }
 
+    @Test
+    void shouldSyncTheProjectWhenTheTokenIsRenewedWhileTheSyncWaitsForTheLimit() throws InterruptedException {
+        var issues = mock(GitLabIssueSyncService.class);
+        Repository project = prepareProject();
+        var start = GitLabAdmissionTestFixtures.permit(projectAdmission, WORKSPACE_ID, project, 77L);
+        doAnswer(call -> {
+                    var renewed = GitLabAdmissionTestFixtures.renew(projectAdmission, start);
+                    when(projectAdmission.capture(eq(WORKSPACE_ID), eq(project), any()))
+                            .thenReturn(Optional.of(renewed));
+                    return null;
+                })
+                .when(graphQlClientProvider)
+                .waitIfRateLimitLow(WORKSPACE_ID);
+        complete(project, issues, mock(GitLabMergeRequestSyncService.class));
+
+        scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
+
+        verify(issues).syncIssues(eq(WORKSPACE_ID), eq(project), any(), any(), any());
+        verify(repositoryRepository).updateLastSyncAt(eq(99L), any());
+    }
+
+    /** A page of the issues can be refused, so their place must not move. The merge requests start after the renewal. */
+    @Test
+    void shouldKeepThePlaceOfTheIssuesWhenTheTokenIsRenewedDuringThem() {
+        var issues = mock(GitLabIssueSyncService.class);
+        var mergeRequests = mock(GitLabMergeRequestSyncService.class);
+        Repository project = prepareProject();
+        var start = GitLabAdmissionTestFixtures.permit(projectAdmission, WORKSPACE_ID, project, 77L);
+        issueSyncService = issues;
+        mergeRequestSyncService = mergeRequests;
+        when(issues.syncIssues(eq(WORKSPACE_ID), eq(project), any(), any(), any()))
+                .thenAnswer(call -> {
+                    GitLabAdmissionTestFixtures.renew(projectAdmission, start);
+                    return new RecentSyncResult(SyncResult.completed(1), null);
+                });
+        when(mergeRequests.syncMergeRequests(eq(WORKSPACE_ID), eq(project), any(), any(), any()))
+                .thenReturn(new RecentSyncResult(SyncResult.completed(1), null));
+
+        scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
+
+        verify(syncTargetProvider, never()).updateSyncTimestamp(eq(77L), eq(SyncType.ISSUES), any());
+        verify(syncTargetProvider).updateSyncTimestamp(eq(77L), eq(SyncType.PULL_REQUESTS), any());
+    }
+
     private void complete(
             Repository project, GitLabIssueSyncService issues, GitLabMergeRequestSyncService mergeRequests) {
         issueSyncService = issues;
@@ -1366,12 +1411,12 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
         return project;
     }
 
-    /** A scope sync over the sync services this test set. No limit holds it. */
+    /** A scope sync over the sync services this test set. No limit holds it, unless the test says so. */
     private GitLabScopeSync scopeSync() {
         var repositorySync = new GitLabRepositorySync(
                 syncTargetProvider,
                 repositoryRepository,
-                mock(GitLabGraphQlClientProvider.class),
+                graphQlClientProvider,
                 mock(WorkspaceActorSelector.class),
                 projectSyncService,
                 activityLedgerRepair,

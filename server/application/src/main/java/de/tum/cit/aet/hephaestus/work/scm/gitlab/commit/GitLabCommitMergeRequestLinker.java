@@ -361,7 +361,7 @@ public class GitLabCommitMergeRequestLinker {
             errorAborted = true;
         }
 
-        // An author of a page that a renewal refused is stored too: this write only fills an author that is missing.
+        // The people of a page that a renewal refused are stored too: this write only fills what is still empty.
         // The token that reads the missing authors below also authorizes the write.
         var authorsRead = admission.renewed(read);
         Map<Long, GitLabUserLookup> reported = Map.of();
