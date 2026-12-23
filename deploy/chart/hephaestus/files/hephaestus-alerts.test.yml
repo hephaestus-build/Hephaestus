@@ -75,10 +75,13 @@ tests:
   - name: a shared token fires after an hour as shared and not as refused, and clears when each workspace has its own
     interval: 1m
     input_series:
+      # The gauge counts active workspaces only, so it is 1 when the other holder of the token is suspended.
       - series: 'integration_connection_problems{job="hephaestus",namespace="hephaestus",kind="gitlab",problem="credential_shared",instance="server-a:9090"}'
-        values: "0x4 2x70 0x20"
+        values: "0x4 1x70 0x20"
       - series: 'integration_connection_problems{job="hephaestus",namespace="hephaestus",kind="gitlab",problem="credential_shared",instance="server-b:9090"}'
-        values: "0x4 2x70 0x20"
+        values: "0x4 1x70 0x20"
+      - series: 'integration_connection_problems{job="hephaestus",namespace="hephaestus",kind="github",problem="credential_expiring",instance="server-a:9090"}'
+        values: "1x95"
     alert_rule_test:
       - eval_time: 60m
         alertname: HephaestusConnectionCredentialShared
