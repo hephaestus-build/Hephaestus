@@ -858,7 +858,8 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
 
         Connection replaced = current(owner);
         assertThat(replaced.getState()).isEqualTo(ConnectionState.ACTIVE);
-        assertThat(ConnectionFixtures.problemsOf(replaced)).isEmpty();
+        // The new token also starts a check of the webhook. It has no address of this server, and nobody answers here.
+        assertThat(ConnectionFixtures.problemsOf(replaced)).doesNotContain(ConnectionProblemType.CREDENTIAL_REFUSED);
         assertThat(hooksOf(owner)).isEqualTo(provider.holding(owner, provider.oldId));
         assertThat(references.findByWorkspaceIdAndConnectionId(workspace, owner.getId()))
                 .isEmpty();
