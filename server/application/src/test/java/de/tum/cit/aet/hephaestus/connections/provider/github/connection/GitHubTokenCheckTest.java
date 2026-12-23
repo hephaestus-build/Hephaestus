@@ -1,0 +1,192 @@
+package de.tum.cit.aet.hephaestus.connections.provider.github.connection;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Answer;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.LongStream;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.WebClient;
+import reactor.core.publisher.Mono;
+
+class GitHubTokenCheckTest extends BaseUnitTest {
+    private static final String TOKEN = "synthetic-replacement-token";
+
+    private final Map<String, Mono<ClientResponse>> answers = new HashMap<>();
+    private final List<String> asked = new ArrayList<>();
+
+    @BeforeEach
+    void setUp() {
+        answers.put("/user", answer(HttpStatus.OK, "{\"id\":5}"));
+    }
+
+    private static Mono<ClientResponse> answer(HttpStatus status, String body, String... headers) {
+        var response = ClientResponse.create(status)
+                .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                .body(body);
+        for (int index = 0; index < headers.length; index += 2) response.header(headers[index], headers[index + 1]);
+        return Mono.just(response.build());
+    }
+
+    private void repository(long id, Mono<ClientResponse> answer) {
+        answers.put("/repositories/" + id, answer);
+    }
+
+    private static Mono<ClientResponse> readable(long id) {
+        return answer(HttpStatus.OK, "{\"id\":" + id + ",\"full_name\":\"org/project\"}");
+    }
+
+    private static Mono<ClientResponse> notFound() {
+        return answer(HttpStatus.NOT_FOUND, "{\"message\":\"Not Found\"}");
+    }
+
+    private Answer check(String serverUrl, Duration limit, long... monitored) {
+        var github = WebClient.builder().exchangeFunction(request -> {
+            assertThat(request.url().getHost()).isEqualTo("api.github.com");
+            assertThat(request.headers().getFirst(HttpHeaders.AUTHORIZATION)).isEqualTo("Bearer " + TOKEN);
+            String path = request.url().getPath();
+            asked.add(path);
+            return answers.getOrDefault(path, Mono.error(new AssertionError("Unexpected request to " + path)));
+        });
+        return new GitHubTokenCheck(github, limit)
+                .check(new Question(
+                        serverUrl, TOKEN, null, LongStream.of(monitored).boxed().toList()));
+    }
+
+    private Answer check(long... monitored) {
+        return check("https://github.com", Duration.ofSeconds(5), monitored);
+    }
+
+    private void assertConfirmed(long... monitored) {
+        assertThat(check(monitored)).isEqualTo(new Answer.Confirmed(new GitHubPatConfig("https://github.com")));
+    }
+
+    private void assertRefused(String reason, long... monitored) {
+        assertThat(check(monitored))
+                .isInstanceOfSatisfying(
+                        Answer.Refused.class,
+                        refused ->
+                                assertThat(refused.reason()).startsWith(reason).doesNotContain(TOKEN));
+    }
+
+    private static void assertUnanswered(Answer answer) {
+        assertThat(answer).isEqualTo(new Answer.Unanswered("GitHub did not confirm this token"));
+    }
+
+    @Test
+    void shouldAcceptATokenThatReadsOneOfTheRepositoriesAndAskForNoMore() {
+        repository(1L, notFound());
+        repository(2L, readable(2L));
+
+        assertConfirmed(1L, 2L, 3L);
+
+        assertThat(asked).containsExactly("/user", "/repositories/1", "/repositories/2");
+    }
+
+    /** GitHub answers 403 for a repository of an organization that this token has no single sign-on for. */
+    @Test
+    void shouldRefuseATokenThatReadsNoneOfTheRepositories() {
+        repository(1L, notFound());
+        repository(2L, answer(HttpStatus.FORBIDDEN, "{\"message\":\"Resource protected by organization SAML\"}"));
+
+        assertRefused("This token reads none of the repositories of this workspace.", 1L, 2L);
+    }
+
+    /** A workspace whose repositories are all gone, or that has none yet, still gets a working token. */
+    @Test
+    void shouldAskOnlyForTheAccountWhenNoRepositoryIsAvailable() {
+        assertConfirmed();
+
+        assertThat(asked).containsExactly("/user");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "UNAUTHORIZED, GitHub does not accept this token.",
+        "FORBIDDEN, GitHub names no account for this token. Use a personal access token.",
+    })
+    void shouldSayWhyGitHubNamesNoAccount(HttpStatus github, String reason) {
+        answers.put("/user", answer(github, "{}"));
+
+        assertRefused(reason, 1L);
+
+        assertThat(asked).containsExactly("/user");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"TOO_MANY_REQUESTS", "SERVICE_UNAVAILABLE"})
+    void shouldNotBlameTheTokenWhenGitHubFailsOrLimitsRequests(HttpStatus github) {
+        answers.put("/user", answer(github, "{}"));
+
+        assertUnanswered(check(1L));
+
+        assertThat(asked).containsExactly("/user");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "not json", ""})
+    void shouldNotTakeAnUnreadableAccountForAConfirmation(String body) {
+        answers.put("/user", answer(HttpStatus.OK, body));
+
+        assertUnanswered(check());
+    }
+
+    /** The repositories after the limit could be readable, so what came before it says nothing about the token. */
+    @ParameterizedTest
+    @CsvSource({"TOO_MANY_REQUESTS, {}", "FORBIDDEN, '{\"message\":\"You have exceeded a secondary rate limit\"}'"})
+    void shouldNotSayThatTheTokenReadsNothingWhenGitHubLimitsTheCheck(HttpStatus limited, String body) {
+        repository(1L, notFound());
+        repository(2L, answer(limited, body, HttpHeaders.RETRY_AFTER, "60"));
+
+        assertUnanswered(check(1L, 2L, 3L));
+
+        assertThat(asked).doesNotContain("/repositories/3");
+    }
+
+    @Test
+    void shouldNotSayThatTheTokenReadsNothingWhenTheTimeEndsBeforeTheLastRepository() {
+        repository(1L, notFound());
+        repository(2L, Mono.never());
+
+        assertUnanswered(check("https://github.com", Duration.ofMillis(200), 1L, 2L, 3L));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"SERVICE_UNAVAILABLE, {}", "OK, '{\"id\":99}'", "OK, not json", "OK, ''"})
+    void shouldNotSayThatTheTokenReadsNothingWhenOneRepositoryHasNoAnswer(HttpStatus status, String body) {
+        repository(1L, answer(status, body));
+        repository(2L, notFound());
+
+        assertUnanswered(check(1L, 2L));
+    }
+
+    @Test
+    void shouldAskForTheNextRepositoryWhenOneHasNoAnswer() {
+        repository(1L, answer(HttpStatus.SERVICE_UNAVAILABLE, "{}"));
+        repository(2L, readable(2L));
+
+        assertConfirmed(1L, 2L);
+    }
+
+    @Test
+    void shouldNotSendATokenForAnotherServerToGitHub() {
+        assertThat(check("https://github.enterprise.example.test", Duration.ofSeconds(5), 1L))
+                .isInstanceOf(Answer.Refused.class);
+
+        assertThat(asked).isEmpty();
+    }
+}

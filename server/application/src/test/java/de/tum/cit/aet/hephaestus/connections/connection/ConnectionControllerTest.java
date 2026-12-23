@@ -23,6 +23,9 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.Connect
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.ProviderStep;
 import de.tum.cit.aet.hephaestus.connections.provider.SignedState;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Answer;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.ConnectGitHubRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
@@ -58,11 +61,15 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.server.ResponseStatusException;
 
 class ConnectionControllerTest extends BaseUnitTest {
 
     @Mock
     private ConnectionAdminService admin;
+
+    @Mock
+    private TokenCheck outlineCheck;
 
     private FakeStrategy githubStrategy;
     private FakeStrategy gitlabStrategy;
@@ -88,12 +95,17 @@ class ConnectionControllerTest extends BaseUnitTest {
         MockitoAnnotations.openMocks(this);
         githubStrategy = new FakeStrategy(IntegrationKind.GITHUB);
         gitlabStrategy = new FakeStrategy(IntegrationKind.GITLAB);
-        controller = new ConnectionController(
-                admin, strategies(githubStrategy, gitlabStrategy), BROWSER_BINDING, PUBLIC_URLS);
+        when(outlineCheck.kind()).thenReturn(IntegrationKind.OUTLINE);
+        controller = controller(githubStrategy, gitlabStrategy);
     }
 
-    private static ConnectionStrategies strategies(ConnectionStrategy... strategies) {
-        return new ConnectionStrategies(List.of(strategies));
+    private ConnectionController controller(ConnectionStrategy... strategies) {
+        return new ConnectionController(
+                admin,
+                new ConnectionStrategies(List.of(strategies)),
+                new TokenChecks(List.of(outlineCheck)),
+                BROWSER_BINDING,
+                PUBLIC_URLS);
     }
 
     @Test
@@ -161,17 +173,20 @@ class ConnectionControllerTest extends BaseUnitTest {
         var outline = new FakeStrategy(IntegrationKind.OUTLINE);
         var install = new ConnectInitiation.Install(
                 new BearerToken("ol-fake", null), new OutlineConfig("https://wiki.example.com", "team-1"));
-        outline.nextInitiation = install;
+        var question = new Question("https://wiki.example.com", "ol-fake", null, List.of());
+        outline.nextInitiation = new ConnectInitiation.CheckToken(question);
+        when(outlineCheck.check(question)).thenReturn(new Answer.Confirmed(install.config()));
         Connection saved = newConnection(99L, 17L, IntegrationKind.OUTLINE, ConnectionState.ACTIVE);
         when(admin.createInlineConnection(17L, IntegrationKind.OUTLINE, install, 42L))
                 .thenReturn(new ConnectionAdminService.InlineConnection(saved, true));
-        var withOutline = new ConnectionController(admin, strategies(outline), BROWSER_BINDING, PUBLIC_URLS);
         var workspace = ctx(17L);
 
-        var response = withOutline.createConnection(
-                workspace,
-                new ConnectOutlineRequestDTO(ConnectOutlineRequestDTO.KIND, "https://wiki.example.com", "ol-fake"),
-                servletResponse);
+        var response = controller(outline)
+                .createConnection(
+                        workspace,
+                        new ConnectOutlineRequestDTO(
+                                ConnectOutlineRequestDTO.KIND, "https://wiki.example.com", "ol-fake"),
+                        servletResponse);
 
         assertThat(response.getStatusCode().value()).isEqualTo(201);
         assertThat(response.getHeaders().getLocation())
@@ -181,6 +196,33 @@ class ConnectionControllerTest extends BaseUnitTest {
         assertThat(outline.lastRequest)
                 .isEqualTo(new ConnectionStrategy.InitiateRequest(
                         17L, IntegrationKind.OUTLINE, "https://wiki.example.com", "ol-fake", 42L));
+    }
+
+    @Test
+    void shouldConnectNothingWhenTheCheckDoesNotConfirmTheToken() {
+        var outline = new FakeStrategy(IntegrationKind.OUTLINE);
+        var question = new Question("https://wiki.example.com", "ol-fake", null, List.of());
+        outline.nextInitiation = new ConnectInitiation.CheckToken(question);
+        var request =
+                new ConnectOutlineRequestDTO(ConnectOutlineRequestDTO.KIND, "https://wiki.example.com", "ol-fake");
+        when(outlineCheck.check(question))
+                .thenReturn(new Answer.Refused("Outline does not accept this key."))
+                .thenReturn(new Answer.Unanswered("Outline did not confirm this key"));
+
+        assertThatThrownBy(() -> controller(outline).createConnection(ctx(17L), request, servletResponse))
+                .isInstanceOfSatisfying(ResponseStatusException.class, refused -> {
+                    assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+                    assertThat(refused.getReason()).isEqualTo("Outline does not accept this key.");
+                });
+        assertThatThrownBy(() -> controller(outline).createConnection(ctx(17L), request, servletResponse))
+                .isInstanceOfSatisfying(ResponseStatusException.class, refused -> {
+                    assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY);
+                    assertThat(refused.getReason())
+                            .isEqualTo("Outline did not confirm this key, so Hephaestus connected nothing."
+                                    + " Try again in a moment.");
+                });
+
+        verify(admin, never()).createInlineConnection(anyLong(), any(), any(), anyLong());
     }
 
     @Test

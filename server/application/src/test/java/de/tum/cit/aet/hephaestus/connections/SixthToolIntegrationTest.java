@@ -36,7 +36,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.ProviderStep;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
-import de.tum.cit.aet.hephaestus.connections.provider.ReplacementCredentialCheck;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Team;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
@@ -182,7 +182,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .uri("/workspaces/{slug}/connections/{id}/token", workspace.getWorkspaceSlug(), connected.id())
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("token", "replacement"))
+                .bodyValue(Map.of("token", "team-a"))
                 .exchange()
                 .expectStatus()
                 .isNoContent()
@@ -382,10 +382,8 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
                 @Override
                 public ConnectInitiation initiate(InitiateRequest request) {
-                    String token = Objects.requireNonNull(request.token());
-                    return new ConnectInitiation.Install(
-                            new BearerToken(token, null),
-                            new TestTool.Settings(token.substring(TOKEN_PREFIX.length())));
+                    return new ConnectInitiation.CheckToken(new TokenCheck.Question(
+                            TestTool.SERVER, Objects.requireNonNull(request.token()), null, List.of()));
                 }
 
                 @Override
@@ -396,19 +394,22 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
 
         @Bean
-        ReplacementCredentialCheck sixthReplacement() {
-            return new ReplacementCredentialCheck() {
+        TokenCheck sixthTokenCheck() {
+            return new TokenCheck() {
                 @Override
                 public IntegrationKind kind() {
                     return TOOL;
                 }
 
                 @Override
-                public void requireAccess(
-                        WorkspaceConnectionRef connection,
-                        @Nullable String serverUrl,
-                        @Nullable Long groupId,
-                        String token) {}
+                public TokenCheck.Answer check(Question question) {
+                    String team = question.token().startsWith(TOKEN_PREFIX)
+                            ? question.token().substring(TOKEN_PREFIX.length())
+                            : question.token();
+                    return question.accountId() == null || question.accountId().equals(team)
+                            ? new TokenCheck.Answer.Confirmed(new TestTool.Settings(team))
+                            : new TokenCheck.Answer.Refused("This token belongs to another team.");
+                }
             };
         }
 

@@ -4,14 +4,17 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.ReplacementCredentialCheck;
-import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorQuery;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorQuery.MonitoredRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAdmins;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
@@ -39,7 +42,8 @@ public class ConnectionTokenReplacement {
 
     private final ConnectionRepository connections;
     private final ReplaceToken replaceToken;
-    private final List<ReplacementCredentialCheck> checks;
+    private final TokenChecks checks;
+    private final RepositoryMonitorQuery monitors;
     private final WorkspaceLocks workspaces;
     private final WorkspaceAdmins admins;
     private final ConfigAuditPort configAudit;
@@ -49,7 +53,8 @@ public class ConnectionTokenReplacement {
     public ConnectionTokenReplacement(
             ConnectionRepository connections,
             ReplaceToken replaceToken,
-            List<ReplacementCredentialCheck> checks,
+            TokenChecks checks,
+            RepositoryMonitorQuery monitors,
             WorkspaceLocks workspaces,
             WorkspaceAdmins admins,
             ConfigAuditPort configAudit,
@@ -58,6 +63,7 @@ public class ConnectionTokenReplacement {
         this.connections = connections;
         this.replaceToken = replaceToken;
         this.checks = checks;
+        this.monitors = monitors;
         this.workspaces = workspaces;
         this.admins = admins;
         this.configAudit = configAudit;
@@ -71,13 +77,11 @@ public class ConnectionTokenReplacement {
      */
     public void replace(long workspaceId, long connectionId, String token, long accountId) {
         Target target = Objects.requireNonNull(transactions.execute(status -> target(workspaceId, connectionId)));
-        IntegrationKind kind = target.connection().kind();
-        checks.stream()
-                .filter(check -> check.kind() == kind)
-                .findFirst()
-                .orElseThrow(() -> new ConnectionModeConflictException(
-                        "This server has this integration turned off, so Hephaestus cannot check a new token for it."))
-                .requireAccess(target.connection(), target.serverUrl(), target.groupId(), token);
+        IntegrationKind kind = target.kind();
+        checks.requireConfirmed(
+                kind,
+                new Question(target.serverUrl(), token, target.accountId(), target.monitored()),
+                "kept the stored one");
         transactions.executeWithoutResult(status -> {
             // The workspace before the connection, as a purge locks them. A suspended workspace takes no new token.
             if (!workspaces.holdActive(workspaceId)) {
@@ -91,7 +95,7 @@ public class ConnectionTokenReplacement {
                     .replace(
                             workspaceId,
                             new BearerToken(token, null),
-                            target.fencingToken(),
+                            target.fence(),
                             Cause.credentialReplaced(connectionId, accountId))
                     .orElseThrow(ConnectionTokenReplacement::changedMeanwhile);
             // rotatedAt is what makes this row exist at all: a new token leaves every other component identical, and
@@ -128,20 +132,41 @@ public class ConnectionTokenReplacement {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT, "This connection is not active. Connect the integration again.");
         }
+        // A tool with one server has no address in its settings, and still names the server here.
+        String serverUrl = connection
+                .getConfig()
+                .sourceNamespace(connection.getKind())
+                .map(PersonSourceNamespace::serverUrl)
+                .orElseThrow(() -> {
+                    String provider = connection.getKind().displayName();
+                    return new ResponseStatusException(
+                            HttpStatus.CONFLICT,
+                            "This connection names no " + provider + " server. Disconnect it, then connect " + provider
+                                    + " again.");
+                });
         return new Target(
-                new WorkspaceConnectionRef(
-                        connection.getKind(), workspaceId, connection.getProviderAccountId(), connectionId),
-                connection.getConfig().configuredUrl(),
-                connection.getConfig().connectedGroupId(),
+                connection.getKind(),
+                serverUrl,
+                connection.getProviderAccountId(),
+                monitored(connection),
                 connection.fencingToken());
+    }
+
+    /** Repositories that are unavailable now do not count, because one that is gone would block every new token. */
+    private List<Long> monitored(Connection connection) {
+        if (connection.getKind().family() != IntegrationFamily.SCM) return List.of();
+        return monitors.available(connection.getWorkspaceId()).stream()
+                .map(MonitoredRepository::nativeId)
+                .toList();
     }
 
     /** The connection that the provider checks the new token for, and the credential that the write may replace. */
     private record Target(
-            WorkspaceConnectionRef connection,
-            @Nullable String serverUrl,
-            @Nullable Long groupId,
-            ConnectionFencingToken fencingToken) {}
+            IntegrationKind kind,
+            String serverUrl,
+            @Nullable String accountId,
+            List<Long> monitored,
+            ConnectionFencingToken fence) {}
 
     /** Presence of a stored token, never the token itself. */
     public record TokenSnapshot(

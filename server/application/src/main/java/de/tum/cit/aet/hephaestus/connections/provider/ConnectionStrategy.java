@@ -54,6 +54,9 @@ public interface ConnectionStrategy {
     sealed interface ConnectInitiation {
         record RedirectToVendor(URI vendorUrl, SignedState state) implements ConnectInitiation {}
 
+        /** The {@link TokenCheck} of the tool must confirm this before the connection is stored. */
+        record CheckToken(TokenCheck.Question question) implements ConnectInitiation {}
+
         sealed interface Inline extends ConnectInitiation {
             CredentialBundle credentials();
         }

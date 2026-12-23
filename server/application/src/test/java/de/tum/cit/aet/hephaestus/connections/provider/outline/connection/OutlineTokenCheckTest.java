@@ -1,0 +1,113 @@
+package de.tum.cit.aet.hephaestus.connections.provider.outline.connection;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Answer;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient.OutlineIdentity;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.credential.OutlineApiKeyClient;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.time.Instant;
+import java.util.List;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpHeaders;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
+
+@ExtendWith(MockitoExtension.class)
+class OutlineTokenCheckTest extends BaseUnitTest {
+
+    private static final String SERVER_URL = "https://outline.example.com";
+
+    @Mock
+    private OutlineApiKeyClient outline;
+
+    private OutlineTokenCheck check;
+
+    @BeforeEach
+    void setUp() {
+        check = new OutlineTokenCheck(outline);
+    }
+
+    private Answer check(@Nullable String team) {
+        return check.check(new Question(SERVER_URL, "ol_new", team, List.of()));
+    }
+
+    @Test
+    void shouldAcceptAKeyOfTheConnectedTeam() {
+        when(outline.validateToken(SERVER_URL, "ol_new")).thenReturn(new OutlineIdentity("team-1", "Acme", "user-1"));
+
+        assertThat(check("team-1")).isEqualTo(new Answer.Confirmed(new OutlineConfig(SERVER_URL, "team-1")));
+    }
+
+    @Test
+    void shouldNameTheTeamOfAKeyForANewConnection() {
+        when(outline.validateToken(SERVER_URL, "ol_new")).thenReturn(new OutlineIdentity("team-9", "Acme", "user-1"));
+
+        assertThat(check(null)).isEqualTo(new Answer.Confirmed(new OutlineConfig(SERVER_URL, "team-9")));
+    }
+
+    @Test
+    void shouldNotBlameTheKeyWhileOutlineLimitsTheCheck() {
+        when(outline.validateToken(SERVER_URL, "ol_new"))
+                .thenThrow(new ThrottleException(Instant.parse("2026-12-22T12:00:00Z")));
+
+        assertThat(check("team-1")).isEqualTo(new Answer.Unanswered("Outline did not confirm this key"));
+        assertThat(check(null)).isEqualTo(new Answer.Unanswered("Outline did not confirm this key"));
+    }
+
+    @Test
+    void shouldRefuseAKeyOfAnotherTeam() {
+        when(outline.validateToken(SERVER_URL, "ol_new")).thenReturn(new OutlineIdentity("team-2", "Other", "user-2"));
+
+        assertThat(check("team-1"))
+                .isEqualTo(
+                        new Answer.Refused(
+                                "This key belongs to another Outline workspace. Use a key of the connected Outline workspace."));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "401, Outline does not accept this key. Check that you copied all of it.",
+        "403, Outline refused this key for reading. Give the key read access to the API.",
+    })
+    void shouldSayWhyOutlineRefusesAKey(int status, String reason) {
+        outlineAnswers(status);
+
+        assertThat(check("team-1")).isEqualTo(new Answer.Refused(reason));
+        assertThat(check(null)).isEqualTo(new Answer.Refused(reason));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {429, 500, 503})
+    void shouldNotBlameTheKeyWhenOutlineFailsOrLimitsRequests(int status) {
+        outlineAnswers(status);
+
+        assertThat(check("team-1")).isEqualTo(new Answer.Unanswered("Outline did not confirm this key"));
+    }
+
+    /** A connection that fails before an answer says nothing about the key. */
+    @Test
+    void shouldNotBlameTheKeyWhenOutlineDoesNotAnswer() {
+        when(outline.validateToken(SERVER_URL, "ol_new")).thenThrow(new OutlineApiException("timed out"));
+
+        assertThat(check(null)).isEqualTo(new Answer.Unanswered("Outline did not confirm this key"));
+    }
+
+    private void outlineAnswers(int status) {
+        when(outline.validateToken(SERVER_URL, "ol_new"))
+                .thenThrow(new OutlineApiException(
+                        "Outline /api/auth.info failed",
+                        WebClientResponseException.create(status, "refused", HttpHeaders.EMPTY, new byte[0], null)));
+    }
+}

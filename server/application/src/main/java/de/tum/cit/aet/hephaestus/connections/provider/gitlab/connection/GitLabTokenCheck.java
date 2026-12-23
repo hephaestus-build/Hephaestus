@@ -1,15 +1,11 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.ReplacementCredentialCheck;
-import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorQuery;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorQuery.MonitoredRepository;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -17,12 +13,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
-import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -30,9 +24,10 @@ import reactor.core.publisher.Mono;
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true")
 @RequiredArgsConstructor
-public class GitLabReplacementTokenCheck implements ReplacementCredentialCheck {
+public class GitLabTokenCheck implements TokenCheck {
 
-    private static final Logger log = LoggerFactory.getLogger(GitLabReplacementTokenCheck.class);
+    private static final Logger log = LoggerFactory.getLogger(GitLabTokenCheck.class);
+    private static final Answer UNANSWERED = new Answer.Unanswered("GitLab did not confirm this token");
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(10);
     /** For all pages of one list of projects. */
     private static final Duration PROJECTS_TIMEOUT = Duration.ofSeconds(30);
@@ -41,7 +36,6 @@ public class GitLabReplacementTokenCheck implements ReplacementCredentialCheck {
             + "&with_shared=false&simple=true&order_by=id&per_page=100&page={page}";
 
     private final ScmServerEndpointPolicy endpoints;
-    private final RepositoryMonitorQuery monitors;
 
     @Override
     public IntegrationKind kind() {
@@ -49,22 +43,18 @@ public class GitLabReplacementTokenCheck implements ReplacementCredentialCheck {
     }
 
     /**
-     * The new token must read the group that the connection follows, on the connection's own server. The group is asked
+     * The token must read the group that the connection follows, on the connection's own server. The group is asked
      * for by its ID, so a group that was renamed on GitLab still accepts a new token.
      *
      * <p>If the workspace monitors projects, the token must also read them. GitLab shows a public project to everyone,
      * so a private one is the evidence. Without one, the token must read every monitored project.
      */
     @Override
-    public void requireAccess(
-            WorkspaceConnectionRef connection, @Nullable String serverUrl, @Nullable Long groupId, String token) {
-        if (serverUrl == null || groupId == null) {
-            throw new IllegalStateException("The GitLab connection has no group configuration.");
-        }
-        String server = serverUrl.replaceAll("/+$", "");
-        Set<Long> monitored = monitors.available(connection.workspaceId()).stream()
-                .map(MonitoredRepository::nativeId)
-                .collect(Collectors.toSet());
+    public Answer check(Question question) {
+        long groupId =
+                Long.parseLong(Objects.requireNonNull(question.accountId(), "A GitLab connection follows one group"));
+        String server = question.serverUrl().replaceAll("/+$", "");
+        String token = question.token();
         GitLabTokenValidationService.@Nullable GitLabGroupResponse group;
         boolean readsMonitored;
         try {
@@ -75,43 +65,37 @@ public class GitLabReplacementTokenCheck implements ReplacementCredentialCheck {
                     .retrieve()
                     .bodyToMono(GitLabTokenValidationService.GitLabGroupResponse.class)
                     .block(REQUEST_TIMEOUT);
-            readsMonitored = monitored.isEmpty() || readsMonitored(client, server, groupId, token, monitored);
+            readsMonitored = question.monitored().isEmpty()
+                    || readsMonitored(client, server, groupId, token, question.monitored());
         } catch (WebClientResponseException e) {
             int status = e.getStatusCode().value();
             if (status == 401) {
-                throw new ResponseStatusException(
-                        HttpStatus.UNPROCESSABLE_CONTENT,
-                        "GitLab does not accept this token. Check that you copied all of it and that it has not expired.",
-                        e);
+                return new Answer.Refused(
+                        "GitLab does not accept this token. Check that you copied all of it and that it has not expired.");
             }
             if (status == 403 || status == 404) {
-                throw new ResponseStatusException(
-                        HttpStatus.UNPROCESSABLE_CONTENT,
-                        "This token cannot read the GitLab group of this workspace. Use a token with access to that group.",
-                        e);
+                return new Answer.Refused(
+                        "This token cannot read the GitLab group of this workspace. Use a token with access to that group.");
             }
-            log.warn(
-                    "GitLab token replacement check failed: workspaceId={}, status={}",
-                    connection.workspaceId(),
-                    status);
-            throw replacementUnconfirmed(e);
+            log.warn("GitLab token check failed: groupId={}, status={}", groupId, status);
+            return UNANSWERED;
         } catch (RuntimeException e) {
             log.warn(
-                    "GitLab token replacement check failed: workspaceId={}, error={}",
-                    connection.workspaceId(),
+                    "GitLab token check failed: groupId={}, error={}",
+                    groupId,
                     e.getClass().getSimpleName());
-            throw replacementUnconfirmed(e);
+            return UNANSWERED;
         }
-        if (group == null || !groupId.equals(group.id())) throw replacementUnconfirmed(null);
+        if (group == null || !Objects.equals(groupId, group.id())) return UNANSWERED;
         if (!readsMonitored) {
-            throw new ResponseStatusException(
-                    HttpStatus.UNPROCESSABLE_CONTENT,
+            return new Answer.Refused(
                     "This token cannot read the projects that this workspace monitors. Use a token with access to them.");
         }
+        return new Answer.Confirmed(new GitLabConfig(server, groupId, null));
     }
 
     private static boolean readsMonitored(
-            WebClient client, String server, long groupId, String token, Set<Long> monitored) {
+            WebClient client, String server, long groupId, String token, List<Long> monitored) {
         return Boolean.TRUE.equals(projects(client, server + PROJECTS_PATH + "&visibility=private", groupId, token)
                         .any(monitored::contains)
                         .block(PROJECTS_TIMEOUT))
@@ -142,12 +126,5 @@ public class GitLabReplacementTokenCheck implements ReplacementCredentialCheck {
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .retrieve()
                 .toEntityList(GitLabTokenValidationService.GitLabProjectItem.class);
-    }
-
-    private static ResponseStatusException replacementUnconfirmed(@Nullable RuntimeException cause) {
-        return new ResponseStatusException(
-                HttpStatus.BAD_GATEWAY,
-                "GitLab did not confirm this token, so Hephaestus kept the stored one. Try again in a moment.",
-                cause);
     }
 }

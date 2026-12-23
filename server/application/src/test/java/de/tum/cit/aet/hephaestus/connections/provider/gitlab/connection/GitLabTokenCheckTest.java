@@ -1,18 +1,14 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.ReplacementCredentialCheck;
-import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Answer;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
 import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorQuery;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorQuery.MonitoredRepository;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -22,23 +18,23 @@ import java.util.stream.LongStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
-import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.util.UriComponentsBuilder;
 import reactor.core.publisher.Mono;
 
-class GitLabReplacementTokenCheckTest extends BaseUnitTest {
+class GitLabTokenCheckTest extends BaseUnitTest {
     private static final String OWN_SERVER = "https://gitlab.own.example.com";
 
     private final List<String> asked = new ArrayList<>();
     private final ScmServerEndpointPolicy endpoints = mock(ScmServerEndpointPolicy.class);
-    private final RepositoryMonitorQuery monitors = mock(RepositoryMonitorQuery.class);
-    private final GitLabReplacementTokenCheck check = new GitLabReplacementTokenCheck(endpoints, monitors);
+    private List<Long> monitored = List.of();
+    private final GitLabTokenCheck check = new GitLabTokenCheck(endpoints);
 
     private void answer(HttpStatus status, String body) {
         WebClient client = WebClient.builder()
@@ -89,54 +85,66 @@ class GitLabReplacementTokenCheckTest extends BaseUnitTest {
     }
 
     private void monitored(long... ids) {
-        when(monitors.available(7L))
-                .thenReturn(LongStream.of(ids)
-                        .mapToObj(id -> new MonitoredRepository("group/" + id, id))
-                        .toList());
+        monitored = LongStream.of(ids).boxed().toList();
     }
 
-    private void requireAccess() {
-        check.requireAccess(
-                new WorkspaceConnectionRef(IntegrationKind.GITLAB, 7L, OWN_SERVER, 11L),
-                OWN_SERVER + "/",
-                42L,
-                "fresh");
+    private Answer check() {
+        return check.check(new Question(OWN_SERVER + "/", "fresh", "42", monitored));
     }
 
-    /** The group's path is not compared: a group renamed on GitLab keeps its ID. */
+    private void assertConfirmed() {
+        assertThat(check()).isEqualTo(new Answer.Confirmed(new GitLabConfig(OWN_SERVER, 42L, null)));
+    }
+
+    private void assertRefused(String reason) {
+        assertThat(check())
+                .isInstanceOfSatisfying(
+                        Answer.Refused.class,
+                        refused -> assertThat(refused.reason()).contains(reason));
+    }
+
+    private void assertUnanswered() {
+        assertThat(check()).isEqualTo(new Answer.Unanswered("GitLab did not confirm this token"));
+    }
+
+    /**
+     * The group's path is not compared: a group renamed on GitLab keeps its ID. No project is available, so none is
+     * asked for: a workspace whose projects are all gone still gets a working token.
+     */
     @Test
     void shouldAcceptATokenThatReadsTheGroupOnTheServerOfTheConnection() {
         answer(HttpStatus.OK, "{\"id\":42,\"name\":\"Group\",\"full_path\":\"renamed-group\"}");
 
-        requireAccess();
+        assertConfirmed();
 
         assertThat(asked).containsExactly(OWN_SERVER + "/api/v4/groups/42?with_projects=false Bearer fresh");
     }
 
     @ParameterizedTest
     @CsvSource({
-        "401, 422, does not accept this token",
-        "403, 422, cannot read the GitLab group",
-        "404, 422, cannot read the GitLab group",
-        "500, 502, did not confirm this token"
+        "401, does not accept this token",
+        "403, cannot read the GitLab group",
+        "404, cannot read the GitLab group",
     })
-    void shouldSayWhyATokenIsRefused(int answered, int expected, String reason) {
+    void shouldSayWhyATokenIsRefused(int answered, String reason) {
         answer(HttpStatus.valueOf(answered), "{}");
 
-        assertThatThrownBy(this::requireAccess).isInstanceOfSatisfying(ResponseStatusException.class, refused -> {
-            assertThat(refused.getStatusCode().value()).isEqualTo(expected);
-            assertThat(refused.getReason()).contains(reason);
-        });
+        assertRefused(reason);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {429, 500, 503})
+    void shouldNotBlameTheTokenWhenGitLabFailsOrLimitsRequests(int answered) {
+        answer(HttpStatus.valueOf(answered), "{}");
+
+        assertUnanswered();
     }
 
     @Test
     void shouldNotTakeAnAnswerAboutAnotherGroupAsConfirmation() {
         answer(HttpStatus.OK, "{\"id\":43,\"name\":\"Other\",\"full_path\":\"other\"}");
 
-        assertThatThrownBy(this::requireAccess)
-                .isInstanceOfSatisfying(
-                        ResponseStatusException.class,
-                        refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY));
+        assertUnanswered();
     }
 
     @Test
@@ -144,7 +152,7 @@ class GitLabReplacementTokenCheckTest extends BaseUnitTest {
         monitored(1L, 2L);
         answerProjects(Map.of("private 1", projects(""), "all 1", projects("")));
 
-        assertRefused(HttpStatus.UNPROCESSABLE_CONTENT, "cannot read the projects that this workspace monitors");
+        assertRefused("cannot read the projects that this workspace monitors");
     }
 
     /** Everyone can read a public project, so it does not show that the token has access. */
@@ -153,7 +161,7 @@ class GitLabReplacementTokenCheckTest extends BaseUnitTest {
         monitored(1L, 2L);
         answerProjects(Map.of("private 1", projects("", 9L), "all 1", projects("", 1L, 9L)));
 
-        assertRefused(HttpStatus.UNPROCESSABLE_CONTENT, "cannot read the projects that this workspace monitors");
+        assertRefused("cannot read the projects that this workspace monitors");
     }
 
     /** One is enough: a project that was deleted on GitLab must not block every new token. */
@@ -162,7 +170,7 @@ class GitLabReplacementTokenCheckTest extends BaseUnitTest {
         monitored(1L, 2L);
         answerProjects(Map.of("private 1", projects("2", 8L, 9L), "private 2", projects("", 2L)));
 
-        assertThatCode(this::requireAccess).doesNotThrowAnyException();
+        assertConfirmed();
 
         assertThat(asked).containsExactly("private 1", "private 2");
     }
@@ -172,7 +180,7 @@ class GitLabReplacementTokenCheckTest extends BaseUnitTest {
         monitored(1L, 2L);
         answerProjects(Map.of("private 1", projects(""), "all 1", projects("2", 1L), "all 2", projects("", 2L)));
 
-        assertThatCode(this::requireAccess).doesNotThrowAnyException();
+        assertConfirmed();
     }
 
     @Test
@@ -180,7 +188,7 @@ class GitLabReplacementTokenCheckTest extends BaseUnitTest {
         monitored(1L);
         answerProjects(Map.of("private 1", json(HttpStatus.OK, "[]").build()));
 
-        assertRefused(HttpStatus.BAD_GATEWAY, "did not confirm this token");
+        assertUnanswered();
     }
 
     @Test
@@ -189,14 +197,7 @@ class GitLabReplacementTokenCheckTest extends BaseUnitTest {
         answerProjects(
                 Map.of("private 1", json(HttpStatus.SERVICE_UNAVAILABLE, "{}").build()));
 
-        assertRefused(HttpStatus.BAD_GATEWAY, "did not confirm this token");
-    }
-
-    private void assertRefused(HttpStatus status, String reason) {
-        assertThatThrownBy(this::requireAccess).isInstanceOfSatisfying(ResponseStatusException.class, refused -> {
-            assertThat(refused.getStatusCode()).isEqualTo(status);
-            assertThat(refused.getReason()).contains(reason);
-        });
+        assertUnanswered();
     }
 
     /** Without a check the replacement answers 409 and stores nothing, as {@code ConnectionTokenReplacementTest} shows. */
@@ -205,11 +206,10 @@ class GitLabReplacementTokenCheckTest extends BaseUnitTest {
     void shouldCheckTokensOnlyWhileGitLabIsOnForTheServer(boolean enabled, int checks) {
         new ApplicationContextRunner()
                 .withBean(ScmServerEndpointPolicy.class, () -> endpoints)
-                .withBean(RepositoryMonitorQuery.class, () -> monitors)
-                .withUserConfiguration(GitLabReplacementTokenCheck.class, GitLabTokenValidationService.class)
+                .withUserConfiguration(GitLabTokenCheck.class, GitLabTokenValidationService.class)
                 .withBean(ConfiguredGitLabInstance.class, () -> mock(ConfiguredGitLabInstance.class))
                 .withPropertyValues("hephaestus.integration.gitlab.enabled=" + enabled)
-                .run(context -> assertThat(context.getBeansOfType(ReplacementCredentialCheck.class))
-                        .hasSize(checks));
+                .run(context ->
+                        assertThat(context.getBeansOfType(TokenCheck.class)).hasSize(checks));
     }
 }
