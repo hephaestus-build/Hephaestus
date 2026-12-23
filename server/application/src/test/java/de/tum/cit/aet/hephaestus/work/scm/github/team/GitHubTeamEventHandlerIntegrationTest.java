@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.inbox.InterruptedDelivery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -114,9 +113,6 @@ class GitHubTeamEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private TeamRepositoryPermissionRepository permissionRepository;
-
-    @Autowired
-    private EventPayloadDeserializer deserializer;
 
     // The handler checks GitHub before its write transaction. A plain mock answers for GitHub.
     private final GitHubAccessReader accessReader = mock(GitHubAccessReader.class);

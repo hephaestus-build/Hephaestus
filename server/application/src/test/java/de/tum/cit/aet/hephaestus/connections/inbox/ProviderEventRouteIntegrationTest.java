@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -22,6 +23,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
+import tools.jackson.databind.JsonNode;
 
 class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
     @Autowired
@@ -41,18 +43,19 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
     }
 
-    private static ProviderEventHandler handler(String event) {
-        var handler = mock(ProviderEventHandler.class);
+    private static ProviderEventHandler<?> handler(String event) {
+        ProviderEventHandler<?> handler = mock();
         when(handler.key()).thenReturn(new EventTypeKey(IntegrationKind.GITHUB, "installation." + event));
         when(handler.isEnabled()).thenReturn(true);
+        doReturn(JsonNode.class).when(handler).payloadType();
         return handler;
     }
 
-    private InboxServer server(ProviderEventHandler... handlers) {
+    private InboxServer server(ProviderEventHandler<?>... handlers) {
         return server(List.of(), handlers);
     }
 
-    private InboxServer server(List<ProviderEventInterceptor> interceptors, ProviderEventHandler... handlers) {
+    private InboxServer server(List<ProviderEventInterceptor> interceptors, ProviderEventHandler<?>... handlers) {
         return new InboxServer(context, ProviderEventConsumerPropertiesFixture.defaults(), interceptors, handlers);
     }
 
@@ -81,8 +84,8 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
             assertThat(writer.runOnce()).isTrue();
             assertThat(jdbc.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, id))
                     .isEqualTo("DONE");
-            verify(added).onMessage(any());
-            verify(existing, never()).onMessage(any());
+            verify(added).handle(any(), any());
+            verify(existing, never()).handle(any(), any());
         }
     }
 
@@ -122,8 +125,8 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
                             .value())
                     .isGreaterThanOrEqualTo(1200);
             assertThat(writer.runOnce()).isTrue();
-            verify(existing).onMessage(any());
-            verify(added).onMessage(any());
+            verify(existing).handle(any(), any());
+            verify(added).handle(any(), any());
         }
     }
 
@@ -199,7 +202,7 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
                             "SELECT state FROM provider_event WHERE id = ? AND attempt = 0", String.class, id))
                     .isEqualTo("QUEUED");
             assertThat(server.runOnce()).isFalse();
-            verify(existing, never()).onMessage(any());
+            verify(existing, never()).handle(any(), any());
         }
     }
 
@@ -225,7 +228,7 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
                             .tag("outcome", "completed")
                             .timer())
                     .isNull();
-            verify(existing, never()).onMessage(any());
+            verify(existing, never()).handle(any(), any());
         }
     }
 

@@ -170,7 +170,7 @@ public class OutlineDocumentSyncScheduler {
      * The same pass for a job, which waits for a short limit itself. It threads the job's
      * {@link SyncExecutionHandle}, so the job sees per-collection progress and can cancel cooperatively — the
      * shape the manual-trigger {@code OutlineIntegrationSyncRunner} uses. Workspace-scoped, no bypass — see
-     * {@link #syncWorkspaceNow(Grant)}.
+     * {@link #syncWorkspaceNow(Grant, EventAttempt)}.
      *
      * <p>{@code type} is forwarded rather than dropped, exactly as the SCM schedulers do: it decides whether
      * a clean enumeration ends by tombstoning that collection's vanished documents. An {@code INITIAL} pass

@@ -25,9 +25,6 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
 public class OutlineWebhookSigningSecret {
 
-    /** The stored header with the key and route IDs of the address that verified the delivery, as {@link Issued#route()}. */
-    public static final String ROUTE = "Hephaestus-Route";
-
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private static final Pattern ROUTE_ID = Pattern.compile("[A-Za-z0-9_-]{22}");
 

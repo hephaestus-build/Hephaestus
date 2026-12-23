@@ -24,8 +24,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.RejectedInboxWrite;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredential;
 import de.tum.cit.aet.hephaestus.connections.provider.GitCredentialFixtures;
@@ -105,9 +104,6 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
 
     @Mock
     private SourceWrites sourceWrites;
-
-    @Mock
-    private EventPayloadDeserializer deserializer;
 
     @Mock
     private CommitDetailsPersister persister;
@@ -619,11 +615,11 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             stubLocalGitPush();
             stubCommitRange(List.of(createCommitInfo("first"), createCommitInfo("second")));
             when(persister.persist(any(), any(), any(), any())).thenAnswer(call -> {
-                DeliveryInbox.current().claim("capture");
+                call.<EventAttempt>getArgument(3).claim("capture");
                 return Outcome.CAPTURED;
             });
 
-            assertThatThrownBy(() -> RejectedInboxWrite.during(refused, attempt -> handle(handler, event)))
+            assertThatThrownBy(() -> RejectedInboxWrite.during(refused, attempt -> handler.handle(event, attempt)))
                     .isSameAs(refused);
 
             verify(persister).persist(any(), any(), any(), any());

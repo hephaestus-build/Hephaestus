@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackAppUninstalledEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackBotTokenRevocationService;
@@ -92,24 +91,24 @@ class SlackManifestTemplateTest extends BaseUnitTest {
     }
 
     private static Set<String> handlerEventTypes() {
-        EventPayloadDeserializer deserializer = mock(EventPayloadDeserializer.class);
         SlackChannelLifecycleService lifecycle = mock(SlackChannelLifecycleService.class);
         SlackBotTokenRevocationService botTokenRevocation = mock(SlackBotTokenRevocationService.class);
-        List<ProviderEventHandler> handlers = List.of(
+        var channels = new SlackChannelEventsConfiguration();
+        List<ProviderEventHandler<?>> handlers = List.of(
                 new SlackChannelMessageHandler(mock(SlackIngestService.class)),
                 new SlackConversationDmMessageHandler(mock(SlackConversationService.class)),
                 new SlackAppHomeOpenedEventHandler(mock(SlackAppHomeService.class)),
                 new SlackMemberJoinedChannelEventHandler(mock(SlackChannelJoinNoticeHandler.class)),
                 new SlackAppUninstalledEventHandler(botTokenRevocation),
                 new SlackTokensRevokedEventHandler(botTokenRevocation),
-                new SlackChannelLeftEventHandler(lifecycle),
-                new SlackGroupLeftEventHandler(lifecycle),
-                new SlackChannelArchiveEventHandler(lifecycle),
-                new SlackGroupArchiveEventHandler(lifecycle),
-                new SlackChannelDeletedEventHandler(lifecycle),
-                new SlackGroupDeletedEventHandler(lifecycle),
-                new SlackChannelRenameEventHandler(lifecycle),
-                new SlackGroupRenameEventHandler(lifecycle));
+                channels.slackChannelLeft(lifecycle),
+                channels.slackGroupLeft(lifecycle),
+                channels.slackChannelArchive(lifecycle),
+                channels.slackGroupArchive(lifecycle),
+                channels.slackChannelDeleted(lifecycle),
+                channels.slackGroupDeleted(lifecycle),
+                channels.slackChannelRename(lifecycle),
+                channels.slackGroupRename(lifecycle));
         return handlers.stream().map(h -> h.key().eventType()).collect(Collectors.toCollection(LinkedHashSet::new));
     }
 

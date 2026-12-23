@@ -18,14 +18,17 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-class DeliveryInboxIntegrationTest extends AbstractWorkspaceIntegrationTest {
+class EventAttemptIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final Instant NOW = Instant.parse("2026-11-06T12:00:00Z");
 
     @Autowired
@@ -61,9 +64,9 @@ class DeliveryInboxIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldKeepCommittedItemsAndRetryOnlyTheRolledBackItemAfterPartialFailure() {
         long event = event(workspace.getId());
         assertThatThrownBy(() -> StoredEventHandling.dispatch(inbox, event, 1, NOW, attempt -> {
-                    append(workspace, "item.41", "1");
+                    append(attempt, workspace, "item.41", "1");
                     transactions.executeWithoutResult(status -> {
-                        append(workspace, "item.82", "2");
+                        append(attempt, workspace, "item.82", "2");
                         throw new IllegalStateException("Lost the second step before commit");
                     });
                 }))
@@ -74,8 +77,8 @@ class DeliveryInboxIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         // Enumeration order can change: the stable item identity, rather than its position, is the key.
         StoredEventHandling.dispatch(inbox, event, 1, NOW, attempt -> {
-            append(workspace, "item.82", "2");
-            append(workspace, "item.41", "1");
+            append(attempt, workspace, "item.82", "2");
+            append(attempt, workspace, "item.41", "1");
         });
         assertThat(name(workspace)).isEqualTo("A12");
     }
@@ -89,7 +92,8 @@ class DeliveryInboxIntegrationTest extends AbstractWorkspaceIntegrationTest {
             Runnable work = () -> {
                 ready.countDown();
                 await(start);
-                StoredEventHandling.dispatch(inbox, event, 1, NOW, attempt -> append(workspace, "persist", "!"));
+                StoredEventHandling.dispatch(
+                        inbox, event, 1, NOW, attempt -> append(attempt, workspace, "persist", "!"));
             };
             var first = workers.submit(work);
             var second = workers.submit(work);
@@ -105,8 +109,8 @@ class DeliveryInboxIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldKeepTheStepsOfEachEventApart() {
         long first = event(workspace.getId());
         long second = event(workspace.getId());
-        StoredEventHandling.dispatch(inbox, first, 1, NOW, attempt -> append(workspace, "persist", "!"));
-        StoredEventHandling.dispatch(inbox, second, 1, NOW, attempt -> append(workspace, "persist", "?"));
+        StoredEventHandling.dispatch(inbox, first, 1, NOW, attempt -> append(attempt, workspace, "persist", "!"));
+        StoredEventHandling.dispatch(inbox, second, 1, NOW, attempt -> append(attempt, workspace, "persist", "?"));
         assertThat(name(workspace)).isEqualTo("A!?");
     }
 
@@ -115,7 +119,7 @@ class DeliveryInboxIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long purged = event(workspace.getId());
         long kept = event(other.getId());
         long installation = event(null);
-        StoredEventHandling.dispatch(inbox, purged, 1, NOW, attempt -> append(workspace, "persist", "!"));
+        StoredEventHandling.dispatch(inbox, purged, 1, NOW, attempt -> append(attempt, workspace, "persist", "!"));
 
         purge.deleteWorkspaceData(workspace.getId());
 
@@ -128,32 +132,101 @@ class DeliveryInboxIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldRefuseClaimsOutsideTheBusinessTransactionAndClearTheScopeAfterFailure() {
+    void shouldNotRepeatTheWritesOfAnEventThatAnEarlierVersionHandledInPart() {
+        long event = event(workspace.getId());
+        // The step as version 1.0.0-rc.31 stores it after the writes of an issue event.
+        jdbc.update(
+                "INSERT INTO provider_event_step (event_id, step_name, processed_at) VALUES (?, 'handler.GITHUB.repository.issues', now())",
+                event);
+        var writes = new AtomicInteger();
+
+        handle(event, attempt -> attempt.once(writes::incrementAndGet));
+
+        assertThat(writes).hasValue(0);
+    }
+
+    @Test
+    void shouldWriteOnceWhenAnEventFailsAfterItsWritesAndRunsAgain() {
+        long event = event(workspace.getId());
+        assertThatThrownBy(() -> handle(event, attempt -> {
+                    attempt.once(() -> rename(workspace, "1"));
+                    throw new IllegalStateException("The provider did not answer");
+                }))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(name(workspace)).isEqualTo("A1");
+
+        handle(event, attempt -> {
+            attempt.once(() -> rename(workspace, "2"));
+            append(attempt, workspace, "after.the.answer", "3");
+        });
+        assertThat(name(workspace)).isEqualTo("A13");
+    }
+
+    @Test
+    void shouldRunTheWritesAgainWhenTheirTransactionRolledBack() {
+        long event = event(workspace.getId());
+        assertThatThrownBy(() -> handle(
+                        event,
+                        attempt -> attempt.once(() -> {
+                            rename(workspace, "1");
+                            throw new IllegalStateException("The write failed");
+                        })))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(name(workspace)).isEqualTo("A");
+
+        handle(event, attempt -> attempt.once(() -> rename(workspace, "2")));
+        assertThat(name(workspace)).isEqualTo("A2");
+    }
+
+    @Test
+    void shouldHoldATransactionOnlyWhileTheHandlerWrites() {
+        var active = new ArrayList<Boolean>();
+        handle(event(workspace.getId()), attempt -> {
+            active.add(TransactionSynchronizationManager.isActualTransactionActive());
+            attempt.once(() -> active.add(TransactionSynchronizationManager.isActualTransactionActive()));
+            active.add(TransactionSynchronizationManager.isActualTransactionActive());
+        });
+        assertThat(active).containsExactly(false, true, false);
+    }
+
+    @Test
+    void shouldRunEveryStepOfWorkThatNoEventStarted() {
+        var attempt = EventAttempt.none();
+        assertThat(attempt.claim("ordinary-sync")).isTrue();
+        assertThat(attempt.claim("ordinary-sync")).isTrue();
+        assertThat(attempt.completed("ordinary-sync")).isFalse();
+        assertThatThrownBy(() -> attempt.once(() -> {})).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void shouldRefuseClaimsOutsideTheBusinessTransaction() {
         long event = event(workspace.getId());
         assertThatThrownBy(
                         () -> StoredEventHandling.dispatch(inbox, event, 1, NOW, attempt -> attempt.claim("persist")))
                 .isInstanceOf(IllegalStateException.class);
-        assertThat(DeliveryInbox.current().claim("ordinary-sync")).isTrue();
         assertThat(store.hasStep(event, "persist")).isFalse();
     }
 
     @Test
-    void shouldRestoreTheOuterDeliveryAndRejectAStoredReferenceAfterDispatch() {
+    void shouldRejectAnAttemptWhileAnotherEventIsHandledAndAfterItsOwn() {
         long outer = event(workspace.getId());
         long inner = event(workspace.getId());
-        var saved = new ArrayList<DeliveryInbox>();
+        var saved = new ArrayList<EventAttempt>();
         StoredEventHandling.dispatch(inbox, outer, 1, NOW, attempt -> {
-            DeliveryInbox active = attempt;
-            saved.add(active);
-            assertThat(active.isDispatching()).isTrue();
-            StoredEventHandling.dispatch(inbox, inner, 1, NOW.plusSeconds(5), attempt -> {
-                assertThat(attempt.receivedAtOr(Instant.EPOCH)).isEqualTo(NOW.plusSeconds(5));
-                assertThatThrownBy(() -> active.completed("step")).isInstanceOf(IllegalStateException.class);
+            saved.add(attempt);
+            StoredEventHandling.dispatch(inbox, inner, 1, NOW.plusSeconds(5), nested -> {
+                assertThat(nested.receivedAtOr(Instant.EPOCH)).isEqualTo(NOW.plusSeconds(5));
+                assertThatThrownBy(() -> attempt.completed("step")).isInstanceOf(IllegalStateException.class);
             });
-            assertThat(attempt).isSameAs(active);
+            assertThat(attempt.completed("step")).isFalse();
         });
-        assertThat(DeliveryInbox.current().isDispatching()).isFalse();
         assertThatThrownBy(() -> saved.getFirst().completed("step")).isInstanceOf(IllegalStateException.class);
+    }
+
+    private void handle(long event, Consumer<EventAttempt> work) {
+        var stored = new ProviderEvent("github.acme.repo.issues", Map.of(), "{}".getBytes(StandardCharsets.UTF_8), NOW);
+        var key = new EventTypeKey(IntegrationKind.GITHUB, "repository.issues");
+        StoredEventHandling.dispatch(inbox, event, 1, stored, StoredEventHandling.handler(key, work));
     }
 
     private long event(@Nullable Long workspaceId) {
@@ -179,13 +252,17 @@ class DeliveryInboxIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM provider_event WHERE id = ?)", Boolean.class, event));
     }
 
-    private void append(Workspace target, String step, String suffix) {
+    private void append(EventAttempt attempt, Workspace target, String step, String suffix) {
         transactions.executeWithoutResult(status -> {
-            if (!DeliveryInbox.current().claim(step)) return;
-            Workspace current = inboxWorkspaces.findById(target.getId()).orElseThrow();
-            current.setDisplayName(current.getDisplayName() + suffix);
-            inboxWorkspaces.saveAndFlush(current);
+            if (!attempt.claim(step)) return;
+            rename(target, suffix);
         });
+    }
+
+    private void rename(Workspace target, String suffix) {
+        Workspace current = inboxWorkspaces.findById(target.getId()).orElseThrow();
+        current.setDisplayName(current.getDisplayName() + suffix);
+        inboxWorkspaces.saveAndFlush(current);
     }
 
     private String name(Workspace target) {

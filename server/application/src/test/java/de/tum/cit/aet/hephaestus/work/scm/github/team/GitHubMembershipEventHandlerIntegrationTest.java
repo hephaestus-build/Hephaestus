@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.inbox.InterruptedDelivery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -99,9 +98,6 @@ class GitHubMembershipEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ScopeIdResolver scopeIdResolver;
-
-    @Autowired
-    private EventPayloadDeserializer deserializer;
 
     @Autowired
     private TeamRepository teamRepository;

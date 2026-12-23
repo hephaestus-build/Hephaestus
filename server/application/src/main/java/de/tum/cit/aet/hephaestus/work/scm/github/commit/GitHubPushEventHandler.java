@@ -115,10 +115,6 @@ public class GitHubPushEventHandler implements ProviderEventHandler<GitHubPushEv
 
     @Override
     public void handle(GitHubPushEventDTO event, EventAttempt attempt) {
-        handleEvent(event, attempt);
-    }
-
-    private void handleEvent(GitHubPushEventDTO event, EventAttempt attempt) {
         String repoName =
                 event.repository() != null ? sanitizeForLog(event.repository().fullName()) : "unknown";
 

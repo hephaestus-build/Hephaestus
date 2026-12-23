@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.webhook;
 
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Subscription;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
@@ -55,7 +56,7 @@ public class OutlineSubjectKeyDeriver {
                 deriveSubject(payload),
                 subscription.isEmpty() ? null : new Subscription(subscription, route),
                 false,
-                Map.of(OutlineWebhookSigningSecret.ROUTE, route));
+                Map.of(ProviderEvent.ROUTE, route));
     }
 
     public String deriveSubject(JsonNode payload) {

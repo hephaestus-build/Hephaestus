@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceRegistra
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenRenewal;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup;
+import jakarta.persistence.Entity;
 import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -33,6 +34,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.repository.Repository;
 import org.springframework.modulith.NamedInterface;
 
 /**
@@ -267,6 +269,23 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
                 .should()
                 .dependOnClassesThat()
                 .resideInAPackage(CONNECTIONS + ".connection..")
+                .check(classes);
+    }
+
+    /** The other owners get a view. A row that they could load, they could also change without the rules of a removal. */
+    @Test
+    void shouldKeepTheRowsOfTheCleanupInItsOwnFolder() {
+        var rows = resideInAPackage(CONNECTIONS + ".cleanup..")
+                .and(DescribedPredicate.describe(
+                        "are an entity or a repository",
+                        (JavaClass type) ->
+                                type.isAnnotatedWith(Entity.class) || type.isAssignableTo(Repository.class)));
+        assertThat(connections().stream().filter(rows).toList()).isNotEmpty();
+        noClasses()
+                .that()
+                .resideOutsideOfPackage(CONNECTIONS + ".cleanup..")
+                .should()
+                .dependOnClassesThat(rows)
                 .check(classes);
     }
 

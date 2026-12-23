@@ -89,14 +89,9 @@ public class SlackIngestService {
      * open, then one short write that checks the gates again and holds the channel, because consent can change
      * while Slack answers. Slack is asked only for a message that passes the gates.
      */
-    public void ingestChannelMessage(
-            String teamId,
-            String channelId,
-            String ts,
-            @Nullable String threadTs,
-            @Nullable String authorSlackUserId,
-            @Nullable String text,
-            EventAttempt attempt) {
+    public void ingestChannelMessage(String teamId, String channelId, ChannelMessage message, EventAttempt attempt) {
+        String ts = message.ts();
+        String authorSlackUserId = message.authorSlackUserId();
         if (!conversationIngestEnabled) {
             return;
         }
@@ -119,19 +114,19 @@ public class SlackIngestService {
         }
         String name = authorName;
         transactionTemplate.executeWithoutResult(
-                status -> store(workspaceId, teamId, channelId, ts, threadTs, authorSlackUserId, name, text, attempt));
+                status -> store(workspaceId, teamId, channelId, message, name, attempt));
     }
 
     private void store(
             long workspaceId,
             String teamId,
             String channelId,
-            String ts,
-            @Nullable String threadTs,
-            @Nullable String authorSlackUserId,
+            ChannelMessage message,
             @Nullable String authorName,
-            @Nullable String text,
             EventAttempt attempt) {
+        String ts = message.ts();
+        String threadTs = message.threadTs();
+        String authorSlackUserId = message.authorSlackUserId();
         if (!stillAdmitted(workspaceId, teamId, channelId, ts, authorSlackUserId)) return;
         Long authorAccountId = null;
         if (authorSlackUserId != null && !authorSlackUserId.isBlank()) {
@@ -154,7 +149,7 @@ public class SlackIngestService {
         if (!attempt.claim("slack.message.ingest")) return;
 
         int inserted = messageRepository.insertIfAbsent(
-                workspaceId, teamId, channelId, ts, threadTs, authorSlackUserId, authorAccountId, text);
+                workspaceId, teamId, channelId, ts, threadTs, authorSlackUserId, authorAccountId, message.text());
         if (inserted > 0) {
             // thread_ts := the reply's parent, or the message's own ts for a thread root.
             String aggregateThreadTs = (threadTs == null || threadTs.isBlank()) ? ts : threadTs;
@@ -277,6 +272,13 @@ public class SlackIngestService {
         DELETED
     }
 
+    /** A message as posted in a channel. {@code threadTs} is null for a message outside a thread. */
+    public record ChannelMessage(
+            String ts,
+            @Nullable String threadTs,
+            @Nullable String authorSlackUserId,
+            @Nullable String text) {}
+
     /** One edit of a message: the message's own fields as edited, and {@code editedTs}, Slack's time of the edit. */
     public record Edit(
             String ts,
@@ -331,7 +333,7 @@ public class SlackIngestService {
         }
         // Edit raced ahead of a NAK-redelivered base insert. The full ingest asks Slack for the author's name with no
         // transaction open, then writes.
-        ingestChannelMessage(teamId, channelId, ts, threadTs, authorSlackUserId, text, attempt);
+        ingestChannelMessage(teamId, channelId, new ChannelMessage(ts, threadTs, authorSlackUserId, text), attempt);
         // Stamp edited_at (insertIfAbsent does not): a row born from message_changed genuinely is an edited message,
         // so the projector's `edited` flag reads true. Idempotent second write on the now-present row.
         transactionTemplate.executeWithoutResult(status -> {

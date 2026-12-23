@@ -369,7 +369,7 @@ public class OutlineDocumentSyncService {
 
     /**
      * Webhook targeted refresh of one document (≤2 API calls) — no pre-fetched metadata available.
-     * Equivalent to {@link #refreshDocument(Grant, String, String, OutlineDocumentModel)}
+     * Equivalent to {@link #refreshDocument(Grant, String, String, OutlineDocumentModel, EventAttempt)}
      * with a {@code null} {@code prefetchedMeta}.
      */
     public void refreshDocument(Grant grant, String eventName, String documentId, EventAttempt attempt) {
@@ -770,7 +770,7 @@ public class OutlineDocumentSyncService {
         // A document that another collection already listed has moved, not vanished. When that collection stopped
         // before it wrote the move, the mirrored row still names this one.
         int tombstoned = type == SyncJobType.RECONCILIATION
-                ? retention.tombstoneVanished(ctx.grant(), collectionId, existing, pass.listed, now)
+                ? retention.tombstoneVanished(ctx.grant(), collectionId, existing, pass.listed, now, attempt)
                 : 0;
         if (tombstoned > 0) {
             log.info(

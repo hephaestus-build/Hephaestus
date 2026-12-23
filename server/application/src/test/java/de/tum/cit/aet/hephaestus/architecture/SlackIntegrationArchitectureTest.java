@@ -77,35 +77,6 @@ class SlackIntegrationArchitectureTest extends HephaestusArchitectureTest {
                 .check(classes);
     }
 
-    @Test
-    @DisplayName("every Slack inbox consumer extends one of the two envelope-handler bases")
-    void slackMessageHandlersExtendTheSharedBases() {
-        // Two bases by design: AbstractSlackEnvelopeHandler for plain envelope routing, and the core
-        // AbstractProviderEventHandler for the channel-message path, which additionally needs the shared
-        // TransactionTemplate boundary around its DB-writing ingest.
-        classes()
-                .that()
-                .resideInAPackage("de.tum.cit.aet.hephaestus.mentor.slack.webhook..")
-                .and()
-                .haveNameMatching(".*(?:Event|Message)Handler")
-                .and()
-                .doNotHaveModifier(JavaModifier.ABSTRACT)
-                .should(new ArchCondition<>("be assignable to a Slack/integration envelope-handler base") {
-                    @Override
-                    public void check(JavaClass javaClass, ConditionEvents events) {
-                        boolean slackBase = javaClass.isAssignableTo(
-                                "de.tum.cit.aet.hephaestus.mentor.slack.webhook.AbstractSlackEnvelopeHandler");
-                        boolean coreBase = javaClass.isAssignableTo(
-                                "de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler");
-                        if (!slackBase && !coreBase) {
-                            events.add(SimpleConditionEvent.violated(
-                                    javaClass, javaClass.getName() + " is a Slack handler outside both handler bases"));
-                        }
-                    }
-                })
-                .check(classes);
-    }
-
     /**
      * Deliberately unscoped repository methods: fleet-wide enumeration a scheduler must run before it can scope to
      * a workspace. Their callers carry {@code @WorkspaceAgnostic}; everything else must take a workspace id.

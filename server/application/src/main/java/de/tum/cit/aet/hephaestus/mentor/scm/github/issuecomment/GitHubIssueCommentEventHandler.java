@@ -88,6 +88,8 @@ public class GitHubIssueCommentEventHandler implements ProviderEventHandler<GitH
     private void handleEvent(GitHubIssueCommentEventDTO event) {
         var commentDto = event.comment();
         var issueDto = event.issue();
+        var repository = event.repository();
+        var action = event.actionType();
 
         if (commentDto == null || issueDto == null) {
             log.warn("Received issue_comment event with missing data: action={}", event.action());
@@ -99,7 +101,7 @@ public class GitHubIssueCommentEventHandler implements ProviderEventHandler<GitH
                 event.action(),
                 issueDto.number(),
                 commentDto.id(),
-                event.repository() != null ? sanitizeForLog(event.repository().fullName()) : "unknown",
+                repository != null ? sanitizeForLog(repository.fullName()) : "unknown",
                 issueDto.isPullRequest());
 
         ProcessingContext context = contextFactory.forWebhookEvent(event).orElse(null);
@@ -119,14 +121,14 @@ public class GitHubIssueCommentEventHandler implements ProviderEventHandler<GitH
         // creating a stub PR if needed.
 
         // Handle comment action
-        if (event.actionType() == GitHubEventAction.IssueComment.DELETED) {
+        if (action == GitHubEventAction.IssueComment.DELETED) {
             commentProcessor.delete(Objects.requireNonNull(commentDto.id()), context);
         } else {
             // Use processWithParentCreation to handle the case where the parent
             // entity (Issue or PR) doesn't exist yet. This creates a minimal
             // entity from the webhook data instead of failing.
             commentProcessor.processWithParentCreation(commentDto, issueDto, context);
-            if (event.actionType() == GitHubEventAction.IssueComment.CREATED && issueDto.isPullRequest()) {
+            if (action == GitHubEventAction.IssueComment.CREATED && issueDto.isPullRequest()) {
                 publishReviewCommand(commentDto, issueDto, context);
             }
         }

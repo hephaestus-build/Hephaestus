@@ -4,30 +4,23 @@ import static de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt.handle;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelJoinNoticeHandler;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackConversationService;
 import de.tum.cit.aet.hephaestus.mentor.slack.onboarding.SlackAppHomeService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import java.nio.charset.StandardCharsets;
+import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 @Tag("unit")
 class SlackEventMessageHandlerTest extends BaseUnitTest {
-
-    private final EventPayloadDeserializer deserializer =
-            new EventPayloadDeserializer(JsonMapper.builder().build());
 
     @Mock
     private SlackConversationService conversationService;
@@ -56,7 +49,13 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
                 inbox(
                         "{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"channel_type\":\"im\",\"channel\":\"D1\",\"user\":\"U1\",\"text\":\"help\",\"ts\":\"100.2\",\"thread_ts\":\"100.1\"}}"));
 
-        verify(conversationService).handleDm(eq("T1"), eq("D1"), eq("U1"), eq("help"), eq("100.2"), eq("100.1"), any());
+        verify(conversationService)
+                .handleDm(
+                        eq("T1"),
+                        eq("D1"),
+                        eq("U1"),
+                        eq(new SlackConversationService.DirectMessage("help", "100.2", "100.1")),
+                        any());
     }
 
     @Test
@@ -66,7 +65,13 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
                 inbox(
                         "{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"channel_type\":\"im\",\"channel\":\"D1\",\"user\":\"U1\",\"text\":\"help\",\"ts\":\"100.2\"}}"));
 
-        verify(conversationService).handleDm(eq("T1"), eq("D1"), eq("U1"), eq("help"), eq("100.2"), eq("100.2"), any());
+        verify(conversationService)
+                .handleDm(
+                        eq("T1"),
+                        eq("D1"),
+                        eq("U1"),
+                        eq(new SlackConversationService.DirectMessage("help", "100.2", "100.2")),
+                        any());
     }
 
     @Test
@@ -76,7 +81,13 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
                 inbox(
                         "{\"authorizations\":[{\"team_id\":\"T1\"}],\"event\":{\"type\":\"message\",\"channel_type\":\"im\",\"channel\":\"D1\",\"user\":\"U1\",\"text\":\"help\",\"ts\":\"100.2\"}}"));
 
-        verify(conversationService).handleDm(eq("T1"), eq("D1"), eq("U1"), eq("help"), eq("100.2"), eq("100.2"), any());
+        verify(conversationService)
+                .handleDm(
+                        eq("T1"),
+                        eq("D1"),
+                        eq("U1"),
+                        eq(new SlackConversationService.DirectMessage("help", "100.2", "100.2")),
+                        any());
     }
 
     @Test
@@ -86,7 +97,7 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
                 inbox(
                         "{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"channel_type\":\"im\",\"channel\":\"D1\",\"user\":\"U1\",\"bot_id\":\"B1\",\"text\":\"help\",\"ts\":\"100.1\"}}"));
 
-        verify(conversationService, never()).handleDm(any(), any(), any(), any(), any(), any(), any());
+        verify(conversationService, never()).handleDm(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -96,7 +107,7 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
                 inbox(
                         "{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"channel_type\":\"channel\",\"channel\":\"C1\",\"user\":\"U1\",\"text\":\"hello\",\"ts\":\"100.1\"}}"));
 
-        verify(conversationService, never()).handleDm(any(), any(), any(), any(), any(), any(), any());
+        verify(conversationService, never()).handleDm(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -167,7 +178,7 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
                 inbox(
                         "{\"team_id\":\"T1\",\"event\":{\"type\":\"message\",\"subtype\":\"bot_message\",\"channel_type\":\"im\",\"channel\":\"D1\",\"bot_id\":\"B1\",\"text\":\"hi\",\"ts\":\"100.4\"}}"));
 
-        verify(conversationService, never()).handleDm(any(), any(), any(), any(), any(), any(), any());
+        verify(conversationService, never()).handleDm(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -193,8 +204,6 @@ class SlackEventMessageHandlerTest extends BaseUnitTest {
     }
 
     private static ProviderEvent inbox(String body) {
-        ProviderEvent message = mock(ProviderEvent.class);
-        when(message.payload()).thenReturn(body.getBytes(StandardCharsets.UTF_8));
-        return message;
+        return ProviderEvents.event("slack.T1.C1.event", body);
     }
 }

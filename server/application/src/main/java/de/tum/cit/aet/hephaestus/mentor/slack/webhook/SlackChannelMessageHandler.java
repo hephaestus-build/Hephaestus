@@ -48,11 +48,7 @@ public class SlackChannelMessageHandler implements ProviderEventHandler<JsonNode
      */
     @Override
     public void handle(JsonNode root, EventAttempt attempt) {
-        handleEvent(root, attempt);
-    }
-
-    private void handleEvent(JsonNode root, EventAttempt attempt) {
-        String teamId = AbstractSlackEnvelopeHandler.teamId(root);
+        String teamId = SlackEventHandler.teamId(root);
         JsonNode event = root.path("event");
         String subtype = event.path("subtype").asString("");
         String channelId = event.path("channel").asString("");
@@ -92,10 +88,11 @@ public class SlackChannelMessageHandler implements ProviderEventHandler<JsonNode
         ingestService.ingestChannelMessage(
                 teamId,
                 channelId,
-                event.path("ts").asString(""),
-                event.path("thread_ts").asString(null),
-                event.path("user").asString(""),
-                event.path("text").asString(""),
+                new SlackIngestService.ChannelMessage(
+                        event.path("ts").asString(""),
+                        event.path("thread_ts").asString(null),
+                        event.path("user").asString(""),
+                        event.path("text").asString("")),
                 attempt);
     }
 }

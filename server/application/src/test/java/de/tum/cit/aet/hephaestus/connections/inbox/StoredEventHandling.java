@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -11,16 +12,62 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import tools.jackson.databind.JsonNode;
 
 /** Stores one event for a workspace and claims until the consumer has handled it, as the claimers would. */
 public final class StoredEventHandling {
 
+    private static final byte[] EMPTY = "{}".getBytes(StandardCharsets.UTF_8);
+
     private StoredEventHandling() {}
+
+    /** A handler of {@code key} that does the {@code work} of a test. */
+    static ProviderEventHandler<JsonNode> handler(EventTypeKey key, Consumer<EventAttempt> work) {
+        return new ProviderEventHandler<>() {
+            @Override
+            public EventTypeKey key() {
+                return key;
+            }
+
+            @Override
+            public Class<JsonNode> payloadType() {
+                return JsonNode.class;
+            }
+
+            @Override
+            public void handle(JsonNode payload, EventAttempt attempt) {
+                work.accept(attempt);
+            }
+        };
+    }
+
+    /** Does {@code work} as the handling of a {@link #leased} event. Returns whether it erased that event. */
+    public static boolean dispatch(
+            ProviderEventDispatch inbox, long id, int leaseEpoch, Instant receivedAt, Consumer<EventAttempt> work) {
+        var event = new ProviderEvent("test.event", Map.of(), EMPTY, receivedAt);
+        return dispatch(inbox, id, leaseEpoch, event, handler(new EventTypeKey(IntegrationKind.GITHUB, "test"), work));
+    }
+
+    /** Handles {@code event} as the one that a {@link #leased} row holds. */
+    public static boolean dispatch(
+            ProviderEventDispatch inbox,
+            long id,
+            int leaseEpoch,
+            ProviderEvent event,
+            ProviderEventHandler<?> handler) {
+        return dispatch(inbox, new ProviderEventStore.Claimed(id, null, event, 1, 0, leaseEpoch, null), handler);
+    }
+
+    public static boolean dispatch(
+            ProviderEventDispatch inbox, ProviderEventStore.Claimed claimed, ProviderEventHandler<?> handler) {
+        return inbox.dispatch(claimed, handler, (attempt, handling) -> handling.run());
+    }
 
     public static ProviderEventHandlerResolver dispatcher(
             ProviderEventHandlerRegistry registry, List<SubjectParser> parsers) {
@@ -65,8 +112,8 @@ public final class StoredEventHandling {
         String delivery = UUID.randomUUID().toString();
         var provider = IntegrationKind.valueOf(
                 subject.substring(0, subject.indexOf('.')).toUpperCase(Locale.ROOT));
-        store.store(List.of(
-                new InboxArrivals.Arrival(workspaceId, provider, subject, delivery, false, Map.of(), new byte[0])));
+        store.store(
+                List.of(new InboxArrivals.Arrival(workspaceId, provider, subject, delivery, false, Map.of(), EMPTY)));
         Long id = jdbc.queryForObject("SELECT id FROM provider_event WHERE delivery_key = ?", Long.class, delivery);
         if (id == null) throw new IllegalStateException("The event was not stored");
         return id;

@@ -89,6 +89,14 @@ public class WebhookIngestPipeline {
                 .collect(Collectors.toUnmodifiableMap(WebhookSignatureVerifier::kind, Function.identity(), (a, b) -> {
                     throw new IllegalStateException("Duplicate WebhookSignatureVerifier for kind=" + a.kind());
                 }));
+        // Without this, the server would accept each delivery of the provider and then drop it.
+        List<IntegrationKind> unread = verifiersByKind.keySet().stream()
+                .filter(kind -> !receiver.supports(kind))
+                .sorted()
+                .toList();
+        if (!unread.isEmpty()) {
+            throw new IllegalStateException("A WebhookSignatureVerifier without a SubjectParser for " + unread);
+        }
         this.receiver = receiver;
         this.objectMapper = objectMapper;
         // Exists from the start, so that the alert on it also counts the first refusal.

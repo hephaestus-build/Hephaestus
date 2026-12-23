@@ -49,13 +49,11 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 public class GitHubRepositoryEventHandler implements ProviderEventHandler<GitHubRepositoryEventDTO> {
-    private static final EventTypeKey KEY = new EventTypeKey(
-            IntegrationKind.GITHUB, // Org tier, not repository tier — see the class javadoc. Must stay in lockstep with
-            // GitHubSubjectKeyDeriver's org-scoping of the `repository` event: registering this
-            // on `repository.` again makes every repository lifecycle event resolve no handler
-            // and be ACK-dropped silently (WebhookFixtureHandlerResolutionTest guards exactly
-            // that).
-            "organization." + GitHubEventType.REPOSITORY.getValue());
+    // Org tier, not repository tier — see the class javadoc. Must stay in lockstep with GitHubSubjectKeyDeriver's
+    // org-scoping of the `repository` event: registering this on `repository.` again makes every repository lifecycle
+    // event resolve no handler and be ACK-dropped silently (WebhookFixtureHandlerResolutionTest guards exactly that).
+    private static final EventTypeKey KEY =
+            new EventTypeKey(IntegrationKind.GITHUB, "organization." + GitHubEventType.REPOSITORY.getValue());
 
     private static final Logger log = LoggerFactory.getLogger(GitHubRepositoryEventHandler.class);
 

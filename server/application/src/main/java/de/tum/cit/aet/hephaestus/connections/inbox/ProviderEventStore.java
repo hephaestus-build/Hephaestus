@@ -420,7 +420,7 @@ public class ProviderEventStore implements StoredEvents {
     /** Deletes the events of one workspace, in the caller's transaction; their steps go with them. */
     @Transactional
     public int deleteWorkspace(long workspaceId) {
-        if (DeliveryInbox.current().isDispatching()) holdCopyFence();
+        if (ProviderEventDispatch.isHandling()) holdCopyFence();
         List<ProviderEventRepository.ErasedRow> erased = events.deleteWorkspace(workspaceId);
         ProviderEventDispatch.erasedByHandler(erased);
         return erased.size();
@@ -429,7 +429,7 @@ public class ProviderEventStore implements StoredEvents {
     @Override
     @Transactional
     public int deleteResource(long workspaceId, IntegrationKind provider, String resource) {
-        if (DeliveryInbox.current().isDispatching()) holdCopyFence();
+        if (ProviderEventDispatch.isHandling()) holdCopyFence();
         List<ProviderEventRepository.ErasedRow> erased = events.deleteResource(workspaceId, provider.path(), resource);
         ProviderEventDispatch.erasedByHandler(erased);
         return erased.size();

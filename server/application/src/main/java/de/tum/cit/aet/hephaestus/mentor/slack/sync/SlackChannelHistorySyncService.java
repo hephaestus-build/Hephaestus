@@ -406,10 +406,8 @@ public class SlackChannelHistorySyncService {
             ingestService.ingestChannelMessage(
                     teamId,
                     channelId,
-                    message.getTs(),
-                    message.getThreadTs(),
-                    message.getUser(),
-                    text,
+                    new SlackIngestService.ChannelMessage(
+                            message.getTs(), message.getThreadTs(), message.getUser(), text),
                     EventAttempt.none());
         }
         return Routed.INGESTED;

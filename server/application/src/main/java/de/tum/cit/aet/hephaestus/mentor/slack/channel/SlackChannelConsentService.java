@@ -209,13 +209,12 @@ public class SlackChannelConsentService {
         var channel = monitoredChannelRepository
                 .findByWorkspaceIdAndSlackChannelId(workspaceId, slackChannelId)
                 .orElseThrow(() -> new EntityNotFoundException("Slack channel", slackChannelId));
-        Supplier<SlackMonitoredChannelDTO> change =
-                () -> transitionInTx(workspaceId, slackChannelId, target, reason, EventAttempt.none());
+        Supplier<SlackMonitoredChannelDTO> change = () -> transitionInTx(workspaceId, slackChannelId, target, reason);
         return target == ConsentState.ACTIVE ? connected(workspaceId, channel.getSlackTeamId(), change) : inTx(change);
     }
 
     private SlackMonitoredChannelDTO transitionInTx(
-            long workspaceId, String channelId, ConsentState target, @Nullable String reason, EventAttempt attempt) {
+            long workspaceId, String channelId, ConsentState target, @Nullable String reason) {
         var channel = monitoredChannelRepository
                 .findForUpdate(workspaceId, channelId)
                 .orElseThrow(() -> new EntityNotFoundException("Slack channel", channelId));
@@ -252,7 +251,7 @@ public class SlackChannelConsentService {
             }
             case REVOKED -> {
                 announcements.cancel(workspaceId, channelId);
-                ingestService.eraseChannel(workspaceId, channelId, Instant.now(), attempt);
+                ingestService.eraseChannel(workspaceId, channelId, Instant.now(), EventAttempt.none());
                 channel.setConsentState(ConsentState.REVOKED);
                 channel.setLastSyncError(null);
             }

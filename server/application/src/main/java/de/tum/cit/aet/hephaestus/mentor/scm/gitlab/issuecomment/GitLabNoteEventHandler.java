@@ -83,7 +83,8 @@ public class GitLabNoteEventHandler implements ProviderEventHandler<GitLabNoteEv
     }
 
     private void handleEvent(GitLabNoteEventDTO event) {
-        if (event.objectAttributes() == null) {
+        var note = event.objectAttributes();
+        if (note == null) {
             log.warn("Received note event with missing object_attributes");
             return;
         }
@@ -98,16 +99,13 @@ public class GitLabNoteEventHandler implements ProviderEventHandler<GitLabNoteEv
         // changes, and when; the sync reads the same notes, so the record agrees either way.
         if (event.isSystemNote()
                 && (!"MergeRequest".equals(event.noteableType())
-                        || !GitLabReviewReconciler.isReviewDecision(
-                                event.objectAttributes().note()))) {
+                        || !GitLabReviewReconciler.isReviewDecision(note.note()))) {
             return;
         }
 
         // Skip notes on confidential issues
         if (event.isConfidentialIssue()) {
-            log.debug(
-                    "Skipped note on confidential issue: noteId={}",
-                    event.objectAttributes().id());
+            log.debug("Skipped note on confidential issue: noteId={}", note.id());
             return;
         }
 
@@ -122,10 +120,7 @@ public class GitLabNoteEventHandler implements ProviderEventHandler<GitLabNoteEv
 
         if (!"Issue".equals(noteableType) && !"MergeRequest".equals(noteableType)) return;
         if (!event.isSystemNote() && action == GitLabEventAction.UNKNOWN) {
-            log.debug(
-                    "Skipped note with unknown action: projectPath={}, noteId={}",
-                    safeProjectPath,
-                    event.objectAttributes().id());
+            log.debug("Skipped note with unknown action: projectPath={}, noteId={}", safeProjectPath, note.id());
             return;
         }
 
@@ -133,7 +128,7 @@ public class GitLabNoteEventHandler implements ProviderEventHandler<GitLabNoteEv
                 "Processing note event: projectPath={}, noteableType={}, noteId={}, action={}",
                 safeProjectPath,
                 noteableType,
-                event.objectAttributes().id(),
+                note.id(),
                 action);
 
         ProcessingContext context = contextResolver.resolve(projectPath, action.getValue(), "note");
@@ -165,7 +160,7 @@ public class GitLabNoteEventHandler implements ProviderEventHandler<GitLabNoteEv
         }
         if (parent instanceof PullRequest pull
                 && action == GitLabEventAction.CREATE
-                && ReviewCommand.matches(event.objectAttributes().note())
+                && ReviewCommand.matches(note.note())
                 && ReviewCommand.matches(body)) {
             handleBotCommand(event, context, pull, safeProjectPath);
         }

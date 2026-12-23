@@ -9,7 +9,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.inbox.RejectedInboxWrite;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
@@ -184,13 +183,13 @@ class GitHubCommitCheckRunsTest extends BaseUnitTest {
     @ParameterizedTest
     @MethodSource(RejectedInboxWrite.REFUSALS)
     void shouldPassOnAWriteTheInboxRefusedDuringTheRead(RuntimeException refused) {
-        when(clients.forScope(eq(1L), any())).thenAnswer(call -> {
-            DeliveryInbox.current().claim("credential");
-            return mock(HttpGraphQlClient.class);
-        });
         List<String> after = new ArrayList<>();
 
         assertThatThrownBy(() -> RejectedInboxWrite.during(refused, attempt -> {
+                    when(clients.forScope(eq(1L), any())).thenAnswer(call -> {
+                        attempt.claim("credential");
+                        return mock(HttpGraphQlClient.class);
+                    });
                     reader().read(1L, "acme/web", SHA, runs -> {});
                     after.add("the handler went on");
                 }))

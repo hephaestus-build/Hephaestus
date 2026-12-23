@@ -7,8 +7,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -16,7 +14,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
-import de.tum.cit.aet.hephaestus.connections.inbox.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
@@ -24,17 +21,16 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Chan
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookSigningSecret;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
-import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -73,7 +69,6 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
             @Nullable String payloadId,
             @Nullable String actorId,
             @Nullable String createdAt) {
-        ProviderEvent msg = routedMessage(ROUTE);
         String payload = payloadId == null ? "{}" : "{\"id\":\"" + payloadId + "\"}";
         StringBuilder body = new StringBuilder("{\"webhookSubscriptionId\":\"")
                 .append(subscriptionId)
@@ -87,15 +82,13 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
             body.append(",\"createdAt\":\"").append(createdAt).append("\"");
         }
         body.append(",\"payload\":").append(payload).append("}");
-        when(msg.payload()).thenReturn(body.toString().getBytes(StandardCharsets.UTF_8));
-        return msg;
+        return routed(body.toString());
     }
 
-    /** A message the receiver published from a delivery verified on {@code route}. */
-    private static ProviderEvent routedMessage(String route) {
-        ProviderEvent msg = mock(ProviderEvent.class);
-        lenient().when(msg.header(OutlineWebhookSigningSecret.ROUTE)).thenReturn(route);
-        return msg;
+    /** The event of a delivery that the receiver verified on {@link #ROUTE}. */
+    private static ProviderEvent routed(String body) {
+        return ProviderEvents.event(
+                "outline.sub-1.event", body.getBytes(StandardCharsets.UTF_8), Map.of(ProviderEvent.ROUTE, ROUTE));
     }
 
     private static final Grant GRANT = new Grant(
@@ -146,7 +139,7 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
     void shouldGiveTheEventBackToTheInboxWhenOutlineLimitsTheReconcile() {
         when(access.forDelivery("sub-1", ROUTE)).thenReturn(Optional.of(GRANT));
         var limited = new ThrottleException(Instant.now().plusSeconds(600));
-        doThrow(limited).when(syncScheduler).syncWorkspaceNow(GRANT);
+        doThrow(limited).when(syncScheduler).syncWorkspaceNow(eq(GRANT), any());
 
         assertThatThrownBy(() -> handle(handler(), message("sub-1", "documents.update", null)))
                 .isSameAs(limited);
@@ -200,32 +193,15 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
         verifyNoInteractions(syncScheduler);
     }
 
-    static Stream<byte[]> malformedBodies() {
-        return Stream.of("not json at all {{{".getBytes(StandardCharsets.UTF_8), new byte[0], (byte[]) null);
-    }
-
-    @ParameterizedTest(name = "malformed body [{index}] becomes a replayable parsing failure")
-    @MethodSource("malformedBodies")
-    void shouldRejectMalformedBodyForDurableCapture(byte[] body) {
-        ProviderEvent msg = routedMessage(ROUTE);
-        when(msg.payload()).thenReturn(body);
-
-        assertThatThrownBy(() -> handle(handler(), msg)).isInstanceOf(PayloadParsingException.class);
-
-        verifyNoInteractions(syncScheduler);
-    }
-
     @Test
     void documentEventWithNonObjectModel_fallsBackToNullWithoutCrashing() {
         // payload.model is a JSON string, not the expected object — parseModel's field lookups on a
         // scalar node must degrade to "no usable model", not throw.
         admits("sub-1");
-        ProviderEvent msg = routedMessage(ROUTE);
         String body = "{\"webhookSubscriptionId\":\"sub-1\",\"event\":\"documents.update\","
                 + "\"payload\":{\"id\":\"doc-9\",\"model\":\"not-an-object\"}}";
-        when(msg.payload()).thenReturn(body.getBytes(StandardCharsets.UTF_8));
 
-        handle(handler(), msg);
+        handle(handler(), routed(body));
 
         verify(syncScheduler).refreshDocumentNow(eq(GRANT), eq("documents.update"), eq("doc-9"), eq(null), any());
     }
@@ -233,13 +209,11 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
     @Test
     void documentEventWithUsableModel_passesItThrough() {
         admits("sub-1");
-        ProviderEvent msg = routedMessage(ROUTE);
         String body = "{\"webhookSubscriptionId\":\"sub-1\",\"event\":\"documents.update\","
                 + "\"payload\":{\"id\":\"doc-9\",\"model\":{\"id\":\"doc-9\",\"collectionId\":\"col-1\","
                 + "\"title\":\"Doc\",\"url\":\"/doc/doc-9\"}}}";
-        when(msg.payload()).thenReturn(body.getBytes(StandardCharsets.UTF_8));
 
-        handle(handler(), msg);
+        handle(handler(), routed(body));
 
         ArgumentCaptor<OutlineDocumentModel> model = ArgumentCaptor.forClass(OutlineDocumentModel.class);
         verify(syncScheduler)
@@ -253,12 +227,10 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
     @Test
     void documentEventWithModelMissingCollectionId_fallsBackToNull() {
         admits("sub-1");
-        ProviderEvent msg = routedMessage(ROUTE);
         String body = "{\"webhookSubscriptionId\":\"sub-1\",\"event\":\"documents.update\","
                 + "\"payload\":{\"id\":\"doc-9\",\"model\":{\"id\":\"doc-9\",\"title\":\"Doc\"}}}";
-        when(msg.payload()).thenReturn(body.getBytes(StandardCharsets.UTF_8));
 
-        handle(handler(), msg);
+        handle(handler(), routed(body));
 
         verify(syncScheduler).refreshDocumentNow(eq(GRANT), eq("documents.update"), eq("doc-9"), eq(null), any());
     }

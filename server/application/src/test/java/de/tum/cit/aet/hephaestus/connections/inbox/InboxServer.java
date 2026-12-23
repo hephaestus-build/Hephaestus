@@ -28,7 +28,7 @@ final class InboxServer implements AutoCloseable {
             ApplicationContext context,
             ProviderEventConsumerProperties properties,
             List<ProviderEventInterceptor> interceptors,
-            ProviderEventHandler... handlers) {
+            ProviderEventHandler<?>... handlers) {
         var clock = context.getBean(Clock.class);
         var subjects = new ProviderEventSubjects(List.of(new GitHubSubjectParser()));
         resolver = new ProviderEventHandlerResolver(new ProviderEventHandlerRegistry(List.of(handlers)), subjects);

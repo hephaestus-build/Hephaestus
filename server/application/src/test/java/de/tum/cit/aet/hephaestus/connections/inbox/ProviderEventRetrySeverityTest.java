@@ -37,12 +37,12 @@ class ProviderEventRetrySeverityTest extends BaseUnitTest {
     private static final String SUBJECT = "github.acme.api.push";
 
     private final ProviderEventStore store = mock(ProviderEventStore.class);
-    private final ProviderEventHandler handler = mock(ProviderEventHandler.class);
+    private final ProviderEventHandler<?> handler = mock();
     private final ProviderEventConsumerProperties properties = ProviderEventConsumerPropertiesFixture.defaults();
 
     @Test
     void shouldLogOneErrorForARetrySequenceThatRunsOutOfAttempts() {
-        doThrow(new IllegalStateException("handler defect")).when(handler).onMessage(any(ProviderEvent.class));
+        doThrow(new IllegalStateException("handler defect")).when(handler).handle(any(), any());
 
         List<ILoggingEvent> records = deliver(properties.poison().maxAttempts());
 
@@ -61,7 +61,7 @@ class ProviderEventRetrySeverityTest extends BaseUnitTest {
     void shouldLogNoErrorWhileATransientOutageRetries() {
         doThrow(new IllegalStateException("send failed", new SocketException("connection reset")))
                 .when(handler)
-                .onMessage(any(ProviderEvent.class));
+                .handle(any(), any());
 
         List<ILoggingEvent> records = deliver(3 * properties.poison().maxAttempts());
 
@@ -82,7 +82,7 @@ class ProviderEventRetrySeverityTest extends BaseUnitTest {
                 store,
                 dispatcher,
                 List.of(),
-                DeliveryInboxes.passthrough(),
+                PassThroughDispatch.create(),
                 new ProviderEventErrorHandler(properties, new SimpleMeterRegistry(), store, Clock.systemUTC()),
                 EventTraceContexts.none(),
                 EventTraceContexts.messageMeters(),

@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -88,9 +87,6 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private HeadCheckRunsRecorder checkRunsRecorder;
-
-    @Autowired
-    private EventPayloadDeserializer deserializer;
 
     @Autowired
     private TransactionTemplate transactionTemplate;

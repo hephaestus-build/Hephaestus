@@ -13,7 +13,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
@@ -30,23 +29,20 @@ import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentGate
 import de.tum.cit.aet.hephaestus.mentor.slack.identity.SlackRosterIdentityResolver;
 import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Optional;
-import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Consumer-side handler tests. A REAL {@link SlackIngestService} is wired over mocked repositories/gates so the
  * fail-closed consent gates, forward-only watermark, participant firewall, tenant threading, and idempotency are
- * exercised end-to-end THROUGH {@link SlackChannelMessageHandler#onMessage}, over a real JSON deserialization of the
+ * exercised end-to-end THROUGH {@link SlackChannelMessageHandler#handle}, over a real JSON deserialization of the
  * provider inbox body — i.e. the exact durable path the Slack events endpoint publishes onto.
  */
 class SlackChannelMessageHandlerTest extends BaseUnitTest {
@@ -115,18 +111,6 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
                 true, // conversation-ingest capability on
                 new TransactionTemplate(mock(PlatformTransactionManager.class)),
                 (kind, refs) -> {});
-        EventPayloadDeserializer deserializer =
-                new EventPayloadDeserializer(JsonMapper.builder().build());
-        TransactionTemplate transactionTemplate = mock(TransactionTemplate.class);
-        lenient()
-                .doAnswer(invocation -> {
-                    @SuppressWarnings("unchecked")
-                    Consumer<TransactionStatus> callback = invocation.getArgument(0);
-                    callback.accept(null);
-                    return null;
-                })
-                .when(transactionTemplate)
-                .executeWithoutResult(any());
         handler = new SlackChannelMessageHandler(ingestService);
     }
 
@@ -155,26 +139,11 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
                 false, // conversation-ingest capability OFF
                 new TransactionTemplate(mock(PlatformTransactionManager.class)),
                 (kind, refs) -> {});
-        EventPayloadDeserializer deserializer =
-                new EventPayloadDeserializer(JsonMapper.builder().build());
-        TransactionTemplate transactionTemplate = mock(TransactionTemplate.class);
-        lenient()
-                .doAnswer(invocation -> {
-                    @SuppressWarnings("unchecked")
-                    Consumer<TransactionStatus> callback = invocation.getArgument(0);
-                    callback.accept(null);
-                    return null;
-                })
-                .when(transactionTemplate)
-                .executeWithoutResult(any());
         return new SlackChannelMessageHandler(ingestService);
     }
 
     private static ProviderEvent inboxMessage(String body) {
-        ProviderEvent m = mock(ProviderEvent.class);
-        when(m.subject()).thenReturn("slack.T1.C1.message");
-        when(m.payload()).thenReturn(body.getBytes(StandardCharsets.UTF_8));
-        return m;
+        return ProviderEvents.event("slack.T1.C1.message", body);
     }
 
     private static final String PLAIN_MESSAGE = """

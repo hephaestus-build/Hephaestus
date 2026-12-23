@@ -124,9 +124,6 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
     private SourceWrites sourceWrites;
 
     @Autowired
-    private EventPayloadDeserializer deserializer;
-
-    @Autowired
     private TransactionTemplate transactions;
 
     @Autowired

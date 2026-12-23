@@ -85,7 +85,7 @@ public final class InterruptedDelivery {
     }
 
     /** Stores the event and handles it until it ends or waits. Returns its state. */
-    public String handle(ProviderEventHandler handler, String subject, byte[] payload) {
+    public String handle(ProviderEventHandler<?> handler, String subject, byte[] payload) {
         return onServer(
                 handler,
                 server ->
@@ -93,13 +93,13 @@ public final class InterruptedDelivery {
     }
 
     /** Resumes the workspace and handles the event again. Returns its state. */
-    public String handleAfterTheResume(ProviderEventHandler handler) {
+    public String handleAfterTheResume(ProviderEventHandler<?> handler) {
         change(Workspace::resume);
         return handleAgain(handler);
     }
 
     /** Handles the waiting event again. Returns its state. */
-    public String handleAgain(ProviderEventHandler handler) {
+    public String handleAgain(ProviderEventHandler<?> handler) {
         return onServer(handler, server -> {
             // A refused write waits for its next attempt.
             jdbc.update("UPDATE provider_event SET available_at = now() WHERE workspace_id = ?", workspaceId);
@@ -109,7 +109,7 @@ public final class InterruptedDelivery {
         });
     }
 
-    private String onServer(ProviderEventHandler handler, Function<InboxServer, String> work) {
+    private String onServer(ProviderEventHandler<?> handler, Function<InboxServer, String> work) {
         try (var server =
                 new InboxServer(context, context.getBean(ProviderEventConsumerProperties.class), List.of(), handler)) {
             return work.apply(server);

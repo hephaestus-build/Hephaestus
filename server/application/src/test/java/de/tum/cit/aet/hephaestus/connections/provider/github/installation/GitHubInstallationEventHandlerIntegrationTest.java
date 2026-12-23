@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
@@ -63,9 +62,6 @@ class GitHubInstallationEventHandlerIntegrationTest extends BaseIntegrationTest 
 
     @Autowired
     private JdbcTemplate jdbc;
-
-    @Autowired
-    private EventPayloadDeserializer deserializer;
 
     @Autowired
     private TransactionTemplate transactionTemplate;

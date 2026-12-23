@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.connections.provider.slack.connection;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
@@ -25,9 +24,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumerProperties;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenAnswer;
@@ -35,6 +31,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackToke
 import de.tum.cit.aet.hephaestus.platform.egress.RestoreBarrierHistory;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.workspaces.resource.IntegrationDispatchScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
 import java.time.Clock;
@@ -53,7 +50,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** A Slack removal notice only starts a check. Slack's answer about the stored token decides what happens. */
@@ -64,6 +60,7 @@ class SlackBotTokenRevocationServiceTest extends BaseUnitTest {
     private static final String TEAM = "T1";
     private static final BearerToken TOKEN = new BearerToken("xoxb-stored", null);
     private static final Instant NOW = Instant.parse("2026-11-03T12:00:00Z");
+    private static final Instant RECEIVED = NOW.minus(Duration.ofHours(1));
 
     /** The generations of the stored row when Slack judged its token. */
     private static final ConnectionFencingToken CHECKED = new ConnectionFencingToken(7L, IntegrationKind.SLACK, 2L, 3L);
@@ -129,7 +126,7 @@ class SlackBotTokenRevocationServiceTest extends BaseUnitTest {
                         eq(WORKSPACE),
                         eq(CHECKED),
                         report.capture(),
-                        eq(NOW.plus(SlackBotTokenRevocationService.KEEP_DATA)));
+                        eq(RECEIVED.plus(SlackBotTokenRevocationService.KEEP_DATA)));
         assertThat(report.getValue().eventType()).isEqualTo(eventType);
         assertThat(report.getValue().correlationId()).isEqualTo(correlationId);
         verify(recorder).reportEnded(7L, WORKSPACE);
@@ -141,14 +138,7 @@ class SlackBotTokenRevocationServiceTest extends BaseUnitTest {
         var service = service();
         var received = NOW.minus(Duration.ofDays(9));
 
-        inbox().dispatch(1L, 1, received, () -> {
-            TransactionSynchronizationManager.setActualTransactionActive(true);
-            try {
-                uninstall(service, "app_uninstalled", "EvReplayed");
-            } finally {
-                TransactionSynchronizationManager.setActualTransactionActive(false);
-            }
-        });
+        uninstall(service, "app_uninstalled", "EvReplayed", received);
 
         verify(uninstalls)
                 .recordRefusedCredential(
@@ -249,8 +239,7 @@ class SlackBotTokenRevocationServiceTest extends BaseUnitTest {
         when(tokens.check(TEAM, TOKEN)).thenReturn(says(SlackTokenAnswer.ACCEPTED));
         var service = service();
 
-        assertThatThrownBy(() -> inbox().dispatch(
-                                1L, 1, NOW.minusSeconds(5), () -> uninstall(service, "app_uninstalled", "EvFresh")))
+        assertThatThrownBy(() -> uninstall(service, "app_uninstalled", "EvFresh", NOW.minusSeconds(5)))
                 .satisfies(failure ->
                         assertThat(TransientFailures.isTransient(failure)).isTrue());
 
@@ -440,17 +429,15 @@ class SlackBotTokenRevocationServiceTest extends BaseUnitTest {
         return new SlackOAuthClient.TokenCheck(answer, null);
     }
 
-    private static ProviderEventDispatch inbox() {
-        var store = mock(ProviderEventStore.class);
-        lenient().when(store.claimStep(anyLong(), anyInt(), any())).thenReturn(true);
-        return new ProviderEventDispatch(
-                store, mock(TransactionTemplate.class), mock(ProviderEventConsumerProperties.class));
+    private static void uninstall(SlackBotTokenRevocationService service, String eventType, String eventId) {
+        uninstall(service, eventType, eventId, RECEIVED);
     }
 
     /** The consumer runs each event in the scope of its workspace. */
-    private static void uninstall(SlackBotTokenRevocationService service, String eventType, String eventId) {
+    private static void uninstall(
+            SlackBotTokenRevocationService service, String eventType, String eventId, Instant receivedAt) {
         new IntegrationDispatchScope(WORKSPACE).call(() -> {
-            service.onUninstall(TEAM, eventType, eventId, EventAttempt.none());
+            service.onUninstall(TEAM, eventType, eventId, TestEventAttempt.receivedAt(receivedAt));
             return null;
         });
     }

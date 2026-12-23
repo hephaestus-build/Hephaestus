@@ -24,17 +24,17 @@ public class ProviderEventHandlerRegistry {
 
     private static final Logger log = LoggerFactory.getLogger(ProviderEventHandlerRegistry.class);
 
-    private final Map<EventTypeKey, ProviderEventHandler> handlers;
+    private final Map<EventTypeKey, ProviderEventHandler<?>> handlers;
 
-    public ProviderEventHandlerRegistry(List<ProviderEventHandler> all) {
-        Map<EventTypeKey, ProviderEventHandler> map = new HashMap<>(all.size() * 2);
-        for (ProviderEventHandler handler : all) {
+    public ProviderEventHandlerRegistry(List<ProviderEventHandler<?>> all) {
+        Map<EventTypeKey, ProviderEventHandler<?>> map = new HashMap<>(all.size() * 2);
+        for (ProviderEventHandler<?> handler : all) {
             EventTypeKey key = handler.key();
             if (key == null) {
                 throw new IllegalStateException(
                         handler.getClass().getName() + " returned null from key() — every handler must declare a key");
             }
-            ProviderEventHandler previous = map.putIfAbsent(key, handler);
+            ProviderEventHandler<?> previous = map.putIfAbsent(key, handler);
             if (previous != null) {
                 throw new IllegalStateException("Duplicate ProviderEventHandler for key " + key
                         + ": "
@@ -58,7 +58,7 @@ public class ProviderEventHandlerRegistry {
     /**
      * Resolve the handler bound to the given key.
      */
-    public Optional<ProviderEventHandler> resolve(@Nullable EventTypeKey key) {
+    public Optional<ProviderEventHandler<?>> resolve(@Nullable EventTypeKey key) {
         if (key == null) {
             return Optional.empty();
         }

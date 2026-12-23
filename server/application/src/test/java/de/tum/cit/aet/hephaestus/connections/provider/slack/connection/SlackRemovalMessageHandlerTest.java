@@ -1,25 +1,19 @@
 package de.tum.cit.aet.hephaestus.connections.provider.slack.connection;
 
 import static de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt.handle;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
-import de.tum.cit.aet.hephaestus.connections.inbox.PayloadParsingException;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import java.nio.charset.StandardCharsets;
+import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
-import tools.jackson.databind.json.JsonMapper;
 
 @Tag("unit")
 class SlackRemovalMessageHandlerTest extends BaseUnitTest {
@@ -32,7 +26,6 @@ class SlackRemovalMessageHandlerTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        var deserializer = new EventPayloadDeserializer(JsonMapper.builder().build());
         appUninstalledHandler = new SlackAppUninstalledEventHandler(botTokenRevocationService);
         tokensRevokedHandler = new SlackTokensRevokedEventHandler(botTokenRevocationService);
     }
@@ -73,17 +66,7 @@ class SlackRemovalMessageHandlerTest extends BaseUnitTest {
         verify(botTokenRevocationService).onUninstall(eq("T2"), eq("app_uninstalled"), eq("Ev4"), any());
     }
 
-    @Test
-    void shouldRefuseANoticeThatIsNoJson() {
-        assertThatThrownBy(() -> handle(appUninstalledHandler, inbox("{not json")))
-                .isInstanceOf(PayloadParsingException.class);
-
-        verify(botTokenRevocationService, never()).onUninstall(anyString(), anyString(), anyString(), any());
-    }
-
     private static ProviderEvent inbox(String body) {
-        ProviderEvent message = mock(ProviderEvent.class);
-        when(message.payload()).thenReturn(body.getBytes(StandardCharsets.UTF_8));
-        return message;
+        return ProviderEvents.event("slack.T1.removal", body);
     }
 }

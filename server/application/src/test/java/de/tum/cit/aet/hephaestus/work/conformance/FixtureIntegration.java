@@ -4,8 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capabilities;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.CapabilitiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import tools.jackson.databind.JsonNode;
 
 // A kind absent from production proves the framework is provider-neutral; persisted integration kinds still use a
 // shipped value.
@@ -175,15 +176,20 @@ final class FixtureIntegration {
         };
     }
 
-    static ProviderEventHandler handler(EventTypeKey key) {
-        return new ProviderEventHandler() {
+    static ProviderEventHandler<?> handler(EventTypeKey key) {
+        return new ProviderEventHandler<JsonNode>() {
             @Override
             public EventTypeKey key() {
                 return key;
             }
 
             @Override
-            public void onMessage(ProviderEvent msg) {}
+            public Class<JsonNode> payloadType() {
+                return JsonNode.class;
+            }
+
+            @Override
+            public void handle(JsonNode payload, EventAttempt attempt) {}
         };
     }
 

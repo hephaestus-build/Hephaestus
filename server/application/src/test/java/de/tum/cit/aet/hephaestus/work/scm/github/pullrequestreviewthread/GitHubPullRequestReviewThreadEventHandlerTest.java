@@ -11,9 +11,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -21,6 +20,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.ProcessingContextFactory
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.GitHubPullRequestProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewthread.dto.GitHubPullRequestReviewThreadEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
+import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -47,9 +47,6 @@ class GitHubPullRequestReviewThreadEventHandlerTest extends BaseUnitTest {
     private GitHubUserProcessor userProcessor;
 
     @Mock
-    private EventPayloadDeserializer deserializer;
-
-    @Mock
     private TransactionTemplate transactionTemplate;
 
     @Test
@@ -62,11 +59,6 @@ class GitHubPullRequestReviewThreadEventHandlerTest extends BaseUnitTest {
                         new ClassPathResource("github/pull_request_review_thread.unresolved.json").getInputStream(),
                         GitHubPullRequestReviewThreadEventDTO.class);
         ZonedDateTime storedAt = ZonedDateTime.parse("2025-11-05T12:14:02Z");
-        ProviderEvent msg = mock(ProviderEvent.class);
-        when(msg.subject()).thenReturn("github.HephaestusTest.demo-repository.pull_request_review_thread");
-        when(msg.receivedAt()).thenReturn(storedAt.toInstant());
-        when(deserializer.deserialize(msg, GitHubPullRequestReviewThreadEventDTO.class))
-                .thenReturn(event);
         when(contextFactory.forWebhookEvent(event))
                 .thenReturn(Optional.of(
                         ProcessingContext.forWebhook(1L, new Repository(), "unresolved", IdentityProviderType.GITHUB)));
@@ -77,10 +69,9 @@ class GitHubPullRequestReviewThreadEventHandlerTest extends BaseUnitTest {
                 .when(transactionTemplate)
                 .executeWithoutResult(any());
 
-        handle(
-                new GitHubPullRequestReviewThreadEventHandler(
-                        contextFactory, prProcessor, threadProcessor, userProcessor, transactionTemplate),
-                msg);
+        new GitHubPullRequestReviewThreadEventHandler(
+                        contextFactory, prProcessor, threadProcessor, userProcessor, transactionTemplate)
+                .handle(event, TestEventAttempt.receivedAt(storedAt.toInstant()));
 
         verify(prProcessor)
                 .process(
@@ -127,12 +118,6 @@ class GitHubPullRequestReviewThreadEventHandlerTest extends BaseUnitTest {
     }
 
     private void handle(GitHubPullRequestReviewThreadEventDTO event, ProcessingContext context) throws Exception {
-        ProviderEvent msg = mock(ProviderEvent.class);
-        when(msg.subject()).thenReturn("github.HephaestusTest.demo-repository.pull_request_review_thread");
-        when(msg.receivedAt())
-                .thenReturn(ZonedDateTime.parse("2025-11-05T12:14:02Z").toInstant());
-        when(deserializer.deserialize(msg, GitHubPullRequestReviewThreadEventDTO.class))
-                .thenReturn(event);
         when(contextFactory.forWebhookEvent(event)).thenReturn(Optional.of(context));
         doAnswer(invocation -> {
                     invocation.<Consumer<TransactionStatus>>getArgument(0).accept(mock(TransactionStatus.class));
@@ -140,9 +125,8 @@ class GitHubPullRequestReviewThreadEventHandlerTest extends BaseUnitTest {
                 })
                 .when(transactionTemplate)
                 .executeWithoutResult(any());
-        handle(
-                new GitHubPullRequestReviewThreadEventHandler(
-                        contextFactory, prProcessor, threadProcessor, userProcessor, transactionTemplate),
-                msg);
+        new GitHubPullRequestReviewThreadEventHandler(
+                        contextFactory, prProcessor, threadProcessor, userProcessor, transactionTemplate)
+                .handle(event, TestEventAttempt.receivedAt(Instant.parse("2025-11-05T12:14:02Z")));
     }
 }

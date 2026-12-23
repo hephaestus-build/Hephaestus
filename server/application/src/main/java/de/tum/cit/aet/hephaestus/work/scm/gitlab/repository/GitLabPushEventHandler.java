@@ -91,10 +91,6 @@ public class GitLabPushEventHandler implements ProviderEventHandler<GitLabPushEv
 
     @Override
     public void handle(GitLabPushEventDTO event, EventAttempt attempt) {
-        handleEvent(event, attempt);
-    }
-
-    private void handleEvent(GitLabPushEventDTO event, EventAttempt attempt) {
         if (event.project() == null) {
             log.warn("Received push event with missing project data");
             return;

@@ -21,14 +21,13 @@ import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookDeliveryAuthority.Proof;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.RejectedInboxWrite;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
+import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister;
@@ -105,9 +104,6 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
     @Mock
     private GitLabCommitMergeRequestLinker commitMergeRequestLinker;
 
-    @Mock
-    private EventPayloadDeserializer deserializer;
-
     private GitLabPushEventHandler handler;
     private IdentityProvider gitLabProvider;
 
@@ -147,38 +143,38 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldWriteNothingWithoutAnAdmittedRoute() throws IOException {
+    void shouldWriteNothingWithoutAnAdmittedRoute() {
         var projectInfo = createProjectInfo(42L, "org/proj");
         Repository repo = activeLocalGitRepository(projectInfo);
 
-        handle(handler, mockMessage("gitlab.?connection.1.push", createPushEvent(projectInfo)));
+        handle(handler, createPushEvent(projectInfo));
 
         verify(repositoryRepository, never()).findByNameWithOwnerAndProviderId(anyString(), any());
         verify(commitMergeRequestLinker, never()).linkCommits(any(), eq(repo), any(), any());
     }
 
     @Test
-    void shouldSkipAProjectOutsideTheConnectedGroup() throws IOException {
+    void shouldSkipAProjectOutsideTheConnectedGroup() {
         var projectInfo = createProjectInfo(42L, "other/proj");
 
-        onRoute(mockMessage("gitlab.?connection.1.push", createPushEvent(projectInfo)));
+        onRoute(createPushEvent(projectInfo));
 
         verify(repositoryRepository, never()).findByNameWithOwnerAndProviderId(anyString(), any());
     }
 
     @Test
-    void shouldSkipAProjectAdmissionDoesNotAdmit() throws IOException {
+    void shouldSkipAProjectAdmissionDoesNotAdmit() {
         var projectInfo = createProjectInfo(42L, "org/proj");
         Repository repo = activeLocalGitRepository(projectInfo);
         when(routeWrites.admitRepository(ROUTE, repo)).thenReturn(false);
 
-        onRoute(mockMessage("gitlab.?connection.1.push", createPushEvent(projectInfo)));
+        onRoute(createPushEvent(projectInfo));
 
         verify(commitMergeRequestLinker, never()).linkCommits(any(), eq(repo), any(), any());
     }
 
     @Test
-    void shouldNotWalkCommitStatisticsForADeletedBranch() throws IOException {
+    void shouldNotWalkCommitStatisticsForADeletedBranch() {
         var projectInfo = new GitLabPushEventDTO.ProjectInfo(
                 1L, "proj", null, "https://gitlab.com/org/proj", null, "org/proj", "main", 0);
         var pushEvent = new GitLabPushEventDTO(
@@ -192,13 +188,13 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
                 0,
                 null);
 
-        onRoute(mockMessage("gitlab.?connection.1.push", pushEvent));
+        onRoute(pushEvent);
 
         verify(gitRepositoryManager, never()).forEachCommitInRange(any(), any(), any(), any(), any());
     }
 
     @Test
-    void nullProject_skipsProcessing() throws IOException {
+    void nullProject_skipsProcessing() {
         var pushEvent = new GitLabPushEventDTO(
                 "push",
                 "refs/heads/main",
@@ -210,13 +206,13 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
                 0,
                 null);
 
-        onRoute(mockMessage("gitlab.?connection.1.push", pushEvent));
+        onRoute(pushEvent);
 
         verify(repositoryRepository, never()).findByNameWithOwnerAndProviderId(anyString(), any());
     }
 
     @Test
-    void batchedLinker_runsOncePerPush() throws IOException {
+    void batchedLinker_runsOncePerPush() {
         var projectInfo = createProjectInfo(42L, "org/proj");
         Repository repo = new Repository();
         repo.setId(42L);
@@ -234,14 +230,14 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
                 3, // three commits in push
                 null);
 
-        onRoute(mockMessage("gitlab.?connection.1.push", pushEvent));
+        onRoute(pushEvent);
 
         // ONE batched GraphQL call, not one per commit.
         verify(commitMergeRequestLinker, times(1)).linkCommits(eq(7L), eq(repo), any(), eq(originalRead));
     }
 
     @Test
-    void shouldFallBackToWebhookWithNullStatsWhenOneCommitCaptureFails() throws IOException {
+    void shouldFallBackToWebhookWithNullStatsWhenOneCommitCaptureFails() {
         var projectInfo = createProjectInfo(42L, "org/proj");
         Repository repo = activeLocalGitRepository(projectInfo);
         when(repositoryFetch.fetch(new RepositoryKey(7L, 42L), "org/proj")).thenReturn(DEFAULT_SERVER_URL);
@@ -269,7 +265,7 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
                 1,
                 List.of(webhookCommit("broken")));
 
-        onRoute(mockMessage("gitlab.?connection.1.push", pushEvent));
+        onRoute(pushEvent);
 
         verify(commitRepository)
                 .upsertPushedCommit(
@@ -281,29 +277,27 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"main", "feature"})
-    void shouldFetchTheProjectWhenABranchIsPushed(String branch) throws IOException {
+    void shouldFetchTheProjectWhenABranchIsPushed(String branch) {
         var projectInfo = createProjectInfo(42L, "org/proj");
         activeLocalGitRepository(projectInfo);
         when(repositoryFetch.fetch(new RepositoryKey(7L, 42L), "org/proj")).thenReturn(DEFAULT_SERVER_URL);
 
-        onRoute(mockMessage(
-                "gitlab.?connection.1.push",
-                new GitLabPushEventDTO(
-                        "push",
-                        "refs/heads/" + branch,
-                        "before",
-                        "after",
-                        "after",
-                        42L,
-                        projectInfo,
-                        1,
-                        List.of(webhookCommit("after")))));
+        onRoute(new GitLabPushEventDTO(
+                "push",
+                "refs/heads/" + branch,
+                "before",
+                "after",
+                "after",
+                42L,
+                projectInfo,
+                1,
+                List.of(webhookCommit("after"))));
 
         verify(repositoryFetch).fetch(new RepositoryKey(7L, 42L), "org/proj");
     }
 
     @Test
-    void shouldHandOnTheNeighboursWhenOneCommitRollsBackTheTransactionItJoined() throws IOException {
+    void shouldHandOnTheNeighboursWhenOneCommitRollsBackTheTransactionItJoined() {
         var projectInfo = createProjectInfo(42L, "org/proj");
         Repository repo = activeLocalGitRepository(projectInfo);
         when(repositoryFetch.fetch(new RepositoryKey(7L, 42L), "org/proj")).thenReturn(DEFAULT_SERVER_URL);
@@ -316,7 +310,7 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
                 });
         var pushEvent = createPushEvent(projectInfo, webhookCommit("rolled back"));
 
-        onRoute(mockMessage("gitlab.?connection.1.push", pushEvent));
+        onRoute(pushEvent);
 
         verify(persister).persist(eq(capturedCommit("fine")), eq(repo), any(), any());
         verify(commitRepository)
@@ -326,7 +320,7 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldPersistWebhookCommitsWhenGitCannotBeRead(boolean fetchFails) throws IOException {
+    void shouldPersistWebhookCommitsWhenGitCannotBeRead(boolean fetchFails) {
         var projectInfo = createProjectInfo(42L, "org/proj");
         activeLocalGitRepository(projectInfo);
         var failure = new GitOperationException("fixture git failure", new IOException());
@@ -337,20 +331,20 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
             doThrow(failure).when(gitRepositoryManager).forEachCommitInRange(any(), any(), any(), any(), any());
         }
 
-        onRoute(mockMessage("gitlab.?connection.1.push", createPushEvent(projectInfo, webhookCommit("sha1"))));
+        onRoute(createPushEvent(projectInfo, webhookCommit("sha1")));
 
         verify(commitRepository)
                 .upsertPushedCommit(argThat(pushed -> Objects.equals(pushed.sha(), "sha1")), eq(0), any());
     }
 
     @Test
-    void shouldPersistWebhookCommitsWhenLocalGitHasNoAfterSha() throws IOException {
+    void shouldPersistWebhookCommitsWhenLocalGitHasNoAfterSha() {
         var projectInfo = createProjectInfo(42L, "org/proj");
         activeLocalGitRepository(projectInfo);
         var pushEvent = new GitLabPushEventDTO(
                 "push", "refs/heads/main", "before", null, null, 42L, projectInfo, 1, List.of(webhookCommit("sha1")));
 
-        onRoute(mockMessage("gitlab.?connection.1.push", pushEvent));
+        onRoute(pushEvent);
 
         verify(gitRepositoryManager, never()).forEachCommitInRange(any(), any(), any(), any(), any());
         verify(commitRepository)
@@ -361,31 +355,21 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
                         any());
     }
 
-    @Test
-    void nonPushSubject_rejected() throws IOException {
-        ProviderEvent msg = mock(ProviderEvent.class);
-        when(msg.subject()).thenReturn("gitlab.org.proj.merge_request");
-
-        handle(handler, msg);
-
-        verify(deserializer, never()).deserialize(any(), any());
-    }
-
     @ParameterizedTest
     @MethodSource(RejectedInboxWrite.REFUSALS)
-    void shouldPropagateARejectedLocalCaptureWithoutLoggingOrFallingBack(RuntimeException rejected) throws IOException {
+    void shouldPropagateARejectedLocalCaptureWithoutLoggingOrFallingBack(RuntimeException rejected) {
         var project = createProjectInfo(42L, "org/proj");
         Repository repo = activeLocalGitRepository(project);
         when(repositoryFetch.fetch(new RepositoryKey(7L, 42L), "org/proj")).thenReturn(DEFAULT_SERVER_URL);
         walkHandsOn("blocked", "next");
         when(persister.persist(any(), eq(repo), any(), any())).thenAnswer(call -> {
-            DeliveryInbox.current().claim("capture");
+            call.<EventAttempt>getArgument(3).claim("capture");
             return Outcome.CAPTURED;
         });
-        var message = mockMessage("gitlab.?connection.1.push", createPushEvent(project, webhookCommit("blocked")));
+        var message = createPushEvent(project, webhookCommit("blocked"));
         try (var logs = new LogCapture(GitLabPushEventHandler.class);
                 var commitLogs = new LogCapture(GitLabPushCommits.class)) {
-            assertThatThrownBy(() -> RejectedInboxWrite.during(rejected, attempt -> onRoute(message)))
+            assertThatThrownBy(() -> RejectedInboxWrite.during(rejected, attempt -> onRoute(message, attempt)))
                     .isSameAs(rejected);
             assertThat(logs.messagesAtLeast(Level.WARN)).isEmpty();
             assertThat(commitLogs.messagesAtLeast(Level.WARN)).isEmpty();
@@ -397,15 +381,15 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
 
     @ParameterizedTest
     @MethodSource(RejectedInboxWrite.REFUSALS)
-    void shouldPropagateARejectedWebhookWriteWithoutAnAdapterWarning(RuntimeException rejected) throws IOException {
+    void shouldPropagateARejectedWebhookWriteWithoutAnAdapterWarning(RuntimeException rejected) {
         var project = createProjectInfo(42L, "org/proj");
         activeLocalGitRepository(project);
         var event = new GitLabPushEventDTO(
                 "push", "refs/heads/main", "before", null, null, 42L, project, 1, List.of(webhookCommit("blocked")));
-        var message = mockMessage("gitlab.?connection.1.push", event);
+        var message = event;
         try (var logs = new LogCapture(GitLabPushEventHandler.class);
                 var commitLogs = new LogCapture(GitLabPushCommits.class)) {
-            assertThatThrownBy(() -> RejectedInboxWrite.during(rejected, attempt -> onRoute(message)))
+            assertThatThrownBy(() -> RejectedInboxWrite.during(rejected, attempt -> onRoute(message, attempt)))
                     .isSameAs(rejected);
             assertThat(logs.messagesAtLeast(Level.WARN)).isEmpty();
             assertThat(commitLogs.messagesAtLeast(Level.WARN)).isEmpty();
@@ -471,9 +455,13 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
         return repo;
     }
 
-    /** Delivers {@code msg} as admission would, on the connection route of the group {@code org}. */
-    private void onRoute(ProviderEvent msg) {
-        GitLabRouteTestFixtures.handle(ROUTE, Map.of(), null, () -> handle(handler, msg));
+    /** Delivers {@code event} as admission would, on the connection route of the group {@code org}. */
+    private void onRoute(GitLabPushEventDTO event) {
+        onRoute(event, TestEventAttempt.receivedAt(Instant.now()));
+    }
+
+    private void onRoute(GitLabPushEventDTO event, EventAttempt attempt) {
+        GitLabRouteTestFixtures.handle(ROUTE, Map.of(), null, () -> handler.handle(event, attempt));
     }
 
     private static CommitDetails capturedCommit(String sha) {
@@ -506,12 +494,5 @@ class GitLabPushEventHandlerTest extends BaseUnitTest {
                 List.of("file.txt"),
                 List.of(),
                 List.of());
-    }
-
-    private ProviderEvent mockMessage(String subject, GitLabPushEventDTO event) throws IOException {
-        ProviderEvent msg = mock(ProviderEvent.class);
-        when(msg.subject()).thenReturn(subject);
-        when(deserializer.deserialize(msg, GitLabPushEventDTO.class)).thenReturn(event);
-        return msg;
     }
 }

@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.inbox.SubjectParser;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabEventType;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
@@ -42,7 +43,7 @@ public class GitLabSubjectParser implements SubjectParser {
                     "GitLab subject must have exactly 4 components (gitlab.?connection.<id>.<event>), got: "
                             + fullSubject);
         }
-        if (!"gitlab".equals(parts[0]) || !GitLabSubjectKeyDeriver.CONNECTION_TOKEN.equals(parts[1])) {
+        if (!GitLabWebhookRoute.owns(fullSubject)) {
             throw new IllegalArgumentException("subject must start with 'gitlab.?connection.', got: " + fullSubject);
         }
         String event = parts[3];

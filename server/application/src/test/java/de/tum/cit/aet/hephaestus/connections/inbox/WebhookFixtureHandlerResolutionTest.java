@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
@@ -16,7 +15,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackSubject
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
 import java.lang.reflect.Constructor;
-import java.lang.reflect.Modifier;
+import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -26,16 +25,20 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.core.type.classreading.MetadataReader;
+import org.springframework.core.type.filter.AnnotationTypeFilter;
 import org.springframework.core.type.filter.AssignableTypeFilter;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.stereotype.Component;
+import org.springframework.util.ClassUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -385,7 +388,7 @@ class WebhookFixtureHandlerResolutionTest extends BaseUnitTest {
         // in a given profile. GitLab/Slack/Outline handlers are @ConditionalOnProperty/@ConditionalOnServerRole
         // gated, and the default ClassPathScanningCandidateComponentProvider evaluates @Conditional and would
         // silently drop every gated handler (empty registry → the guard passes vacuously). Bypass condition
-        // evaluation entirely by matching on assignability alone; abstract bases are still filtered below.
+        // evaluation entirely by matching on assignability alone.
         var typeFilter = new AssignableTypeFilter(ProviderEventHandler.class);
         var provider = new ClassPathScanningCandidateComponentProvider(false) {
             @Override
@@ -404,10 +407,11 @@ class WebhookFixtureHandlerResolutionTest extends BaseUnitTest {
             }
             try {
                 Class<?> clazz = Class.forName(className);
-                if (Modifier.isAbstract(clazz.getModifiers()) || clazz.equals(AbstractProviderEventHandler.class)) {
+                // A handler that is no component is a bean of a configuration, which is read below.
+                if (!clazz.isAnnotationPresent(Component.class)) {
                     continue;
                 }
-                ProviderEventHandler handler = instantiateForKey(clazz);
+                ProviderEventHandler<?> handler = instantiateForKey(clazz);
                 EventTypeKey key = handler.key();
                 if (key == null) {
                     introspectionFailures.add(className + " returned null key()");
@@ -419,6 +423,15 @@ class WebhookFixtureHandlerResolutionTest extends BaseUnitTest {
             }
         }
 
+        for (var configuration : configurations(packageToScan)) {
+            for (var method : configuration.getDeclaredMethods()) {
+                if (method.isAnnotationPresent(Bean.class)
+                        && ProviderEventHandler.class.isAssignableFrom(method.getReturnType())) {
+                    keys.add(handlerOf(configuration, method).key());
+                }
+            }
+        }
+
         // A handler we cannot introspect is a hole in the guard — fail loudly rather than under-cover.
         assertThat(introspectionFailures)
                 .as("Every %s handler must be reflectively introspectable to read its routing key", packageToScan)
@@ -426,29 +439,44 @@ class WebhookFixtureHandlerResolutionTest extends BaseUnitTest {
         return keys;
     }
 
+    private static List<Class<?>> configurations(String packageToScan) {
+        var filter = new AnnotationTypeFilter(Configuration.class);
+        var provider = new ClassPathScanningCandidateComponentProvider(false) {
+            @Override
+            protected boolean isCandidateComponent(MetadataReader mr) throws IOException {
+                return filter.match(mr, getMetadataReaderFactory());
+            }
+        };
+        return provider.findCandidateComponents(packageToScan).stream()
+                .<Class<?>>map(candidate ->
+                        ClassUtils.resolveClassName(Objects.requireNonNull(candidate.getBeanClassName()), null))
+                .toList();
+    }
+
+    /** The method only hands its collaborators on, so null does here as it does in {@link #instantiateForKey}. */
+    private static ProviderEventHandler<?> handlerOf(Class<?> configuration, Method method) {
+        try {
+            var constructor = configuration.getDeclaredConstructor();
+            constructor.setAccessible(true);
+            method.setAccessible(true);
+            return (ProviderEventHandler<?>)
+                    method.invoke(constructor.newInstance(), new Object[method.getParameterCount()]);
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException("No handler from " + method, failure);
+        }
+    }
+
     /**
      * Construct a handler purely to read {@link ProviderEventHandler#key()}. Handler constructors
-     * only assign their collaborators to fields and pass compile-time literals to {@code super(...)}, so
-     * null collaborators are safe here — {@code key()} depends solely on those literals.
-     *
-     * <p>One exception: a handler may derive a second {@code REQUIRES_NEW} template in its body via
-     * {@code transactionTemplate.getTransactionManager()} (e.g. {@code GitLabMemberEventHandler}), which
-     * NPEs on a null template. Hand any {@link TransactionTemplate} parameter a real (empty) instance —
-     * harmless for the handlers that merely stash it, and enough to survive the constructor.
+     * only assign their collaborators to fields, and {@code key()} returns a constant, so null collaborators
+     * are safe here.
      */
-    private static ProviderEventHandler instantiateForKey(Class<?> clazz) throws ReflectiveOperationException {
+    private static ProviderEventHandler<?> instantiateForKey(Class<?> clazz) throws ReflectiveOperationException {
         Constructor<?> ctor = Arrays.stream(clazz.getDeclaredConstructors())
                 .max(Comparator.comparingInt(Constructor::getParameterCount))
                 .orElseThrow(() -> new NoSuchMethodException("no constructor on " + clazz.getName()));
         ctor.setAccessible(true);
-        Class<?>[] paramTypes = ctor.getParameterTypes();
-        Object[] args = new Object[ctor.getParameterCount()];
-        for (int i = 0; i < paramTypes.length; i++) {
-            if (TransactionTemplate.class.equals(paramTypes[i])) {
-                args[i] = new TransactionTemplate(mock(PlatformTransactionManager.class));
-            }
-        }
-        return (ProviderEventHandler) ctor.newInstance(args);
+        return (ProviderEventHandler<?>) ctor.newInstance(new Object[ctor.getParameterCount()]);
     }
 
     private static String lastSegment(String eventType) {

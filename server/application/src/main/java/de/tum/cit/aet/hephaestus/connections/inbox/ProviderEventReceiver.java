@@ -84,6 +84,11 @@ public class ProviderEventReceiver {
         }
     }
 
+    /** Whether the inbox can tell the events of the provider apart: its adapter has a {@link SubjectParser}. */
+    public boolean supports(IntegrationKind kind) {
+        return resolver.supports(kind);
+    }
+
     /** What became of a delivery that the inbox took. */
     public sealed interface Reception {
         /** @param events how many it added; 0 when no workspace receives the delivery or it was stored before */

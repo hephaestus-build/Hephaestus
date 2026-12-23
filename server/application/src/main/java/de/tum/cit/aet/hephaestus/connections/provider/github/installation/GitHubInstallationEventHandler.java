@@ -61,10 +61,6 @@ public class GitHubInstallationEventHandler implements ProviderEventHandler<GitH
      */
     @Override
     public void handle(GitHubInstallationEventDTO event, EventAttempt attempt) {
-        handleEvent(event, attempt.stored().receivedAt());
-    }
-
-    private void handleEvent(GitHubInstallationEventDTO event, Instant arrivedAt) {
         var installation = event.installation();
         if (installation == null || installation.id() == null) {
             log.warn("Received installation event with missing data: action={}", event.action());
@@ -72,7 +68,8 @@ public class GitHubInstallationEventHandler implements ProviderEventHandler<GitH
         }
         GitHubInstallationAction.Installation action = event.actionType();
         ProviderStatus status = readsStatus(action) ? readStatus(installation.id()) : ProviderStatus.NOT_READ;
-        handleOnce(() -> apply(event, installation, action, status, arrivedAt));
+        Instant arrivedAt = attempt.stored().receivedAt();
+        attempt.once(() -> apply(event, installation, action, status, arrivedAt));
     }
 
     /** GitHub's installation status, as read before the transaction. */

@@ -1,6 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.mentor.slack.onboarding.SlackAppHomeService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -14,20 +17,32 @@ import tools.jackson.databind.JsonNode;
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
-public class SlackAppHomeOpenedEventHandler extends AbstractSlackEnvelopeHandler {
+public class SlackAppHomeOpenedEventHandler implements ProviderEventHandler<JsonNode> {
+
+    private static final EventTypeKey KEY = new EventTypeKey(IntegrationKind.SLACK, "app_home_opened");
 
     private final SlackAppHomeService appHomeService;
 
-    public SlackAppHomeOpenedEventHandler(SlackAppHomeService appHomeService, EventPayloadDeserializer deserializer) {
-        super("app_home_opened", deserializer);
+    public SlackAppHomeOpenedEventHandler(SlackAppHomeService appHomeService) {
         this.appHomeService = appHomeService;
     }
 
     @Override
-    protected void handleEnvelope(JsonNode root) {
+    public EventTypeKey key() {
+        return KEY;
+    }
+
+    @Override
+    public Class<JsonNode> payloadType() {
+        return JsonNode.class;
+    }
+
+    @Override
+    public void handle(JsonNode root, EventAttempt attempt) {
         JsonNode event = root.path("event");
         if ("home".equals(event.path("tab").asString("home"))) {
-            appHomeService.onHomeOpened(teamId(root), event.path("user").asString(""));
+            appHomeService.onHomeOpened(
+                    SlackEventHandler.teamId(root), event.path("user").asString(""));
         }
     }
 }

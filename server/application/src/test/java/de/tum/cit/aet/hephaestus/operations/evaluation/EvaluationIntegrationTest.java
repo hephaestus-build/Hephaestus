@@ -16,9 +16,9 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunLease;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
@@ -83,6 +83,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 @SpringBootTest(
@@ -490,17 +491,24 @@ class EvaluationIntegrationTest {
     static class EventHandlerConfiguration {
 
         @Bean
-        ProviderEventHandler evaluationEventHandler(ItemEventService events, ControlledClock clock) {
-            return new ProviderEventHandler() {
+        ProviderEventHandler<?> evaluationEventHandler(ItemEventService events, ControlledClock clock) {
+            return new ProviderEventHandler<JsonNode>() {
                 @Override
                 public EventTypeKey key() {
                     return new EventTypeKey(IntegrationKind.GITHUB, "repository.scenario");
                 }
 
                 @Override
-                public void onMessage(ProviderEvent event) {
-                    long workspace = Long.parseLong(Objects.requireNonNull(event.header("workspace")));
-                    long item = Long.parseLong(Objects.requireNonNull(event.header("item")));
+                public Class<JsonNode> payloadType() {
+                    return JsonNode.class;
+                }
+
+                @Override
+                public void handle(JsonNode payload, EventAttempt attempt) {
+                    long workspace = Long.parseLong(
+                            Objects.requireNonNull(attempt.stored().header("workspace")));
+                    long item = Long.parseLong(
+                            Objects.requireNonNull(attempt.stored().header("item")));
                     var _ = events.record(new ItemEventInput(
                             workspace,
                             item,

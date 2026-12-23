@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSummaryDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.CreateConnectionRequest;
 import de.tum.cit.aet.hephaestus.connections.connection.CreateConnectionResultDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.RemovalCredentials;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
@@ -80,6 +81,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import tools.jackson.databind.JsonNode;
 
 /**
  * A tool that no shared code knows connects with a pasted token, sends an event, refuses the token, asks for a wait,
@@ -523,18 +525,23 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
 
         @Bean
-        ProviderEventHandler sixthHandler(
+        ProviderEventHandler<?> sixthHandler(
                 Received received, ConnectionService tokens, ConnectionProblemRecorder recorder) {
-            return new ProviderEventHandler() {
+            return new ProviderEventHandler<JsonNode>() {
                 @Override
                 public EventTypeKey key() {
                     return new EventTypeKey(TOOL, "changed");
                 }
 
                 @Override
-                public void onMessage(ProviderEvent event) {
+                public Class<JsonNode> payloadType() {
+                    return JsonNode.class;
+                }
+
+                @Override
+                public void handle(JsonNode payload, EventAttempt attempt) {
                     switch (received.answers().poll()) {
-                        case null -> received.events().add(event);
+                        case null -> received.events().add(attempt.stored());
                         case Answer.WaitUntil wait -> throw new ThrottleException(wait.until());
                         case Answer.TokenRefused _ -> {
                             long workspaceId = Objects.requireNonNull(IntegrationDispatchScope.current()

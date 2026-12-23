@@ -90,13 +90,14 @@ public class OutlineMirrorRetentionService {
             String collectionId,
             Map<String, OutlineDocumentSnapshot> existing,
             Set<String> seen,
-            Instant now) {
+            Instant now,
+            EventAttempt attempt) {
         int count = 0;
         for (OutlineDocumentSnapshot doc : List.copyOf(existing.values())) {
             if (!collectionId.equals(doc.collectionId()) || seen.contains(doc.documentId()) || doc.isDeleted()) {
                 continue;
             }
-            if (tombstone(grant, doc.documentId(), now, existing, null, EventAttempt.none())) count++;
+            if (tombstone(grant, doc.documentId(), now, existing, null, attempt)) count++;
         }
         return count;
     }

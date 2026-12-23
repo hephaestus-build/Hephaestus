@@ -47,6 +47,7 @@ import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentReposit
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
+import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.ScriptedGitLabNotes;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
@@ -1107,25 +1108,26 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var redAgain =
                 List.of(checkRun("build", "failure", readAt.plusSeconds(290)), checkRun("test", "success", readAt));
 
-        checkRuns.observe(repositoryId, running, context);
-        checkRuns.observe(repositoryId, partial, context);
+        checkRuns.observe(repositoryId, running, context, EventAttempt.none());
+        checkRuns.observe(repositoryId, partial, context, EventAttempt.none());
         assertThat(checksCompleted(item)).isEmpty();
 
-        checkRuns.observe(repositoryId, settled(head, red, readAt.plusSeconds(60)), context);
-        checkRuns.observe(repositoryId, settled(head, red, readAt.plusSeconds(120)), context);
+        checkRuns.observe(repositoryId, settled(head, red, readAt.plusSeconds(60)), context, EventAttempt.none());
+        checkRuns.observe(repositoryId, settled(head, red, readAt.plusSeconds(120)), context, EventAttempt.none());
         assertThat(checksCompleted(item)).containsExactly(prepared.version().value());
 
         // A re-run that settles with other results is a new occasion at the same version. A later read of the same
         // runs,
         // a lagging read that still shows the earlier runs, and a read that lists them in another order are not.
-        checkRuns.observe(repositoryId, settled(head, green, readAt.plusSeconds(180)), context);
-        checkRuns.observe(repositoryId, settled(head, red, readAt.plusSeconds(200)), context);
-        checkRuns.observe(repositoryId, settled(head, green.reversed(), readAt.plusSeconds(240)), context);
+        checkRuns.observe(repositoryId, settled(head, green, readAt.plusSeconds(180)), context, EventAttempt.none());
+        checkRuns.observe(repositoryId, settled(head, red, readAt.plusSeconds(200)), context, EventAttempt.none());
+        checkRuns.observe(
+                repositoryId, settled(head, green.reversed(), readAt.plusSeconds(240)), context, EventAttempt.none());
         assertThat(checksCompleted(item))
                 .containsExactly(prepared.version().value(), prepared.version().value());
 
         // A third run that settles as the first did is a new occasion too: red, green, red.
-        checkRuns.observe(repositoryId, settled(head, redAgain, readAt.plusSeconds(300)), context);
+        checkRuns.observe(repositoryId, settled(head, redAgain, readAt.plusSeconds(300)), context, EventAttempt.none());
         assertThat(checksCompleted(item))
                 .containsExactly(
                         prepared.version().value(),
@@ -2204,7 +2206,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         checkRuns.observe(
                 repositoryId,
                 new HeadCheckRuns(head, List.of(checkRun("build", "in_progress", null)), true, readAt, null),
-                context);
+                context,
+                EventAttempt.none());
         var author =
                 users.findById(Objects.requireNonNull(pull.getAuthor()).getId()).orElseThrow();
         var commenter = new PersonIdentity(providerId(author), Long.toString(author.getNativeId()), null);
@@ -2221,7 +2224,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                             head,
                             List.of(checkRun("build", "success", readAt.plusSeconds(60))),
                             readAt.plusSeconds(60)),
-                    context);
+                    context,
+                    EventAttempt.none());
             read.release().countDown();
             var outcome = requested.get(30, TimeUnit.SECONDS);
 
@@ -6447,7 +6451,11 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 IdentityProviderType.GITHUB)));
         String head = Objects.requireNonNull(pull.getHeadRefOid());
         Instant readAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        checkRuns.observe(repositoryId, settled(head, List.of(checkRun("build", "success", readAt)), readAt), context);
+        checkRuns.observe(
+                repositoryId,
+                settled(head, List.of(checkRun("build", "success", readAt)), readAt),
+                context,
+                EventAttempt.none());
     }
 
     /** Makes every window of this item due, then runs the closer once. */

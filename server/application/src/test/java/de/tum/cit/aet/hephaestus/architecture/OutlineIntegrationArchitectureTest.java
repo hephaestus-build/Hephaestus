@@ -61,52 +61,6 @@ class OutlineIntegrationArchitectureTest extends HephaestusArchitectureTest {
     }
 
     /**
-     * The one consumer allowed to implement {@code ProviderEventHandler} directly: Outline events collapse
-     * onto a single logical key while the subject still carries the specific event, so the base's one-handler-
-     * one-subject validation cannot hold, and the payload is routing-only. A new handler must extend the base or
-     * earn its own entry here.
-     */
-    private static final Set<String> HANDLER_BASE_ALLOWLIST = Set.of("OutlineWebhookEventHandler");
-
-    @Test
-    void shouldNameOnlyExistingClassesInHandlerBaseAllowlist() {
-        AllowlistEntries.assertEachNamesAClass("HANDLER_BASE_ALLOWLIST", HANDLER_BASE_ALLOWLIST, classes);
-    }
-
-    @Test
-    @DisplayName("every Outline inbox consumer extends the core envelope-handler base (or is allowlisted)")
-    void outlineMessageHandlersExtendTheSharedBase() {
-        classes()
-                .that()
-                .resideInAPackage(OUTLINE)
-                .and()
-                .haveNameMatching(".*(?:Event|Message)Handler")
-                .and()
-                .doNotHaveModifier(JavaModifier.ABSTRACT)
-                .should(
-                        new ArchCondition<>(
-                                "be assignable to the core integration handler base (or allowlisted contract)") {
-                            @Override
-                            public void check(JavaClass javaClass, ConditionEvents events) {
-                                boolean coreBase = javaClass.isAssignableTo(
-                                        "de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler");
-                                // Allowlisted handlers still must honour the shared consumer contract.
-                                boolean allowlistedContract = HANDLER_BASE_ALLOWLIST.contains(javaClass.getSimpleName())
-                                        && javaClass.isAssignableTo(
-                                                "de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler");
-                                if (!coreBase && !allowlistedContract) {
-                                    events.add(SimpleConditionEvent.violated(
-                                            javaClass,
-                                            javaClass.getName()
-                                                    + " is an Outline handler outside AbstractProviderEventHandler"
-                                                    + " and not an allowlisted ProviderEventHandler implementation"));
-                                }
-                            }
-                        })
-                .check(classes);
-    }
-
-    /**
      * Deliberately unscoped repository methods: fleet-wide enumeration a scheduler must run before it can scope
      * to a workspace. Their callers carry {@code @WorkspaceAgnostic} (pinned by
      * {@link #fleetEnumeratorCallerIsWorkspaceAgnostic()}); everything else must take a workspace id.

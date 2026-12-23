@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventInterceptor;
 import de.tum.cit.aet.hephaestus.connections.inbox.UnprovenDeliveryException;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -62,7 +61,6 @@ import tools.jackson.databind.ObjectMapper;
 public class GitLabEventInterceptor implements ProviderEventInterceptor {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabEventInterceptor.class);
-    private static final String SUBJECT_PREFIX = "gitlab." + GitLabSubjectKeyDeriver.CONNECTION_TOKEN + ".";
     private static final List<String> PROOF_HEADERS = List.of(
             ProviderEvent.ROUTE_REGISTRATION,
             ProviderEvent.ROUTE_HOOK,
@@ -178,11 +176,12 @@ public class GitLabEventInterceptor implements ProviderEventInterceptor {
 
     @Override
     public boolean owns(String subject) {
-        return subject.startsWith(SUBJECT_PREFIX);
+        return GitLabWebhookRoute.owns(subject);
     }
 
     @Override
-    public boolean admit(@Nullable Long scopeId, ProviderEvent event, Runnable handling, EventAttempt attempt) {
+    public boolean admit(@Nullable Long scopeId, EventAttempt attempt, Runnable handling) {
+        ProviderEvent event = attempt.stored();
         if (PROOF_HEADERS.stream().allMatch(name -> event.header(name) == null)) {
             // An earlier version stored it without naming its registration. It can be from before a reconnect, so the
             // inbox holds it instead of handling or dropping it.
@@ -192,7 +191,7 @@ public class GitLabEventInterceptor implements ProviderEventInterceptor {
         Proof proof;
         try {
             // From the subject that the receiver published on and the headers that it wrote.
-            claims = GitLabWebhookRoute.of(Long.parseLong(event.subject().split("\\.", -1)[2]), event);
+            claims = GitLabWebhookRoute.of(event);
             proof = new Proof(claims.registration(), lifecycle(event));
         } catch (RuntimeException malformed) {
             log.warn("Skipped GitLab delivery: reason=malformedRoute");

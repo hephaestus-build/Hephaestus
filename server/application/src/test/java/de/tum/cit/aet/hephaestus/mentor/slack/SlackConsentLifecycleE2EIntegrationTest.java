@@ -365,10 +365,8 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         ingestService.ingestChannelMessage(
                 TEAM,
                 C1,
-                Instant.now().getEpochSecond() + ".000100",
-                null,
-                "U1",
-                "not active yet",
+                new SlackIngestService.ChannelMessage(
+                        Instant.now().getEpochSecond() + ".000100", null, "U1", "not active yet"),
                 EventAttempt.none());
         assertThat(messageCount(C1)).isZero();
         ActionTestSupport.drain(consentExecutor, jdbcTemplate);
@@ -391,8 +389,16 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         long announcedEpoch = announcedAt.getEpochSecond();
         String tsAfter = (announcedEpoch + 30) + ".000100";
         String tsBefore = (announcedEpoch - 300) + ".000100";
-        ingestService.ingestChannelMessage(TEAM, C1, tsAfter, null, "U1", "after announcement", EventAttempt.none());
-        ingestService.ingestChannelMessage(TEAM, C1, tsBefore, null, "U1", "earlier history", EventAttempt.none());
+        ingestService.ingestChannelMessage(
+                TEAM,
+                C1,
+                new SlackIngestService.ChannelMessage(tsAfter, null, "U1", "after announcement"),
+                EventAttempt.none());
+        ingestService.ingestChannelMessage(
+                TEAM,
+                C1,
+                new SlackIngestService.ChannelMessage(tsBefore, null, "U1", "earlier history"),
+                EventAttempt.none());
         assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, C1, tsAfter))
                 .isTrue();
         assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, C1, tsBefore))
@@ -428,7 +434,11 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                         workspaceId, "U1"))
                 .isTrue();
         String tsAfterOptOut = (announcedEpoch + 60) + ".000100";
-        ingestService.ingestChannelMessage(TEAM, C1, tsAfterOptOut, null, "U1", "post opt-out", EventAttempt.none());
+        ingestService.ingestChannelMessage(
+                TEAM,
+                C1,
+                new SlackIngestService.ChannelMessage(tsAfterOptOut, null, "U1", "post opt-out"),
+                EventAttempt.none());
         assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, C1, tsAfterOptOut))
                 .isFalse();
         assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, C1, tsAfter))
@@ -506,19 +516,15 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         ingestService.ingestChannelMessage(
                 TEAM,
                 C1,
-                SlackTs.ofInstant(historyFrom.minusSeconds(1)),
-                null,
-                "U1",
-                "older than retention",
+                new SlackIngestService.ChannelMessage(
+                        SlackTs.ofInstant(historyFrom.minusSeconds(1)), null, "U1", "older than retention"),
                 EventAttempt.none());
         assertThat(messageCount(C1)).isZero();
         ingestService.ingestChannelMessage(
                 TEAM,
                 C1,
-                SlackTs.ofInstant(postedAt.minusSeconds(1800)),
-                null,
-                "U1",
-                "before the notice",
+                new SlackIngestService.ChannelMessage(
+                        SlackTs.ofInstant(postedAt.minusSeconds(1800)), null, "U1", "before the notice"),
                 EventAttempt.none());
         assertThat(messageCount(C1)).isEqualTo(1);
     }
@@ -645,7 +651,10 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         assertThat(currentChannel(C1).getLastHistorySyncedTs()).isEqualTo(watermark);
 
         ingestService.ingestChannelMessage(
-                TEAM, C1, replyTs, oldRootTs, "U1", "late reply to an old thread", EventAttempt.none());
+                TEAM,
+                C1,
+                new SlackIngestService.ChannelMessage(replyTs, oldRootTs, "U1", "late reply to an old thread"),
+                EventAttempt.none());
 
         assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, C1, replyTs))
                 .isTrue();
@@ -660,7 +669,10 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         // The floor is the monitoring period, not the watermark: a reply from before activation still stays out.
         String beforePeriodTs = (ingestAfter.getEpochSecond() - 60) + ".000300";
         ingestService.ingestChannelMessage(
-                TEAM, C1, beforePeriodTs, oldRootTs, "U1", "written before monitoring", EventAttempt.none());
+                TEAM,
+                C1,
+                new SlackIngestService.ChannelMessage(beforePeriodTs, oldRootTs, "U1", "written before monitoring"),
+                EventAttempt.none());
         assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, C1, beforePeriodTs))
                 .isFalse();
     }
@@ -682,7 +694,11 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         assertThat(monitoredChannelRepository.findConsentState(workspaceId, TEAM, C1))
                 .isEmpty();
         ingestService.ingestChannelMessage(
-                TEAM, C1, SlackTs.ofInstant(floor.plusSeconds(30)), null, "U1", "another team", EventAttempt.none());
+                TEAM,
+                C1,
+                new SlackIngestService.ChannelMessage(
+                        SlackTs.ofInstant(floor.plusSeconds(30)), null, "U1", "another team"),
+                EventAttempt.none());
         assertThat(messageCount(C1)).isZero();
     }
 
@@ -701,10 +717,8 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         ingestService.ingestChannelMessage(
                 TEAM,
                 C1,
-                SlackTs.ofInstant(floor.plusSeconds(30)),
-                null,
-                "U1",
-                "no disclosure was posted",
+                new SlackIngestService.ChannelMessage(
+                        SlackTs.ofInstant(floor.plusSeconds(30)), null, "U1", "no disclosure was posted"),
                 EventAttempt.none());
         assertThat(messageCount(C1)).isZero();
     }

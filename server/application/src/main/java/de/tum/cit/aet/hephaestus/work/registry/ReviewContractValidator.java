@@ -27,7 +27,7 @@ public class ReviewContractValidator {
     private final ItemDescriptorRegistry descriptors;
     private final Set<EventTypeKey> handledEvents;
 
-    public ReviewContractValidator(ItemDescriptorRegistry descriptors, List<ProviderEventHandler> handlers) {
+    public ReviewContractValidator(ItemDescriptorRegistry descriptors, List<ProviderEventHandler<?>> handlers) {
         this.descriptors = descriptors;
         this.handledEvents = handlers.stream().map(ProviderEventHandler::key).collect(Collectors.toUnmodifiableSet());
     }

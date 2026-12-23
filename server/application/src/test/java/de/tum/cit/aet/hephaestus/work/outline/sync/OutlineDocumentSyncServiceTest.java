@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.Outli
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConnectionResolver;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.work.conformance.ListingContract;
 import de.tum.cit.aet.hephaestus.work.outline.OutlineProperties;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
@@ -548,6 +549,22 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
         assertThat(staleRow.isDeleted()).isTrue();
         assertThat(staleRow.getBodyMarkdown()).isNull();
         assertThat(staleRow.getCreatedBySubject()).isNull();
+    }
+
+    @Test
+    void shouldFailTheEventWhenAVanishedDocumentStaysContended() {
+        OutlineDocument vanished = mirrored("doc-stale");
+        vanished.setId(99L);
+        inMirror(vanished);
+        when(outlineApiClient.listDocuments(SERVER_URL, "token", COLLECTION_ID)).thenReturn(List.of());
+        when(documentRepository.saveAndFlush(any()))
+                .thenThrow(new ObjectOptimisticLockingFailureException(OutlineDocument.class, 99L));
+
+        assertThatThrownBy(() -> service(10).syncWorkspace(REF, TestEventAttempt.receivedAt(Instant.now())))
+                .as("the inbox delivers the event again")
+                .isInstanceOf(ObjectOptimisticLockingFailureException.class);
+
+        assertThat(collection.getSyncStatus()).isNotEqualTo(SyncStatus.COMPLETE);
     }
 
     @Test

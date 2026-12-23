@@ -47,7 +47,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.Outli
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConnectionResolver;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookClient;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookSigningSecret;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookTestFixtures;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -91,6 +90,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -385,19 +385,18 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 admitting, scheduler, JsonMapper.builder().build());
         var deletion = new ProviderEvent(
                 "outline.sub.documents~delete",
-                Map.of(OutlineWebhookSigningSecret.ROUTE, "key/route"),
+                Map.of(ProviderEvent.ROUTE, "key/route"),
                 "{\"webhookSubscriptionId\":\"sub\",\"event\":\"documents.delete\",\"payload\":{\"id\":\"%s\"}}"
                         .formatted(DOC_ONE)
                         .getBytes(StandardCharsets.UTF_8),
                 RECEIVED_AT);
         long delivery = StoredEventHandling.leased(eventStore, eventJdbc, workspaceId, deletion.subject());
 
-        assertThatThrownBy(() -> StoredEventHandling.dispatch(
-                        inbox, delivery, 1, RECEIVED_AT, attempt -> handle(handler, deletion)))
+        assertThatThrownBy(() -> StoredEventHandling.dispatch(inbox, delivery, 1, deletion, handler))
                 .isInstanceOf(ChangedException.class);
         assertThat(bodyOf(connectionId)).isEqualTo("delete this body");
 
-        StoredEventHandling.dispatch(inbox, delivery, 1, RECEIVED_AT, attempt -> handle(handler, deletion));
+        StoredEventHandling.dispatch(inbox, delivery, 1, deletion, handler);
 
         assertThat(documentById(DOC_ONE).isDeleted()).isTrue();
         assertThat(bodyOf(connectionId)).isNull();
@@ -741,8 +740,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         assertNoDocumentItem(reconciled);
         clearInvocations(outlineApiClient);
 
-        Runnable refresh =
-                () -> scheduler.refreshDocumentNow(grant(), "documents.update", DOC_ONE, metadata, EventAttempt.none());
+        Consumer<EventAttempt> refresh =
+                attempt -> scheduler.refreshDocumentNow(grant(), "documents.update", DOC_ONE, metadata, attempt);
         StoredEventHandling.dispatch(inbox, delivery, 1, RECEIVED_AT, refresh);
         StoredEventHandling.dispatch(inbox, delivery, 1, RECEIVED_AT, refresh);
 
@@ -757,8 +756,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         reconcileDocOne(T1, "# Alpha");
         when(outlineApiClient.exportDocument(any(), eq(DOC_ONE))).thenReturn(V2_BODY);
         var metadata = docOneUpdate();
-        Runnable refresh =
-                () -> scheduler.refreshDocumentNow(grant(), "documents.update", DOC_ONE, metadata, EventAttempt.none());
+        Consumer<EventAttempt> refresh =
+                attempt -> scheduler.refreshDocumentNow(grant(), "documents.update", DOC_ONE, metadata, attempt);
         long first = leaseUpdate();
         StoredEventHandling.dispatch(inbox, first, 1, RECEIVED_AT, refresh);
         // One scope holds one leased event at a time, so end the first as the consumer does.
@@ -790,8 +789,8 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         assertThat(reconciled.getOutlineUpdatedAt()).isEqualTo(T3);
         clearInvocations(outlineApiClient);
 
-        Runnable refresh =
-                () -> scheduler.refreshDocumentNow(grant(), "documents.update", DOC_ONE, metadata, EventAttempt.none());
+        Consumer<EventAttempt> refresh =
+                attempt -> scheduler.refreshDocumentNow(grant(), "documents.update", DOC_ONE, metadata, attempt);
         StoredEventHandling.dispatch(inbox, delivery, 1, RECEIVED_AT, refresh);
         StoredEventHandling.dispatch(inbox, delivery, 1, RECEIVED_AT, refresh);
 

@@ -465,6 +465,25 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
                 .hasMessageContaining("Duplicate WebhookSignatureVerifier");
     }
 
+    @Test
+    void shouldNotStartWhenTheInboxCannotReadTheEventsOfAProviderThatDelivers() {
+        when(publisher.supports(any())).thenAnswer(call -> call.getArgument(0) == IntegrationKind.SLACK);
+        List<WebhookSignatureVerifier> verifiers = Stream.of(
+                        IntegrationKind.OUTLINE, IntegrationKind.SLACK, IntegrationKind.GITHUB)
+                .map(kind -> stubVerifier(kind, verified("s", "d")))
+                .toList();
+
+        assertThatThrownBy(() -> new WebhookIngestPipeline(
+                        verifiers,
+                        publisher,
+                        objectMapper,
+                        WebhookInFlightBudget.forHeap(Runtime.getRuntime().maxMemory()),
+                        new SimpleMeterRegistry()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContainingAll("SubjectParser", "GITHUB", "OUTLINE")
+                .hasMessageNotContaining("SLACK");
+    }
+
     /** A delivery at the provider's general address. */
     private static ResponseEntity<?> handle(
             WebhookIngestPipeline pipeline, IntegrationKind kind, byte[] body, Map<String, String> headers) {
@@ -479,6 +498,7 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
     private WebhookIngestPipeline pipeline(
             List<WebhookSignatureVerifier> verifiers, WebhookInFlightBudget budget, MeterRegistry meters) {
         lenient().when(publisher.receive(any(), any(), any(), any())).thenReturn(new Stored(1));
+        lenient().when(publisher.supports(any())).thenReturn(true);
         return new WebhookIngestPipeline(verifiers, publisher, objectMapper, budget, meters);
     }
 

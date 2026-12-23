@@ -321,9 +321,8 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                 var event = claimed.event();
                 assertThat(event.payload()).containsExactly(body);
                 var handler = resolver.dispatch(event.subject()).orElseThrow();
-                Runnable handle = () -> handler.onMessage(event);
                 // The route fixture supplies GitLab's project confirmation without a live provider call.
-                delivery.dispatch(claimed, () -> {
+                delivery.dispatch(claimed, handler, (attempt, handle) -> {
                     if (kind == IntegrationKind.GITLAB) {
                         new GitLabRouteTestFixtures.Deliveries(
                                         connections,

@@ -99,19 +99,15 @@ public class SlackConversationService {
         this.timeline = timeline;
     }
 
-    /**
-     * A message the developer wrote in the DM.
-     *
-     * @param threadTs the Slack thread's parent {@code ts}; equal to {@code messageTs} for a top-level message
-     */
+    /** @param threadTs the Slack thread's parent {@code ts}; equal to {@code ts} for a top-level message */
+    public record DirectMessage(String text, String ts, String threadTs) {}
+
+    /** A message the developer wrote in the DM. */
     public void handleDm(
-            String teamId,
-            String channelId,
-            String slackUserId,
-            String text,
-            String messageTs,
-            String threadTs,
-            EventAttempt attempt) {
+            String teamId, String channelId, String slackUserId, DirectMessage message, EventAttempt attempt) {
+        String text = message.text();
+        String messageTs = message.ts();
+        String threadTs = message.threadTs();
         if (text.isBlank() || slackUserId.isBlank() || attempt.completed(SUBMISSION_RECEIPT)) {
             return;
         }

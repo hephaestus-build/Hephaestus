@@ -209,7 +209,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
                     return null;
                 })
                 .when(ingest)
-                .tombstoneMessage(eq(TEAM), eq(CHANNEL), anyString());
+                .tombstoneMessage(eq(TEAM), eq(CHANNEL), anyString(), any());
         storedInWindow(row(AFTER_WATERMARK), row(AFTER_WATERMARK_2));
         Message kept = inSlack(AFTER_WATERMARK);
         when(slack.fetchHistoryPage(eq(CONNECTION), eq(CHANNEL), eq(WATERMARK), anyString(), any(), anyInt()))
@@ -263,7 +263,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
 
         verify(ingest).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_ONE), any());
         verify(ingest, never()).tombstoneMessage(eq(TEAM), eq(CHANNEL), eq(DAY_TWO), any());
-        verify(ingest, never()).ingestChannelMessage(any(), any(), any(), any(), any(), any(), any());
+        verify(ingest, never()).ingestChannelMessage(any(), any(), any(), any());
         verify(ingest, never()).editMessage(any(), any(), any(), any());
         verify(channels).completeHistoryCheck(WS, CHANNEL, NOW);
     }

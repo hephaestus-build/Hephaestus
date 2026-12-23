@@ -12,8 +12,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Result;
@@ -51,9 +51,6 @@ class GitHubRepositoryEventHandlerRenameTest extends BaseUnitTest {
 
     @Mock
     private SyncTargetProvider syncTargetProvider;
-
-    @Mock
-    private EventPayloadDeserializer deserializer;
 
     @Mock
     private RepositoryObservationStore observations;
@@ -102,7 +99,7 @@ class GitHubRepositoryEventHandlerRenameTest extends BaseUnitTest {
         when(repositoryRepository.findByNativeIdAndProviderId(NATIVE_ID, PROVIDER_ID))
                 .thenReturn(Optional.of(repository));
 
-        handle(handler, renamedEvent());
+        handler.handle(renamedEvent(), TestEventAttempt.receivedAt(Instant.EPOCH));
 
         verify(observations)
                 .observe(
