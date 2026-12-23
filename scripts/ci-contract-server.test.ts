@@ -891,7 +891,26 @@ void describe("ci-contract: server", () => {
 				/gradlew[^\n]* :(?:application|generated-clients):(?:compileJava|compileTestJava|bootJar|classes|testClasses)(?:\s|$)/u,
 			);
 		}
-		assert.match(job(build, "server-database"), /:application:databaseTest -PpackagedServer=true/u);
+		assert.match(
+			job(build, "server-database"),
+			/:application:databaseTest -PpackagedServer=true --max-workers=4$/mu,
+		);
+		// Without the hand-off, each of the four JVMs would build the Dockerfile and the job would still pass.
+		const database = parseDocument(build);
+		const databaseSteps = database.getIn(["jobs", "server-database", "steps"]);
+		assert.ok(isSeq(databaseSteps));
+		const resolved = databaseSteps.items.find(
+			(candidate) =>
+				isMap(candidate) && candidate.get("uses") === "./.github/actions/postgres-image",
+		);
+		assert.ok(isMap(resolved));
+		assert.equal(
+			namedStep(database, ["jobs", "server-database"], "Run database contract tests").getIn([
+				"env",
+				"HEPHAESTUS_TEST_POSTGRES_IMAGE",
+			]),
+			resolved.getIn(["with", "tag"]),
+		);
 		assert.match(job(build, "server-api"), /HEPHAESTUS_APPLICATION_JAR/u);
 		// The drills migrate from the JAR this job restored, never from the checkout's resources.
 		const drill = parseDocument(build);

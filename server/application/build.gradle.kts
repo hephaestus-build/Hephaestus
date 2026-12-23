@@ -424,7 +424,7 @@ val integrationInventories =
     mapOf("integrationReviewInventory" to "review") +
         (1..integrationPartition.count).associate { "integrationShard${it}Inventory" to "$it" }
 
-// The limit of one test task. The integration and database tiers set their own.
+// The limit of one test task. The integration tier sets its own.
 val testTaskTimeout: Duration = Duration.ofMinutes(20)
 val testInventories =
     mapOf("testInventory" to "") +
@@ -537,8 +537,12 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" }) {
         group = "verification"
         selectTestTier(tag)
         shouldRunAfter(tasks.test)
-        // This tier runs whole in one JVM, so it outgrows the limit of one integration shard.
-        if (tag == "database") timeout.set(Duration.ofMinutes(30))
+        if (tag == "database") {
+            // Each JVM starts its own PostgreSQL, so its classes share no database with another JVM.
+            // org.gradle.workers.max caps the JVMs at two; the CI job raises it to its four cores.
+            maxParallelForks = if (profileTests.get()) 1 else 4
+            maxHeapSize = "2g"
+        }
         if (tag == "live") {
             // Real provider records carry real names, which only the report may count.
             systemProperty("hephaestus.test.personal-data-scan", "report")
