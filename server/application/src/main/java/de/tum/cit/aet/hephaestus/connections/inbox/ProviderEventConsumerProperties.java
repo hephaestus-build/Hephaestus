@@ -20,7 +20,8 @@ import org.springframework.validation.annotation.Validated;
  * @param concurrency How many events one server handles at once, each of another scope. 0 claims none.
  * @param handledRetention How long a handled event stays, so a provider that sends it again finds it and it is not handled
  *     twice.
- * @param deadLetterRetention How long a dead letter stays for a replay, and how long an event waits for a new credential.
+ * @param deadLetterRetention How long a dead letter stays for a replay, and how long an event waits for a new
+ *     credential or for the resume of its workspace.
  * @param retry The retry budget of a failed event.
  */
 @Validated

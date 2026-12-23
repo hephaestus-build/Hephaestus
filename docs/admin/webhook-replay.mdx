@@ -69,7 +69,7 @@ A temporary failure repeats for about 6 hours first.
 The page cannot show that the replay succeeded. It shows only when the event fails again.
 After you reload the page, a replayed event is in the list only if it failed again.
 
-If you suspend the workspace after the replay, the event waits until the workspace is active. Only a notice from Slack that the app was removed or lost its access does not wait.
+If you suspend the workspace after the replay, the event waits until the workspace is active. Two kinds of event from Slack do not wait. One is the deletion of a message or channel. The other is a notice that the app was removed or lost its access.
 
 ## Use the API
 

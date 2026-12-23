@@ -307,8 +307,16 @@ Its members cannot open it, and its data stays.
 Data still goes when its [retention period](/admin/data-retention) ends, or when a person deletes their own data.
 An admin's suspension does not keep a repository that someone removes from the GitHub App installation.
 It leaves the workspace at once, as with [Stop monitoring](#stop-monitoring-a-repository).
+
+If someone deletes a message or a channel in Slack, Hephaestus still erases what it stored of it.
 If someone [removes the app in Slack](./integrations#disconnect-an-integration), Hephaestus erases its Slack data 7 days later.
 A workspace is suspended when GitHub suspends the Hephaestus app installation, or when an admin suspends it through the API.
+
+Hephaestus does not collect the work that the connected tools report in the meantime.
+After the workspace resumes, the next sync brings the current work.
+What a tool reported before the suspension, and Hephaestus did not handle yet, waits for up to 30 days.
+A Slack direct message that waited for more than 6 hours gets no answer, and Hephaestus does not store it.
+If such a message uses clear English words about self-harm, Hephaestus still sends its [fixed reply](./ask-hephaestus) after the workspace resumes.
 
 Only its admins and owners still see it in the workspace switcher.
 Any page of it opens its **Workspace settings**, which say that it is suspended.

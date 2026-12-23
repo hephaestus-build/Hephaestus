@@ -145,8 +145,18 @@ public class ProviderEventConsumer {
         }
     }
 
+    private static void reportExpired(String reason, int count) {
+        if (count == 0) return;
+        log.atWarn()
+                .addKeyValue("event.name", "provider_event.wait_expired")
+                .addKeyValue("reason", reason)
+                .addKeyValue("count", count)
+                .log("Deleted provider events that waited too long");
+    }
+
     /**
-     * Deletes the handled events, and the dead letters and the events that wait for a credential, each after its retention.
+     * Deletes the handled events and the dead letters, each after its retention. An event that waits for a credential or
+     * for the resume of its workspace has the retention of a dead letter.
      */
     @Scheduled(fixedDelayString = "PT1H", initialDelayString = "PT5M")
     @SchedulerLock(name = "provider-event-retention", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
@@ -157,14 +167,9 @@ public class ProviderEventConsumer {
             int deleted = store.deleteEnded(
                     now.minus(properties.handledRetention()), now.minus(properties.deadLetterRetention()));
             log.debug("Deleted ended provider events: count={}", deleted);
-            int waited = store.deleteWaitingForCredential(now.minus(properties.deadLetterRetention()));
-            if (waited > 0) {
-                log.atWarn()
-                        .addKeyValue("event.name", "provider_event.wait_expired")
-                        .addKeyValue("reason", "credential_refused")
-                        .addKeyValue("count", waited)
-                        .log("Deleted provider events that waited too long for a working credential");
-            }
+            var expired = store.deleteWaiting(now.minus(properties.deadLetterRetention()));
+            reportExpired("credential_refused", expired.credential());
+            reportExpired("workspace_suspended", expired.resume());
         } catch (RuntimeException failure) {
             metrics.retentionFailed();
             log.atWarn()

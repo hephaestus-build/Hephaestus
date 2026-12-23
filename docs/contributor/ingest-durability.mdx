@@ -28,9 +28,10 @@ The adapter reads a delivery once, at its check. Its `VerifiedEvent` names the s
 The lookup finds the connections that the sender names. It then takes the scoped lifecycle lock of each one, reads its state again and compares it with the sender.
 Only an `ACTIVE` connection of an ACTIVE workspace can admit a workspace row.
 A suspended workspace admits only an event with `whilePaused`. The adapter sets it for the press of a button in Slack, because a person can withdraw at any time.
-It also sets it for an event that ends the access of Hephaestus, together with `endsAccess`.
-Slack sends such a removal notice as `app_uninstalled` or `tokens_revoked`.
-The suspended workspace still holds the token that the removal deletes, and the data that gets an erasure date.
+It also sets it for an event with `onlyRemoves`. Such an event ends the access of Hephaestus or removes stored data, and its handler asks the tool nothing.
+Slack has five: the removal notices `app_uninstalled` and `tokens_revoked`, and the deletions `message_deleted`, `channel_deleted` and `group_deleted`.
+GitLab and Outline have none. A GitHub deletion does not have the mark either.
+A suspended workspace still holds the token that a removal notice deletes, and the data that these events remove.
 A concurrent disconnect or workspace suspension commits before this check or waits until the inbox insert commits.
 A refused connection adds no payload or dedupe row. Its refusal reason is recorded in `webhook.rejected` and the admission log.
 GitHub App deliveries match the installation ID from the signed body. A request header cannot set that ID.
@@ -66,8 +67,8 @@ The inbox opens no `LISTEN` connection, so the chart's connection budget stays a
 
 Every installation control event shares one system `scope_key`, including a subject that names an organization.
 Other rows use their workspace and their subject without the event token.
-A removal notice has a scope of its own, so an older event that waits for the resume of the workspace cannot hold it.
-The claim knows a removal notice by this scope. It asks no adapter.
+The events of a resource that only remove have a scope of their own. An older event that waits for the resume of the workspace cannot hold them.
+The claim knows them by this scope. It asks no adapter.
 One scope is one resource of one workspace, such as a repository or a Slack channel.
 Order is serial per scope, in row id order, not provider event time.
 All installation events share one scope.
@@ -88,7 +89,7 @@ A server from before this change can exceed the limit during a rolling update. T
 
 Within that order, `ProviderEventRepository.claim` leases the oldest due QUEUED row:
 
-- of an ACTIVE workspace, or of the installation, or a removal notice of a SUSPENDED workspace;
+- of an ACTIVE workspace, or of the installation, or an event of a SUSPENDED workspace that only removes;
 - with a handler key that this server has enabled, or an older row with no key;
 - that does not [wait for a credential](#an-event-that-waits-for-a-credential);
 - whose scope has no LEASED row;
@@ -165,9 +166,9 @@ If the ACTIVE connection of the event has the problem `CREDENTIAL_REFUSED`, the 
 
 - The claim passes over the row while the connection has the problem. It takes the row again when the problem or the ACTIVE connection is gone.
 - The row does not hold the later events of its scope. An event that needs no credential is handled at once, and another one waits after its own first attempt. The stored work only moves forward, so a late event does not undo a newer one.
-- A removal notice never waits. A payload that does not parse, or a delivery without a proof of its registration, becomes DEAD as usual.
+- An event that only removes never waits. A payload that does not parse, or a delivery without a proof of its registration, becomes DEAD as usual.
 - The row does not count in `integration.inbox.oldest.due.seconds`. The connection shows the problem, and its alert covers it.
-- The hourly retention pass deletes a row that still waits after `dead-letter-retention`, counted from its arrival or its last replay.
+- The hourly retention pass deletes a row that still waits after `dead-letter-retention`, counted from its arrival or its last replay. It deletes an event that waits for the resume of its workspace after the same time.
 
 ### A late event starts nothing
 
@@ -184,6 +185,7 @@ The other is the review of a Slack thread. No event starts it: `SlackThreadEvent
 
 A Slack deletion ends the events of its message that no server handled yet, through `StoredEvents.endByHeader`.
 Such a row becomes DONE with an empty payload, so Slack cannot deliver the message again.
+The deletion first waits for an open step that stores the message. It then finds the message and erases it.
 If a later deletion is stored but still waits, a direct message or its edit changes nothing and gets no answer.
 
 An edit of a Slack direct message has the scope of its message. If the message waits, the edit fails and waits too.
@@ -249,14 +251,14 @@ So a turn there cannot store a tool result that read erased data
 A named write step holds copy admission, the workspace and the event until commit, in this order.
 The two row locks are key-share locks. Lease renewal and an update of the workspace remain possible.
 A purge of a team workspace does not wait at the workspace row. It waits at the event, because it deletes the inbox first.
-Channel events, new messages and deletions of a Slack channel are an exception: they share the workspace row before their step, so the purge waits there ([Concurrent writers](./transactions.mdx#6-concurrent-writers)).
+Channel events, new messages of a Slack channel, and deletions of a Slack message are an exception: they share the workspace row before their step, so the purge waits there ([Concurrent writers](./transactions.mdx#6-concurrent-writers)).
 An edit of a stored message follows the general rule.
 The step also reads the status of the workspace under its lock. The claim only filters, because it commits before the handler starts.
 If the workspace was suspended after the claim, the step writes nothing. The event returns to the queue without a spent attempt and waits for the resume.
 The inbox applies the same rule at the end of an event. A handler can look for the connection first, find none because of the suspension, and return without a step.
 Such an event also returns to the queue and waits. After the resume, the handler runs again and skips each step that it already committed.
 Let `ConnectionEndedException` leave the handler, so that the inbox delivers the event again. If a step returns normally after a refused write, its record commits and no later delivery can repeat it.
-Of the events of a workspace in the queue, only a removal notice runs its steps and ends in a suspended workspace.
+Of the events of a workspace in the queue, only one that only removes runs its steps and ends in a suspended workspace.
 An event that its admission answers with `Later` is in the queue too, so it waits for the resume.
 A step does not stop for a suspension that is not committed yet. Its writes can commit beside that suspension.
 A write without a named step does not check the workspace.

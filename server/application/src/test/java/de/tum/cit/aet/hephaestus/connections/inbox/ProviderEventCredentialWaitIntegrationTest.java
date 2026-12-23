@@ -264,6 +264,38 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(ids.get(1), ids.get(2), due);
     }
 
+    @Test
+    void shouldDeleteAnEventThatWaitedAsLongForTheResumeOfItsWorkspaceButNeverARemoval() {
+        var suspended = connected(IntegrationKind.SLACK);
+        long expired = stored(suspended, "expired");
+        long recent = stored(suspended, "recent");
+        assertThat(store.store(List.of(new Arrival(
+                        suspended.getWorkspaceId(),
+                        IntegrationKind.SLACK,
+                        "slack.T1.D9.message_im",
+                        "deletion",
+                        true,
+                        Map.of(),
+                        new byte[0]))))
+                .isOne();
+        long active = stored(connected(IntegrationKind.GITLAB), "active");
+        long retention = properties.deadLetterRetention().toSeconds();
+        jdbc.update(
+                "UPDATE provider_event SET received_at = now() - make_interval(secs => ?) WHERE id <> ?",
+                retention + 3600,
+                recent);
+        age(recent, retention - 3600);
+        jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", suspended.getWorkspaceId());
+
+        ScheduledLocks.free(jdbc, ProviderEventConsumer.class, "deleteEnded");
+        consumer.deleteEnded();
+
+        assertThat(jdbc.queryForList("SELECT id FROM provider_event ORDER BY id", Long.class))
+                .doesNotContain(expired)
+                .contains(recent, active)
+                .hasSize(3);
+    }
+
     /** Every waiting event is due at once when the credential works again. */
     @Test
     void shouldGiveOtherWorkspacesTheirTurnWhenManyEventsStopWaiting() {

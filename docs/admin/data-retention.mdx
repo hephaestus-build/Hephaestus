@@ -24,7 +24,7 @@ The provider event inbox in PostgreSQL keeps each verified webhook delivery with
 | --- | --- | --- |
 | Handled | 3 days after its handling | Fixed in the chart |
 | Dead letter | 30 days after its failure | Fixed in the chart |
-| Waiting for a new credential of its connection | At most 30 days after its arrival or its last replay | Fixed in the chart |
+| Waiting for a new credential of its connection, or for the resume of its workspace | At most 30 days after its arrival or its last replay | Fixed in the chart |
 | Otherwise waiting or in handling | Until it is handled or becomes a dead letter | — |
 
 Workspace deletion deletes only the events assigned to that workspace.
@@ -107,6 +107,7 @@ The jobs that delete review job data run only when `AGENT_ENABLED` is `true`.
 Slack sends an event when a person deletes or edits a message in a monitored channel.
 For a deletion, Hephaestus erases the stored text and keeps only an empty marker.
 For an edit, it stores the new text.
+Hephaestus applies a deletion also while the workspace is suspended or Slack refuses its token.
 Deletions and edits that arrived before the Slack app was removed still apply.
 They change the data that Hephaestus keeps until the erasure date.
 

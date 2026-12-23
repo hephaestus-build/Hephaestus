@@ -149,7 +149,7 @@ The server exports these meters on its private management listener.
 
 The events of a suspended workspace are not claimed, but they count in `integration.inbox.oldest.due.seconds`, also after a lock wait.
 If an admin suspends the workspace while a handler runs, the event returns to the queue and waits for the resume.
-A notice that the Slack app was removed is the exception. Hephaestus handles it also while the workspace is suspended, so its lock wait counts as usual.
+The exceptions are a notice that the Slack app was removed, and the deletion of a Slack message or channel. Hephaestus handles them also while the workspace is suspended, so their lock waits count as usual.
 An `erased-during-processing` drop is the expected result of an erasure while a handler runs. Do not replay it.
 
 ## When an event waits for a new credential
@@ -175,6 +175,7 @@ Hephaestus also reviews a Slack thread as it is stored, also when its messages c
 
 An event that still waits 30 days after its arrival is deleted. The log record `provider_event.wait_expired` gives the count.
 After such a wait, the sync brings the current work.
+The same limit applies to an event that waits for the resume of its workspace. The `reason` of the record names the wait.
 
 A GitHub `403` refuses one request, not the token. Such an event does not wait: it is retried and can become a dead letter.
 
@@ -209,7 +210,7 @@ The event also holds later events for the same resource in the queue.
 | --- | --- |
 | Handled | 3 days after its handling |
 | Dead letter | 30 days after its failure |
-| Waiting for a new credential | At most 30 days after its arrival or its last replay |
+| Waiting for a new credential, or for the resume of its workspace | At most 30 days after its arrival or its last replay |
 | Otherwise queued or leased | Until it is handled or becomes a dead letter. An erasure of the workspace's Slack data also deletes the queued Slack events. |
 
 The chart does not change these periods.
@@ -217,7 +218,7 @@ The handled events cover the three days in which GitHub can redeliver, so a late
 Plan PostgreSQL space for 3 days of webhook traffic, plus the dead letters of 30 days.
 
 One server deletes the ended events and the events that waited too long every hour.
-If someone deletes a Slack message while its event waits for a new credential, Hephaestus empties the event and does not handle it. In a suspended workspace, the deletion waits for the resume.
+If someone deletes a Slack message while its event waits for a new credential, Hephaestus empties the event and does not handle it. This is also true in a suspended workspace.
 Deleting a workspace deletes its events.
 See the [personal-data map](./dsms/personal-data-map.mdx) for how person erasure applies to leased events.
 

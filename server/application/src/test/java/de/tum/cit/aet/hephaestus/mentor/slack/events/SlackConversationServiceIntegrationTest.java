@@ -75,6 +75,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.instance.OperatorStatementQuery;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.net.URLDecoder;
@@ -185,6 +186,9 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     private StoredEvents storedEvents;
 
     @Autowired
+    private WorkspaceLocks workspaceLocks;
+
+    @Autowired
     private ProviderEventHandlerResolver resolver;
 
     @Autowired
@@ -280,7 +284,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         }
         service = new SlackConversationService(
                 new SlackConversationWrites(
-                        workspaceResolver, connectionQueries, locks, storedEvents, transactionTemplate),
+                        workspaceResolver, connectionQueries, locks, workspaceLocks, storedEvents, transactionTemplate),
                 slack,
                 new SlackInteractiveReplyAdapter(slack),
                 new SlackNoticeActions(actions, mapper, registry),
@@ -498,7 +502,7 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                         IntegrationKind.SLACK,
                         verified.subject(),
                         delivery,
-                        verified.endsAccess(),
+                        verified.onlyRemoves(),
                         verified.headers(),
                         payload))))
                 .isOne();
@@ -849,6 +853,49 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(question("100.1").getText()).isEqualTo("How is my review practice?");
     }
 
+    @Test
+    void shouldDeleteDmsInASuspendedWorkspaceWhoseTokenIsRefused() {
+        handleNext(storedMessageEvent("slack.T1.U1.message_im", QUESTION));
+        long waiting = storedMessageEvent(
+                "slack.T1.U1.message_im", "\"user\":\"U1\",\"text\":\"And my tests?\",\"ts\":\"100.2\"");
+        markTokenRefused(true);
+        setWorkspaceStatus("SUSPENDED");
+
+        handleNext(storedMessageEvent("slack.T1.D9.message_im", DELETION));
+        handleNext(storedMessageEvent("slack.T1.D9.message_im", DELETION.replace("100.1", "100.2")));
+
+        assertThat(question("100.1").isRedacted()).isTrue();
+        assertPayloadIsGone(waiting);
+        setWorkspaceStatus("ACTIVE");
+        markTokenRefused(false);
+        assertThat(StoredEventHandling.claim(providerEvents, resolver, Duration.ofMinutes(2)))
+                .isEmpty();
+        assertThat(maybeQuestion("100.2")).isEmpty();
+    }
+
+    @Test
+    void shouldAnswerTheEditedTextOfADmThatWaitedForTheResume() {
+        long question = storedMessageEvent("slack.T1.U1.message_im", QUESTION);
+        long edit = storedEdit("How are my reviews?", "100.5");
+        setWorkspaceStatus("SUSPENDED");
+        assertThat(StoredEventHandling.claim(providerEvents, resolver, Duration.ofMinutes(2)))
+                .isEmpty();
+        setWorkspaceStatus("ACTIVE");
+
+        handleNext(question);
+        assertThat(question("100.1").getText()).isEqualTo("How are my reviews?");
+        handleNext(edit);
+
+        assertThat(question("100.1").getText()).isEqualTo("How are my reviews?");
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM conversation_turn WHERE workspace_id = ?", Long.class, workspace.getId()))
+                .isOne();
+    }
+
+    private void setWorkspaceStatus(String status) {
+        jdbc.update("UPDATE workspace SET status = ? WHERE id = ?", status, workspace.getId());
+    }
+
     /** The deletion waits for the step of the message, so it finds what the message stored. */
     @Test
     void shouldEraseADmThatIsStoredWhileItsDeletionRuns() {
@@ -863,6 +910,58 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
         assertPayloadIsGone(question.id());
         assertThat(providerEvents.complete(question.id(), question.leaseEpoch()))
                 .isFalse();
+    }
+
+    @Test
+    void shouldEraseADmThatIsNotCommittedYetWhenItsDeletionRuns() throws Exception {
+        storedMessageEvent("slack.T1.U1.message_im", QUESTION);
+        var question = claimNext();
+        storedMessageEvent("slack.T1.D9.message_im", DELETION);
+        var deletion = claimNext();
+        // As the handler of the message: it claims its step and stores the message in one transaction.
+        HeldTransaction storing = HeldTransaction.holdIn(transactionTemplate, jdbc, () -> {
+            assertThat(providerEvents.claimStep(question.id(), question.leaseEpoch(), "slack.conversation.submit"))
+                    .isTrue();
+            service.handleDm(
+                    TEAM,
+                    CHANNEL,
+                    SLACK_USER,
+                    new SlackConversationService.DirectMessage("How is my review practice?", "100.1", "100.1"),
+                    EventAttempt.none());
+        });
+        CompletableFuture<Void> deleting = CompletableFuture.runAsync(() -> dispatchDm(deletion));
+
+        storing.commitAfter(deleting);
+        deleting.get(20, TimeUnit.SECONDS);
+
+        assertThat(question("100.1").isRedacted()).isTrue();
+        assertThat(turnOf(question("100.1")).getStatus()).isEqualTo(ConversationTurn.Status.STOPPED);
+        assertPayloadIsGone(question.id());
+    }
+
+    @Test
+    void shouldHoldNoEventWhileTheDeletionOfADmWaitsForAPurge() throws Exception {
+        long question = storedMessageEvent("slack.T1.U1.message_im", QUESTION);
+        claimNext();
+        storedMessageEvent("slack.T1.D9.message_im", DELETION);
+        var deletion = claimNext();
+        // A purge locks the workspace like this, and then deletes the events in any order.
+        HeldTransaction purging = HeldTransaction.holdIn(transactionTemplate, jdbc, () -> {
+            jdbc.queryForList("SELECT id FROM workspace WHERE id = ? FOR NO KEY UPDATE", workspace.getId());
+            jdbc.queryForList("SELECT id FROM provider_event WHERE id = ? FOR UPDATE", question);
+        });
+        CompletableFuture<Void> deleting = CompletableFuture.runAsync(() -> dispatchDm(deletion));
+
+        purging.commitAfter(deleting, () -> {
+            assertThat(deleting).as("waits for the purge").isNotDone();
+            assertThat(jdbc.queryForList(
+                            "SELECT id FROM provider_event WHERE id = ? FOR UPDATE SKIP LOCKED", deletion.id()))
+                    .as("the purge can delete the event of the deletion")
+                    .hasSize(1);
+        });
+        deleting.get(20, TimeUnit.SECONDS);
+
+        assertPayloadIsGone(question);
     }
 
     @ParameterizedTest
