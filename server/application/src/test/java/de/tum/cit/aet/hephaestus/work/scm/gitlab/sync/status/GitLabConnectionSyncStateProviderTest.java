@@ -136,7 +136,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
         @Test
         void shouldReportUntilWhenGitLabLimitsTheToken() {
             when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(source()));
-            when(hooks.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(WebhookSet.NONE);
+            when(hooks.hasWebhook(WORKSPACE_ID, CONNECTION_ID)).thenReturn(false);
             RateLimitSnapshot snapshot =
                     new RateLimitSnapshot(100, 42, Instant.now().plusSeconds(30), Instant.now(), null);
             when(gitlab.limitOf(WORKSPACE_ID)).thenReturn(Optional.of(snapshot));
@@ -149,7 +149,7 @@ class GitLabConnectionSyncStateProviderTest extends BaseUnitTest {
         @Test
         void shouldReportNoRateLimitWhenGitLabNamedNone() {
             when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(source()));
-            when(hooks.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(WebhookSet.NONE);
+            when(hooks.hasWebhook(WORKSPACE_ID, CONNECTION_ID)).thenReturn(false);
             when(gitlab.limitOf(WORKSPACE_ID)).thenReturn(Optional.empty());
 
             ConnectionSyncDetails details = provider.describe(ref, CONNECTION_ID);
