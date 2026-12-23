@@ -80,7 +80,7 @@ class PrometheusSecurityIntegrationTest {
                     .isEqualTo("::1");
             var registry = context.getBean(MeterRegistry.class);
             String listenerId = registerListenerProbe(registry);
-            registry.counter(InboxMetricNames.DEAD_LETTERS, "kind", "github").increment();
+            registry.counter(InboxMetricNames.FAILED_EVENTS, "kind", "github").increment();
             registry.counter(AgentMetrics.LLM_BUDGET_EXHAUSTED).increment();
             registry.counter(AgentMetrics.LLM_BUDGET_BLOCKED, "surface", "agent_job", "cap", "instance")
                     .increment();
@@ -93,7 +93,7 @@ class PrometheusSecurityIntegrationTest {
             assertThat(scrape.statusCode()).isEqualTo(200);
             assertThat(scrape.body())
                     .contains(
-                            "integration_inbox_dead_letters_total",
+                            "integration_inbox_failed_events_total",
                             "kind=\"github\"",
                             "llm_budget_exhausted_total",
                             "llm_budget_blocked_total",

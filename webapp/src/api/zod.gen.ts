@@ -641,9 +641,15 @@ export const zConfirmPublicAddressRequest = z.object({
 });
 
 /**
- * Connect GitHub. The answer is an address where a GitHub owner installs the GitHub App.
+ * Connect GitHub. Without a token, the answer is an address where a GitHub owner installs the GitHub App. With a token, the workspace reads the same GitHub account again as before the disconnect.
  */
 export const zConnectGitHubRequest = z.object({
+	accessToken: z
+		.string()
+		.min(0)
+		.max(512)
+		.regex(/[\s\S]*\S[\s\S]*/)
+		.optional(),
 	kind: z.enum(["GITHUB"]),
 });
 
@@ -2159,7 +2165,7 @@ export const zCreateConnectionResult = z.object({
 /**
  * A provider event that failed for good: its provider, why, and whether someone replayed it.
  */
-export const zDeadLetter = z.object({
+export const zFailedEvent = z.object({
 	earliestRetryAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	errorClass: z.string(),
 	failedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
@@ -2173,8 +2179,8 @@ export const zDeadLetter = z.object({
 /**
  * One page of a list that a client reads forward with a cursor
  */
-export const zCursorPageDtoDeadLetter = z.object({
-	content: z.array(zDeadLetter),
+export const zCursorPageDtoFailedEvent = z.object({
+	content: z.array(zFailedEvent),
 	nextCursor: z.string().optional(),
 });
 
@@ -5743,32 +5749,6 @@ export const zReleaseStatus = z.object({
 	status: zReleaseCheckStatus,
 });
 
-/**
- * Create or change a pool of provider capacity
- */
-export const zSaveLlmCallPoolRequest = z.object({
-	displayName: z.string().min(0).max(128),
-	inputTokensPerMinute: z.int().optional(),
-	maxConcurrentCalls: z
-		.int()
-		.gte(1)
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
-	outputTokensPerMinute: z.int().optional(),
-	requestsPerMinute: z
-		.int()
-		.gte(1)
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
-	slug: z
-		.string()
-		.min(0)
-		.max(64)
-		.regex(/[a-z0-9]+(-[a-z0-9]+)*/),
-	tokensPerCall: z.int().optional(),
-	tokensPerMinute: z.int().optional(),
-});
-
 export const zSavePersonalGoal = z.object({
 	revision: z.int(),
 	words: z.string().min(0).max(500),
@@ -8002,14 +7982,6 @@ export const zUpdateInstanceLlmSettingsRequest = z.object({
  */
 export const zUpdateLlmBudgetRequest = z.object({
 	monthlyBudgetUsd: z.number().gte(0).optional(),
-});
-
-/**
- * The models whose calls share a pool
- */
-export const zUpdateLlmCallPoolModelsRequest = z.object({
-	instanceModelIds: z.array(z.int()),
-	workspaceModelIds: z.array(z.int()),
 });
 
 /**

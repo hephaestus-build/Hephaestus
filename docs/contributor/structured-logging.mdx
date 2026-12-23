@@ -33,7 +33,7 @@ A failure that the work retries is not yet the outcome of the operation.
 - `TransientFailures` decides what is transient. Do not write a second list.
   An exception type that always means "later" implements `TransientFailure`.
 
-The provider-event inbox follows this rule: each failed delivery is a WARN, and the dead letter is the one ERROR.
+The provider-event inbox follows this rule: each failed attempt is a WARN, and the failed event is the one ERROR.
 A scheduled job's next run is its retry, so a transient failure of one run is a WARN.
 Any other failure of a run is an ERROR.
 

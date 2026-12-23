@@ -26,6 +26,12 @@ public record GitHubAppConfig(
         return installationId == null ? null : installationId.toString();
     }
 
+    /** The App has no token, and its installation is not the account. */
+    @Override
+    public @Nullable String tokenAccountId() {
+        return null;
+    }
+
     @Override
     public @Nullable String configuredUrl() {
         return serverUrl;

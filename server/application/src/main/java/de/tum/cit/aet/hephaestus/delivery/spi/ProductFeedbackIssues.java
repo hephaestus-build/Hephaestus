@@ -7,8 +7,9 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The issue tracker product feedback files to, through the instance's own app. Every call names the repository by the
- * numeric id and installation that routing froze, so a renamed or reconfigured destination never receives a queued
- * report. A call that cannot tell whether GitHub applied a write throws {@link Unknown}; the caller then reconciles and
+ * numeric id and installation that routing froze, so another repository never receives a queued report. After a move of
+ * the private repository and the save of its new name, a report that waits for filing and the retry of a report take the
+ * present installation of the same id. A call that cannot tell whether GitHub applied a write throws {@link Unknown}; the caller then reconciles and
  * never writes again blindly.
  */
 public interface ProductFeedbackIssues {

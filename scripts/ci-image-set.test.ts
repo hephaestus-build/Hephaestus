@@ -428,7 +428,7 @@ function run(entry: Case) {
 			) === "true"
 		);
 	};
-	// A merge group's heavy legs wait for its Security scan, which passes in this model.
+	// The image build waits for the Security scan, which passes in this model.
 	needs.Security = { result: job("Security") ? "success" : "skipped" };
 	let packageResult = "skipped";
 	if (job("server-package")) {

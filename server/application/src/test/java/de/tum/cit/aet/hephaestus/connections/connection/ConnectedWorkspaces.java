@@ -23,11 +23,16 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.test.util.ReflectionTestUtils;
 
-/** The real {@link StoredCredentials} over the connections that a test names, without a database and without keys. */
+/**
+ * The real {@link StoredCredentials} over the connections that a test names, without a database and without keys. Name the
+ * connections first: after that, threads can read them at the same time, as they do in the application.
+ */
 public final class ConnectedWorkspaces extends StoredCredentials {
     /** A connection as its row holds it. */
     public record Row(
@@ -41,13 +46,13 @@ public final class ConnectedWorkspaces extends StoredCredentials {
 
     private final ConnectionRepository repository;
     private final Map<Long, Supplier<@Nullable Row>> rows = new HashMap<>();
-    private final Map<Connection, CredentialBundle> tokens = new HashMap<>();
+    private final Map<Connection, CredentialBundle> tokens = new ConcurrentHashMap<>();
     private @Nullable Row everywhere;
     private final Map<Long, Row> beside = new HashMap<>();
     private final Set<Long> suspended = new HashSet<>();
     private final Set<Long> ended = new HashSet<>();
-    private boolean recorded;
-    private int tokenReads;
+    private volatile boolean recorded;
+    private final AtomicInteger tokenReads = new AtomicInteger();
 
     public ConnectedWorkspaces() {
         this(mock(ConnectionRepository.class), mock(CredentialReader.class), mock(WorkspaceSummaryQuery.class));
@@ -165,11 +170,11 @@ public final class ConnectedWorkspaces extends StoredCredentials {
 
     /** How often a stored token was asked for. */
     public int tokenReads() {
-        return tokenReads;
+        return tokenReads.get();
     }
 
     private Optional<CredentialBundle> tokenOf(Connection connection) {
-        tokenReads++;
+        tokenReads.incrementAndGet();
         return Optional.ofNullable(tokens.get(connection));
     }
 

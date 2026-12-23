@@ -6,6 +6,7 @@ import { data, Evaluator, Lexer, Parser } from "@actions/expressions";
 import { minimatch } from "minimatch";
 import { isMap, isSeq, parseDocument } from "yaml";
 
+import { importClosure } from "./ci-contract-support.ts";
 import { asArray, asString } from "./lib/json.ts";
 
 const cicd = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
@@ -37,15 +38,7 @@ function evaluate(expression: unknown, context: unknown): string {
 	return new Evaluator(parsed, dictionary).evaluate().coerceString();
 }
 
-function windows(
-	paths: string[],
-	event = "pull_request",
-	{
-		queueTier = event === "pull_request" ? "false" : "true",
-		selection,
-		release = "false",
-	}: { queueTier?: string; selection?: string; release?: string } = {},
-) {
+function windows(paths: string[], event = "pull_request", queueTier = "false", selection?: string) {
 	// paths-filter uses picomatch; these literal paths and ** globs share minimatch's dotfile semantics.
 	const matches =
 		selection ??
@@ -64,12 +57,7 @@ function windows(
 		steps: { filter: { outputs: { windows: matches } } },
 	});
 	const changed = evaluate(cicd.getIn(["jobs", "Quality", "with", "windows_changed"]), {
-		github: { event_name: event },
-		needs: {
-			"detect-changes": {
-				outputs: { windows: output, "queue-tier": queueTier, "release-candidate": release },
-			},
-		},
+		needs: { "detect-changes": { outputs: { windows: output, "queue-tier": queueTier } } },
 	});
 	return evaluate(quality.getIn(["jobs", "windows", "if"]), {
 		github: { event_name: event },
@@ -77,7 +65,7 @@ function windows(
 	});
 }
 
-void test("server, documentation, release notes and instructions leave Windows to the nightly run", () => {
+void test("server, documentation, release notes and instructions keep Windows verification in the queue", () => {
 	const paths = [
 		"server/application/src/main/java/Example.java",
 		"server/application/src/test/resources/fixture.json",
@@ -88,15 +76,12 @@ void test("server, documentation, release notes and instructions leave Windows t
 		"server/CLAUDE.md",
 	];
 	assert.equal(windows(paths), "false");
-	for (const event of ["push", "workflow_dispatch"]) {
+	for (const event of ["merge_group", "push", "workflow_dispatch"]) {
 		assert.equal(windows(paths, event), "true", event);
 	}
-	const merged = [...paths, "scripts/check-toolchain.ts"];
-	assert.equal(windows(merged, "merge_group"), "false");
-	assert.equal(windows(paths, "merge_group", { release: "true" }), "true");
-	assert.equal(windows(paths, "pull_request", { queueTier: "true" }), "true");
-	assert.equal(windows(paths, "pull_request", { queueTier: "" }), "true");
-	assert.equal(windows(paths, "pull_request", { selection: "" }), "true");
+	assert.equal(windows(paths, "pull_request", "true"), "true");
+	assert.equal(windows(paths, "pull_request", ""), "true");
+	assert.equal(windows(paths, "pull_request", "false", ""), "true");
 	assert.equal(
 		quality.getIn(["on", "workflow_call", "inputs", "windows_changed", "default"]),
 		"true",
@@ -124,33 +109,63 @@ void test("Windows inputs and unknown paths also select the PR leg in a mixed ch
 	}
 });
 
-void test("a merge group runs the client generators only for a release", () => {
-	for (const [event, matched, release, runs] of [
-		["pull_request", "true", "false", "true"],
-		["pull_request", "false", "false", "false"],
-		["merge_group", "true", "false", "false"],
-		["merge_group", "false", "true", "true"],
-	] as const) {
-		const changed = evaluate(cicd.getIn(["jobs", "Quality", "with", "client_generators_changed"]), {
-			github: { event_name: event },
-			needs: {
-				"detect-changes": {
-					outputs: { "client-generators": matched, "release-candidate": release },
+function generators(event: string, outputs: Record<string, string>) {
+	return evaluate(cicd.getIn(["jobs", "Quality", "with", "client_generators_changed"]), {
+		github: { event_name: event },
+		needs: {
+			"detect-changes": {
+				outputs: {
+					"client-generators": "false",
+					unfiltered: "false",
+					"release-candidate": "false",
+					...outputs,
 				},
 			},
-		});
-		assert.equal(changed, runs, `${event}, release: ${release}`);
+		},
+	});
+}
+
+void test("a pull request and a merge group run the client generators when an input changes, and a release always does", () => {
+	for (const event of ["pull_request", "merge_group"]) {
+		assert.equal(generators(event, {}), "false", event);
+		for (const selected of ["client-generators", "unfiltered", "release-candidate"]) {
+			assert.equal(generators(event, { [selected]: "true" }), "true", `${event}: ${selected}`);
+		}
 	}
 });
 
-void test("the nightly run on main selects the legs that a merge group leaves out", async () => {
-	const nightly = parseDocument(await readFile(".github/workflows/quality-nightly.yml", "utf8"));
-	assert.ok(nightly.hasIn(["on", "schedule"]));
-	const inputs = nightly.getIn(["jobs", "Quality", "with"]);
-	assert.ok(isMap(inputs));
-	for (const name of ["tooling_changed", "windows_changed", "client_generators_changed"]) {
-		assert.equal(evaluate(inputs.get(name), {}), "true", name);
+void test("each script and action that the client generator job runs selects it", async () => {
+	const listed = filters.get("client-generators", true);
+	assert.ok(isSeq(listed));
+	const globs = asArray(listed.toJSON(), "generator paths").map((glob) =>
+		asString(glob, "generator path"),
+	);
+	const inputs = new Set<string>();
+	for (const entry of [
+		"scripts/check-client-generators.ts",
+		"scripts/check-client-generators.test.ts",
+		// setup-ci-tool runs this script.
+		"scripts/ci-tool.ts",
+	]) {
+		for (const file of await importClosure(entry)) {
+			inputs.add(file);
+		}
 	}
-	const reporter = await readFile(".github/workflows/scheduled-failures.yml", "utf8");
-	assert.ok(reporter.includes(`- "${asString(nightly.get("name"), "workflow name")}"`));
+	const pending = [String(quality.getIn(["jobs", "client-generators"], true))];
+	for (const source of pending) {
+		for (const { groups } of source.matchAll(/\.\/(?<action>\.github\/actions\/[\w-]+)/gu)) {
+			const file = `${asString(groups?.action, "action path")}/action.yml`;
+			if (!inputs.has(file)) {
+				inputs.add(file);
+				pending.push(await readFile(file, "utf8"));
+			}
+		}
+	}
+	assert.ok(inputs.has(".github/actions/docker-hub-mirror/action.yml"));
+	for (const file of inputs) {
+		assert.ok(
+			globs.some((glob) => minimatch(file, glob, { dot: true })),
+			file,
+		);
+	}
 });

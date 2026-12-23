@@ -14,7 +14,6 @@ on:
       - "CI / Duplicated code report"
       - "CI / Flaky test report"
       - "CI / Profile"
-      - "CI / Quality nightly"
       - "CI / Server clean-build reference"
       - "CI / Story plays nightly"
       - "Docs / Practice guidance links"

@@ -1074,9 +1074,13 @@ export type ConfirmPublicAddressRequest = {
 };
 
 /**
- * Connect GitHub. The answer is an address where a GitHub owner installs the GitHub App.
+ * Connect GitHub. Without a token, the answer is an address where a GitHub owner installs the GitHub App. With a token, the workspace reads the same GitHub account again as before the disconnect.
  */
 export type ConnectGitHubRequest = {
+	/**
+	 * A GitHub personal access token, for a workspace that was connected with one before
+	 */
+	accessToken?: string;
 	kind: "GITHUB";
 };
 
@@ -2268,8 +2272,8 @@ export type CursorPageDtoConversationEntry = {
 /**
  * One page of a list that a client reads forward with a cursor
  */
-export type CursorPageDtoDeadLetter = {
-	content: Array<DeadLetter>;
+export type CursorPageDtoFailedEvent = {
+	content: Array<FailedEvent>;
 	/**
 	 * Pass as cursor to read the next page; absent on the last page
 	 */
@@ -2387,23 +2391,6 @@ export type CursorPageDtoTeamVersion = {
 };
 
 export type DataHandlingTier = "IN_HOUSE" | "CLOUD" | "UNDECLARED";
-
-/**
- * A provider event that failed for good: its provider, why, and whether someone replayed it.
- */
-export type DeadLetter = {
-	/**
-	 * The earliest time a replay can run after a rate limit. The wait is at most 24 hours. Absent when no provider wait remains.
-	 */
-	earliestRetryAt?: string;
-	errorClass: string;
-	failedAt: string;
-	id: number;
-	provider: IntegrationKind;
-	receivedAt: string;
-	replayedAt?: string;
-	replayedBy?: number;
-};
 
 /**
  * A composed copy whose first write did not start by its deadline; its words are kept.
@@ -2620,6 +2607,23 @@ export type ExternalDelivery = {
 	handler: PersonDataCopyHandler;
 	locator: string;
 	workspaceId: number;
+};
+
+/**
+ * A provider event that failed for good: its provider, why, and whether someone replayed it.
+ */
+export type FailedEvent = {
+	/**
+	 * The earliest time a replay can run after a rate limit. The wait is at most 24 hours. Absent when no provider wait remains.
+	 */
+	earliestRetryAt?: string;
+	errorClass: string;
+	failedAt: string;
+	id: number;
+	provider: IntegrationKind;
+	receivedAt: string;
+	replayedAt?: string;
+	replayedBy?: number;
 };
 
 /**
@@ -8731,38 +8735,6 @@ export type RunningRelease = {
  */
 export type RuntimeRole = string;
 
-/**
- * Create or change a pool of provider capacity
- */
-export type SaveLlmCallPoolRequest = {
-	/**
-	 * Human-readable name
-	 */
-	displayName: string;
-	/**
-	 * A bucket of input tokens alone, for a provider that has one
-	 */
-	inputTokensPerMinute?: number;
-	/**
-	 * Ceiling on the limit the pool learns; null leaves it uncapped
-	 */
-	maxConcurrentCalls?: number;
-	/**
-	 * A bucket of output tokens alone, for a provider that has one
-	 */
-	outputTokensPerMinute?: number;
-	requestsPerMinute?: number;
-	/**
-	 * Unique slug, lowercase words joined by hyphens; set at creation only
-	 */
-	slug: string;
-	tokensPerCall?: number;
-	/**
-	 * A bucket of input and output tokens together
-	 */
-	tokensPerMinute?: number;
-};
-
 export type SavePersonalGoal = {
 	revision: number;
 	words: string;
@@ -10426,20 +10398,6 @@ export type UpdateLlmBudgetRequest = {
 	 * Cap in USD; 0 pauses the affected work immediately, null removes the cap. The purse it governs is the one the path names, and only that one: /admin/workspaces/{workspaceSlug}/llm/budget caps spend on shared (instance) models, /workspaces/{workspaceSlug}/llm/budget caps the workspace's spend on its own connected provider. The two are never added together.
 	 */
 	monthlyBudgetUsd?: number;
-};
-
-/**
- * The models whose calls share a pool
- */
-export type UpdateLlmCallPoolModelsRequest = {
-	/**
-	 * Ids of instance models
-	 */
-	instanceModelIds: Array<number>;
-	/**
-	 * Ids of models on workspaces' own connections
-	 */
-	workspaceModelIds: Array<number>;
 };
 
 /**
@@ -12375,93 +12333,6 @@ export type AdminGetConfigurationReadinessResponses = {
 export type AdminGetConfigurationReadinessResponse =
 	AdminGetConfigurationReadinessResponses[keyof AdminGetConfigurationReadinessResponses];
 
-export type ListInstanceDeadLettersData = {
-	body?: never;
-	path?: never;
-	query?: {
-		cursor?: string;
-		size?: number;
-	};
-	url: "/admin/dead-letters";
-};
-
-export type ListInstanceDeadLettersErrors = {
-	/**
-	 * The cursor is not valid
-	 */
-	400: ProblemDetail;
-	/**
-	 * The account is not an instance admin, or must sign in again
-	 */
-	403: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListInstanceDeadLettersError =
-	ListInstanceDeadLettersErrors[keyof ListInstanceDeadLettersErrors];
-
-export type ListInstanceDeadLettersResponses = {
-	/**
-	 * A page of dead letters, oldest first
-	 */
-	200: CursorPageDtoDeadLetter;
-};
-
-export type ListInstanceDeadLettersResponse =
-	ListInstanceDeadLettersResponses[keyof ListInstanceDeadLettersResponses];
-
-export type ReplayInstanceDeadLetterData = {
-	body?: never;
-	path: {
-		id: number;
-	};
-	query?: never;
-	url: "/admin/dead-letters/{id}/replays";
-};
-
-export type ReplayInstanceDeadLetterErrors = {
-	/**
-	 * The account is not an instance admin, or must sign in again
-	 */
-	403: ProblemDetail;
-	/**
-	 * No unassigned dead letter has this ID
-	 */
-	404: ProblemDetail;
-	/**
-	 * The replay could not be recorded, so nothing changed
-	 */
-	503: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ReplayInstanceDeadLetterError =
-	ReplayInstanceDeadLetterErrors[keyof ReplayInstanceDeadLetterErrors];
-
-export type ReplayInstanceDeadLetterResponses = {
-	/**
-	 * The dead letter, which waits to be processed again
-	 */
-	200: DeadLetter;
-};
-
-export type ReplayInstanceDeadLetterResponse =
-	ReplayInstanceDeadLetterResponses[keyof ReplayInstanceDeadLetterResponses];
-
 export type GetEmailStatusData = {
 	body?: never;
 	path?: never;
@@ -12528,6 +12399,93 @@ export type AdminSendTestEmailResponses = {
 
 export type AdminSendTestEmailResponse =
 	AdminSendTestEmailResponses[keyof AdminSendTestEmailResponses];
+
+export type ListInstanceFailedEventsData = {
+	body?: never;
+	path?: never;
+	query?: {
+		cursor?: string;
+		size?: number;
+	};
+	url: "/admin/failed-events";
+};
+
+export type ListInstanceFailedEventsErrors = {
+	/**
+	 * The cursor is not valid
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an instance admin, or must sign in again
+	 */
+	403: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListInstanceFailedEventsError =
+	ListInstanceFailedEventsErrors[keyof ListInstanceFailedEventsErrors];
+
+export type ListInstanceFailedEventsResponses = {
+	/**
+	 * A page of failed events, oldest first
+	 */
+	200: CursorPageDtoFailedEvent;
+};
+
+export type ListInstanceFailedEventsResponse =
+	ListInstanceFailedEventsResponses[keyof ListInstanceFailedEventsResponses];
+
+export type ReplayInstanceFailedEventData = {
+	body?: never;
+	path: {
+		id: number;
+	};
+	query?: never;
+	url: "/admin/failed-events/{id}/replays";
+};
+
+export type ReplayInstanceFailedEventErrors = {
+	/**
+	 * The account is not an instance admin, or must sign in again
+	 */
+	403: ProblemDetail;
+	/**
+	 * No unassigned failed event has this ID
+	 */
+	404: ProblemDetail;
+	/**
+	 * The replay could not be recorded, so nothing changed
+	 */
+	503: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ReplayInstanceFailedEventError =
+	ReplayInstanceFailedEventErrors[keyof ReplayInstanceFailedEventErrors];
+
+export type ReplayInstanceFailedEventResponses = {
+	/**
+	 * The failed event, which waits to be processed again
+	 */
+	200: FailedEvent;
+};
+
+export type ReplayInstanceFailedEventResponse =
+	ReplayInstanceFailedEventResponses[keyof ReplayInstanceFailedEventResponses];
 
 export type ListGitHubInstallationsData = {
 	body?: never;
@@ -12689,41 +12647,6 @@ export type AdminListLlmCallPoolsResponses = {
 export type AdminListLlmCallPoolsResponse =
 	AdminListLlmCallPoolsResponses[keyof AdminListLlmCallPoolsResponses];
 
-export type AdminCreateLlmCallPoolData = {
-	body: SaveLlmCallPoolRequest;
-	path?: never;
-	query?: never;
-	url: "/admin/llm/call-pools";
-};
-
-export type AdminCreateLlmCallPoolErrors = {
-	/**
-	 * A pool with this slug already exists
-	 */
-	409: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type AdminCreateLlmCallPoolError =
-	AdminCreateLlmCallPoolErrors[keyof AdminCreateLlmCallPoolErrors];
-
-export type AdminCreateLlmCallPoolResponses = {
-	/**
-	 * Pool created; URL in the Location header
-	 */
-	201: LlmCallPool;
-};
-
-export type AdminCreateLlmCallPoolResponse =
-	AdminCreateLlmCallPoolResponses[keyof AdminCreateLlmCallPoolResponses];
-
 export type AdminListLlmCallPoolModelsData = {
 	body?: never;
 	path?: never;
@@ -12754,137 +12677,6 @@ export type AdminListLlmCallPoolModelsResponses = {
 
 export type AdminListLlmCallPoolModelsResponse =
 	AdminListLlmCallPoolModelsResponses[keyof AdminListLlmCallPoolModelsResponses];
-
-export type AdminDeleteLlmCallPoolData = {
-	body?: never;
-	path: {
-		id: number;
-	};
-	query?: never;
-	url: "/admin/llm/call-pools/{id}";
-};
-
-export type AdminDeleteLlmCallPoolErrors = {
-	/**
-	 * The pool is a model's own
-	 */
-	400: ProblemDetail;
-	/**
-	 * Pool not found
-	 */
-	404: ProblemDetail;
-	/**
-	 * The pool still has calls, rate history, or a cooldown
-	 */
-	409: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type AdminDeleteLlmCallPoolError =
-	AdminDeleteLlmCallPoolErrors[keyof AdminDeleteLlmCallPoolErrors];
-
-export type AdminDeleteLlmCallPoolResponses = {
-	/**
-	 * Pool deleted
-	 */
-	204: void;
-};
-
-export type AdminDeleteLlmCallPoolResponse =
-	AdminDeleteLlmCallPoolResponses[keyof AdminDeleteLlmCallPoolResponses];
-
-export type AdminUpdateLlmCallPoolData = {
-	body: SaveLlmCallPoolRequest;
-	path: {
-		id: number;
-	};
-	query?: never;
-	url: "/admin/llm/call-pools/{id}";
-};
-
-export type AdminUpdateLlmCallPoolErrors = {
-	/**
-	 * The pool slug cannot change or the limits are invalid
-	 */
-	400: ProblemDetail;
-	/**
-	 * Pool not found
-	 */
-	404: ProblemDetail;
-	/**
-	 * The pool still has calls, rate history, or a cooldown
-	 */
-	409: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type AdminUpdateLlmCallPoolError =
-	AdminUpdateLlmCallPoolErrors[keyof AdminUpdateLlmCallPoolErrors];
-
-export type AdminUpdateLlmCallPoolResponses = {
-	/**
-	 * OK
-	 */
-	200: LlmCallPool;
-};
-
-export type AdminUpdateLlmCallPoolResponse =
-	AdminUpdateLlmCallPoolResponses[keyof AdminUpdateLlmCallPoolResponses];
-
-export type AdminUpdateLlmCallPoolModelsData = {
-	body: UpdateLlmCallPoolModelsRequest;
-	path: {
-		id: number;
-	};
-	query?: never;
-	url: "/admin/llm/call-pools/{id}/models";
-};
-
-export type AdminUpdateLlmCallPoolModelsErrors = {
-	/**
-	 * Pool or model not found
-	 */
-	404: ProblemDetail;
-	/**
-	 * The pool still has calls, rate history, or a cooldown
-	 */
-	409: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type AdminUpdateLlmCallPoolModelsError =
-	AdminUpdateLlmCallPoolModelsErrors[keyof AdminUpdateLlmCallPoolModelsErrors];
-
-export type AdminUpdateLlmCallPoolModelsResponses = {
-	/**
-	 * OK
-	 */
-	200: Array<LlmCallPoolModel>;
-};
-
-export type AdminUpdateLlmCallPoolModelsResponse =
-	AdminUpdateLlmCallPoolModelsResponses[keyof AdminUpdateLlmCallPoolModelsResponses];
 
 export type AdminListLlmConnectionsData = {
 	body?: never;
@@ -19257,7 +19049,7 @@ export type CreateWorkspaceData = {
 
 export type CreateWorkspaceErrors = {
 	/**
-	 * The request is not valid. The answer names each field to correct.
+	 * The request is not valid. `errors` names each field to correct, or `detail` gives the reason.
 	 */
 	400: ProblemDetail;
 	/**
@@ -22111,7 +21903,7 @@ export type UpdateConversationTurnStatusResponses = {
 export type UpdateConversationTurnStatusResponse =
 	UpdateConversationTurnStatusResponses[keyof UpdateConversationTurnStatusResponses];
 
-export type ListDeadLettersData = {
+export type ListFailedEventsData = {
 	body?: never;
 	path: {
 		/**
@@ -22123,10 +21915,10 @@ export type ListDeadLettersData = {
 		cursor?: string;
 		size?: number;
 	};
-	url: "/workspaces/{workspaceSlug}/dead-letters";
+	url: "/workspaces/{workspaceSlug}/failed-events";
 };
 
-export type ListDeadLettersErrors = {
+export type ListFailedEventsErrors = {
 	/**
 	 * The cursor is not valid
 	 */
@@ -22149,18 +21941,18 @@ export type ListDeadLettersErrors = {
 	"5XX": ProblemDetail;
 };
 
-export type ListDeadLettersError = ListDeadLettersErrors[keyof ListDeadLettersErrors];
+export type ListFailedEventsError = ListFailedEventsErrors[keyof ListFailedEventsErrors];
 
-export type ListDeadLettersResponses = {
+export type ListFailedEventsResponses = {
 	/**
-	 * A page of dead letters, oldest first
+	 * A page of failed events, oldest first
 	 */
-	200: CursorPageDtoDeadLetter;
+	200: CursorPageDtoFailedEvent;
 };
 
-export type ListDeadLettersResponse = ListDeadLettersResponses[keyof ListDeadLettersResponses];
+export type ListFailedEventsResponse = ListFailedEventsResponses[keyof ListFailedEventsResponses];
 
-export type ReplayDeadLetterData = {
+export type ReplayFailedEventData = {
 	body?: never;
 	path: {
 		/**
@@ -22170,16 +21962,16 @@ export type ReplayDeadLetterData = {
 		id: number;
 	};
 	query?: never;
-	url: "/workspaces/{workspaceSlug}/dead-letters/{id}/replays";
+	url: "/workspaces/{workspaceSlug}/failed-events/{id}/replays";
 };
 
-export type ReplayDeadLetterErrors = {
+export type ReplayFailedEventErrors = {
 	/**
 	 * The account is not an admin of this workspace
 	 */
 	403: ProblemDetail;
 	/**
-	 * The workspace has no dead letter with this ID
+	 * The workspace has no failed event with this ID
 	 */
 	404: ProblemDetail;
 	/**
@@ -22192,16 +21984,17 @@ export type ReplayDeadLetterErrors = {
 	"5XX": ProblemDetail;
 };
 
-export type ReplayDeadLetterError = ReplayDeadLetterErrors[keyof ReplayDeadLetterErrors];
+export type ReplayFailedEventError = ReplayFailedEventErrors[keyof ReplayFailedEventErrors];
 
-export type ReplayDeadLetterResponses = {
+export type ReplayFailedEventResponses = {
 	/**
-	 * The dead letter, which waits to be processed again
+	 * The failed event, which waits to be processed again
 	 */
-	200: DeadLetter;
+	200: FailedEvent;
 };
 
-export type ReplayDeadLetterResponse = ReplayDeadLetterResponses[keyof ReplayDeadLetterResponses];
+export type ReplayFailedEventResponse =
+	ReplayFailedEventResponses[keyof ReplayFailedEventResponses];
 
 export type UpdateFeaturesData = {
 	body: UpdateWorkspaceFeaturesRequest;

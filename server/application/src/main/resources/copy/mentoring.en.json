@@ -86,8 +86,6 @@
   "problem.grant-invalid": "This editor's sign-in is no longer valid.",
   "problem.invalid-input": "Check the submission and try again.",
   "problem.journal-pending": "We accepted the change and are still saving its recovery record. Try again in a moment.",
-  "problem.llm-call-pool-in-use": "A model still uses this pool.",
-  "problem.llm-call-pool-slug-conflict": "Another pool uses this address. Choose a different address.",
   "problem.llm-connection-in-use": "A model or assignment still uses this connection.",
   "problem.llm-connection-slug-conflict": "Another connection uses this address. Choose a different address.",
   "problem.llm-model-in-use": "An assignment still uses this model.",

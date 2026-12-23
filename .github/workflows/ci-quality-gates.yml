@@ -39,7 +39,7 @@ on:
         type: string
         default: "false"
       windows_changed:
-        description: "Whether the run selects the Windows leg"
+        description: "Whether the pull request changes Windows inputs or requests the queue tier"
         required: false
         type: string
         default: "true"
@@ -99,7 +99,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      checks: write
       packages: read
     defaults:
       run:
@@ -265,7 +264,7 @@ jobs:
             echo "::error::commit-msg accepted a message commitlint rejects"
             exit 1
           fi
-          git commit --allow-empty --quiet -m "chore(ci): probe the commit-msg hook"
+          git commit --allow-empty --quiet -m "chore: probe the commit-msg hook"
 
       # The hook launcher prepends node_modules/.bin to PATH, so the launcher is shadowed there; the
       # gate itself must not run a second time.
@@ -367,7 +366,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      checks: write
       packages: read
     defaults:
       run:
@@ -384,7 +382,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      checks: write
       packages: read
     defaults:
       run:
@@ -401,7 +398,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      checks: write
       packages: read
     defaults:
       run:
@@ -418,7 +414,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      checks: write
       packages: read
     defaults:
       run:
@@ -438,7 +433,6 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      checks: write
       packages: read
     defaults:
       run:
@@ -455,7 +449,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      checks: write
       packages: read
     defaults:
       run:
@@ -472,7 +465,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      checks: write
       packages: read
     defaults:
       run:
@@ -489,7 +481,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      checks: write
       packages: read
     defaults:
       run:
@@ -506,7 +497,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      checks: write
       packages: read
     defaults:
       run:
@@ -516,15 +506,13 @@ jobs:
       NODE_TEST_SHARD: "2/2"
     steps: *quality-steps
 
-  # cicd.yml leaves this leg out of a merge group. quality-nightly.yml runs it on main.
   windows:
     name: Windows
-    if: inputs.should_skip != 'true' && inputs.tooling_changed == 'true' && inputs.windows_changed != 'false'
+    if: inputs.should_skip != 'true' && inputs.tooling_changed == 'true' && (github.event_name != 'pull_request' || inputs.windows_changed != 'false')
     runs-on: windows-latest
     timeout-minutes: 20
     permissions:
       contents: read
-      checks: write
       packages: read
     defaults:
       run:
@@ -690,7 +678,6 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-      checks: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

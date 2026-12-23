@@ -52,6 +52,10 @@ jobs:
       - uses: ./.github/actions/setup-caches
         with:
           cache-write: "true"
+      # Gradle removes an output only after seven days without use, so the restored home holds a week of them.
+      # Each server job downloads all of them. This build writes those of the newest sources again.
+      - name: Drop the outputs of earlier builds
+        run: rm -rf ~/.gradle/caches/build-cache-1
       # Every configuration, plus the tasks whose tools resolve outside them.
       # The inventory discovers the test runtime without executing tests.
       - name: Build what the server jobs restore

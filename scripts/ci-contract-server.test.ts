@@ -650,6 +650,20 @@ void describe("ci-contract: server", () => {
 			await pluginRepositories("server/settings.gradle.kts"),
 			"the Kotlin client resolves plugins from the server's repositories",
 		);
+		// Every server job downloads the whole build cache, so the producer saves the outputs of one build.
+		const producerSteps = producer.getIn(["jobs", "gradle", "steps"]);
+		assert.ok(isSeq(producerSteps));
+		const names = producerSteps.items.map((item) => (isMap(item) ? String(item.get("name")) : ""));
+		assert.equal(
+			runScript(producer, ["jobs", "gradle"], "Drop the outputs of earlier builds"),
+			"rm -rf ~/.gradle/caches/build-cache-1",
+		);
+		const drop = names.indexOf("Drop the outputs of earlier builds");
+		const restore = producerSteps.items.findIndex(
+			(item) => isMap(item) && item.get("uses") === "./.github/actions/setup-caches",
+		);
+		assert.ok(restore !== -1 && restore < drop, "The restore puts the earlier outputs back");
+		assert.ok(drop < names.indexOf("Build what the server jobs restore"));
 		// The producer runs what consumers resolve: packaging, test runtime and the server gates.
 		const build = runScript(producer, ["jobs", "gradle"], "Build what the server jobs restore");
 		for (const task of [
@@ -773,7 +787,7 @@ void describe("ci-contract: server", () => {
 		}
 		// The compile step and PIT share one value, so PIT does not recompile the tests.
 		assert.equal(
-			workflow.getIn(["jobs", "pitest", "env", "ORG_GRADLE_PROJECT_testAnalysis"]),
+			workflow.getIn(["jobs", "pitest", "env", "ORG_GRADLE_PROJECT_compileAnalysis"]),
 			"false",
 		);
 	});
@@ -868,7 +882,15 @@ void describe("ci-contract: server", () => {
 		assert.match(packaging, /:application:testClasses/u);
 		// The suites wait for these classes, and the analysis does not change them, so it runs in
 		// the server quality leg, after that leg's other Gradle gate: one build per checkout.
-		assert.match(packaging, / -PtestAnalysis=false(?:\s|$)/u);
+		assert.match(packaging, / -PcompileAnalysis=false(?:\s|$)/u);
+		// The production classes compile beside the web app. Both Gradle calls share the property, or the
+		// second one compiles them again, and the step fails if either half failed.
+		assert.match(
+			packageJob,
+			/^ +\(cd server && exec \.\/gradlew :application:compileJava -PcompileAnalysis=false\) &$/mu,
+		);
+		assert.match(packageJob, /^ +vp run build:webapp \|\| web=\$\?$/mu);
+		assert.match(packageJob, /^ +wait "\$compile"\n +\[ "\$web" = 0 \]$/mu);
 		const config = await readFile("vite.config.ts", "utf8");
 		assert.match(config, /"ci:server": group\(\[[^\]]*"gate:server-test-analysis"/u);
 		assert.match(
@@ -1043,7 +1065,7 @@ void describe("ci-contract: server", () => {
 			assert.doesNotMatch(suite, /^ {4}needs:/mu);
 		}
 		assert.match(job(orchestrator, "Build"), /needs: \[detect-changes, server-package\]/u);
-		assert.match(job(orchestrator, "Test"), /needs: \[detect-changes, server-package, Security\]/u);
+		assert.match(job(orchestrator, "Test"), /needs: \[detect-changes, server-package\]/u);
 		// A package skipped while the suites are selected must fail them, never skip them.
 		assert.match(job(orchestrator, "Test"), /needs\.server-package\.result != 'failure'/u);
 		assert.doesNotMatch(job(orchestrator, "Test"), /needs\.server-package\.result == 'success'/u);

@@ -77,7 +77,9 @@ export const COPY_TITLE = "Copy on the work";
 
 /** What the card says about the copy in each state. The server's state names it; no rule here derives it. */
 export const COPY_STATE_TEXT: Record<Exclude<CopyState, "WITHDRAWN" | "UNKNOWN">, string> = {
-	NONE: "This review put no copy on the work.",
+	// An admin's withdrawal also reads as no copy, even of a copy that was never confirmed, so this
+	// does not say that the work has none.
+	NONE: "There is no copy on the work to show.",
 	PENDING: "Hephaestus is writing the copy on the work.",
 	STAGED: "The copy is ready. Hephaestus posts it on the work.",
 	POSTING: "Hephaestus is posting the copy on the work.",

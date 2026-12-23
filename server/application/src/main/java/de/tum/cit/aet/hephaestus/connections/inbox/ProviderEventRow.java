@@ -4,6 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
@@ -19,8 +21,9 @@ import org.jspecify.annotations.Nullable;
 /**
  * One stored provider delivery for one workspace, or for the installation when {@code workspaceId} is null.
  * {@link ProviderEventStore} and {@link InboxArrivals} write through the repository on the database clock.
- * This entity maps the table for the schema check. {@code scope_key} names the workspace and the subject without its event token, with a scope of its own for removal notices: at most
- * one event of a scope is leased at a time, and a scope's events are claimed in the order they arrived.
+ * This entity maps the table for the schema check. {@code scope_key} names the workspace and the subject without its
+ * event token, with a scope of its own for the events that only remove: at most one event of a scope is leased at a
+ * time, and a scope's events are claimed in the order they arrived.
  */
 @Entity
 @Table(
@@ -72,13 +75,14 @@ public class ProviderEventRow {
     @Column(name = "received_at", nullable = false)
     private Instant receivedAt;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "state", nullable = false, length = 8)
-    private String state;
+    private ProviderEventState state;
 
     @Column(name = "attempt", nullable = false)
     private int attempt;
 
-    /** Failed attempts whose failure is not known to be operational; they spend the poison budget. */
+    /** Failed attempts whose failure is not known to be operational; they spend the retry budget. */
     @Column(name = "failures", nullable = false)
     private int failures;
 

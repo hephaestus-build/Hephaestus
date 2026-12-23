@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.platform.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.EncryptionContext;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -525,10 +524,7 @@ class ConnectionNamesMigrationTest {
                         """)) {
             while (rows.next()) {
                 var context = new EncryptionContext(
-                        rows.getLong(1),
-                        IntegrationKind.valueOf(rows.getString(2)),
-                        rows.getString(3),
-                        "connection.credentials_encrypted");
+                        rows.getLong(1), rows.getString(2), rows.getString(3), "connection.credentials_encrypted");
                 credentials.add(new JsonMapper()
                         .writeValueAsString(converter.decrypt(rows.getBytes(4), context, rows.getInt(5))));
             }

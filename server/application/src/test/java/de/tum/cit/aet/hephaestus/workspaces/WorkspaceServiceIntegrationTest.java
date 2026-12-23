@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -48,6 +49,18 @@ class WorkspaceServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    /** Only a taken slug is reported as one: any other refusal of the database keeps its cause. */
+    @Test
+    void shouldNotBlameTheSlugWhenTheDatabaseRefusesAnotherValue() {
+        var transactions = new TransactionTemplate(transactionManager);
+
+        assertThatThrownBy(() -> transactions.execute(status -> workspaceService.createForInstallation(
+                        "free-slug", "x".repeat(121), "free-slug", AccountType.ORG, null)))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        assertThat(workspaceRepository.findByWorkspaceSlug("free-slug")).isEmpty();
+    }
 
     @ParameterizedTest
     @EnumSource(WorkspaceSetup.AccountType.class)

@@ -2267,11 +2267,19 @@ export const ConfirmPublicAddressRequestSchema = {
 export const ConnectGitHubRequestSchema = {
 	type: "object",
 	description:
-		"Connect GitHub. The answer is an address where a GitHub owner installs the GitHub App.",
+		"Connect GitHub. Without a token, the answer is an address where a GitHub owner installs the GitHub App. With a token, the workspace reads the same GitHub account again as before the disconnect.",
 	example: {
 		kind: "GITHUB",
 	},
 	properties: {
+		accessToken: {
+			type: "string",
+			description:
+				"A GitHub personal access token, for a workspace that was connected with one before",
+			maxLength: 512,
+			minLength: 0,
+			pattern: "[\\s\\S]*\\S[\\s\\S]*",
+		},
 		kind: {
 			type: "string",
 			enum: ["GITHUB"],
@@ -4189,14 +4197,14 @@ export const CursorPageDTOConversationEntrySchema = {
 	required: ["content"],
 } as const;
 
-export const CursorPageDTODeadLetterSchema = {
+export const CursorPageDTOFailedEventSchema = {
 	type: "object",
 	description: "One page of a list that a client reads forward with a cursor",
 	properties: {
 		content: {
 			type: "array",
 			items: {
-				$ref: "#/components/schemas/DeadLetter",
+				$ref: "#/components/schemas/FailedEvent",
 			},
 		},
 		nextCursor: {
@@ -4390,47 +4398,6 @@ export const CursorPageDTOTeamVersionSchema = {
 export const DataHandlingTierSchema = {
 	type: "string",
 	enum: ["IN_HOUSE", "CLOUD", "UNDECLARED"],
-} as const;
-
-export const DeadLetterSchema = {
-	type: "object",
-	description:
-		"A provider event that failed for good: its provider, why, and whether someone replayed it.",
-	properties: {
-		earliestRetryAt: {
-			type: "string",
-			format: "date-time",
-			description:
-				"The earliest time a replay can run after a rate limit. The wait is at most 24 hours. Absent when no provider wait remains.",
-		},
-		errorClass: {
-			type: "string",
-		},
-		failedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		id: {
-			type: "integer",
-			format: "int64",
-		},
-		provider: {
-			$ref: "#/components/schemas/IntegrationKind",
-		},
-		receivedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		replayedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		replayedBy: {
-			type: "integer",
-			format: "int64",
-		},
-	},
-	required: ["errorClass", "failedAt", "id", "provider", "receivedAt"],
 } as const;
 
 export const DeadlinePassedCardSchema = {
@@ -4977,6 +4944,47 @@ export const ExternalDeliverySchema = {
 		},
 	},
 	required: ["handler", "locator", "workspaceId"],
+} as const;
+
+export const FailedEventSchema = {
+	type: "object",
+	description:
+		"A provider event that failed for good: its provider, why, and whether someone replayed it.",
+	properties: {
+		earliestRetryAt: {
+			type: "string",
+			format: "date-time",
+			description:
+				"The earliest time a replay can run after a rate limit. The wait is at most 24 hours. Absent when no provider wait remains.",
+		},
+		errorClass: {
+			type: "string",
+		},
+		failedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		id: {
+			type: "integer",
+			format: "int64",
+		},
+		provider: {
+			$ref: "#/components/schemas/IntegrationKind",
+		},
+		receivedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		replayedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		replayedBy: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["errorClass", "failedAt", "id", "provider", "receivedAt"],
 } as const;
 
 export const FeatureFlagsSchema = {
@@ -12931,8 +12939,6 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#grant-invalid",
 		"https://docs.hephaestus.build/contributor/api-error-handling#invalid-input",
 		"https://docs.hephaestus.build/contributor/api-error-handling#journal-pending",
-		"https://docs.hephaestus.build/contributor/api-error-handling#llm-call-pool-in-use",
-		"https://docs.hephaestus.build/contributor/api-error-handling#llm-call-pool-slug-conflict",
 		"https://docs.hephaestus.build/contributor/api-error-handling#llm-connection-in-use",
 		"https://docs.hephaestus.build/contributor/api-error-handling#llm-connection-slug-conflict",
 		"https://docs.hephaestus.build/contributor/api-error-handling#llm-model-in-use",
@@ -19285,61 +19291,6 @@ export const RuntimeRoleSchema = {
 	examples: ["SERVER"],
 } as const;
 
-export const SaveLlmCallPoolRequestSchema = {
-	type: "object",
-	description: "Create or change a pool of provider capacity",
-	properties: {
-		displayName: {
-			type: "string",
-			description: "Human-readable name",
-			maxLength: 128,
-			minLength: 0,
-		},
-		inputTokensPerMinute: {
-			type: "integer",
-			format: "int64",
-			description: "A bucket of input tokens alone, for a provider that has one",
-			minimum: 1,
-		},
-		maxConcurrentCalls: {
-			type: "integer",
-			format: "int32",
-			description: "Ceiling on the limit the pool learns; null leaves it uncapped",
-			minimum: 1,
-		},
-		outputTokensPerMinute: {
-			type: "integer",
-			format: "int64",
-			description: "A bucket of output tokens alone, for a provider that has one",
-			minimum: 1,
-		},
-		requestsPerMinute: {
-			type: "integer",
-			format: "int32",
-			minimum: 1,
-		},
-		slug: {
-			type: "string",
-			description: "Unique slug, lowercase words joined by hyphens; set at creation only",
-			maxLength: 64,
-			minLength: 0,
-			pattern: "[a-z0-9]+(-[a-z0-9]+)*",
-		},
-		tokensPerCall: {
-			type: "integer",
-			format: "int64",
-			minimum: 1,
-		},
-		tokensPerMinute: {
-			type: "integer",
-			format: "int64",
-			description: "A bucket of input and output tokens together",
-			minimum: 1,
-		},
-	},
-	required: ["displayName", "slug"],
-} as const;
-
 export const SavePersonalGoalSchema = {
 	type: "object",
 	properties: {
@@ -22553,30 +22504,6 @@ export const UpdateLlmBudgetRequestSchema = {
 			minimum: 0,
 		},
 	},
-} as const;
-
-export const UpdateLlmCallPoolModelsRequestSchema = {
-	type: "object",
-	description: "The models whose calls share a pool",
-	properties: {
-		instanceModelIds: {
-			type: "array",
-			description: "Ids of instance models",
-			items: {
-				type: "integer",
-				format: "int64",
-			},
-		},
-		workspaceModelIds: {
-			type: "array",
-			description: "Ids of models on workspaces' own connections",
-			items: {
-				type: "integer",
-				format: "int64",
-			},
-		},
-	},
-	required: ["instanceModelIds", "workspaceModelIds"],
 } as const;
 
 export const UpdateLlmConnectionRequestSchema = {

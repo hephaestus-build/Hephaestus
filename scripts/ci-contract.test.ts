@@ -409,7 +409,6 @@ void describe("ci-contract: tooling", () => {
 		assert.match(stories, /test -s webapp\/storybook-static\/preview-stats\.json/u);
 		assert.deepEqual(mapping(quality.getIn(["jobs", "webapp-stories", "permissions"])), {
 			contents: "read",
-			checks: "write",
 		});
 		assert.doesNotMatch(stories, /CHROMATIC|chromaui|createCommitStatus|preview-comment/u);
 		// The affected story check diffs a pull request from HEAD^1. Its base.sha can be older, and its `before` is
@@ -431,7 +430,6 @@ void describe("ci-contract: tooling", () => {
 		assert.ok(!needsOf(orchestrator, "all-ci-passed").includes("Visual-review"));
 		assert.equal(orchestrator.getIn(["jobs", "Quality", "secrets"]), undefined);
 		assert.deepEqual(mapping(orchestrator.getIn(["jobs", "Quality", "permissions"])), {
-			checks: "write",
 			contents: "read",
 			packages: "read",
 		});
@@ -473,8 +471,7 @@ void describe("ci-contract: tooling", () => {
 		for (const name of ["workflow-lint", "Quality", "upstream-images", "Security", "Test"]) {
 			const needs = {
 				"upstream-images": /needs: \[detect-changes, vulnerability-database\]/u,
-				Test: /needs: \[detect-changes, server-package, Security\]/u,
-				Quality: /needs: \[detect-changes, Security\]/u,
+				Test: /needs: \[detect-changes, server-package\]/u,
 			}[name];
 			assert.match(job(source, name), needs ?? /needs: \[detect-changes\]/u);
 			assert.match(

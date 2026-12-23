@@ -44,7 +44,8 @@ class StoredCredentialsTest extends BaseUnitTest {
         workspaces.suspend(17L);
 
         assertThat(workspaces.find(17L, IntegrationKind.GITLAB, purpose)).isEmpty();
-        assertThatThrownBy(() -> workspaces.follow(17L, 1L, 0L, purpose)).isInstanceOf(ConnectionEndedException.class);
+        assertThatThrownBy(() -> workspaces.follow(17L, IntegrationKind.GITLAB, 1L, 0L, purpose))
+                .isInstanceOf(ConnectionEndedException.class);
 
         assertThat(workspaces.tokenReads()).isZero();
     }
@@ -126,6 +127,8 @@ class StoredCredentialsTest extends BaseUnitTest {
 
         assertThat(workspaces.find(17L, IntegrationKind.GITHUB, ConnectionPurpose.WORK))
                 .isEmpty();
+        assertThatThrownBy(() -> workspaces.follow(17L, IntegrationKind.GITHUB, 1L, 0L, ConnectionPurpose.WORK))
+                .isInstanceOf(ConnectionEndedException.class);
         assertThat(workspaces.tokenReads()).isZero();
     }
 
@@ -144,7 +147,7 @@ class StoredCredentialsTest extends BaseUnitTest {
         workspaces.connect(17L, withGrant(gitLab(1L, 41L, SERVER), fence(1L, 3L, 1L)), "old");
         workspaces.connect(17L, withGrant(gitLab(1L, 41L, SERVER), fence(1L, 3L, 2L)), "new");
 
-        var now = workspaces.follow(17L, 1L, 3L, ConnectionPurpose.WORK);
+        var now = workspaces.follow(17L, IntegrationKind.GITLAB, 1L, 3L, ConnectionPurpose.WORK);
 
         assertThat(now.token()).isEqualTo(new BearerToken("new", null));
         assertThat(now.connection().fencingToken()).isEqualTo(fence(1L, 3L, 2L));
@@ -158,7 +161,8 @@ class StoredCredentialsTest extends BaseUnitTest {
         workspaces.disconnect(17L);
         var row = new ConnectionFencingToken(1L, IntegrationKind.OUTLINE, 4L, 1L);
 
-        assertThatThrownBy(() -> workspaces.follow(17L, 1L, 4L, purpose)).isInstanceOf(ConnectionEndedException.class);
+        assertThatThrownBy(() -> workspaces.follow(17L, IntegrationKind.OUTLINE, 1L, 4L, purpose))
+                .isInstanceOf(ConnectionEndedException.class);
         assertThatThrownBy(() -> workspaces.require(17L, row, purpose)).isInstanceOf(ConnectionEndedException.class);
         assertThat(workspaces.isCurrent(17L, row, purpose)).isFalse();
         assertThat(workspaces.find(17L, IntegrationKind.OUTLINE, purpose)).isEmpty();
@@ -172,7 +176,7 @@ class StoredCredentialsTest extends BaseUnitTest {
         var other = fence(connectionId, lifecycleGeneration, 1L);
         workspaces.connect(17L, withGrant(gitLab(connectionId, 41L, SERVER), other), "of another connection");
 
-        assertThatThrownBy(() -> workspaces.follow(17L, 1L, 3L, ConnectionPurpose.WORK))
+        assertThatThrownBy(() -> workspaces.follow(17L, IntegrationKind.GITLAB, 1L, 3L, ConnectionPurpose.WORK))
                 .isInstanceOf(ConnectionEndedException.class);
 
         assertThat(workspaces.tokenReads()).isZero();

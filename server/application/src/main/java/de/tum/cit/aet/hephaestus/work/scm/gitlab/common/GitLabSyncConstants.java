@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.common;
 
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * Constants used across GitLab synchronization services.
@@ -18,6 +19,7 @@ import java.util.regex.Pattern;
  *   <li>Rate limit headers: {@code RateLimit-Remaining} (not {@code X-RateLimit-*})</li>
  * </ul>
  */
+@NamedInterface(name = "gitlab-common", propagate = false)
 public final class GitLabSyncConstants {
 
     private GitLabSyncConstants() {

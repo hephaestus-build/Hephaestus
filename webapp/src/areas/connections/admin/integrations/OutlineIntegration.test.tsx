@@ -608,6 +608,56 @@ describe("Outline integration — token lifecycle", () => {
 	});
 });
 
+describe("Outline integration — a server at a new address", () => {
+	it("says how to connect there while the old address does not answer, and what still holds it up", async () => {
+		useConnectedHandlers({ current: [engineering] });
+		const waiting =
+			"Hephaestus is still removing its webhook from the previous Outline address. This can take up to an hour. Then connect again.";
+		let asked: unknown;
+		server.use(
+			http.get("*/workspaces/demo/connections/outline/api-key", () =>
+				HttpResponse.json({ title: "Bad Gateway", status: 502 }, { status: 502 }),
+			),
+			http.delete("*/workspaces/demo/connections/7", () => {
+				server.use(
+					serveCatalog({
+						nextAction: "CONNECT",
+						connectionId: 7,
+						connectionState: "DISCONNECTED",
+					}),
+					http.get("*/workspaces/demo/connections", () => HttpResponse.json([])),
+				);
+				return new HttpResponse(null, { status: 204 });
+			}),
+			http.post("*/workspaces/demo/connections", async ({ request }) => {
+				asked = await request.json();
+				return HttpResponse.json(
+					{ title: "Conflict", status: 409, detail: waiting },
+					{ status: 409 },
+				);
+			}),
+		);
+		renderContainer();
+		const user = userEvent.setup();
+
+		await screen.findByText("We could not verify the Outline key");
+		screen.getByText(
+			/first ask your instance operator to approve it and to keep the old one approved/u,
+		);
+		await user.click(screen.getByRole("button", { name: "Disconnect Outline…" }));
+		const dialog = within(await screen.findByRole("alertdialog"));
+		await user.click(dialog.getByRole("button", { name: "Disconnect Outline" }));
+
+		await user.type(await screen.findByLabelText("Server URL"), "https://new.example.com");
+		expect(screen.queryByText(/If your Outline has a new address/u)).toBeNull();
+		await user.type(screen.getByLabelText("API key"), "ol_api_new");
+		await user.click(screen.getByRole("button", { name: "Connect Outline" }));
+
+		await screen.findByText(waiting);
+		expect(asked).toMatchObject({ kind: "OUTLINE", serverUrl: "https://new.example.com" });
+	});
+});
+
 describe("Outline integration — with live push down, polling keeps a running sync honest", () => {
 	beforeEach(() => {
 		vi.useFakeTimers();

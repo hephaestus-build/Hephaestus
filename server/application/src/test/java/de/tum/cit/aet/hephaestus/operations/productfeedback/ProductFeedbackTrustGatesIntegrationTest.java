@@ -1405,6 +1405,32 @@ class ProductFeedbackTrustGatesIntegrationTest extends AbstractProductFeedbackFi
     }
 
     @Test
+    void shouldSearchTheRepositoryOfAStoppedReportAfterAnAdminChoseAnotherOne() {
+        UUID id = privateReportDue();
+        when(issues.create(any(), anyString(), anyString(), any()))
+                .thenThrow(new ProductFeedbackIssues.Refused("404 not found"));
+        fileDueAndDrain();
+        var other = new ProductFeedbackIssues.Repository(9_402, "R_9402", "example/other-private", 21, true);
+        when(issues.repository(other.fullName())).thenReturn(Optional.of(other));
+        when(issues.findByMarker(eq(PRIVATE_REPOSITORY), eq(id.toString()), any()))
+                .thenReturn(Optional.of(new ProductFeedbackIssues.Issue(
+                        94, "I_94", "https://github.com/example/feedback-private/issues/94")));
+        destinationService.update(
+                new UpdateProductFeedbackDestinationsDTO(
+                        PUBLIC_REPOSITORY.fullName(), other.fullName(), null, 50, false, false, false),
+                Objects.requireNonNull(admin.getId()));
+
+        assertThat(filing.retry(id)).isTrue();
+        ActionTestSupport.drain(executor, jdbc);
+
+        var row = filings.findById(id).orElseThrow();
+        assertThat(row.getState()).isEqualTo(FilingState.FILED);
+        assertThat(row.getIssueNumber()).isEqualTo(94);
+        assertThat(row.recipient()).isEqualTo(PRIVATE_REPOSITORY);
+        filings.deleteById(id);
+    }
+
+    @Test
     void shouldNotFileAReportThatWasErasedWhileItsIssueWaitedInTheOutbox() {
         Account reporter = newReporter();
         UUID id = send(reporter, true);

@@ -15,7 +15,6 @@ import org.springframework.stereotype.Component;
 final class ConnectableKinds {
     private final ConnectionStrategies strategies;
     private final Set<IntegrationKind> kinds;
-    private final Set<IntegrationKind> reconnectable;
 
     ConnectableKinds(ConnectionStrategies strategies, List<WorkspaceProviderAvailability> providers) {
         this.strategies = strategies;
@@ -27,9 +26,6 @@ final class ConnectableKinds {
         this.kinds = strategies.kinds().stream()
                 .filter(kind -> kind.family() != IntegrationFamily.SCM || enabledSources.contains(kind))
                 .collect(Collectors.toUnmodifiableSet());
-        this.reconnectable = kinds.stream()
-                .filter(kind -> strategies.require(kind).reconnectsSource())
-                .collect(Collectors.toUnmodifiableSet());
     }
 
     Set<IntegrationKind> all() {
@@ -37,8 +33,11 @@ final class ConnectableKinds {
     }
 
     /** Whether an administrator can connect the source again that the workspace had before a disconnect. */
-    boolean reconnects(IntegrationKind kind) {
-        return reconnectable.contains(kind);
+    boolean reconnects(IntegrationKind kind, boolean appInstallation) {
+        return strategies
+                .find(kind)
+                .filter(strategy -> strategy.reconnectsSource(appInstallation))
+                .isPresent();
     }
 
     /** Joins the transaction that connected the source again. */

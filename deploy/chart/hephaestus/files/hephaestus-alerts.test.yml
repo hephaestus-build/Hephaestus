@@ -75,10 +75,13 @@ tests:
   - name: a shared token fires after an hour as shared and not as refused, and clears when each workspace has its own
     interval: 1m
     input_series:
+      # The gauge counts active workspaces only, so it is 1 when the other holder of the token is suspended.
       - series: 'integration_connection_problems{job="hephaestus",namespace="hephaestus",kind="gitlab",problem="credential_shared",instance="server-a:9090"}'
-        values: "0x4 2x70 0x20"
+        values: "0x4 1x70 0x20"
       - series: 'integration_connection_problems{job="hephaestus",namespace="hephaestus",kind="gitlab",problem="credential_shared",instance="server-b:9090"}'
-        values: "0x4 2x70 0x20"
+        values: "0x4 1x70 0x20"
+      - series: 'integration_connection_problems{job="hephaestus",namespace="hephaestus",kind="github",problem="credential_expiring",instance="server-a:9090"}'
+        values: "1x95"
     alert_rule_test:
       - eval_time: 60m
         alertname: HephaestusConnectionCredentialShared
@@ -640,146 +643,146 @@ tests:
         alertname: HephaestusPrivateRepositoryNotWithdrawn
         exp_alerts: []
 
-  - name: the first dead letter of a provider fires for 6 hours
+  - name: the first failed event of a provider fires for 6 hours
     interval: 1m
     input_series:
-      - series: 'integration_inbox_newest_dead_timestamp_seconds{job="hephaestus",instance="server:9090",provider="github"}'
+      - series: 'integration_inbox_newest_failed_timestamp_seconds{job="hephaestus",instance="server:9090",provider="github"}'
         values: "0x12 770x380"
-      - series: 'integration_inbox_newest_dead_timestamp_seconds{job="hephaestus",instance="server:9090",provider="gitlab"}'
+      - series: 'integration_inbox_newest_failed_timestamp_seconds{job="hephaestus",instance="server:9090",provider="gitlab"}'
         values: "0x393"
     alert_rule_test:
       - eval_time: 12m
-        alertname: HephaestusInboxDeadLetter
+        alertname: HephaestusInboxFailedEvent
         exp_alerts: []
       - eval_time: 14m
-        alertname: HephaestusInboxDeadLetter
+        alertname: HephaestusInboxFailedEvent
         exp_alerts:
           - exp_labels:
               severity: warning
               provider: github
             exp_annotations:
-              summary: An integration event became a dead letter for administrator replay
+              summary: An integration event became a failed event for administrator replay
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - eval_time: 370m
-        alertname: HephaestusInboxDeadLetter
+        alertname: HephaestusInboxFailedEvent
         exp_alerts:
           - exp_labels:
               severity: warning
               provider: github
             exp_annotations:
-              summary: An integration event became a dead letter for administrator replay
+              summary: An integration event became a failed event for administrator replay
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - eval_time: 375m
-        alertname: HephaestusInboxDeadLetter
+        alertname: HephaestusInboxFailedEvent
         exp_alerts: []
 
-  - name: a dead letter around a restart that keeps the labels fires
+  - name: a failed event around a restart that keeps the labels fires
     interval: 1m
     input_series:
-      - series: 'integration_inbox_newest_dead_timestamp_seconds{job="hephaestus",instance="server:9090",provider="github"}'
+      - series: 'integration_inbox_newest_failed_timestamp_seconds{job="hephaestus",instance="server:9090",provider="github"}'
         values: "60x400 0 24100x20"
     alert_rule_test:
       - eval_time: 380m
-        alertname: HephaestusInboxDeadLetter
+        alertname: HephaestusInboxFailedEvent
         exp_alerts: []
       - eval_time: 403m
-        alertname: HephaestusInboxDeadLetter
+        alertname: HephaestusInboxFailedEvent
         exp_alerts:
           - exp_labels:
               severity: warning
               provider: github
             exp_annotations:
-              summary: An integration event became a dead letter for administrator replay
+              summary: An integration event became a failed event for administrator replay
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: a dead letter from just before a two-hour outage fires after it
+  - name: a failed event from just before a two-hour outage fires after it
     interval: 1m
     input_series:
-      - series: 'integration_inbox_newest_dead_timestamp_seconds{job="hephaestus",instance="server:9090",provider="github"}'
+      - series: 'integration_inbox_newest_failed_timestamp_seconds{job="hephaestus",instance="server:9090",provider="github"}'
         values: "0 _x120 0 60x20"
     alert_rule_test:
       - eval_time: 1m
-        alertname: HephaestusInboxDeadLetter
+        alertname: HephaestusInboxFailedEvent
         exp_alerts: []
       - eval_time: 123m
-        alertname: HephaestusInboxDeadLetter
+        alertname: HephaestusInboxFailedEvent
         exp_alerts:
           - exp_labels:
               severity: warning
               provider: github
             exp_annotations:
-              summary: An integration event became a dead letter for administrator replay
+              summary: An integration event became a failed event for administrator replay
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: a scrape gap does not repeat the alert of an old dead letter
+  - name: a scrape gap does not repeat the alert of an old failed event
     interval: 1m
     input_series:
-      - series: 'integration_inbox_newest_dead_timestamp_seconds{job="hephaestus",instance="server:9090",provider="github"}'
+      - series: 'integration_inbox_newest_failed_timestamp_seconds{job="hephaestus",instance="server:9090",provider="github"}'
         values: "60x370 _x8 60x30"
     alert_rule_test:
       - eval_time: 20m
-        alertname: HephaestusInboxDeadLetter
+        alertname: HephaestusInboxFailedEvent
         exp_alerts:
           - exp_labels:
               severity: warning
               provider: github
             exp_annotations:
-              summary: An integration event became a dead letter for administrator replay
+              summary: An integration event became a failed event for administrator replay
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - eval_time: 365m
-        alertname: HephaestusInboxDeadLetter
+        alertname: HephaestusInboxFailedEvent
         exp_alerts: []
       - eval_time: 380m
-        alertname: HephaestusInboxDeadLetter
+        alertname: HephaestusInboxFailedEvent
         exp_alerts: []
       - eval_time: 390m
-        alertname: HephaestusInboxDeadLetter
+        alertname: HephaestusInboxFailedEvent
         exp_alerts: []
 
   - name: a replay ends the alert after the short range
     interval: 1m
     input_series:
-      - series: 'integration_inbox_newest_dead_timestamp_seconds{job="hephaestus",instance="server:9090",provider="github"}'
+      - series: 'integration_inbox_newest_failed_timestamp_seconds{job="hephaestus",instance="server:9090",provider="github"}'
         values: "0 60x2 0x20"
     alert_rule_test:
       - eval_time: 2m
-        alertname: HephaestusInboxDeadLetter
+        alertname: HephaestusInboxFailedEvent
         exp_alerts:
           - exp_labels:
               severity: warning
               provider: github
             exp_annotations:
-              summary: An integration event became a dead letter for administrator replay
+              summary: An integration event became a failed event for administrator replay
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - eval_time: 7m
-        alertname: HephaestusInboxDeadLetter
+        alertname: HephaestusInboxFailedEvent
         exp_alerts:
           - exp_labels:
               severity: warning
               provider: github
             exp_annotations:
-              summary: An integration event became a dead letter for administrator replay
+              summary: An integration event became a failed event for administrator replay
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - eval_time: 8m
-        alertname: HephaestusInboxDeadLetter
+        alertname: HephaestusInboxFailedEvent
         exp_alerts: []
 
-  - name: two servers that read the same dead letter raise one alert
+  - name: two servers that read the same failed event raise one alert
     interval: 1m
     input_series:
-      - series: 'integration_inbox_newest_dead_timestamp_seconds{job="hephaestus",instance="server-a:9090",provider="github"}'
+      - series: 'integration_inbox_newest_failed_timestamp_seconds{job="hephaestus",instance="server-a:9090",provider="github"}'
         values: "0x12 770x30"
-      - series: 'integration_inbox_newest_dead_timestamp_seconds{job="hephaestus",instance="server-b:9090",provider="github"}'
+      - series: 'integration_inbox_newest_failed_timestamp_seconds{job="hephaestus",instance="server-b:9090",provider="github"}'
         values: "0x12 770x30"
     alert_rule_test:
       - eval_time: 14m
-        alertname: HephaestusInboxDeadLetter
+        alertname: HephaestusInboxFailedEvent
         exp_alerts:
           - exp_labels:
               severity: warning
               provider: github
             exp_annotations:
-              summary: An integration event became a dead letter for administrator replay
+              summary: An integration event became a failed event for administrator replay
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   - name: a timed-out handler fires, completed and failed handling does not
@@ -5595,6 +5598,16 @@ tests:
               summary: Commit link correction made no progress for 6 hours
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: a commit link queue that a repaired connection fills stays quiet while it shrinks
+    interval: 1m
+    input_series:
+      - series: 'commit_identity_pending{job="hephaestus"}'
+        values: "0+0x400 185-1x150"
+    alert_rule_test:
+      - eval_time: 9h
+        alertname: HephaestusCommitIdentityResolutionStalled
+        exp_alerts: []
+
   - name: emails that run out of attempts fire while answered emails keep the alert quiet
     interval: 1h
     input_series:
@@ -6158,3 +6171,57 @@ tests:
       - eval_time: 45m
         alertname: HephaestusRepositoryReadersWaiting
         exp_alerts: []
+
+  - name: three failed actions of one kind fire, normal ends and two failures do not
+    interval: 1m
+    input_series:
+      - series: 'action_ended_total{job="hephaestus",instance="server:9090",kind="EMAIL",state="FAILED",reason="REJECTED"}'
+        values: "0 0 1 2x20"
+      - series: 'action_ended_total{job="hephaestus",instance="server:9090",kind="EMAIL",state="FAILED",reason="ATTEMPTS_EXHAUSTED"}'
+        values: "0x10 1x20"
+      - series: 'action_ended_total{job="hephaestus",instance="server:9090",kind="SLACK_JOIN",state="FAILED",reason="RECIPIENT_UNAVAILABLE"}'
+        values: "0 1+1x29"
+      - series: 'action_ended_total{job="hephaestus",instance="server:9090",kind="EMAIL",state="FAILED",reason="NOT_CONFIGURED"}'
+        values: "0 1+1x29"
+      - series: 'action_ended_total{job="hephaestus",instance="server:9090",kind="SLACK_NOTICE",state="FAILED",reason="NOT_CONFIGURED"}'
+        values: "0x10 3x20"
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: HephaestusOutboxFailing
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: HephaestusOutboxFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              kind: EMAIL
+            exp_annotations:
+              summary: At least three outbox actions of one kind failed for good in one day
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+          - exp_labels:
+              severity: warning
+              kind: SLACK_NOTICE
+            exp_annotations:
+              summary: At least three outbox actions of one kind failed for good in one day
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: an action open for two days fires, a younger one does not
+    interval: 1m
+    input_series:
+      - series: 'action_oldest_open_seconds{job="hephaestus",instance="server:9090",kind="EMAIL"}'
+        values: "90000x30"
+      - series: 'action_oldest_open_seconds{job="hephaestus",instance="server:9090",kind="SLACK_JOIN"}'
+        values: "180000x30"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HephaestusOutboxWaitingLong
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: HephaestusOutboxWaitingLong
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              kind: SLACK_JOIN
+            exp_annotations:
+              summary: An outbox action was admitted more than two days ago and has not ended
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response

@@ -30,6 +30,9 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
 
         /** Whether an email of this repository waits for no deadline. */
         boolean isDue();
+
+        /** How many emails of this repository are pending. */
+        long getEmails();
     }
 
     interface PendingEmail {
@@ -56,6 +59,7 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
     @Query(value = """
         WITH pending_repositories AS (
             SELECT DISTINCT ON (q.repository_id) q.repository_id, q.attempts, q.id,
+                   count(*) OVER (PARTITION BY q.repository_id) AS emails,
                    bool_or(
         """ + DUE + """
                    ) OVER (PARTITION BY q.repository_id) AS due
@@ -65,7 +69,7 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
         )
         SELECT q.repository_id AS repositoryId, r.provider_id AS providerId, r.native_id AS nativeId,
                p.type AS providerType, p.server_url AS serverUrl,
-               r.name_with_owner AS nameWithOwner, q.due AS due
+               r.name_with_owner AS nameWithOwner, q.due AS due, q.emails AS emails
         FROM pending_repositories q
         JOIN repository r ON r.id = q.repository_id
         JOIN identity_provider p ON p.id = r.provider_id
@@ -108,10 +112,6 @@ public interface CommitIdentityResolutionRepository extends JpaRepository<Commit
         WHERE q.state = 'NO_ACCOUNT' AND q.repository_id = :repositoryId
         """, nativeQuery = true)
     List<@Nullable String> findNoAccountEmails(@Param("repositoryId") long repositoryId);
-
-    @WorkspaceAgnostic("Instance-wide repair queue over shared commit rows")
-    @Query(value = "SELECT count(*) FROM commit_identity_resolution WHERE state = 'PENDING'", nativeQuery = true)
-    long countPending();
 
     /** Provider corrections lock the queue before changing commit links, as stored-email enrichment does. */
     @WorkspaceAgnostic("Keyed lock of one row of the shared repair queue")

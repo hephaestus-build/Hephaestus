@@ -42,7 +42,7 @@ class CreateConnectionRequestTest extends BaseUnitTest {
 
     static Stream<Arguments> publishedExamples() {
         return Stream.of(
-                Arguments.of(ConnectGitHubRequestDTO.EXAMPLE, new ConnectGitHubRequestDTO("GITHUB")),
+                Arguments.of(ConnectGitHubRequestDTO.EXAMPLE, new ConnectGitHubRequestDTO("GITHUB", null)),
                 Arguments.of(
                         ReconnectGitLabRequestDTO.EXAMPLE, new ReconnectGitLabRequestDTO("GITLAB", "example-token")),
                 Arguments.of(ConnectSlackRequestDTO.EXAMPLE, new ConnectSlackRequestDTO("SLACK")),
@@ -83,6 +83,20 @@ class CreateConnectionRequestTest extends BaseUnitTest {
                 .isEmpty();
         assertThat(VALIDATOR.validate(
                         new ConnectOutlineRequestDTO("OUTLINE", "https://wiki.example.com", longest + "t")))
+                .hasSize(1);
+    }
+
+    @Test
+    void shouldAcceptGitHubWithoutATokenAndRefuseABlankOrTooLongOne() {
+        String longest = "t".repeat(512);
+
+        assertThat(VALIDATOR.validate(new ConnectGitHubRequestDTO("GITHUB", null)))
+                .isEmpty();
+        assertThat(VALIDATOR.validate(new ConnectGitHubRequestDTO("GITHUB", longest)))
+                .isEmpty();
+        assertThat(VALIDATOR.validate(new ConnectGitHubRequestDTO("GITHUB", " ")))
+                .hasSize(1);
+        assertThat(VALIDATOR.validate(new ConnectGitHubRequestDTO("GITHUB", longest + "t")))
                 .hasSize(1);
     }
 

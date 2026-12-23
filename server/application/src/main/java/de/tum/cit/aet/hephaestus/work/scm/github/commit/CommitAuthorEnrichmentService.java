@@ -5,12 +5,15 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
-import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityStop;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CredentialGeneration;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.util.CommitUtils;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -502,11 +505,10 @@ public class CommitAuthorEnrichmentService {
 
     /**
      * Reads every actor of the given commits, for callers that need GitHub's answer for an email. Each batch is one read
-     * that {@link ProviderReply} classifies, so a throttle is never a miss, whatever form GitHub gives it. The read stops
-     * at the first throttle or transport outage and reports the deadline to the job.
+     * that {@link ProviderReply} classifies, so a throttle is never a miss, whatever form GitHub gives it.
      *
-     * @return the actors per SHA, and the deadline when a throttle or transport outage cut the read short; a SHA has no entry when GitHub
-     *     gave no answer for that commit
+     * @return the actors per SHA, and what stopped the read before GitHub had its say about each commit; a SHA has no entry
+     *     when GitHub gave no answer for that commit
      */
     public CommitActors fetchCommitActors(
             String nameWithOwner, long scopeId, ConnectionFencingToken connection, List<String> shas) {
@@ -517,9 +519,11 @@ public class CommitAuthorEnrichmentService {
         }
         List<String> valid =
                 shas.stream().filter(sha -> SHA_PATTERN.matcher(sha).matches()).toList();
+        var credential = CredentialGeneration.of(connection);
         for (int start = 0; start < valid.size(); start += BATCH_SIZE) {
             List<String> batch = valid.subList(start, Math.min(start + BATCH_SIZE, valid.size()));
             ProviderReply reply;
+            CommitIdentityStop stop;
             try {
                 reply = readActors(
                         buildBatchQuery(parts[0], parts[1], batch, ALL_AUTHORS_FIELD),
@@ -527,24 +531,21 @@ public class CommitAuthorEnrichmentService {
                         connection,
                         batch,
                         actors);
+                stop = CommitIdentityStop.after(reply, credential);
             } catch (RuntimeException failure) {
-                var limited = ProviderReply.causeOf(failure, ProviderReply.ThrottleException.class);
-                if (limited != null) return new CommitActors(actors, limited.until());
-                var refusal = ProviderReply.refusalOf(failure);
-                reply = refusal == null
-                        ? new ProviderReply.Failed(failure.getClass().getSimpleName())
-                        : ProviderReply.classify(ProviderReply.signalOf(refusal), Instant.now());
-                if (TransientFailures.isTransient(failure)) {
-                    return new CommitActors(actors, Instant.now().plus(ProviderReply.UNNAMED_WAIT), true);
-                }
+                reply = new ProviderReply.Failed(failure.getClass().getSimpleName());
+                stop = ProviderReply.causeOf(failure, InstallationSuspendedException.class) != null
+                                || ProviderReply.causeOf(failure, InstallationNotFoundException.class) != null
+                        ? CommitIdentityStop.credentialLost()
+                        : CommitIdentityStop.after(failure, credential);
             }
-            if (reply instanceof ProviderReply.Throttled throttled) return new CommitActors(actors, throttled.until());
             if (!(reply instanceof ProviderReply.Ok)) {
                 log.warn(
-                        "Stopped a commit actor read on the provider's reply: repo={}, reply={}",
+                        "Stopped a commit actor read on the provider's reply: repo={}, reply={}, stop={}",
                         nameWithOwner,
-                        reply.getClass().getSimpleName());
-                break;
+                        reply.getClass().getSimpleName(),
+                        stop == null ? null : stop.getClass().getSimpleName());
+                return new CommitActors(actors, stop);
             }
         }
         return new CommitActors(actors, null);
@@ -561,7 +562,7 @@ public class CommitAuthorEnrichmentService {
         var client = graphQlClientProvider.forConnection(scopeId, connection, GRAPHQL_TIMEOUT, seen::set);
         var response = client.document(queryString).execute().block();
         if (response == null) {
-            return new ProviderReply.Failed("no response");
+            return new ProviderReply.Failed(ProviderReply.FailureKind.SERVER, "no response");
         }
         var reply = ProviderReply.classify(
                 ProviderReply.graphQlSignal(response, seen.get(), error -> commitAlias(error) != null), Instant.now());
@@ -572,19 +573,10 @@ public class CommitAuthorEnrichmentService {
     }
 
     /**
-     * The actors that GitHub gave per SHA, and when the scope can retry after a throttle or transport outage. A
-     * question without an answer then waits for that deadline: it is no miss.
+     * The actors that GitHub gave per SHA, and what stopped the read. With a stop, a question without an answer is no miss.
      */
     public record CommitActors(
-            Map<String, List<CommitActor>> bySha, @Nullable Instant pausedUntil, boolean outage) {
-        public CommitActors(Map<String, List<CommitActor>> bySha, @Nullable Instant pausedUntil) {
-            this(bySha, pausedUntil, false);
-        }
-
-        public boolean paused() {
-            return pausedUntil != null;
-        }
-    }
+            Map<String, List<CommitActor>> bySha, @Nullable CommitIdentityStop stop) {}
 
     /**
      * The actors of each commit of an answered batch. An error under one commit's alias spoils only that commit, for

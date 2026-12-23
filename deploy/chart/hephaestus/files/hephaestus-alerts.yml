@@ -166,16 +166,16 @@ groups:
           summary: A closed workspace has waited more than two days past its erasure date
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # The inbox row gives the time, so a restart, a scrape gap or a second server does not change the answer. The short
-      # range covers a new process, whose gauge has no value until its first read. The 6 hours keep a dead letter from just before
+      # range covers a new process, whose gauge has no value until its first read. The 6 hours keep a failed event from just before
       # an outage visible after it.
-      - alert: HephaestusInboxDeadLetter
+      - alert: HephaestusInboxFailedEvent
         expr: >-
-          (max by (provider) (max_over_time(integration_inbox_newest_dead_timestamp_seconds{job="hephaestus"}[5m])) > 0)
+          (max by (provider) (max_over_time(integration_inbox_newest_failed_timestamp_seconds{job="hephaestus"}[5m])) > 0)
           > time() - 21600
         labels:
           severity: warning
         annotations:
-          summary: An integration event became a dead letter for administrator replay
+          summary: An integration event became a failed event for administrator replay
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # A handler that outlived the handler timeout gave its event back to the inbox; it retries like a failure.
       - alert: HephaestusInboxHandlerTimedOut
@@ -202,9 +202,10 @@ groups:
         annotations:
           summary: Durable server work failed every attempt and is retried no more
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      # The gauge exists only while the job is enabled. A queue that does not shrink means provider answers stopped.
+      # The gauge exists only while the job is enabled. It leaves out the emails that wait for a connection. A connection
+      # that works again adds its emails at once, so the rule looks for any decrease and not for a lower value.
       - alert: HephaestusCommitIdentityResolutionStalled
-        expr: commit_identity_pending{job="hephaestus"} > 0 and delta(commit_identity_pending{job="hephaestus"}[6h]) >= 0
+        expr: commit_identity_pending{job="hephaestus"} > 0 and resets(commit_identity_pending{job="hephaestus"}[6h]) == 0
         for: 1h
         labels:
           severity: warning
@@ -212,7 +213,7 @@ groups:
           summary: Commit link correction made no progress for 6 hours
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # An email leaves the queue after its last attempt, so replies without an answer shrink the queue and the alert
-      # above stays quiet. An outage never spends the last attempt.
+      # above stays quiet. Only a reply of the provider spends the last attempt.
       - alert: HephaestusCommitIdentityResolutionUnanswered
         expr: >-
           sum(increase(commit_identity_resolutions_total{job="hephaestus",outcome="unanswered"}[6h]))
@@ -1004,6 +1005,30 @@ groups:
           severity: warning
         annotations:
           summary: An outbox action ended uncertain, so its write may have reached the provider and nothing confirms it
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # A recipient or target that the server finds missing ends an action for a normal reason, and does not count. A
+      # relay that refuses a deleted mailbox ends it as REJECTED, and does. Three failures show that sends of the kind
+      # do not work. An instance without email ends each email as NOT_CONFIGURED, which is normal for it.
+      - alert: HephaestusOutboxFailing
+        expr: >-
+          sum by (kind) (
+            increase(action_ended_total{job="hephaestus",state="FAILED",reason=~"REJECTED|ATTEMPTS_EXHAUSTED"}[24h])
+            or increase(action_ended_total{job="hephaestus",state="FAILED",reason="NOT_CONFIGURED",kind!="EMAIL"}[24h])
+          ) >= 3
+        labels:
+          severity: warning
+        annotations:
+          summary: At least three outbox actions of one kind failed for good in one day
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # An action that is put off again becomes due again later, so HephaestusOutboxStalled never sees it. The daily
+      # email limit and a paused workspace can defer an action. A large batch of emails can take more than two days.
+      - alert: HephaestusOutboxWaitingLong
+        expr: max by (kind) (action_oldest_open_seconds{job="hephaestus"}) > 172800
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: An outbox action was admitted more than two days ago and has not ended
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # The barrier is up while a migration's session holds its lock. A session that outlived its migration stops all
       # new work, and only the alerts on waiting work show it indirectly.

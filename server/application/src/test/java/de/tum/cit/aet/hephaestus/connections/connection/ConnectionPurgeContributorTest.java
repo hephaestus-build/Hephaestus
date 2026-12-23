@@ -27,6 +27,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,6 +43,7 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 class ConnectionPurgeContributorTest extends BaseUnitTest {
 
     private static final long WORKSPACE_ID = 42L;
+    private static final Set<IntegrationKind> KINDS = Set.of(IntegrationKind.GITHUB);
 
     @Mock
     private ConnectionRepository connectionRepository;
@@ -85,6 +87,7 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
         lenient().when(connectionRepository.save(any(Connection.class))).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         lenient().when(connectionStrategy.kind()).thenReturn(IntegrationKind.GITHUB);
+        lenient().when(tools.readableKinds()).thenReturn(KINDS);
         workspace = new Workspace();
         workspace.setId(WORKSPACE_ID);
         lenient()
@@ -95,7 +98,8 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
     @Test
     void purge_recordsRemovalBeforeScrubbingCredentials() throws Exception {
         Connection connection = activeConnectionWithCredentials();
-        when(connectionRepository.findByWorkspaceId(WORKSPACE_ID)).thenReturn(List.of(connection));
+        when(connectionRepository.findByWorkspaceIdAndKindIn(WORKSPACE_ID, KINDS))
+                .thenReturn(List.of(connection));
         AtomicBoolean tornDownWithCredentials = new AtomicBoolean();
         doAnswer(invocation -> {
                     tornDownWithCredentials.set(connection.getCredentialsEncrypted() != null);
@@ -115,7 +119,8 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
     @Test
     void purge_preservesCredentialsWhenRemovalIntentCannotBeRecorded() throws Exception {
         Connection connection = activeConnectionWithCredentials();
-        when(connectionRepository.findByWorkspaceId(WORKSPACE_ID)).thenReturn(List.of(connection));
+        when(connectionRepository.findByWorkspaceIdAndKindIn(WORKSPACE_ID, KINDS))
+                .thenReturn(List.of(connection));
         doThrow(new IllegalStateException("cannot record removal intent"))
                 .when(resourceRegistrations)
                 .requestRemoval(connection);
@@ -131,7 +136,8 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
     @Test
     void purge_scrubsCredentialsWhenDisabledProviderHasNoStrategy() throws Exception {
         Connection connection = activeConnectionWithCredentials();
-        when(connectionRepository.findByWorkspaceId(WORKSPACE_ID)).thenReturn(List.of(connection));
+        when(connectionRepository.findByWorkspaceIdAndKindIn(WORKSPACE_ID, KINDS))
+                .thenReturn(List.of(connection));
 
         contributor(List.of()).deleteWorkspaceData(WORKSPACE_ID);
 
@@ -145,7 +151,8 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
     void purge_skipsAlreadyUninstalledConnections() throws Exception {
         Connection connection = activeConnectionWithCredentials();
         ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
-        when(connectionRepository.findByWorkspaceId(WORKSPACE_ID)).thenReturn(List.of(connection));
+        when(connectionRepository.findByWorkspaceIdAndKindIn(WORKSPACE_ID, KINDS))
+                .thenReturn(List.of(connection));
 
         contributor(List.of(connectionStrategy)).deleteWorkspaceData(WORKSPACE_ID);
 
@@ -187,7 +194,8 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
         Connection connection = activeConnectionWithCredentials();
         ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
         connection.requestProviderResourceCleanup(Instant.EPOCH);
-        when(connectionRepository.findByWorkspaceId(WORKSPACE_ID)).thenReturn(List.of(connection));
+        when(connectionRepository.findByWorkspaceIdAndKindIn(WORKSPACE_ID, KINDS))
+                .thenReturn(List.of(connection));
         if (fault == null) return;
         var removal = mock(ConnectionProviderResourceCleanup.class);
         doThrow(fault).when(removal).removeForErasure(connection);
@@ -218,7 +226,8 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
         Connection connection = activeConnectionWithCredentials();
         ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
         connection.keepDataUntil(Instant.parse("2026-11-10T12:00:00Z"));
-        when(connectionRepository.findByWorkspaceId(WORKSPACE_ID)).thenReturn(List.of(connection));
+        when(connectionRepository.findByWorkspaceIdAndKindIn(WORKSPACE_ID, KINDS))
+                .thenReturn(List.of(connection));
         return connection;
     }
 
@@ -229,7 +238,8 @@ class ConnectionPurgeContributorTest extends BaseUnitTest {
                 connectionLifecycle,
                 erasures,
                 teardowns.getBeanProvider(ConnectionProviderResourceCleanup.class),
-                new ConnectionStrategies(strategies));
+                new ConnectionStrategies(strategies),
+                tools);
     }
 
     private static WorkspaceConnectionRef erasureRef(Connection connection) {
