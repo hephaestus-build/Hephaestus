@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
@@ -347,7 +348,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         scriptedResponses.add(discussionPage(List.of(diffDiscussion("a2", "602")), false));
         when(threadProcessor.findOrCreateThread(any(), any(), any(), any())).thenReturn(new PullRequestReviewThread());
         when(reviewCommentProcessor.findOrCreateComment(any(), any())).thenReturn(new PullRequestReviewComment());
-        when(reviewReconciler.findOrCreateCommentedReview(any(), any(), any(), any(), any(), any()))
+        when(reviewReconciler.findOrCreateCommentedReview(any(), any(), any(), any(), any()))
                 .thenThrow(new DataIntegrityViolationException(
                         "insert", new SQLException("ERROR: A GitLab review requires a resolved author", "23514")))
                 .thenThrow(new IllegalStateException("ordinary failure"))
@@ -490,7 +491,11 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         assertThat(stored.getValue().noteGlobalId()).isEqualTo("gid://gitlab/Note/602");
         verify(reviewReconciler)
                 .findOrCreateCommentedReview(
-                        any(), eq(reviewer), eq("gid://gitlab/Discussion/a1"), any(), any(), any());
+                        any(),
+                        eq(reviewer),
+                        argThat(discussion -> discussion.globalId().equals("gid://gitlab/Discussion/a1")),
+                        any(),
+                        any());
         // The thread sits where the discussion started, at its first note.
         ArgumentCaptor<GitLabPullRequestReviewThreadProcessor.ThreadData> created = ArgumentCaptor.captor();
         verify(threadProcessor).findOrCreateThread(created.capture(), any(), any(), any());
@@ -533,7 +538,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         assertThat(contexts.getAllValues().getFirst().author()).isNull();
         assertThat(contexts.getAllValues().getLast().inReplyTo()).isSameAs(withheldRoot);
         assertThat(contexts.getAllValues().getLast().review()).isNull();
-        verify(reviewReconciler, never()).findOrCreateCommentedReview(any(), any(), any(), any(), any(), any());
+        verify(reviewReconciler, never()).findOrCreateCommentedReview(any(), any(), any(), any(), any());
         verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, UnstoredNotes.NONE, null);
     }
 
