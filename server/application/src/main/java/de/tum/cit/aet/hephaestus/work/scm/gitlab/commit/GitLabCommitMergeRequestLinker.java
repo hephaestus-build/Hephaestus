@@ -361,6 +361,8 @@ public class GitLabCommitMergeRequestLinker {
             errorAborted = true;
         }
 
+        commitAuthors.removeErased(authorEmails, providerId);
+
         // The people of a page that a renewal refused are stored too: this write only fills what is still empty.
         // The token that reads the missing authors below also authorizes the write.
         var authorsRead = admission.renewed(read);

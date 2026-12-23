@@ -273,21 +273,34 @@ A sync, a push or a local Git capture cannot write the erased message, author or
 If the person wrote or co-wrote the commit, they cannot write its file list again either.
 The message and the file list belong to the whole commit, so the erasure of a co-author removes them for each author.
 
+A stored commit can hold the person's email without a link to the person.
 GitHub names the accounts of a commit when Hephaestus asks for its details.
-If it names an erased person then, Hephaestus marks the commit and removes that person's part.
+GitHub and GitLab can also name the account of an author's email that has no link.
+GitHub does this also for the email of a committer and of a stored co-author.
+
+If the provider names an erased person, Hephaestus removes that email from every commit of that provider.
+It removes the email as that of the author, of the committer and of a contributor.
+It also removes the message and the file list of each commit that the person wrote or co-wrote.
+A link beside the email that named someone else goes too.
 
 These limits apply:
 
-- A commit without a link to the person keeps their email, message and file list.
-  On GitHub, this ends when Hephaestus asks for the details of the commit and GitHub names the person.
-  Hephaestus asks only while it has no record of the people who contributed to the commit.
-  After an erasure removed the author, one answer of GitHub is enough.
-  On GitLab, they stay.
+- Until the provider answers, the commit keeps the email, the message and the file list.
+  This also applies to a new commit that a local Git capture stores.
+  A GitHub noreply address that holds the account number of the person needs no answer.
+- The provider can name no account for an email, or never answer about it.
+  Hephaestus then cannot know whose email it is, and it stays.
+- GitLab answers only for the email of a commit's author.
+  An email that appears only as a committer or a co-author on GitLab stays.
 - One commit can hold the person more than once, for example as its author and as a co-author.
   If the erasure removes the author, it also removes a committer with the same email, and the other way round.
   This also applies when a later sync, push or capture brings that email.
-  A committer or author who is linked to another person stays.
+  A committer or author who is linked to another person stays at first.
+  Their link and that email go when the provider names the erased person beside the email.
   An entry without a link to the person can stay if it is a co-author or has another email.
+- The correction job asks once about each email that was stored when its queue was filled.
+  For later commits, Hephaestus asks about an email only while an entry with it has no link.
+  An email beside a link to someone else stays until the provider names the person beside it on some commit.
 - The name or email of the person in the message of another person's commit stays.
   The exception is a person whom Hephaestus stored as a co-author.
   If the person was only the committer, a later capture can store the email of their `Co-authored-by` line.
@@ -311,12 +324,13 @@ These limits apply:
   The sweep does not repair commits.
   The commit itself can name the person as author or committer.
   The next sync, push or capture of that commit then removes their part.
-  If the provider's answer about the email clears that link first, the rest stays.
+  If the provider names no account for the email first, the link goes and the rest stays.
   A link that only the record of a contributor holds stays, for example the link of a co-author.
 - The record of a contributor can name the person while the commit names another person in the same role.
   The erasure deletes the record and keeps the other person on the commit, so it does not mark that role.
   If the commit holds the email of the erased person beside the other person, this email stays.
   A later sync can store the name and email of the erased person as a contributor again.
+  This data stays until the provider names the person beside that email.
 
 One more limit applies until provider syncs take the erasure locks in one order ([issue #6190](https://github.com/hephaestus-build/Hephaestus/issues/6190)).
 A GitHub installation or a personal access token setup can wait for a lock timeout.

@@ -1,0 +1,376 @@
+package de.tum.cit.aet.hephaestus.work.scm.domain.commit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * The provider names an erased account beside an email. The email then leaves every commit of that provider, with the
+ * message and the file list of each commit that the person wrote or co-wrote. {@link CommitsStayErasedIntegrationTest}
+ * protects that a mark keeps them away.
+ */
+class CommitErasureIntegrationTest extends BaseIntegrationTest {
+    private static final long ERASED_NATIVE_ID = 961_930_003L;
+    private static final String ERASED = "Erased@example.com";
+    private static final String OTHER = "other@example.com";
+    private static final Instant AT = Instant.parse("2026-01-03T10:11:12Z");
+
+    /** Where a commit holds the person. */
+    private enum Place {
+        AUTHOR,
+        COMMITTER,
+        CO_AUTHOR;
+
+        private boolean wrote() {
+            return this != COMMITTER;
+        }
+    }
+
+    @Autowired
+    private IdentityProviderRepository providers;
+
+    @Autowired
+    private CommitRepository commits;
+
+    @Autowired
+    private CommitContributorRepository contributors;
+
+    @Autowired
+    private CommitErasure erasure;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    private long provider;
+    private long repository;
+    private long secondRepository;
+    private long other;
+
+    @BeforeEach
+    void anErasedPersonWithoutALink() {
+        databaseTestUtils.cleanDatabase();
+        provider = id(IdentityProviderFixtures.gitHub(providers));
+        repository = repository(provider, 1);
+        secondRepository = repository(provider, 2);
+        other = user(provider, 961_930_004L, "other");
+        restrict();
+    }
+
+    @ParameterizedTest
+    @EnumSource(Place.class)
+    void shouldRemoveTheEmailWithWhatThePersonWroteAndNothingOfTheOtherPeople(Place place) {
+        long commit = commit(repository, "a", place);
+        long unrelated = commit(repository, "b", null);
+        file(commit);
+        file(unrelated);
+
+        assertThat(erasure.removeIfErased(provider, ERASED_NATIVE_ID, ERASED.toLowerCase(Locale.ROOT)))
+                .isTrue();
+
+        assertThat(textOf(commit)).isEqualTo(place.wrote() ? " null" : "Headline Body");
+        assertThat(jdbc.queryForList("SELECT commit_id FROM commit_file_change ORDER BY commit_id", Long.class))
+                .isEqualTo(place.wrote() ? List.of(unrelated) : List.of(commit, unrelated));
+        assertThat(emailsOf(commit))
+                .as("the other people keep their emails")
+                .hasSize(place == Place.CO_AUTHOR ? 4 : 2)
+                .containsOnly(OTHER);
+        assertThat(marksOf(commit))
+                .isEqualTo(place.wrote() + " " + (place == Place.AUTHOR) + " " + (place == Place.COMMITTER));
+    }
+
+    @Test
+    void shouldFindTheEmailInEveryRepositoryOfTheProviderAndLeaveOtherPeopleAndProvidersAlone() {
+        long first = commit(repository, "a", Place.AUTHOR);
+        long second = commit(secondRepository, "b", Place.COMMITTER);
+        long untouched = commit(repository, "c", null);
+        IdentityProvider enterprise = providers.saveAndFlush(
+                new IdentityProvider(IdentityProviderType.GITHUB, "https://ghe.commit-erasure.example"));
+        long elsewhere = commit(repository(id(enterprise), 3), "d", Place.AUTHOR);
+
+        erasure.removeIfErased(provider, ERASED_NATIVE_ID, ERASED);
+
+        assertThat(emailsOf(first)).doesNotContain(ERASED);
+        assertThat(emailsOf(second)).doesNotContain(ERASED);
+        assertThat(marksOf(untouched)).isEqualTo("false false false");
+        assertThat(textOf(untouched)).isEqualTo("Headline Body");
+        assertThat(emailsOf(elsewhere))
+                .as("the same email at another provider can be someone else's")
+                .contains(ERASED);
+    }
+
+    @Test
+    void shouldRemoveNothingWhenTheAccountIsNotErased() {
+        long commit = commit(repository, "a", Place.AUTHOR);
+
+        assertThat(erasure.removeIfErased(provider, 961_930_004L, ERASED)).isFalse();
+        assertThat(erasure.removeIfErased(provider, null, ERASED)).isFalse();
+
+        assertThat(emailsOf(commit)).contains(ERASED);
+    }
+
+    @Test
+    void shouldKnowTheErasedPersonByTheirNoreplyAddressAlone() {
+        String address = ERASED_NATIVE_ID + "+erased@users.noreply.github.com";
+        long commit = commit(repository, "a", null);
+        jdbc.update("UPDATE git_commit SET author_email = ? WHERE id = ?", address, commit);
+
+        assertThat(erasure.removeIfErased(provider, null, address)).isTrue();
+
+        assertThat(emailsOf(commit)).doesNotContain(address);
+    }
+
+    /** The stored email matched the wrong account before the provider named the right one. */
+    @Test
+    void shouldClearAWrongLinkRecordItAndTakeTheCommitOutOfThatPersonsActivity() {
+        long commit = commit(repository, "a", Place.AUTHOR);
+        jdbc.update("UPDATE git_commit SET author_id = ? WHERE id = ?", other, commit);
+        UUID activity = activity(commit, other);
+
+        assertThat(erasure.removeEmail(provider, ERASED)).isEqualTo(1);
+
+        assertThat(jdbc.queryForObject("SELECT author_id FROM git_commit WHERE id = ?", Long.class, commit))
+                .isNull();
+        assertThat(jdbc.queryForObject("SELECT actor_id FROM activity_event WHERE id = ?", Long.class, activity))
+                .isNull();
+        assertThat(jdbc.queryForMap("SELECT target, old_user_id, new_user_id, outcome FROM commit_identity_change"))
+                .containsEntry("target", "git_commit.author_id")
+                .containsEntry("old_user_id", other)
+                .containsEntry("new_user_id", null)
+                .containsEntry("outcome", "erased");
+    }
+
+    /** The contributor row and the commit can hold different emails. The other one belongs to somebody else. */
+    @ParameterizedTest
+    @EnumSource(
+            value = Place.class,
+            names = {"AUTHOR", "COMMITTER"})
+    void shouldKeepAnotherPersonOnACommitWhoseContributorRowHoldsTheErasedEmail(Place place) {
+        long commit = commit(repository, "a", place);
+        jdbc.update(
+                "UPDATE git_commit SET author_email = ?, committer_email = ?, author_id = ?, committer_id = ? WHERE id = ?",
+                OTHER,
+                OTHER,
+                other,
+                other,
+                commit);
+
+        assertThat(erasure.removeEmail(provider, ERASED))
+                .as("no link is cleared")
+                .isZero();
+
+        assertThat(jdbc.queryForMap("SELECT author_id, committer_id FROM git_commit WHERE id = ?", commit))
+                .containsEntry("author_id", other)
+                .containsEntry("committer_id", other);
+        assertThat(emailsOf(commit)).containsOnly(OTHER);
+        assertThat(marksOf(commit)).isEqualTo(place.wrote() + " false false");
+    }
+
+    /** A commit can hold the email only on its contributor row. */
+    @Test
+    void shouldRemoveTheAuthorOfACommitThatHoldsTheEmailOnlyOnTheContributorRow() {
+        long commit = commit(repository, "a", Place.AUTHOR);
+        jdbc.update("UPDATE git_commit SET author_email = NULL, author_id = ? WHERE id = ?", other, commit);
+
+        assertThat(erasure.removeEmail(provider, ERASED)).isEqualTo(1);
+
+        assertThat(marksOf(commit)).isEqualTo("true true false");
+    }
+
+    /** A new commit holds the email until the provider names the account again, and then loses it too. */
+    @Test
+    void shouldRemoveTheEmailFromACommitThatAFreshCloneBroughtLater() {
+        commit(repository, "a", Place.AUTHOR);
+        erasure.removeIfErased(provider, ERASED_NATIVE_ID, ERASED);
+        long later = commit(repository, "b", Place.AUTHOR);
+        assertThat(emailsOf(later)).contains(ERASED);
+
+        erasure.removeIfErased(provider, ERASED_NATIVE_ID, ERASED);
+
+        assertThat(emailsOf(later)).containsOnly(OTHER);
+        assertThat(textOf(later)).isEqualTo(" null");
+    }
+
+    /** More commits than one transaction takes, and the one that a caller keeps for its own transaction. */
+    @Test
+    void shouldReachEveryCommitInBatchesExceptTheOneThatTheCallerKeeps() {
+        jdbc.update("""
+                INSERT INTO git_commit(sha, message, author_email, authored_at, committed_at, additions, deletions,
+                                       changed_files, repository_id)
+                SELECT lpad(n::text, 40, '0'), 'Headline', ?, now(), now(), 0, 0, 0, ? FROM generate_series(1, ?) n
+                """, ERASED, repository, CommitErasure.BATCH_SIZE + 2);
+        long kept = Objects.requireNonNull(jdbc.queryForObject("SELECT min(id) FROM git_commit", Long.class));
+
+        erasure.removeEmailExcept(provider, ERASED, kept);
+
+        assertThat(jdbc.queryForList("SELECT id FROM git_commit WHERE author_email IS NOT NULL", Long.class))
+                .containsExactly(kept);
+    }
+
+    /** An enrichment that stores a contributor while the erasure runs must not leave the row behind. */
+    @Test
+    void shouldRemoveAContributorThatAnotherTransactionStoredWhileTheErasureWaited() throws Exception {
+        long commit = commit(repository, "a", Place.AUTHOR);
+        jdbc.update("DELETE FROM commit_contributor WHERE commit_id = ? AND role = 'AUTHOR'", commit);
+        var writer = new TransactionTemplate(transactionManager);
+
+        var held = HeldTransaction.holdIn(writer, jdbc, () -> {
+            contributors.upsertContributor(commit, null, "AUTHOR", "Erased", ERASED, 0);
+            contributors.upsertContributor(commit, null, "CO_AUTHOR", "Erased", ERASED, 1);
+        });
+        var erased = CompletableFuture.supplyAsync(() -> erasure.removeEmail(provider, ERASED));
+        held.commitAfter(erased);
+        erased.get(30, TimeUnit.SECONDS);
+
+        assertThat(emailsOf(commit)).containsOnly(OTHER);
+        assertThat(textOf(commit)).isEqualTo(" null");
+    }
+
+    private void restrict() {
+        jdbc.update(
+                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
+                        + " VALUES (?,?,?,'','ERASED')",
+                UUID.randomUUID(),
+                provider,
+                Long.toString(ERASED_NATIVE_ID));
+    }
+
+    /** A commit of {@code OTHER}, in which the erased person takes one place. */
+    private long commit(long repositoryId, String sha, @Nullable Place place) {
+        new CommitObservation(
+                        repositoryId,
+                        sha.repeat(40),
+                        "Headline",
+                        "Body",
+                        null,
+                        AT,
+                        AT,
+                        new CommitObservation.Actor(null, place == Place.AUTHOR ? ERASED : OTHER),
+                        new CommitObservation.Actor(null, place == Place.COMMITTER ? ERASED : OTHER))
+                .storeGitCapture(commits, 1, 1, 1);
+        long commit = Objects.requireNonNull(commits.findByShaAndRepositoryId(sha.repeat(40), repositoryId)
+                .orElseThrow()
+                .getId());
+        storeContributors(commit, place);
+        return commit;
+    }
+
+    private void storeContributors(long commit, @Nullable Place place) {
+        for (Place role : Place.values()) {
+            if (role == Place.CO_AUTHOR && place != Place.CO_AUTHOR) continue;
+            contributors.upsertContributor(commit, null, role.name(), "Name", role == place ? ERASED : OTHER, 0);
+        }
+    }
+
+    private void file(long commit) {
+        jdbc.update(
+                "INSERT INTO commit_file_change(commit_id,filename,change_type,additions,deletions,changes)"
+                        + " VALUES (?,'secret-plan.md','ADDED',1,0,1)",
+                commit);
+    }
+
+    private String textOf(long commit) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT message || ' ' || COALESCE(message_body, 'null') FROM git_commit WHERE id = ?",
+                String.class,
+                commit));
+    }
+
+    /** The message, the author and the committer mark. */
+    private String marksOf(long commit) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT concat_ws(' ', authored_text_erased::text, author_erased::text, committer_erased::text)"
+                        + " FROM git_commit WHERE id = ?",
+                String.class,
+                commit));
+    }
+
+    /** Every email that the commit and its contributor rows hold. */
+    private List<String> emailsOf(long commit) {
+        var emails = new ArrayList<String>();
+        for (Map<String, @Nullable Object> row : jdbc.queryForList("""
+                SELECT author_email AS email FROM git_commit WHERE id = ?
+                UNION ALL SELECT committer_email FROM git_commit WHERE id = ?
+                UNION ALL SELECT email FROM commit_contributor WHERE commit_id = ?
+                """, commit, commit, commit)) {
+            if (row.get("email") instanceof String email) emails.add(email);
+        }
+        return emails;
+    }
+
+    private UUID activity(long commit, long actor) {
+        UUID id = UUID.randomUUID();
+        var workspace = new Workspace();
+        workspace.setWorkspaceSlug("commit-erasure");
+        workspace.setDisplayName("Commit erasure");
+        workspace.setAccountLogin("erasure");
+        workspace.setAccountType(AccountType.ORG);
+        jdbc.update(
+                """
+                INSERT INTO activity_event(id,event_key,event_type,occurred_at,actor_id,workspace_id,repository_id,
+                  target_type,target_id,ingested_at)
+                VALUES (?,?,'COMMIT_CREATED',now(),?,?,?,'commit',?,now())
+                """,
+                id,
+                "commit-erasure." + id,
+                actor,
+                workspaces.saveAndFlush(workspace).getId(),
+                repository,
+                commit);
+        return id;
+    }
+
+    private long repository(long providerId, int number) {
+        return Objects.requireNonNull(
+                jdbc.queryForObject("""
+                INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
+                  html_url,pushed_at,visibility)
+                VALUES (?,?,'repo',?,false,false,false,'https://example.com/repo',now(),'PUBLIC')
+                RETURNING id
+                """, Long.class, 961_930_100L + number, providerId, "commit-erasure/" + number));
+    }
+
+    private long user(long providerId, long nativeId, String login) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO \"user\"(native_id,provider_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
+                Long.class,
+                nativeId,
+                providerId,
+                login));
+    }
+
+    private static long id(IdentityProvider identityProvider) {
+        return Objects.requireNonNull(identityProvider.getId());
+    }
+}

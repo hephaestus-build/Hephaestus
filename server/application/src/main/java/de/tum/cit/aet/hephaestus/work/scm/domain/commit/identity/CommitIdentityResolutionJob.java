@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
@@ -7,8 +9,10 @@ import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Answer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Question;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository.CommitRepositoryRow;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository.PendingEmail;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository.PendingRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityStop.CredentialLost;
@@ -72,6 +76,8 @@ public class CommitIdentityResolutionJob {
     private final CommitIdentityResolutionRepository resolutions;
     private final ProviderCredentialPauseRepository pauses;
     private final CommitIdentityResolutionService service;
+    private final CommitErasure erasure;
+    private final IdentityProviderLookup origins;
     private final CommitIdentityResolutionProperties properties;
     private final List<CommitIdentityProvider> providers;
     private final RepositoryScopeProvider scopes;
@@ -84,6 +90,8 @@ public class CommitIdentityResolutionJob {
             CommitIdentityResolutionRepository resolutions,
             ProviderCredentialPauseRepository pauses,
             CommitIdentityResolutionService service,
+            CommitErasure erasure,
+            IdentityProviderLookup origins,
             CommitIdentityResolutionProperties properties,
             List<CommitIdentityProvider> providers,
             RepositoryScopeProvider scopes,
@@ -92,6 +100,8 @@ public class CommitIdentityResolutionJob {
         this.resolutions = resolutions;
         this.pauses = pauses;
         this.service = service;
+        this.erasure = erasure;
+        this.origins = origins;
         this.properties = properties;
         this.providers = providers;
         this.scopes = scopes;
@@ -114,6 +124,7 @@ public class CommitIdentityResolutionJob {
         Map<CredentialGeneration, Instant> pausedThisRun = new HashMap<>();
         Set<Long> lostThisRun = new HashSet<>();
         int remaining = MAX_READS_PER_RUN;
+        queueUnlinkedAuthors();
         var queue = resolutions.findPendingRepositories();
         var monitoring = monitoringScopes(queue);
         var withoutConnection = withoutConnection(queue, monitoring);
@@ -128,16 +139,35 @@ public class CommitIdentityResolutionJob {
         measure(withoutConnection);
     }
 
-    /** The scopes that monitor each repository of the queue, by the id of the repository. */
-    private Map<Long, List<Long>> monitoringScopes(List<PendingRepository> queue) {
+    /** Before the queue is read, so that this run already sees the new questions. They go behind the older ones. */
+    private void queueUnlinkedAuthors() {
+        var providerIds = providers.stream()
+                .filter(CommitIdentityProvider::asksAboutNewAuthors)
+                .flatMap(provider -> origins.findByType(provider.kind().scmProviderType()).stream())
+                .map(IdentityProviderLookup.Provider::id)
+                .toList();
+        if (providerIds.isEmpty()) return;
+        var repositories = resolutions.findRepositoriesWithUnlinkedAuthors(providerIds);
+        var withoutConnection = withoutConnection(repositories, monitoringScopes(repositories));
+        var readable = repositories.stream()
+                .map(CommitRepositoryRow::getRepositoryId)
+                .filter(repositoryId -> !withoutConnection.contains(repositoryId))
+                .toList();
+        if (readable.isEmpty()) return;
+        int queued = resolutions.queueUnlinkedAuthors(readable);
+        if (queued > 0) log.info("Queued authors of new commits for the provider's answer: count={}", queued);
+    }
+
+    /** The scopes that monitor each of these repositories, by the id of the repository. */
+    private Map<Long, List<Long>> monitoringScopes(List<? extends CommitRepositoryRow> queue) {
         Map<Long, List<Long>> monitoring = new HashMap<>();
         queue.stream()
-                .collect(Collectors.groupingBy(PendingRepository::getProviderId))
+                .collect(Collectors.groupingBy(CommitRepositoryRow::getProviderId))
                 .forEach((providerId, repositories) -> {
                     var ofProvider = scopes.getActiveScopesForRepositories(
                             providerId,
                             repositories.stream()
-                                    .map(PendingRepository::getNativeId)
+                                    .map(CommitRepositoryRow::getNativeId)
                                     .toList());
                     repositories.forEach(repository -> monitoring.put(
                             repository.getRepositoryId(),
@@ -147,15 +177,17 @@ public class CommitIdentityResolutionJob {
     }
 
     /** The repositories that no usable connection reads. Their emails wait, and they hold up no other repository. */
-    private Set<Long> withoutConnection(List<PendingRepository> queue, Map<Long, List<Long>> monitoring) {
+    private Set<Long> withoutConnection(List<? extends CommitRepositoryRow> queue, Map<Long, List<Long>> monitoring) {
         Map<Long, Optional<SourceConnection>> usable = new HashMap<>();
+        var originById = origins.requireByIds(
+                queue.stream().map(CommitRepositoryRow::getProviderId).collect(Collectors.toSet()));
         return queue.stream()
-                .filter(repository -> provider(repository).isEmpty()
+                .filter(repository -> provider(originOf(originById, repository)).isEmpty()
                         || monitoring.getOrDefault(repository.getRepositoryId(), List.of()).stream()
                                 .noneMatch(scopeId -> usable.computeIfAbsent(scopeId, this::usableConnection)
-                                        .filter(connection -> reads(connection, repository))
+                                        .filter(connection -> reads(connection, originOf(originById, repository)))
                                         .isPresent()))
-                .map(PendingRepository::getRepositoryId)
+                .map(CommitRepositoryRow::getRepositoryId)
                 .collect(Collectors.toSet());
     }
 
@@ -170,9 +202,14 @@ public class CommitIdentityResolutionJob {
         waitingForConnection.set(waiting);
     }
 
-    private Optional<CommitIdentityProvider> provider(PendingRepository repository) {
+    private static IdentityProviderLookup.Provider originOf(
+            Map<Long, IdentityProviderLookup.Provider> originById, CommitRepositoryRow repository) {
+        return Objects.requireNonNull(originById.get(repository.getProviderId()));
+    }
+
+    private Optional<CommitIdentityProvider> provider(IdentityProviderLookup.Provider origin) {
         return providers.stream()
-                .filter(candidate -> candidate.kind().name().equals(repository.getProviderType()))
+                .filter(candidate -> candidate.kind() == IntegrationKind.of(origin.type()))
                 .findFirst();
     }
 
@@ -188,7 +225,8 @@ public class CommitIdentityResolutionJob {
             int budget,
             Map<CredentialGeneration, Instant> pausedThisRun,
             Set<Long> lostThisRun) {
-        var provider = provider(repository).orElseThrow();
+        var origin = origins.findById(repository.getProviderId()).orElseThrow();
+        var provider = provider(origin).orElseThrow();
         var triedScopes = new HashSet<Long>();
         List<PendingEmail> unanswered = List.of();
         boolean credentialLost = false;
@@ -196,7 +234,7 @@ public class CommitIdentityResolutionJob {
         int reads = 0;
         while (true) {
             var candidates = scopeIds.stream()
-                    .flatMap(scopeId -> access(scopeId, repository, pausedThisRun).stream())
+                    .flatMap(scopeId -> access(scopeId, origin, pausedThisRun).stream())
                     .toList();
             var selected = candidates.stream()
                     .filter(access -> access.pausedUntil() == null
@@ -281,7 +319,7 @@ public class CommitIdentityResolutionJob {
         List<PendingEmail> unanswered = new ArrayList<>();
         for (var email : emails) {
             if (email.getEmail() == null) {
-                count(service.miss(email.getId(), MAX_ATTEMPTS, MAX_ATTEMPTS));
+                count(service.endErased(email.getId()));
                 continue;
             }
             var answer = answers.get(question(email));
@@ -295,9 +333,9 @@ public class CommitIdentityResolutionJob {
     }
 
     private Optional<RepositoryAccess> access(
-            long scopeId, PendingRepository repository, Map<CredentialGeneration, Instant> pausedThisRun) {
+            long scopeId, IdentityProviderLookup.Provider origin, Map<CredentialGeneration, Instant> pausedThisRun) {
         return usableConnection(scopeId)
-                .filter(connection -> reads(connection, repository))
+                .filter(connection -> reads(connection, origin))
                 .map(connection -> {
                     var generation = CredentialGeneration.of(connection.fencingToken());
                     Instant paused = pausedThisRun.get(generation);
@@ -309,9 +347,9 @@ public class CommitIdentityResolutionJob {
                 });
     }
 
-    private static boolean reads(SourceConnection connection, PendingRepository repository) {
-        return connection.kind().name().equals(repository.getProviderType())
-                && repository.getServerUrl().equals(connection.serverUrl());
+    private static boolean reads(SourceConnection connection, IdentityProviderLookup.Provider origin) {
+        return connection.kind() == IntegrationKind.of(origin.type())
+                && origin.serverUrl().equals(connection.serverUrl());
     }
 
     /** The connection of the scope, unless the provider refused its credential or paused its installation. */
@@ -373,6 +411,12 @@ public class CommitIdentityResolutionJob {
         }
         CommitIdentityResolutionService.Result result;
         try {
+            if (answer instanceof Answer.Erased) {
+                // The commit of the question goes last, with the answer: a stop before it asks the provider again.
+                int cleared = erasure.removeEmailExcept(
+                        repository.getProviderId(), Objects.requireNonNull(email.getEmail()), email.getCommitId());
+                meterRegistry.counter(ScmMetrics.COMMIT_IDENTITY_LINK_CHANGES).increment(cleared);
+            }
             result = service.apply(
                     email.getId(),
                     repository.getRepositoryId(),
