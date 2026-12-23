@@ -168,7 +168,10 @@ test.describe("terms and consent", () => {
 				route.request().method() === "PUT" ? problem(route, 503) : route.fallback(),
 			);
 			await page.keyboard.press("Enter");
-			await expect(page.getByRole("alert")).toContainText("Your answers were not saved");
+			// Outside the main content, UI SDK keeps an empty alert of its own for announcements.
+			await expect(page.getByRole("main").getByRole("alert")).toContainText(
+				"Your answers were not saved",
+			);
 			await expect(save).toBeFocused();
 			await expect(terms).toBeChecked();
 			await expect(no).toBeChecked();
@@ -239,7 +242,10 @@ test.describe("terms and consent", () => {
 		const { signOut } = consentControls(page);
 		await tabTo(page, signOut);
 		await page.keyboard.press("Enter");
-		await page.waitForURL((url) => url.pathname === "/");
+		// The terms already show the address "/", so only the next page tells that the sign-out is done.
+		await expect(
+			page.getByRole("heading", { level: 1, name: "Your personal AI mentor." }),
+		).toBeVisible();
 		const account = await page.request.get(`${E2E_API_URL}/user/consent`);
 		expect(account.status()).toBe(401);
 	});
@@ -248,11 +254,13 @@ test.describe("terms and consent", () => {
 		let fails = true;
 		await firstSignIn(page, {});
 		await page.route(`${E2E_API_URL}/user/consent`, async (route) =>
-			fails ? problem(route, 400) : route.fallback(),
+			fails ? problem(route, 503) : route.fallback(),
 		);
 		await page.reload();
 		const main = page.getByRole("main");
-		const retry = main.getByRole("button", { name: "Retry" });
+		const retry = main.getByRole("button", { name: "Retry", exact: true });
+		// The client first repeats the read three times by itself, and the button says "Retrying…" until then.
+		await expect(retry).toBeVisible({ timeout: 20_000 });
 		await tabTo(page, retry);
 		fails = false;
 		await page.keyboard.press("Enter");
