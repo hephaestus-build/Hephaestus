@@ -3031,6 +3031,7 @@ export type FilingRepositoryCheck =
 	| "UNSET"
 	| "INSTALLED"
 	| "MISSING"
+	| "ANOTHER_REPOSITORY"
 	| "NOT_PRIVATE"
 	| "NOT_PUBLIC"
 	| "DIFFERENT_OWNER";
@@ -10680,6 +10681,10 @@ export type UpdatePracticeReviewSettingsRequest = {
 };
 
 export type UpdateProductFeedbackDestinations = {
+	/**
+	 * true to replace the saved private repository by the one that has its name now
+	 */
+	acceptAnotherRepository: boolean;
 	dailyDraftLimit: number;
 	llmModelId?: number;
 	/**

@@ -1493,6 +1493,7 @@ export const zFilingRepositoryCheck = z.enum([
 	"UNSET",
 	"INSTALLED",
 	"MISSING",
+	"ANOTHER_REPOSITORY",
 	"NOT_PRIVATE",
 	"NOT_PUBLIC",
 	"DIFFERENT_OWNER",
@@ -8125,6 +8126,7 @@ export const zUpdatePracticeRequest = z.object({
 });
 
 export const zUpdateProductFeedbackDestinations = z.object({
+	acceptAnotherRepository: z.boolean(),
 	dailyDraftLimit: z.int().gte(0).lte(1000),
 	llmModelId: z.int().optional(),
 	newNoticeVersion: z.boolean(),
