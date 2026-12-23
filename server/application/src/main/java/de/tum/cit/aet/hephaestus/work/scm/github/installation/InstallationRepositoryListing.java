@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -42,6 +43,7 @@ public class InstallationRepositoryListing {
 
     private final GitHubInstallationTokens installationTokens;
     private final GitHubCalls calls;
+    private final GitHubExceptionClassifier failures;
 
     // Pattern to extract URLs from Link header: <url>; rel="next"
     private static final Pattern LINK_NEXT_PATTERN = Pattern.compile("<([^>]+)>;\\s*rel=\"next\"");
@@ -132,7 +134,13 @@ public class InstallationRepositoryListing {
 
             return List.copyOf(repositoriesById.values());
         } catch (Exception e) {
-            log.warn("Failed to enumerate installation repositories: installationId={}", installationId, e);
+            var failure = failures.classifyWithDetails(e);
+            log.warn(
+                    "Failed to enumerate installation repositories: installationId={}, category={}, error={}",
+                    installationId,
+                    failure.category(),
+                    failure.message(),
+                    e);
             return List.of();
         }
     }

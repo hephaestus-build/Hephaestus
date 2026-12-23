@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlFragments;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.InstallationRepositoryListing;
@@ -51,6 +52,7 @@ import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepository;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.VisibilityClass;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -450,7 +452,9 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
             throw new AssertionError("Unexpected installation repository request " + url);
         });
         var enumerator = new InstallationRepositoryListing(
-                tokens, GitHubCallsFixture.over(webClients, "synthetic-installation-token"));
+                tokens,
+                GitHubCallsFixture.over(webClients, "synthetic-installation-token"),
+                new GitHubExceptionClassifier(new SimpleMeterRegistry()));
         repositoryEnumerator.answers(enumerator::enumerate);
         return requests;
     }
