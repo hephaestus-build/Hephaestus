@@ -243,7 +243,8 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         mapper,
                         "git_commit",
                         "git_commit",
-                        "t.author_id = ANY(:users) OR (t.author_id IS NULL AND " + contributorRow("AUTHOR") + ")",
+                        "t.author_id = ANY(:users) OR (t.author_id IS NULL AND "
+                                + contributorRow("AUTHOR", "author_email") + ")",
                         GIT_COMMIT_COLUMNS,
                         "id",
                         "author_id=NULL,author_email=NULL,message='',message_body=NULL,signature_signer_login=NULL,"
@@ -347,8 +348,8 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         mapper,
                         "git_commit_committer",
                         "git_commit",
-                        "t.committer_id = ANY(:users) OR (t.committer_id IS NULL AND " + contributorRow("COMMITTER")
-                                + ")",
+                        "t.committer_id = ANY(:users) OR (t.committer_id IS NULL AND "
+                                + contributorRow("COMMITTER", "committer_email") + ")",
                         "id,sha,repository_id,committer_id,committer_email,signature_signer_login,committed_at",
                         "id",
                         // The signer is the committer when the committer signed someone else's commit.
@@ -366,10 +367,13 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         250));
     }
 
-    /** The person's contributor row in {@code role}. GitLab matches an email there without case, but not on the commit. */
-    private static String contributorRow(String role) {
+    /**
+     * The person's contributor row in {@code role} with the commit's own email. GitLab matches an email there without
+     * case, but not on the commit, so it can link only that row. Another email on the commit is another person's.
+     */
+    private static String contributorRow(String role, String commitEmail) {
         return "t.id IN (SELECT commit_id FROM commit_contributor WHERE user_id = ANY(:users) AND role = '" + role
-                + "')";
+                + "' AND (t." + commitEmail + " IS NULL OR lower(email) = lower(t." + commitEmail + ")))";
     }
 
     /** The person's SCM user ids as an SQL array literal. Each id is a number, so the literal holds no input text. */

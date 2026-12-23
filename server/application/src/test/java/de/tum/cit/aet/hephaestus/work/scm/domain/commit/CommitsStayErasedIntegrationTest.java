@@ -169,6 +169,22 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
         assertThat(emailsOf(commit)).containsOnly(OTHER);
     }
 
+    /** The contributor row and the commit can hold different emails. The other one belongs to somebody else. */
+    @Test
+    void shouldKeepAnotherPersonsEmailOnACommitWhoseContributorRowNamesTheErasedPerson() {
+        long commit = commit(Place.COMMITTER);
+        jdbc.update("UPDATE git_commit SET committer_email = ? WHERE id = ?", OTHER, commit);
+        long erased = user(ERASED_NATIVE_ID, "erased");
+        linkContributor(commit, erased);
+        restrict();
+
+        eraseLinked(erased);
+
+        assertThat(jdbc.queryForObject("SELECT committer_email FROM git_commit WHERE id = ?", String.class, commit))
+                .isEqualTo(OTHER);
+        assertThat(marksOf(commit)).isEqualTo("false false false");
+    }
+
     /**
      * A link that a race or an earlier release left: the next write to the commit also removes the stored file list.
      */
