@@ -91,6 +91,6 @@ public class ProviderResourceCleanups {
                 request(reference.requestedBy(), resource, new ProviderResourceOperation(resource, clock.instant()));
         }
         // An empty listing does not exclude a timed-out creation completing later.
-        registration.transition(ProviderResourceOperation.State.AWAITING_CONFIRMATION, clock.instant());
+        registration.transition(ProviderResourceOperationState.AWAITING_CONFIRMATION, clock.instant());
     }
 }

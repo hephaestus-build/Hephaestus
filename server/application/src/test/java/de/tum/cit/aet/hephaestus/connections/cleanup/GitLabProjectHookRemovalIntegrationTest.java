@@ -398,7 +398,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
                 .hasSize(2)
                 .allSatisfy(operation -> assertThat(
                                 rows.findById(operation.id()).orElseThrow().getState())
-                        .isEqualTo(ProviderResourceOperation.State.CONFIRMATION_REQUIRED));
+                        .isEqualTo(ProviderResourceOperationState.CONFIRMATION_REQUIRED));
     }
 
     @Test

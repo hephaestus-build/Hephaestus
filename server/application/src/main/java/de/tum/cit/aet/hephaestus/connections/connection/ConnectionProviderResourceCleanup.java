@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDispatcher;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -40,7 +39,6 @@ public class ConnectionProviderResourceCleanup {
     private final ProviderResourceAdoption adoption;
     private final ProviderResourceOperations operations;
     private final ProviderResourceRegistrations registrations;
-    private final ProviderResourceCleanupDispatcher dispatcher;
     private final TransactionTemplate transactions;
     private final Clock clock;
 
@@ -50,7 +48,6 @@ public class ConnectionProviderResourceCleanup {
             ProviderResourceAdoption adoption,
             ProviderResourceOperations operations,
             ProviderResourceRegistrations registrations,
-            ProviderResourceCleanupDispatcher dispatcher,
             PlatformTransactionManager transactionManager,
             Clock clock) {
         this.connections = connections;
@@ -58,7 +55,6 @@ public class ConnectionProviderResourceCleanup {
         this.adoption = adoption;
         this.operations = operations;
         this.registrations = registrations;
-        this.dispatcher = dispatcher;
         this.transactions = new TransactionTemplate(transactionManager);
         this.clock = clock;
     }
@@ -87,17 +83,6 @@ public class ConnectionProviderResourceCleanup {
     @ApplicationModuleListener
     public void on(ConnectionCredentialsReplacedEvent replaced) {
         operations.retryWithRestoredAuthorization(replaced.workspaceId(), replaced.connectionId());
-    }
-
-    /**
-     * Sends a disconnected connection's removals at a provider now, one after another, until {@code deadline}. A removal
-     * that the deadline or the provider stops stays recorded with its outcome, as after any disconnect.
-     */
-    public void removeNow(long workspaceId, long connectionId, Instant deadline) {
-        for (var operation : operations.forConnection(workspaceId, connectionId)) {
-            if (!clock.instant().isBefore(deadline)) return;
-            dispatcher.dispatch(operation.getId());
-        }
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.connections.cleanup;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperation.State;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -30,19 +29,19 @@ class ProviderResourceOperationTest extends BaseUnitTest {
     void shouldWaitForTheFirstAttemptWhileItHasNotStartedOrStillRuns() {
         assertThat(operation.firstAttemptEnded()).isFalse();
 
-        operation.transition(State.CHECKING, NOW);
+        operation.transition(ProviderResourceOperationState.CHECKING, NOW);
         assertThat(operation.firstAttemptEnded()).isFalse();
 
-        operation.transition(State.DISPATCHING, NOW);
+        operation.transition(ProviderResourceOperationState.DISPATCHING, NOW);
         assertThat(operation.firstAttemptEnded()).isFalse();
     }
 
     @ParameterizedTest
     @EnumSource(
-            value = State.class,
+            value = ProviderResourceOperationState.class,
             names = {"AWAITING_CONFIRMATION", "NEEDS_AUTHORIZATION", "CONFIRMATION_REQUIRED"})
-    void shouldEndTheFirstAttemptWithEachResult(State result) {
-        operation.transition(State.CHECKING, NOW);
+    void shouldEndTheFirstAttemptWithEachResult(ProviderResourceOperationState result) {
+        operation.transition(ProviderResourceOperationState.CHECKING, NOW);
         operation.transition(result, NOW);
 
         assertThat(operation.firstAttemptEnded()).isTrue();
@@ -51,38 +50,38 @@ class ProviderResourceOperationTest extends BaseUnitTest {
     /** The server stopped during the first attempt, so the result of the second one ends the wait. */
     @Test
     void shouldWaitForTheSecondAttemptWhenTheFirstOneNeverReported() {
-        operation.transition(State.CHECKING, NOW);
-        operation.transition(State.CHECKING, NOW);
+        operation.transition(ProviderResourceOperationState.CHECKING, NOW);
+        operation.transition(ProviderResourceOperationState.CHECKING, NOW);
         assertThat(operation.firstAttemptEnded()).isFalse();
 
-        operation.transition(State.AWAITING_CONFIRMATION, NOW);
+        operation.transition(ProviderResourceOperationState.AWAITING_CONFIRMATION, NOW);
         assertThat(operation.firstAttemptEnded()).isTrue();
     }
 
     /** A fault of Hephaestus that repeats must not hold the team at its old address. */
     @Test
     void shouldEndTheFirstAttemptWithAFaultButNotWithAClaimThatWasTakenBack() {
-        operation.transition(State.CHECKING, NOW);
+        operation.transition(ProviderResourceOperationState.CHECKING, NOW);
         operation.withdrawClaim(NOW);
         assertThat(operation.firstAttemptEnded()).isFalse();
 
-        operation.transition(State.CHECKING, NOW);
-        operation.transition(State.PENDING, NOW);
+        operation.transition(ProviderResourceOperationState.CHECKING, NOW);
+        operation.transition(ProviderResourceOperationState.PENDING, NOW);
         assertThat(operation.firstAttemptEnded()).isTrue();
     }
 
     @Test
     void shouldGiveBackOnlyThePermitOfTheAttemptThatALimitStopped() {
-        operation.transition(State.CHECKING, NOW);
-        operation.transition(State.DISPATCHING, NOW);
+        operation.transition(ProviderResourceOperationState.CHECKING, NOW);
+        operation.transition(ProviderResourceOperationState.DISPATCHING, NOW);
         operation.limited(NOW);
         assertThat(operation.getRemovalAttempts()).isZero();
-        assertThat(operation.getState()).isEqualTo(State.AWAITING_CONFIRMATION);
+        assertThat(operation.getState()).isEqualTo(ProviderResourceOperationState.AWAITING_CONFIRMATION);
 
-        operation.transition(State.CHECKING, NOW);
-        operation.transition(State.DISPATCHING, NOW);
-        operation.transition(State.AWAITING_CONFIRMATION, NOW);
-        operation.transition(State.CHECKING, NOW);
+        operation.transition(ProviderResourceOperationState.CHECKING, NOW);
+        operation.transition(ProviderResourceOperationState.DISPATCHING, NOW);
+        operation.transition(ProviderResourceOperationState.AWAITING_CONFIRMATION, NOW);
+        operation.transition(ProviderResourceOperationState.CHECKING, NOW);
         operation.limited(NOW);
         assertThat(operation.getRemovalAttempts())
                 .as("the earlier attempt can have reached the provider")

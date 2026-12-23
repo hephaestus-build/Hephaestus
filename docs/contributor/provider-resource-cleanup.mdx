@@ -93,7 +93,7 @@ stateDiagram-v2
 
 The dispatcher calls the provider outside a database transaction.
 It gives the adapter the resource and the connection IDs.
-The adapter asks for the credential that can remove the resource (`ConnectionResources#removalCredential`), also for a connection that ended.
+The adapter asks for the credential that can remove the resource (`RemovalCredentials`), also for a connection that ended.
 
 Uncertain, unauthorized and failed attempts back off from one minute to one hour.
 A GitHub App-scoped not-found result resolves an undispatched removal. After a possible dispatch, it requires admin confirmation and stops automatic polling.

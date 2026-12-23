@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.cleanup;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperation.State;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
 import de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrier;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -34,7 +33,7 @@ public interface ProviderResourceOperationRepository extends JpaRepository<Provi
     Optional<ProviderResourceOperation> findByIdentityHash(String identityHash);
 
     List<ProviderResourceOperation> findFirst100ByStateNotAndNextAttemptAtLessThanEqualOrderByNextAttemptAtAsc(
-            State excluded, Instant now);
+            ProviderResourceOperationState excluded, Instant now);
 
     @Query(
             "SELECT r.kind AS kind, r.state AS state, count(r) AS amount FROM ProviderResourceOperation r GROUP BY r.kind, r.state")
@@ -43,7 +42,7 @@ public interface ProviderResourceOperationRepository extends JpaRepository<Provi
     interface OpenCount {
         IntegrationKind getKind();
 
-        State getState();
+        ProviderResourceOperationState getState();
 
         long getAmount();
     }

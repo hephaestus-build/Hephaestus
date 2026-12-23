@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDisp
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationOwnerRepository;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationRepository;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
-import de.tum.cit.aet.hephaestus.connections.cleanup.ReleaseProviderResourceCleanupRequestDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
@@ -126,9 +125,6 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
 
     @Autowired
     private ProviderResourceRegistrations resourceRegistrations;
-
-    @Autowired
-    private ProviderResourceCleanupDispatcher removalDispatcher;
 
     @Autowired
     private ProviderResourceOperationRepository operationRows;
@@ -381,7 +377,6 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                 adoption,
                 resourceOperations,
                 resourceRegistrations,
-                removalDispatcher,
                 transactionManager,
                 Clock.systemUTC());
         expiry.expire();
@@ -415,7 +410,6 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                         adoption,
                         resourceOperations,
                         resourceRegistrations,
-                        removalDispatcher,
                         transactionManager,
                         Clock.systemUTC())
                 .expire();
@@ -454,11 +448,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         var actor = persistAccount("operation release " + UUID.randomUUID());
         SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
                 Objects.requireNonNull(actor.getId()).toString(), new String[] {"app_admin"}, "operation-release"));
-        removalAdmin.release(
-                workspace.getId(),
-                current.getId(),
-                operation.getId(),
-                new ReleaseProviderResourceCleanupRequestDTO(true, operation.getIdentityHash()));
+        removalAdmin.release(workspace.getId(), current.getId(), operation.getId(), true, operation.getIdentityHash());
         ConnectionProviderResourceCleanup expiry = Objects.requireNonNull(removals.getIfAvailable());
         expiry.on(new ConnectionProviderResourceCleanupRequested(current.getId(), workspace.getId()));
         assertThat(ownedOperationCount()).isZero();

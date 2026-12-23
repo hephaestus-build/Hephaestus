@@ -28,7 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** What a connection holds at its provider, and how two such resources relate. It changes nothing. */
 @Service
-public class ConnectionResources {
+public class ConnectionResources implements RemovalCredentials {
     private final ConnectionRepository connections;
     private final ConnectionWebhooks webhooks;
     private final CredentialReader credentials;
@@ -154,11 +154,7 @@ public class ConnectionResources {
                 && current.stream().noneMatch(resource -> overlaps(resource, old));
     }
 
-    /**
-     * The credential that may remove {@code target}, from the first of {@code owners} that has one. An owner can have
-     * ended, and it keeps its credential for this for a limited time. The settings and the credential come from one
-     * read, so a credential never goes to an address that it does not belong to.
-     */
+    @Override
     public Optional<CredentialBundle> removalCredential(Resource target, List<WorkspaceConnectionRef> owners) {
         return owners.stream()
                 .flatMap(

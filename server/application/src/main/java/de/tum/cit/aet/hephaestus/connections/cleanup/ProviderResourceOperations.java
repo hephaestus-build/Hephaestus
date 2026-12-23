@@ -106,10 +106,21 @@ public class ProviderResourceOperations {
         return references.readResources(workspaceId, connectionId);
     }
 
+    /**
+     * A registration as its connection requested it.
+     *
+     * @param waitsForResult whether nothing has read its result yet, not even discovery
+     */
+    public record Registration(Resource resource, RequestingConnection requestedBy, boolean waitsForResult) {}
+
     /** The registration as this connection requested it, or empty when it did not or when it was closed. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Optional<ProviderResourceOperationOwner> registration(long workspaceId, long connectionId, UUID id) {
-        return requestedBy(workspaceId, connectionId, id);
+    public Optional<Registration> registration(long workspaceId, long connectionId, UUID id) {
+        return requestedBy(workspaceId, connectionId, id)
+                .map(reference -> new Registration(
+                        reference.getOperation().resource(),
+                        reference.requestedBy(),
+                        reference.getOperation().getState() == ProviderResourceOperationState.REGISTERING));
     }
 
     private Optional<ProviderResourceOperationOwner> requestedBy(long workspaceId, long connectionId, UUID id) {
@@ -153,8 +164,8 @@ public class ProviderResourceOperations {
                 .map(ProviderResourceOperationOwner::getOperation)
                 .toList();
         if (pending.stream()
-                .anyMatch(operation -> operation.getState() == ProviderResourceOperation.State.CHECKING
-                        || operation.getState() == ProviderResourceOperation.State.DISPATCHING)) {
+                .anyMatch(operation -> operation.getState() == ProviderResourceOperationState.CHECKING
+                        || operation.getState() == ProviderResourceOperationState.DISPATCHING)) {
             // Keep the credential publication unfinished until the previous provider outcome is recorded.
             throw new TransientDataAccessResourceException("The provider operation is still in progress");
         }
@@ -180,8 +191,10 @@ public class ProviderResourceOperations {
     }
 
     @Transactional(readOnly = true)
-    public List<ProviderResourceOperation> forConnection(long workspaceId, long connectionId) {
-        return ofConnection(workspaceId, connectionId);
+    public List<UUID> idsOf(long workspaceId, long connectionId) {
+        return ofConnection(workspaceId, connectionId).stream()
+                .map(ProviderResourceOperation::getId)
+                .toList();
     }
 
     private List<ProviderResourceOperation> ofConnection(long workspaceId, long connectionId) {

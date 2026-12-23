@@ -16,13 +16,13 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorde
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRequestType;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionResources;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSummaryDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.CreateConnectionRequest;
 import de.tum.cit.aet.hephaestus.connections.connection.CreateConnectionResultDTO;
+import de.tum.cit.aet.hephaestus.connections.connection.RemovalCredentials;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
@@ -422,7 +422,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
 
         @Bean
-        ProviderResourceAdapter sixthRemoval(ConnectionResources resources, Received received) {
+        ProviderResourceAdapter sixthRemoval(RemovalCredentials credentials, Received received) {
             return new ProviderResourceAdapter() {
                 @Override
                 public IntegrationKind kind() {
@@ -433,7 +433,7 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 public Removal remove(
                         Resource resource, List<WorkspaceConnectionRef> owners, BooleanSupplier beforeDispatch) {
                     var credential =
-                            resources.removalCredential(resource, owners).orElse(null);
+                            credentials.removalCredential(resource, owners).orElse(null);
                     if (!beforeDispatch.getAsBoolean()) return Removal.CANCELLED;
                     received.removed().add(new Removed(resource.resourceId(), credential));
                     return Removal.TERMINAL_SUCCESS;

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionResources;
+import de.tum.cit.aet.hephaestus.connections.connection.RemovalCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
@@ -22,17 +22,17 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 @ConditionalOnServerRole
 public class OutlineResourceAdapter implements ProviderResourceAdapter {
     private final ObjectProvider<OutlineWebhookClient> clients;
-    private final ConnectionResources resources;
+    private final RemovalCredentials credentials;
     private final PublicApiUrls urls;
     private final InstanceWebhooks webhooks;
 
     public OutlineResourceAdapter(
             ObjectProvider<OutlineWebhookClient> clients,
-            ConnectionResources resources,
+            RemovalCredentials credentials,
             PublicApiUrls urls,
             InstanceWebhooks webhooks) {
         this.clients = clients;
-        this.resources = resources;
+        this.credentials = credentials;
         this.urls = urls;
         this.webhooks = webhooks;
     }
@@ -46,7 +46,7 @@ public class OutlineResourceAdapter implements ProviderResourceAdapter {
     public Removal remove(Resource resource, List<WorkspaceConnectionRef> owners, BooleanSupplier beforeDispatch) {
         OutlineWebhookClient client = clients.getIfAvailable();
         if (client == null
-                || !(resources.removalCredential(resource, owners).orElse(null) instanceof BearerToken bearer))
+                || !(credentials.removalCredential(resource, owners).orElse(null) instanceof BearerToken bearer))
             return Removal.NEEDS_AUTHORIZATION;
         try {
             return remove(client, resource, bearer, beforeDispatch);
@@ -89,7 +89,7 @@ public class OutlineResourceAdapter implements ProviderResourceAdapter {
     public Discovery discoverRegistration(Resource registration, List<WorkspaceConnectionRef> owners) {
         OutlineWebhookClient client = clients.getIfAvailable();
         if (client == null
-                || !(resources.removalCredential(registration, owners).orElse(null) instanceof BearerToken bearer))
+                || !(credentials.removalCredential(registration, owners).orElse(null) instanceof BearerToken bearer))
             return new Discovery.NotAuthorized();
         try {
             return new Discovery.Found(created(client, registration, bearer));

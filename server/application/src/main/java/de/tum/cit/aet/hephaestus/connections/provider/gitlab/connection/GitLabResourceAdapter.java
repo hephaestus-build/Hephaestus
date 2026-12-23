@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionResources;
+import de.tum.cit.aet.hephaestus.connections.connection.RemovalCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
@@ -27,13 +27,13 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 @ConditionalOnServerRole
 public class GitLabResourceAdapter implements ProviderResourceAdapter {
     private final ObjectProvider<GitLabWebhookClient> clients;
-    private final ConnectionResources resources;
+    private final RemovalCredentials credentials;
     private final InstanceWebhooks webhooks;
 
     public GitLabResourceAdapter(
-            ObjectProvider<GitLabWebhookClient> clients, ConnectionResources resources, InstanceWebhooks webhooks) {
+            ObjectProvider<GitLabWebhookClient> clients, RemovalCredentials credentials, InstanceWebhooks webhooks) {
         this.clients = clients;
-        this.resources = resources;
+        this.credentials = credentials;
         this.webhooks = webhooks;
     }
 
@@ -52,7 +52,7 @@ public class GitLabResourceAdapter implements ProviderResourceAdapter {
     public Removal remove(Resource resource, List<WorkspaceConnectionRef> owners, BooleanSupplier beforeDispatch) {
         GitLabWebhookClient client = clients.getIfAvailable();
         if (client == null
-                || !(resources.removalCredential(resource, owners).orElse(null) instanceof BearerToken bearer))
+                || !(credentials.removalCredential(resource, owners).orElse(null) instanceof BearerToken bearer))
             return Removal.NEEDS_AUTHORIZATION;
         try {
             return remove(client, resource, bearer, beforeDispatch);
@@ -150,7 +150,7 @@ public class GitLabResourceAdapter implements ProviderResourceAdapter {
     public Discovery discoverRegistration(Resource registration, List<WorkspaceConnectionRef> owners) {
         GitLabWebhookClient client = clients.getIfAvailable();
         if (client == null
-                || !(resources.removalCredential(registration, owners).orElse(null) instanceof BearerToken bearer))
+                || !(credentials.removalCredential(registration, owners).orElse(null) instanceof BearerToken bearer))
             return new Discovery.NotAuthorized();
         try {
             return new Discovery.Found(created(client, registration, bearer));

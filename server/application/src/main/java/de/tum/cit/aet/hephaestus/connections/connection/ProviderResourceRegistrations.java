@@ -1,8 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperation.State;
-import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationOwner;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations.Registration;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
@@ -177,12 +176,12 @@ public class ProviderResourceRegistrations {
         Objects.requireNonNull(entityManager).clear();
         Connection owner =
                 connections.findByIdAndWorkspaceId(connectionId, workspaceId).orElse(null);
-        List<ProviderResourceOperationOwner> requested = new ArrayList<>();
+        List<Registration> requested = new ArrayList<>();
         created.forEach((operationId, hook) -> operations
                 .registration(workspaceId, connectionId, operationId)
-                .ifPresent(reference -> {
-                    requireCreatedBy(reference.getOperation().resource(), hook);
-                    requested.add(reference);
+                .ifPresent(registration -> {
+                    requireCreatedBy(registration.resource(), hook);
+                    requested.add(registration);
                 }));
         boolean adopted = false;
         if (update != null
@@ -210,13 +209,12 @@ public class ProviderResourceRegistrations {
         cleanups.requestDisplaced(owner, held, next);
     }
 
-    private static boolean stillRequestedBy(Connection owner, List<ProviderResourceOperationOwner> requested) {
+    private static boolean stillRequestedBy(Connection owner, List<Registration> requested) {
+        var now = ConnectionCleanupRequests.requesting(owner);
         return owner.getState() == ConnectionState.ACTIVE
                 && requested.stream()
-                        .allMatch(reference -> reference.getOperation().getState() == State.REGISTERING
-                                && Objects.equals(owner.getVersion(), reference.getConnectionVersion())
-                                && owner.getLifecycleGeneration() == reference.getLifecycleGeneration()
-                                && owner.getCredentialsGeneration() == reference.getCredentialsGeneration());
+                        .allMatch(registration -> registration.waitsForResult()
+                                && registration.requestedBy().equals(now));
     }
 
     /** A created webhook keeps the origin, parent and ownership of its registration, whatever the connection is now. */

@@ -1,7 +1,8 @@
-package de.tum.cit.aet.hephaestus.connections.cleanup;
+package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperation.State;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationState;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationView;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
@@ -19,7 +20,7 @@ public record ProviderResourceCleanupDTO(
         @NonNull ResourceType resourceType,
         @NonNull String parentId,
         @Nullable String resourceId,
-        @NonNull State state,
+        @NonNull ProviderResourceOperationState state,
         @NonNull Instant createdAt,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean replacementInUse,
 
@@ -33,6 +34,7 @@ public record ProviderResourceCleanupDTO(
 
             @NonNull String workspaceSlug) {}
 
+    /** {@code release} applies after the provider answered a registration that still runs. */
     public static ProviderResourceCleanupDTO from(
             ProviderResourceOperationView operation,
             List<OwnerDTO> owners,
@@ -50,7 +52,9 @@ public record ProviderResourceCleanupDTO(
                 operation.state(),
                 operation.createdAt(),
                 replacementInUse,
-                release,
+                operation.state() == ProviderResourceOperationState.REGISTERING
+                        ? ProviderResourceCleanupRelease.REGISTERING
+                        : release,
                 owners);
     }
 }

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.cleanup;
 
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationView.Owner;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.Collection;
@@ -17,12 +18,10 @@ public interface ProviderResourceOperationOwnerRepository
             "SELECT new de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationView(r.id, r.identityHash, r.kind, r.origin, r.resourceType, r.parentId, r.resourceId, r.ownershipHash, r.state, r.createdAt) FROM ProviderResourceOperationOwner ref JOIN ref.operation r WHERE ref.workspaceId = :workspaceId AND ref.connectionId = :connectionId")
     Page<ProviderResourceOperationView> readForConnection(long workspaceId, long connectionId, Pageable pageable);
 
-    record OwnerRow(UUID operationId, long connectionId, long workspaceId) {}
-
     @WorkspaceAgnostic("Instance-admin read batches only the ownership links of the current operation page")
     @Query(
-            "SELECT new de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationOwnerRepository$OwnerRow(ref.operation.id, ref.connectionId, ref.workspaceId) FROM ProviderResourceOperationOwner ref WHERE ref.operation.id IN :operationIds")
-    List<OwnerRow> readOwners(Collection<UUID> operationIds);
+            "SELECT new de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationView$Owner(ref.operation.id, ref.connectionId, ref.workspaceId) FROM ProviderResourceOperationOwner ref WHERE ref.operation.id IN :operationIds")
+    List<Owner> readOwners(Collection<UUID> operationIds);
 
     @Query(
             "SELECT new de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter$Resource(r.kind, r.origin, r.resourceType, r.parentId, r.resourceId, r.ownershipHash) FROM ProviderResourceOperationOwner ref JOIN ref.operation r WHERE ref.workspaceId = :workspaceId AND ref.connectionId = :connectionId")

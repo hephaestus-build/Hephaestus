@@ -29,9 +29,9 @@ class ProviderResourceIdentityTest {
     void aProviderReplyCannotTurnAnUnknownCreationIntoACompletedRemoval() {
         var registration = new ProviderResourceOperation(
                 resource("https://provider.example.test", "group", "marker", ResourceType.REGISTRATION), Instant.EPOCH);
-        assertThatThrownBy(() -> registration.transition(ProviderResourceOperation.State.PENDING, Instant.EPOCH))
+        assertThatThrownBy(() -> registration.transition(ProviderResourceOperationState.PENDING, Instant.EPOCH))
                 .isInstanceOf(IllegalStateException.class);
-        assertThat(registration.getState()).isEqualTo(ProviderResourceOperation.State.REGISTERING);
+        assertThat(registration.getState()).isEqualTo(ProviderResourceOperationState.REGISTERING);
     }
 
     @Test
@@ -39,25 +39,25 @@ class ProviderResourceIdentityTest {
         var removal = new ProviderResourceOperation(
                 resource("https://provider.example.test", "group", "hook", ResourceType.GROUP_HOOK), Instant.EPOCH);
         assertThatThrownBy(
-                        () -> removal.transition(ProviderResourceOperation.State.AWAITING_CONFIRMATION, Instant.EPOCH))
+                        () -> removal.transition(ProviderResourceOperationState.AWAITING_CONFIRMATION, Instant.EPOCH))
                 .isInstanceOf(IllegalStateException.class);
-        removal.transition(ProviderResourceOperation.State.CHECKING, Instant.EPOCH);
-        removal.transition(ProviderResourceOperation.State.DISPATCHING, Instant.EPOCH);
-        removal.transition(ProviderResourceOperation.State.AWAITING_CONFIRMATION, Instant.EPOCH.plusSeconds(1));
-        assertThat(removal.getState()).isEqualTo(ProviderResourceOperation.State.AWAITING_CONFIRMATION);
+        removal.transition(ProviderResourceOperationState.CHECKING, Instant.EPOCH);
+        removal.transition(ProviderResourceOperationState.DISPATCHING, Instant.EPOCH);
+        removal.transition(ProviderResourceOperationState.AWAITING_CONFIRMATION, Instant.EPOCH.plusSeconds(1));
+        assertThat(removal.getState()).isEqualTo(ProviderResourceOperationState.AWAITING_CONFIRMATION);
     }
 
     @Test
     void shouldBackOffEachUnfinishedAttemptToAnHourlyCap() {
         for (var state : List.of(
-                ProviderResourceOperation.State.PENDING,
-                ProviderResourceOperation.State.AWAITING_CONFIRMATION,
-                ProviderResourceOperation.State.NEEDS_AUTHORIZATION)) {
+                ProviderResourceOperationState.PENDING,
+                ProviderResourceOperationState.AWAITING_CONFIRMATION,
+                ProviderResourceOperationState.NEEDS_AUTHORIZATION)) {
             var row = new ProviderResourceOperation(
                     resource("https://provider.example.test", "group", "hook", ResourceType.GROUP_HOOK), Instant.EPOCH);
             Instant now = Instant.EPOCH;
             for (long delay : new long[] {60, 120, 240, 480, 960, 1920, 3600, 3600}) {
-                row.transition(ProviderResourceOperation.State.CHECKING, now);
+                row.transition(ProviderResourceOperationState.CHECKING, now);
                 row.transition(state, now);
                 assertThat(row.getNextAttemptAt()).isEqualTo(now.plusSeconds(delay));
                 now = row.getNextAttemptAt();

@@ -23,16 +23,6 @@ import org.jspecify.annotations.Nullable;
         uniqueConstraints =
                 @UniqueConstraint(name = "uq_provider_resource_operation_identity", columnNames = "identity_hash"))
 public class ProviderResourceOperation {
-    public enum State {
-        REGISTERING,
-        PENDING,
-        CHECKING,
-        DISPATCHING,
-        AWAITING_CONFIRMATION,
-        NEEDS_AUTHORIZATION,
-        CONFIRMATION_REQUIRED
-    }
-
     /**
      * How long a creation can take before discovery looks for its result. A registration can be one of a set of
      * project webhooks, which is adopted only after the last one exists, and discovery removes a webhook that is not adopted.
@@ -67,7 +57,7 @@ public class ProviderResourceOperation {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 32)
-    private State state;
+    private ProviderResourceOperationState state;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -98,7 +88,9 @@ public class ProviderResourceOperation {
         this.parentId = resource.parentId();
         this.resourceId = resource.resourceId();
         this.ownershipHash = resource.ownershipHash();
-        this.state = resource.type() == ResourceType.REGISTRATION ? State.REGISTERING : State.PENDING;
+        this.state = resource.type() == ResourceType.REGISTRATION
+                ? ProviderResourceOperationState.REGISTERING
+                : ProviderResourceOperationState.PENDING;
         this.createdAt = now;
         this.updatedAt = now;
         this.nextAttemptAt = resource.type() == ResourceType.REGISTRATION ? now.plus(REGISTRATION_OPEN) : now;
@@ -111,40 +103,43 @@ public class ProviderResourceOperation {
     public static ProviderResourceOperation untrackedRemoval(Resource resource, Instant now) {
         var operation = new ProviderResourceOperation(resource, now);
         operation.removalAttempts = 1;
-        operation.state = State.AWAITING_CONFIRMATION;
+        operation.state = ProviderResourceOperationState.AWAITING_CONFIRMATION;
         return operation;
     }
 
     public boolean authorizationAvailable(Instant now) {
-        if (state != State.NEEDS_AUTHORIZATION) return false;
+        if (state != ProviderResourceOperationState.NEEDS_AUTHORIZATION) return false;
         nextAttemptAt = now;
         updatedAt = now;
         return true;
     }
 
-    public void transition(State next, Instant now) {
+    public void transition(ProviderResourceOperationState next, Instant now) {
         boolean allowed = state == next
                 || switch (state) {
-                    case REGISTERING -> next == State.CHECKING || next == State.AWAITING_CONFIRMATION;
+                    case REGISTERING ->
+                        next == ProviderResourceOperationState.CHECKING
+                                || next == ProviderResourceOperationState.AWAITING_CONFIRMATION;
                     case CONFIRMATION_REQUIRED -> false;
-                    case PENDING, AWAITING_CONFIRMATION, NEEDS_AUTHORIZATION -> next == State.CHECKING;
+                    case PENDING, AWAITING_CONFIRMATION, NEEDS_AUTHORIZATION ->
+                        next == ProviderResourceOperationState.CHECKING;
                     case DISPATCHING ->
-                        next == State.CHECKING
-                                || next == State.AWAITING_CONFIRMATION
-                                || next == State.NEEDS_AUTHORIZATION
-                                || next == State.CONFIRMATION_REQUIRED;
+                        next == ProviderResourceOperationState.CHECKING
+                                || next == ProviderResourceOperationState.AWAITING_CONFIRMATION
+                                || next == ProviderResourceOperationState.NEEDS_AUTHORIZATION
+                                || next == ProviderResourceOperationState.CONFIRMATION_REQUIRED;
                     case CHECKING ->
-                        next == State.DISPATCHING
+                        next == ProviderResourceOperationState.DISPATCHING
                                 // Nothing was asked, so the removal waits for its next turn.
-                                || next == State.PENDING
-                                || next == State.AWAITING_CONFIRMATION
-                                || next == State.NEEDS_AUTHORIZATION
-                                || next == State.CONFIRMATION_REQUIRED;
+                                || next == ProviderResourceOperationState.PENDING
+                                || next == ProviderResourceOperationState.AWAITING_CONFIRMATION
+                                || next == ProviderResourceOperationState.NEEDS_AUTHORIZATION
+                                || next == ProviderResourceOperationState.CONFIRMATION_REQUIRED;
                 };
         if (!allowed)
             throw new IllegalStateException("Illegal provider operation transition: " + state + " -> " + next);
-        if (next == State.CHECKING) attemptEpoch++;
-        if (next == State.DISPATCHING) removalAttempts++;
+        if (next == ProviderResourceOperationState.CHECKING) attemptEpoch++;
+        if (next == ProviderResourceOperationState.DISPATCHING) removalAttempts++;
         state = next;
         updatedAt = now;
         long delay = switch (next) {
@@ -161,7 +156,7 @@ public class ProviderResourceOperation {
      * claim is over, and {@code removalAttempts} still tells whether an earlier attempt can have reached the provider.
      */
     void withdrawClaim(Instant now) {
-        transition(State.PENDING, now);
+        transition(ProviderResourceOperationState.PENDING, now);
         nextAttemptAt = now;
     }
 
@@ -170,8 +165,8 @@ public class ProviderResourceOperation {
      * changed nothing. {@code removalAttempts} still tells whether an earlier attempt can have reached the provider.
      */
     void limited(Instant now) {
-        if (state == State.DISPATCHING) removalAttempts--;
-        transition(State.AWAITING_CONFIRMATION, now);
+        if (state == ProviderResourceOperationState.DISPATCHING) removalAttempts--;
+        transition(ProviderResourceOperationState.AWAITING_CONFIRMATION, now);
     }
 
     public UUID getId() {
@@ -186,7 +181,7 @@ public class ProviderResourceOperation {
         return kind;
     }
 
-    public State getState() {
+    public ProviderResourceOperationState getState() {
         return state;
     }
 

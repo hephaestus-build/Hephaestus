@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperation.State;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationRepository.OpenCount;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Removal;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
@@ -28,7 +27,8 @@ class ProviderResourceCleanupMetricsTest extends BaseUnitTest {
     private final StoredGauges gauges = new StoredGauges(meters, Clock.systemUTC());
     private ProviderResourceCleanupMetrics metrics;
 
-    private record Count(IntegrationKind getKind, State getState, long getAmount) implements OpenCount {}
+    private record Count(IntegrationKind getKind, ProviderResourceOperationState getState, long getAmount)
+            implements OpenCount {}
 
     @BeforeEach
     void createMetrics() {
@@ -39,8 +39,8 @@ class ProviderResourceCleanupMetricsTest extends BaseUnitTest {
     void shouldKeepTheOpenCountOfEachKindAndStateWhenAReadFails() {
         when(operations.countOpenByKindAndState())
                 .thenReturn(List.of(
-                        new Count(IntegrationKind.GITLAB, State.PENDING, 2),
-                        new Count(IntegrationKind.SLACK, State.PENDING, 1)))
+                        new Count(IntegrationKind.GITLAB, ProviderResourceOperationState.PENDING, 2),
+                        new Count(IntegrationKind.SLACK, ProviderResourceOperationState.PENDING, 1)))
                 .thenThrow(new DataAccessResourceFailureException("synthetic"));
 
         gauges.sample();

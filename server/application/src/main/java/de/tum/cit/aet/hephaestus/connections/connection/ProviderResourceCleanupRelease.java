@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.cleanup;
+package de.tum.cit.aet.hephaestus.connections.connection;
 
 /** Whether the person who reads a removal can release it from this list, after they removed the resource themselves. */
 public enum ProviderResourceCleanupRelease {
