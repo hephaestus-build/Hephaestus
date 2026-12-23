@@ -82,7 +82,6 @@ export const GOLDEN_INPUTS = {
 		origin: "REQUEST",
 		startedAt: "2026-01-01T00:00:00Z",
 	},
-	previous: null,
 };
 
 export const PRACTICES_DIR = "work/practice-scripts/practices";

@@ -4,7 +4,7 @@ import java.util.Objects;
 import java.util.UUID;
 import org.springframework.modulith.NamedInterface;
 
-/** The generic task.json envelope read by image contract 6. */
+/** The generic task.json envelope that the image reads. */
 @NamedInterface(name = "sandbox", propagate = false)
 public record TaskEnvelope(
         int schemaVersion,
@@ -19,7 +19,11 @@ public record TaskEnvelope(
         String practiceIndex,
         String preparedFeedback,
         String practiceScripts) {
-    public static final int SCHEMA_VERSION = 7;
+    /**
+     * The version of the whole workspace that the image reads. It rises also when only the practice inputs change: the
+     * image reads them strictly, and with one version a server and an image that do not fit stop before a model call.
+     */
+    public static final int SCHEMA_VERSION = 8;
 
     private static final Task PRACTICE_REVIEW = new Task("Review each assigned practice against the captured item."
             + " Use the governed tools and return one result for each assigned practice.");

@@ -77,7 +77,7 @@ work de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewcomment.GitHubPu
 reviews de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository reads item of work x4
 operations de.tum.cit.aet.hephaestus.operations.research.ResearchDatasetRepository reads item of work x1
 operations de.tum.cit.aet.hephaestus.operations.research.ResearchDatasetRepository reads membership of workspaces x1
-reviews de.tum.cit.aet.hephaestus.reviews.result.ResultHistoryRepository reads item of work x4
+reviews de.tum.cit.aet.hephaestus.reviews.result.ResultHistoryRepository reads item of work x3
 reviews de.tum.cit.aet.hephaestus.reviews.result.ResultQueriesImpl reads item of work x1
 reviews de.tum.cit.aet.hephaestus.reviews.review.ProductItemRepository reads item of work x11
 reviews de.tum.cit.aet.hephaestus.reviews.review.ProductItemRepository reads item_event of work x2

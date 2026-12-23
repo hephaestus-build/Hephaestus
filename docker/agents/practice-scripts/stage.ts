@@ -10,7 +10,6 @@ interface StagedPracticeScripts {
 }
 export interface StagedInputs {
 	inputs?: unknown;
-	previous?: unknown;
 }
 export const REQUESTED_PULL_REQUEST: Required<StagedInputs> = {
 	inputs: {
@@ -47,9 +46,7 @@ export const REQUESTED_PULL_REQUEST: Required<StagedInputs> = {
 			origin: "REQUEST",
 			startedAt: "2026-01-01T00:00:00Z",
 		},
-		previous: null,
 	},
-	previous: null,
 };
 
 /** Stage scripts as the server stages stored scripts, in the guarded `practices` folder. */
@@ -85,7 +82,6 @@ export async function stagePracticeScripts(
 				JSON.stringify({
 					...value,
 					practice: { ...value.practice, slug },
-					...("previous" in inputs ? { previous: inputs.previous } : {}),
 				}),
 			);
 		}
