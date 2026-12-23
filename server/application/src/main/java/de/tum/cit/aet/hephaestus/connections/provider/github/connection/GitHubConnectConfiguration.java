@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRequestType;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionSettingsType;
+import java.util.Set;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -12,7 +13,7 @@ class GitHubConnectConfiguration {
 
     @Bean
     ConnectableTool gitHubTool() {
-        return new ConnectableTool(IntegrationKind.GITHUB, true);
+        return new ConnectableTool(IntegrationKind.GITHUB, true, Set.of("/webhooks/github"));
     }
 
     @Bean

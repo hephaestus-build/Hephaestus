@@ -52,7 +52,7 @@ Thus, no connection holds a webhook that discovery finds.
 `connection_webhook_registration` and `connection_webhook` hold the webhooks of each GitLab and Outline connection.
 A registration and its webhooks have their own IDs. A GitLab registration has its ID before its first webhook exists.
 Each webhook also has its own ownership hash.
-A new routing key or a disabled webhook thus replaces each project webhook separately.
+A new webhook signing key or a disabled webhook thus replaces each project webhook separately.
 If GitLab refuses the webhook of a project, that project keeps its stored webhook, and the other projects get theirs.
 
 A change from a group webhook to project webhooks replaces the group webhook in one adoption.

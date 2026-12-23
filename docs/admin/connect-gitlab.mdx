@@ -245,7 +245,7 @@ It shows as a block under **Instance administration → Provider resource cleanu
 
 ## GitLab without group webhooks
 
-Hephaestus registers a webhook on the GitLab group of each workspace, with a token that `WEBHOOK_ROUTING_SECRET` signs.
+Hephaestus registers a webhook on the GitLab group of each workspace, with a token that `HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY` signs.
 `hephaestus-keys.sh` generates that key, and you set nothing for it.
 A group webhook needs the Owner role on the group, and a GitLab tier with group webhooks.
 GitLab Community Edition and the Free tier have no group webhooks.
@@ -263,7 +263,7 @@ Hephaestus manages project webhooks as it manages the group webhook:
 - A project that Hephaestus starts to monitor gets its webhook within about 5 minutes.
 - A project that Hephaestus no longer monitors loses its webhook within about 5 minutes.
 - A deleted project loses its webhook with it.
-- A new routing key replaces every project webhook.
+- A new webhook signing key replaces every project webhook.
   Each old webhook stays in use until the new webhook of its project exists.
   A project keeps its old webhook if GitLab refuses the new one.
 - If GitLab refuses the webhook of a project, Hephaestus tries again at least once an hour.

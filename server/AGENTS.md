@@ -203,7 +203,8 @@ The `Verified` result carries the delivery key and a `VerifiedEvent`.
 The event has the subject, the sender and the headers to store. It says whether it ends our access.
 `ConnectionLookup` compares the sender with the connections.
 
-A new path must also be in the ingress chain of `SecurityConfig`. `DeclaredWebhookRoutesIntegrationTest` lists the open paths.
+Each tool names its paths in its `ConnectableTool`. `SecurityConfig` opens those paths without a sign-in, and no other webhook path.
+`DeclaredWebhookRoutesIntegrationTest` lists the open paths.
 The pipeline stores the verified envelope in the provider event inbox (`provider_event`), one row for each subscribing workspace, in the request's transaction.
 `ProviderEventConsumer` claims and handles the rows: `docs/contributor/ingest-durability.mdx`.
 

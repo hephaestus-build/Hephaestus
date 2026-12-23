@@ -38,8 +38,8 @@ class SlackPropertiesTest extends BaseUnitTest {
 
     @Test
     void slackItselfIsAcceptedAndSaysNothing() {
-        assertThat(new SlackProperties("https://slack.com").apiBase()).isEqualTo("https://slack.com");
-        assertThat(new SlackProperties("https://slack.com/").apiBase()).isEqualTo("https://slack.com");
+        assertThat(new SlackProperties("https://slack.com").apiBaseUrl()).isEqualTo("https://slack.com");
+        assertThat(new SlackProperties("https://slack.com/").apiBaseUrl()).isEqualTo("https://slack.com");
         assertThat(logged.list).isEmpty();
     }
 
@@ -50,7 +50,7 @@ class SlackPropertiesTest extends BaseUnitTest {
         "https://proxy.example/slack,https://proxy.example",
     })
     void anotherHttpOrHttpsHostIsAcceptedAndWarnedOnceWithItsOriginOnly(String value, String origin) {
-        assertThat(new SlackProperties(value).apiBase()).isEqualTo(value.replaceAll("/+$", ""));
+        assertThat(new SlackProperties(value).apiBaseUrl()).isEqualTo(value.replaceAll("/+$", ""));
 
         assertThat(logged.list).singleElement().satisfies(event -> {
             assertThat(event.getLevel()).isEqualTo(Level.WARN);
@@ -90,7 +90,7 @@ class SlackPropertiesTest extends BaseUnitTest {
     void aValueThatIsNotAnHttpOrHttpsUrlWithAHostAndNothingElseStopsTheStart(String value) {
         assertThatThrownBy(() -> new SlackProperties(value))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("hephaestus.integration.slack.api-base")
+                .hasMessageContaining("hephaestus.integration.slack.api-base-url")
                 .hasMessageContaining("absolute http or https URL");
         assertThat(logged.list).isEmpty();
     }
@@ -116,17 +116,17 @@ class SlackPropertiesTest extends BaseUnitTest {
                                 "hephaestus.integration.slack.client-id",
                                 "c"))
                         .bindOrCreate("hephaestus.integration.slack", SlackProperties.class)
-                        .apiBase())
+                        .apiBaseUrl())
                 .isEqualTo("https://slack.com");
-        assertThat(binderOf(Map.of("hephaestus.integration.slack.api-base", "http://slack-fake:8080/"))
+        assertThat(binderOf(Map.of("hephaestus.integration.slack.api-base-url", "http://slack-fake:8080/"))
                         .bindOrCreate("hephaestus.integration.slack", SlackProperties.class)
-                        .apiBase())
+                        .apiBaseUrl())
                 .isEqualTo("http://slack-fake:8080");
     }
 
     @Test
     void aBoundValueThatIsRefusedStopsTheBinding() {
-        assertThatThrownBy(() -> binderOf(Map.of("hephaestus.integration.slack.api-base", "slack.com"))
+        assertThatThrownBy(() -> binderOf(Map.of("hephaestus.integration.slack.api-base-url", "slack.com"))
                         .bindOrCreate("hephaestus.integration.slack", SlackProperties.class))
                 .isInstanceOf(BindException.class)
                 .hasRootCauseInstanceOf(IllegalArgumentException.class);

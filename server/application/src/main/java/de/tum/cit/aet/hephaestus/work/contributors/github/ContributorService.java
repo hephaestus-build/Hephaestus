@@ -59,7 +59,7 @@ public class ContributorService implements ProjectContributors {
 
         var github = calls.ofThisServer();
         if (github.isEmpty()) {
-            log.warn("Contributor endpoint requires hephaestus.contributors.github.auth-token to be configured.");
+            log.warn("Contributor endpoint requires hephaestus.contributors.github.token to be configured.");
             return new ArrayList<>();
         }
 

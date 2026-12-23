@@ -1249,7 +1249,7 @@ await test("the database budget holds the runtime pools, rollout, listeners and 
 		const { resources } = result;
 		const server = workload(resources, "server");
 		const pool = Number(envValue(server, "SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE"));
-		const handlers = Number(envValue(server, "HEPHAESTUS_INTEGRATION_CONSUMER_CLAIMERS"));
+		const handlers = Number(envValue(server, "HEPHAESTUS_CONNECTIONS_INBOX_CONCURRENCY"));
 		const captures = Number(envValue(server, "SANDBOX_MAX_CONCURRENT"));
 		const boot = 1;
 		const bounded = handlers + 3 * captures + 2 * loads + permits + boot;

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -59,7 +58,7 @@ public class ProviderEventMetrics {
         this.claimFailures = Counter.builder(InboxMetricNames.CLAIM_FAILURES)
                 .description("Provider event claims that failed before handling")
                 .register(registry);
-        this.retentionFailures = Counter.builder(ConnectionMetricNames.INBOX_RETENTION_FAILURES)
+        this.retentionFailures = Counter.builder(InboxMetricNames.RETENTION_FAILURES)
                 .description("Provider event retention passes that failed")
                 .register(registry);
         // A series that a timeout creates starts at 1, and increase() reads that first sample as no increase.
@@ -84,7 +83,7 @@ public class ProviderEventMetrics {
     void received(ProviderEvent event, int attempt) {
         try {
             if (attempt > 1) return;
-            Timer.builder(ConnectionMetricNames.INTEGRATION_EVENT_LAG)
+            Timer.builder(InboxMetricNames.EVENT_LAG)
                     .description("How long an event waited in the inbox before its first handling")
                     .tag("kind", ProviderEventErrorHandler.kindTag(event.subject()))
                     .serviceLevelObjectives(LAG_BOUNDS)
@@ -124,7 +123,7 @@ public class ProviderEventMetrics {
     }
 
     void dropped(ProviderEvent event, ProviderEventFenceException.Reason reason, long nanos) {
-        Counter.builder(ConnectionMetricNames.INTEGRATION_EVENT_DROPPED)
+        Counter.builder(InboxMetricNames.EVENT_DROPPED)
                 .description("Provider event attempts dropped by the erasure or lease fence")
                 .tag("kind", ProviderEventErrorHandler.kindTag(event.subject()))
                 .tag("reason", reason.tag)
@@ -134,7 +133,7 @@ public class ProviderEventMetrics {
     }
 
     private Timer processTimer(String kind, Outcome outcome) {
-        return Timer.builder(ConnectionMetricNames.INTEGRATION_EVENT_PROCESS_DURATION)
+        return Timer.builder(InboxMetricNames.EVENT_PROCESS_DURATION)
                 .description("How long the handling of one delivery took")
                 .tag("kind", kind)
                 .tag("outcome", outcome.tag)

@@ -189,7 +189,8 @@ public class OutlineDocumentSyncService {
             return syncOneCollectionRecordingError(ctx, collection, existing, pass, now, type, cancelled, attempt);
         });
         retention.enforceSizeCap(ctx.grant());
-        long stale = mirrorWriter.dropStaleTombstones(ctx.grant(), now.minus(properties.staleness()), attempt);
+        long stale = mirrorWriter.dropStaleTombstones(
+                ctx.grant(), now.minus(properties.removedDocumentRetention()), attempt);
         log.info(
                 "outline.sync: workspaceId={} collections={} synced={} budgetLeft={} staleDropped={}",
                 workspaceId,

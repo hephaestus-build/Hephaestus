@@ -12,7 +12,7 @@ import { configuration, dockerNetwork, k6Image, renderBaseline } from "./load-te
 
 const env = {
 	BASE_URL: "https://load.example.test",
-	WEBHOOK_SECRET: "do-not-record",
+	GITHUB_WEBHOOK_SECRET: "do-not-record",
 	AUTH_TOKEN: "also-secret",
 	SANDBOX_API_MAX_REQUEST_BYTES: "1048576",
 	SANDBOX_API_REQUESTS_PER_MINUTE: "120",
@@ -67,7 +67,7 @@ await test("runner records the inputs a scenario ran under and never records sec
 			"WORKSPACE_SLUG",
 		],
 	);
-	for (const key of ["BASE_URL", "WEBHOOK_SECRET"]) {
+	for (const key of ["BASE_URL", "GITHUB_WEBHOOK_SECRET"]) {
 		assert.throws(
 			() => configuration("webhook-burst", { ...env, [key]: "" }),
 			new RegExp(key, "u"),
@@ -287,12 +287,12 @@ if (process.argv.includes('inspect')) {
 			assert.equal(invoke().status, 99);
 			const recorded = await readFile(path.resolve(output, "run.json"), "utf8");
 			assert.match(recorded, /"exitCode": 99/u);
-			assert.ok(!recorded.includes(env.WEBHOOK_SECRET));
+			assert.ok(!recorded.includes(env.GITHUB_WEBHOOK_SECRET));
 			const args = await readFile(argsFile, "utf8");
 			assert.ok(args.includes(k6Image));
 			assert.ok(args.includes("--summary-trend-stats=avg,min,med,max,p(95),p(99)"));
 			assert.ok(args.includes("/tests/webhook-burst.js"));
-			assert.ok(!args.includes(env.WEBHOOK_SECRET));
+			assert.ok(!args.includes(env.GITHUB_WEBHOOK_SECRET));
 			assert.ok(args.includes(`${output}/scripts:/tests:ro`));
 			for (const file of ["webhook-burst.js", "lib/summary.js"]) {
 				assert.equal(

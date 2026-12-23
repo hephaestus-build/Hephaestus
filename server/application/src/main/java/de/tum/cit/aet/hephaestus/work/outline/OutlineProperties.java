@@ -15,18 +15,19 @@ import org.springframework.boot.convert.DurationUnit;
  *   enabled: true
  *   sync: { cron: "0 0 0/6 * * *", export-budget: 500, catch-up-delay: PT5M }
  *   cache: { max-size-mb: 200 }
- *   staleness: 30d
+ *   removed-document-retention: 30d
  * }</pre>
  *
  * @param sync      scheduling and pacing of the reconcile passes
  * @param cache     bound on the per-workspace mirrored-body footprint
- * @param staleness How long a document that was deleted in Outline stays as a tombstone before its row is dropped.
+ * @param removedDocumentRetention How long a document that Hephaestus can no longer read in Outline stays as a tombstone
+ *     before its row is dropped.
  */
 @ConfigurationProperties(prefix = "hephaestus.integration.outline")
 public record OutlineProperties(
         @DefaultValue Sync sync,
         @DefaultValue Cache cache,
-        @DurationUnit(HOURS) @DefaultValue("720h") Duration staleness) {
+        @DurationUnit(HOURS) @DefaultValue("720h") Duration removedDocumentRetention) {
     /**
      * The {@code cron} and {@code catch-up-delay} yml keys are read straight off the Environment by the
      * {@code @Scheduled} SpEL in {@code OutlineDocumentSyncScheduler} (matching the Slack sibling), so they

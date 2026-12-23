@@ -20,8 +20,8 @@ class WebhookRoutingPropertiesTest extends BaseUnitTest {
     void shouldBindBothKeysAndShowNeither() {
         bind(CURRENT, PREVIOUS, context -> {
             var routing = context.getBean(WebhookRoutingProperties.class);
-            assertThat(routing.secret()).isEqualTo(CURRENT);
-            assertThat(routing.previousSecret()).isEqualTo(PREVIOUS);
+            assertThat(routing.signingKey()).isEqualTo(CURRENT);
+            assertThat(routing.signingKeyPrevious()).isEqualTo(PREVIOUS);
             assertThat(routing.toString()).doesNotContain(CURRENT, PREVIOUS);
         });
     }
@@ -30,17 +30,17 @@ class WebhookRoutingPropertiesTest extends BaseUnitTest {
     void shouldReadNoKeyWhenItIsBlank() {
         bind(" ", "", context -> {
             var routing = context.getBean(WebhookRoutingProperties.class);
-            assertThat(routing.secret()).isNull();
-            assertThat(routing.previousSecret()).isNull();
+            assertThat(routing.signingKey()).isNull();
+            assertThat(routing.signingKeyPrevious()).isNull();
         });
     }
 
     @Test
     void shouldRefuseToStartWithAKeyThatIsShortRepeatedOrWithoutACurrentOne() {
-        bind("too-short", "", refused("routing.secret must be at least 32 characters"));
-        bind(CURRENT, "too-short", refused("routing.previousSecret must be at least 32 characters"));
-        bind(CURRENT, CURRENT, refused("routing.previousSecret must differ from routing.secret"));
-        bind("", PREVIOUS, refused("routing.previousSecret requires routing.secret"));
+        bind("too-short", "", refused("signing-key must be at least 32 characters"));
+        bind(CURRENT, "too-short", refused("signing-key-previous must be at least 32 characters"));
+        bind(CURRENT, CURRENT, refused("signing-key-previous must differ from signing-key"));
+        bind("", PREVIOUS, refused("signing-key-previous requires signing-key"));
     }
 
     private static Consumer<AssertableApplicationContext> refused(String message) {
@@ -55,8 +55,8 @@ class WebhookRoutingPropertiesTest extends BaseUnitTest {
         new ApplicationContextRunner()
                 .withUserConfiguration(Settings.class)
                 .withPropertyValues(
-                        "hephaestus.webhook.routing.secret=" + secret,
-                        "hephaestus.webhook.routing.previous-secret=" + previous)
+                        "hephaestus.connections.webhook.signing-key=" + secret,
+                        "hephaestus.connections.webhook.signing-key-previous=" + previous)
                 .run(check::accept);
     }
 

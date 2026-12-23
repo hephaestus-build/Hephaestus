@@ -9,21 +9,21 @@ spring:
     web-application-type: none
 
 # GitHub App configuration for live integration tests.
-# These tests require GH_APP_INSTALLATION_ID to be set to run.
+# These tests require GITHUB_LIVE_TEST_INSTALLATION_ID to be set to run.
 # Provide credentials via environment variables or application-live-local.yml (gitignored).
 # noinspection SpringBootApplicationProperties
 github:
   app:
-    id: ${GH_APP_ID:0}
-    privateKeyLocation: ${GH_APP_PRIVATE_KEY_LOCATION:classpath:/noop-github-app.pem}
-    privateKey: ${GH_APP_PRIVATE_KEY:}
+    id: ${GITHUB_APP_ID:0}
+    privateKeyLocation: ${GITHUB_APP_PRIVATE_KEY_LOCATION:classpath:/noop-github-app.pem}
+    privateKey: ${GITHUB_APP_PRIVATE_KEY:}
   meta:
-    auth-token: ${GH_APP_PAT:}
+    auth-token: ${GITHUB_LIVE_TEST_TOKEN:}
 
 # noinspection SpringBootApplicationProperties
 integration-tests:
   github:
-    organization: ${GH_APP_ORGANIZATION:HephaestusTest}
-    installation-id: ${GH_APP_INSTALLATION_ID:}
-    sandbox-repository: ${GH_APP_SANDBOX_REPO:}
-  ephemeral-prefix: ${GH_APP_TEST_PREFIX:hephaestus-it}
+    organization: ${GITHUB_LIVE_TEST_ORGANIZATION:HephaestusTest}
+    installation-id: ${GITHUB_LIVE_TEST_INSTALLATION_ID:}
+    sandbox-repository: ${GITHUB_LIVE_TEST_REPOSITORY:}
+  ephemeral-prefix: ${GITHUB_LIVE_TEST_PREFIX:hephaestus-it}

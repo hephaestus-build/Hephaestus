@@ -10,8 +10,8 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * Verifies the deliveries that a provider sends to {@code /webhooks/{kind}} or to an address below it. The controller
- * serves exactly the providers whose adapter has this bean, and the ingress chain in {@code SecurityConfig} must let
- * the address through.
+ * serves exactly the providers whose adapter has this bean. The {@link ConnectableTool} of the provider names the
+ * addresses, because the ingress chain opens no other.
  *
  * <p>The check decides from the request and the settings of the server alone. It reads no database, because everybody
  * can send a request here.

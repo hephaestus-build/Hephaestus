@@ -5,11 +5,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
+import de.tum.cit.aet.hephaestus.connections.inbox.InboxMetricNames;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookSigningSecret;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
@@ -109,7 +109,7 @@ class OutlineFrameworkRegistrationIntegrationTest extends BaseIntegrationTest {
         var headers = Map.of(
                 "Outline-Signature", "t=" + time + ",s=" + hmac(originalRoute.signingSecret(), time + ".", body));
         var mismatch = meters.counter(
-                ConnectionMetricNames.WEBHOOK_REJECTED, "provider", "outline", "reason", "connection-route-mismatch");
+                InboxMetricNames.WEBHOOK_REJECTED, "provider", "outline", "reason", "connection-route-mismatch");
         double mismatches = mismatch.count();
         HeldTransaction changing = HeldTransaction.holdIn(transactions, jdbc, () -> {
             connections.acquireLifecycleLock(id, workspaceId);

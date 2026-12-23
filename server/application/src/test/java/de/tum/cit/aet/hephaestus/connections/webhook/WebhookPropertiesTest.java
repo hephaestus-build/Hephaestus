@@ -19,7 +19,7 @@ class WebhookPropertiesTest extends BaseUnitTest {
         server.run(
                 context -> assertThat(context.getBean(WebhookProperties.class).maxPayloadBytes())
                         .isEqualTo(26_214_400L));
-        server.withPropertyValues("hephaestus.webhook.http.max-payload-bytes=1024")
+        server.withPropertyValues("hephaestus.connections.webhook.max-payload-bytes=1024")
                 .run(context -> assertThat(
                                 context.getBean(WebhookProperties.class).maxPayloadBytes())
                         .isEqualTo(1024L));
@@ -27,11 +27,11 @@ class WebhookPropertiesTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseToStartWithoutRoomForAPayload() {
-        server.withPropertyValues("hephaestus.webhook.http.max-payload-bytes=0")
+        server.withPropertyValues("hephaestus.connections.webhook.max-payload-bytes=0")
                 .run(context -> assertThat(context)
                         .getFailure()
                         .rootCause()
-                        .hasMessage("http.maxPayloadBytes must be >= 1, got: 0"));
+                        .hasMessage("max-payload-bytes must be >= 1, got: 0"));
     }
 
     @Configuration(proxyBeanMethods = false)

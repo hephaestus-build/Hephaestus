@@ -140,3 +140,9 @@ The inbox stores the earliest retry time in `available_at`, so another server an
 The inbox limits this wait to 24 hours because a replayed event holds its scope.
 If the wait reaches the end of the transient window, the row becomes `DEAD` without another attempt.
 The log records `provider-limit` in `integration.dead_reason` when the window still has time left.
+
+## Update — 2026-12-23: the inbox settings have new names
+
+The settings are now under `hephaestus.connections.inbox`.
+The limits of a retry are under `retry` instead of `poison`.
+`replay-window` is now `handled-retention`, and `dead-retention` is now `dead-letter-retention`.
