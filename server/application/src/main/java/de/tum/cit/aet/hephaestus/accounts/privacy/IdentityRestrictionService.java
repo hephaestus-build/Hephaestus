@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceSuppression;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceSuppressionCause;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TrialSuppression;
 import de.tum.cit.aet.hephaestus.platform.security.ProviderNamespace;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.ArrayList;
@@ -42,7 +43,7 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 @WorkspaceAgnostic("An instance-wide exact provider identity processing fence")
 public class IdentityRestrictionService
-        implements SourceSuppressionCause, PersonFeedbackSuppression, PersonResultSuppression {
+        implements SourceSuppressionCause, TrialSuppression, PersonFeedbackSuppression, PersonResultSuppression {
     private static final Logger log = LoggerFactory.getLogger(IdentityRestrictionService.class);
     /** The stores whose frozen rows are results: those an erasure deletes, and those whose text it clears. */
     private static final List<String> FROZEN_RESULTS = List.of("result", "migrated_result_text");

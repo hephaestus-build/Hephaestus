@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.calibration.review;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceAdminAssurance;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TrialSuppression;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.StartTrialRequestDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialAnswerCitationDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialCitationDTO;
@@ -57,7 +57,7 @@ public class PracticeTrialService {
     private final TrialReviews trials;
     private final WorkspaceAdminAssurance adminAssurance;
     private final TrialTargets targets;
-    private final PersonProcessingSuppression suppression;
+    private final TrialSuppression suppression;
     private final JsonMapper json;
 
     /**

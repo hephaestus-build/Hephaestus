@@ -12,7 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceAdminAssurance;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TrialSuppression;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.StartTrialRequestDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
@@ -73,7 +73,7 @@ class PracticeTrialServiceTest {
     private final TrialTargets targets = mock(TrialTargets.class);
     private final PracticeVersions versions = mock(PracticeVersions.class);
     private final TrialReviews trials = mock(TrialReviews.class);
-    private final PersonProcessingSuppression suppression = mock(PersonProcessingSuppression.class);
+    private final TrialSuppression suppression = mock(TrialSuppression.class);
     private final PracticeTrialService service = serviceWith(targets);
 
     private PracticeTrialService serviceWith(TrialTargets trialTargets) {
