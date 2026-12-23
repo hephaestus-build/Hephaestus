@@ -317,7 +317,6 @@ de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.lockCreden
 de.tum.cit.aet.hephaestus.connections.connection.CredentialReencryptionJob.rotateBatch()
 de.tum.cit.aet.hephaestus.connections.connection.InstallationConnectionRepository.findActiveInstallationSnapshot(long)
 de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository
-de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemService
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionProviderResourceCleanup
 de.tum.cit.aet.hephaestus.connections.connection.StoredInstallationConnections.findActiveInstallationSnapshot(long)
 de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceCleanupList.ofInstance(int, int)
