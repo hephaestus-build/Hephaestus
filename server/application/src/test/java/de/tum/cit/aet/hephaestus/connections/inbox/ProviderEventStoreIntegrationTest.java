@@ -311,14 +311,38 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     private double oldestLockWait() {
+        return oldest(ConnectionMetricNames.INTEGRATION_INBOX_OLDEST_LOCK_WAIT_SECONDS);
+    }
+
+    private double oldest(String gauge) {
         var meters = new SimpleMeterRegistry();
         var gauges = new StoredGauges(meters, Clock.systemUTC());
         new ProviderEventBacklogSampler(events, gauges);
         gauges.sample();
-        return meters.get(ConnectionMetricNames.INTEGRATION_INBOX_OLDEST_LOCK_WAIT_SECONDS)
-                .tag("provider", "github")
-                .gauge()
-                .value();
+        return meters.get(gauge).tag("provider", "github").gauge().value();
+    }
+
+    @Test
+    void shouldCountAnEventAsDueAndNotBehindALockOnceItsWorkspaceIsPausedBeforeTheNextClaim() {
+        Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("paused-lock-wait"));
+        long id = StoredEventHandling.stored(store, jdbc, workspace.getId(), "github.acme.repo.issues");
+        assertThat(poison.handleFailure(claim().orElseThrow(), new CannotAcquireLockException("busy")))
+                .isTrue();
+        jdbc.update("""
+                UPDATE provider_event SET lock_wait_started_at = now() - interval '16 minutes',
+                    received_at = now() - interval '20 minutes', available_at = now() WHERE id = ?
+                """, id);
+        assertThat(oldestLockWait()).isGreaterThanOrEqualTo(960);
+        assertThat(oldest(ConnectionMetricNames.INTEGRATION_INBOX_OLDEST_DUE_SECONDS))
+                .isZero();
+
+        workspace.suspend();
+        workspaces.save(workspace);
+
+        assertThat(claim()).isEmpty();
+        assertThat(oldestLockWait()).isZero();
+        assertThat(oldest(ConnectionMetricNames.INTEGRATION_INBOX_OLDEST_DUE_SECONDS))
+                .isGreaterThanOrEqualTo(1200);
     }
 
     @Test

@@ -98,17 +98,20 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
         long getNewestDeadEpochSeconds();
     }
 
+    /** An event of a paused workspace waits for the resume, so it counts as due and never as an event behind a lock. */
     @WorkspaceAgnostic("The inbox backlog of the whole instance; its gauges name no workspace")
     @Query(value = """
             SELECT provider, state, count(*) AS events,
                    COALESCE(CAST(EXTRACT(EPOCH FROM clock_timestamp() - min(received_at)
                        FILTER (WHERE state = 'QUEUED' AND available_at <= clock_timestamp()
-                                  AND lock_wait_started_at IS NULL)) AS bigint), 0) AS "oldestDueSeconds",
+                                  AND (lock_wait_started_at IS NULL OR w.paused))) AS bigint), 0) AS "oldestDueSeconds",
                    COALESCE(CAST(EXTRACT(EPOCH FROM clock_timestamp() - min(lock_wait_started_at)
-                       FILTER (WHERE state IN ('QUEUED', 'LEASED'))) AS bigint), 0) AS "oldestLockWaitSeconds",
+                       FILTER (WHERE state IN ('QUEUED', 'LEASED') AND w.paused IS NOT TRUE)) AS bigint), 0)
+                       AS "oldestLockWaitSeconds",
                    COALESCE(CAST(EXTRACT(EPOCH FROM max(ended_at) FILTER (WHERE state = 'DEAD')) AS bigint), 0)
                        AS "newestDeadEpochSeconds"
-            FROM provider_event WHERE state IN ('QUEUED', 'LEASED', 'DEAD')
+            FROM provider_event e LEFT JOIN workspace_standing w ON w.workspace_id = e.workspace_id
+            WHERE state IN ('QUEUED', 'LEASED', 'DEAD')
             GROUP BY provider, state
             """, nativeQuery = true)
     List<BacklogRow> backlog();
