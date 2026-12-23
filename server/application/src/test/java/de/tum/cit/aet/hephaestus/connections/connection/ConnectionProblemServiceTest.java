@@ -81,10 +81,9 @@ class ConnectionProblemServiceTest extends BaseUnitTest {
         assertThat(changes())
                 .singleElement()
                 .satisfies(change -> assertThat(problems.isCurrent(change)).isTrue());
-        assertThat(connection
-                        .getProblems()
-                        .get(ConnectionProblemType.WEBHOOK_UNAVAILABLE)
-                        .since())
+        assertThat(connection.getProblems())
+                .extractingByKey(ConnectionProblemType.WEBHOOK_UNAVAILABLE)
+                .extracting(Connection.ReportedProblem::since)
                 .as("the page still says when it began")
                 .isEqualTo(Instant.parse("2026-01-01T00:00:00Z"));
     }
