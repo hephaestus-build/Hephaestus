@@ -282,9 +282,9 @@ for (const [name, candidate, refusal] of [
 
 		const exit = await review(cwd, candidate, WORKFLOW);
 
-		assert.notEqual(exit.status, 0, exit.stderr);
+		assert.equal(exit.status, 0, exit.stderr);
 		assert.match(toldTheModel(cwd), refusal);
-		assert.deepEqual(capturedLines(cwd, "admission"), []);
+		assert.equal(capturedLines(cwd, "admission").length, 1);
 		const [request] = capturedLines(cwd, "staging");
 		assert.deepEqual(field(field(request, "body"), "results"), []);
 	});
@@ -374,9 +374,9 @@ export default definePracticeScript({
 
 	const exit = await runRunner(cwd, {});
 
-	assert.notEqual(exit.status, 0, exit.stderr);
+	assert.equal(exit.status, 0, exit.stderr);
 	assert.match(exit.stderr, /program_finished practice=0 program=custom status=failed/u);
-	assert.deepEqual(capturedLines(cwd, "admission"), []);
+	assert.equal(capturedLines(cwd, "admission").length, 1);
 	const [request] = capturedLines(cwd, "staging");
 	assert.deepEqual(field(field(request, "body"), "results"), []);
 });

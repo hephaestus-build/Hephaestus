@@ -380,7 +380,7 @@ void test("a last answer that fails the runtime's check twice stops the review w
 		{ stopReason: "unchecked-answer", error: "an answer of test-practice failed its check" },
 		exit.stderr,
 	);
-	// Nothing reached admission, and the stored error names no refused text of the work.
+	// No observation is checked or staged, and the stored error names no refused text of the work.
 	assert.equal(capturedLines(cwd, "checked").length, 0, exit.stderr);
 	assert.doesNotMatch(JSON.stringify(capturedLines(cwd, "staging")), /Remove logout|ticket/u);
 });
