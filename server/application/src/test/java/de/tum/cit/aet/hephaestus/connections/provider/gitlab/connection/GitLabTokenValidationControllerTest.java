@@ -37,7 +37,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
 import org.springframework.validation.beanvalidation.SpringConstraintValidatorFactory;
 import org.springframework.web.reactive.function.client.ClientResponse;
-import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Mono;
 
@@ -66,8 +65,7 @@ class GitLabTokenValidationControllerTest {
     @ParameterizedTest
     @ValueSource(strings = {"token-validation", "groups", "projects"})
     void shouldAnswer503WithTheWaitWhenGitLabLimitsUs(String request) throws Exception {
-        var endpoints = new ScmServerEndpointPolicy(
-                new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of()));
+        var endpoints = new ScmServerEndpointPolicy(new MockEnvironment(), new ScmEgressProperties(List.of()));
         GitLabCalls gitLab = GitLabCallsFixture.answeredBy(
                 mock(SourceCredentials.class),
                 _ -> Mono.just(ClientResponse.create(HttpStatus.TOO_MANY_REQUESTS)

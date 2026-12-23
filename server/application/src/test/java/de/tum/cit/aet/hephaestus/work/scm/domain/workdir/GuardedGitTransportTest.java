@@ -35,15 +35,13 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.env.MockEnvironment;
-import org.springframework.web.reactive.function.client.WebClient;
 
 /** A Git fetch resolves through the JVM, so the check reads the connected peer before the token is sent. */
 class GuardedGitTransportTest extends BaseUnitTest {
     private static final X509Certificate[] CHAIN = new X509Certificate[0];
 
     private static ScmServerEndpointPolicy endpoints(String... listed) {
-        return new ScmServerEndpointPolicy(
-                new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of(listed)));
+        return new ScmServerEndpointPolicy(new MockEnvironment(), new ScmEgressProperties(List.of(listed)));
     }
 
     private static SSLSocket connectedTo(String host, String address) throws Exception {
@@ -239,8 +237,8 @@ class GuardedGitTransportTest extends BaseUnitTest {
     void shouldAllowPlainHttpOnlyToTheSimulator() throws Exception {
         var environment = new MockEnvironment().withProperty("hephaestus.e2e.scm-origin", "http://127.0.0.1:8099");
         environment.setActiveProfiles("e2e");
-        var transports = new GuardedGitTransport(
-                new ScmServerEndpointPolicy(environment, WebClient.builder(), new ScmEgressProperties(List.of())));
+        var transports =
+                new GuardedGitTransport(new ScmServerEndpointPolicy(environment, new ScmEgressProperties(List.of())));
         var simulator = mock(Transport.class);
         when(simulator.getURI()).thenReturn(new URIish("http://127.0.0.1:8099/team/repo.git"));
         var otherPort = mock(Transport.class);

@@ -60,8 +60,7 @@ class AuthSecurityConfigGuardedClientsTest extends BaseUnitTest {
                 RestClient.builder(),
                 new RestTemplateBuilder(),
                 WebClient.builder(),
-                new ScmServerEndpointPolicy(
-                        new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
+                new ScmServerEndpointPolicy(new MockEnvironment(), new ScmEgressProperties(List.of())),
                 new SecurityHeaders(URI.create("https://hephaestus.build")),
                 figma);
     }
@@ -147,8 +146,7 @@ class AuthSecurityConfigGuardedClientsTest extends BaseUnitTest {
                 RestClient.builder(),
                 new RestTemplateBuilder(),
                 WebClient.builder(),
-                new ScmServerEndpointPolicy(
-                        new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
+                new ScmServerEndpointPolicy(new MockEnvironment(), new ScmEgressProperties(List.of())),
                 new SecurityHeaders(URI.create("https://hephaestus.build")),
                 mock(FigmaApp.class));
         var registration = ClientRegistration.withClientRegistration(registration())
@@ -175,8 +173,7 @@ class AuthSecurityConfigGuardedClientsTest extends BaseUnitTest {
                 RestClient.builder(),
                 new RestTemplateBuilder(),
                 WebClient.builder(),
-                new ScmServerEndpointPolicy(
-                        new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
+                new ScmServerEndpointPolicy(new MockEnvironment(), new ScmEgressProperties(List.of())),
                 new SecurityHeaders(URI.create("https://hephaestus.build")),
                 mock(FigmaApp.class));
         var registration = ClientRegistration.withClientRegistration(registration())

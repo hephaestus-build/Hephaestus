@@ -83,7 +83,6 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
-import org.springframework.web.reactive.function.client.WebClient;
 
 /**
  * Signs in through an OpenID Connect provider over real HTTP: discovery, the authorization redirect with PKCE and a
@@ -102,11 +101,11 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
     static class LoopbackIssuer {
         @Bean
         @Primary
-        ScmServerEndpointPolicy loopbackIssuerEndpoints(WebClient.Builder webClients, ScmEgressProperties egress) {
+        ScmServerEndpointPolicy loopbackIssuerEndpoints(ScmEgressProperties egress) {
             var environment = new MockEnvironment();
             environment.setActiveProfiles("e2e");
             environment.setProperty("hephaestus.e2e.scm-origin", IDP.origin());
-            return new ScmServerEndpointPolicy(environment, webClients, egress);
+            return new ScmServerEndpointPolicy(environment, egress);
         }
     }
 

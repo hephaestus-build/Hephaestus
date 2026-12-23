@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.platform.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.web.reactive.function.client.WebClient;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -45,7 +46,8 @@ public class LoginProviderConfiguration {
     }
 
     @Bean
-    public OidcDiscovery oidcDiscovery(ScmServerEndpointPolicy scmEndpoints, ObjectMapper objectMapper) {
-        return new OidcDiscovery(scmEndpoints, objectMapper);
+    public OidcDiscovery oidcDiscovery(
+            ScmServerEndpointPolicy scmEndpoints, WebClient.Builder clients, ObjectMapper objectMapper) {
+        return new OidcDiscovery(scmEndpoints, clients, objectMapper);
     }
 }

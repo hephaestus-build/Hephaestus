@@ -28,7 +28,6 @@ import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
-import org.springframework.web.reactive.function.client.WebClient;
 
 class LoginProviderClientRegistrationRepositoryTest extends BaseUnitTest {
 
@@ -49,7 +48,7 @@ class LoginProviderClientRegistrationRepositoryTest extends BaseUnitTest {
 
     private static final Set<String> STABLE_SUBJECT_ATTRIBUTES = Set.of("id", "sub");
     private static final ScmServerEndpointPolicy ENDPOINTS =
-            new ScmServerEndpointPolicy(new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of()));
+            new ScmServerEndpointPolicy(new MockEnvironment(), new ScmEgressProperties(List.of()));
 
     // Only the OIDC tests read an issuer, and they mock its discovery.
     private static final OidcDiscovery DISCOVERY = mock(OidcDiscovery.class);
@@ -434,8 +433,8 @@ class LoginProviderClientRegistrationRepositoryTest extends BaseUnitTest {
         var stored = provider("corp", LoginProvider.ProviderType.GITLAB, "https://10.20.30.40", "read_user");
         when(repo.findByRegistrationId("corp")).thenReturn(Optional.of(stored));
         when(repo.findByEnabledTrueOrderByDisplayNameAsc()).thenReturn(List.of(stored));
-        var listed = new ScmServerEndpointPolicy(
-                new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of("10.20.30.40")));
+        var listed =
+                new ScmServerEndpointPolicy(new MockEnvironment(), new ScmEgressProperties(List.of("10.20.30.40")));
 
         var admitted = new LoginProviderClientRegistrationRepository(
                 repo, "https://hephaestus.build", OUTLINE_ORIGINS, listed, SECRETS, DISCOVERY, FIGMA_APP, AUTH);

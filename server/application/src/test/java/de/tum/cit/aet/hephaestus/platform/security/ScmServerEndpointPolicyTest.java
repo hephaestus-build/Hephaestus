@@ -41,9 +41,7 @@ class ScmServerEndpointPolicyTest extends BaseUnitTest {
     @Test
     void shouldAdmitOnlyTheListedPrivateHost() {
         var listed = new ScmServerEndpointPolicy(
-                new MockEnvironment(),
-                WebClient.builder(),
-                new ScmEgressProperties(List.of("gitlab.corp.internal", "10.20.30.40")));
+                new MockEnvironment(), new ScmEgressProperties(List.of("gitlab.corp.internal", "10.20.30.40")));
 
         assertThatCode(() -> listed.validate("https://gitlab.corp.internal")).doesNotThrowAnyException();
         assertThatCode(() -> listed.validate("https://10.20.30.40")).doesNotThrowAnyException();
@@ -54,8 +52,7 @@ class ScmServerEndpointPolicyTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseEveryPrivateHostByDefault() {
-        var unlisted = new ScmServerEndpointPolicy(
-                new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of()));
+        var unlisted = new ScmServerEndpointPolicy(new MockEnvironment(), new ScmEgressProperties(List.of()));
 
         assertThatThrownBy(() -> unlisted.validate("https://gitlab.corp.internal"))
                 .isInstanceOf(IllegalArgumentException.class);
@@ -66,9 +63,7 @@ class ScmServerEndpointPolicyTest extends BaseUnitTest {
     @ValueSource(strings = {"https://169.254.169.254", "https://127.0.0.1", "https://localhost"})
     void shouldKeepLoopbackAndMetadataOutOfReachWhateverTheList(String url) {
         var listed = new ScmServerEndpointPolicy(
-                new MockEnvironment(),
-                WebClient.builder(),
-                new ScmEgressProperties(List.of("gitlab.corp.internal", "10.20.0.0/16")));
+                new MockEnvironment(), new ScmEgressProperties(List.of("gitlab.corp.internal", "10.20.0.0/16")));
 
         assertThatThrownBy(() -> listed.validate(url)).isInstanceOf(IllegalArgumentException.class);
     }
@@ -76,7 +71,7 @@ class ScmServerEndpointPolicyTest extends BaseUnitTest {
     @Test
     void shouldStopStartupOnAListEntryThatIsNoPrivateRange() {
         assertThatThrownBy(() -> new ScmServerEndpointPolicy(
-                        new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of("8.8.8.0/24"))))
+                        new MockEnvironment(), new ScmEgressProperties(List.of("8.8.8.0/24"))))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -87,8 +82,7 @@ class ScmServerEndpointPolicyTest extends BaseUnitTest {
         if (!profiles.isEmpty()) {
             environment.setActiveProfiles(profiles.split(","));
         }
-        assertThatThrownBy(() -> new ScmServerEndpointPolicy(
-                        environment, WebClient.builder(), new ScmEgressProperties(List.of())))
+        assertThatThrownBy(() -> new ScmServerEndpointPolicy(environment, new ScmEgressProperties(List.of())))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -136,7 +130,7 @@ class ScmServerEndpointPolicyTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldReachSimulatorWithoutFollowingRedirectsOrAllowingOriginChanges() {
+    void shouldReachSimulatorWithoutFollowingRedirects() {
         var server = HttpServer.create()
                 .host("127.0.0.1")
                 .port(0)
@@ -151,7 +145,7 @@ class ScmServerEndpointPolicyTest extends BaseUnitTest {
                 .bindNow();
         try {
             String origin = "http://127.0.0.1:" + server.port();
-            var client = policy(origin).clientFor(origin);
+            var client = client(policy(origin));
             assertThat(client.get()
                             .uri(origin + "/api/v4/user")
                             .retrieve()
@@ -164,13 +158,6 @@ class ScmServerEndpointPolicyTest extends BaseUnitTest {
                                     response -> Mono.just(response.statusCode().value()))
                             .block(Duration.ofSeconds(5)))
                     .isEqualTo(302);
-            assertThatThrownBy(() -> client.get()
-                            .uri("http://127.0.0.1:1/forbidden")
-                            .retrieve()
-                            .toBodilessEntity()
-                            .block(Duration.ofSeconds(5)))
-                    .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageContaining("validated origin");
         } finally {
             server.disposeNow();
         }
@@ -203,14 +190,11 @@ class ScmServerEndpointPolicyTest extends BaseUnitTest {
     })
     void shouldRefuseAtConnectTimeWhatDnsAnswersAfterValidation(String host, String address) {
         OfflineNetwork.answer(host, address);
-        var unlisted = new ScmServerEndpointPolicy(
-                new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of()));
+        var unlisted = new ScmServerEndpointPolicy(new MockEnvironment(), new ScmEgressProperties(List.of()));
         String url = "https://" + host;
 
         assertThatCode(() -> unlisted.validate(url)).doesNotThrowAnyException();
-        assertBlockedAtConnect(unlisted.clientFor(url), url);
-        assertBlockedAtConnect(
-                WebClient.builder().clientConnector(unlisted.connector()).build(), url);
+        assertBlockedAtConnect(client(unlisted), url);
     }
 
     @ParameterizedTest
@@ -222,10 +206,9 @@ class ScmServerEndpointPolicyTest extends BaseUnitTest {
     })
     void shouldRefuseAtConnectTimeWhatAListedNameRebindsToOutsideThePrivateRanges(String host, String address) {
         OfflineNetwork.answer(host, address);
-        var listed = new ScmServerEndpointPolicy(
-                new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of(host)));
+        var listed = new ScmServerEndpointPolicy(new MockEnvironment(), new ScmEgressProperties(List.of(host)));
 
-        assertBlockedAtConnect(listed.clientFor("https://" + host), "https://" + host);
+        assertBlockedAtConnect(client(listed), "https://" + host);
     }
 
     @Test
@@ -236,10 +219,9 @@ class ScmServerEndpointPolicyTest extends BaseUnitTest {
         Assumptions.assumeTrue(own.isPresent(), "this host has no private interface address");
         String host = "rebound-self.corp.example";
         OfflineNetwork.answer(host, own.orElseThrow().getHostAddress());
-        var listed = new ScmServerEndpointPolicy(
-                new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of(host)));
+        var listed = new ScmServerEndpointPolicy(new MockEnvironment(), new ScmEgressProperties(List.of(host)));
 
-        assertBlockedAtConnect(listed.clientFor("https://" + host), "https://" + host);
+        assertBlockedAtConnect(client(listed), "https://" + host);
     }
 
     @Test
@@ -264,22 +246,21 @@ class ScmServerEndpointPolicyTest extends BaseUnitTest {
         redirector.start();
         try {
             String origin = "http://127.0.0.1:" + redirector.getAddress().getPort();
-            var endpoints = policy(origin);
-            for (var client : List.of(
-                    endpoints.clientFor(origin),
-                    WebClient.builder().clientConnector(endpoints.connector()).build())) {
-                var status = client.get()
-                        .uri(origin + "/api/v4/user")
-                        .exchangeToMono(
-                                response -> Mono.just(response.statusCode().value()))
-                        .block(Duration.ofSeconds(10));
-                assertThat(status).isEqualTo(302);
-            }
+            var status = client(policy(origin))
+                    .get()
+                    .uri(origin + "/api/v4/user")
+                    .exchangeToMono(response -> Mono.just(response.statusCode().value()))
+                    .block(Duration.ofSeconds(10));
+            assertThat(status).isEqualTo(302);
             assertThat(secret).hasValue(0);
         } finally {
             redirector.stop(0);
             target.stop(0);
         }
+    }
+
+    private static WebClient client(ScmServerEndpointPolicy endpoints) {
+        return WebClient.builder().clientConnector(endpoints.connector()).build();
     }
 
     private static void assertBlockedAtConnect(WebClient client, String url) {
@@ -296,6 +277,6 @@ class ScmServerEndpointPolicyTest extends BaseUnitTest {
     private static ScmServerEndpointPolicy policy(String origin) {
         var environment = new MockEnvironment().withProperty(PROPERTY, origin);
         environment.setActiveProfiles("e2e");
-        return new ScmServerEndpointPolicy(environment, WebClient.builder(), new ScmEgressProperties(List.of()));
+        return new ScmServerEndpointPolicy(environment, new ScmEgressProperties(List.of()));
     }
 }
