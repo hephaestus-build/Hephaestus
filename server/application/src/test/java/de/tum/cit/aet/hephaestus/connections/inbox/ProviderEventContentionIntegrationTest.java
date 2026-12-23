@@ -160,7 +160,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         var handler = StoredEventHandling.handler(new EventTypeKey(kind, "message"), attempt -> {
             Long workspaceId = IntegrationDispatchScope.current().orElseThrow().workspaceId();
             Workspace target = Objects.equals(workspaceId, first.getId()) ? first : other;
-            if (realCapture) captureCopy(target, copy, unique.replace("-", "") + "a".repeat(8));
+            if (realCapture) captureCopy(attempt, target, copy, unique.replace("-", "") + "a".repeat(8));
             else
                 transactions.executeWithoutResult(status -> {
                     if (namedStep && !attempt.claim("persist")) return;
@@ -377,7 +377,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         });
     }
 
-    private void captureCopy(Workspace target, String copy, String sha) {
+    private void captureCopy(EventAttempt attempt, Workspace target, String copy, String sha) {
         var commits = mock(CommitRepository.class);
         when(commits.findByShaAndRepositoryId(sha, 42L)).thenReturn(Optional.of(TestEntities.commit(42L, sha)));
         var persister = new CommitDetailsPersister(
@@ -410,7 +410,7 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
                 (commit, captured, author, committer) ->
                         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(target, copy, 42)),
                 null);
-        persister.persist(details, TestEntities.repository(42L, "fixture/repo", "main"), origin, EventAttempt.none());
+        persister.persist(details, TestEntities.repository(42L, "fixture/repo", "main"), origin, attempt);
     }
 
     @ParameterizedTest

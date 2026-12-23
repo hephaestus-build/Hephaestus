@@ -23,8 +23,6 @@ import org.junit.jupiter.api.Test;
  *   <li>every REST controller in the module is workspace-scoped (an explicitly allowlisted user-scoped controller
  *       aside) — an unscoped Slack endpoint would bypass tenancy authorization, and Slack itself calls only the
  *       webhook receiver of Connections;</li>
- *   <li>every inbox consumer follows one of the two envelope-handler bases — a hand-rolled handler would skip the
- *       shared deserialization/teamId discipline (and, for the channel path, the transaction boundary);</li>
  *   <li>every Slack repository finder carries the workspace predicate in its signature — the compile-time
  *       complement to the runtime tenancy {@code StatementInspector} (deliberately unscoped fleet-enumeration
  *       queries are individually allowlisted and guarded by {@code @WorkspaceAgnostic} callers); and</li>
