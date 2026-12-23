@@ -216,6 +216,10 @@ The owner saves a model key and a GitLab token before, and no answer to anybody 
 
 `Strangers are refused` sends events in the name of GitHub: only the event with the correct signature has an effect.
 
+`Off means silent` stops the feedback of one workspace and pauses another one, both during the send of a comment.
+GitLab gets no comment from them, but it gets the comment of a third workspace.
+The test does not cover Silent Mode, which is one setting for the instance and would stop the other tests.
+
 `The export has everything` and `Deleted means gone` put a marker into a question, a goal, a report, a review result and its feedback.
 The first test finds each marker in the export of the developer or in the records that an instance admin sends them.
 After the deletion of the account, the second test finds none of them, and no name, in the answers and in the database.
