@@ -6067,7 +6067,7 @@ tests:
           - exp_labels:
               severity: warning
             exp_annotations:
-              summary: At least one workspace has had no owner with an active account for an hour
+              summary: For an hour, one workspace or more had no owner with an active account
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - eval_time: 105m
         alertname: HephaestusWorkspaceWithoutOwner
@@ -6080,6 +6080,9 @@ tests:
         values: "0x10 1x58 0x30"
     alert_rule_test:
       - eval_time: 78m
+        alertname: HephaestusWorkspaceWithoutOwner
+        exp_alerts: []
+      - eval_time: 81m
         alertname: HephaestusWorkspaceWithoutOwner
         exp_alerts: []
 
