@@ -11,6 +11,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
@@ -29,6 +31,9 @@ class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private ActionBacklogSampler sampler;
@@ -101,10 +106,14 @@ class ActionBacklogSamplerIntegrationTest extends BaseIntegrationTest {
                 "key:" + UUID.randomUUID(),
                 JsonNodeFactory.instance.objectNode().put("n", 1),
                 new ActionRequest.Options(null, 3, null, null, RestoreScope.NotNeeded.INSTANCE)));
-        jdbc.update(
-                "UPDATE agent_action SET created_at = now() - interval '3 days',"
-                        + " next_attempt_at = now() + interval '1 hour' WHERE id = ?",
-                id);
+        // The trigger refuses a new admission time on a stored action.
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            jdbc.execute("SET LOCAL session_replication_role = replica");
+            jdbc.update(
+                    "UPDATE agent_action SET created_at = now() - interval '3 days',"
+                            + " next_attempt_at = now() + interval '1 hour' WHERE id = ?",
+                    id);
+        });
 
         sampler.sample();
 

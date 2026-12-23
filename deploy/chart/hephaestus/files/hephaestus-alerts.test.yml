@@ -6168,6 +6168,10 @@ tests:
         values: "0x10 1x20"
       - series: 'action_ended_total{job="hephaestus",instance="server:9090",kind="SLACK_JOIN",state="FAILED",reason="RECIPIENT_UNAVAILABLE"}'
         values: "0 1+1x29"
+      - series: 'action_ended_total{job="hephaestus",instance="server:9090",kind="EMAIL",state="FAILED",reason="NOT_CONFIGURED"}'
+        values: "0 1+1x29"
+      - series: 'action_ended_total{job="hephaestus",instance="server:9090",kind="SLACK_NOTICE",state="FAILED",reason="NOT_CONFIGURED"}'
+        values: "0x10 3x20"
     alert_rule_test:
       - eval_time: 9m
         alertname: HephaestusOutboxFailing
@@ -6178,6 +6182,12 @@ tests:
           - exp_labels:
               severity: warning
               kind: EMAIL
+            exp_annotations:
+              summary: At least three outbox actions of one kind failed for good in one day
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+          - exp_labels:
+              severity: warning
+              kind: SLACK_NOTICE
             exp_annotations:
               summary: At least three outbox actions of one kind failed for good in one day
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response

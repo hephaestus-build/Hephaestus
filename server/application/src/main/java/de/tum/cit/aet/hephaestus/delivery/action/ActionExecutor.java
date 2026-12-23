@@ -71,7 +71,7 @@ public class ActionExecutor implements SmartLifecycle {
      */
     static final Duration RETENTION = Duration.ofDays(30);
 
-    /** The failed ends that {@code HephaestusOutboxFailing} counts. A missing recipient or target is a normal end. */
+    /** The failed ends that {@code HephaestusOutboxFailing} counts. A recipient or target that the server finds missing is a normal end. */
     private static final List<ActionStopReason> FAILURES_TO_FIX =
             List.of(ActionStopReason.REJECTED, ActionStopReason.NOT_CONFIGURED, ActionStopReason.ATTEMPTS_EXHAUSTED);
 
