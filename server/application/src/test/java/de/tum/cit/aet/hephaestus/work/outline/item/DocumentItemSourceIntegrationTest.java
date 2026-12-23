@@ -168,14 +168,14 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         var connection = connections.findById(document.getConnectionId()).orElseThrow();
 
-        ConnectionFixtures.reachState(connection, IntegrationState.UNINSTALLED);
+        ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
         connection = connections.saveAndFlush(connection);
 
         assertThat(resolver.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isFalse();
         assertUnavailable(fixture.item(), ItemCaptureCode.ITEM_NOT_VISIBLE);
 
-        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
         assertThat(resolver.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isTrue();
