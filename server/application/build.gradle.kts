@@ -664,8 +664,9 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" }) {
                 "criteriaCases cannot be combined with HEPHAESTUS_INTEGRATION_SHARD"
             }
             selectIntegrationShard(integrationShard.get(), integrationPartition)
-            // The slowest shard on a slow runner needs more than another test task. Its CI job stops
-            // after 30 minutes. An unsharded run holds every shard, so it gets a limit for each.
+            // The slowest shard on a slow runner needs more than another test task.
+            // Its CI job stops after 30 minutes.
+            // An unsharded run holds every shard, so it gets a limit for each.
             timeout.set(
                 if (integrationShard.get().isEmpty()) {
                     testTaskTimeout.multipliedBy(integrationPartition.count + 1L)
