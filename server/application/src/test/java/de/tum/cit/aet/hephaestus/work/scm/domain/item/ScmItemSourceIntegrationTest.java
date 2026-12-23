@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.ReviewOn;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.context.ItemEvidenceCapture;
@@ -1558,6 +1559,10 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var refusing = memberWithNoAi(fixture);
         comment(fixture, pullRef, fixture.author(), "The author explains the change", "2026-10-01T11:00:00Z");
         comment(fixture, pullRef, refusing, "Words that no model may read", "2026-10-01T12:00:00Z");
+        // A whole read of the discussion, so only the refusal leaves a part of it out.
+        jdbc.update(
+                "UPDATE issue SET discussion_read_whole=TRUE,discussion_unstored_notes='NONE' WHERE id=?",
+                pullRef.sourceId());
 
         var captured = sources.capture(
                 sources.pin(pullRef, null),
@@ -1701,7 +1706,18 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var reviewRef = writer.upsert(new ItemRegistration(
                 pullRef.workspaceId(), ScmItemEvents.PULL_REQUEST_REVIEW, review.getId(), pullRef.itemId(), null));
         refuse(link(fixture, fixture.author(), resultData.member(pullRef.workspaceId())));
-        var result = resultOn(fixture, reviewRef, reviewer);
+        // A submitted review has its own event, and only its reviewer can be the person a practice is about.
+        var submitted = new ReviewOn(List.of(ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED), Map.of());
+        var aboutReviewer = DefinitionTestFixtures.withAbout(
+                DefinitionTestFixtures.withReviewOn(
+                        DefinitionTestFixtures.definition(
+                                reviewRef.kind(), "Explain the review", "Check the review.", null),
+                        submitted),
+                AboutRole.REVIEWER);
+        var scenario = scenario(fixture, reviewRef, aboutReviewer);
+        link(fixture, reviewer, scenario.account());
+        var result =
+                resultData.result(scenario, ResultOutcome.MET, Instant.now().minusSeconds(30));
         citeOnly(result, PullRequestContentSource.CORE);
         retainCustody(result, List.of(copy(fixture, reviewer), copy(fixture, fixture.author())));
 
