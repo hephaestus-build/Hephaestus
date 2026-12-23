@@ -269,6 +269,23 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
                 "Only connections.connection reads the rows and changes a connection. Ask a service of that folder");
     }
 
+    /** A repository over the entity counts as a use of it. */
+    @Test
+    void shouldLetNoProviderUseTheStoredConnection() {
+        var adapters = connections().stream()
+                .filter(type -> !providerFolder(type).isEmpty())
+                .toList();
+        assertThat(adapters).as("the classes of the providers").isNotEmpty();
+        LegacyBoundaryBaseline.assertMatches(
+                "connection-provider-rows",
+                adapters.stream()
+                        .filter(type -> used(type).stream().anyMatch(used -> used.isEquivalentTo(Connection.class)))
+                        .map(type -> type.getName() + " uses the stored connection")
+                        .toList(),
+                "An adapter asks its provider and reports the answer. Only connections.connection reads and changes the"
+                        + " stored connection. Ask a service of that folder");
+    }
+
     /** "Workspace" alone is a workspace of Hephaestus. A provider's name before it means the provider's own. */
     @Test
     void shouldNotPutTheNameOfAProviderBeforeWorkspace() {
