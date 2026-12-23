@@ -106,6 +106,20 @@ class PrivacyJournalManifestTest {
     }
 
     @Test
+    void shouldReadBackAnAiChoiceThatPermitsLessAndRefuseCloud() {
+        var decidedAt = Instant.parse("2026-12-19T13:00:00Z");
+        for (String choice : List.of("NO_AI", "IN_HOUSE_ONLY")) {
+            Map<String, Object> refs = Map.of("accountId", 37L, "choice", choice, "decidedAt", decidedAt);
+            assertThat(readBack(PrivacyJournalKind.AI_CHOICE_NARROWED, refs)).isEqualTo(refs);
+        }
+
+        assertThatThrownBy(() -> readBack(
+                        PrivacyJournalKind.AI_CHOICE_NARROWED,
+                        Map.of("accountId", 37L, "choice", "CLOUD", "decidedAt", decidedAt)))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void shouldPreserveExactNativeIdentityWhenThereIsNoAccount() {
         var identity = new PersonDataRecovery.NativeIdentity("SLACK", "https://slack.example.test", "U123", "T123");
         Map<String, Object> refs = Map.of("identities", List.of(identity), "externalCopiesRemoved", true);

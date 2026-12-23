@@ -10,6 +10,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.CommittedConsentQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.FirstAgreementAnswers;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PersonalAiScope;
 import de.tum.cit.aet.hephaestus.accounts.event.AiChoiceChangedEvent;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.platform.time.ControlledClock;
 import java.time.Clock;
@@ -50,6 +52,7 @@ public class AccountDirectoryService
     private final IssuedJwtRepository tokens;
     private final Clock clock;
     private final ApplicationEventPublisher events;
+    private final PrivacyJournal journal;
 
     @Override
     @Transactional(readOnly = true)
@@ -143,11 +146,23 @@ public class AccountDirectoryService
         var account = accounts.findByIdForUpdate(accountId).orElseThrow();
         if (account.getStatus() != Account.Status.ACTIVE)
             throw new IllegalStateException("Only an active account can choose AI use");
+        var before = account.getAiChoice();
+        // PostgreSQL keeps microseconds: the journal names the moment that the account stores.
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         account.setAiChoice(choice);
-        account.setAiChoiceAt(choice == null ? null : clock.instant());
+        account.setAiChoiceAt(choice == null ? null : now);
         // This write discloses only the workspace scope, so a personal confirmation no longer covers the choice.
         account.setAiPersonalScopeAt(null);
         accounts.save(account);
+        if (choice != null && choice.permitsLessThan(before)) {
+            journal.record(
+                    PrivacyJournalKind.AI_CHOICE_NARROWED,
+                    Map.of("accountId", accountId, "choice", choice, "decidedAt", now));
+        } else if (choice != null && choice == before) {
+            // The same answer again can be a retry of a request whose journal copy was still pending.
+            journal.confirmPending(
+                    PrivacyJournalKind.AI_CHOICE_NARROWED, Map.of("accountId", accountId, "choice", choice));
+        }
         events.publishEvent(new AiChoiceChangedEvent(accountId));
     }
 

@@ -92,6 +92,7 @@ final class PrivacyJournalReferences {
             "reason",
             "closure",
             "change",
+            "choice",
             "endScope",
             "policy",
             "collectionId",
@@ -337,6 +338,8 @@ final class PrivacyJournalReferences {
                         };
             case "closure" -> "DESTROYED".equals(value) || "ANONYMIZED".equals(value);
             case "change" -> "EDITED".equals(value) || "DELETED".equals(value);
+            // Not CLOUD: it permits the most, so no choice narrows to it.
+            case "choice" -> "NO_AI".equals(value) || "IN_HOUSE_ONLY".equals(value);
             case "endedBy" -> "PERSON".equals(value) || "ADMIN".equals(value) || "PROVIDER".equals(value);
             // The workspace's end, or one team project's end inside it; validWorkEndChange ties the team to the scope.
             case "endScope" -> "WORKSPACE".equals(value) || "TEAM_PROJECT".equals(value);
