@@ -260,6 +260,9 @@ These limits apply:
   On GitHub, this ends when Hephaestus asks for the details of the commit and GitHub names the person.
   Hephaestus asks only while it has no record of the people who contributed to the commit.
   On GitLab, they stay.
+- One commit can hold the person more than once, for example as its author and as a co-author.
+  An entry with an email that has no link to the person stays.
+  This is also true when another entry has the link, and when the erasure marked the commit.
 - The name or email of the person in the message of another person's commit stays.
   The exception is a person whom Hephaestus stored as a co-author.
   If the person was only the committer, a later capture can store the email of their `Co-authored-by` line.
@@ -275,7 +278,7 @@ These limits apply:
   In two cases, the erasure still removes the part of the other person.
   In the first case, a sync, a push or a Git capture writes the commit before the correction.
   The erasure has already started then.
-  In the second case, the correction is saved while the removal of the message waits for the same commit.
+  In the second case, the correction is saved after the removal of the message has started.
 - An earlier release set no marks.
   A sync, a push or a local Git capture can write the data of a commit that it erased again.
 - A write that started just before the erasure can store a link to the person after it.

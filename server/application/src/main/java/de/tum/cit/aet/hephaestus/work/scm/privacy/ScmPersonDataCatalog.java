@@ -364,8 +364,9 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
      * case, but not on the commit, so it can link only that row. Another email on the commit is another person's.
      */
     private static String contributorRow(String role, String commitEmail) {
-        return "t.id IN (SELECT commit_id FROM commit_contributor WHERE user_id = ANY(:users) AND role = '" + role
-                + "' AND (t." + commitEmail + " IS NULL OR lower(email) = lower(t." + commitEmail + ")))";
+        return "EXISTS (SELECT 1 FROM commit_contributor actor WHERE actor.commit_id = t.id"
+                + " AND actor.user_id = ANY(:users) AND actor.role = '" + role + "'"
+                + " AND (t." + commitEmail + " IS NULL OR lower(actor.email) = lower(t." + commitEmail + ")))";
     }
 
     /** The person's SCM user ids as an SQL array literal. Each id is a number, so the literal holds no input text. */
