@@ -453,7 +453,8 @@ function WorkspaceSettingsPage() {
 			? undefined
 			: settingsQuery.data;
 	let body: ReactNode = <Skeleton className="h-52 w-full rounded-xl" />;
-	if (settings !== undefined || settingsQuery.isError) {
+	// The brake does not wait for the retries of a read that fails.
+	if (settings !== undefined || settingsQuery.isError || settingsQuery.failureCount > 0) {
 		body = (
 			<div className="space-y-4">
 				{settingsQuery.isError ? (
@@ -468,11 +469,13 @@ function WorkspaceSettingsPage() {
 						{...readRetry(settingsQuery)}
 					/>
 				) : null}
-				{settings !== undefined || queryErrorIsRetryable(settingsQuery.error) ? (
+				{settings !== undefined ||
+				!settingsQuery.isError ||
+				queryErrorIsRetryable(settingsQuery.error) ? (
 					<SilentModeCard
 						settings={settings}
 						pending={silentModeMutation.isPending}
-						releaseDisabled={settingsQuery.isError}
+						releaseDisabled={settings === undefined || settingsQuery.isError}
 						onEngage={(reason, onSaved) =>
 							silentModeMutation.mutate({ body: { engaged: true, reason } }, { onSuccess: onSaved })
 						}
@@ -481,6 +484,7 @@ function WorkspaceSettingsPage() {
 								silentModeMutation.mutate(
 									{ headers: { "If-Match": settings.etag }, body: { engaged: false } },
 									{
+										onSuccess: close,
 										onError: (error) => {
 											if (stepUpChallengeOf(error)) {
 												close();

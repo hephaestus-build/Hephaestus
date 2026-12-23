@@ -41,14 +41,14 @@ import { hasText } from "@/lib/text";
 const RELEASE_CONFIRM_WORD = "turn off";
 
 export interface SilentModeCardProps {
-	/** Undefined when it could not be read. Silent mode can be turned on without it, and not turned off. */
+	/** Undefined when it is not read, for example because the read fails. Silent mode can be turned on without it, and not turned off. */
 	settings: InstanceSettings | undefined;
 	pending: boolean;
 	/** The settings are the last known ones: the latest read failed. */
 	releaseDisabled?: boolean;
 	/** Call `onSaved` when silent mode is on: the dialog closes. After a failure it stays, with the typed reason. */
 	onEngage: (reason: string | undefined, onSaved: () => void) => void;
-	/** Call `close` when the refusal opens another dialog. After every other failure the dialog stays. */
+	/** Call `close` when silent mode is off, or when a refusal opens another dialog. Otherwise the dialog stays. */
 	onRelease: (close: () => void) => void;
 }
 
@@ -101,9 +101,9 @@ export function SilentModeCard({
 					Silent mode
 				</CardTitle>
 				<CardDescription>
-					The instance-wide emergency brake. While it is on, Hephaestus writes nothing to GitHub,
-					GitLab or Slack from any workspace, and sends no email. Workspace settings stay as they
-					are and apply again the moment you turn silent mode off.
+					The instance-wide emergency brake. While it is on, Hephaestus posts no feedback, replies
+					or messages to GitHub, GitLab or Slack from any workspace, and sends no email. Workspace
+					settings stay as they are and apply again the moment you turn silent mode off.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-2">
@@ -154,11 +154,10 @@ export function SilentModeCard({
 						<DialogTitle>Turn on silent mode</DialogTitle>
 						<DialogDescription>
 							Nothing will be posted to GitHub, GitLab or Slack from any workspace, and no email
-							goes out. This includes feedback on pull requests, merge requests and issues, Slack
-							messages, and the acknowledgement reaction. Reviews keep running and keep costing AI
-							budget. Their observations are saved and their feedback is marked withheld. Anything
-							withheld while silent mode is on is never posted, not even after you turn silent mode
-							off.
+							goes out. This includes feedback on pull requests and merge requests, Slack messages,
+							and the acknowledgement reaction. Reviews keep running and keep costing AI budget.
+							Their observations are saved and their feedback is marked withheld. Anything withheld
+							while silent mode is on is never posted, not even after you turn silent mode off.
 						</DialogDescription>
 					</DialogHeader>
 					<Field>
@@ -206,7 +205,7 @@ export function SilentModeCard({
 					<AlertDialogHeader>
 						<AlertDialogTitle>Turn off silent mode?</AlertDialogTitle>
 						<AlertDialogDescription>
-							Hephaestus posts feedback on pull requests, merge requests and issues again, and Slack
+							Hephaestus posts feedback on pull requests and merge requests again, and Slack
 							messages and email go out. This applies to every workspace, immediately. Anything
 							withheld while silent mode was on stays withheld. Turning it off does not post it. If
 							a bad review is what prompted this, check that it is fixed first: the next completed
