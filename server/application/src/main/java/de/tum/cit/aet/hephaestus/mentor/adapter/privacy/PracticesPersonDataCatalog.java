@@ -94,10 +94,10 @@ public class PracticesPersonDataCatalog
 
     /**
      * Whether the review item {@code m} copied the person's words: its own copied identities decide. They are recorded
-     * when the result is admitted, with the people of every earlier result that the capture copied, and an admitted
-     * result always has a complete record. The job's receipt gains more people afterwards, when the feedback's
-     * composition reads the developer's earlier results, so it would name people whom this result never read. A record
-     * that is not complete names everyone whose words the item may hold.
+     * when the result is admitted, and an admitted result always has a complete record. A record of an earlier release
+     * also names the people of each earlier result that its capture copied. The job's receipt gains more people
+     * afterwards, when the feedback's composition reads the developer's earlier results, so it would name people whom
+     * this result never read. A record that is not complete names everyone whose words the item may hold.
      */
     private static final String COPIED_THE_PERSON =
             "((m.workspace_id,m.review_id,m.practice_id,m.item_id) IN(SELECT copy.workspace_id,copy.review_id,"

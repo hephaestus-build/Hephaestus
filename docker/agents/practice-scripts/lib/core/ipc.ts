@@ -8,7 +8,7 @@ import { z } from "zod";
 import type { GrepMatch } from "../../kits/scm/grep.ts";
 import type { DiffFile } from "../../kits/scm/types.ts";
 import { REASONS, CANDIDATE_LIMITS, type Citation, type PracticeInputs } from "./contract.ts";
-import type { UnratedReason } from "./practice-script.ts";
+import type { DeclaredInputs, UnratedReason } from "./practice-script.ts";
 
 /** The trees and the change of the reviewed work, as the host pinned them. Null without a captured tree. */
 export interface JobFiles {
@@ -26,7 +26,8 @@ export interface ProgramJob {
 	deadline: number;
 }
 
-export interface ChildJob extends ProgramJob {
+export interface ChildJob extends Omit<ProgramJob, "inputs"> {
+	inputs: DeclaredInputs;
 	modulePath: string;
 }
 

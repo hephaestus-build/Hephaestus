@@ -826,7 +826,6 @@ tasks.jacocoTestCoverageVerification {
                     "de.tum.cit.aet.hephaestus.reviews.context",
                     "de.tum.cit.aet.hephaestus.work.context",
                     "de.tum.cit.aet.hephaestus.mentor.context.providers",
-                    "de.tum.cit.aet.hephaestus.reviews.context.providers",
                 )
             limit {
                 counter = "BRANCH"

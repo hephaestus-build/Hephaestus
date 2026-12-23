@@ -185,11 +185,6 @@ const INTENTIONALLY_MISSING_PATHS = [
 		reason: "the pinned scan item record, written into the agent workspace",
 	},
 	{
-		document: "docs/contributor/agent/agent-workspace-abi.mdx",
-		value: "inputs/history/results.json",
-		reason: "the staged history record, written into the agent workspace",
-	},
-	{
 		document: "docs/contributor/practice-catalog.mdx",
 		value: "work/practice-scripts-out/<slug>.md",
 		reason:
