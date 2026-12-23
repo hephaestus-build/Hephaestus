@@ -1,20 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { readRetry } from "@/components/common/panel-state";
 
 import {
-	createCheckInMutation,
-	getPersonalGoalOptions,
-	getPersonalGoalQueryKey,
 	listCheckInsOptions,
 	listCheckInsQueryKey,
 	updateCheckInMutation,
 } from "@/api/@tanstack/react-query.gen";
-import type { CheckIn, CreateCheckInRequest } from "@/api/types.gen";
+import type { CheckIn } from "@/api/types.gen";
 import type { CheckInProblem, CheckInsSectionState } from "@/areas/work/our-work/CheckInsSection";
-import { browserTimeZone, TIME_ZONES } from "@/lib/dates";
+import { TIME_ZONES } from "@/lib/dates";
 import { problemLabelCodeOf, problemStatusOf } from "@/lib/problem-detail";
-import { hasText } from "@/lib/text";
 
 const WEEKDAYS = [
 	"MONDAY",
@@ -34,7 +30,6 @@ function weekdayOf(value: string): CheckIn["weekday"] | undefined {
 const REFUSALS: Partial<Record<string, CheckInProblem>> = {
 	"check-in.rejected.stale-revision": { kind: "stale" },
 	"check-in.rejected.stopped": { kind: "stopped" },
-	"check-in.rejected.no-goal": { kind: "no-goal" },
 };
 
 /** A refusal the section names, by its `label.code` or the uniform 404; any other failure is `failed`. */
@@ -46,67 +41,15 @@ function problemOf(error: unknown): CheckInProblem {
 	return (code === undefined ? undefined : REFUSALS[code]) ?? { kind: "failed", error };
 }
 
-export type NewCheckIn = Omit<CreateCheckInRequest, "requestId">;
-
 /**
- * Agrees a new check-in. The promise rejects with the server's problem. A created check-in joins the
- * cached list at once, and a `no-goal` refusal reads the goal again.
- */
-export function useCreateCheckIn() {
-	const queryClient = useQueryClient();
-	// One create keeps its request id until it succeeds: a retry after a lost answer returns the first
-	// check-in instead of adding a second one.
-	const requestId = useRef<string>(undefined);
-	const mutation = useMutation({
-		...createCheckInMutation(),
-		onSuccess: (created) => {
-			requestId.current = undefined;
-			const key = listCheckInsQueryKey();
-			// A list that was never read is read whole, not seeded with one check-in as if complete.
-			if (queryClient.getQueryData(key) === undefined) {
-				void queryClient.invalidateQueries({ queryKey: key });
-				return;
-			}
-			queryClient.setQueryData<CheckIn[]>(key, (old = []) => [
-				created,
-				...old.filter(({ id }) => id !== created.id),
-			]);
-		},
-		onError: (error) => {
-			if (problemLabelCodeOf(error) === "check-in.rejected.no-goal") {
-				void queryClient.invalidateQueries({ queryKey: getPersonalGoalQueryKey() });
-			}
-		},
-	});
-	return {
-		create: async (draft: NewCheckIn) => {
-			const id = requestId.current ?? crypto.randomUUID();
-			requestId.current = id;
-			return mutation.mutateAsync({ body: { ...draft, requestId: id } });
-		},
-		creating: mutation.isPending,
-	};
-}
-
-/**
- * The person's check-ins with create, Pause, Resume, Stop and a schedule edit. A refusal reads the
+ * The person's saved check-ins with Pause, Resume, Stop and a schedule edit. A refusal reads the
  * list again, so the section shows the check-in as it is now beside the reason.
  */
 export function useCheckIns(): CheckInsSectionState {
 	const queryClient = useQueryClient();
 	const listKey = listCheckInsQueryKey();
 	const list = useQuery(listCheckInsOptions());
-	const goal = useQuery(getPersonalGoalOptions());
 	const [problem, setProblem] = useState<CheckInProblem>();
-	const { create, creating } = useCreateCheckIn();
-	const createOne = async (draft: NewCheckIn) => {
-		setProblem(undefined);
-		try {
-			await create(draft);
-		} catch (error) {
-			setProblem(problemOf(error));
-		}
-	};
 	const update = useMutation({
 		...updateCheckInMutation(),
 		onMutate: () => setProblem(undefined),
@@ -133,28 +76,12 @@ export function useCheckIns(): CheckInsSectionState {
 			...readRetry(list),
 		};
 	}
-	let pendingId: string | undefined;
-	if (creating) {
-		pendingId = "new";
-	} else if (update.isPending) {
-		pendingId = update.variables.path.checkInId;
-	}
 	return {
 		status: "ready",
 		checkIns: list.data,
-		pendingId,
+		pendingId: update.isPending ? update.variables.path.checkInId : undefined,
 		problem,
-		hasGoal: hasText(goal.data?.words),
-		defaultTimeZone: browserTimeZone(),
 		zones: TIME_ZONES,
-		onCreate: ({ weekday, ...draft }) => {
-			const day = weekdayOf(weekday);
-			// A new check-in's form offers only the seven days.
-			if (day === undefined) {
-				return;
-			}
-			void createOne({ ...draft, weekday: day });
-		},
 		onChangeState: (checkIn, state) =>
 			update.mutate({
 				path: { checkInId: checkIn.id },

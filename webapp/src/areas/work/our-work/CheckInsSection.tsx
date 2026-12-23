@@ -1,4 +1,4 @@
-import { type ReactNode, useId, useState } from "react";
+import { useId, useState } from "react";
 
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
@@ -14,7 +14,6 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldContent, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
@@ -32,7 +31,6 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
 import { formatZonedDayTime } from "@/lib/dates";
 
 import { TimeZoneCombobox } from "@/areas/accounts/settings/TimeZoneCombobox";
@@ -65,20 +63,14 @@ export interface CheckInSchedule {
 	timeZone: string;
 }
 
-export interface CheckInDraft extends CheckInSchedule {
-	aboutGoal: boolean;
-}
-
 /**
  * Why the last write did not apply. `stale` and `unavailable` come with the current list; `stopped`
- * refuses any change to a stopped check-in, its schedule included; `no-goal` refuses a new check-in
- * that follows up a goal the person no longer keeps.
+ * refuses any change to a stopped check-in, its schedule included.
  */
 export type CheckInProblem =
 	| { kind: "stale" }
 	| { kind: "stopped" }
 	| { kind: "unavailable" }
-	| { kind: "no-goal" }
 	| { kind: "failed"; error: unknown };
 
 export type CheckInsSectionState =
@@ -88,15 +80,10 @@ export type CheckInsSectionState =
 			status: "ready";
 			/** Newest first. */
 			checkIns: readonly CheckIn[];
-			/** The check-in whose change is still out, or `new` while one is created. */
+			/** The check-in whose change is still out. */
 			pendingId?: string;
 			problem?: CheckInProblem;
-			/** The person has an account goal, so a check-in can follow it up. */
-			hasGoal: boolean;
-			/** The zone a new check-in starts in: the browser's. */
-			defaultTimeZone: string;
 			zones: readonly string[];
-			onCreate: (draft: CheckInDraft) => void;
 			onChangeState: (checkIn: CheckIn, state: "ACTIVE" | "PAUSED" | "STOPPED") => void;
 			/** Moves an active or paused check-in to a new schedule; it keeps its id and history. */
 			onEditSchedule: (checkIn: CheckIn, schedule: CheckInSchedule) => void;
@@ -129,8 +116,8 @@ const STATE_LABEL: Record<string, string> = {
 };
 
 /**
- * No release sends a due check-in yet, so the form and each saved check-in say so. Remove it with the
- * release that sends them.
+ * No release sends a due check-in yet, so each saved check-in says so. Remove it with the release that
+ * sends them.
  */
 const SENDING_NOT_AVAILABLE = "Hephaestus saves your check-ins. Sending them is not available yet.";
 
@@ -144,25 +131,29 @@ const PROBLEM_TEXT: Record<
 	},
 	stopped: {
 		title: "This check-in is stopped",
-		text: "A stopped check-in cannot change, and its schedule cannot either. Add a new check-in to start again.",
+		text: "A stopped check-in cannot change, and its schedule cannot either.",
 	},
 	unavailable: {
 		title: "This check-in is no longer available",
 		text: "It does not show here any more.",
 	},
-	"no-goal": {
-		title: "You have no goal to check in on",
-		text: "Save a goal first, or set up the check-in without it.",
-	},
 };
 
 /**
- * The person's agreed check-ins: a short weekly message from Hephaestus at a time they chose. Pause
- * has its reverse, Resume. Edit moves the schedule in place. Stop is final, so it asks first, and a
- * new check-in is its reverse.
+ * The check-ins that the person saved: a short weekly message from Hephaestus at a time they chose.
+ * Pause has its reverse, Resume. Edit moves the schedule in place. Stop is final, so it asks first.
+ * No release sends a check-in yet, so the section offers no new one, and without a saved one it does
+ * not show, also while the list loads.
  */
 export function CheckInsSection({ state }: CheckInsSectionProps) {
 	const id = useId();
+	if (state.status === "loading") {
+		return null;
+	}
+	// The last check-in can be gone while the reason a change did not apply still has to show.
+	if (state.status === "ready" && state.checkIns.length === 0 && state.problem === undefined) {
+		return null;
+	}
 	return (
 		<section className="space-y-4" aria-labelledby={`${id}-heading`}>
 			<div className="space-y-1">
@@ -170,17 +161,10 @@ export function CheckInsSection({ state }: CheckInsSectionProps) {
 					Check-ins
 				</h2>
 				<p className="text-sm text-muted-foreground">
-					A check-in is a day and time each week that you choose for a short message from
-					Hephaestus. Only you see it. While Hephaestus is paused in your contact settings,
-					check-ins are skipped.
+					A check-in is a day and time each week that you chose for a short message from Hephaestus.
+					Only you see it. You cannot add a new check-in until Hephaestus can send them.
 				</p>
 			</div>
-			{state.status === "loading" && (
-				<div className="space-y-3" aria-hidden>
-					<Skeleton className="h-16 w-full" />
-					<Skeleton className="h-8 w-48" />
-				</div>
-			)}
 			{state.status === "error" && (
 				<QueryErrorAlert
 					title="We could not load your check-ins"
@@ -189,14 +173,14 @@ export function CheckInsSection({ state }: CheckInsSectionProps) {
 					onRetry={state.onRetry}
 				/>
 			)}
-			{state.status === "ready" && <CheckInsBody id={id} state={state} />}
+			{state.status === "ready" && <CheckInsBody state={state} />}
 		</section>
 	);
 }
 
 type Ready = Extract<CheckInsSectionState, { status: "ready" }>;
 
-function CheckInsBody({ id, state }: { id: string; state: Ready }) {
+function CheckInsBody({ state }: { state: Ready }) {
 	const { problem } = state;
 	return (
 		<div className="space-y-6">
@@ -211,9 +195,7 @@ function CheckInsBody({ id, state }: { id: string; state: Ready }) {
 					</Alert>
 				)}
 			</AlertRegion>
-			{state.checkIns.length === 0 ? (
-				<p className="text-sm text-muted-foreground">You have no check-ins.</p>
-			) : (
+			{state.checkIns.length > 0 && (
 				<ItemGroup aria-label="Your check-ins">
 					{state.checkIns.map((checkIn) => (
 						<CheckInRow
@@ -227,7 +209,6 @@ function CheckInsBody({ id, state }: { id: string; state: Ready }) {
 					))}
 				</ItemGroup>
 			)}
-			<NewCheckInForm id={`${id}-new`} state={state} />
 		</div>
 	);
 }
@@ -254,7 +235,7 @@ function CheckInRow({
 	const editing = editable && editingRevision === checkIn.revision;
 	const when = cadenceText(checkIn);
 	const stopped = checkIn.state === "STOPPED";
-	let detail = "Stopped. Add a new check-in to start again.";
+	let detail = "Stopped. You cannot start it again.";
 	if (checkIn.state === "PAUSED") {
 		detail = "Paused. Resume it to make it active again.";
 	} else if (checkIn.nextOccurrenceAt !== undefined) {
@@ -275,11 +256,9 @@ function CheckInRow({
 				{editing && (
 					<ScheduleForm
 						id={`${id}-edit`}
-						title="Change the schedule"
 						initial={checkIn}
 						zones={zones}
 						disabled={busy}
-						submitLabel="Save schedule"
 						onSubmit={(schedule) => onEditSchedule(checkIn, schedule)}
 						onCancel={() => setEditingRevision(undefined)}
 					/>
@@ -329,8 +308,8 @@ function CheckInRow({
 					<AlertDialogHeader>
 						<AlertDialogTitle>Stop this check-in?</AlertDialogTitle>
 						<AlertDialogDescription>
-							{when}. Stopping ends this check-in, and you cannot resume it. To start again, add a
-							new check-in.
+							{when}. Stopping ends this check-in. You cannot resume it, and you cannot add a new
+							one yet.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>
@@ -351,58 +330,18 @@ function CheckInRow({
 	);
 }
 
-function NewCheckInForm({ id, state }: { id: string; state: Ready }) {
-	const [aboutGoal, setAboutGoal] = useState(false);
-	const creating = state.pendingId === "new";
-	return (
-		<ScheduleForm
-			id={id}
-			title="New check-in"
-			initial={{ weekday: "MONDAY", localTime: "09:00", timeZone: state.defaultTimeZone }}
-			zones={state.zones}
-			disabled={creating}
-			submitLabel="Add check-in"
-			onSubmit={(schedule) =>
-				state.onCreate({ ...schedule, aboutGoal: state.hasGoal && aboutGoal })
-			}
-		>
-			{state.hasGoal && (
-				<Field orientation="horizontal">
-					<Checkbox checked={aboutGoal} disabled={creating} onCheckedChange={setAboutGoal} />
-					<FieldLabel>Follow up on your goal</FieldLabel>
-				</Field>
-			)}
-			<p className="text-sm text-muted-foreground">{SENDING_NOT_AVAILABLE}</p>
-		</ScheduleForm>
-	);
-}
-
 interface ScheduleFormProps {
 	id: string;
-	title: string;
 	initial: CheckInSchedule;
 	zones: readonly string[];
 	disabled: boolean;
-	submitLabel: string;
 	onSubmit: (schedule: CheckInSchedule) => void;
 	/** Closes an edit without a change. */
-	onCancel?: () => void;
-	/** Fields after the schedule. */
-	children?: ReactNode;
+	onCancel: () => void;
 }
 
-/** A day, a time and a time zone: a new check-in's, or the new schedule of one. */
-function ScheduleForm({
-	id,
-	title,
-	initial,
-	zones,
-	disabled,
-	submitLabel,
-	onSubmit,
-	onCancel,
-	children,
-}: ScheduleFormProps) {
+/** The day, the time and the time zone that a saved check-in moves to. */
+function ScheduleForm({ id, initial, zones, disabled, onSubmit, onCancel }: ScheduleFormProps) {
 	const [weekday, setWeekday] = useState(initial.weekday);
 	const [localTime, setLocalTime] = useState(initial.localTime);
 	const [timeZone, setTimeZone] = useState(initial.timeZone);
@@ -419,7 +358,7 @@ function ScheduleForm({
 			}}
 		>
 			<h3 id={`${id}-heading`} className="text-sm font-medium">
-				{title}
+				Change the schedule
 			</h3>
 			<FieldGroup>
 				<Field orientation="responsive">
@@ -464,17 +403,14 @@ function ScheduleForm({
 						onChange={setTimeZone}
 					/>
 				</Field>
-				{children}
 			</FieldGroup>
 			<div className="flex flex-wrap gap-2">
 				<Button type="submit" variant="outline" disabled={disabled}>
-					{submitLabel}
+					Save schedule
 				</Button>
-				{onCancel !== undefined && (
-					<Button type="button" variant="quiet" onClick={onCancel}>
-						Cancel
-					</Button>
-				)}
+				<Button type="button" variant="quiet" onClick={onCancel}>
+					Cancel
+				</Button>
 			</div>
 		</form>
 	);
