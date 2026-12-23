@@ -538,7 +538,8 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" }) {
         selectTestTier(tag)
         shouldRunAfter(tasks.test)
         if (tag == "database") {
-            // Each JVM starts its own PostgreSQL, so its classes share no database with another JVM.
+            // Each JVM starts its own PostgreSQL, so its classes share no database with another
+            // JVM.
             // org.gradle.workers.max caps the JVMs at two; the CI job raises it to its four cores.
             maxParallelForks = if (profileTests.get()) 1 else 4
             maxHeapSize = "2g"

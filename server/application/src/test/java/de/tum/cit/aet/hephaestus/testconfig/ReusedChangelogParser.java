@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
 import java.io.IOException;
-import java.util.Arrays;
+import java.nio.ByteBuffer;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import liquibase.changelog.ChangeLogParameters;
@@ -24,7 +24,7 @@ public final class ReusedChangelogParser extends XMLChangeLogSAXParser {
 
     private static final ConcurrentMap<String, Read> READS = new ConcurrentHashMap<>();
 
-    private record Read(byte[] content, ParsedNode tree) {}
+    private record Read(ByteBuffer content, ParsedNode tree) {}
 
     @Override
     public int getPriority() {
@@ -38,12 +38,12 @@ public final class ReusedChangelogParser extends XMLChangeLogSAXParser {
             var resource = resources.get(file);
             // Liquibase words the refusal of a missing file.
             if (!resource.exists()) return super.parseToNode(file, parameters, resources);
-            byte[] content;
+            ByteBuffer content;
             try (var input = resource.openInputStream()) {
-                content = input.readAllBytes();
+                content = ByteBuffer.wrap(input.readAllBytes());
             }
             var read = READS.get(file);
-            if (read == null || !Arrays.equals(read.content(), content)) {
+            if (read == null || !read.content().equals(content)) {
                 read = new Read(content, super.parseToNode(file, parameters, resources));
                 READS.put(file, read);
             }
