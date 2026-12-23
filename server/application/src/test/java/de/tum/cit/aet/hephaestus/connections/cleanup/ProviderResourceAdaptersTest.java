@@ -75,7 +75,6 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.core.codec.DecodingException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
-import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
@@ -626,7 +625,7 @@ class ProviderResourceAdaptersTest {
                 resources);
         when(client.botIdentity(TOKEN.token()))
                 .thenThrow(new SlackOAuthException("internal_error"))
-                .thenThrow(new ResourceAccessException("connection reset"))
+                .thenThrow(new SlackOAuthException("transport_failure"))
                 .thenThrow(new SlackOAuthException("invalid_auth"))
                 .thenReturn(new SlackOAuthClient.BotIdentity(true, "T1", "U1", null));
         doThrow(new SlackOAuthException("internal_error")).when(client).revokeStrict("T1", TOKEN.token());
