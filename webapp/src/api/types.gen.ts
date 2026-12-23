@@ -554,6 +554,17 @@ export type AvailableLlmModel = {
 };
 
 /**
+ * A provider that a new workspace can start with
+ */
+export type AvailableWorkspaceProvider = {
+	kind: IntegrationKind;
+	/**
+	 * Where the setup goes: the installation page of the instance's app, or the origin of the server that the access token is for
+	 */
+	setupUrl: string;
+};
+
+/**
  * Connection-level backfill rollup
  */
 export type BackfillSummary = {
@@ -3170,16 +3181,6 @@ export type GitHubInstallationClaimRequest = {
 export type GitHubInstallationStatus = "PENDING" | "DECLINED" | "ADOPTED";
 
 /**
- * GitHub provider configuration
- */
-export type GitHubProvider = {
-	/**
-	 * GitHub App installation URL
-	 */
-	appInstallationUrl?: string;
-};
-
-/**
  * GitLab group accessible to the provided access token
  */
 export type GitLabGroup = {
@@ -3229,16 +3230,6 @@ export type GitLabProject = {
 	 * Project web URL
 	 */
 	webUrl?: string;
-};
-
-/**
- * GitLab provider configuration
- */
-export type GitLabProvider = {
-	/**
-	 * Origin of the one GitLab instance workspaces are created on
-	 */
-	defaultServerUrl?: string;
 };
 
 /**
@@ -11856,21 +11847,17 @@ export type WorkspacePracticeSplit = {
 export type WorkspacePropertiesCreationPolicy = "ADMIN_ONLY" | "SELF_SERVICE";
 
 /**
- * Available workspace creation providers and their configuration
+ * The providers that a new workspace can start with, and who may create one
  */
 export type WorkspaceProviders = {
+	/**
+	 * The providers that are available now
+	 */
+	available: Array<AvailableWorkspaceProvider>;
 	/**
 	 * Who may create workspaces — ADMIN_ONLY restricts creation to instance admins
 	 */
 	creationPolicy?: WorkspacePropertiesCreationPolicy;
-	/**
-	 * GitHub workspace provider config, null if not available
-	 */
-	github?: GitHubProvider;
-	/**
-	 * GitLab workspace provider config, null if not available
-	 */
-	gitlab?: GitLabProvider;
 };
 
 /**

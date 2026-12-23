@@ -1604,13 +1604,6 @@ export const zGitHubInstallation = z.object({
 });
 
 /**
- * GitHub provider configuration
- */
-export const zGitHubProvider = z.object({
-	appInstallationUrl: z.string().optional(),
-});
-
-/**
  * GitLab group accessible to the provided access token
  */
 export const zGitLabGroup = z.object({
@@ -1646,13 +1639,6 @@ export const zGitLabProject = z.object({
 export const zCursorPageDtoGitLabProject = z.object({
 	content: z.array(zGitLabProject),
 	nextCursor: z.string().optional(),
-});
-
-/**
- * GitLab provider configuration
- */
-export const zGitLabProvider = z.object({
-	defaultServerUrl: z.string().optional(),
 });
 
 /**
@@ -2116,6 +2102,14 @@ export const zIntegrationFamily = z.string();
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export const zIntegrationKind = z.string();
+
+/**
+ * A provider that a new workspace can start with
+ */
+export const zAvailableWorkspaceProvider = z.object({
+	kind: zIntegrationKind,
+	setupUrl: z.string(),
+});
 
 /**
  * A connection, with what is known about its token and what is wrong with it
@@ -8941,12 +8935,11 @@ export const zWorkspacePasskeyPolicy = z.object({
 export const zWorkspacePropertiesCreationPolicy = z.enum(["ADMIN_ONLY", "SELF_SERVICE"]);
 
 /**
- * Available workspace creation providers and their configuration
+ * The providers that a new workspace can start with, and who may create one
  */
 export const zWorkspaceProviders = z.object({
+	available: z.array(zAvailableWorkspaceProvider),
 	creationPolicy: zWorkspacePropertiesCreationPolicy.optional(),
-	github: zGitHubProvider.optional(),
-	gitlab: zGitLabProvider.optional(),
 });
 
 /**

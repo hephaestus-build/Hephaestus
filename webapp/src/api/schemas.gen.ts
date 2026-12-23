@@ -1126,6 +1126,23 @@ export const AvailableLlmModelSchema = {
 	],
 } as const;
 
+export const AvailableWorkspaceProviderSchema = {
+	type: "object",
+	description: "A provider that a new workspace can start with",
+	properties: {
+		kind: {
+			$ref: "#/components/schemas/IntegrationKind",
+		},
+		setupUrl: {
+			type: "string",
+			description:
+				"Where the setup goes: the installation page of the instance's app, or the origin of the server that the access token is for",
+			example: "https://gitlab.lrz.de",
+		},
+	},
+	required: ["kind", "setupUrl"],
+} as const;
+
 export const BackfillSummarySchema = {
 	type: "object",
 	description: "Connection-level backfill rollup",
@@ -6164,18 +6181,6 @@ export const GitHubInstallationStatusSchema = {
 	enum: ["PENDING", "DECLINED", "ADOPTED"],
 } as const;
 
-export const GitHubProviderSchema = {
-	type: "object",
-	description: "GitHub provider configuration",
-	properties: {
-		appInstallationUrl: {
-			type: "string",
-			description: "GitHub App installation URL",
-			example: "https://github.com/apps/hephaestus/installations/new",
-		},
-	},
-} as const;
-
 export const GitLabGroupSchema = {
 	type: "object",
 	description: "GitLab group accessible to the provided access token",
@@ -6234,18 +6239,6 @@ export const GitLabProjectSchema = {
 		},
 	},
 	required: ["fullPath", "id", "name"],
-} as const;
-
-export const GitLabProviderSchema = {
-	type: "object",
-	description: "GitLab provider configuration",
-	properties: {
-		defaultServerUrl: {
-			type: "string",
-			description: "Origin of the one GitLab instance workspaces are created on",
-			example: "https://gitlab.lrz.de",
-		},
-	},
 } as const;
 
 export const GitLabRepositorySelectionSchema = {
@@ -24857,21 +24850,21 @@ export const WorkspacePropertiesCreationPolicySchema = {
 
 export const WorkspaceProvidersSchema = {
 	type: "object",
-	description: "Available workspace creation providers and their configuration",
+	description: "The providers that a new workspace can start with, and who may create one",
 	properties: {
+		available: {
+			type: "array",
+			description: "The providers that are available now",
+			items: {
+				$ref: "#/components/schemas/AvailableWorkspaceProvider",
+			},
+		},
 		creationPolicy: {
 			$ref: "#/components/schemas/WorkspacePropertiesCreationPolicy",
 			description: "Who may create workspaces — ADMIN_ONLY restricts creation to instance admins",
 		},
-		github: {
-			$ref: "#/components/schemas/GitHubProvider",
-			description: "GitHub workspace provider config, null if not available",
-		},
-		gitlab: {
-			$ref: "#/components/schemas/GitLabProvider",
-			description: "GitLab workspace provider config, null if not available",
-		},
 	},
+	required: ["available"],
 } as const;
 
 export const WorkspaceRangeSchema = {
