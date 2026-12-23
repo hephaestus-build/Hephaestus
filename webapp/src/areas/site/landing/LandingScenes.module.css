@@ -260,17 +260,19 @@
 	list-style: none;
 }
 
-/* What was before stands at the street like a sign, on its own post. */
+/* What was before stands at the street like a billboard, on two posts. */
 .sign {
 	position: relative;
-	width: min(100%, 17rem);
+	width: min(100%, 19rem);
 }
 
 @media (width >= 64rem) {
 	.walk {
+		--post: 5.5rem;
+
 		flex-direction: row;
 		align-items: flex-end;
-		gap: 2.5rem;
+		gap: 0;
 		min-height: 21rem;
 		padding-block: 0;
 	}
@@ -284,17 +286,29 @@
 		content: "";
 		position: absolute;
 		bottom: 0;
-		left: 50%;
+		left: 18%;
 		z-index: -1;
-		width: 3px;
-		height: var(--post);
-		background: oklch(0.62 0.09 264);
+		width: 64%;
+		height: calc(var(--post) + 1rem);
+		border: 3px solid oklch(0.62 0.09 264);
+		border-block: 0;
+	}
+
+	/* The way that Hephaestus came: from the board along the street, one light after the other. */
+	.trail {
+		flex: 1;
+		align-self: flex-end;
+		height: 0.5rem;
+		margin: 0 1.25rem 0.7rem -2.4rem;
+		background: radial-gradient(circle, var(--highlight) 0.16rem, transparent 0.2rem) 0 50% / 1.6rem
+			0.5rem;
+		mask-image: linear-gradient(90deg, rgb(0 0 0 / 0.2), black);
 	}
 }
 
 .lamp {
 	position: relative;
-	width: min(100%, 21rem);
+	width: min(100%, 23rem);
 	padding-bottom: 1.75rem;
 }
 
@@ -319,79 +333,112 @@
 /* ---- Somebody else's turn ---- */
 
 .next {
-	--seat: clamp(9rem, 17vw, 14.5rem);
-	--figure: clamp(7rem, 12vw, 10rem);
+	--seat: clamp(9.5rem, 16vw, 14.5rem);
+	--figure: calc(var(--seat) * 0.72);
 
 	position: relative;
 	overflow: hidden;
 }
 
-/* Drawn with a dashed pencil: this is not there yet. */
+/* The hall of the evening before, by day. */
+.turn {
+	position: relative;
+	margin-top: clamp(10rem, 13vw, 12.5rem);
+	border-bottom: 3px solid var(--foreground);
+}
+
+.turn .row {
+	margin-bottom: calc(var(--seat) * -0.045);
+}
+
 .next .seat {
-	--seat-fill: transparent;
-	--seat-ink: color-mix(in oklab, var(--foreground) 34%, var(--background));
+	--seat-fill: color-mix(in oklab, var(--foreground) 7%, var(--background));
+	--seat-ink: color-mix(in oklab, var(--foreground) 22%, var(--background));
 }
 
-.next .seat > svg :is(path, rect) {
-	stroke-dasharray: 3 2.4;
-	fill: var(--background);
-}
-
-.next .seat[data-taken] {
+.next .seat[data-free] {
+	--seat-fill: color-mix(in oklab, var(--highlight) 24%, var(--card));
 	--seat-ink: var(--foreground);
 	--seat-stroke: 2.2;
 }
 
-.next .seat[data-taken] > svg :is(path, rect) {
-	stroke-dasharray: none;
-	fill: color-mix(in oklab, var(--highlight) 20%, var(--card));
-}
-
-.turn {
-	display: flex;
-	align-items: flex-end;
-	justify-content: center;
-	margin-top: 5rem;
-	border-bottom: 3px solid var(--foreground);
+.next .seat[data-taken] {
+	--seat-ink: color-mix(in oklab, var(--foreground) 40%, var(--background));
 }
 
 .asks {
 	position: relative;
+	z-index: 1;
 }
 
-.asks > :first-child {
+.question {
+	--tail-at: 62%;
+
 	position: absolute;
-	bottom: calc(100% + 1.6rem);
-	left: 50%;
+	right: -14%;
+	bottom: calc(100% + 1.4rem);
 	width: max-content;
-	max-width: min(86vw, 40rem);
-	transform: translateX(-50%);
+	max-width: min(84vw, 40rem);
 }
 
-/* A narrow screen has room for one seat and for Hephaestus beside it. */
+/* The name on the back of the seat. */
+.yours {
+	position: absolute;
+	top: 27%;
+	left: 50%;
+	padding: 0.3em 0.9em;
+	border: 3px solid var(--foreground);
+	border-radius: 0.6rem;
+	background: var(--card);
+	font-size: calc(var(--seat) * 0.1);
+	font-weight: 700;
+	line-height: 1.2;
+	transform: translateX(-50%) rotate(-4deg);
+}
+
+.microphone {
+	position: absolute;
+	bottom: 0;
+	left: 50%;
+	display: none;
+	width: calc(var(--seat) * 0.62);
+	margin-left: calc(var(--seat) * -2.45);
+	overflow: visible;
+	fill: var(--card);
+	stroke: var(--foreground);
+	stroke-width: 7;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+/* A narrow screen shows the two seats that matter. */
 @media (width < 48rem) {
-	.wide {
-		display: none;
+	.turn .row {
+		transform: translateX(calc(var(--seat) * -0.525));
 	}
 
-	.asks > :first-child {
-		--tail-at: calc(var(--seat) / 2);
+	.question {
+		--tail-at: 34%;
 
-		left: 0;
-		transform: none;
+		right: auto;
+		left: 0.25rem;
 	}
 }
 
-.aside {
-	margin-left: clamp(1rem, 9vw, 9rem);
+/* From here on, there is room for it beside the bubble. */
+@media (width >= 72rem) {
+	.microphone {
+		display: block;
+	}
 }
 
 /* ---- Behind the curtain ---- */
 
 .stage {
-	--figure: clamp(7rem, 11vw, 9.5rem);
+	--figure: clamp(8rem, 13vw, 11.5rem);
 
 	position: relative;
+	isolation: isolate;
 	display: grid;
 	overflow: hidden;
 	border: 3px solid var(--foreground);
@@ -415,18 +462,49 @@
 }
 
 .front {
-	position: relative;
 	padding: 2rem 1.25rem 2.5rem;
+}
+
+/* Hephaestus looks out from behind the curtain, with one hand on its edge. */
+.peeks {
+	display: none;
 }
 
 @media (width >= 64rem) {
 	.stage {
-		grid-template-columns: 1.15fr 1fr;
+		grid-template-columns: 1.1fr 1fr;
 	}
 
-	.curtain,
+	.curtain {
+		padding: 2.75rem 3.25rem 3rem 2.75rem;
+		box-shadow: 0.75rem 0 1.5rem -0.5rem oklch(0 0 0 / 0.35);
+	}
+
 	.front {
-		padding: 2.75rem;
+		padding: 2.75rem 2.25rem 3rem calc(var(--figure) * 0.78);
+	}
+
+	.peeks {
+		position: absolute;
+		bottom: 1.75rem;
+		left: calc(100% * 1.1 / 2.1);
+		display: block;
+	}
+
+	/* The figure is behind the curtain, the hand in front of it. */
+	.peeks > [data-mood] {
+		position: relative;
+		z-index: -1;
+		margin-left: calc(var(--figure) * -0.36);
+		transform: rotate(8deg);
+	}
+
+	.peeks > [data-hand] {
+		position: absolute;
+		z-index: 1;
+		bottom: 2%;
+		left: calc(var(--figure) * -0.12);
+		transform: rotate(82deg);
 	}
 }
 
@@ -498,8 +576,8 @@
 
 .waves > [data-hand] {
 	position: absolute;
-	top: 24%;
-	right: -16%;
+	top: 38%;
+	right: -9%;
 	transform: rotate(194deg);
 	transform-origin: 50% -20%;
 }
@@ -524,8 +602,9 @@
 			animation-range: entry 0% cover 45%;
 		}
 
-		.aside {
-			animation: step-aside linear both;
+		.beside > [data-mood],
+		.beside > [data-hand] {
+			animation: one-seat-on linear both;
 			animation-timeline: view();
 			animation-range: entry 30% cover 45%;
 		}
@@ -534,6 +613,12 @@
 			animation: toss linear both;
 			animation-timeline: view();
 			animation-range: entry 0% cover 50%;
+		}
+
+		.trail {
+			animation: lights linear both;
+			animation-timeline: view();
+			animation-range: entry 0% cover 45%;
 		}
 
 		.ticket {
@@ -570,9 +655,24 @@
 	}
 }
 
-@keyframes step-aside {
+/* It leaves the seat to the reader, over the arm between them. */
+@keyframes one-seat-on {
 	from {
-		transform: translateX(-9rem);
+		transform: translateX(calc(var(--seat) * -1.05));
+	}
+
+	50% {
+		transform: translate(calc(var(--seat) * -0.5), calc(var(--seat) * -0.35)) rotate(8deg);
+	}
+}
+
+@keyframes lights {
+	from {
+		clip-path: inset(0 100% 0 0);
+	}
+
+	to {
+		clip-path: inset(0);
 	}
 }
 

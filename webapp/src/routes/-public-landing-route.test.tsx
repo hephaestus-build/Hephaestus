@@ -21,14 +21,14 @@ it("introduces Hephaestus and opens the example of feedback for a signed-out vis
 		"I can point out what’s worth keeping.",
 		"Want to try it on me first?",
 		"We can pick up where we left off.",
-		"I’d love to hear about two first talks.",
+		"Imagine you’re the mentor.",
 		"You can talk to me in private.",
 		"I’m starting with teams that build software.",
 		"I’m open source.",
 		"What else would you like to know?",
 		"What shall we look at together?",
 	]);
-	const example = main.getByRole("link", { name: "See sample feedback" });
+	const example = main.getByRole("link", { name: "See how I give feedback" });
 	expect(example.getAttribute("href")).toBe("/example");
 	await userEvent.click(example);
 	await main.findByText(/A made-up pull request in a made-up web shop/u);

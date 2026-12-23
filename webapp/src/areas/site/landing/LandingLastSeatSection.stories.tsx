@@ -12,8 +12,8 @@ const meta = preview.meta({
 
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Example · A fix for the last seat")).toBeVisible();
-		await expect(canvas.getByText(/Only one of them gets the seat/u)).toBeVisible();
+		await expect(canvas.getByText("Example · A fix for double bookings")).toBeVisible();
+		await expect(canvas.getByText(/only one person gets the seat/u)).toBeVisible();
 	},
 });
 

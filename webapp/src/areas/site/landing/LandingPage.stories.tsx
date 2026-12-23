@@ -48,7 +48,7 @@ export const Phone = meta.story({
 		const hero = within(canvas.getByRole("region", { name: "Your personal AI mentor." }));
 		for (const element of [
 			canvas.getByRole("heading", { level: 1 }),
-			canvas.getByRole("link", { name: "See sample feedback" }),
+			canvas.getByRole("link", { name: "See how I give feedback" }),
 			signIn,
 			hero.getByText("Hi, I’m Hephaestus."),
 			hero.getByRole("link", { name: /^Who can see what/u }),
@@ -80,7 +80,7 @@ export const KeyboardPath = meta.story({
 			header.getByRole("link", { name: /^Code on GitHub/u }),
 			header.getByRole("button", { name: "Change theme" }),
 			header.getByRole("button", { name: "Sign in" }),
-			canvas.getByRole("link", { name: "See sample feedback" }),
+			canvas.getByRole("link", { name: "See how I give feedback" }),
 			hero.getByRole("link", { name: /^Who can see what/u }),
 		];
 		for (const link of links) {

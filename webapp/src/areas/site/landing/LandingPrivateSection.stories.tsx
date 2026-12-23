@@ -12,7 +12,7 @@ const meta = preview.meta({
 
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/that link can identify you/u)).toBeVisible();
+		await expect(canvas.getByText(/the linked work can identify you/u)).toBeVisible();
 		await expect(canvas.getByRole("link", { name: /^Who can see what/u })).toBeVisible();
 	},
 });

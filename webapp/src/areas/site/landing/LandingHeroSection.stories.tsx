@@ -14,7 +14,7 @@ export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const heading = canvas.getByRole("heading", { level: 1, name: "Your personal AI mentor." });
 		await expect(heading).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "See sample feedback" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "See how I give feedback" })).toHaveAttribute(
 			"href",
 			"/example",
 		);
@@ -40,6 +40,6 @@ export const ReadmeExport = meta.story({
 	),
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Hi, I’m Hephaestus.")).toBeVisible();
-		await expect(canvas.getByText("Next step")).toBeVisible();
+		await expect(canvas.getByText(/^Your review/u)).toBeVisible();
 	},
 });

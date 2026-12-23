@@ -12,10 +12,10 @@ const meta = preview.meta({
 
 export const Default = meta.story({
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByText(/Let them wonder/u)).toBeVisible();
+		await expect(canvas.getByText(/Give them a moment/u)).toBeVisible();
 		await userEvent.click(canvas.getByRole("tab", { name: "Give feedback" }));
 		await expect(canvas.getByText(/where you got stuck/u)).toBeVisible();
-		await expect(canvas.queryByText(/Let them wonder/u)).toBeNull();
+		await expect(canvas.queryByText(/Give them a moment/u)).toBeNull();
 	},
 });
 

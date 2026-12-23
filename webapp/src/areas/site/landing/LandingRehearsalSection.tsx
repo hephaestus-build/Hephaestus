@@ -19,7 +19,8 @@ const TALK: Try = {
 	label: "Open a talk",
 	mood: "glad",
 	you: "“We both bought the last seat. Which of us gets to sit down?” And then?",
-	hephaestus: "Wait. Let them wonder. Then tell them: we both looked before either of us booked.",
+	hephaestus:
+		"Give them a moment to think. Then show them the two windows. Both showed the seat as free before either of you booked it.",
 };
 
 /** Each answer rests on work or documents that Hephaestus can read in the app. */
@@ -28,23 +29,23 @@ const TRIES: readonly Try[] = [
 	{
 		label: "Explain a decision",
 		mood: "curious",
-		you: "How do I tell the team why we send tickets by mail?",
+		you: "How do I explain why we still offer paper tickets?",
 		hephaestus:
-			"Start at the door. Your note from Friday says the phones had no signal there. A printed ticket still works.",
+			"Start at the door. Your note from Friday says the phones had no signal there. A paper ticket still works.",
 	},
 	{
 		label: "Lead a meeting",
 		mood: "calm",
-		you: "I lead my first meeting on Thursday. How do I start?",
+		you: "I’m leading my first meeting on Thursday. Where do I start?",
 		hephaestus:
-			"Your agenda has six points, and one of them needs everybody: which seats we keep free. Start there.",
+			"I’d start with the question on your agenda that needs everyone in the room. “Who needs a seat near the front?”",
 	},
 	{
 		label: "Give feedback",
 		mood: "quiet",
 		you: "The new seat map is hard to read. How do I say that kindly?",
 		hephaestus:
-			"Say what you tried and where you got stuck. “I looked for row G and found it last.” That gives them something to change.",
+			"I’d tell them where you got stuck. “I lost track of row G as I scrolled. Could we keep the row letters in view?”",
 	},
 ];
 
@@ -78,7 +79,10 @@ export function LandingRehearsalSection() {
 						}}
 						className="gap-5"
 					>
-						<TabsList aria-label="What you could try on Hephaestus">
+						<TabsList
+							aria-label="What you could try on Hephaestus"
+							className="grid w-full grid-cols-2 group-data-[orientation=horizontal]/tabs:h-auto sm:inline-flex sm:w-fit"
+						>
 							{TRIES.map(({ label }) => (
 								<TabsTrigger key={label} value={label}>
 									{label}
@@ -116,7 +120,7 @@ export function LandingRehearsalSection() {
 						<LandingSeat />
 						<LandingSeat />
 						<LandingSeat taken>
-							<Hephaestus mood={mood} stands={false} follows />
+							<Hephaestus mood={mood} looks="right" stands={false} follows />
 							<HephaestusHand side="left" />
 							<HephaestusHand side="right" />
 						</LandingSeat>

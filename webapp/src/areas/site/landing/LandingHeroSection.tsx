@@ -14,10 +14,9 @@ import {
 	LandingGoal,
 	LandingGoingWell,
 	LandingMessage,
-	LandingNextStep,
 	LandingNote,
 	LandingNoteText,
-	LandingPractice,
+	LandingReview,
 	LandingWorkItem,
 } from "./LandingCards";
 import styles from "./LandingHero.module.css";
@@ -43,11 +42,8 @@ const CARDS = [
 		),
 		note: (
 			<>
-				<LandingPractice name="State a problem a maintainer can act on" color="violet" />
-				<LandingNoteText>
-					<LandingGoingWell />
-					<p>I’m glad you mentioned the two windows. Now a teammate can try it, too.</p>
-				</LandingNoteText>
+				<LandingGoingWell />
+				<p>I’m glad you mentioned the two windows. Now a teammate can try it, too.</p>
 			</>
 		),
 	},
@@ -56,50 +52,41 @@ const CARDS = [
 		side: "right",
 		mood: "curious",
 		card: <LandingGoal />,
-		note: (
-			<LandingNoteText>
-				<p>I’ll keep this here for you. You can change it anytime.</p>
-			</LandingNoteText>
-		),
+		note: <p>I’ll keep this here for you. You can change it anytime.</p>,
 	},
 	{
 		about: "question",
 		side: "left",
-		mood: "curious",
+		mood: "thinking",
 		card: (
 			<div className="p-3.5">
 				<LandingMessage from="you">
-					<p className="text-base leading-snug">
-						My first talk is tomorrow. How do I explain a race condition?
-					</p>
+					<p className="text-base leading-snug">My first talk is tomorrow. How do I start?</p>
 				</LandingMessage>
 			</div>
 		),
 		note: (
-			<LandingNoteText>
-				<LandingMessage from="hephaestus">
-					<p>
-						I’d open with your story from <span className="underline underline-offset-2">#412</span>
-						. “We both bought the last seat. Which of us gets to sit down?”
-					</p>
-				</LandingMessage>
-			</LandingNoteText>
+			<LandingMessage from="hephaestus">
+				<p>
+					I’d open with your story from <span className="underline underline-offset-2">#412</span>.
+					“We both bought the last seat. Which of us gets to sit down?”
+				</p>
+			</LandingMessage>
 		),
 	},
 	{
-		about: "next-step",
+		about: "feedback",
 		side: "right",
-		mood: "thinking",
-		card: <LandingWorkItem kind="pull request" number={418} title="Prevent double bookings" />,
+		mood: "glad",
+		card: (
+			<LandingReview number={431}>
+				I had to check every row to find two seats together. Could we highlight pairs?
+			</LandingReview>
+		),
 		note: (
 			<>
-				<LandingPractice name="Include tests with the change" color="amber" />
-				<LandingNoteText>
-					<p>I’d turn your bug report into a test.</p>
-				</LandingNoteText>
-				<LandingNextStep>
-					Start both bookings at once. Check that only one succeeds.
-				</LandingNextStep>
+				<LandingGoingWell />
+				<p>I’d keep “every row.” It tells your teammate why highlighting pairs would help.</p>
 			</>
 		),
 	},
@@ -139,7 +126,7 @@ export function LandingHeroSection() {
 					</p>
 
 					<Button size="lg" className="mt-7 w-full sm:w-auto" render={<Link to="/example" />}>
-						See sample feedback
+						See how I give feedback
 						<ArrowRight data-icon="inline-end" />
 					</Button>
 
@@ -186,7 +173,7 @@ export function LandingHeroSection() {
 							>
 								<LandingCard tilt={index === 0 || index === 3 ? -2.5 : 2.5}>{card}</LandingCard>
 								<LandingNote tilt={index === 0 || index === 3 ? 2 : -2} side={side}>
-									{note}
+									<LandingNoteText>{note}</LandingNoteText>
 								</LandingNote>
 							</li>
 						))}

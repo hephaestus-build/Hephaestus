@@ -10,6 +10,7 @@ import {
 	LandingNote,
 	LandingNoteText,
 	LandingPractice,
+	LandingReview,
 	LandingWorkItem,
 } from "./LandingCards";
 
@@ -53,6 +54,22 @@ export const PullRequestWithANextStep = meta.story({
 				<LandingNextStep>Check that only one booking succeeds.</LandingNextStep>
 			</LandingNote>
 		</>
+	),
+});
+
+export const ClosedIssue = meta.story({
+	render: () => (
+		<LandingCard>
+			<LandingWorkItem kind="issue" number={412} title="Two tickets for the last seat" closed />
+		</LandingCard>
+	),
+});
+
+export const Review = meta.story({
+	render: () => (
+		<LandingCard>
+			<LandingReview number={431}>Could we highlight pairs?</LandingReview>
+		</LandingCard>
 	),
 });
 

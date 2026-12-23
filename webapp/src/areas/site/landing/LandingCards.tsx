@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { CircleCheck, ClipboardCheck, Lightbulb, Target } from "lucide-react";
+import { CircleCheck, ClipboardCheck, Lightbulb, MessageSquareQuote, Target } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { HephaestusLogoMark } from "@/components/brand/HephaestusLogo";
@@ -160,27 +160,51 @@ interface LandingWorkItemProps {
 	kind: "issue" | "pull request";
 	number: number;
 	title: string;
+	/** The work is finished: the issue is closed. */
+	closed?: boolean;
 	children?: ReactNode;
 }
 
-/** An open issue or pull request, as GitHub heads it. */
-export function LandingWorkItem({ kind, number, title, children }: LandingWorkItemProps) {
-	const { icon: StateIcon } =
+/** An issue or pull request, as GitHub heads it. */
+export function LandingWorkItem({
+	kind,
+	number,
+	title,
+	closed = false,
+	children,
+}: LandingWorkItemProps) {
+	const state = closed ? "CLOSED" : "OPEN";
+	const { icon: StateIcon, colorClass } =
 		kind === "issue"
-			? getIssueStateIcon("GITHUB", "OPEN")
-			: getPullRequestStateIcon("GITHUB", "OPEN");
+			? getIssueStateIcon("GITHUB", state)
+			: getPullRequestStateIcon("GITHUB", state);
 	return (
 		<div className="flex flex-col gap-2 p-3.5">
 			<div className="flex items-center gap-2 text-xs text-muted-foreground">
-				<Badge variant="success">
-					<StateIcon />
-					Open
+				<Badge variant={closed ? "outline" : "success"}>
+					<StateIcon className={closed ? colorClass : undefined} />
+					{closed ? "Closed" : "Open"}
 				</Badge>
 				<span className="font-mono">#{number}</span>
 				<GitHubIcon className="ml-auto size-4" />
 			</div>
 			<p className="text-base leading-snug font-semibold text-foreground">{title}</p>
 			{children}
+		</div>
+	);
+}
+
+/** What the person wrote on a teammate's change. */
+export function LandingReview({ number, children }: { number: number; children: ReactNode }) {
+	return (
+		<div className="flex flex-col gap-2 p-3.5">
+			<div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+				<MessageSquareQuote className="size-3.5" aria-hidden="true" />
+				Your review
+				<span className="font-mono">#{number}</span>
+				<GitHubIcon className="ml-auto size-4" />
+			</div>
+			<p className="text-base leading-snug text-pretty text-foreground">{children}</p>
 		</div>
 	);
 }

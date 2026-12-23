@@ -2,11 +2,12 @@ import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { ArrowRight } from "lucide-react";
 
-import { DocLink } from "@/components/common/DocLink";
 import { InlineLink } from "@/components/common/InlineLink";
+import { OutboundMark } from "@/components/common/outbound-link";
 import { GitHubIcon, GitLabIcon, OutlineIcon, SlackIcon } from "@/components/icons/brand";
 import { InstitutionalAttribution } from "@/components/layout/InstitutionalAttribution";
 import { Button } from "@/components/ui/button";
+import { docUrl } from "@/lib/docs-url";
 
 import type { StyleWithCustomProperties } from "./custom-properties";
 import { Hephaestus, HephaestusHand } from "./Hephaestus";
@@ -67,13 +68,27 @@ export function LandingStartSection({ onSignIn }: LandingStartSectionProps) {
 						Sign in at the address your team or course gives you. To run Hephaestus yourself,
 						connect GitHub or GitLab and choose an AI model.
 					</p>
-					<div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-4 text-base">
+					<div className="mt-8 flex flex-wrap items-center gap-3">
 						<Button size="lg" onClick={onSignIn}>
 							Sign in
 							<ArrowRight data-icon="inline-end" />
 						</Button>
-						<DocLink doc="firstSteps">Set up Hephaestus</DocLink>
-						<DocLink doc="useInACourse">Use Hephaestus in a course</DocLink>
+						<Button
+							size="lg"
+							variant="outline"
+							render={<a href={docUrl("firstSteps")} target="_blank" rel="noopener noreferrer" />}
+						>
+							Set up Hephaestus
+							<OutboundMark />
+						</Button>
+						<Button
+							size="lg"
+							variant="outline"
+							render={<a href={docUrl("useInACourse")} target="_blank" rel="noopener noreferrer" />}
+						>
+							Use Hephaestus in a course
+							<OutboundMark />
+						</Button>
 					</div>
 				</section>
 				<Tools />

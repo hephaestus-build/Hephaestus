@@ -1,43 +1,64 @@
 import { cn } from "cn";
 
-import { Hephaestus } from "./Hephaestus";
+import { Hephaestus, HephaestusHand } from "./Hephaestus";
 import { LandingBubble } from "./LandingCards";
 import { LandingSeat } from "./LandingSeat";
 import styles from "./LandingScenes.module.css";
 
-/** Years later the seat in the front row is the reader's, and Hephaestus steps aside. */
+/** The microphone on the stage, seen from behind it: the place of the one who speaks first today. */
+function Microphone() {
+	return (
+		<svg className={styles.microphone} viewBox="0 0 120 300" aria-hidden="true">
+			<path d="M60 128v160" />
+			<path d="M22 292c0-10 17-14 38-14s38 4 38 14z" />
+			<path d="M26 66c0 34 14 52 34 52s34-18 34-52" />
+			<rect x="38" y="8" width="44" height="86" rx="22" />
+			<path d="M40 40h40M40 58h40" />
+		</svg>
+	);
+}
+
+/** Years later: the seat in the front row is the reader's, and Hephaestus has moved one seat on. */
 export function LandingNextSection() {
 	return (
 		<section aria-labelledby="landing-next-heading" className={cn(styles.next, "pt-20 sm:pt-28")}>
-			<div className={cn(styles.wrap, "grid items-end gap-6 lg:grid-cols-[1.3fr_1fr] lg:gap-16")}>
+			<div className={cn(styles.wrap, "grid items-end gap-6 lg:grid-cols-2 lg:gap-16")}>
 				<div>
 					<p className="mb-4 text-lg font-semibold text-highlight">Where I’m headed</p>
-					<h2 id="landing-next-heading" className={styles.headline}>
-						I’d love to hear about two first talks.
+					<h2 id="landing-next-heading" className={cn(styles.headline, "lg:-mr-16")}>
+						Imagine you’re the mentor.
 					</h2>
 				</div>
 				<p className="max-w-xl text-lg leading-relaxed text-pretty text-muted-foreground sm:text-xl">
-					Imagine I check in after yours, on a day you choose. Years later, you’re leading a meeting
-					and it’s your turn to ask a first-time speaker, “Want to try it on me first?”
+					I’d love to check in after your first talk on a day you choose. Years later, you take my
+					seat in the front row as a teammate practices for their first talk.
 				</p>
 			</div>
-			<div className={cn(styles.turn, "pt-28")}>
-				<LandingSeat className={styles.wide} />
-				<LandingSeat className={styles.wide} />
-				<div className={styles.asks}>
-					<div>
-						<LandingBubble tail="down" speaker="You, years later:">
-							<p className="text-2xl leading-tight font-bold tracking-tight sm:text-4xl">
-								Want to try it on me first?
-							</p>
-						</LandingBubble>
-					</div>
-					<LandingSeat taken />
+			<div className={styles.turn}>
+				<div className={styles.row}>
+					<LandingSeat />
+					<LandingSeat />
+					<LandingSeat />
+					<span className={styles.asks}>
+						<div className={styles.question}>
+							<LandingBubble tail="down" speaker="You, years later:">
+								<p className="text-2xl leading-tight font-bold tracking-tight sm:text-4xl">
+									Want to try it on me first?
+								</p>
+							</LandingBubble>
+						</div>
+						<LandingSeat free />
+						<span className={styles.yours}>You</span>
+					</span>
+					<LandingSeat className={styles.beside} taken>
+						<Hephaestus mood="glad" looks="left" stands={false} />
+						<HephaestusHand side="left" />
+						<HephaestusHand side="right" />
+					</LandingSeat>
+					<LandingSeat />
+					<LandingSeat />
 				</div>
-				<LandingSeat className={styles.wide} />
-				<span className={styles.aside}>
-					<Hephaestus mood="glad" looks="left" />
-				</span>
+				<Microphone />
 			</div>
 		</section>
 	);

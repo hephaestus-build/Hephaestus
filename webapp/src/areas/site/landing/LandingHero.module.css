@@ -157,7 +157,7 @@
 		grid-area: 3 / 1;
 	}
 
-	.cluster[data-about="next-step"] {
+	.cluster[data-about="feedback"] {
 		grid-area: 2 / 2 / 4;
 	}
 

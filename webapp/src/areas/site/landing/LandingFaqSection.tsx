@@ -33,6 +33,11 @@ const faqItems = [
 		a: "My feedback is about your work, without scores, grades or ranks. The feedback on your Practice profile stays private. Workspace admins see practice results without names. Each result links to the work, and that link can identify you. They can also read comments I prepared for that work, including some unpublished ones. Our conversation stays out of workspace admin pages. Instance admins cannot open your pages, your Practice profile or our conversation. They can export the security log of sign-ins and, if you allowed research use, a research dataset under a code instead of your name. They can also export scan reports that quote repository files. Your instance operator can reach stored data to run the service and answer privacy requests. A comment on the work is visible to everyone who can see that work.",
 	},
 	{
+		key: "goal",
+		q: "What do you do with my goal?",
+		a: "I save it in Our work, where only you can see it. For now, I keep it separate from my answers and reviews.",
+	},
+	{
 		key: "support",
 		q: "What can I share with support?",
 		a: "You can share a question and my answers with an instance admin for seven days. You can stop sharing sooner.",
@@ -80,7 +85,7 @@ export function LandingFaqSection() {
 				<Accordion className="w-full">
 					{faqItems.map((item) => (
 						<AccordionItem key={item.key} value={item.key}>
-							<AccordionTrigger className="py-4 text-left text-lg font-medium">
+							<AccordionTrigger className="items-center py-4 text-left text-lg font-medium">
 								{item.q}
 							</AccordionTrigger>
 							<AccordionContent className="text-base leading-relaxed text-muted-foreground">

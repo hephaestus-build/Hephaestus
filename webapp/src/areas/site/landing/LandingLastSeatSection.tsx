@@ -1,12 +1,10 @@
 import { cn } from "cn";
 
-import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
-import { Badge } from "@/components/ui/badge";
-
 import type { StyleWithCustomProperties } from "./custom-properties";
 import { HephaestusHolds } from "./Hephaestus";
 import {
 	LandingCard,
+	LandingGoingWell,
 	LandingNote,
 	LandingNoteText,
 	LandingPractice,
@@ -16,9 +14,9 @@ import { LandingSeat } from "./LandingSeat";
 import styles from "./LandingScenes.module.css";
 
 const TEST = [
-	{ line: 21, text: 'it("sells the last seat once", async () => {' },
-	{ line: 22, text: "  const answers = await bookTwiceAtOnce();" },
-	{ line: 23, text: '  expect(answers).toEqual(["yes", "sold out"]);' },
+	{ line: 21, text: 'it("sells seat G7 once", async () => {' },
+	{ line: 22, text: "  const both = await bookTwice();" },
+	{ line: 23, text: '  expect(both).toEqual(["yes", "no"]);' },
 	{ line: 24, text: "});" },
 ];
 
@@ -58,7 +56,6 @@ function LastRow() {
 
 /** The fix with its test, held up by Hephaestus. */
 export function LandingLastSeatIllustration() {
-	const { icon: MetIcon, badgeVariant, label } = OUTCOME_DEFS.MET;
 	return (
 		<figure className={styles.lastSeat}>
 			<HephaestusHolds mood="glad" className="mx-auto max-w-2xl">
@@ -78,18 +75,15 @@ export function LandingLastSeatIllustration() {
 				<LandingNote tilt={1.2} className="sm:ml-auto sm:max-w-md">
 					<LandingPractice name="Include tests with the change" color="amber" />
 					<LandingNoteText>
-						<Badge variant={badgeVariant} className="mb-1.5">
-							<MetIcon />
-							{label}
-						</Badge>
+						<LandingGoingWell />
 						<p className="text-base">
-							Your test starts both bookings at once. Only one of them gets the seat.
+							Your test starts both bookings at once and checks that only one person gets the seat.
 						</p>
 					</LandingNoteText>
 				</LandingNote>
 			</HephaestusHolds>
 			<figcaption className="mt-5 text-right text-sm text-muted-foreground">
-				Example · A fix for the last seat
+				Example · A fix for double bookings
 			</figcaption>
 		</figure>
 	);
