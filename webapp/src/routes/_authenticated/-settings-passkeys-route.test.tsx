@@ -29,7 +29,9 @@ class BrowserCredential {
 beforeEach(() => {
 	server.use(
 		http.get("*/workspaces", () => HttpResponse.json([])),
-		http.get("*/workspaces/providers", () => HttpResponse.json({ available: [], creationPolicy: "SELF_SERVICE" })),
+		http.get("*/workspaces/providers", () =>
+			HttpResponse.json({ available: [], creationPolicy: "SELF_SERVICE" }),
+		),
 		http.get("*/admin/product-feedback", () =>
 			HttpResponse.json({ content: [], page: 0, size: 1, totalElements: 0, totalPages: 0 }),
 		),

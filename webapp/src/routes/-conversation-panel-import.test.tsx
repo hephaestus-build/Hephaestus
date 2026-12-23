@@ -22,7 +22,9 @@ it("keeps the main route available and offers a reload when the Hephaestus panel
 	server.use(
 		http.get("*/workspaces", () => HttpResponse.json([])),
 		// Anyone may create a workspace here, so the empty page offers the action this test looks for.
-		http.get("*/workspaces/providers", () => HttpResponse.json({ available: [], creationPolicy: "SELF_SERVICE" })),
+		http.get("*/workspaces/providers", () =>
+			HttpResponse.json({ available: [], creationPolicy: "SELF_SERVICE" }),
+		),
 		http.get("*/user/features", () => HttpResponse.json(mockFeatureFlags())),
 	);
 	const queryClient = testQueryClient();
