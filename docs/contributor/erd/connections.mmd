@@ -161,6 +161,12 @@ erDiagram
         BIGINT connection_version "NOT NULL"
     }
 
+    WorkspaceNamespaceErasureConnection {
+        BIGINT connection_id PK
+        BIGINT workspace_id PK,FK
+        TIMESTAMPTZ created_at "NOT NULL"
+    }
+
     Account["Account · Accounts"]
     Workspace["Workspace · Workspaces"]
 
@@ -182,6 +188,7 @@ erDiagram
     ProviderResourceOperation ||--o{ ProviderResourceOperationOwner : has
     Connection ||--o{ ProviderResourceOperationOwner : has
     Workspace ||--o{ ProviderResourceOperationOwner : has
+    Workspace ||--o{ WorkspaceNamespaceErasureConnection : has
 
     %% Styling
     classDef primaryEntity stroke-width:2px

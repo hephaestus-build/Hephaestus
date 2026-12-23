@@ -13729,7 +13729,7 @@ export type AdminEraseNamespaceData = {
 
 export type AdminEraseNamespaceErrors = {
 	/**
-	 * The workspace is not a purged personal workspace with this namespace left, or a connection is not one of its GitHub or GitLab connections
+	 * The workspace is not a purged personal workspace with this namespace left, or a connection is not one of its source-control connections
 	 */
 	409: ProblemDetail;
 	/**
