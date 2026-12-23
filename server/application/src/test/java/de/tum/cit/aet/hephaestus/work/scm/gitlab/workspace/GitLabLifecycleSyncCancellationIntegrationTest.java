@@ -13,6 +13,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -708,7 +709,7 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 service.syncGroupProjects(workspace.getId(), workspace.getAccountLogin(), gitLabConfig.serverUrl());
 
         assertThat(result.status()).isEqualTo(GitLabSyncResult.Status.COMPLETED);
-        verify(transport).forScope(eq(workspace.getId()), any());
+        verify(transport, times(2)).forScope(eq(workspace.getId()), any());
         var repository = repositoryRepository.findById(first.getId()).orElseThrow();
         assertThat(repository.getNameWithOwner()).isEqualTo(renamed);
         assertThat(repository.getDefaultBranch()).isEqualTo("release");

@@ -409,12 +409,18 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         when(clients.forScope(eq(item.workspaceId()), any())).thenThrow(new IllegalStateException("private detail"));
         var request = new CaptureRequest(
                 UUID.randomUUID(), UUID.randomUUID(), 1, ScmDiscussionSource.PULL_REQUEST, "3.1.0", 3);
-        try (var logs = new LogCapture(ScmWorkLookup.class)) {
+        try (var read = new LogCapture(GitLabDiscussionSyncService.class);
+                var outcome = new LogCapture(ScmWorkLookup.class)) {
             sources.capture(sources.pin(item, null), request);
-            assertThat(logs.messagesAtLeast(Level.WARN))
+            assertThat(read.messagesAtLeast(Level.WARN))
                     .singleElement()
                     .asString()
-                    .contains("outcome=PROVIDER_ERROR", "error=IllegalStateException")
+                    .contains("error=IllegalStateException")
+                    .doesNotContain("private detail");
+            assertThat(outcome.messagesAtLeast(Level.WARN))
+                    .singleElement()
+                    .asString()
+                    .contains("outcome=PROVIDER_ERROR")
                     .doesNotContain("private detail");
         }
         assertDiscussionOutcome("provider_error");
