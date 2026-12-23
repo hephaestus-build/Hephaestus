@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyQueue;
 import de.tum.cit.aet.hephaestus.connections.connection.CheckedConnect;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAdminService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataErasure;
@@ -106,6 +107,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Tag("integration")
 class ConnectionsStartsAloneIntegrationTest {
     private static final List<Class<?>> ASKED_BY_CONNECTIONS = List.of(
+            ConnectedRepositories.class,
             ConversationContextLocks.class,
             GitHubGraphQlModel.class,
             GitLabGraphQlModel.class,

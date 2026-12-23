@@ -42,6 +42,7 @@ import org.springframework.transaction.annotation.Transactional;
 class LockedConnectionLookup implements ConnectionLookup {
 
     private final WorkspaceEventScope workspaces;
+    private final ConnectedRepositories repositories;
     private final ConnectionQueries queries;
     private final ConnectionRepository connections;
     private final ConnectionWebhooks webhooks;
@@ -125,20 +126,24 @@ class LockedConnectionLookup implements ConnectionLookup {
 
     /** The connections of the workspaces that monitor the repository, or that belong to the account. */
     private List<Candidate> reading(IntegrationKind kind, Work work) {
-        String repository = work.repository() == null ? null : work.owner() + "/" + work.repository();
-        var named = repository == null ? workspaces.ofAccount(work.owner()) : workspaces.monitoring(repository);
+        var named = work.repository() == null
+                ? ofAccount(work.owner())
+                : repositories.workspacesFollowing(work.owner() + "/" + work.repository());
         return named.stream()
                 .distinct()
-                .filter(workspaceId -> repository == null
-                        ? workspaces
-                                .admitted(workspaceId)
-                                .map(Admitted::accountLogin)
-                                .filter(work.owner()::equals)
-                                .isPresent()
-                        : workspaces.monitoredRepositories(workspaceId).contains(repository))
                 .flatMap(workspaceId -> queries.findByWorkspaceId(workspaceId).stream()
                         .filter(connection -> connection.kind() == kind)
                         .map(connection -> new Candidate(workspaceId, connection.id())))
+                .toList();
+    }
+
+    private List<Long> ofAccount(String login) {
+        return workspaces.ofAccount(login).stream()
+                .filter(workspaceId -> workspaces
+                        .admitted(workspaceId)
+                        .map(Admitted::accountLogin)
+                        .filter(login::equals)
+                        .isPresent())
                 .toList();
     }
 
