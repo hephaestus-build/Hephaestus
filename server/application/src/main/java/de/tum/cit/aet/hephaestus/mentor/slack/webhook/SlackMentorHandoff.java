@@ -1,13 +1,14 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionActivationQuery;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventArrival;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventAdmission;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackPersonInDelivery;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.EarlierConnection;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelConsentGate;
 import de.tum.cit.aet.hephaestus.mentor.spi.Admission;
@@ -61,7 +62,7 @@ class SlackMentorHandoff implements ProviderEventAdmission<JsonNode> {
     private static final Answer AS_IT_CAME = new Answer.Later(null);
 
     private final SlackConnections slack;
-    private final ConnectionActivationQuery connections;
+    private final ConnectionQueries connections;
     private final SlackConversationIdentityResolver identities;
     private final MentorIngress mentor;
     private final SlackMonitoredChannelRepository channels;
@@ -70,7 +71,7 @@ class SlackMentorHandoff implements ProviderEventAdmission<JsonNode> {
 
     SlackMentorHandoff(
             SlackConnections slack,
-            ConnectionActivationQuery connections,
+            ConnectionQueries connections,
             SlackConversationIdentityResolver identities,
             MentorIngress mentor,
             SlackMonitoredChannelRepository channels,
@@ -174,10 +175,7 @@ class SlackMentorHandoff implements ProviderEventAdmission<JsonNode> {
         if (event.fromApp()) return new Answer.StoreNothing();
         // A message from before the latest activation belongs to an earlier installation, whatever delivers it now.
         var actor = linkedActor(event, event.author())
-                .filter(ignored -> connections
-                        .latestActivation(binding.workspaceId(), binding.connectionId())
-                        .map(activated -> event.occurredAt().isAfter(activated))
-                        .orElse(true));
+                .filter(ignored -> !isForEarlierConnection(binding.workspaceId(), event));
         // A disconnect erases the mentor's rows by the producer, and a person's erasure by the author. Only a captured
         // question keeps its message.
         var headers = new LinkedHashMap<String, String>();
@@ -188,6 +186,15 @@ class SlackMentorHandoff implements ProviderEventAdmission<JsonNode> {
         boolean captured = admit(binding, audience, event, actor.get(), arrival) instanceof Admission.Admitted admitted
                 && admitted.request() != null;
         return new Answer.Handled(headers, captured);
+    }
+
+    private boolean isForEarlierConnection(long workspaceId, SlackMentorEvent event) {
+        boolean earlier = connections
+                .activeSince(workspaceId, IntegrationKind.SLACK)
+                .filter(activated -> EarlierConnection.owns(event.sourceTs(), activated))
+                .isPresent();
+        if (earlier) EarlierConnection.logNotAnswered(workspaceId);
+        return earlier;
     }
 
     private Answer change(Binding binding, Audience audience, SlackMentorEvent event, EventArrival arrival) {

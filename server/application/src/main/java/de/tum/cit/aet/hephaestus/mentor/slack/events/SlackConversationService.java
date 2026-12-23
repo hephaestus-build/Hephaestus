@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIden
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationPosts;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackNotice;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackNoticeActions;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.EarlierConnection;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackConversationWrites.Source;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackInteractiveReplyAdapter;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMembershipUnavailableException;
@@ -23,7 +24,6 @@ import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationReadinessQuery;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
-import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Optional;
@@ -234,14 +234,9 @@ public class SlackConversationService {
                                 reply(source, teamId, slackUserId, channelId, null, editedTs, support, false, null)));
     }
 
-    /** The developer sees no reason, so the log tells the operator why this message gets no answer. */
     private boolean isForEarlierConnection(Source source, String ts) {
         if (!writes.predatesConnection(source.workspaceId(), ts)) return false;
-        log.atInfo()
-                .addKeyValue("event.name", "slack.message_not_answered")
-                .addKeyValue(StructuredLogKeys.WORKSPACE_ID, source.workspaceId())
-                .addKeyValue("slack.message.reason", "EARLIER_CONNECTION")
-                .log("A Slack message arrived for an earlier connection; not answered");
+        EarlierConnection.logNotAnswered(source.workspaceId());
         return true;
     }
 

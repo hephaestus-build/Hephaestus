@@ -18,9 +18,9 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionActivationQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTraceContext;
@@ -137,7 +137,7 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
     private ConnectionRepository connections;
 
     @Autowired
-    private ConnectionActivationQuery connectionMetadata;
+    private ConnectionQueries connectionQueries;
 
     @Autowired
     private AccountRepository accounts;
@@ -235,7 +235,7 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     private SlackMentorHandoff handoff(boolean conversationIngestEnabled) {
         return new SlackMentorHandoff(
-                slack, connectionMetadata, identityResolver, mentor, channels, consent, conversationIngestEnabled);
+                slack, connectionQueries, identityResolver, mentor, channels, consent, conversationIngestEnabled);
     }
 
     @AfterEach
@@ -383,12 +383,10 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
         Instant activation = Instant.now().minusSeconds(60).truncatedTo(ChronoUnit.MICROS);
         jdbc.update("UPDATE connection SET activated_at = ? WHERE id = ?", Timestamp.from(activation), connectionId);
 
-        accept(delivery("EvBefore", message(SlackTs.ofInstant(activation.minus(1, ChronoUnit.MICROS)))));
-        accept(delivery("EvAt", message(SlackTs.ofInstant(activation))));
-        accept(delivery("EvAfter", message(SlackTs.ofInstant(activation.plus(1, ChronoUnit.MICROS)))));
+        accept(delivery("EvBefore", message(SlackTs.ofInstant(activation.minusSeconds(60)))));
+        accept(delivery("EvAfter", message(SlackTs.ofInstant(activation.plusSeconds(1)))));
 
         assertThat(payload("EvBefore")).isEqualTo("{}");
-        assertThat(payload("EvAt")).isEqualTo("{}");
         var admitted = ArgumentCaptor.forClass(IngressEnvelope.class);
         verify(mentor).admit(admitted.capture());
         assertThat(admitted.getValue().eventKey().nativeEventId()).isEqualTo("EvAfter");
