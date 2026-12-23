@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception.Stored;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception.Unread;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Installation;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent.Work;
@@ -241,7 +242,7 @@ class ProviderEventReceiverIntegrationTest extends BaseIntegrationTest {
                         new VerifiedEvent("github.?.?.issues", null, false, Map.of()),
                         "missing-work-source",
                         BODY))
-                .isEqualTo(new Stored(0));
+                .isEqualTo(new Unread("issues"));
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM provider_event WHERE delivery_key = ?",
                         Integer.class,
